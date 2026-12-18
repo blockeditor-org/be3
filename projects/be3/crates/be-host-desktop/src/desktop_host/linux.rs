@@ -1,15 +1,12 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use super::{DesktopHost, DesktopSettings};
 use crate::known_window::KnownWindow;
-use crate::programs::{Opener, ProgramSource};
+use crate::programs::ProgramSource;
 use crate::window_body::WindowStatus;
-use be_host_programs::{
-    DesktopEntry, Entries, Environment, IconThemes, MimeGlobs, NamedIcons, load_icon,
-};
+use be_host_programs::{DesktopEntry, Entries, Environment, IconThemes, NamedIcons, load_icon};
 use be_host_wayland::{Compositor, Launch, Server, WindowId, WindowView, Windows};
 use be_sdk_api::{
     HostImage, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture, WindowKind, WindowOrigin,
@@ -36,7 +33,6 @@ struct Launched {
     name: String,
     icon: Option<String>,
     launch: Option<u64>,
-    block: Option<uuid::Uuid>,
 }
 
 thread_local! {
@@ -54,11 +50,7 @@ thread_local! {
     static CATCHES: RefCell<HashMap<HostWindowId, beui::Catch>> = RefCell::new(HashMap::new());
 }
 
-fn tag(
-    program: Option<&DesktopEntry>,
-    launch: Option<u64>,
-    block: Option<uuid::Uuid>,
-) -> Option<u64> {
+fn tag(program: Option<&DesktopEntry>, launch: Option<u64>) -> Option<u64> {
     if program.is_none() && launch.is_none() {
         return None;
     }
@@ -69,7 +61,6 @@ fn tag(
             name: program.map(|entry| entry.name.clone()).unwrap_or_default(),
             icon: program.and_then(|entry| entry.icon.clone()),
             launch,
-            block,
         });
         u64::try_from(launches.len() - 1).ok()
     })
@@ -295,18 +286,16 @@ impl DesktopHost for Linux {
         ENTRIES.set(None);
     }
 
-    fn listed(hidden: &[HostWindowId]) -> Vec<HostWindow> {
+    fn listed() -> Vec<HostWindow> {
         let Some(windows) = windows() else {
             return Vec::new();
         };
         // What a window was asked (raised, rung, minimized) counts in `changes`, beside the list.
         windows.changes().track();
         let listed = windows.list().get();
-        let opening: Vec<WindowId> = hidden.iter().map(|window| WindowId(window.0)).collect();
         listed
             .into_iter()
-            .filter(|info| !opening.contains(&info.id))
-            .map(|info| known_window(windows, info, &opening).listed())
+            .map(|info| known_window(windows, info).listed())
             .collect()
     }
 
@@ -413,19 +402,6 @@ impl DesktopHost for Linux {
         })
     }
 
-    fn opening_windows() -> Vec<(uuid::Uuid, HostWindowId)> {
-        let Some(windows) = windows() else {
-            return Vec::new();
-        };
-        windows
-            .list()
-            .get_untracked()
-            .into_iter()
-            .filter(|info| info.parent.is_none())
-            .filter_map(|info| Some((launched(info.launch).block?, HostWindowId(info.id.0))))
-            .collect()
-    }
-
     fn close(window: HostWindowId) {
         if let Some(windows) = windows() {
             let id = WindowId(window.0);
@@ -454,7 +430,7 @@ impl DesktopHost for Linux {
         windows.run(Launch {
             arguments,
             working_dir: None,
-            tag: tag(None, launch, None),
+            tag: tag(None, launch),
         });
         be_host_base::host::wake();
         true
@@ -502,11 +478,7 @@ impl DesktopHost for Linux {
     }
 }
 
-fn known_window(
-    windows: Windows,
-    info: be_host_wayland::WindowInfo,
-    opening: &[WindowId],
-) -> KnownWindow {
+fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWindow {
     let launched = launched(info.launch);
     let known = match launched.program.is_some() {
         true => Known::default(),
@@ -525,10 +497,7 @@ fn known_window(
         },
         title: info.title,
         program_id: info.program_id,
-        parent: info
-            .parent
-            .filter(|parent| !opening.contains(parent))
-            .map(|parent| HostWindowId(parent.0)),
+        parent: info.parent.map(|parent| HostWindowId(parent.0)),
         modal: info.modal,
         size: info.size,
         min_size: info.min_size,
@@ -621,7 +590,6 @@ pub struct LinuxPrograms {
     every: Arc<Entries>,
     /// Those a person may run, which the programs' list offers.
     entries: Vec<DesktopEntry>,
-    globs: MimeGlobs,
     themes: OnceLock<IconThemes>,
 }
 
@@ -631,7 +599,6 @@ impl LinuxPrograms {
         Self {
             entries: environment.programs_among(&every),
             every: Arc::new(every),
-            globs: environment.mime_globs(),
             environment,
             themes: OnceLock::new(),
         }
@@ -682,28 +649,9 @@ impl ProgramSource for LinuxPrograms {
         }
     }
 
-    fn openers(&self) -> Vec<Opener> {
-        self.entries
-            .iter()
-            .filter(|entry| !entry.mime_types.is_empty())
-            .map(|entry| Opener {
-                id: entry.id.clone(),
-                name: entry.name.clone(),
-                extensions: self.globs.extensions(&entry.mime_types),
-            })
-            .filter(|opener| !opener.extensions.is_empty())
-            .collect()
-    }
-
-    fn run(
-        &self,
-        id: &str,
-        launch: Option<u64>,
-        file: Option<(&Path, uuid::Uuid)>,
-    ) -> Option<Result<(), String>> {
+    fn run(&self, id: &str, launch: Option<u64>) -> Option<Result<(), String>> {
         let entry = self.entries.iter().find(|entry| entry.id == id)?;
-        let path = file.map(|(path, _)| path.to_string_lossy().into_owned());
-        let arguments = match self.environment.command(entry, path.as_deref()) {
+        let arguments = match self.environment.command(entry, None) {
             Ok(arguments) => arguments,
             Err(error) => {
                 eprintln!("be-host: {} did not start: {error}", entry.name);
@@ -718,7 +666,7 @@ impl ProgramSource for LinuxPrograms {
         windows.run(Launch {
             arguments,
             working_dir: entry.working_dir.clone(),
-            tag: tag(Some(entry), launch, file.map(|(_, block)| block)),
+            tag: tag(Some(entry), launch),
         });
         be_host_base::host::wake();
         Some(Ok(()))
@@ -737,7 +685,7 @@ fn status_of(
     let parent = info
         .parent
         .and_then(|parent| list.iter().find(|info| info.id == parent))
-        .map(|parent| known_window(windows, parent.clone(), &[]));
-    let record = known_window(windows, info.clone(), &[]);
+        .map(|parent| known_window(windows, parent.clone()));
+    let record = known_window(windows, info.clone());
     WindowStatus::of(&record, parent.as_ref(), info.drawn)
 }

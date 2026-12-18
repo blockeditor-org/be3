@@ -100,10 +100,10 @@ pub struct Serving {
     focus: Focus,
     /// The device its instances open for (`Serving::connect`).
     client: Option<Uuid>,
-    /// The app's block types, which it hears once, and again with the programs' editors.
+    /// The app's block types, which it hears once, and again after a restart.
     block_types: Option<std::sync::Arc<AppCatalog>>,
-    /// The programs' editors, due to the app with its block types when they change.
-    program_editors: be_host_base::program_editors::Hearing,
+    /// Whether the block types are due to the app.
+    block_types_due: bool,
     /// What the host stack changed since the last pass.
     stack_changes: be_host_stack::ChangeWatch,
     /// The messages for each instance not taken in yet, held until it is.
@@ -314,6 +314,7 @@ impl Serving {
         self.client = Some(client_id);
         if self.block_types.is_none() {
             self.block_types = Some(std::sync::Arc::clone(block_types));
+            self.block_types_due = true;
         }
     }
 

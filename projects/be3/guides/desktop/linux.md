@@ -30,10 +30,11 @@ The parts:
 - `projects/be3/crates/be-host-wayland`: the compositor (smithay). `Compositor` is its face to be-host;
   `state.rs` the protocol handlers; `windows.rs` the window list (`Windows`, `WindowInfo`);
   `view.rs` the `WindowView`; `compositor/clipboard.rs` the clipboard; `xwayland.rs` the X11 window manager.
-- `projects/be3/crates/be-host-programs`: the `.desktop` entries, how to run them, their icons and MIME globs,
+- `projects/be3/crates/be-host-programs`: the `.desktop` entries, how to run them and their icons,
   which the compositor, the desktop host and the D-Bus services read.
 - `projects/be3/crates/be-host-desktop`: `desktop_host/linux.rs` implements `DesktopHost` over the compositor;
-  `programs.rs` lists programs as block editors; `remap/linux.rs` holds the input remapper.
+  `programs.rs` lists, launches and runs the programs installed; `remap/linux.rs` holds the input
+  remapper.
 - `projects/be3/crates/be-host-services`: everything on D-Bus (projects/be3/guides/desktop/linux_services.md).
 - `projects/be3/crates/be-host`: `src/host_platform.rs` keeps the desktop's host, programs and remapper;
   `src/root/window.rs` draws program windows among the root's surfaces;
@@ -81,34 +82,6 @@ them.
 
 ## Files opened in programs
 
-Under `--desktop` a program with a `.desktop` entry is an editor of every block whose type has a
-plain-file form (its manifest's `plain_file`, projects/be3/guides/type_modules.md) and whose file name has an extension the entry's
-`MimeType` names. So an EPUB file block opens in KOReader as a tab of whichever shell opened it.
-MIME types become extensions through shared-mime-info's globs (be-host-wayland's `MimeGlobs`).
-
-be-host-desktop's `programs.rs` adds one `EditorDescriptor` per such program to the catalog every
-app gets (`Edits::Any`, with `extensions`). Its editor id (`programs::editor_id`) hashes the desktop
-id, so a saved tab names the same program next time. be-sdk-ui's `BlockCatalog` lists it after the
-type's own editors, matched by `BlockInfo::file_name`, and `own_editor` falls back to it for a type
-with no editor of its own. Elsewhere no program is listed.
-
-When a child view asks for a block in a program, `HostedChild` shows a `ProgramSurface` and
-`programs::show` runs a session:
-
-- **Write out.** `be_host_stack::plain_file` gets the file form and `programs/files.rs` writes it
-  to `DATA/files/<block id>/<file name>`, only when the bytes differ, so what a program keeps beside
-  the file (KOReader's `.sdr/` reading position) stays valid.
-- **Launch.** `Programs::open_file` runs the entry with the path for `%f`/`%F`/`%u`/`%U`, tagged
-  with the block, so its first toplevel is bound to the view (`DesktopHost::opening_windows`).
-- **Hidden from the shell.** A bound window is left out of `WindowsWatch`
-  (`programs::bound_windows`), so the desktop neither floats it nor keeps a placeholder for it.
-- **Write back.** `programs/watch.rs` watches the folder; a changed file goes back into the block
-  as a `from-file` commit. A file changed while nothing watched is taken back on the next open.
-- **Close.** Closing the tab asks the window to close, so the program saves as usual.
-
-A single-instance program that hands a second file to its running process (Krita) opens a window
-that is not tagged, so it shows as an ordinary window.
-
-To try it, give a program an entry in `/usr/local/share/applications` (`:dev` moves
-`XDG_DATA_HOME`, so the user's own entries are not read), sync a file into a workspace with
-`be WORKSPACE sync DIR` (projects/be3/guides/sync.md) and click it in the files.
+No block opens in a program: the own UI's program sessions (a block's plain file written out,
+the program launched on it, its window bound to the view, saves taken back) were deleted, and
+building them again through the root is projects/be3/plans/deferred/blocks_in_programs.md.

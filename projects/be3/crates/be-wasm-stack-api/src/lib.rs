@@ -746,6 +746,33 @@ pub mod types {
         pub read: Option<LayerSettings>,
     }
 
+    /// The input remaps the host runs (be-block-input's `InputRemapper`, the block the
+    /// account's input settings name): the staged app `app`'s worker `module`, with its
+    /// configuration.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct RemapRun {
+        pub app: String,
+        pub module: String,
+        pub config: Vec<u8>,
+    }
+
+    /// The remaps as the stack holds them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HeldRemap {
+        /// Which change of them it is, which the next `remap-run` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// Whether the stack read the input settings and the remapper block
+        /// they name: until it has, `run` is none and the host keeps running
+        /// what it ran.
+        pub read: bool,
+        /// What the host runs: none while the input settings name no
+        /// remapper, or its block names nothing to run.
+        pub run: Option<RemapRun>,
+    }
+
     /// A write the host makes to a layer: the settings it lands on (`base`)
     /// and those it wants (`wanted`), each a document's encoding of the
     /// kind's type. What changed from the one to the other is carried into
@@ -770,8 +797,7 @@ pub mod types {
         /// Which change of it this is, which the next `block-types` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// be-sdk-api's `Catalog`: a root adds the editors of the programs
-        /// its host lists (`be3:root`'s `program-editors`).
+        /// be-sdk-api's `Catalog`.
         pub catalog: Vec<u8>,
         /// be-sdk-api's `list<debug-template>`.
         pub debug_templates: Vec<u8>,
@@ -1581,6 +1607,7 @@ pub mod stack {
     use super::types::EditorAsks;
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
+    use super::types::HeldRemap;
     use super::types::InStep;
     use super::types::Lifecycle;
     use super::types::OpenableBlock;
@@ -1789,6 +1816,11 @@ pub mod stack {
         /// device's), read again as they change.
         #[standing]
         async fn held_settings(kind: SettingsKind, seen: u64) -> HeldLayers;
+        /// The remaps the host runs, once they differ from the generation `seen`: at once for any
+        /// other generation, such as 0. The stack holds the remapper block the input settings it
+        /// holds name (`held-settings`), read again as it changes.
+        #[standing]
+        async fn remap_run(seen: u64) -> HeldRemap;
         /// Writes `writes` in order, each to the layer it names, or to the other while only that
         /// has a block: kept until the layer's block holds them, and sent again over what it
         /// holds as the stack restarts. Refused whole, writing none, if any write's settings do
@@ -1976,15 +2008,15 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
     CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HeldLayers, HostedBlock, InStep, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea,
-    NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture,
-    ProfileRow, PushDeviceState, PushEndpoint, PushService, Reauthenticating, ReceivedPush,
-    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownNotices, ShownNotification, ShownPreview, ShownWindow, SigningIn, StoredThumbnail,
-    SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk,
-    WindowState,
+    HeadlessRole, HeldLayers, HeldRemap, HostedBlock, InStep, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
+    MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PictureSize,
+    PreviewPicture, ProfileRow, PushDeviceState, PushEndpoint, PushService, Reauthenticating,
+    ReceivedPush, RecoveryArea, Refusal, RelayedFrames, RemapRun, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, ShownWindow, SigningIn,
+    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
+    WindowMenuAsk, WindowState,
 };

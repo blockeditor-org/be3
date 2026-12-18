@@ -21,9 +21,9 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, InStep,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
+    InStep, OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite,
+    Shown, ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
     stack::embed as stack,
 };
 
@@ -744,6 +744,11 @@ impl Stack {
         self.ask(|connection| stack::held_settings(connection, kind, seen))
     }
 
+    /// The input remaps as the instance holds them, once they differ from the generation `seen`.
+    pub fn remap_run(&self, seen: u64) -> Answer<HeldRemap> {
+        self.ask(|connection| stack::remap_run(connection, seen))
+    }
+
     /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
     pub fn write_settings(
         &self,
@@ -964,7 +969,8 @@ impl Stack {
 /// Relays the settings the host applies itself from the stack's instance `stack` to the host
 /// (projects/be3/guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
 /// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
-/// as the instance counts its own. Called for each instance the root reaches the stack through,
+/// as the instance counts its own, and the input remaps it holds (`remap-run`) the host runs
+/// (`host.apply-remap`) once it read them. Called for each instance the root reaches the stack through,
 /// right after `reach_through`; the watches end once it is let go of. The host's writes are
 /// relayed apart (`relay_settings_writes`).
 pub fn relay_settings(stack: &Stack) {
@@ -983,6 +989,16 @@ pub fn relay_settings(stack: &Stack) {
             }
         });
     }
+    let instance = stack.clone();
+    be_wasm_ops::guest::spawn(async move {
+        let mut seen = 0;
+        while let Ok(held) = instance.remap_run(seen).await {
+            seen = held.generation;
+            if held.read && host::apply_remap(held.run).await.is_err() {
+                return;
+            }
+        }
+    });
 }
 
 /// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the

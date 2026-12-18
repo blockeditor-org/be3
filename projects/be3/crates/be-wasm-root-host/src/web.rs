@@ -469,16 +469,6 @@ impl Root {
         }
     }
 
-    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
-    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before, stepped
-    /// for them at once if it waits on them.
-    pub fn show_program_editors(&self, editors: Vec<u8>) {
-        let answered = self.shared.core.borrow_mut().show_program_editors(editors);
-        if answered {
-            ring(self.shared.id);
-        }
-    }
-
     /// Shows the person `shown`, the host's notices, oldest first, in place of those shown
     /// before: the root hears them from its `host.notices`, stepped for them at once if it waits
     /// on that.
@@ -570,6 +560,12 @@ impl Root {
         be_wasm_root_api::LayerSettings,
     )> {
         self.shared.core.borrow_mut().take_applied_settings()
+    }
+
+    /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
+    /// since the last call: as the stack's instance holds them.
+    pub fn take_applied_remap(&self) -> Option<Option<be_wasm_root_api::RemapRun>> {
+        self.shared.core.borrow_mut().take_applied_remap()
     }
 
     /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),

@@ -1779,11 +1779,9 @@ dependencies = [
  "be-block",
  "be-block-content",
  "be-block-input",
- "be-block-type-host",
  "be-host-base",
  "be-host-programs",
  "be-host-remap-host",
- "be-host-stack",
  "be-host-staged",
  "be-host-wayland",
  "be-host-win32",
@@ -1795,7 +1793,6 @@ dependencies = [
  "beui-host",
  "beui-platform-drm",
  "image",
- "notify",
  "pollster",
  "uuid",
  "wgpu",
@@ -1987,7 +1984,6 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
- "wasm-bindgen-futures",
  "zeroize",
 ]
 

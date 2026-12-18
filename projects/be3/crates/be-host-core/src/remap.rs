@@ -1,0 +1,85 @@
+//! The input remaps the stack's instance holds (`be3:stack`'s `remap-run`): the remapper block
+//! the input settings name (be-block-input's `InputRemapper`), read as it changes, and what it
+//! runs.
+
+use be_block_content::be_block_model::Document;
+use be_block_content::{BlockContent, Root};
+use be_block_input::InputRemapper;
+use be_wasm_stack_api::RemapRun;
+use uuid::Uuid;
+
+use crate::held_settings::LayerBlocks;
+
+#[derive(Default)]
+pub struct Remap {
+    /// The block the input settings named at the last step, none while they name none.
+    block: Option<Uuid>,
+    /// Whether the block is read again at the next step.
+    due: bool,
+    /// Whether the input settings, and the block they name, were read since they last changed.
+    read: bool,
+    run: Option<RemapRun>,
+}
+
+impl Remap {
+    /// Whether the input settings and the block they name were read, so `run` is what to run.
+    pub fn read(&self) -> bool {
+        self.read
+    }
+
+    /// What the remapper block runs: none while the settings name none, or it names nothing.
+    pub fn run(&self) -> Option<&RemapRun> {
+        self.run.as_ref()
+    }
+
+    /// Takes in `chosen`, the remapper block the input settings name (none until they are read),
+    /// and reads it from `blocks` where it changed (`changes`).
+    pub fn step(
+        &mut self,
+        chosen: Option<Option<Uuid>>,
+        changes: &be_host_stack::Changes,
+        blocks: &mut dyn LayerBlocks,
+    ) {
+        let Some(chosen) = chosen else {
+            return;
+        };
+        if chosen != self.block {
+            // Another block: unread until it is, so the host keeps what it runs meanwhile.
+            self.block = chosen;
+            self.read = false;
+            self.due = true;
+        }
+        let Some(block) = chosen else {
+            self.read = true;
+            self.run = None;
+            return;
+        };
+        if !std::mem::take(&mut self.due) && !changes.block(block) {
+            return;
+        }
+        blocks.hold(block, InputRemapper::CONTENT_TYPE);
+        // One not loaded yet is read once it arrives, which the stack tells of.
+        let Some(content) = blocks
+            .content(block)
+            .filter(|content| content.content_type == InputRemapper::CONTENT_TYPE)
+        else {
+            self.due = true;
+            return;
+        };
+        self.read = true;
+        self.run = Document::<InputRemapper>::decode(content.bytes())
+            .ok()
+            .and_then(|document| {
+                let remapper = document.root();
+                let (app, module, config) = remapper.runs()?;
+                Some(RemapRun {
+                    app: app.to_owned(),
+                    module: module.to_owned(),
+                    config: config.to_vec(),
+                })
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests;

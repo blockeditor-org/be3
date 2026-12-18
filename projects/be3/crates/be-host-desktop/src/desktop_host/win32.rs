@@ -361,7 +361,7 @@ impl DesktopHost for Win32 {
         }
     }
 
-    fn listed(hidden: &[HostWindowId]) -> Vec<HostWindow> {
+    fn listed() -> Vec<HostWindow> {
         if let Some(signals) = signals() {
             signals.changes.track();
         }
@@ -370,20 +370,14 @@ impl DesktopHost for Win32 {
             SHAPING.with_borrow_mut(|shaping| {
                 shaping.observe(&snapshot);
                 NOTES.with_borrow(|notes| {
-                    NAMES.with_borrow(|names| {
-                        win32_map::listed(&snapshot, hidden, shaping, notes, names)
-                    })
+                    NAMES.with_borrow(|names| win32_map::listed(&snapshot, shaping, notes, names))
                 })
             })
         })
     }
 
-    fn opening_windows() -> Vec<(uuid::Uuid, HostWindowId)> {
-        Vec::new()
-    }
-
     fn window_statuses() -> Vec<(HostWindowId, WindowStatus)> {
-        Self::listed(&[])
+        Self::listed()
             .into_iter()
             .filter_map(|window| Some((window.id, Self::window_status(window.id)?)))
             .collect()
@@ -1026,18 +1020,8 @@ impl ProgramSource for WindowsPrograms {
         })
     }
 
-    fn run(
-        &self,
-        id: &str,
-        launch: Option<u64>,
-        file: Option<(&std::path::Path, uuid::Uuid)>,
-    ) -> Option<Result<(), String>> {
+    fn run(&self, id: &str, launch: Option<u64>) -> Option<Result<(), String>> {
         let program = self.0.iter().find(|program| program.id == id)?.clone();
-        if file.is_some() {
-            return Some(Err(
-                "Files cannot be opened in Windows programs yet.".to_owned()
-            ));
-        }
         if !Win32::running() {
             return Some(Err("Programs cannot run here.".to_owned()));
         }

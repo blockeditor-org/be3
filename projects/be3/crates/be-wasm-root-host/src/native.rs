@@ -346,15 +346,6 @@ impl Root {
         }
     }
 
-    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
-    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before. If the
-    /// root waits on them, its bell rings, which wakes the host to step it.
-    pub fn show_program_editors(&mut self, editors: Vec<u8>) {
-        if self.core.show_program_editors(editors) {
-            self.bell.ring();
-        }
-    }
-
     /// Tells the root whether the host's system is short of memory (`host.memory-pressure`):
     /// while it is, the root stops the apps it idles at once. If the root waits on it, its bell
     /// rings, which wakes the host to step it.
@@ -459,6 +450,12 @@ impl Root {
         be_wasm_root_api::LayerSettings,
     )> {
         self.core.take_applied_settings()
+    }
+
+    /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
+    /// since the last call: as the stack's instance holds them.
+    pub fn take_applied_remap(&mut self) -> Option<Option<be_wasm_root_api::RemapRun>> {
+        self.core.take_applied_remap()
     }
 
     /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),

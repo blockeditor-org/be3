@@ -21,6 +21,7 @@ pub mod host {
     use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::PushEndpoint;
     use be_wasm_stack_api::types::ReceivedPush;
+    use be_wasm_stack_api::types::RemapRun;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::ShownNotices;
@@ -287,20 +288,6 @@ pub mod host {
         pub generation: u64,
         /// The question, while the host asks it.
         pub asking: Option<DisplayQuestion>,
-    }
-
-    /// The editors of the programs the host lists, as the app protocol's
-    /// `catalog` names editors (`editor-descriptor`), in be-wasm-ops'
-    /// encoding, which the root adds to the stack's catalog (`be3:stack`'s
-    /// `block-types`) it tells its apps.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ProgramEditors {
-        /// Which change of them this is, which the next `program-editors`
-        /// call names as `seen`: never 0.
-        pub generation: u64,
-        /// be-sdk-api's `list<editor-descriptor>`.
-        pub editors: Vec<u8>,
     }
 
     /// Whether the host's system is short of memory, as `memory-pressure`
@@ -648,6 +635,11 @@ pub mod host {
         /// settings, applies them and keeps them on the device. It answers at
         /// once.
         async fn apply_settings(kind: SettingsKind, held: LayerSettings);
+        /// Runs the input remaps the stack's instance holds (`be3:stack`'s
+        /// `remap-run`, which a root that reaches the stack through its
+        /// instance watches and hands on once it read them), or none. It
+        /// answers at once.
+        async fn apply_remap(run: Option<RemapRun>);
         /// The host's writes to the settings it applies itself since this was
         /// last answered (keeping or reverting a display mode, cycling the
         /// theme), each kind's in order, once there are some, which a root that
@@ -714,12 +706,6 @@ pub mod host {
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
-        /// The editors of the programs the host lists, once they differ from
-        /// the generation `seen`, as `notices` answers: the root adds them to
-        /// the stack's catalog it tells every app it embeds, which reads its
-        /// block types' names and icons from it.
-        #[standing]
-        async fn program_editors(seen: u64) -> ProgramEditors;
         /// How the block whose thumbnail the root read through the stack's
         /// instance (`read`, its `thumbnail`) is shown, placed as a preview by an
         /// editor in the root's `placer` instance, as `thumbnail` answers for
@@ -1126,8 +1112,8 @@ pub use be_wasm_stack_api::{
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
     PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
+    RelayedFrames, RemapRun, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind,
+    SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
     ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
     ShownNotification, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
@@ -1137,8 +1123,7 @@ pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Window
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow,
-    ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer,
-    ViewRect, WarmApp,
+    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow, ProgramWindows,
+    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

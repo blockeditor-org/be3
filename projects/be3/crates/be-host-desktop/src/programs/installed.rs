@@ -1,12 +1,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use be_host_base::host::{Mailbox, Post};
 use be_sdk_api::{HostImage, HostProgram, ProgramCatalog, ProgramsWatch};
-use uuid::Uuid;
 
 pub(super) const WAITING_ICON_SIZE: u32 = 64;
 const ICON_BUDGET: usize = be_sdk_api::MAX_BLOB_BYTES / 2;
@@ -18,12 +16,6 @@ pub(crate) const SHELL: [&str; 2] = ["sh", "-c"];
 #[cfg(windows)]
 pub(crate) const SHELL: [&str; 3] = ["cmd.exe", "/D", "/C"];
 
-pub struct Opener {
-    pub id: String,
-    pub name: String,
-    pub extensions: Vec<String>,
-}
-
 pub trait ProgramSource: Send + Sync + Sized + 'static {
     fn list() -> Self;
 
@@ -31,16 +23,7 @@ pub trait ProgramSource: Send + Sync + Sized + 'static {
 
     fn icon(&self, id: &str, pixels: u32) -> Option<HostImage>;
 
-    fn run(
-        &self,
-        id: &str,
-        launch: Option<u64>,
-        file: Option<(&Path, Uuid)>,
-    ) -> Option<Result<(), String>>;
-
-    fn openers(&self) -> Vec<Opener> {
-        Vec::new()
-    }
+    fn run(&self, id: &str, launch: Option<u64>) -> Option<Result<(), String>>;
 
     fn adopted(&self) {}
 }
@@ -56,12 +39,7 @@ impl ProgramSource for () {
         None
     }
 
-    fn run(
-        &self,
-        _id: &str,
-        _launch: Option<u64>,
-        _file: Option<(&Path, Uuid)>,
-    ) -> Option<Result<(), String>> {
+    fn run(&self, _id: &str, _launch: Option<u64>) -> Option<Result<(), String>> {
         None
     }
 }
@@ -122,7 +100,8 @@ impl<S: ProgramSource> Programs<S> {
         self.0.borrow_mut().scan(pixels);
     }
 
-    pub fn scanned(&self) -> bool {
+    #[cfg(test)]
+    fn scanned(&self) -> bool {
         self.0.borrow().scanned
     }
 
@@ -132,10 +111,6 @@ impl<S: ProgramSource> Programs<S> {
 
     pub fn launch(&self, key: &str, launch: Option<u64>) {
         self.0.borrow_mut().launch(key, launch);
-    }
-
-    pub fn open_file(&self, key: &str, file: &Path, block: Uuid) -> Result<(), String> {
-        self.0.borrow().run(key, None, Some((file, block)))
     }
 
     #[cfg(test)]
@@ -228,10 +203,9 @@ impl<S: ProgramSource> Installed<S> {
 
     fn listed_now(&mut self) {
         for (key, launch) in std::mem::take(&mut self.waiting) {
-            let _ = self.run(&key, launch, None);
+            let _ = self.run(&key, launch);
         }
         self.announce();
-        super::name_editors(&self.openers());
     }
 
     fn announce(&self) {
@@ -267,32 +241,20 @@ impl<S: ProgramSource> Installed<S> {
             .collect()
     }
 
-    fn openers(&self) -> Vec<Opener> {
-        self.source
-            .as_ref()
-            .map(|source| source.openers())
-            .unwrap_or_default()
-    }
-
     fn launch(&mut self, key: &str, launch: Option<u64>) {
         if !self.scanned {
             self.waiting.push((key.to_owned(), launch));
             self.scan(WAITING_ICON_SIZE);
             return;
         }
-        let _ = self.run(key, launch, None);
+        let _ = self.run(key, launch);
     }
 
-    fn run(
-        &self,
-        key: &str,
-        launch: Option<u64>,
-        file: Option<(&Path, Uuid)>,
-    ) -> Result<(), String> {
+    fn run(&self, key: &str, launch: Option<u64>) -> Result<(), String> {
         let ran = self
             .source
             .as_ref()
-            .and_then(|source| source.run(key, launch, file));
+            .and_then(|source| source.run(key, launch));
         ran.unwrap_or_else(|| {
             eprintln!("be-host: no program {key} is installed");
             let problem = format!("{key} could not be opened: it is not installed");

@@ -163,7 +163,6 @@ impl Platform {
         let mut platform = Self::new(HostStateStore::open(
             data_dir.join(host_state::HOST_STATE_FILE),
         )?);
-        platform.programs.keep_files_in(data_dir.join("files"));
         platform.data_dir = data_dir;
         // Whether this device can show notifications (Settings' push switch): natively it cannot
         // yet.

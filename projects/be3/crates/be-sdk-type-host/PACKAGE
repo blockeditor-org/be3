@@ -84,20 +84,6 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block-repository:be-block-repository",
-                "//projects/be3/crates/be-block-search-index:be-block-search-index",
-                "//projects/be3/crates/be-block:be-block",
-                "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [
