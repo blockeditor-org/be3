@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-texture-readback"
+description = "Reads a wgpu texture's pixels back as RGBA, for screenshots and tests, knowing nothing of what drew them"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+wgpu.workspace = true
+
+[lints]
+workspace = true
