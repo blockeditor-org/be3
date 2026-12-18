@@ -1,21 +1,21 @@
 //! The pictures of the previews the root shows (projects/be3/guides/blocks/host.md, "Thumbnails"): the
-//! thumbnails the root read of the stack's instance, offered to the apps that draw them, the
+//! kept thumbnails the root read of the stack's instance, offered as PNG to the apps that draw
+//! them, the
 //! previews' pictures read back from their surfaces for the root to keep, and the pictures the
 //! root passes between its apps.
 
 mod pictures;
 
 use be_wasm_root_host::Root;
-use be_wasm_stack_api::ThumbnailRead;
 
-/// Answers the root's thumbnail calls: `host.offer-thumbnail` from the read the root made of the
-/// stack's instance, offering its picture to the placer's app, and `host.keep-picture` by
+/// Answers the root's thumbnail calls: `host.offer-png`, offering a kept thumbnail's picture to
+/// the placer's app, and `host.keep-picture` by
 /// reading the surface back and encoding it for the root to keep. And the
 /// pictures the root offers and withdraws (`host.offer-picture`, `host.withdraw-picture`): the
 /// root says which pictures each app holds, and the host copies their pixels.
 pub(super) fn serve_thumbnails(root: &mut Root) {
-    use be_wasm_root_api::{KeptPicture, KeptThumbnail, ThumbnailAnswer};
-    use be_wasm_stack_api::PictureSize;
+    use be_wasm_host_types::PictureSize;
+    use be_wasm_root_api::KeptPicture;
     for offer in root.take_picture_offers() {
         let offered = root
             .offer_surface(offer.instance, offer.surface, offer.placer, offer.image)
@@ -26,37 +26,14 @@ pub(super) fn serve_thumbnails(root: &mut Root) {
         root.withdraw(placer, image);
         super::painting::forget_pixels(image);
     }
-    for ask in root.take_thumbnail_asks() {
-        // Where no picture passes between instances (the web), every preview is drawn live.
-        if !root.passes_pictures() {
-            root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
-            continue;
-        }
-        let kept = match ask.read {
-            ThumbnailRead::Live => {
-                root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
-                continue;
-            }
-            ThumbnailRead::None(source) => {
-                root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
-                continue;
-            }
-            ThumbnailRead::Kept(kept) => kept,
-        };
-        let offered = pictures::pixels_of(&kept.picture).filter(|(rgba, width, height)| {
-            offer(root, ask.placer, ask.image, rgba, *width, *height)
-        });
-        let answer = match offered {
-            Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
-                width,
-                height,
-                current: kept.current,
-                app: kept.app,
-                source: kept.source,
-            }),
-            None => ThumbnailAnswer::None(kept.source),
-        };
-        root.answer_thumbnail(ask.id, answer);
+    // A block's kept thumbnail the root read, offered to its placer as it stands.
+    for offer_png in root.take_png_offers() {
+        let offered = pictures::pixels_of(&offer_png.png)
+            .filter(|(rgba, width, height)| {
+                offer(root, offer_png.placer, offer_png.image, rgba, *width, *height)
+            })
+            .map(|(_, width, height)| PictureSize { width, height });
+        root.answer_picture_offer(offer_png.id, offered);
     }
     // A picture to keep is offered to its placer at once.
     for keep in root.take_thumbnail_keeps() {

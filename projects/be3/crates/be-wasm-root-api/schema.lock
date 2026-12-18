@@ -192,10 +192,10 @@ struct HostOfferPictureArgs
   3 placer
   4 image
 
-struct HostOfferThumbnailArgs
+struct HostOfferPngArgs
   1 placer
   2 image
-  3 read
+  3 png
 
 struct HostOpenPageArgs
   1 url
@@ -319,13 +319,6 @@ struct KeptPicture
   2 height
   3 picture
 
-struct KeptThumbnail
-  1 width
-  2 height
-  3 current
-  4 app
-  5 source
-
 struct KindWrites
   1 kind
   2 writes
@@ -434,11 +427,6 @@ struct StatisticRow
   4 average
   5 peak
 
-enum ThumbnailAnswer
-  1 Live
-  2 None
-  3 Kept
-
 struct ViewRect
   1 min_x
   2 min_y
@@ -504,7 +492,7 @@ interface host
   43 apply_settings
   44 settings_writes
   45 retired program_editors
-  46 offer_thumbnail
+  46 retired offer_thumbnail
   47 keep_picture
   48 lifecycle
   49 retired published
@@ -541,6 +529,7 @@ interface host
   80 memory_pressure
   81 passes_pictures
   82 apply_remap
+  83 offer_png
 
 interface input
   1 deliver

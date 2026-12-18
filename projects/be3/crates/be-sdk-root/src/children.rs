@@ -4263,6 +4263,7 @@ mod pictures;
 mod thumbnails;
 
 pub use pictures::{set_passes_pictures, settle_pictures};
+pub(crate) use pictures::passes_pictures;
 mod windows;
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
-    use be_wasm_host_types::{RemapRun, ViewSize, WindowState};
+    use be_wasm_host_types::{PictureSize, RemapRun, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
@@ -1395,13 +1395,6 @@ pub mod types {
         pub offered: Option<PictureSize>,
     }
 
-    /// The size in pixels of a picture the host offered an app.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen)]
-    pub struct PictureSize {
-        pub width: u32,
-        pub height: u32,
-    }
 
     /// How the root shows a child placed as a preview (the app protocol's
     /// `child-mode.preview`).
@@ -1847,7 +1840,7 @@ pub use types::{
     HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
     PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
     RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
     SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,

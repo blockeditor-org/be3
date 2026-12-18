@@ -20,13 +20,12 @@ pub mod host {
     use be_wasm_host_types::WindowState;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::LayerSettings;
-    use be_wasm_stack_api::types::PictureSize;
+    use be_wasm_host_types::PictureSize;
     use be_wasm_stack_api::types::PushEndpoint;
     use be_wasm_stack_api::types::ReceivedPush;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::ShownNotification;
-    use be_wasm_stack_api::types::ThumbnailRead;
 
     use super::input::DroppedFile;
 
@@ -367,23 +366,6 @@ pub mod host {
         pub pressed: bool,
     }
 
-    /// A block's kept thumbnail, which the host offered a placer
-    /// (projects/be3/guides/blocks/host.md, "Thumbnails").
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct KeptThumbnail {
-        pub width: u32,
-        pub height: u32,
-        /// Whether it shows the block's content as its head holds it now: one
-        /// that does not is shown while a new one is drawn.
-        pub current: bool,
-        /// The manifest id of the app whose editor drew it: one drawn by
-        /// another than the block's editor now is drawn again.
-        pub app: String,
-        /// The content the block's head holds now (a thumbnail's `source`),
-        /// which a picture drawn from here on shows at least.
-        pub source: Vec<u8>,
-    }
 
     /// A preview's picture the host read back and offered its placer
     /// (`keep-picture`), which the root keeps as its block's thumbnail through
@@ -397,20 +379,6 @@ pub mod host {
         pub picture: Vec<u8>,
     }
 
-    /// How a block placed as a preview is shown (`thumbnail`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ThumbnailAnswer {
-        /// It is open on this device, so its preview is drawn live by its
-        /// editor, as the root draws any preview.
-        Live,
-        /// It has no thumbnail this account may read: the content its head
-        /// holds now (a thumbnail's `source`), empty for a block with none.
-        None(Vec<u8>),
-        /// Its thumbnail, which the host offered the placer's app as the
-        /// image the root named.
-        Kept(KeptThumbnail),
-    }
 
     /// What the host's platform asks of the block stack for this device's pushes
     /// (`push-asks`), by the id the root answers it by (`answer-push`).
@@ -771,12 +739,10 @@ pub mod host {
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
-        /// How the block whose thumbnail the root read through the stack's
-        /// instance (`read`, its `thumbnail`) is shown, placed as a preview by an
-        /// editor in the root's `placer` instance, as `thumbnail` answers for
-        /// the host's own stack: its picture offered to `placer` as `image`, or
-        /// drawn live where pictures pass between no instances (the web).
-        async fn offer_thumbnail(placer: u64, image: u64, read: ThumbnailRead) -> ThumbnailAnswer;
+        /// Offers the root's `placer` instance, as `image`, the picture `png`
+        /// (a block's kept thumbnail the root read): its size, or none where it
+        /// could not be decoded or offered.
+        async fn offer_png(placer: u64, image: u64, png: Vec<u8>) -> Option<PictureSize>;
         /// Reads back and offers the root's `placer` instance as `image` the
         /// preview view a render painted, as `keep-thumbnail` does, for a root
         /// that keeps it through the stack's instance (its `keep-thumbnail`):
@@ -1176,9 +1142,9 @@ pub fn executor<
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion,
-    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
+    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KindWrites,
     LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PlayerStatus, PowerAction,
     ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StackStart,
-    StagedApp, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
+    StagedApp, StatisticRow, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;
