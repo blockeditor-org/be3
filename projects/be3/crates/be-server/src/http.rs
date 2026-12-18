@@ -20,8 +20,10 @@ use std::{
     convert::Infallible,
     net::IpAddr,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+
+use tokio::time::Instant;
 
 use axum::{
     Extension, Router,
