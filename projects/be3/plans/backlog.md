@@ -36,14 +36,6 @@ by keyboard and what they announce. Done when: a be-app-desktop test, with a pic
 as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
 announces in its accessibility tree.
 
-## 46. A page test of a terminal's Ctrl+V under a root
-
-On the page, be-sdk-root's `forward` keeps the browser's paste after Ctrl+V from a window that
-takes the clipboard's keys (`page_paste_kept`, unit-tested alone), so a terminal hears the chord
-alone. No page test drives it end to end yet. Done when: a page test of a terminal's (or a test
-app's that takes the clipboard's keys) Ctrl+V under a root sees the chord and no paste, and
-Ctrl+Shift+V one paste.
-
 ## 47. Two web instances granted the same files
 
 On the web, each instance granted files has a files.js worker of its own, holding a sync access
