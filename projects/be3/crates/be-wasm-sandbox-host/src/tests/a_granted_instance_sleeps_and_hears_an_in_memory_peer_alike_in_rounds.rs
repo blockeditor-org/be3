@@ -21,12 +21,17 @@ impl Net for Echo {
         Box::new(Echoed { events })
     }
 
-    fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
+    fn fetch(
+        &self,
+        request: Request,
+        done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
+    ) -> be_wasm_capabilities_api::host::Fetching {
         done(Ok(Response {
             status: 200,
             headers: request.headers,
             body: request.body,
         }));
+        Box::new(())
     }
 }
 

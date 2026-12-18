@@ -11,9 +11,16 @@
 //! Every JavaScript object stays on the worker's one thread, in `SOCKETS`; what the instance holds
 //! names its socket by id.
 
-use std::{cell::RefCell, collections::HashMap};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+};
 
-use be_wasm_capabilities_api::net::{Failure, Header, Request, Response};
+use be_wasm_capabilities_api::{
+    host::Fetching,
+    net::{FETCH_TIMEOUT, Failure, Header, Request, Response},
+};
 use be_wasm_capabilities_host::{Net, Socket, SocketEvent, SocketEvents};
 use js_sys::{Array, ArrayBuffer, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
@@ -223,19 +230,102 @@ impl Net for Browser {
         Box::new(BrowserSocket(id))
     }
 
-    fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
-        let made = make(&request);
+    fn fetch(
+        &self,
+        request: Request,
+        done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
+    ) -> Fetching {
+        let controller = match web_sys::AbortController::new() {
+            Ok(controller) => controller,
+            Err(error) => {
+                done(Err(Failure::Failed(describe(&error))));
+                return Box::new(());
+            }
+        };
+        let made = make(&request, &controller.signal());
+        let id = FETCHES.with_borrow_mut(|fetches| {
+            let id = fetches.next;
+            fetches.next = fetches.next.wrapping_add(1);
+            let timed_out = Rc::new(Cell::new(false));
+            let fire = Closure::<dyn FnMut()>::new({
+                let (controller, timed_out) = (controller.clone(), Rc::clone(&timed_out));
+                move || {
+                    timed_out.set(true);
+                    controller.abort();
+                }
+            });
+            let timeout = scope()
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    fire.as_ref().unchecked_ref(),
+                    FETCH_TIMEOUT.as_millis() as i32,
+                )
+                .unwrap_or(-1);
+            fetches.held.insert(
+                id,
+                Abort {
+                    controller,
+                    timeout,
+                    timed_out,
+                    _fire: fire,
+                },
+            );
+            id
+        });
         wasm_bindgen_futures::spawn_local(async move {
-            done(match made {
+            let exchanged = match made {
                 Ok(made) => exchange(made, request.limit).await,
                 Err(why) => Err(Failure::Invalid(why)),
+            };
+            // One cancelled was let go of: no one waits for its answer.
+            let Some(abort) = FETCHES.with_borrow_mut(|fetches| fetches.held.remove(&id)) else {
+                return;
+            };
+            scope().clear_timeout_with_handle(abort.timeout);
+            done(match abort.timed_out.get() {
+                true => Err(Failure::Failed(format!(
+                    "no answer came within {} s",
+                    FETCH_TIMEOUT.as_secs_f64()
+                ))),
+                false => exchanged,
             });
         });
+        Box::new(BrowserFetch(id))
+    }
+}
+
+thread_local! {
+    /// Each request on its way, by id, with what aborts it.
+    static FETCHES: RefCell<Fetches> = RefCell::default();
+}
+
+#[derive(Default)]
+struct Fetches {
+    next: u32,
+    held: HashMap<u32, Abort>,
+}
+
+struct Abort {
+    controller: web_sys::AbortController,
+    /// The timeout that aborts it once no answer came in time (`net::FETCH_TIMEOUT`).
+    timeout: i32,
+    timed_out: Rc<Cell<bool>>,
+    _fire: Closure<dyn FnMut()>,
+}
+
+/// A request on its way, by its id in `FETCHES`: dropped, it is aborted.
+struct BrowserFetch(u32);
+
+impl Drop for BrowserFetch {
+    fn drop(&mut self) {
+        if let Some(abort) = FETCHES.with_borrow_mut(|fetches| fetches.held.remove(&self.0)) {
+            scope().clear_timeout_with_handle(abort.timeout);
+            abort.controller.abort();
+        }
     }
 }
 
 /// `request` as the browser sends it, or why the browser refuses its URL or a header.
-fn make(request: &Request) -> Result<web_sys::Request, String> {
+fn make(request: &Request, signal: &web_sys::AbortSignal) -> Result<web_sys::Request, String> {
     let headers = web_sys::Headers::new().map_err(|error| describe(&error))?;
     for Header { name, value } in &request.headers {
         if OWN_HEADERS.iter().any(|own| name.eq_ignore_ascii_case(own)) {
@@ -253,6 +343,7 @@ fn make(request: &Request) -> Result<web_sys::Request, String> {
         false => web_sys::RequestCredentials::Omit,
     });
     init.set_headers(&headers);
+    init.set_signal(Some(signal));
     if !request.body.is_empty() {
         init.set_body(&Uint8Array::from(request.body.as_slice()).into());
     }

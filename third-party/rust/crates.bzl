@@ -67892,6 +67892,8 @@ third_party = {
                     ":wasm-bindgen-0.2.130",
                 ],
                 "features": [
+                    "AbortController",
+                    "AbortSignal",
                     "AngleInstancedArrays",
                     "BinaryType",
                     "Blob",

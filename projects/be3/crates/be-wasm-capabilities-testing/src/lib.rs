@@ -13,10 +13,18 @@
 //! - `granting APP`: spawns APP's type module granting it timers, and reports `spawned` once it
 //!   started, or why not;
 //! - `hang APP`: spawns APP's type module, waits for it to start, sends it the echo guest's `hang`
-//!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it and
-//!   reports `let go`;
+//!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it (and a
+//!   request `hold-fetch` keeps) and reports `let go`;
 //! - `app APP MODULE` and `compile`: spawn a staged app's module, and compile the bytes `hello`,
 //!   reporting `spawned` and `compiled`, or why not;
+//! - `drain URL`: opens a WebSocket to URL and takes every message it hears until it ends,
+//!   reporting `heard COUNT then ended` or `heard COUNT then failed WHY`;
+//! - `sends COUNT BYTES URL`: opens a WebSocket to URL and, without waiting for it to open, sends
+//!   COUNT messages of BYTES bytes at once, reporting how the last was answered, `sent` or
+//!   `refused WHY`, and keeping the socket and the rest waiting;
+//! - `drop-fetch URL`: starts a GET of URL and drops it in the same step, reporting `dropped`;
+//! - `hold-fetch URL`: starts a GET of URL and keeps it waiting, reporting `fetching`, until
+//!   `let-go` drops it;
 //! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
 //! - `fetch-bad URL`: GETs URL with a header whose value holds a line break, which no request
 //!   may send, and reports what it fetched or `failed` and why;
@@ -76,6 +84,8 @@ type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
 thread_local! {
     /// The type module `hang` keeps mid-step, until `let-go`.
     static HANGING: RefCell<Option<Instance>> = const { RefCell::new(None) };
+    /// The request `hold-fetch` keeps waiting, until `let-go`.
+    static FETCHING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
     /// The socket `hold` keeps open.
     static HELD: RefCell<Option<net::Socket>> = const { RefCell::new(None) };
 }
@@ -194,6 +204,56 @@ async fn run(command: &str) -> Result<String, String> {
                 None => Ok("ended".to_owned()),
             }
         }
+        ["drain", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            let mut heard = 0;
+            loop {
+                match socket.next().await.map_err(|error| format!("{error:?}"))? {
+                    Ok(Some(_)) => heard += 1,
+                    Ok(None) => return Ok(format!("heard {heard} then ended")),
+                    Err(why) => return Ok(format!("heard {heard} then failed {why}")),
+                }
+            }
+        }
+        ["sends", count, rest] => {
+            let count: usize = count.parse().map_err(|_| "not a number")?;
+            let (bytes, url) = rest.split_once(' ').ok_or("no URL")?;
+            let bytes: usize = bytes.parse().map_err(|_| "not a number")?;
+            let socket = net::Socket::new(url.to_string(), header());
+            // Each started at once, the last awaited: the ones before it wait on the socket.
+            let mut sends: Vec<_> = (0..count).map(|_| socket.send(vec![0; bytes])).collect();
+            let last = sends.pop().ok_or("no sends")?;
+            let sent = last.await.map_err(|error| format!("{error:?}"))?;
+            std::mem::forget(sends);
+            std::mem::forget(socket);
+            match sent {
+                Ok(()) => Ok("sent".to_owned()),
+                Err(why) => Ok(format!("refused {why}")),
+            }
+        }
+        ["drop-fetch", url] => {
+            drop(net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: header(),
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            }));
+            Ok("dropped".to_owned())
+        }
+        ["hold-fetch", url] => {
+            let fetching = net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: header(),
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            });
+            FETCHING.set(Some(Box::new(fetching)));
+            Ok("fetching".to_owned())
+        }
         ["type", app] => {
             let instance = type_module(app);
             instance
@@ -236,6 +296,7 @@ async fn run(command: &str) -> Result<String, String> {
         }
         ["let-go"] => {
             HANGING.take();
+            FETCHING.take();
             Ok("let go".to_owned())
         }
         ["app", app, module] => {

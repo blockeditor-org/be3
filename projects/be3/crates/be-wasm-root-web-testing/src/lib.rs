@@ -101,6 +101,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
                 .push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
+            passed.push(a_request_its_instance_lets_go_of_is_aborted().await?);
             passed.push(
                 an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
             );
@@ -1254,6 +1255,74 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
     Ok("an instance granted the network fetched and opened a WebSocket from its worker".to_owned())
 }
 
+/// A request its instance lets go of while the server has not answered is aborted in its worker
+/// (an `AbortController`): the server sees its connection close.
+async fn a_request_its_instance_lets_go_of_is_aborted() -> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let (opened_before, closed_before) = silent_requests().await?;
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        net: true,
+        ..Capabilities::default()
+    });
+    let instance = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Net],
+                    between_passes: false,
+                },
+            );
+            let fetching = ran(&instance, [format!("hold-fetch {origin}/silent").as_str()]).await?;
+            Ok::<_, String>((instance, fetching))
+        })
+        .await?;
+    let (instance, fetching) = instance;
+    check(fetching == ["fetching"], || {
+        format!("the instance answered `hold-fetch` with {fetching:?}")
+    })?;
+    // The server hears the request, and later its close, in its own time, which each fetch here
+    // waits on a round trip for.
+    let mut opened = opened_before;
+    for _ in 0..500 {
+        opened = silent_requests().await?.0;
+        if opened > opened_before {
+            break;
+        }
+    }
+    check(opened > opened_before, || {
+        "the server never heard the request".to_owned()
+    })?;
+    let instance = Rc::new(instance);
+    let let_go = pump
+        .run({
+            let instance = Rc::clone(&instance);
+            async move { ran(&instance, ["let-go"]).await }
+        })
+        .await?;
+    check(let_go == ["let go"], || {
+        format!("the instance answered `let-go` with {let_go:?}")
+    })?;
+    let mut closed = closed_before;
+    for _ in 0..500 {
+        closed = silent_requests().await?.1;
+        if closed > closed_before {
+            break;
+        }
+    }
+    drop(instance);
+    check(closed > closed_before, || {
+        "the request its instance let go of stayed open".to_owned()
+    })?;
+    Ok("a request its instance let go of was aborted".to_owned())
+}
+
 /// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
 /// another.
 async fn ran<'a>(
@@ -1441,7 +1510,17 @@ async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
 
 /// The echo sockets the page's server opened and closed so far (projects/be3/buck/program/browser.mjs).
 async fn echo_sockets() -> Result<(u64, u64), JsValue> {
-    let bytes = fetch("/echo-sockets").await?;
+    opened_and_closed("/echo-sockets").await
+}
+
+/// How many requests to the page's `/silent` came, and how many of their connections closed.
+async fn silent_requests() -> Result<(u64, u64), JsValue> {
+    opened_and_closed("/silent-requests").await
+}
+
+/// What the page's server says at `path` came and closed, as JSON { opened, closed }.
+async fn opened_and_closed(path: &str) -> Result<(u64, u64), JsValue> {
+    let bytes = fetch(path).await?;
     let counts = js_sys::JSON::parse(&String::from_utf8_lossy(&bytes))?;
     let count = |name: &str| {
         js_sys::Reflect::get(&counts, &name.into())

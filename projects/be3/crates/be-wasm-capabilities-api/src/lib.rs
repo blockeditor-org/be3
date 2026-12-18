@@ -58,8 +58,25 @@ pub mod net {
     }
 
     pub trait Net {
+        /// Answered with the whole answer, or `Failed` once none came within `FETCH_TIMEOUT`.
+        /// Dropped, the request is cancelled.
         async fn fetch(request: Request) -> Result<Response, Failure>;
     }
+
+    /// How long a request waits for its whole answer before it fails.
+    pub const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// The most a socket holds of what it was sent and has not handed to its connection (sent
+    /// before it opened, or faster than its connection takes it), each message counted as its
+    /// length and `MESSAGE_WEIGHT`: a send past it fails.
+    pub const MAX_WAITING_SENDS: usize = 16 << 20;
+
+    /// The most a socket holds of what it heard that its instance has not taken (`next`),
+    /// counted as `MAX_WAITING_SENDS` counts: a socket that hears past it ends, failed.
+    pub const MAX_WAITING_HEARD: usize = 16 << 20;
+
+    /// What each message waiting counts beside its length, so many empty ones are bounded too.
+    pub const MESSAGE_WEIGHT: usize = 1024;
 
     /// A WebSocket, carrying binary messages. Dropping it closes it.
     #[resource]
@@ -153,9 +170,18 @@ pub mod host {
             events: SocketEvents,
         ) -> Box<dyn Socket>;
 
-        /// Makes an HTTP request and answers it read whole.
-        fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>);
+        /// Makes an HTTP request and answers it read whole, or `Failed` once no answer came
+        /// within `net::FETCH_TIMEOUT`. Dropping what it hands back cancels the request, which
+        /// then need answer nothing.
+        fn fetch(
+            &self,
+            request: Request,
+            done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
+        ) -> Fetching;
     }
+
+    /// A request on its way (`Net::fetch`): dropping it cancels the request.
+    pub type Fetching = Box<dyn Send>;
 
     /// An open WebSocket. Dropping it closes it.
     pub trait Socket: Send {
