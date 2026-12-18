@@ -169,3 +169,11 @@ pub struct RemapRun {
     pub module: String,
     pub config: Vec<u8>,
 }
+
+/// The size in pixels of a picture the host offered an app.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+pub struct PictureSize {
+    pub width: u32,
+    pub height: u32,
+}

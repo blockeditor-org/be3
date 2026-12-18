@@ -31,6 +31,10 @@ struct Notice
   4 report
   5 link
 
+struct PictureSize
+  1 width
+  2 height
+
 enum PushDeviceState
   1 Unsupported
   2 Off
