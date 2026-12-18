@@ -923,6 +923,12 @@ impl Session {
         // Only the program's own reasons may wait outside it: a frame drive is owed never does.
         self.outside = busy.is_empty() && frame.program.waits_on_outside();
         busy.extend(frame.program.busy());
+        // A command waits until nothing is busy, so a reason that names nothing leaves a hang
+        // that cannot be read.
+        debug_assert!(
+            busy.iter().all(|reason| !reason.trim().is_empty()),
+            "a program was busy for a reason that names nothing: {busy:?}"
+        );
         let out_of_step = match &self.active {
             Some(Active {
                 phase: Phase::Syncing,
