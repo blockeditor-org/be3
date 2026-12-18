@@ -253,12 +253,6 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
 be-wasm-interface, be-wasm-ops-bindgen):
-- A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
-  as awaited. Done when: `watched()` in both refuses such a resource with a compile error.
-- be-wasm-ops-bindgen's `standing: [...]` accepts a constructor or a watch's `next`, which
-  `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
-  its package, so two packages' same-named interfaces both match. Done when: both refused or
-  keyed by package, as the macro does.
 - The test that every relayed method is in the shared table (be-host-base's list) finds bindgen
   worlds by a hard-coded list of package prefixes (`be3:sandbox/`, `be3:capabilities/net#`,
   `be3:capabilities/timers#`), so a new bindgen world relayed on a channel would default to

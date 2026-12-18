@@ -9,6 +9,11 @@ compile_fail(
 )
 
 compile_fail(
+    name = "be-wasm-ops",
+    deps = ["//projects/be3/crates/be-wasm-ops:be-wasm-ops"],
+)
+
+compile_fail(
     name = "beui-html",
     deps = ["//projects/be3/crates/beui-html:beui-html"],
 )
