@@ -2344,7 +2344,11 @@ impl<S: ObjectStore> Peer<S> {
             }
             None => {
                 let metadata = self.metadata_of_summary(summary).await?;
-                Ok(deduplicated(self.resolve(block, metadata.references(), &[])))
+                Ok(deduplicated(self.resolve(
+                    block,
+                    metadata.references(),
+                    &[],
+                )))
             }
         }
     }
@@ -2761,7 +2765,11 @@ impl<S: ObjectStore> Peer<S> {
         // Failing from here on, the root made for it is let go as `made` drops.
         let (root, placement, made) = self.new_log(block, parent).await?;
         let (key, keys, unchecked) = self.new_keys(block, parent, owner_only).await?;
-        let references = bounded(deduplicated(self.resolve(block, metadata.references(), &[])))?;
+        let references = bounded(deduplicated(self.resolve(
+            block,
+            metadata.references(),
+            &[],
+        )))?;
         let metadata = self.commits.vault().seal(key, &metadata.encode())?;
         let creation = Creation {
             block,
@@ -3660,7 +3668,8 @@ impl<S: ObjectStore> Peer<S> {
             }
             let Some(head) = head else {
                 let sealed = self.seal_metadata(block, &next).await?;
-                let references = bounded(deduplicated(self.resolve(block, next.references(), &[])))?;
+                let references =
+                    bounded(deduplicated(self.resolve(block, next.references(), &[])))?;
                 if !self.is_attached() || self.refs.has_structural(block) {
                     return self.define_locally(summary, sealed, references);
                 }

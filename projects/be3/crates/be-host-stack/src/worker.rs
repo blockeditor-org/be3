@@ -1540,9 +1540,10 @@ fn resolve_through_graph(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
                 let copy = be_block_repository::masked(reference, scope.mask);
                 match written.contains(&copy) {
                     true => copy,
-                    false => held
-                        .graph
-                        .to_real(scope, reference, be_sdk_api::BlockIdRole::Existing),
+                    false => {
+                        held.graph
+                            .to_real(scope, reference, be_sdk_api::BlockIdRole::Existing)
+                    }
                 }
             })
             .collect()

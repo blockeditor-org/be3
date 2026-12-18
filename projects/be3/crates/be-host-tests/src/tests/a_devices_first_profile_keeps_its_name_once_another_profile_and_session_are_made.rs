@@ -22,11 +22,16 @@ fn a_devices_first_profile_keeps_its_name_once_another_profile_and_session_are_m
     let first = host
         .tree()
         .lines()
-        .find(|line| line.contains("#sessions.profile.") && line.trim_start().starts_with("Button "))
+        .find(|line| {
+            line.contains("#sessions.profile.") && line.trim_start().starts_with("Button ")
+        })
         .and_then(|line| line.split('"').nth(1).map(str::to_owned))
         .expect("the picker lists the device's profile");
     let first = first.trim_end_matches(" (this device)").to_owned();
-    assert_ne!(first, "Profile", "the first profile is named for the device's class");
+    assert_ne!(
+        first, "Profile",
+        "the first profile is named for the device's class"
+    );
 
     host.click("#sessions.new-profile");
     host.wait("Button \"Profile 2 (this device)\"");
