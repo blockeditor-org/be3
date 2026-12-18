@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 /// Whether this device shows notifications, as the stack's instance hears it too
 /// (`Lifecycle::PushDevice`).
-pub use be_wasm_stack_api::PushDeviceState as PushDevice;
+pub use be_wasm_host_types::PushDeviceState as PushDevice;
 
 /// Turns pushes on or off and answers with the browser's refusal as text.
 pub type Handler = Rc<dyn Fn(bool, Box<dyn FnOnce(Result<(), String>)>)>;

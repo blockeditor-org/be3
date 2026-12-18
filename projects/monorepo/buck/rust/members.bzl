@@ -191,6 +191,7 @@ members = [
     "projects/be3/crates/be-wasm-guest-paced-gpu",
     "projects/be3/crates/be-wasm-guest-webgpu",
     "projects/be3/crates/be-wasm-host",
+    "projects/be3/crates/be-wasm-host-types",
     "projects/be3/crates/be-wasm-interface",
     "projects/be3/crates/be-wasm-interface-test",
     "projects/be3/crates/be-wasm-link",

@@ -5,8 +5,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_lib_stable_hash::HashMap;
+use be_wasm_host_types::WindowState;
 use be_wasm_root_api::host::guest as host;
-use be_wasm_stack_api::WindowState;
 
 #[derive(Default)]
 struct Windows {

@@ -17,11 +17,9 @@ use std::{
 };
 
 use be_wasm_guest_host::Wake;
-use be_wasm_root_api::{
-    FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
-};
+use be_wasm_root_api::{FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow};
+use be_wasm_host_types::{Notice};
 use be_wasm_sandbox_host::{Loader, Server};
-use be_wasm_stack_api::Notice;
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
@@ -565,7 +563,7 @@ impl Root {
 
     /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
     /// since the last call: as the stack's instance holds them.
-    pub fn take_applied_remap(&self) -> Option<Option<be_wasm_stack_api::RemapRun>> {
+    pub fn take_applied_remap(&self) -> Option<Option<be_wasm_host_types::RemapRun>> {
         self.shared.core.borrow_mut().take_applied_remap()
     }
 
@@ -686,7 +684,7 @@ impl Root {
 
     /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
     /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
-    pub fn tell_lifecycle(&self, change: be_wasm_stack_api::Lifecycle) {
+    pub fn tell_lifecycle(&self, change: be_wasm_host_types::Lifecycle) {
         if self.shared.core.borrow_mut().tell_lifecycle(change) {
             ring(self.shared.id);
         }

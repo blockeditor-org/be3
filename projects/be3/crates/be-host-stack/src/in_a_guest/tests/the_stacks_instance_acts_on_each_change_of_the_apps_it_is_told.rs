@@ -1,4 +1,5 @@
-use be_wasm_stack_api::{Lifecycle, stack::embed as stack};
+use be_wasm_stack_api::{stack::embed as stack};
+use be_wasm_host_types::{Lifecycle};
 
 use super::*;
 

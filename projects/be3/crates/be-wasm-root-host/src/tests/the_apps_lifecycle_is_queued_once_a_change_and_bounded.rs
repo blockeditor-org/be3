@@ -1,4 +1,4 @@
-use be_wasm_stack_api::Lifecycle::{Background, Foreground, Hurried};
+use be_wasm_host_types::Lifecycle::{Background, Foreground, Hurried};
 
 /// What happens to the app waits for the root in order: the same change twice in a row is told
 /// once, every change between two of a kind gets through, and past `MAX_LIFECYCLE` the oldest

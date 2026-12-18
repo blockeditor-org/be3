@@ -27,6 +27,7 @@ be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-lib-search = { path = "../be-lib-search" }
 futures-util = { workspace = true, features = ["default", "io"] }
 be-sdk-type-host = { path = "../be-sdk-type-host" }

@@ -14,7 +14,7 @@ use be_host_base::{host, host_state, panic_guard};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
-use be_wasm_stack_api::Lifecycle;
+use be_wasm_host_types::Lifecycle;
 use host_state::HostStateStore;
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]

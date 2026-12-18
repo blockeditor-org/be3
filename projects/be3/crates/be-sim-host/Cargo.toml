@@ -17,6 +17,7 @@ be-sim = { path = "../be-sim" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 uuid = { workspace = true, features = ["default", "v4"] }

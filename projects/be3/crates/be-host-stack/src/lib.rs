@@ -2193,8 +2193,8 @@ pub fn seal_owed() {
 /// stack's instance as its root relays it): gone to the background flushes (`backgrounded`), back
 /// in the foreground or on a changed network reconnects now (`retry_now`), and a hurried frame
 /// seals what is owed (`seal_owed`). Each is counted (`lifecycle_heard`).
-pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
-    use be_wasm_stack_api::Lifecycle;
+pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
+    use be_wasm_host_types::Lifecycle;
     let slot = match change {
         Lifecycle::Background => {
             backgrounded();

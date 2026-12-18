@@ -719,7 +719,7 @@ impl RootShell {
 
     /// Tells the root what happened to the app, which it tells the stack's instance it reaches
     /// (`host.lifecycle`): none while no root runs.
-    fn tell_lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) {
+    fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) {
         if let Some(root) = self.root.as_mut() {
             let _ = root.tell_lifecycle(change);
         }
@@ -1370,7 +1370,7 @@ struct RootWindow {
 /// the root said of it last (`stack-state.in-step`), and nothing until it first says.
 impl RootShell {
     /// What the stack's instance the root reaches says, while it reaches one.
-    fn reached_instance(&self) -> Option<&be_wasm_stack_api::InStep> {
+    fn reached_instance(&self) -> Option<&be_wasm_host_types::InStep> {
         self.in_step.as_ref()?.instance.as_ref()
     }
     /// Why the stack keeps a driver waiting, in two parts: the session's own, and the
@@ -1571,15 +1571,15 @@ impl beui::native::Program for RootShell {
             // begins, since telling it each frame would leave it something to hear every frame,
             // so it never settles.
             if !was_hurried {
-                self.tell_lifecycle(be_wasm_stack_api::Lifecycle::Hurried);
+                self.tell_lifecycle(be_wasm_host_types::Lifecycle::Hurried);
             }
         } else if was_hurried {
-            self.tell_lifecycle(be_wasm_stack_api::Lifecycle::Unhurried);
+            self.tell_lifecycle(be_wasm_host_types::Lifecycle::Unhurried);
         }
         self.pastes_held = context.drive().pastes_held();
         let held = context.drive().store_held();
         if std::mem::replace(&mut self.saves_held, held) != held {
-            self.tell_lifecycle(be_wasm_stack_api::Lifecycle::SavesHeld(held));
+            self.tell_lifecycle(be_wasm_host_types::Lifecycle::SavesHeld(held));
         }
         // The desktop host before the core: a window it took in this frame is in the list the
         // core publishes in it.
@@ -1837,7 +1837,7 @@ impl beui::native::Program for RootShell {
 
     /// The root hears it, which tells the stack's instance it reaches.
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
-        use be_wasm_stack_api::Lifecycle;
+        use be_wasm_host_types::Lifecycle;
         self.tell_lifecycle(match change {
             beui::native::Lifecycle::Background => Lifecycle::Background,
             beui::native::Lifecycle::Foreground

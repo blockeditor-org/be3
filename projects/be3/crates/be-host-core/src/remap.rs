@@ -5,7 +5,7 @@
 use be_block_content::be_block_model::Document;
 use be_block_content::{BlockContent, Root};
 use be_block_input::InputRemapper;
-use be_wasm_stack_api::RemapRun;
+use be_wasm_host_types::RemapRun;
 use uuid::Uuid;
 
 use crate::held_settings::LayerBlocks;

@@ -194,15 +194,6 @@ struct HostedBlock
   2 name
   3 now
 
-struct InStep
-  1 generation
-  2 busy
-  3 unsynced
-  4 connected
-  5 running
-  6 on_server
-  7 unsaved
-
 struct Invitation
   1 organization
   2 inviter
@@ -244,19 +235,6 @@ struct Leaving
   4 busy
   5 refused
 
-enum Lifecycle
-  1 Background
-  2 Foreground
-  3 Hurried
-  4 Unhurried
-  5 Rest
-  6 PushDevice
-  7 SavesHeld
-
-struct Lifecycle#Rest
-  1 away
-  2 on_power
-
 enum MemberRole
   1 Administrator
   2 Editor
@@ -280,13 +258,6 @@ struct MembersArea
 enum NewAccount
   1 Local
   2 Server
-
-struct Notice
-  1 id
-  2 message
-  3 failure
-  4 report
-  5 link
 
 struct OpenableBlock
   1 block
@@ -347,12 +318,6 @@ struct ProfileRow
   2 name
   3 current
 
-enum PushDeviceState
-  1 Unsupported
-  2 Off
-  3 On
-  4 Denied
-
 struct PushEndpoint
   1 service
   2 address
@@ -391,11 +356,6 @@ struct RelayedFrames
   1 instance
   2 frames
   3 broke
-
-struct RemapRun
-  1 app
-  2 module
-  3 config
 
 struct RoleChange
   1 account
@@ -530,10 +490,6 @@ struct ShownDialog
   1 content
   2 sheet
   3 done
-
-struct ShownNotices
-  1 generation
-  2 shown
 
 struct ShownNotification
   1 title
@@ -758,32 +714,6 @@ struct UnsentEdit
   3 offerable
   4 aside
   5 kept_edits
-
-struct ViewSize
-  1 width
-  2 height
-
-struct WindowIcon
-  1 width
-  2 height
-  3 rgba
-
-struct WindowMenuAsk
-  1 asked
-  2 x
-  3 y
-
-struct WindowState
-  1 title
-  2 icon
-  3 group
-  4 raised
-  5 rung
-  6 minimized
-  7 fullscreen
-  8 notice
-  9 menu_asked
-  10 intrinsic
 
 interface services
   1 pick_file

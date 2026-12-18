@@ -20,12 +20,8 @@ use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Grant, Source, StagedModule},
 };
-use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
-    InStep, OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite,
-    Shown, ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
-    stack::embed as stack,
-};
+use be_wasm_stack_api::{BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap, OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, StartConfig, services::embed::Call as services_call, stack::embed as stack};
+use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
 mod services {
@@ -537,12 +533,12 @@ thread_local! {
 struct Told {
     hurried: bool,
     /// The last `Lifecycle::Rest`, `Lifecycle::PushDevice` and `Lifecycle::SavesHeld` told.
-    device: Vec<be_wasm_stack_api::Lifecycle>,
+    device: Vec<be_wasm_host_types::Lifecycle>,
 }
 
 impl Told {
-    fn hear(&mut self, change: be_wasm_stack_api::Lifecycle) {
-        use be_wasm_stack_api::Lifecycle;
+    fn hear(&mut self, change: be_wasm_host_types::Lifecycle) {
+        use be_wasm_host_types::Lifecycle;
         match change {
             Lifecycle::Hurried => self.hurried = true,
             Lifecycle::Unhurried => self.hurried = false,
@@ -556,10 +552,10 @@ impl Told {
     }
 
     /// What an instance reached now hears, in order.
-    fn on_reach(&self) -> Vec<be_wasm_stack_api::Lifecycle> {
+    fn on_reach(&self) -> Vec<be_wasm_host_types::Lifecycle> {
         let mut heard = self.device.clone();
         if self.hurried {
-            heard.push(be_wasm_stack_api::Lifecycle::Hurried);
+            heard.push(be_wasm_host_types::Lifecycle::Hurried);
         }
         heard
     }
@@ -759,7 +755,7 @@ impl Stack {
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
-    pub fn lifecycle(&self, change: be_wasm_stack_api::Lifecycle) -> Answer<()> {
+    pub fn lifecycle(&self, change: be_wasm_host_types::Lifecycle) -> Answer<()> {
         self.ask(|connection| stack::lifecycle(connection, change))
     }
 
