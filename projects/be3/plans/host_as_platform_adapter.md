@@ -239,16 +239,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-6. **The switch on the web.** be-root reaches the instance on the page as natively (the page
-   offers `host.stack-start`, `src/root/page.rs`), and be-host's page under the root runs no stack
-   of its own. On the web a page opens only
-   within a press, so the root drops the stack's sign-in pages there and the person presses Open
-   browser. The page's pushes (`src/web_push.rs`) go through the root's `push-asks`,
-   `answer-push` and `sync-push` (`src/root/push.rs`, through `RootShell`'s push relay, as
-   Android's), and a link the page was opened at reaches it as `core-command.open-link`.
-   Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
-   `src/web_push.rs`), be-root, be-host-core.
-
 9e. **Seal a long text incrementally.** A save hands back the parts that did not change
     (`BlockContent::saved`), but finding them costs the whole text: `Document::to_parts`
     re-encodes the document and content-chunks and hashes all of it at every seal, and search
@@ -350,28 +340,7 @@ Each step lands on its own.
    `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
-   31b. **The block stack leaves be-host's page.** be-host links no be-host-runtime, be-host-core
-   or be-host-blocks, and finds its staged apps (be-host-staged), writes its settings
-   (be-host-settings) and grants its instances (be-host-grants) without the stack, and links
-   be-host-stack only in the stack's instance it stages. The native stack runner stays
-   for `be` and be-host-stack's own tests. Left is the page, with step 6: the rest of the web
-   host's worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper,
-   which the stack's own files replace). Touches be-host.
-
-   31e. **Serving's tests.** Step 16 deleted be-host-runtime's own serving with its tests (git
-   9dfcaad4 and 4d488f92), and the ones about what an editor is served of its blocks have no
-   counterpart on be-host-blocks' `Serving`, which the stack's instance serves its editors
-   with: an editor sent its snapshot and then operations, reading and editing a block it
-   watches, a block's head and history watched, members and their names, an author removed or
-   access revoked with a publish, an editor whose access crosses Join opening again as the
-   other kind, a restarted app sent its content, blocks and watched values again, a block named
-   after its content, a tentative gesture written when it commits, an earlier replica resuming
-   from a snapshot, revision history editors that mutate no block. Port each that still holds
-   to be-host-blocks' tests or the stack's instance's (be-host-stack's `in_a_guest`); the ones
-   about views, frames, keys and windows were the own UI's and stay gone. Touches
-   be-host-blocks, be-host-stack.
-
-   31c. **The decisions and guides.** Depends on steps 31a and 31b. Rewrite
+   31c. **The decisions and guides.** Depends on step 31a. Rewrite
    projects/be3/decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
    projects/be3/decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint natively) and
    projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's panels).
@@ -379,8 +348,8 @@ Each step lands on its own.
    projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
    projects/be3/guides/testing_a_gui.md.
 
-32. **be-host knows no blocks.** Depends on steps 6, 10 and 31b. What step 31b leaves of the
-    block stack in be-host after the stack runs only in its instance:
+32. **be-host knows no blocks.** Depends on step 10. What is left of the block stack in
+    be-host, which links none and reaches the one its root's instance runs:
     - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks: `stack-start`
       (`StartConfig`: the dev workspace, staged apps, device class and name), `apply-settings`
       and `settings-writes` as the stack's settings layers, the thumbnail calls

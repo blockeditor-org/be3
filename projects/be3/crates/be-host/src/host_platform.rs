@@ -658,6 +658,12 @@ impl Platform {
     }
 }
 
+/// What the person is told when the browser would not keep the page's storage, which a local
+/// account lives in alone.
+#[cfg(target_arch = "wasm32")]
+const STORAGE_NOT_KEPT: &str = "This browser did not agree to keep this site's data, so it may \
+    delete your local account and everything in it when it runs short of space.";
+
 /// What the host does with the platform alone, under a root (`root::RootShell`): the root
 /// reaches the block stack through the stack's instance, natively and on the page.
 impl Platform {
@@ -727,6 +733,19 @@ impl Platform {
                 }
             }
             HostCommand::OpenInspector => self.inspector_requested = Some(true),
+            // On the web a local account lives only in this origin's storage, which the browser
+            // may delete unless asked to keep it.
+            #[cfg(target_arch = "wasm32")]
+            HostCommand::KeepStorage { tell } => {
+                be_host_base::platform::spawn_request(async move {
+                    if !be_host_base::platform::keep_storage().await && tell {
+                        be_host_base::notices::refuse(STORAGE_NOT_KEPT.to_owned());
+                    }
+                });
+            }
+            // A native host keeps its data directory itself.
+            #[cfg(not(target_arch = "wasm32"))]
+            HostCommand::KeepStorage { .. } => {}
         }
     }
 

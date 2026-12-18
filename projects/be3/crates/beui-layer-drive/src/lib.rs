@@ -106,11 +106,22 @@ impl Future for Answered {
 }
 
 pub fn timed_out(timeout: Duration, inbox: &Inbox) -> String {
+    format!(
+        "timed out after {} seconds{}",
+        timeout.as_secs_f32(),
+        still_busy(inbox)
+    )
+}
+
+/// What kept a command unanswered, as its last frame noted it (`Inbox::note_busy`), to follow
+/// what says it was not answered: every reason the program was busy, the frames drive is owed
+/// among them, and what a stopped clock holds, each after "; ". Empty when nothing was.
+pub fn still_busy(inbox: &Inbox) -> String {
     let state = inbox
         .inner
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
-    let mut text = format!("timed out after {} seconds", timeout.as_secs_f32());
+    let mut text = String::new();
     if !state.busy.is_empty() {
         text.push_str(&format!(
             "; the program was still busy: {}",

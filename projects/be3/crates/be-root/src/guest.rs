@@ -137,6 +137,9 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
+    /// The local account the root last asked its host to keep the storage of
+    /// (`HostCommand::KeepStorage`), so it asks once as each opens.
+    storage_kept_for: Rc<RefCell<Option<String>>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<RootView>>>>,
@@ -477,6 +480,7 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
+            storage_kept_for: Rc::default(),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
@@ -856,7 +860,7 @@ impl Root {
         self.show_notices();
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
-        be_wasm_ops::guest::spawn(hear_sign_in_pages(stack.clone()));
+        be_wasm_ops::guest::spawn(self.clone().hear_sign_in_pages(stack.clone()));
         be_sdk_root::stack::relay_settings(&stack);
     }
 
@@ -1003,6 +1007,25 @@ impl Root {
         }
     }
 
+    /// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its
+    /// host as sign-in pages, while the root reaches the stack through it. A host that opens a
+    /// page only within a press (`opens-pages-only-in-a-press`, a browser) is handed none: the
+    /// person presses Open browser, which opens it within that press.
+    async fn hear_sign_in_pages(self, stack: be_sdk_root::stack::Stack) {
+        let instance = stack.clone();
+        while let Ok(pages) = instance.sign_in_pages().await {
+            if !be_sdk_root::stack::reaches(&stack) {
+                return;
+            }
+            if self.core.borrow().host.opens_pages_only_in_a_press {
+                continue;
+            }
+            for page in pages {
+                open_page(page, true);
+            }
+        }
+    }
+
     /// Keeps what the block stack shows the person as each change of it comes, until the host
     /// stops answering, and shows it in its accounts and its dialog while they show it.
     async fn hear_core(self) {
@@ -1039,6 +1062,19 @@ impl Root {
     /// its dialog while they show it.
     fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
+        // A local account opened where the host keeps it in a browser's storage: the browser is
+        // asked to keep it, once as each opens.
+        let local = view
+            .stack
+            .accounts
+            .iter()
+            .find(|account| account.current && account.server.is_none())
+            .map(|account| account.key.clone());
+        if view.host.kept_in_browser && local.is_some() && *self.storage_kept_for.borrow() != local
+        {
+            *self.storage_kept_for.borrow_mut() = local;
+            ask_host(HostCommand::KeepStorage { tell: false });
+        }
         self.menus_show(Some(&view), None);
         if let (Some(accounts), Some(shown)) = (
             &mut *self.onboarding.borrow_mut(),
@@ -2097,22 +2133,6 @@ async fn hear_opened_links() {
     while let Ok(links) = host::opened_links().await {
         for link in links {
             ask_core(CoreCommand::OpenLink(link));
-        }
-    }
-}
-
-/// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its host
-/// as sign-in pages, while the root reaches the stack through it. On the web the root reaches
-/// no instance yet (projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6), where a page opens only within a
-/// press.
-async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
-    let instance = stack.clone();
-    while let Ok(pages) = instance.sign_in_pages().await {
-        if !be_sdk_root::stack::reaches(&stack) {
-            return;
-        }
-        for page in pages {
-            open_page(page, true);
         }
     }
 }

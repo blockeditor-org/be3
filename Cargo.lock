@@ -1738,8 +1738,12 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
+ "be-type-checklist",
+ "be-type-example-counter",
+ "be-type-text",
  "be-wasm-ops",
  "be-wasm-stack-api",
+ "pollster",
  "serde_json",
  "uuid",
 ]

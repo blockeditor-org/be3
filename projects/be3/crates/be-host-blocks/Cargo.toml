@@ -32,6 +32,10 @@ uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }
 be-host-testing = { path = "../be-host-testing" }
+pollster.workspace = true
+be-type-checklist = { path = "../be-type-checklist" }
+be-type-example-counter = { path = "../be-type-example-counter" }
+be-type-text = { path = "../be-type-text" }
 
 [lints]
 workspace = true

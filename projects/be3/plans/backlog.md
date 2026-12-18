@@ -227,14 +227,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   not its last frame"), its text's body and format bar. Done when: why the page made new
   canvases for the views it kept is found, and the test passes 30 fresh runs.
 
-- **A host busy for no reason it names** (projects/be3/crates/be-host-tests,
+- **A host held busy under stress** (projects/be3/crates/be-host-tests,
   `:test-shared-image+infinite-canvas-1`). In December 2026, `be-tool-local stress --group
   shared-image+infinite-canvas-1 --parallel 3` on an agent VM failed 9 of 12 runs, several of the
-  group's tests each with "the program never answered [\"clock\", \"stop\"] in 600 frames; the
-  program was still busy: " and an empty reason. A busy with no named reason means something keeps
-  the host from settling without saying what, so such a failure cannot be read. Done when every
-  busy names itself (a debug assertion, or a test that a busy host always gives a reason), and
-  what kept these runs busy is found.
+  group's tests each with "the program never answered [\"clock\", \"stop\"] in 600 frames", busy
+  for a reason drive noted itself, which the message then left out (it names every reason now).
+  Later runs on another VM failed 0 of 12. Done when: a failure's message names what kept it busy,
+  that is fixed, and the group passes 12 stressed runs.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
@@ -348,15 +347,6 @@ Left from the server in process (projects/be3/guides/test_host.md, The server in
 - `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
   moment, and a timer that falls due during the final park waits for the next settle. Done when:
   it steps from timer to timer, with a test.
-
-## 69. The root's editors, served from be-host-blocks
-
-Left from the native switch's pieces (projects/be3/plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
-`artifacts`, `child_status`; be-host's `editors.rs`):
-- `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
-  be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
-- `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
-  one into the other. Done when: one type.
 
 ## 70. Android under the root
 
