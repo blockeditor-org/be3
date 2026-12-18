@@ -70,14 +70,46 @@ LAYER_EXTRAS = {
     "be-wasm-link": ["be-lib-wasm-ld"],
 }
 
+# What be-host's platform crates never depend on: the blocks, the block types, the server, the
+# block stack, and the interfaces the stack and the type modules speak. be-host runs wasm and
+# serves the interfaces granted, knowing nothing of be3's types or stack
+# (projects/be3/plans/host_as_platform_adapter.md).
+HOST_PLATFORM_DENY = [
+    "be-block",
+    "be-type",
+    "be-server",
+    "be-host-stack",
+    "be-host-core",
+    "be-host-blocks",
+    "be-sdk-type",
+    "be-wasm-stack-api",
+]
+
+# The crates be-host links for the platform that already depend on none of HOST_PLATFORM_DENY.
+# be-host, be-host-desktop, be-host-settings and be-wasm-root-host join once the settings reach
+# the host as the root resolved them (host_as_platform_adapter.md, be-host knows no blocks).
+HOST_PLATFORM = [
+    "be-host-audio",
+    "be-host-base",
+    "be-host-grants",
+    "be-host-programs",
+    "be-host-remap-host",
+    "be-host-services",
+    "be-host-staged",
+    "be-host-wayland",
+    "be-host-win32",
+    "be-host-win32-capture",
+    "be-host-win32-input",
+]
+
 # Crates that may depend on less than their family: the app protocols stay
-# independent of any GUI framework.
+# independent of any GUI framework, and be-host's platform crates of the stack.
 LAYER_DENY = {
     "be-sdk-api": ["beui"],
     "be-sdk-app-host": ["beui", "be-block"],
     "be-sdk-root": ["beui", "be-block"],
     "be-sdk-type-api": ["beui"],
-}
+} | {crate: HOST_PLATFORM_DENY for crate in HOST_PLATFORM}
 
 # One spelling for each of beui's items: a crate outside beui that needs beui without the
 # components depends on beui-documents under the name `beui`, so it writes `beui::Pos` as every
