@@ -2318,6 +2318,11 @@ impl Session<'_> {
         if self.replicas.take_kept() {
             self.tasks.0.sync(peer, shared);
         }
+        // The drain that met them left `draining` to the merge (`Tasks::sync`): with the merge
+        // written, and no drain sending it yet, the outbox is settled.
+        if merged && !self.tasks.0.syncing() {
+            set_draining(shared, false);
+        }
         if !self.rejoin || self.tasks.0.syncing() {
             return merged;
         }
@@ -5766,7 +5771,12 @@ impl Tasks {
                     break;
                 }
             }
-            set_draining(&shared, false);
+            // Publishes that met another device's head left the outbox, and their merge is
+            // written once the loop settles the outbox (`settle_outbox`): the device is still
+            // sending until then, though its outbox may stand empty meanwhile.
+            if outbox.borrow().diverged.is_empty() {
+                set_draining(&shared, false);
+            }
             drained.send_modify(|drains| *drains += 1);
         });
     }
