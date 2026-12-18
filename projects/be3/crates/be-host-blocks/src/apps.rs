@@ -15,7 +15,7 @@ impl AppCatalog {
     /// their editors, in the order the manifests list them, with the templates offered for
     /// debugging.
     pub fn of(manifests: &[Arc<AppManifest>]) -> Self {
-        let mut types: Vec<_> = be_host_staged::discovery::block_types(manifests)
+        let mut types: Vec<_> = be_host_stack::apps::block_types(manifests)
             .into_values()
             .collect();
         types.sort_by_key(|descriptor| descriptor.block_type);

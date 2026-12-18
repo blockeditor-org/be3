@@ -54,7 +54,7 @@ pub struct StackEditors {
     /// The templates of the apps staged, read again once they are others, which a creation's
     /// dialog is chosen from.
     templates: crate::creations::Templates,
-    templates_of: crate::read_from::ReadFrom<be_host_staged::discovery::Apps>,
+    templates_of: crate::read_from::ReadFrom<be_host_stack::apps::Apps>,
     /// Each creation it opened, by the root's instance and the editor.
     creations: HashMap<(u64, u64), crate::creations::Creation>,
     /// The block each creation's editor made, or why not, as it last answered, until its
@@ -77,13 +77,13 @@ pub struct StackEditors {
     leaving: Vec<Uuid>,
     /// The apps staged the catalog was last read from: read again only once they are others
     /// (`changed_block_types`).
-    catalog_of: crate::read_from::ReadFrom<be_host_staged::discovery::Apps>,
+    catalog_of: crate::read_from::ReadFrom<be_host_stack::apps::Apps>,
     /// The host components this device runs (projects/be3/guides/blocks/hosted.md, "Hosting"), which the root
     /// runs as headless editors (`headless`).
     hosts: crate::hosting::Hosts,
     /// The host component of each block type, read again once the apps staged are others.
     hosted: crate::hosting::HostedTypes,
-    hosted_of: crate::read_from::ReadFrom<be_host_staged::discovery::Apps>,
+    hosted_of: crate::read_from::ReadFrom<be_host_stack::apps::Apps>,
     /// The headless editors it wants the root to run (`headless`).
     headless: crate::instance_host::Headless,
     /// Which blocks this device hosts, which its editors are told (`InstanceHost::hosting`).
@@ -160,7 +160,7 @@ impl StackEditors {
 
     /// Reads the templates again once the apps staged are others.
     fn read_templates(&mut self) {
-        let apps = be_host_staged::discovery::apps();
+        let apps = be_host_stack::apps::apps();
         if self.templates_of.changed(&apps) {
             self.templates = crate::creations::Templates::of(apps.manifests());
         }
@@ -189,7 +189,7 @@ fn opening(
             .ok_or("no app makes blocks from that template")?;
         return Ok((app, target.editor, Opening::Creation(target)));
     }
-    let manifests = be_host_staged::discovery::manifests();
+    let manifests = be_host_stack::apps::manifests();
     crate::dialogs::dialog_editor(&manifests, content, dialog.sheet)
         .map(|(app, editor, dialog)| (app, editor, Opening::Dialog(dialog)))
 }
@@ -383,7 +383,7 @@ impl StackEditors {
     /// Starts and stops the host components of the blocks this device hosts now, which the
     /// root runs as headless editors: those of the blocks its editors show, and those kept.
     fn step_hosts(&mut self) {
-        let apps = be_host_staged::discovery::apps();
+        let apps = be_host_stack::apps::apps();
         if self.hosted_of.changed(&apps) {
             self.hosted = crate::hosting::HostedTypes::of(apps.manifests());
         }
@@ -410,7 +410,7 @@ impl StackEditors {
     /// runs as a headless editor, polled for the states the watching editors are told.
     fn step_artifacts(&mut self) {
         self.artifacts.hear(std::mem::take(&mut self.watches));
-        let manifests = be_host_staged::discovery::manifests();
+        let manifests = be_host_stack::apps::manifests();
         let next = std::cell::Cell::new(self.last_editor);
         let cx = crate::instance_host::ArtifactCx {
             headless: &self.headless,
@@ -690,7 +690,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 block,
             },
         );
-        let catalog = Arc::new(AppCatalog::of(&be_host_staged::discovery::manifests()));
+        let catalog = Arc::new(AppCatalog::of(&be_host_stack::apps::manifests()));
         let forwarded = self.served.entry(instance).or_insert_with(|| {
             Forwarded::with_host(
                 &app,
@@ -925,7 +925,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         key: u64,
         client: Uuid,
     ) -> Result<OpenedEditor, String> {
-        let catalog = Arc::new(AppCatalog::of(&be_host_staged::discovery::manifests()));
+        let catalog = Arc::new(AppCatalog::of(&be_host_stack::apps::manifests()));
         let (raised, hosting) = (Rc::clone(&self.raised), Rc::clone(&self.hosting));
         let (services, shared) = (self.services.clone(), self.shared.clone());
         self.headless
@@ -968,7 +968,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 let name = be_host_stack::node(kept.block)
                     .and_then(|node| node.metadata.name())
                     .or_else(|| {
-                        be_host_staged::discovery::block_type(kept.block_type)
+                        be_host_stack::apps::block_type(kept.block_type)
                             .map(|block_type| block_type.display_name)
                     })
                     .unwrap_or_else(|| "Untitled".to_owned());
@@ -1041,7 +1041,7 @@ impl be_host_stack::instance::Editors for StackEditors {
     }
 
     fn changed_block_types(&mut self) -> Option<be_wasm_stack_api::BlockCatalog> {
-        let apps = be_host_staged::discovery::apps();
+        let apps = be_host_stack::apps::apps();
         if !self.catalog_of.changed(&apps) {
             return None;
         }
@@ -1069,7 +1069,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             return None;
         }
         let types =
-            be_host_staged::discovery::block_types(be_host_staged::discovery::apps().manifests());
+            be_host_stack::apps::block_types(be_host_stack::apps::apps().manifests());
         let type_name = |block_type: Uuid| {
             types
                 .get(&block_type)
@@ -1205,7 +1205,7 @@ fn editor_of(
             .or(shell.map(|_| block)),
     };
     let (app, editor) = crate::apps::editor_app(
-        &be_host_staged::discovery::manifests(),
+        &be_host_stack::apps::manifests(),
         opened,
         shown.editor.map(Uuid::from_bytes).or(shell),
     )

@@ -365,18 +365,15 @@ Each step lands on its own.
       be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
       to apply, in types of a crate that is no block crate; the host keeps on the device only what
       it needs before the root runs.
-    - **App discovery** (be-host-staged: `discovery`, `staged_for_instance`,
-      `host_block_types`): the host finds and loads a staged module by name; what a manifest
-      says, and which block types the host provides, is the root's.
     - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
     - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
       `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability,
       be-block-protocol's `PushMessage` (`src/web_push.rs`).
     - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
-      be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block,
-      be-block-content, be-block-input, be-block-repository and be-block-store, and
-      be-host-settings on be-block-content.
+      be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block
+      (`device_class`) and be-wasm-stack-api (`staged_for_instance`), and be-host-settings on
+      be-block-content.
 
     Done when: be-host and the crates it links for the platform depend on no block, type,
     server or stack crate, and a rule in projects/monorepo/buck/rust/layers.bzl keeps it so (the `be-host` family

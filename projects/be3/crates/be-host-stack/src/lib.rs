@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 pub mod accounts;
 pub mod app_graph;
+pub mod apps;
 mod changes;
 pub mod conflicts;
 pub mod device_push;
