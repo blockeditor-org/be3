@@ -6,6 +6,7 @@ mod bench {
 
     use be_lib_window_system::app::SafeArea;
     use be_lib_window_system::app::{Setup, Waker};
+    use be_lib_window_system::platform::PlatformHandle;
     use beui::WindowEdge;
     use beui::native::Context;
     use beui::native::Document;
@@ -14,7 +15,6 @@ mod bench {
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
     use beui_host::native::{Incoming, Launch, RunOptions};
-    use be_lib_window_system::platform::PlatformHandle;
     use beui_layer_space::Space;
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;

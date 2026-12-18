@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::Frame as RunnerFrame;
 use be_lib_window_system::app::Setup;
 use beui_core::context::Context;
 use beui_core::frame_output::FrameOutput;
@@ -8,7 +9,6 @@ use beui_layer_space::layers::Allowance;
 use beui_layer_space::notice::Notice;
 use beui_layer_space::{Composed, LayerTarget, Space, ViewTarget};
 use beui_renderer_wgpu::present::GpuSetup;
-use be_lib_window_system::app::Frame as RunnerFrame;
 use beui_runner::{Incoming, Layer, LayerFrame, LayerView, Shown};
 use beui_types::WindowId;
 use beui_types::{Pos2, vec2};

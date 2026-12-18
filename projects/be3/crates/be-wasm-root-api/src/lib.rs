@@ -15,17 +15,17 @@ pub use be_wasm_ops as ops;
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
     use be_wasm_host_types::Lifecycle;
-    use be_wasm_host_types::RemapRun;
-    use be_wasm_host_types::ShownNotices;
-    use be_wasm_host_types::WindowState;
-    use be_wasm_schema::Schema;
-    use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_host_types::PictureSize;
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
+    use be_wasm_host_types::RemapRun;
+    use be_wasm_host_types::ShownNotices;
+    use be_wasm_host_types::ShownNotification;
+    use be_wasm_host_types::WindowState;
+    use be_wasm_schema::Schema;
+    use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
-    use be_wasm_host_types::ShownNotification;
 
     use super::input::DroppedFile;
 
@@ -366,7 +366,6 @@ pub mod host {
         pub pressed: bool,
     }
 
-
     /// A preview's picture the host read back and offered its placer
     /// (`keep-picture`), which the root keeps as its block's thumbnail through
     /// the stack's instance.
@@ -378,7 +377,6 @@ pub mod host {
         /// The picture, as PNG.
         pub picture: Vec<u8>,
     }
-
 
     /// What the host's platform asks of the block stack for this device's pushes
     /// (`push-asks`), by the id the root answers it by (`answer-push`).
@@ -1142,9 +1140,9 @@ pub fn executor<
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion,
-    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KindWrites,
-    LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PlayerStatus, PowerAction,
-    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StackStart,
-    StagedApp, StatisticRow, ViewRect, WarmApp,
+    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KindWrites, LockState,
+    MemoryMinutes, MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow,
+    ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StackStart, StagedApp,
+    StatisticRow, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

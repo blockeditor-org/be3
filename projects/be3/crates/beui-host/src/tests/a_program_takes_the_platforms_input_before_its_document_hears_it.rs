@@ -6,10 +6,10 @@ use std::time::Instant;
 
 use super::*;
 use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::event::Units;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, RunOptions, Runner};
-use be_lib_window_system::platform::PlatformHandle;
-use be_lib_window_system::event::Units;
 
 struct Window;
 

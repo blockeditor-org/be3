@@ -8,10 +8,10 @@ use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::FilePickAnswer;
 use be_lib_window_system::file_picker::FilePickRequest;
+use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, RunOptions, Runner};
-use be_lib_window_system::platform::PlatformHandle;
 
 type Log = Signal<Vec<String>>;
 

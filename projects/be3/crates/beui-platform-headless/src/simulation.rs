@@ -1,7 +1,7 @@
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
 use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
 use beui_types::Vec2;
 
 /// The headless platform's window: keeps the clip last copied, which pastes

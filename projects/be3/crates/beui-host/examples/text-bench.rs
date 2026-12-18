@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::platform::PlatformHandle;
 use beui::primitives::{Span, Text};
 use beui::reactive::*;
 use beui::styled::*;
@@ -17,7 +18,6 @@ use beui_host::native::build;
 use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
 use beui_host::native::{Incoming, Launch, RunOptions};
-use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 use beui_text_editor_core::TextBuffer;

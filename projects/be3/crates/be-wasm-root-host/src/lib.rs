@@ -1136,7 +1136,6 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.thumbnail_keeps)
     }
 
-
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
     /// why not. Answers whether the root waited for it.
     fn answer_keep(

@@ -75,13 +75,7 @@ async fn a_slow_post_or_answer_goes_on_while_its_bytes_keep_moving() {
     let reading = tokio::spawn({
         let moved = moved.clone();
         async move {
-            let read = while_moving(
-                async {
-                    read_whole(&mut stream).await
-                },
-                &moved,
-            )
-            .await;
+            let read = while_moving(async { read_whole(&mut stream).await }, &moved).await;
             (read, stream)
         }
     });
@@ -103,13 +97,7 @@ async fn a_slow_post_or_answer_goes_on_while_its_bytes_keep_moving() {
 
     // Silence.
     let silent = tokio::time::Instant::now();
-    let read = while_moving(
-        async {
-            read_whole(&mut stream).await
-        },
-        &moved,
-    )
-    .await;
+    let read = while_moving(async { read_whole(&mut stream).await }, &moved).await;
     assert!(read.is_err(), "a server that sends nothing is given up on");
     assert!(silent.elapsed() >= QUIET_WAIT);
     drop(server);

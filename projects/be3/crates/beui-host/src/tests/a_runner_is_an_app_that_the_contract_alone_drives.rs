@@ -66,7 +66,12 @@ impl Program for Counting {
         self.frames.update(|frames| *frames += 1);
     }
 
-    fn input(&mut self, _window: WindowId, input: &Input, _time: Option<std::time::Instant>) -> bool {
+    fn input(
+        &mut self,
+        _window: WindowId,
+        input: &Input,
+        _time: Option<std::time::Instant>,
+    ) -> bool {
         if matches!(input, Input::Text(_)) {
             self.keys.update(|keys| *keys += 1);
         }
@@ -106,9 +111,17 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
         "no frame runs before the window exists"
     );
 
-    app.resumed(&mut platform).expect("the renderer loads on the platform's window");
-    assert!(platform.provided.get_untracked(), "the platform provides at setup");
-    assert_eq!(given.get_untracked(), Some(7), "the program finds what it provided");
+    app.resumed(&mut platform)
+        .expect("the renderer loads on the platform's window");
+    assert!(
+        platform.provided.get_untracked(),
+        "the platform provides at setup"
+    );
+    assert_eq!(
+        given.get_untracked(),
+        Some(7),
+        "the program finds what it provided"
+    );
     app.frame(&mut platform, SafeArea::default())
         .expect("a frame runs once the window exists");
     assert_eq!(frames.get_untracked(), 1);
@@ -125,7 +138,10 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
 
     app.accessibility(AccessibilityRequest::InitialTree);
     app.accessibility(AccessibilityRequest::Deactivated);
-    assert!(app.close_requested(), "a program that does not refuse closes");
+    assert!(
+        app.close_requested(),
+        "a program that does not refuse closes"
+    );
     assert!(app.exited());
     assert!(app.frame(&mut platform, SafeArea::default()).is_none());
     assert_eq!(app.outcome(), Ok(()));

@@ -1697,7 +1697,10 @@ impl Embedding {
                         (instance, surface),
                         &delivery.input,
                         shortcut,
-                        || app.window(surface).is_some_and(|window| window.clipboard_keys),
+                        || {
+                            app.window(surface)
+                                .is_some_and(|window| window.clipboard_keys)
+                        },
                     )
                 {
                     continue;

@@ -1018,7 +1018,12 @@ impl Document {
     /// own node is described. The roots are kept across frames (`AccessibilityTree::roots`),
     /// worked out anew from a `full` update and otherwise followed through the nodes it sends:
     /// a node sent says again which of its children are in its own view.
-    fn split_into_views(&self, nodes: &[(AccessNodeId, Node)], root: AccessNodeId, full: bool) -> Views {
+    fn split_into_views(
+        &self,
+        nodes: &[(AccessNodeId, Node)],
+        root: AccessNodeId,
+        full: bool,
+    ) -> Views {
         let escapes = self.escapes.any();
         let mut seen: HashMap<AccessNodeId, Option<View>> = HashMap::default();
         let mut view_of = |id: AccessNodeId| {

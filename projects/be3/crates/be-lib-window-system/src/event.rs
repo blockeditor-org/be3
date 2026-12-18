@@ -3,9 +3,9 @@
 
 use std::time::Instant;
 
+use be_lib_ui_types::Input;
 use be_lib_ui_types::files::DroppedFile;
 use be_lib_ui_types::window::{WindowId, WindowReport};
-use be_lib_ui_types::Input;
 
 /// The units an event's input is in. Logical input is converted with the scale
 /// the frame lays out at, so no platform reads its scale at event time.

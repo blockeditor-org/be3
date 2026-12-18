@@ -218,11 +218,7 @@ impl Graft {
             .collect();
         let mut claimed = Vec::new();
         for (id, node) in update.nodes {
-            claimed.extend(
-                node.children()
-                    .iter()
-                    .map(|child| (*child, id)),
-            );
+            claimed.extend(node.children().iter().map(|child| (*child, id)));
             match self.nodes.get(&id) {
                 Some(old) if *old == node => continue,
                 Some(old) => {

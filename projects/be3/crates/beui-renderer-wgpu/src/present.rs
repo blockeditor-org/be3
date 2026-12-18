@@ -7,9 +7,9 @@ use crate::Repaint;
 use crate::Repainting;
 use crate::renderer_info;
 use crate::wgpu_color_in;
+use be_lib_window_system::platform::WindowHandle;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::{Moved, WindowOutput};
-use be_lib_window_system::platform::WindowHandle;
 use beui_types::Color32;
 use beui_types::{Vec2, vec2};
 

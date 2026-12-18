@@ -1,12 +1,11 @@
 use std::error::Error;
 use std::sync::Arc;
 
-
 use be_lib_window_system::app::Setup;
+use be_lib_window_system::platform::WindowHandle;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::font::FontBackend;
 use beui_core::frame_output::WindowOutput;
-use be_lib_window_system::platform::WindowHandle;
 use beui_types::Color32;
 use beui_types::Vec2;
 

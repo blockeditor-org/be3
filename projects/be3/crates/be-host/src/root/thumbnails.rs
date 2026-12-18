@@ -30,7 +30,14 @@ pub(super) fn serve_thumbnails(root: &mut Root) {
     for offer_png in root.take_png_offers() {
         let offered = pictures::pixels_of(&offer_png.png)
             .filter(|(rgba, width, height)| {
-                offer(root, offer_png.placer, offer_png.image, rgba, *width, *height)
+                offer(
+                    root,
+                    offer_png.placer,
+                    offer_png.image,
+                    rgba,
+                    *width,
+                    *height,
+                )
             })
             .map(|(_, width, height)| PictureSize { width, height });
         root.answer_picture_offer(offer_png.id, offered);

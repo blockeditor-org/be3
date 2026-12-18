@@ -27,8 +27,14 @@ fn a_window_taking_clipboard_keys_hears_ctrl_v_alone_from_a_page() {
 
     // Ctrl+V on a terminal: the key goes, its paste (in pieces too) does not.
     assert!(kept(&press(be_lib_ui_types::Key::V), Some(false), true));
-    assert!(!kept(&piece, None, true), "the paste's pieces are not the terminal's");
-    assert!(!kept(&paste, None, true), "the page's paste is not the terminal's");
+    assert!(
+        !kept(&piece, None, true),
+        "the paste's pieces are not the terminal's"
+    );
+    assert!(
+        !kept(&paste, None, true),
+        "the page's paste is not the terminal's"
+    );
     // A paste after that (the browser's menu) reaches it.
     assert!(kept(&paste, None, true));
 

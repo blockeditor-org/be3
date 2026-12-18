@@ -2,9 +2,9 @@ use super::*;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::renderer::{Loaded, Renderer};
 use beui_runner::{Launch, RunOptions, Runner};
-use be_lib_window_system::platform::PlatformHandle;
 
 type Log = Signal<Vec<&'static str>>;
 

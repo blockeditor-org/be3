@@ -6,20 +6,19 @@ use std::pin::Pin;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-
 use crate::renderer::{Capture, Load, Loaded, Rendering};
+use be_lib_window_system::app::{
+    AccessibilityRequest, App, Frame, Lifecycle, SafeArea, Setup, Waker,
+};
 use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
+use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::window::{WindowReports, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::accessibility_dump::AccessibilityDump;
 use beui_core::program::{Program, next_batch, safe_rect};
-use be_lib_window_system::app::{
-    AccessibilityRequest, App, Frame, Lifecycle, SafeArea, Setup, Waker,
-};
-use be_lib_window_system::platform::PlatformHandle;
-use be_lib_window_system::window::{WindowReports, WindowState};
 use beui_types::ClipItem;
 use beui_types::Event;
 use beui_types::FilePick;
@@ -889,12 +888,16 @@ impl App for Runner {
             .window_handle(WindowId::MAIN)
             .ok_or("the platform has no window to draw into")?;
         if self.rendering.is_none() {
-            let load = self.load.take().ok_or("the runner has no renderer to load")?;
+            let load = self
+                .load
+                .take()
+                .ok_or("the runner has no renderer to load")?;
             let loaded = load(window.clone()).map_err(|error| error.to_string())?;
             let waker = platform.waker().ok_or("the platform cannot wake the app")?;
             let mut setup = Setup::new(waker);
             platform.provide(&mut setup);
-            self.start(loaded, setup).map_err(|error| error.to_string())?;
+            self.start(loaded, setup)
+                .map_err(|error| error.to_string())?;
         }
         let (width, height) = platform.window_size(WindowId::MAIN).unwrap_or((1, 1));
         match self.rendering.as_mut() {
