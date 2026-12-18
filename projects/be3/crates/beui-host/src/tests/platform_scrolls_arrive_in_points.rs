@@ -1,6 +1,6 @@
 use super::*;
-use beui::ScrollDelta;
 use be_lib_ui_types::input::{SCROLL_LINE, SCROLL_PAGE};
+use beui::ScrollDelta;
 
 #[test]
 fn platform_scrolls_arrive_in_points() {

@@ -1,6 +1,6 @@
+use be_lib_ui_types::input::{SCROLL_LINE, scrolled};
 use beui_types::input::typing::character;
 use beui_types::input::{Keystroke, PointerButton, ScrollDelta};
-use be_lib_ui_types::input::{SCROLL_LINE, scrolled};
 use beui_types::{Pos2, Vec2};
 
 use crate::mapping::{PixelPoint, PixelRect, absolute};

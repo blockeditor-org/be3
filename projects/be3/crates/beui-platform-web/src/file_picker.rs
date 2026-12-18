@@ -4,8 +4,8 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::HtmlInputElement;
 
-use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_ui_types::{DroppedFile, FileFilter, FilePick};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 
 pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {
     let done: Rc<dyn Fn(FilePick)> = Rc::new(move |pick| answer.clone().send(pick));

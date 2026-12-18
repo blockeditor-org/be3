@@ -1,9 +1,9 @@
 use std::cell::Ref;
 use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use crate::renderer::{Capture, Load, Loaded, Rendering};
@@ -36,8 +36,8 @@ pub mod renderer;
 mod tasks;
 
 pub use controller::{Controller, Hand, HandPose};
-use intake::{Drain, Intake};
 pub use intake::Incoming;
+use intake::{Drain, Intake};
 pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 
 type Answered = (FilePickId, FilePick);

@@ -11,12 +11,6 @@ use std::time::{Duration, Instant};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 
-use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
-use be_lib_window_system::clip::{Clip, HeldClip};
-use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::event::FileDrag;
-use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
-use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_geometry::{Pos2, Rect, pos2, vec2};
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::WindowId;
@@ -27,7 +21,13 @@ use be_lib_ui_types::{
 };
 use be_lib_ui_types::{DroppedFile, Key};
 use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
+use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
+use be_lib_window_system::clip::{Clip, HeldClip};
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::event::{Event, Units};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
 use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
 

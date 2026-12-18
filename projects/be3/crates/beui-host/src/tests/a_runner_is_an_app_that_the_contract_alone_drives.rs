@@ -37,7 +37,8 @@ impl PlatformHandle for Platform {
     }
 
     fn surface(&self, window: WindowId) -> Option<Surface> {
-        (window == WindowId::MAIN).then(|| Surface::Native(Arc::new(Native) as Arc<dyn WindowHandle>))
+        (window == WindowId::MAIN)
+            .then(|| Surface::Native(Arc::new(Native) as Arc<dyn WindowHandle>))
     }
 
     fn window_size(&self, _window: WindowId) -> Option<(u32, u32)> {

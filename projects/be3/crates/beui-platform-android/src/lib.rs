@@ -26,11 +26,6 @@ use ndk::asset::AssetManager;
 use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
 
-use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
-use be_lib_window_system::clip::Clip;
-use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
-use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
 use be_lib_geometry::{Vec2, pos2, vec2};
 use be_lib_ui_types::FileSave;
 use be_lib_ui_types::WindowId;
@@ -40,7 +35,12 @@ use be_lib_ui_types::{
 };
 use be_lib_ui_types::{DroppedFile, FilePick};
 use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
+use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::Event;
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
 use be_lib_window_system::platform::{
     Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
 };
@@ -786,7 +786,8 @@ impl Runner {
                 self.redraw = true;
             }
             Message::Action(request) => {
-                self.app.accessibility(AccessibilityRequest::Action(request));
+                self.app
+                    .accessibility(AccessibilityRequest::Action(request));
                 self.redraw = true;
             }
             Message::Wake => self.redraw = true,

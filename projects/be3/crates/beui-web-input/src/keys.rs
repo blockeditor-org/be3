@@ -47,7 +47,10 @@ pub fn key(event: &web_sys::KeyboardEvent) -> Option<Key> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub fn keystroke(event: &web_sys::KeyboardEvent, pressed: bool) -> be_lib_ui_types::input::Keystroke {
+pub fn keystroke(
+    event: &web_sys::KeyboardEvent,
+    pressed: bool,
+) -> be_lib_ui_types::input::Keystroke {
     be_lib_ui_types::input::Keystroke {
         key: key(event),
         pressed,

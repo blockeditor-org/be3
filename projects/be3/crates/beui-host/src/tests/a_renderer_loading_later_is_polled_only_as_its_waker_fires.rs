@@ -42,7 +42,8 @@ impl PlatformHandle for Platform {
     }
 
     fn surface(&self, window: WindowId) -> Option<Surface> {
-        (window == WindowId::MAIN).then(|| Surface::Native(Arc::new(Native) as Arc<dyn WindowHandle>))
+        (window == WindowId::MAIN)
+            .then(|| Surface::Native(Arc::new(Native) as Arc<dyn WindowHandle>))
     }
 }
 
@@ -105,12 +106,24 @@ fn a_renderer_loading_later_is_polled_only_as_its_waker_fires() {
             "no frame runs while the renderer loads"
         );
     }
-    assert_eq!(later.polls.get(), 1, "a frame alone does not poll the load again");
+    assert_eq!(
+        later.polls.get(),
+        1,
+        "a frame alone does not poll the load again"
+    );
 
     later.done.set(true);
-    let waker = later.waker.borrow_mut().take().expect("the load kept its waker");
+    let waker = later
+        .waker
+        .borrow_mut()
+        .take()
+        .expect("the load kept its waker");
     waker.wake();
-    assert_eq!(woken.load(Ordering::Relaxed), 1, "the load's waker wakes the app");
+    assert_eq!(
+        woken.load(Ordering::Relaxed),
+        1,
+        "the load's waker wakes the app"
+    );
     app.frame(&mut platform, SafeArea::default())
         .expect("the frame after the wake loads the renderer and runs");
     assert_eq!(later.polls.get(), 2, "the wake polls the load once more");

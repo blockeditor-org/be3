@@ -15,10 +15,7 @@ impl Renderer for Watching {
     }
 
     fn prepare(&mut self, _output: &WindowOutput, _scale: f32, _background: Color32) -> bool {
-        assert!(
-            self.0.held(),
-            "preparing holds the lease"
-        );
+        assert!(self.0.held(), "preparing holds the lease");
         true
     }
 

@@ -270,7 +270,9 @@ impl PlatformHandle for WinitPlatform<'_> {
         window: be_lib_ui_types::WindowId,
     ) -> Option<be_lib_window_system::platform::Surface> {
         (window == be_lib_ui_types::WindowId::MAIN).then(|| {
-            be_lib_window_system::platform::Surface::Native(Arc::new(self.surface.window.clone()) as Arc<dyn WindowHandle>)
+            be_lib_window_system::platform::Surface::Native(
+                Arc::new(self.surface.window.clone()) as Arc<dyn WindowHandle>
+            )
         })
     }
 
