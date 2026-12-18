@@ -385,7 +385,7 @@ impl Surfaces {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     Some((instance, surface))
                 }
-                Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
+                Surface::Root(_) | Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
             })
             .collect();
         let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
@@ -429,7 +429,7 @@ impl Surfaces {
                     anchored: true,
                 },
                 // Program windows run only natively; a layer of no surface shows its fill alone.
-                Surface::Host(_) | Surface::Fill => continue,
+                Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => continue,
             };
             let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {
                 continue;

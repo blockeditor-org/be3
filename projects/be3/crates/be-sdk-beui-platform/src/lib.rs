@@ -509,7 +509,11 @@ impl ModuleRunner {
 
     fn placement_of(&self, placement: WindowPlacement, ratio: f32) -> be_sdk_api::WindowPlacement {
         match placement {
-            WindowPlacement::AtPointer => be_sdk_api::WindowPlacement::AtPointer,
+            // An app shows no window offscreen (only a root asks that of its host): it opens
+            // where the pointer is.
+            WindowPlacement::AtPointer | WindowPlacement::Offscreen => {
+                be_sdk_api::WindowPlacement::AtPointer
+            }
             WindowPlacement::Over { window: over, at } => match self.region_of(over) {
                 Some(region) => be_sdk_api::WindowPlacement::Over(be_sdk_api::WindowOver {
                     view: region,

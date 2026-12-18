@@ -49,7 +49,7 @@ pub fn key(layer: &Layer) -> Option<u64> {
     match layer.surface {
         Surface::Root(surface) => Some(u64::from(surface)),
         Surface::Screen { .. } | Surface::Anchored { .. } => Some(layer.id.0),
-        Surface::Host(_) | Surface::Fill => None,
+        Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
     }
 }
 
