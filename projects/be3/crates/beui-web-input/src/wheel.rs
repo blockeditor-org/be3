@@ -1,5 +1,5 @@
-use beui_types::Vec2;
-use beui_types::input::{Input, PINCH_SPEED, ScrollDelta, scrolled};
+use be_lib_geometry::Vec2;
+use be_lib_ui_types::input::{Input, PINCH_SPEED, ScrollDelta, scrolled};
 
 const DOM_DELTA_LINE: u32 = 1;
 const DOM_DELTA_PAGE: u32 = 2;

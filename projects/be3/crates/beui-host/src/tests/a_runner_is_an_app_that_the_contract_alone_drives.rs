@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::*;
 use be_lib_window_system::app::{AccessibilityRequest, App, SafeArea, Setup, Waker};
 use be_lib_window_system::event::{Event, Units};
-use be_lib_window_system::platform::{PlatformHandle, WindowHandle};
+use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, RunOptions};
 
@@ -36,8 +36,8 @@ impl PlatformHandle for Platform {
         Some(Waker::new(|| {}))
     }
 
-    fn window_handle(&self, window: WindowId) -> Option<Arc<dyn WindowHandle>> {
-        (window == WindowId::MAIN).then(|| Arc::new(Native) as Arc<dyn WindowHandle>)
+    fn surface(&self, window: WindowId) -> Option<Surface> {
+        (window == WindowId::MAIN).then(|| Surface::Native(Arc::new(Native) as Arc<dyn WindowHandle>))
     }
 
     fn window_size(&self, _window: WindowId) -> Option<(u32, u32)> {
@@ -96,11 +96,11 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
             }),
             layers: Vec::new(),
         }
-        .app(Box::new(|_window| {
-            Ok(Loaded {
+        .app(Box::new(|_surface| {
+            Box::pin(std::future::ready(Ok(Loaded {
                 renderer: Box::new(crate::native::testing::Screen(vec2(200.0, 100.0))),
                 fonts: None,
-            })
+            })))
         })),
     );
     let mut platform = Platform {

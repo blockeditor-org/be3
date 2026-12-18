@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-host-win32 = { path = "../be-host-win32" }
 beui-types = { path = "../beui-types" }
 

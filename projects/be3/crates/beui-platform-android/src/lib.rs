@@ -26,26 +26,26 @@ use ndk::asset::AssetManager;
 use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
 
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
-use be_lib_window_system::platform::PlatformHandle;
-use be_lib_window_system::platform::Running;
-use be_lib_window_system::platform::WindowHandle;
-use be_lib_window_system::window::SystemBars;
-use be_lib_window_system::window::WindowState;
-use beui_runner::renderer::{Attaching, Leased, Loaded, SurfaceLease};
-use beui_runner::{Incoming, Launch, Platform};
-use beui_types::FileSave;
-use beui_types::{
+use be_lib_geometry::{Vec2, pos2, vec2};
+use be_lib_ui_types::FileSave;
+use be_lib_ui_types::WindowId;
+use be_lib_ui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
     Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
-use beui_types::{DroppedFile, FilePick};
-use beui_types::{Motion, PreferenceLayer, ThemeKind};
-use beui_types::{Vec2, pos2, vec2};
+use be_lib_ui_types::{DroppedFile, FilePick};
+use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
+use be_lib_window_system::event::Event;
+use be_lib_window_system::platform::{
+    Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
+};
+use be_lib_window_system::window::SystemBars;
+use be_lib_window_system::window::WindowState;
 use clipboard::Clipboard;
 
 const SURFACE_DETACH_WAIT: Duration = Duration::from_millis(100);
@@ -180,33 +180,21 @@ fn send(message: Message) -> bool {
     !*stopped && shared.sender.send(message).is_ok()
 }
 
-use beui_runner::renderer::Load;
-
-pub struct Android {
-    load: Load,
-}
-
-impl Android {
-    pub fn new(
-        load: impl FnOnce(Arc<dyn WindowHandle>) -> Result<Loaded, Box<dyn Error>> + 'static,
-    ) -> Self {
-        Self {
-            load: Box::new(load),
-        }
-    }
-}
+/// Android's window system: the activity's one surface, which the OS takes back as it pleases
+/// (`Surface::Leased`).
+pub struct Android;
 
 impl Platform for Android {
     fn name(&self) -> &'static str {
         "android"
     }
 
-    fn run(self: Box<Self>, launch: Launch) -> Running {
-        Box::pin(async move { run(launch, self.load) })
+    fn run(self: Box<Self>, app: Box<dyn App>) -> Running {
+        Box::pin(async move { run(app) })
     }
 }
 
-fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
+fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     let receiver = shared()
         .receiver
         .lock()
@@ -214,7 +202,7 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
         .take()
         .ok_or("the program is already running")?;
     let mut runner = Runner {
-        runner: beui_runner::Runner::new(launch),
+        app,
         platform: AndroidPlatform {
             vm: JavaVM::singleton()?,
             view: None,
@@ -225,9 +213,8 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
             keyboard_shown: std::cell::Cell::new(false),
             light_bars: None,
             redraws: Vec::new(),
+            surface: None,
         },
-        load: Some(load),
-        attaching: None,
         window: None,
         safe_area: SafeArea::default(),
         next_update: None,
@@ -237,16 +224,15 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
     runner.run(&receiver);
     match runner.error {
         Some(error) => Err(error.into()),
-        None => runner.runner.finish(),
+        None => Ok(runner.app.outcome()?),
     }
 }
 
 struct Runner {
-    runner: beui_runner::Runner,
+    app: Box<dyn App>,
     platform: AndroidPlatform,
-    load: Option<Load>,
-    attaching: Option<Attaching>,
-    window: Option<NativeWindow>,
+    /// The surface the app draws into, and its lease.
+    window: Option<(NativeWindow, u64)>,
     safe_area: SafeArea,
     next_update: Option<Instant>,
     redraw: bool,
@@ -264,9 +250,32 @@ struct AndroidPlatform {
     light_bars: Option<bool>,
     /// What Android waits on before it shows the surface (`Message::RedrawNeeded`).
     redraws: Vec<Global<JObject<'static>>>,
+    /// The surface it was handed last, its lease and its size in pixels, while it lasts.
+    surface: Option<(NativeWindow, u64, u32, u32)>,
 }
 
 impl PlatformHandle for AndroidPlatform {
+    fn waker(&self) -> Option<Waker> {
+        let sender = shared().sender.clone();
+        Some(Waker::new(move || {
+            let _ = sender.send(Message::Wake);
+        }))
+    }
+
+    fn surface(&self, window: WindowId) -> Option<Surface> {
+        let (surface, handed, _, _) = self.surface.as_ref().filter(|_| window == WindowId::MAIN)?;
+        Some(Surface::Leased {
+            window: Arc::new(SurfaceWindow(surface.clone())) as Arc<dyn WindowHandle>,
+            lease: Arc::clone(&shared().lease),
+            handed: *handed,
+        })
+    }
+
+    fn window_size(&self, window: WindowId) -> Option<(u32, u32)> {
+        let (_, _, width, height) = self.surface.as_ref().filter(|_| window == WindowId::MAIN)?;
+        Some((*width, *height))
+    }
+
     fn copy(&mut self, clip: Clip) {
         self.clipboard.copy(clip);
     }
@@ -584,9 +593,9 @@ impl AndroidPlatform {
 
 impl Runner {
     fn run(&mut self, receiver: &Receiver<Message>) {
-        while !self.runner.exited() {
+        while !self.app.exited() {
             let due = self.redraw
-                || self.runner.has_events()
+                || self.app.has_events()
                 || self
                     .next_update
                     .is_some_and(|deadline| deadline <= Instant::now());
@@ -641,8 +650,12 @@ impl Runner {
     }
 
     fn exit(&mut self) {
-        self.runner.exit();
+        self.app.exit();
         self.platform.drawn();
+    }
+
+    fn push(&mut self, input: impl Into<Event>) {
+        self.app.event(input.into());
     }
 
     fn fail(&mut self, error: impl ToString) {
@@ -660,7 +673,7 @@ impl Runner {
                 platform.ime_serial = 0;
                 platform.sent_ime = None;
                 platform.light_bars = None;
-                let window = self.runner.window();
+                let window = self.app.window();
                 platform.sync_ime(window.requests.ime.as_ref());
                 if window
                     .requests
@@ -682,9 +695,8 @@ impl Runner {
                 density,
             } => self.surface(window, lease, width, height, density),
             Message::SurfaceGone(detached) => {
-                if let Some(rendering) = self.runner.rendering() {
-                    rendering.detach();
-                }
+                self.app.suspended();
+                self.platform.surface = None;
                 self.window = None;
                 let _ = detached.send(());
                 self.platform.drawn();
@@ -698,17 +710,17 @@ impl Runner {
                 self.redraw = true;
             }
             Message::Preferences(preferences) => {
-                self.runner.reports().system_preferences(preferences);
+                self.app.reports().system_preferences(preferences);
                 self.redraw = true;
             }
             Message::Focus(focused) => {
-                self.runner.push(Input::Focus(focused));
+                self.push(Input::Focus(focused));
                 if focused {
-                    self.runner.lifecycle(Lifecycle::Focused);
+                    self.app.lifecycle(Lifecycle::Focused);
                 }
             }
             Message::Lifecycle(change) => {
-                self.runner.lifecycle(change);
+                self.app.lifecycle(change);
                 self.redraw = true;
             }
             Message::Touch {
@@ -721,7 +733,7 @@ impl Runner {
                 at,
             } => {
                 let pos = pos2(x, y);
-                self.runner.push(Input::Touch {
+                self.push(Input::Touch {
                     id: TouchId {
                         device: u64::from(device.cast_unsigned()),
                         finger: u64::from(id.cast_unsigned()),
@@ -730,7 +742,7 @@ impl Runner {
                     pos,
                     force: Some(force),
                 });
-                self.runner.push(Incoming::Time(at));
+                self.app.event(Event::Time(at));
             }
             Message::Pen {
                 phase,
@@ -739,14 +751,14 @@ impl Runner {
                 pen,
                 at,
             } => {
-                self.runner.push(Input::Pen {
+                self.push(Input::Pen {
                     phase,
                     pos: pos2(x, y),
                     pen,
                 });
-                self.runner.push(Incoming::Time(at));
+                self.app.event(Event::Time(at));
             }
-            Message::Scroll(delta) => self.runner.push(Input::Scroll(ScrollDelta::Lines(delta))),
+            Message::Scroll(delta) => self.push(Input::Scroll(ScrollDelta::Lines(delta))),
             Message::Key {
                 key,
                 pressed,
@@ -755,8 +767,8 @@ impl Runner {
                 modifiers,
                 text,
             } => {
-                self.runner.push(Input::Modifiers(modifiers));
-                self.runner.push(Input::Key(Keystroke {
+                self.push(Input::Modifiers(modifiers));
+                self.push(Input::Key(Keystroke {
                     key,
                     pressed,
                     repeat,
@@ -766,15 +778,15 @@ impl Runner {
             }
             Message::Ime { event, serial } => {
                 self.platform.ime_serial = self.platform.ime_serial.max(serial);
-                self.runner.push(Input::Ime(event));
+                self.push(Input::Ime(event));
             }
-            Message::Back(gesture) => self.runner.push(Input::Back(gesture)),
+            Message::Back(gesture) => self.push(Input::Back(gesture)),
             Message::InitialTreeRequested => {
-                self.runner.accessibility_requested();
+                self.app.accessibility(AccessibilityRequest::InitialTree);
                 self.redraw = true;
             }
             Message::Action(request) => {
-                self.runner.accessibility_action(request);
+                self.app.accessibility(AccessibilityRequest::Action(request));
                 self.redraw = true;
             }
             Message::Wake => self.redraw = true,
@@ -787,61 +799,27 @@ impl Runner {
     }
 
     fn surface(&mut self, window: NativeWindow, lease: u64, width: u32, height: u32, density: f32) {
-        self.runner.reports().scaled(density);
-        self.runner.reports().resized(width, height);
+        self.app.reports().scaled(density);
+        self.app.reports().resized(width, height);
         self.redraw = true;
-        if !self.runner.started()
-            && let Err(error) = self.start(&window, lease)
-        {
-            return self.fail(error);
-        }
-        let Some(rendering) = self.runner.rendering() else {
-            return;
-        };
-        if rendering.attached() && self.window.as_ref() == Some(&window) {
+        if self.window.as_ref() == Some(&(window.clone(), lease)) {
             return;
         }
-        rendering.detach();
-        self.window = None;
-        if let Some(attaching) = &self.attaching {
-            attaching.set(lease);
+        if self.window.take().is_some() {
+            self.app.suspended();
         }
-        let handle = Arc::new(SurfaceWindow(window.clone()));
-        if let Err(error) = rendering.attach(handle, width, height) {
+        self.platform.surface = Some((window.clone(), lease, width, height));
+        if let Err(error) = self.app.resumed(&mut self.platform) {
             return self.fail(error);
         }
-        self.window = Some(window);
-    }
-
-    /// Loads the renderers on the first surface, which they probe. A surface
-    /// destroyed before they load waits for the next one.
-    fn start(&mut self, window: &NativeWindow, handed: u64) -> Result<(), Box<dyn Error>> {
-        let lease = shared().lease.clone();
-        let Some(held) = lease.hold(handed) else {
-            return Ok(());
-        };
-        let load = self
-            .load
-            .take()
-            .ok_or("the renderers were already loaded")?;
-        let loaded = load(Arc::new(SurfaceWindow(window.clone())));
-        drop(held);
-        let mut loaded = loaded?;
-        let (leased, attaching) = Leased::new(loaded.renderer, shared().lease.clone());
-        loaded.renderer = Box::new(leased);
-        self.attaching = Some(attaching);
-        let sender = shared().sender.clone();
-        let setup = Setup::new(Waker::new(move || {
-            let _ = sender.send(Message::Wake);
-        }));
-        self.runner.start(loaded, setup)
+        self.window = Some((window, lease));
     }
 
     fn frame(&mut self) {
         let redraw = std::mem::take(&mut self.redraw);
         let pending = self.update();
         if pending || redraw {
-            match self.runner.present() {
+            match self.app.present() {
                 true => self.redraw = true,
                 false if self.window.is_some() => self.platform.drawn(),
                 false => {}
@@ -850,9 +828,9 @@ impl Runner {
     }
 
     fn update(&mut self) -> bool {
-        let Some(frame) = self.runner.frame(&mut self.platform, self.safe_area) else {
+        let Some(frame) = self.app.frame(&mut self.platform, self.safe_area) else {
             self.next_update = None;
-            if self.runner.exited() {
+            if self.app.exited() {
                 self.platform.finish_activity();
             }
             return false;
@@ -861,7 +839,7 @@ impl Runner {
             .wait()
             .and_then(|wait| Instant::now().checked_add(wait));
         self.platform
-            .sync_bars(self.runner.window().appearance.system_bars);
+            .sync_bars(self.app.window().appearance.system_bars);
         frame.pending
     }
 }

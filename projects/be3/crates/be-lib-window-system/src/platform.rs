@@ -43,6 +43,23 @@ impl NativeWindow {
     }
 }
 
+/// What a window draws into, as its platform has it.
+#[derive(Clone)]
+pub enum Surface {
+    /// A native window (winit's, Android's).
+    Native(Arc<dyn WindowHandle>),
+    /// A native window the OS may take back at any time (Android's): a renderer draws to it
+    /// only while `lease` stays at `handed`, and loading holds it (`SurfaceLease::hold`).
+    Leased {
+        window: Arc<dyn WindowHandle>,
+        lease: Arc<SurfaceLease>,
+        handed: u64,
+    },
+    /// A canvas in a web page, which a renderer opens asynchronously.
+    #[cfg(target_arch = "wasm32")]
+    Canvas(web_sys::HtmlCanvasElement),
+}
+
 /// A native window a renderer can draw into.
 pub trait WindowHandle: HasWindowHandle + HasDisplayHandle + Send + Sync {}
 
@@ -124,8 +141,8 @@ pub trait PlatformHandle {
         None
     }
 
-    /// The native window `window` is, for a renderer to draw into, once it exists.
-    fn window_handle(&self, _window: WindowId) -> Option<Arc<dyn WindowHandle>> {
+    /// What `window` draws into, for a renderer to draw there, once it exists.
+    fn surface(&self, _window: WindowId) -> Option<Surface> {
         None
     }
 
@@ -137,4 +154,66 @@ pub trait PlatformHandle {
     /// Hands the app what the platform offers it beside the window (winit's window itself, a
     /// display list), which it finds through `Setup::get`.
     fn provide(&self, _setup: &mut Setup) {}
+}
+
+/// Lets another thread take the window's surface away from a renderer running on
+/// the platform's thread, as Android's `surfaceDestroyed` does: the surface must
+/// be out of use when it returns. `revoke` waits only for a draw in progress,
+/// never for a whole frame, so a long step of the program cannot hold it up. A
+/// draw in progress may itself be waiting for the swapchain's next image, so
+/// `revoke` can wait about a display refresh.
+///
+/// The renderer is detached later, on the platform's thread, so its swapchain
+/// can outlive the surface; a platform whose graphics API minds that (EGL)
+/// waits briefly for the detach before it revokes.
+///
+/// Each surface the platform is handed is a lease, numbered by `current` on the
+/// thread that hands it over and given to `Leased::attaching` before the renderer
+/// is attached to it. Once `revoke` ends that lease, the renderer does not touch
+/// the surface again: what would draw to it does nothing until the platform
+/// detaches the renderer and attaches the next surface.
+#[derive(Default)]
+pub struct SurfaceLease {
+    current: std::sync::Mutex<u64>,
+}
+
+impl SurfaceLease {
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    /// The lease of the surface the platform is being handed now.
+    pub fn current(&self) -> u64 {
+        *self.lock()
+    }
+
+    /// Whether something holds the surface now (a draw, a load probing it).
+    pub fn held(&self) -> bool {
+        self.current.try_lock().is_err()
+    }
+
+    /// Ends the current surface's lease. Returns once nothing draws to it.
+    pub fn revoke(&self) {
+        *self.lock() += 1;
+    }
+
+    /// Keeps the surface of lease `handed` from being revoked while the guard
+    /// lives, as while renderers load and probe it; `None` once it has been.
+    /// Loading at a cold start opens the GPU, and `revoke` (Android's
+    /// `surfaceDestroyed`, on the UI thread) waits that long if it comes then.
+    pub fn hold(&self, handed: u64) -> Option<SurfaceHeld<'_>> {
+        let current = self.lock();
+        (*current == handed).then_some(SurfaceHeld { _held: current })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, u64> {
+        self.current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// A surface kept from being revoked (`SurfaceLease::hold`) while it lives.
+pub struct SurfaceHeld<'a> {
+    _held: std::sync::MutexGuard<'a, u64>,
 }

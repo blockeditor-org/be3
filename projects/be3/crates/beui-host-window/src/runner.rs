@@ -1,12 +1,11 @@
 use std::error::Error;
-use std::sync::Arc;
 
-use be_lib_window_system::platform::WindowHandle;
+use be_lib_window_system::platform::Surface;
 use beui_core::program::Program;
 use beui_layer_xr::Link;
 use beui_renderer_wgpu::present::OpenDevice;
 use beui_renderer_wgpu::window::WindowSurface;
-use beui_runner::renderer::Loaded;
+use beui_runner::renderer::{Load, Loaded, Loading};
 
 use beui_runner::{Launch, Layer, Platform, RunOptions};
 
@@ -218,17 +217,20 @@ fn serve(_path: &std::path::Path) -> Result<beui_layer_drive::Inbox, Box<dyn Err
 }
 
 pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
-    let load = move |window: Arc<dyn WindowHandle>| -> Result<Loaded, Box<dyn Error>> {
-        Ok(Loaded {
-            renderer: Box::new(pollster::block_on(WindowSurface::new(window, open_device))?),
-            fonts: None,
-        })
-    };
-    #[cfg(target_os = "android")]
-    return Box::new(beui_platform_android::Android::new(load));
-    #[cfg(not(target_os = "android"))]
-    return Box::new(beui_runner::ThroughApp {
-        platform: Box::new(beui_platform_winit::Winit),
-        load: Box::new(load),
+    let load: Load = Box::new(move |surface: Surface| -> Loading {
+        let (Surface::Native(window) | Surface::Leased { window, .. }) = surface;
+        Box::pin(std::future::ready(
+            pollster::block_on(WindowSurface::new(window, open_device)).map(|surface| Loaded {
+                renderer: Box::new(surface),
+                fonts: None,
+            }),
+        ))
     });
+    #[cfg(target_os = "android")]
+    let platform: Box<dyn be_lib_window_system::platform::Platform> =
+        Box::new(beui_platform_android::Android);
+    #[cfg(not(target_os = "android"))]
+    let platform: Box<dyn be_lib_window_system::platform::Platform> =
+        Box::new(beui_platform_winit::Winit);
+    Box::new(beui_runner::ThroughApp { platform, load })
 }

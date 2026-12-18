@@ -110,8 +110,9 @@ mod web {
 
     use beui_types::input::{
         ImeEvent, Input, KeyPress, PointerButton, PointerInput, PointerPhase, PointerPress,
-        PointerStage, ScrollGesture, WheelInput, ZoomGesture, scrolled,
+        PointerStage, ScrollGesture, WheelInput, ZoomGesture,
     };
+    use be_lib_ui_types::input::scrolled;
     use beui_types::{FingerMoves, Pos2, Rect, Vec2, WindowId, pos2, settle_finger, vec2};
     use wasm_bindgen::JsCast;
 

@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use beui_core::program::Program;
+use be_lib_window_system::platform::Surface;
 use beui_platform_web::Web;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, Layer, Platform, RunOptions};
@@ -21,43 +22,18 @@ pub async fn run_web(
 }
 
 pub fn web_platform(element_id: &str) -> Box<dyn Platform> {
-    Box::new(Web::new(element_id, async move |element| {
-        load_wgpu(&element).await
-    }))
+    Box::new(beui_runner::ThroughApp {
+        platform: Box::new(Web::new(element_id)),
+        load: Box::new(|surface| Box::pin(load_wgpu(surface))),
+    })
 }
 
-async fn load_wgpu(element: &web_sys::HtmlElement) -> Result<Loaded, Box<dyn Error>> {
-    use wasm_bindgen::JsCast;
-
-    let (canvas, created) = match element.clone().dyn_into::<web_sys::HtmlCanvasElement>() {
-        Ok(canvas) => (canvas, false),
-        Err(_) => {
-            let canvas = element
-                .owner_document()
-                .ok_or("the element is not in a document")?
-                .create_element("canvas")
-                .map_err(|_| "could not create a canvas")?
-                .dyn_into::<web_sys::HtmlCanvasElement>()
-                .map_err(|_| "could not create a canvas")?;
-            canvas
-                .style()
-                .set_css_text("display:block;width:100%;height:100%");
-            element
-                .append_child(&canvas)
-                .map_err(|_| "could not add a canvas to the element")?;
-            (canvas, true)
-        }
+async fn load_wgpu(surface: Surface) -> Result<Loaded, Box<dyn Error>> {
+    let Surface::Canvas(canvas) = surface else {
+        return Err("the web draws into a canvas".into());
     };
-    match beui_renderer_wgpu::canvas::CanvasSurface::new(canvas.clone()).await {
-        Ok(surface) => Ok(Loaded {
-            renderer: Box::new(surface),
-            fonts: None,
-        }),
-        Err(error) => {
-            if created {
-                canvas.remove();
-            }
-            Err(error)
-        }
-    }
+    Ok(Loaded {
+        renderer: Box::new(beui_renderer_wgpu::canvas::CanvasSurface::new(canvas).await?),
+        fonts: None,
+    })
 }

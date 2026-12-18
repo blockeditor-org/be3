@@ -1,7 +1,7 @@
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
-use beui_types::ClipItem;
-use beui_types::clipboard::formats;
+use be_lib_ui_types::ClipItem;
+use be_lib_ui_types::clipboard::formats;
 
 /// How many UTF-16 code units a clip may take on the system clipboard, its
 /// text and the be3 formats' base64 in its extras together: a Parcel holds
@@ -365,7 +365,7 @@ mod android {
                 .l()?;
             let kind = env.cast_local::<JString>(kind)?;
             let format = kind.to_string();
-            if !beui_types::clipboard::formats::is_be3(&format) {
+            if !be_lib_ui_types::clipboard::formats::is_be3(&format) {
                 continue;
             }
             let encoded = env

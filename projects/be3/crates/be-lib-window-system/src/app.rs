@@ -156,6 +156,12 @@ pub trait App {
     /// How often the display refreshes, as the app paces to it, once known.
     fn refresh_interval(&self) -> Option<Duration>;
 
+    /// A text description of the app's accessibility tree, for a test or a driver to read, if
+    /// it keeps one.
+    fn accessibility_text(&self) -> Option<String> {
+        None
+    }
+
     fn exit(&mut self);
 
     fn exited(&self) -> bool;

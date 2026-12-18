@@ -11,51 +11,41 @@ use std::time::{Duration, Instant};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use be_lib_window_system::platform::PlatformHandle;
-use be_lib_window_system::platform::Running;
-use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
-use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform};
-use beui_types::ClipItem;
-use beui_types::clipboard::{ClipFormat as _, formats};
-use beui_types::{
+use be_lib_geometry::{Pos2, Rect, pos2, vec2};
+use be_lib_ui_types::ClipItem;
+use be_lib_ui_types::WindowId;
+use be_lib_ui_types::clipboard::{ClipFormat as _, formats};
+use be_lib_ui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Modifiers, Pen, PenPhase, PointerButton, TouchId,
     TouchPhase,
 };
-use beui_types::{DroppedFile, Key};
-use beui_types::{Motion, PreferenceLayer, ThemeKind};
-use beui_types::{Pos2, Rect, pos2, vec2};
+use be_lib_ui_types::{DroppedFile, Key};
+use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
+use be_lib_window_system::event::{Event, Units};
+use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
+use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
 
 use crate::lock::Lock;
 use beui_web_input::ime_mirror::{ImeInput, ImeMirror};
 use beui_web_input::keys::keystroke;
 use beui_web_input::wheel::{Pinch, wheel};
 
-type Loading = Pin<Box<dyn Future<Output = Result<Loaded, Box<dyn Error>>>>>;
-type Load = Box<dyn FnOnce(web_sys::HtmlElement) -> Loading>;
-
+/// The web page's window system: one window, the element with the id it is given, which it
+/// draws into through a canvas in it (the element itself if it is one).
 pub struct Web {
     element_id: String,
-    load: Load,
 }
 
 impl Web {
-    pub fn new<F>(
-        element_id: impl Into<String>,
-        load: impl FnOnce(web_sys::HtmlElement) -> F + 'static,
-    ) -> Self
-    where
-        F: Future<Output = Result<Loaded, Box<dyn Error>>> + 'static,
-    {
+    pub fn new(element_id: impl Into<String>) -> Self {
         Self {
             element_id: element_id.into(),
-            load: Box::new(move |element| Box::pin(load(element))),
         }
     }
 }
@@ -65,14 +55,13 @@ impl Platform for Web {
         "web"
     }
 
-    fn run(self: Box<Self>, launch: Launch) -> Running {
-        let Web { element_id, load } = *self;
-        Box::pin(async move { run(&element_id, launch, load).await })
+    fn run(self: Box<Self>, app: Box<dyn App>) -> Running {
+        Box::pin(async move { run(&self.element_id, app).await })
     }
 }
 
 struct Pending {
-    inputs: RefCell<Vec<Incoming>>,
+    inputs: RefCell<Vec<Event>>,
     scheduled: Cell<bool>,
 }
 
@@ -166,12 +155,12 @@ async fn transferred_item(wanted: &[String], transferred: Transferred) -> Option
             formats::FILES if !transferred.files.is_empty() => {
                 let mut files = Vec::new();
                 for file in &transferred.files {
-                    files.push(beui_types::clipboard::ClipFile {
+                    files.push(be_lib_ui_types::clipboard::ClipFile {
                         name: file.name(),
                         data: file_bytes(file).await?,
                     });
                 }
-                Some(beui_types::clipboard::Files { files }.encode())
+                Some(be_lib_ui_types::clipboard::Files { files }.encode())
             }
             format if formats::is_be3(format) => read_custom(format).await,
             _ => None,
@@ -253,18 +242,22 @@ fn supports(kind: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn push(input: impl Into<Incoming>) {
+fn push(input: impl Into<Event>) {
     INPUT.with(|pending| pending.inputs.borrow_mut().push(input.into()));
     schedule();
 }
 
 fn push_logical(input: Input) {
-    push(Incoming::logical(input));
+    push(Event::Input {
+        units: Units::Logical,
+        window: WindowId::MAIN,
+        input,
+    });
 }
 
 fn push_sample(input: Input, sample: &web_sys::Event) {
     push_logical(input);
-    push(Incoming::Time(happened(sample)));
+    push(Event::Time(happened(sample)));
 }
 
 fn happened(event: &web_sys::Event) -> Instant {
@@ -349,7 +342,7 @@ fn run_frame() {
 }
 
 struct Runner {
-    runner: beui_runner::Runner,
+    app: Box<dyn App>,
     platform: WebPlatform,
     size: (u32, u32),
     ratio: f32,
@@ -393,10 +386,25 @@ fn write_clip(clip: &Clip) -> Result<(), wasm_bindgen::JsValue> {
 
 struct WebPlatform {
     surface: web_sys::HtmlElement,
+    /// What the page draws into: `surface` itself, or a canvas made in it.
+    canvas: web_sys::HtmlCanvasElement,
     agent: web_sys::HtmlTextAreaElement,
+    waker: Waker,
 }
 
 impl PlatformHandle for WebPlatform {
+    fn waker(&self) -> Option<Waker> {
+        Some(self.waker.clone())
+    }
+
+    fn surface(&self, window: WindowId) -> Option<Surface> {
+        (window == WindowId::MAIN).then(|| Surface::Canvas(self.canvas.clone()))
+    }
+
+    fn window_size(&self, window: WindowId) -> Option<(u32, u32)> {
+        (window == WindowId::MAIN).then(|| physical_size(&self.surface))
+    }
+
     fn copy(&mut self, clip: Clip) {
         if let Err(error) = write_clip(&clip) {
             web_sys::console::warn_1(&error);
@@ -586,10 +594,8 @@ impl Runner {
             window.clear_timeout_with_handle(previous);
         }
         let ratio = window.device_pixel_ratio() as f32;
-        let bounds = self.platform.surface.get_bounding_client_rect();
-        let width = ((bounds.width() as f32) * ratio).round().max(1.0) as u32;
-        let height = ((bounds.height() as f32) * ratio).round().max(1.0) as u32;
-        let reports = self.runner.reports();
+        let (width, height) = physical_size(&self.platform.surface);
+        let reports = self.app.reports();
         if self.size != (width, height) {
             self.size = (width, height);
             reports.resized(width, height);
@@ -599,15 +605,15 @@ impl Runner {
             reports.scaled(ratio);
         }
         for input in INPUT.with(|pending| pending.inputs.take()) {
-            self.runner.push(input);
+            self.app.event(input);
         }
-        let Some(frame) = self.runner.frame(&mut self.platform, SafeArea::default()) else {
-            if self.runner.exited() {
+        let Some(frame) = self.app.frame(&mut self.platform, SafeArea::default()) else {
+            if self.app.exited() {
                 self.closed(&window);
             }
             return;
         };
-        let presenting = frame.pending && self.runner.present();
+        let presenting = frame.pending && self.app.present();
         match frame.next(presenting) {
             Some(Duration::ZERO) => schedule(),
             Some(wait) => schedule_after(wait),
@@ -617,11 +623,9 @@ impl Runner {
 }
 
 impl Runner {
-    fn closed(&self, window: &web_sys::Window) {
-        if let Some(failure) = self.runner.failure() {
-            web_sys::console::error_1(
-                &format!("the program stopped after a panic: {failure}").into(),
-            );
+    fn closed(&mut self, window: &web_sys::Window) {
+        if let Err(failure) = self.app.outcome() {
+            web_sys::console::error_1(&failure.into());
         }
         if !LEAVING.get() {
             let _ = window.close();
@@ -637,7 +641,7 @@ fn lifecycle(change: Lifecycle) {
     let Ok(mut runner) = runner.try_borrow_mut() else {
         return;
     };
-    runner.runner.lifecycle(change);
+    runner.app.lifecycle(change);
     schedule();
 }
 
@@ -650,7 +654,7 @@ fn close_requested(event: &web_sys::Event) {
     // the browser asks the person, as for a close the program would not allow.
     let leaves = runner
         .try_borrow_mut()
-        .is_ok_and(|mut runner| runner.runner.exited() || runner.runner.os_close());
+        .is_ok_and(|mut runner| runner.app.exited() || runner.app.close_requested());
     if leaves {
         LEAVING.set(true);
         return;
@@ -702,7 +706,7 @@ fn waker() -> Waker {
 pub fn accessibility_tree() -> Option<String> {
     let runner = RUNNER.with(|runner| runner.borrow().clone())?;
     let runner = runner.try_borrow().ok()?;
-    runner.runner.accessibility_text()
+    runner.app.accessibility_text()
 }
 
 fn show_appearance(appearance: &Appearance) {
@@ -723,7 +727,37 @@ pub fn request_frame() {
     schedule();
 }
 
-async fn run(element_id: &str, launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
+/// `element`'s size in physical pixels.
+fn physical_size(element: &web_sys::HtmlElement) -> (u32, u32) {
+    let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio()) as f32;
+    let bounds = element.get_bounding_client_rect();
+    let width = ((bounds.width() as f32) * ratio).round().max(1.0) as u32;
+    let height = ((bounds.height() as f32) * ratio).round().max(1.0) as u32;
+    (width, height)
+}
+
+/// The canvas `element` draws into: itself, or one made to fill it.
+fn canvas_in(element: &web_sys::HtmlElement) -> Result<web_sys::HtmlCanvasElement, Box<dyn Error>> {
+    if let Ok(canvas) = element.clone().dyn_into::<web_sys::HtmlCanvasElement>() {
+        return Ok(canvas);
+    }
+    let canvas = element
+        .owner_document()
+        .ok_or("the element is not in a document")?
+        .create_element("canvas")
+        .map_err(|_| "could not create a canvas")?
+        .dyn_into::<web_sys::HtmlCanvasElement>()
+        .map_err(|_| "could not create a canvas")?;
+    canvas
+        .style()
+        .set_css_text("display:block;width:100%;height:100%");
+    element
+        .append_child(&canvas)
+        .map_err(|_| "could not add a canvas to the element")?;
+    Ok(canvas)
+}
+
+async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     beui_web_input::keys::name_keys();
     let window = web_sys::window().ok_or("no browser window is available")?;
     let document = window
@@ -742,17 +776,18 @@ async fn run(element_id: &str, launch: Launch, load: Load) -> Result<(), Box<dyn
         .ok_or("the page has no body")?
         .append_child(&agent)
         .map_err(|_| "could not add the text input to the page")?;
-    let loaded = load(surface.clone()).await?;
-
-    let mut runner = beui_runner::Runner::new(launch);
-    runner.start(loaded, Setup::new(waker()))?;
-    let reports = runner.reports().clone();
+    let canvas = canvas_in(&surface)?;
+    let mut platform = WebPlatform {
+        surface: surface.clone(),
+        canvas,
+        agent: agent.clone(),
+        waker: waker(),
+    };
+    app.resumed(&mut platform)?;
+    let reports = app.reports().clone();
     let runner = Runner {
-        runner,
-        platform: WebPlatform {
-            surface: surface.clone(),
-            agent: agent.clone(),
-        },
+        app,
+        platform,
         size: (0, 0),
         ratio: 0.0,
     };

@@ -9,7 +9,7 @@ use beui_types::{Input, Key, KeyPress, Keystroke, Modifiers, PointerButton, Touc
 use beui_types::{Pos2, Vec2};
 use beui_types::{WindowId, WindowReport};
 
-pub use beui_types::input::{PINCH_SPEED, SCROLL_LINE, SCROLL_PAGE, scrolled};
+use be_lib_ui_types::input::scrolled;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Incoming {
