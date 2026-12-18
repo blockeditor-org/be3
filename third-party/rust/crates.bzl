@@ -73000,6 +73000,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "linux-x86_64": {
@@ -73032,6 +73033,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "macos-arm64": {
@@ -73142,6 +73144,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "linux-x86_64": {
@@ -73157,6 +73160,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "macos-arm64": {

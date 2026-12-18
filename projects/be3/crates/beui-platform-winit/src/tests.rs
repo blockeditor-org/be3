@@ -7,3 +7,8 @@ mod a_timer_due_while_a_redraw_is_held_is_drawn_in_that_redraw;
 mod input_waits_for_the_redraw_of_a_frame_run_ahead;
 mod the_context_menu_key_is_named_and_placed;
 mod the_mic_mute_keysym_is_the_mic_mute_key;
+#[cfg(all(
+    unix,
+    not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+))]
+mod the_window_contract_holds_under_x11;

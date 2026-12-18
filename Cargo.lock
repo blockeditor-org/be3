@@ -2409,6 +2409,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-window-conformance"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "be-lib-window-dummy"
 version = "0.1.0"
 dependencies = [
@@ -4586,6 +4596,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "beui-platform-web-conformance"
+version = "0.1.0"
+dependencies = [
+ "be-lib-window-conformance",
+ "be-lib-window-system",
+ "be-wasm-threads",
+ "beui-platform-web",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "beui-platform-winit"
 version = "0.1.0"
 dependencies = [
@@ -4597,6 +4620,7 @@ dependencies = [
  "ashpd",
  "be-lib-geometry",
  "be-lib-ui-types",
+ "be-lib-window-conformance",
  "be-lib-window-system",
  "clipboard-win",
  "futures-util",
