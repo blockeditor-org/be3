@@ -1414,9 +1414,21 @@ impl frames::exports::Guest for Root {
             // Its offscreen window, drawn into a texture its own window shows.
             let offscreen = be_lib_ui_types::WindowId::from_raw(OFFSCREEN_WINDOW);
             if let Some(size) = root.windows.borrow().size(offscreen) {
+                // Its fill, and over it the triangle's screen, as the root's own window shows it.
+                let screen = root
+                    .app
+                    .borrow()
+                    .as_ref()
+                    .and_then(|app| app.layer(SCREEN, pos2(0.0, 0.0)));
                 list.windows.push(WindowLayers {
                     window: Some(offscreen),
-                    layers: vec![filled(OFFSCREEN_LAYER, OFFSCREEN_SIZE, OFFSCREEN_COLOR)],
+                    layers: std::iter::once(filled(
+                        OFFSCREEN_LAYER,
+                        OFFSCREEN_SIZE,
+                        OFFSCREEN_COLOR,
+                    ))
+                    .chain(screen)
+                    .collect(),
                 });
                 list.windows[0].layers.push(offscreen_shown(size));
             }
