@@ -776,6 +776,8 @@ impl RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     fn connect_root(&mut self, setup: &be_lib_window_system::app::Setup) {
         let simulated = self.sim.is_some();
+        // The root's offscreen windows are drawn on the window's device too.
+        self.surfaces.use_gpu(setup);
         if let Some(root) = &mut self.root {
             window::connect(root, self.display.as_ref(), setup, simulated);
         }
@@ -1405,8 +1407,13 @@ impl RootShell {
             crate::android_activity::root_shown();
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.surfaces
-            .show(self.core.desktop, root, list, &mut self.document);
+        self.surfaces.show(
+            self.core.desktop,
+            root,
+            list,
+            context.pixels_per_point(),
+            &mut self.document,
+        );
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);

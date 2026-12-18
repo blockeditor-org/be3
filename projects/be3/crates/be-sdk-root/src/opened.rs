@@ -34,6 +34,20 @@ impl OpenedWindows {
         });
     }
 
+    /// Asks its host to open `window`, `size` points across, offscreen
+    /// (`WindowPlacement::Offscreen`): its host draws it into a texture, which a layer of
+    /// another of its windows shows (be-lib-layers' `Surface::Offscreen`).
+    pub fn open_offscreen(&mut self, window: WindowId, size: Vec2) {
+        self.open.insert(window, None);
+        self.asked.push(WindowRequest::Open {
+            window,
+            placement: WindowPlacement::Offscreen,
+            size,
+            role: WindowRole::Normal,
+            level: WindowLevel::Normal,
+        });
+    }
+
     /// Asks its host to close `window`, which it no longer draws.
     pub fn close(&mut self, window: WindowId) {
         if self.open.remove(&window).is_some() {

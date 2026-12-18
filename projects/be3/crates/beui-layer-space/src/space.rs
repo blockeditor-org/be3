@@ -1477,7 +1477,9 @@ impl Space {
                         panel.metres_per_point = metres_per_point;
                     })
                     .is_some(),
-                WindowPlacement::AtPointer => false,
+                // Space shows every window: one asked offscreen (only a root asks so of its
+                // host) opens where the pointer is.
+                WindowPlacement::AtPointer | WindowPlacement::Offscreen => false,
             };
             if !placed {
                 panel.pose = self.at_pointer(size);

@@ -275,6 +275,7 @@ enum WindowPlacement
   1 AtPointer
   2 Over
   3 Host
+  4 Offscreen
 
 struct WindowPlacement#Over
   1 window

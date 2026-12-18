@@ -54,6 +54,9 @@ pub enum Surface {
     Anchored { instance: u64, surface: u32 },
     /// A surface the host owns, such as a program window.
     Host(u64),
+    /// What an offscreen window the root opened shows (`WindowPlacement::Offscreen`), by the id
+    /// it opened it with: the texture its host draws that window's layers into.
+    Offscreen(u64),
     /// No surface: the layer shows only its fill (`Layer::fill`), as a child's place does before
     /// its app first draws it.
     Fill,
@@ -64,7 +67,7 @@ impl Surface {
     pub fn instance(self) -> Option<u64> {
         match self {
             Self::Screen { instance, .. } | Self::Anchored { instance, .. } => Some(instance),
-            Self::Root(_) | Self::Host(_) | Self::Fill => None,
+            Self::Root(_) | Self::Host(_) | Self::Offscreen(_) | Self::Fill => None,
         }
     }
 }

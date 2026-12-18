@@ -32,7 +32,10 @@ fn a_root_asks_for_its_windows_and_forgets_those_its_host_closed() {
     windows.open(second, vec2(120.0, 90.0));
     windows.open(third, vec2(10.0, 10.0));
     let asked = WindowRequest::decode_all(&windows.take_requests()).expect("its requests read");
-    assert_eq!(asked.iter().map(WindowRequest::window).collect::<Vec<_>>(), [second, third]);
+    assert_eq!(
+        asked.iter().map(WindowRequest::window).collect::<Vec<_>>(),
+        [second, third]
+    );
     assert!(windows.take_requests().is_empty(), "asked once");
     assert_eq!(windows.size(second), None, "not shown yet");
 
@@ -55,5 +58,8 @@ fn a_root_asks_for_its_windows_and_forgets_those_its_host_closed() {
         [WindowRequest::Close(second)]
     );
     windows.close(second);
-    assert!(windows.take_requests().is_empty(), "a closed window is not closed again");
+    assert!(
+        windows.take_requests().is_empty(),
+        "a closed window is not closed again"
+    );
 }

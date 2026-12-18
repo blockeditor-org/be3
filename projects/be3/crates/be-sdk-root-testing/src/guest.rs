@@ -36,14 +36,16 @@ use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 use crate::{
     APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
-    LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, SECOND_COLOR, WINDOW_CLOSED, SECOND_LAYER, SECOND_SIZE, SECOND_WINDOW, ORIGIN, PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK,
-    ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN,
-    SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED, SESSION_SHOWN,
-    SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA,
-    STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
-    TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
-    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN,
+    OFFSCREEN_COLOR, OFFSCREEN_LAYER, OFFSCREEN_ORIGIN, OFFSCREEN_SHOWN, OFFSCREEN_SIZE,
+    OFFSCREEN_WINDOW, OPENS_DIALOG, OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, ORIGIN,
+    PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
+    ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN, SCREEN_SIZE, SCRIM_COLOR,
+    SCRIM_LAYER, SCRIM_SURFACE, SECOND_COLOR, SECOND_LAYER, SECOND_SIZE, SECOND_WINDOW,
+    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO,
+    STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE,
+    STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA,
+    TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE, WINDOW_CLOSED,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -196,6 +198,17 @@ impl Root {
         match windows.is_open(second) {
             true => windows.close(second),
             false => windows.open(second, vec2(SECOND_SIZE.0, SECOND_SIZE.1)),
+        }
+        self.waker.wake();
+    }
+
+    /// Opens its offscreen window, or closes it while it is open: drawn from the next frame.
+    fn toggle_offscreen(&self) {
+        let offscreen = be_lib_ui_types::WindowId::from_raw(OFFSCREEN_WINDOW);
+        let mut windows = self.windows.borrow_mut();
+        match windows.is_open(offscreen) {
+            true => windows.close(offscreen),
+            false => windows.open_offscreen(offscreen, vec2(OFFSCREEN_SIZE.0, OFFSCREEN_SIZE.1)),
         }
         self.waker.wake();
     }
@@ -629,10 +642,15 @@ impl Root {
                         None
                     }
                     Some(key) if key == OPENS_MAIN_WINDOW => {
-                        self.windows
-                            .borrow_mut()
-                            .open(be_lib_ui_types::WindowId::MAIN, vec2(SECOND_SIZE.0, SECOND_SIZE.1));
+                        self.windows.borrow_mut().open(
+                            be_lib_ui_types::WindowId::MAIN,
+                            vec2(SECOND_SIZE.0, SECOND_SIZE.1),
+                        );
                         self.waker.wake();
+                        None
+                    }
+                    Some(key) if key == OPENS_WINDOW && delivery.modifiers.shift => {
+                        self.toggle_offscreen();
                         None
                     }
                     Some(key) if key == OPENS_WINDOW => {
@@ -926,18 +944,22 @@ fn invalid_tree() -> Vec<u8> {
 /// Escape while the dialog is open but the focus
 /// is outside it. With the focus in the dialog, Escape is its document's, which closes it once
 /// nothing in it (a popup) took the key first.
-/// The second window's one layer: `SECOND_COLOR` over all of it, taking no input.
-fn second_layer() -> be_lib_layers::Layer {
-    let (width, height) = SECOND_SIZE;
+/// A layer `size` points across filled with `color`, taking no input: the one layer of each of
+/// its windows.
+fn filled(id: LayerId, size: (f32, f32), color: [u8; 4]) -> be_lib_layers::Layer {
+    let (width, height) = size;
     be_lib_layers::Layer {
-        id: SECOND_LAYER,
+        id,
         surface: Surface::Fill,
         size: (width as u32, height as u32),
         transform: be_lib_layers::Affine::IDENTITY,
-        clip: be_lib_geometry::Rect::from_min_size(pos2(0.0, 0.0), be_lib_geometry::vec2(width, height)),
+        clip: be_lib_geometry::Rect::from_min_size(
+            pos2(0.0, 0.0),
+            be_lib_geometry::vec2(width, height),
+        ),
         corner_radius: 0.0,
         opacity: 1.0,
-        fill: Some(SECOND_COLOR),
+        fill: Some(color),
         shown: true,
         input: LayerInput {
             hit: Area::Nowhere,
@@ -945,6 +967,23 @@ fn second_layer() -> be_lib_layers::Layer {
             ..LayerInput::default()
         },
     }
+}
+
+/// The layer of its own window showing its offscreen window, shown at `size`: the texture its
+/// host draws it into, in pixels at its pixels per point, at `OFFSCREEN_ORIGIN`.
+fn offscreen_shown(size: be_wasm_root_api::WindowSize) -> be_lib_layers::Layer {
+    let pixels = |points: f32| (points * size.pixels_per_point).ceil().max(1.0);
+    let (width, height) = (pixels(size.width), pixels(size.height));
+    let mut layer = filled(OFFSCREEN_SHOWN, (width, height), [0; 4]);
+    layer.surface = Surface::Offscreen(OFFSCREEN_WINDOW);
+    layer.fill = None;
+    let scale = 1.0 / size.pixels_per_point;
+    layer.transform = be_lib_layers::Affine::from_axes(
+        be_lib_geometry::vec2(scale, 0.0),
+        be_lib_geometry::vec2(0.0, scale),
+        pos2(OFFSCREEN_ORIGIN.0, OFFSCREEN_ORIGIN.1),
+    );
+    layer
 }
 
 fn chords(escape: bool) -> Vec<KeyChord> {
@@ -960,6 +999,7 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(PICKS_FILE, Modifiers::NONE),
         KeyChord::new(SAVES_FILE, Modifiers::NONE),
         KeyChord::new(OPENS_WINDOW, Modifiers::NONE),
+        KeyChord::new(OPENS_WINDOW, Modifiers::SHIFT),
         KeyChord::new(OPENS_MAIN_WINDOW, Modifiers::NONE),
     ];
     if escape {
@@ -1371,11 +1411,20 @@ impl frames::exports::Guest for Root {
                     layers,
                 }],
             };
+            // Its offscreen window, drawn into a texture its own window shows.
+            let offscreen = be_lib_ui_types::WindowId::from_raw(OFFSCREEN_WINDOW);
+            if let Some(size) = root.windows.borrow().size(offscreen) {
+                list.windows.push(WindowLayers {
+                    window: Some(offscreen),
+                    layers: vec![filled(OFFSCREEN_LAYER, OFFSCREEN_SIZE, OFFSCREEN_COLOR)],
+                });
+                list.windows[0].layers.push(offscreen_shown(size));
+            }
             let second = be_lib_ui_types::WindowId::from_raw(SECOND_WINDOW);
             if root.windows.borrow().is_open(second) {
                 list.windows.push(WindowLayers {
                     window: Some(second),
-                    layers: vec![second_layer()],
+                    layers: vec![filled(SECOND_LAYER, SECOND_SIZE, SECOND_COLOR)],
                 });
             }
             let mut embedding = root.embedding.borrow_mut();

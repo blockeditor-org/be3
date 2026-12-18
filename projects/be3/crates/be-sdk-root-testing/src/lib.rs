@@ -262,6 +262,28 @@ pub const OPENS_MAIN_WINDOW: Key = Key::F1;
 /// opened), followed by the window's id.
 pub const WINDOW_CLOSED: &str = "window-closed:";
 
+/// The root's offscreen window (be-lib-ui-types' `WindowPlacement::Offscreen`), opened and
+/// closed again with Shift and `OPENS_WINDOW`, by the id it opens it with. It is
+/// `OFFSCREEN_SIZE` points filled with `OFFSCREEN_COLOR`, which the root's own window shows at
+/// `OFFSCREEN_ORIGIN` while it is open.
+pub const OFFSCREEN_WINDOW: u64 = 9;
+
+pub const OFFSCREEN_SIZE: (f32, f32) = (80.0, 60.0);
+
+/// Where the root's own window shows its offscreen window, in points: left of the triangle's
+/// screen.
+pub const OFFSCREEN_ORIGIN: (f32, f32) = (20.0, 300.0);
+
+/// The offscreen window's one layer.
+pub const OFFSCREEN_LAYER: LayerId = LayerId(9);
+
+/// The layer of the root's own window showing its offscreen window.
+pub const OFFSCREEN_SHOWN: LayerId = LayerId(10);
+
+/// What the offscreen window is filled with, as sRGB red, green, blue and alpha: an orange
+/// unlike anything else it draws.
+pub const OFFSCREEN_COLOR: [u8; 4] = [220, 130, 30, 255];
+
 /// The root's second window, by the id it opens it with.
 pub const SECOND_WINDOW: u64 = 7;
 
