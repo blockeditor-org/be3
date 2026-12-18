@@ -74,7 +74,7 @@ fn storage_dir() -> Option<PathBuf> {
 
 beui_host_window::main! {
     async fn main() -> Result<(), Box<dyn Error>> {
-        be_host_base::ops::install_method_names([]);
+        be_host_base::ops::install_op_kinds();
         #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
         return run(take_dev_token()).await;
         #[cfg(target_os = "android")]
@@ -341,7 +341,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: beui_host_window::AndroidApp) {
-    be_host_base::ops::install_method_names([]);
+    be_host_base::ops::install_op_kinds();
     let assets = android.clone();
     be_host_staged::discovery::use_assets(move |path| {
         use std::io::Read;

@@ -66,31 +66,6 @@ pub mod types {
         pub sync: SyncState,
     }
 
-    /// What the Block Stack State panel shows of the stack beside its saving (`SavingState`):
-    /// whose it is, whether its peer runs, its graph, and what waits or conflicts.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct StackStateShown {
-        /// Which change of it this is, which the next `state` call names as `seen`: never 0.
-        pub generation: u64,
-        /// The account open, if one is.
-        pub account: Option<AccountId>,
-        /// Its organization open, if one is.
-        pub organization: Option<OrganizationId>,
-        /// Whether its peer runs.
-        pub running: bool,
-        /// How many roots its block graph holds, once it loaded.
-        pub roots: Option<u32>,
-        /// How many blocks it holds open.
-        pub live_blocks: u32,
-        /// How many changes wait to sync.
-        pub waiting: u32,
-        /// The blocks whose versions conflict.
-        pub conflicted: Vec<BlockId>,
-        /// Why it last failed, if it did.
-        pub error: Option<String>,
-    }
-
     /// A password or other secret as the person typed it: its bytes, which the host zeroes once
     /// used (be-wasm-password's `Password`, never printed).
     pub type Password = be_wasm_password::Password;
@@ -1418,7 +1393,6 @@ pub mod stack {
     use super::types::OpenedIn;
     use super::types::RelayedFrames;
     use super::types::SavingState;
-    use super::types::StackStateShown;
     use super::types::SecretCommand;
     use super::types::SettingsKind;
     use super::types::SettingsWrite;
@@ -1515,11 +1489,6 @@ pub mod stack {
         /// generation `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn saving(seen: u64) -> SavingState;
-        /// What the Block Stack State panel shows of it, once it differs from the generation
-        /// `seen`: at once for any other generation, such as 0. The root asks only while the
-        /// panel shows.
-        #[standing]
-        async fn state(seen: u64) -> StackStateShown;
         /// What changed of what the stack shows the person since the generation `seen`, once
         /// something did: every field for a generation it does not hold, such as 0.
         #[standing]
@@ -1820,6 +1789,6 @@ pub use types::{
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
     SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
+    ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
     UnsentEdit,
 };

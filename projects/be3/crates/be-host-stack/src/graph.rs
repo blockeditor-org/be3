@@ -1066,11 +1066,12 @@ impl Graph {
     }
 
     /// Whether a listing the server never answered, and of which this device kept nothing, is
-    /// wanted and not yet taken to be read: what shows it waits for it. Once taken, its request
-    /// is awaited as any is (`Connection::awaited_requests`), until its answer is laid in.
+    /// being read: what shows it waits for it.
     pub fn loading(&self) -> bool {
         self.listings.values().any(|listed| {
-            !listed.answered && !listed.kept && listed.fetch == Fetch::Wanted
+            !listed.answered
+                && !listed.kept
+                && matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching)
         })
     }
 

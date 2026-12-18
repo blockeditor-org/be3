@@ -575,7 +575,7 @@ impl ServerStore {
             })
             .await;
         let (entered, email) = entered_code?;
-        self.remembered.remember(&email, address, tokio::time::Instant::now());
+        self.remembered.remember(&email, address, Instant::now());
         Ok(entered)
     }
 

@@ -14,7 +14,7 @@ fn yielded(received: &[Incoming]) -> Vec<u32> {
 fn a_stream_runs_no_further_ahead_than_its_consumer_grants() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let op = guest.start(None, method("test#items"), encode(&()));
+    let op = guest.start(None, method_id("test#items"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
     let producer = Producer::<u32, wire::Plain>::new(op);

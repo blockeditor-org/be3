@@ -9,12 +9,12 @@ const INTERFACES_LOCK: &str = include_str!(concat!(
     "/../../interfaces.lock"
 ));
 
-/// `interfaces` covers every `#[interface]` in the repository but the macro's own tests', each
-/// method once, so the test host names every op it relays by its method; and what waits for a
-/// person is standing, never work.
+/// `interfaces` covers every `#[interface]` in the repository but the macro's own tests', and
+/// every interface of the bindgen worlds a host relays, each method once, so a host tells every op it relays
+/// apart by its method; and what waits for a person is standing, never work.
 #[test]
-fn every_interface_the_test_host_relays_is_named_by_its_methods() {
-    let methods: Vec<&be_wasm_ops::Method> = crate::interfaces().into_iter().flatten().collect();
+fn every_interface_a_host_relays_is_told_apart_by_its_methods() {
+    let methods: Vec<&be_wasm_ops::Method> = super::interfaces().into_iter().flatten().collect();
     let mut ids = HashMap::new();
     for method in &methods {
         if let Some(other) = ids.insert(method.id, method.name) {
@@ -35,8 +35,21 @@ fn every_interface_the_test_host_relays_is_named_by_its_methods() {
         }
         assert!(
             covered.contains(&id),
-            "{key} is not among the interfaces the test host names"
+            "{key} is not among the interfaces a host relays"
         );
+    }
+    // The bindgen worlds a host relays over a channel, each naming its interfaces but its local
+    // ones (the gpu's are answered on the guest's own thread, and the block protocol's travel
+    // over a socket).
+    for world in [be_wasm_sandbox_api::embed::INTERFACES] {
+        assert!(!world.is_empty(), "a relayed world has an interface");
+        for interface in world {
+            let named = format!("{interface}#");
+            assert!(
+                methods.iter().any(|method| method.name.starts_with(&named)),
+                "{interface} is among the interfaces a host relays"
+            );
+        }
     }
     let kind = |name: &str| {
         methods
@@ -46,6 +59,11 @@ fn every_interface_the_test_host_relays_is_named_by_its_methods() {
             .op
     };
     for waits_for_a_person in [
+        "be3:app/host_services#pick_file",
+        "be3:app/host_services#save_file",
+        "be3:app/host_services#export_block",
+        "be3:root/host#pick_file",
+        "be3:root/host#save_file",
         "be3:stack/services#pick_file",
         "be3:stack/services#save_file",
     ] {

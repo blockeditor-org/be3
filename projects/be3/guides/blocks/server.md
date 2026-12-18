@@ -1390,8 +1390,7 @@ the web build.
   `portal::now` and every id and secret a job makes; async code reads
   `store.outside()`), and a seeded store runs its file work in place rather than
   on tokio's blocking pool. Keep a new source of randomness or time on
-  `Outside`, a `select!` that decides what a client is sent `biased;` (taking turns by a
-  counter where two sources compete, as pushes and a client's frames do, `in_turn`), and an
+  `Outside`, a `select!` that decides what a client is sent `biased;`, and an
   index of clients whose order decides a fan-out ordered.
 - `projects/be3/crates/be-block-fault-relay` sits between a client and a server and can
   `stall`, `stall_at_next_request`, `cut`, `hold_new` or `jam_at_next_request`

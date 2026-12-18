@@ -78,11 +78,11 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
             }),
         ));
     }
-    if app_id == be_wasm_stack_api::STAGED_APP && module == be_wasm_stack_api::STAGED_ENTRY {
+    if app_id == be_sdk_root::stack::STAGED_APP && module == be_sdk_root::stack::STAGED_ENTRY {
         return Ok(Staged::new(
             module.to_owned(),
             Arc::new(|name| match name {
-                be_wasm_stack_api::STAGED_ENTRY => Ok(Stored::Bytes(STACK_APP.to_vec())),
+                be_sdk_root::stack::STAGED_ENTRY => Ok(Stored::Bytes(STACK_APP.to_vec())),
                 _ => Err(format!("{name} is not staged")),
             }),
         ));

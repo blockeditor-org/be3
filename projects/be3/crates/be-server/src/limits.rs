@@ -92,7 +92,7 @@ pub const MAX_HOST_MESSAGE_BYTES: usize = 64 * 1024;
 /// of `burst`.
 pub(crate) struct Bucket {
     tokens: f64,
-    filled: Option<tokio::time::Instant>,
+    filled: Option<std::time::Instant>,
 }
 
 impl Bucket {
@@ -103,7 +103,7 @@ impl Bucket {
         }
     }
 
-    pub(crate) fn take(&mut self, now: tokio::time::Instant, rate: f64, burst: f64) -> bool {
+    pub(crate) fn take(&mut self, now: std::time::Instant, rate: f64, burst: f64) -> bool {
         if let Some(filled) = self.filled {
             let added = now.saturating_duration_since(filled).as_secs_f64() * rate;
             self.tokens = (self.tokens + added).min(burst);

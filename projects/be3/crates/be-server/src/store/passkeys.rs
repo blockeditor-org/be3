@@ -220,7 +220,7 @@ impl ServerStore {
             .await?;
         if !email.is_empty() {
             self.remembered
-                .remember(&email, address, tokio::time::Instant::now());
+                .remember(&email, address, std::time::Instant::now());
         }
         Ok(session)
     }

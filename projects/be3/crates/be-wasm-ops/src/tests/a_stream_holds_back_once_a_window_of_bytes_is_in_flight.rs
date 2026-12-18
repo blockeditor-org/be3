@@ -4,7 +4,7 @@ use super::*;
 fn a_stream_holds_back_once_a_window_of_bytes_is_in_flight() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let op = guest.start(None, method("test#items"), encode(&()));
+    let op = guest.start(None, method_id("test#items"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
     let producer = Producer::<Vec<u8>, wire::Plain>::new(op);

@@ -14,7 +14,7 @@ use be_block_protocol::{
 };
 use be_block_store::Hash;
 use be_wasm_ops::{
-    Method, MethodId, OpId, Side,
+    MethodId, OpId, Side,
     net::{Arrival, Caller, Peer},
 };
 use futures_util::{
@@ -306,10 +306,10 @@ pub struct Connection {
 }
 
 impl Caller for Connection {
-    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
+    fn start(&self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId {
         let op = self.peer.start(parent, method, args);
         if !OUT_OF_STEP.get() {
-            self.awaited().insert(op, method.id);
+            self.awaited().insert(op, method);
         }
         op
     }
@@ -661,10 +661,8 @@ impl Connection {
             join,
             answered: false,
         };
-        // Through the connection, so the join is a request `settle` waits on
-        // (`awaited_requests`).
         let joining = be_block_protocol::ask::<JoinedSession, _>(
-            self,
+            &self.peer,
             Some(organization),
             Query::Session { block, tag },
             true,

@@ -29,9 +29,7 @@ Together they are the executor, which knows what is left to do:
 
 Not every open op is work: a watch answers when something changes, a parent waits on its child's
 next frame, a socket listens for pushes. Each method says which it is (`be_wasm_ops::OpKind`, in
-its interface's `METHODS`), and each op's `Start` frame carries its method's (`standing`), which
-is what a relay reads, so a host tells the ops of interfaces it knows nothing of apart:
-**awaited**, the default, counts until answered; **standing**
+its interface's `METHODS`): **awaited**, the default, counts until answered; **standing**
 (`#[standing]` on an `#[interface]` method, bindgen's `standing` option for `be3:sandbox`, and every
 resource's constructor and `*Watch`'s `next`, so a resource named `*Watch` that is not shaped as
 a watch is refused) never holds up settle. Settled is: no step to run or
@@ -134,11 +132,9 @@ any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
 - **The server inside.** be-host-server's test `Server` with `Transport::Memory` runs be-server over
   streams in memory (`be_server::listen::memory`) on a be-sim `Polled` runtime, current-thread with
   its time paused, which the rounds poll until nothing is ready before their guests step, and whose
-  clock only `Polled::advance_to` moves, from one timer due to the next, each at its own moment. It is seeded (`be_server::outside::Outside::seeded`): its
+  clock only `Polled::advance_to` moves. It is seeded (`be_server::outside::Outside::seeded`): its
   ids and secrets come from the seed, its time of day from that clock, and its file work runs in
-  place on the polling thread. Its `select!`s are `biased;` (a connection takes pushes and its
-  client's frames in turn by a counter, `in_turn`, so neither waits behind every one of the other)
-  and its hub and session registry keep
+  place on the polling thread. Its `select!`s are `biased;` and its hub and session registry keep
   their clients in ordered maps, so what a client is sent follows from what happened. Devices
   connect through `Server::connect`, a pipe each, which `Server::offline` cuts and refuses while
   away; its `stall`, `hold_new` and `cut` act on those pipes as on a process's relays.

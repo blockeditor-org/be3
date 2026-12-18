@@ -3591,8 +3591,7 @@ async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     if let Err(error) = peer.publish_name().await {
         record(shared, error);
     }
-    // Reading the contacts again keeps in step, which `settle` does not wait on.
-    match be_block_client::out_of_step(peer.refresh_contacts()).await {
+    match peer.refresh_contacts().await {
         Ok(contacts) => {
             let pins = peer.contact_pins();
             let changed = {
@@ -5898,8 +5897,7 @@ impl Tasks {
                     .filter_map(|node| peer.known_summary(node.id))
                     .map(|summary| peer.summary_with_outbox(summary))
                     .collect();
-                // Reading the locked nodes again keeps in step, which `settle` does not wait on.
-                if let Err(error) = be_block_client::out_of_step(peer.learn(&summaries)).await {
+                if let Err(error) = peer.learn(&summaries).await {
                     record(&shared, error);
                 }
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -6007,8 +6005,7 @@ impl Tasks {
 
     /// Reads something whole (`read`, none when the read failed) and stores it (`store`, under
     /// the lock, then `after` once it goes) unless a read of it asked later was stored first
-    /// (`Numbered`, which `count` picks out of `Shared::reads`). It reads again what a push said
-    /// changed, keeping in step, so `settle` does not wait on it (`be_block_client::out_of_step`).
+    /// (`Numbered`, which `count` picks out of `Shared::reads`).
     fn read_whole<T: 'static>(
         &self,
         shared: &Arc<Mutex<Shared>>,
@@ -6020,7 +6017,7 @@ impl Tasks {
         let asked = count(&mut shared.lock().unwrap_or_else(PoisonError::into_inner).reads).ask();
         let shared = Arc::clone(shared);
         self.spawn(async move {
-            let Some(answer) = be_block_client::out_of_step(read).await else {
+            let Some(answer) = read.await else {
                 return;
             };
             {
@@ -6145,42 +6142,29 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     // laid over their answers, which may be from before it took it.
     let since = peer.sent_since();
     keep_listed(peer, shared, &wanted, since).await;
-    // A listing the server never answered, of which this device kept nothing, is awaited: what
-    // shows it waits for it, so `settle` does too, as for any request (`Graph::loading` counts it
-    // only until it is taken). One read again keeps showing what it held meanwhile, so it is out
-    // of step (`Graph::refreshing`).
-    let first: Vec<bool> = {
-        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        wanted
-            .iter()
-            .map(|listing| held.graph.unanswered(*listing))
-            .collect()
-    };
-    let answers = futures_util::future::join_all(wanted.iter().zip(first).map(
-        |(listing, first)| async move {
-            let read = async move {
-                match listing.served() {
-                    Some(served) => peer.listing(served).await,
-                    // A block's own summary answers from the outbox and offline as `summary` does.
-                    None => {
-                        let Listing::Block(block) = *listing else {
-                            unreachable!("only a block's own summary is read apart")
-                        };
-                        peer.summary(block)
-                            .await
-                            .map(|summary| be_block_client::Listed {
-                                sequence: summary.changed,
-                                blocks: vec![summary],
-                            })
-                    }
+    // Out of step rather than awaited: a listing the server never answered, of which this device
+    // kept nothing, keeps the host busy as the graph says (`Graph::loading`), from when it is
+    // wanted until its answer is laid in; one read again keeps showing what it held meanwhile
+    // (`Graph::refreshing`).
+    let answers = be_block_client::out_of_step(futures_util::future::join_all(wanted.iter().map(
+        |listing| async move {
+            match listing.served() {
+                Some(served) => peer.listing(served).await,
+                // A block's own summary answers from the outbox and offline as `summary` does.
+                None => {
+                    let Listing::Block(block) = *listing else {
+                        unreachable!("only a block's own summary is read apart")
+                    };
+                    peer.summary(block)
+                        .await
+                        .map(|summary| be_block_client::Listed {
+                            sequence: summary.changed,
+                            blocks: vec![summary],
+                        })
                 }
-            };
-            match first {
-                true => read.await,
-                false => be_block_client::out_of_step(read).await,
             }
         },
-    ))
+    )))
     .await;
     for (listing, answer) in wanted.into_iter().zip(answers) {
         let (sequence, summaries) = match answer {

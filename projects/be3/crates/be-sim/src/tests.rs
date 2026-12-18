@@ -14,7 +14,6 @@ mod a_frames_end_keeps_its_holds_within_it_only_when_asked_and_a_seed_gives_fram
 mod a_guest_a_paced_guest_spawns_steps_in_the_same_rounds;
 mod a_held_call_reaches_its_spawner_rounds_late_and_a_seeds_holds_give_its_run_again;
 mod a_round_polls_its_tokio_runtime_until_nothing_is_ready_on_a_clock_it_moves;
-mod advancing_the_clock_fires_each_timer_at_its_own_moment;
 mod guests_on_their_threads_give_the_same_trace_one_at_a_time_and_in_parallel;
 
 /// The method the caller's calls are of, of no interface the test lists: named in hex.
@@ -30,7 +29,6 @@ impl Caller {
             op: self.0,
             parent: None,
             method: METHOD,
-            standing: false,
             args: Vec::new(),
         });
         Produced::sent(vec![frame], StepTime::default())

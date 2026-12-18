@@ -7,7 +7,7 @@
 //! current one ([`current`]), which the functions they call read; async code reads the store's.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
@@ -154,47 +154,13 @@ impl Outside {
 
 thread_local! {
     static CURRENT: RefCell<Option<Outside>> = const { RefCell::new(None) };
-    /// How many seeded stores were opened on this thread and are still held ([`SeededHere`]).
-    static SEEDED_HERE: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Counts a seeded store opened on this thread while it is held: a seeded server runs on the
-/// one thread a test polls, so a read of [`current`] outside a store job there would draw from
-/// the system unnoticed.
-pub(crate) struct SeededHere(bool);
-
-impl SeededHere {
-    pub(crate) fn of(outside: &Outside) -> Self {
-        let seeded = matches!(outside.random, Random::Seeded(_));
-        if seeded {
-            SEEDED_HERE.with(|here| here.set(here.get() + 1));
-        }
-        Self(seeded)
-    }
-}
-
-impl Drop for SeededHere {
-    fn drop(&mut self) {
-        if self.0 {
-            SEEDED_HERE.with(|here| here.set(here.get().saturating_sub(1)));
-        }
-    }
-}
-
-/// The outside of the store job running on this thread ([`scoped`]), or the system's. Outside
-/// a job on a thread that holds a seeded store, a read is a bug: async code reads the store's
-/// (`ServerStore::outside`).
+/// The outside of the store job running on this thread ([`scoped`]), or the system's.
 pub(crate) fn current() -> Outside {
     CURRENT
         .with(|current| current.borrow().clone())
-        .unwrap_or_else(|| {
-            debug_assert!(
-                SEEDED_HERE.with(Cell::get) == 0,
-                "the server read the outside outside a store job beside a seeded store, which \
-                 would draw from the system: read the store's (`ServerStore::outside`)"
-            );
-            Outside::SYSTEM
-        })
+        .unwrap_or(Outside::SYSTEM)
 }
 
 /// Runs `work` with `outside` as the [`current`] one.

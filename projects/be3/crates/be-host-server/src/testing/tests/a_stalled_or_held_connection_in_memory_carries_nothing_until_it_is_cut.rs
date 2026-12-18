@@ -19,7 +19,6 @@ fn a_stalled_or_held_connection_in_memory_carries_nothing_until_it_is_cut() {
         starts_at: Some(1_750_000_000_000),
         transport: Transport::Memory {
             runtime: rounds.polled().handle().clone(),
-            polling: rounds.polling(),
             seed: 7,
             ticks,
         },

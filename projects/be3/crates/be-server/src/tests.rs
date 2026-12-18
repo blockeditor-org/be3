@@ -118,7 +118,6 @@ mod a_provider_is_called_only_so_often_whatever_strangers_send;
 mod a_provider_sign_in_is_not_spent_by_its_callback_in_another_browser;
 mod a_provider_sign_in_with_no_account_waits_for_an_invite_code;
 mod a_provider_the_server_no_longer_has_is_no_way_in;
-mod a_read_of_the_outside_beside_a_seeded_store_outside_a_job_is_caught;
 mod a_provider_token_with_the_wrong_audience_or_a_strangers_signature_is_refused;
 mod a_proxy_connection_takes_each_requests_places_for_the_client_it_forwards;
 mod a_publish_adding_a_reference_the_block_already_holds_moves_it;
@@ -256,7 +255,6 @@ mod only_members_who_may_view_and_did_not_mute_a_block_are_notified;
 mod pairing_messages_reach_only_the_same_accounts_other_connections;
 mod proxy_account_authentication_never_discloses_the_token;
 mod publishing_prunes_the_commit_it_replaces_but_keeps_bookmarks_and_merge_parents;
-mod pushes_and_a_clients_frames_take_turns;
 mod read_summaries_leaves_out_what_the_caller_may_not_know_of;
 mod recovering_by_code_signs_out_every_other_session;
 mod recovering_removes_the_passkeys_and_agents_an_intruder_added;
@@ -544,7 +542,7 @@ impl Caller for At {
     fn start(
         &self,
         parent: Option<be_wasm_ops::OpId>,
-        method: be_wasm_ops::Method,
+        method: be_wasm_ops::MethodId,
         args: Vec<u8>,
     ) -> be_wasm_ops::OpId {
         self.peer.start(parent, method, args)

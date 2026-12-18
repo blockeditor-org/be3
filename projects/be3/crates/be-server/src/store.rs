@@ -55,6 +55,7 @@ use std::{
     collections::{BTreeMap, HashMap, hash_map::Entry},
     path::{Path, PathBuf},
     sync::Arc,
+    time::Instant,
 };
 pub use usage::{DEFAULT_ACCOUNT_QUOTA, DEFAULT_UPLOAD_GRACE, StorageLimits};
 
@@ -131,9 +132,6 @@ pub struct Shared {
     /// a grant), deleted from the object store once a job ends outside any transaction and the
     /// database agrees nothing holds them (`remove_freed_later`).
     freed_later: std::sync::Mutex<Vec<be_block_store::Hash>>,
-    /// Counts this store on the thread it was opened on while it is seeded
-    /// (`outside::current`'s check).
-    _seeded: crate::outside::SeededHere,
     /// Its randomness and time of day, its jobs' current one (`outside::current`).
     outside: Outside,
 }
@@ -199,7 +197,6 @@ impl ServerStore {
             limits,
             usage_changes: tokio::sync::broadcast::channel(USAGE_CHANGES_QUEUED).0,
             freed_later: std::sync::Mutex::new(Vec::new()),
-            _seeded: crate::outside::SeededHere::of(&outside),
             outside,
         })))
     }

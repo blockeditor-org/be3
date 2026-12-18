@@ -18,7 +18,7 @@ fn a_guest_asks_for_a_step_to_send_what_work_outside_one_started() {
 
     executor.enter(|| {
         guest::spawn(async {
-            let _ = guest::call::<u32, wire::Plain, _>(method("test#ask"), &()).await;
+            let _ = guest::call::<u32, wire::Plain, _>(method_id("test#ask"), &()).await;
         });
     });
     assert_eq!(woken.get(), 1, "a call started outside a step asks for one");

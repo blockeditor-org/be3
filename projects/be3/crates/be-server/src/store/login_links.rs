@@ -9,7 +9,7 @@
 //! command line can use it while the server runs.
 
 use std::path::Path;
-use tokio::time::Instant;
+use std::time::Instant;
 
 use rusqlite::{OptionalExtension, params};
 use uuid::Uuid;

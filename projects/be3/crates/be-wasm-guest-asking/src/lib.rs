@@ -6,26 +6,18 @@
 
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{
-    Method, OpError, OpKind, Outcome,
+    MethodId, OpError, Outcome,
     guest::{Executor, Serve},
     method_id,
     wire::Plain,
 };
 
 /// What its spawner asks it, with a name (a postcard string): answered with a postcard string.
-pub const GREET: Method = Method {
-    id: method_id("be3:guest-asking/greet"),
-    name: "be3:guest-asking/greet",
-    op: OpKind::Awaited,
-};
+pub const GREET: MethodId = method_id("be3:guest-asking/greet");
 
 /// What it asks its spawner while it greets, with the name it was asked to greet: answered with
 /// the full name (a postcard string).
-pub const NAME_OF: Method = Method {
-    id: method_id("be3:guest-asking/name-of"),
-    name: "be3:guest-asking/name-of",
-    op: OpKind::Awaited,
-};
+pub const NAME_OF: MethodId = method_id("be3:guest-asking/name-of");
 
 /// What its greeting begins with.
 pub const GREETING: &str = "hello, ";
@@ -40,7 +32,7 @@ pub struct Asking {
 impl Guest for Asking {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let executor = Executor::new(Box::new(|_, started| {
-            if started.method != GREET.id {
+            if started.method != GREET {
                 return Serve::Done(Outcome::Err(OpError::Unsupported));
             }
             let Some(name) = be_wasm_ops::decode::<String>(started.args()) else {

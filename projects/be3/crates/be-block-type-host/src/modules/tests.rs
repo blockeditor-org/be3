@@ -143,7 +143,7 @@ impl Sleeper {
     fn sleep_until(&mut self, at: u64) -> OpId {
         self.answering.connection.start(
             None,
-            be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL).unwrap(),
+            be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
             be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
                 &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
             ),
@@ -255,7 +255,7 @@ impl Guest for Ticked {
         if self.steps == 1 {
             self.clock = Some(connection.start(
                 None,
-                be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_CLOCK).unwrap(),
+                be_sdk_type_api::host::__args::HOST_CLOCK,
                 be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
                     &be_sdk_type_api::host::__args::HostClockArgs {},
                 ),
@@ -266,7 +266,7 @@ impl Guest for Ticked {
         {
             self.sleep = Some(connection.start(
                 None,
-                be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL).unwrap(),
+                be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL,
                 be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
                     &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
                 ),
@@ -275,7 +275,7 @@ impl Guest for Ticked {
         if woke {
             let _ = connection.start(
                 None,
-                be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_ERROR).unwrap(),
+                be_sdk_type_api::host::__args::HOST_ERROR,
                 be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
                     &be_sdk_type_api::host::__args::HostErrorArgs {
                         message: format!("{ticks:?}"),

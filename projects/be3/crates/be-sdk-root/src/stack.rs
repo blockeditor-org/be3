@@ -5,7 +5,7 @@
 //! calls: a connection of its own over the instance's frames.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     collections::HashMap,
     future::{Future, poll_fn},
     pin::Pin,
@@ -23,7 +23,7 @@ use be_wasm_sandbox_api::{
 };
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, StackStateShown, SettingsKind, SettingsWrite, Shown,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
     ShownChild, StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
 
@@ -170,7 +170,7 @@ pub fn respawns(started: std::time::Duration, stopped: std::time::Duration) -> b
     stopped.saturating_sub(started) >= RESPAWN_AFTER
 }
 
-use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
+pub use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
 
 impl Stack {
     /// Spawns the staged block stack's instance (`STAGED_APP`), as `spawn` does.
@@ -706,12 +706,6 @@ impl Stack {
         self.ask(|connection| stack::saving(connection, seen))
     }
 
-    /// What the Block Stack State panel shows of it, once it differs from the generation
-    /// `seen`.
-    pub fn state(&self, seen: u64) -> Answer<StackStateShown> {
-        self.ask(|connection| stack::state(connection, seen))
-    }
-
     /// What the stack shows the person, once it differs from the generation `seen`: the stack's
     /// own view, which the root shows beside its host's (`host-view`). The stack sends only the
     /// fields that changed, which make the view this keeps: a change set newer than it is taken
@@ -1152,8 +1146,7 @@ pub fn relay_push_sync() {
             }
             Heard::Failed(_) => {}
         },
-    )
-    .detach();
+    );
     let mut accounts = None;
     follow(
         |stack, seen| Some(stack.core(seen)),
@@ -1169,8 +1162,7 @@ pub fn relay_push_sync() {
             }
             Heard::Failed(_) => {}
         },
-    )
-    .detach();
+    );
 }
 
 /// How the stack's instance `stack` answers a push ask of the host's.
@@ -1330,8 +1322,7 @@ fn relay_in_step() {
                 &format!("the block stack's instance did not say whether it is in step: {why}"),
             ))),
         },
-    )
-    .detach();
+    );
 }
 
 /// What drive waits on of an instance that has not said, or could not: busy and out of step
@@ -1360,98 +1351,55 @@ pub enum Heard<T> {
     Failed(String),
 }
 
-/// A watch `follow` follows, until it is dropped, or for the root's life once `detach`ed.
-#[must_use = "a watch followed ends as its handle is dropped: detach it to follow it for the root's life"]
-pub struct Following(Rc<Ending>);
-
-/// Whether a followed watch's handle went, and the task following it, woken as it goes.
-#[derive(Default)]
-struct Ending {
-    ended: Cell<bool>,
-    waker: RefCell<Option<Waker>>,
-}
-
-impl Following {
-    /// Follows it for the root's life.
-    pub fn detach(self) {
-        std::mem::forget(self);
-    }
-}
-
-impl Drop for Following {
-    fn drop(&mut self) {
-        self.0.ended.set(true);
-        if let Some(waker) = self.0.waker.take() {
-            waker.wake();
-        }
-    }
-}
-
-/// Follows a watch of the stack the root reaches until the handle it answers is dropped:
-/// `ask` asks it for the value once it differs from the generation `seen` (none where the stack
-/// has no such watch), `generation` reads a value's, and `heard` hears each, and each stack
-/// reached. It starts afresh, from generation 0, as the root reaches another instance
-/// (`InStepRelay::reach_epoch`), waiting while it reaches none, so an answer of an instance no
-/// longer reached is never heard.
+/// Follows a watch of the stack the root reaches, for the root's life: `ask` asks it for the
+/// value once it differs from the generation `seen` (none where the stack has no such watch),
+/// `generation` reads a value's, and `heard` hears each, and each stack reached. It starts
+/// afresh, from generation 0, as the root reaches another instance (`InStepRelay::reach_epoch`),
+/// waiting while it reaches none, so an answer of an instance no longer reached is never heard.
 pub fn follow<T: 'static>(
     ask: impl Fn(&Stack, u64) -> Option<Answer<T>> + 'static,
     generation: impl Fn(&T) -> u64 + 'static,
     mut heard: impl FnMut(Heard<T>) + 'static,
-) -> Following {
-    let ending = Rc::new(Ending::default());
-    let ends = Rc::clone(&ending);
+) {
     be_wasm_ops::guest::spawn(async move {
-        let following = async move {
+        loop {
+            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
+            let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
+            heard(Heard::Reached(reach.clone()));
+            let Some(reach) = reach else {
+                changed().await;
+                continue;
+            };
+            let mut seen = 0;
             loop {
-                let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
-                let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
-                heard(Heard::Reached(reach.clone()));
-                let Some(reach) = reach else {
+                let Some(mut asked) = ask(&reach, seen) else {
                     changed().await;
-                    continue;
+                    break;
                 };
-                let mut seen = 0;
-                loop {
-                    let Some(mut asked) = ask(&reach, seen) else {
+                let mut moved = Box::pin(changed());
+                let said = poll_fn(|context| {
+                    // A reach changed meanwhile wins, so the old stack's answer is not heard.
+                    if moved.as_mut().poll(context).is_ready() {
+                        return Poll::Ready(None);
+                    }
+                    asked.as_mut().poll(context).map(Some)
+                })
+                .await;
+                match said {
+                    Some(Ok(value)) => {
+                        seen = generation(&value);
+                        heard(Heard::Said(value));
+                    }
+                    Some(Err(why)) => {
+                        heard(Heard::Failed(why));
                         changed().await;
                         break;
-                    };
-                    let mut moved = Box::pin(changed());
-                    let said = poll_fn(|context| {
-                        // A reach changed meanwhile wins, so the old stack's answer is not heard.
-                        if moved.as_mut().poll(context).is_ready() {
-                            return Poll::Ready(None);
-                        }
-                        asked.as_mut().poll(context).map(Some)
-                    })
-                    .await;
-                    match said {
-                        Some(Ok(value)) => {
-                            seen = generation(&value);
-                            heard(Heard::Said(value));
-                        }
-                        Some(Err(why)) => {
-                            heard(Heard::Failed(why));
-                            changed().await;
-                            break;
-                        }
-                        None => break,
                     }
+                    None => break,
                 }
             }
-        };
-        let mut following = std::pin::pin!(following);
-        // Its handle dropped ends it, and with it the call it waits on.
-        poll_fn(|context| {
-            if ends.ended.get() {
-                return Poll::Ready(());
-            }
-            *ends.waker.borrow_mut() = Some(context.waker().clone());
-            following.as_mut().poll(context)
-        })
-        .await;
+        }
     });
-    Following(ending)
 }
 
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
@@ -1482,6 +1430,5 @@ pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64)
             }
             Heard::Failed(_) => {}
         },
-    )
-    .detach();
+    );
 }

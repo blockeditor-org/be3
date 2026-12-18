@@ -13,7 +13,7 @@ fn a_frame_stepped_into_a_guest_is_zeroed_once_taken_in() {
     let args = SENTINEL.to_vec();
     assert!(
         !frees_the_sentinel_unzeroed(|| {
-            host.start(None, method("test#unlock"), args);
+            host.start(None, method_id("test#unlock"), args);
         }),
         "the side that starts it zeroes the arguments it framed, leaving them only in the frame"
     );

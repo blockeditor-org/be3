@@ -25,11 +25,7 @@ fn guest_running(task: impl FnOnce() + 'static) -> (guest::Executor, Connection,
     let mut host = Connection::new(Side::Host);
     host.start(
         None,
-        be_wasm_ops::Method {
-            id: be_wasm_ops::method_id("test#run"),
-            name: "test#run",
-            op: be_wasm_ops::OpKind::Awaited,
-        },
+        be_wasm_ops::method_id("test#run"),
         be_wasm_ops::encode(&()),
     );
     (executor, host, Vec::new())

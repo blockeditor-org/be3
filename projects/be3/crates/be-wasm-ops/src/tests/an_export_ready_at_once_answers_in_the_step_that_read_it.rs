@@ -9,7 +9,7 @@ fn an_export_ready_at_once_answers_in_the_step_that_read_it() {
         >(&7u32))))
     }));
     let mut host = Connection::new(Side::Host);
-    let asked = host.start(None, method("test#count"), encode(&()));
+    let asked = host.start(None, method_id("test#count"), encode(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound {

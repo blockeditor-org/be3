@@ -10,17 +10,17 @@ fn a_guest_task_awaits_an_import_and_dropping_it_cancels() {
         let heard = Rc::clone(&kept);
         assert_eq!(started.method, method_id("test#run"));
         guest::spawn(async move {
-            let answer = guest::call::<u32, wire::Plain, _>(method("test#ask"), &()).await;
+            let answer = guest::call::<u32, wire::Plain, _>(method_id("test#ask"), &()).await;
             heard.borrow_mut().push(answer);
             drop(guest::call::<u32, wire::Plain, _>(
-                method("test#ask"),
+                method_id("test#ask"),
                 &(),
             ));
         });
         guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    let run = host.start(None, method("test#run"), encode(&()));
+    let run = host.start(None, method_id("test#run"), encode(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {

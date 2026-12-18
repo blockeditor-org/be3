@@ -34,11 +34,10 @@ fn a_secret_argument_refused_unread_is_zeroed() {
         op: 3,
         parent: None,
         method: 7,
-        standing: false,
         args: b"hunter2".to_vec(),
     };
     assert_eq!(
         format!("{frame:?}"),
-        "Start { op: 3, parent: None, method: 7, standing: false, args: 7 bytes }"
+        "Start { op: 3, parent: None, method: 7, args: 7 bytes }"
     );
 }

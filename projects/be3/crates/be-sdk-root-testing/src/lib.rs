@@ -217,7 +217,7 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 /// A surface of the root's own the size of the window that beui draws its lock screen on.
 pub const LOCK_SURFACE: u32 = 8;
 
-/// The key that makes the root spawn the block stack's instance (`be_wasm_stack_api::STAGED_APP`) with its grants
+/// The key that makes the root spawn the block stack's instance (`be_sdk_root::stack::STAGED_APP`) with its grants
 /// and start it, which it holds from then on, add a local account through it (`STACK_ACCOUNT`)
 /// and open the account's organization, whose block stack the instance then runs: intercepted
 /// wherever the focus is.

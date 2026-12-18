@@ -264,7 +264,7 @@ impl Root {
     /// own: crashed, which says it stopped, or killed, which does not.
     pub(super) fn stop_app(&self, app: &str, crash: bool) {
         // The block stack's instance, which `run_stack` says stopped, and spawns again.
-        if app == be_wasm_stack_api::STAGED_APP {
+        if app == be_sdk_root::stack::STAGED_APP {
             if let Some(stack) = be_sdk_root::stack::reach() {
                 stack.crash(match crash {
                     true => "It was crashed from be-host's Running Apps panel.".to_owned(),

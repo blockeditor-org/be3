@@ -15,7 +15,7 @@ const PASTE: &str = "the root awaits its host's answer to be3:root/host#paste";
 /// executor).
 #[test]
 fn an_op_the_host_withholds_names_the_root_busy_until_it_is_answered() {
-    be_host_base::ops::install_method_names([]);
+    be_host_base::ops::install_op_kinds();
     let mut root = embedding();
     let mut time = 1;
     until(

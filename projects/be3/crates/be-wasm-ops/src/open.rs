@@ -7,61 +7,61 @@ use std::sync::{Arc, OnceLock};
 
 use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind, Side};
 
-/// The names of the methods of the interfaces a host relays, from their `METHODS`, by id: what
-/// a report of an op names it by. An op's kind is its `Start` frame's own (`Frame::Start`'s
-/// `standing`), never looked up here, so a host relays interfaces it has no names of.
+/// The methods of the interfaces a host relays, from their `METHODS`, by id: each op's kind,
+/// and its method's name for what reports it. A method it does not list is awaited, as an
+/// `#[interface]`'s methods are unless marked.
 #[derive(Clone, Debug, Default)]
-pub struct MethodNames(HashMap<MethodId, &'static str>);
+pub struct Kinds(HashMap<MethodId, &'static Method>);
 
-impl MethodNames {
-    /// The names of the methods of `interfaces`, each an interface's `METHODS`, whose ids are
-    /// all apart.
+impl Kinds {
+    /// The methods of `interfaces`, each an interface's `METHODS`, whose ids are all apart.
     pub fn of(interfaces: impl IntoIterator<Item = &'static [Method]>) -> Self {
-        let mut names = HashMap::new();
+        let mut methods = HashMap::new();
         for method in interfaces.into_iter().flatten() {
-            let other = names.insert(method.id, method.name);
+            let other = methods.insert(method.id, method);
             debug_assert!(
                 other.is_none(),
                 "{} and {} share the id {:#x}",
                 method.name,
-                other.unwrap_or(""),
+                other.map_or("", |other| other.name),
                 method.id
             );
         }
-        Self(names)
+        Self(methods)
     }
 
-    /// The name of the method `id` names, if it is of an interface listed.
-    pub fn name(&self, id: MethodId) -> Option<&'static str> {
+    /// The method `id` names, if it is of an interface listed.
+    pub fn method(&self, id: MethodId) -> Option<&'static Method> {
         self.0.get(&id).copied()
     }
 
-    /// Makes `self` the process's names (`installed`): a host installs those of the interfaces
-    /// it knows once, as it starts. Method ids are the repository's
-    /// (`projects/be3/interfaces.lock`), apart across all its interfaces, so one table serves
-    /// every channel. A second install is ignored.
+    pub fn kind(&self, id: MethodId) -> OpKind {
+        self.method(id).map_or(OpKind::Awaited, |method| method.op)
+    }
+
+    /// Makes `self` the process's table (`installed`): a host installs every interface it relays
+    /// once, as it starts. Method ids are the repository's (`projects/be3/interfaces.lock`), apart across all
+    /// its interfaces, so one table serves every channel. A second install is ignored.
     pub fn install(self) {
         let _ = INSTALLED.set(Arc::new(self));
     }
 
-    /// The process's names (`install`), or none while none are installed: a channel opened
-    /// before the install keeps none.
-    pub fn installed() -> Arc<MethodNames> {
+    /// The process's table (`install`), or an empty one (every op awaited) while none is: a
+    /// channel opened before the install keeps the empty one.
+    pub fn installed() -> Arc<Kinds> {
         INSTALLED.get().cloned().unwrap_or_default()
     }
 }
 
-static INSTALLED: OnceLock<Arc<MethodNames>> = OnceLock::new();
+static INSTALLED: OnceLock<Arc<Kinds>> = OnceLock::new();
 
 /// An op started and not yet answered.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Open {
     pub method: MethodId,
-    /// Its kind, as its `Start` frame says.
     pub kind: OpKind,
-    /// Its method's name, if it is of an interface the host knows the names of
-    /// (`MethodNames::of`).
-    pub name: Option<&'static str>,
+    /// Its method, if it is of an interface the host listed (`Kinds::of`).
+    pub named: Option<&'static Method>,
     /// The side that started it, which waits on the other's answer (`Side::started`).
     pub by: Side,
 }
@@ -73,14 +73,14 @@ pub struct Open {
 /// channel ends (an instance stopped), its ops end with it: drop this.
 #[derive(Clone, Debug)]
 pub struct OpenOps {
-    names: Arc<MethodNames>,
+    kinds: Arc<Kinds>,
     open: BTreeMap<OpId, Open>,
 }
 
 impl OpenOps {
-    pub fn new(names: Arc<MethodNames>) -> Self {
+    pub fn new(kinds: Arc<Kinds>) -> Self {
         Self {
-            names,
+            kinds,
             open: BTreeMap::new(),
         }
     }
@@ -88,16 +88,9 @@ impl OpenOps {
     /// Notes `frame`, relayed along the channel either way, before it is delivered.
     pub fn relayed(&mut self, frame: &[u8]) -> Result<(), FrameError> {
         match FrameHead::of_start(frame)? {
-            FrameHead::Start {
-                op,
-                method,
-                standing,
-                ..
-            } => {
-                let kind = match standing {
-                    true => OpKind::Standing,
-                    false => OpKind::Awaited,
-                };
+            FrameHead::Start { op, method, .. } => {
+                let named = self.kinds.method(method);
+                let kind = named.map_or(OpKind::Awaited, |named| named.op);
                 let by = match Side::Guest.started(op) {
                     true => Side::Guest,
                     false => Side::Host,
@@ -105,7 +98,7 @@ impl OpenOps {
                 self.open.entry(op).or_insert(Open {
                     method,
                     kind,
-                    name: self.names.name(method),
+                    named,
                     by,
                 });
             }
@@ -128,13 +121,13 @@ impl OpenOps {
     }
 
     /// The awaited ops, each by the side that waits on the other's answer and its method's name
-    /// (`package/interface#method`, or its id for one of an interface the host has no names of):
+    /// (`package/interface#method`, or its id for one of an interface the table does not list):
     /// what a busy reason names.
     pub fn awaited_names(&self) -> Vec<(Side, String)> {
         self.awaited()
             .map(|(_, open)| {
-                let name = match open.name {
-                    Some(name) => name.to_owned(),
+                let name = match open.named {
+                    Some(method) => method.name.to_owned(),
                     None => format!("method {:#x}", open.method),
                 };
                 (open.by, name)

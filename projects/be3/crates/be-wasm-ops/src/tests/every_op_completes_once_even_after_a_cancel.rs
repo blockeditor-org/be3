@@ -4,7 +4,7 @@ use super::*;
 fn every_op_completes_once_even_after_a_cancel() {
     let mut host = Connection::new(Side::Host);
     let mut guest = Connection::new(Side::Guest);
-    let op = host.start(None, method("test#wait"), encode(&()));
+    let op = host.start(None, method_id("test#wait"), encode(&()));
     assert!(!Side::Guest.started(op));
     deliver(&mut host, &mut guest);
     assert!(matches!(

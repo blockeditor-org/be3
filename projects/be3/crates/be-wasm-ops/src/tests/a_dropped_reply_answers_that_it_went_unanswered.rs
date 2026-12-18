@@ -4,8 +4,8 @@ use super::*;
 fn a_dropped_reply_answers_that_it_went_unanswered() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let forgotten = guest.start(None, method("test#ask"), encode(&()));
-    let answered = guest.start(None, method("test#ask"), encode(&()));
+    let forgotten = guest.start(None, method_id("test#ask"), encode(&()));
+    let answered = guest.start(None, method_id("test#ask"), encode(&()));
     deliver(&mut guest, &mut host);
     assert_eq!(events(&mut host).len(), 2);
     drop(Reply::<u32, wire::Plain>::new(&host, forgotten));

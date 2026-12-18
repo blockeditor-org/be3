@@ -25,7 +25,7 @@
 //! (`be_wasm_ops::OpKind::Standing`): a watch answering once something changes, a socket's next
 //! message. Every other method's are awaited, but for a resource's constructor, whose op is open
 //! for as long as the resource lives, and a `*Watch` resource's `next`, which are standing by
-//! what they are. An op's `Start` frame carries its kind, which a host relaying frames reads
+//! what they are. A host relaying frames finds each op's kind in `METHODS`
 //! (`be_wasm_ops::open`). Arguments and answers travel in
 //! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
 //!
@@ -524,7 +524,28 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             }
         }
     };
-    let named = methods.iter().map(as_method);
+    let named = methods.iter().map(|method| {
+        let (constant, full) = (&method.constant, &method.full);
+        // A `*Watch` resource's `next` answers once what it watches changes, whatever its
+        // constructor takes.
+        let watch_next = method.ident == "next"
+            && method
+                .resource
+                .as_ref()
+                .is_some_and(|resource| resource.to_string().ends_with("Watch"));
+        let standing = method.standing || matches!(method.answer, Answer::Made) || watch_next;
+        let op = match standing {
+            true => quote!(Standing),
+            false => quote!(Awaited),
+        };
+        quote! {
+            ::be_wasm_ops::Method {
+                id: __args::#constant,
+                name: #full,
+                op: ::be_wasm_ops::OpKind::#op,
+            }
+        }
+    });
     let (attributes, visibility) = (&module.attrs, &module.vis);
     Ok(quote! {
         #(#attributes)*
@@ -547,10 +568,11 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             /// Each method's id, name and the kind of op it starts.
             pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
-            /// The method of this interface `method` is the id of: its name and the kind of op
-            /// it starts, which a call of it starts with.
-            pub fn method(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<::be_wasm_ops::Method> {
-                METHODS.iter().find(|named| named.id == method).copied()
+            pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
+                METHODS
+                    .iter()
+                    .find(|named| named.id == method)
+                    .map(|named| named.name)
             }
         }
     })
@@ -599,31 +621,6 @@ fn watched<'a>(
     Ok(watched)
 }
 
-/// `method` as `be_wasm_ops::Method`: its id, name and the kind of op it starts, which a call of
-/// it starts with (`Connection::start`) and its `Start` frame carries.
-fn as_method(method: &Method) -> TokenStream {
-    let (constant, full) = (&method.constant, &method.full);
-    // A `*Watch` resource's `next` answers once what it watches changes, whatever its
-    // constructor takes.
-    let watch_next = method.ident == "next"
-        && method
-            .resource
-            .as_ref()
-            .is_some_and(|resource| resource.to_string().ends_with("Watch"));
-    let standing = method.standing || matches!(method.answer, Answer::Made) || watch_next;
-    let op = match standing {
-        true => quote!(Standing),
-        false => quote!(Awaited),
-    };
-    quote! {
-        ::be_wasm_ops::Method {
-            id: __args::#constant,
-            name: #full,
-            op: ::be_wasm_ops::OpKind::#op,
-        }
-    }
-}
-
 fn arguments(methods: &[Method]) -> TokenStream {
     let each = methods.iter().map(|method| {
         let (constant, args) = (&method.constant, &method.args);
@@ -662,25 +659,24 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
         .map(|resource| (resource.clone(), Vec::new()))
         .collect();
     for method in methods {
-        let ident = &method.ident;
+        let (ident, constant) = (&method.ident, &method.constant);
         let params = method
             .params
             .iter()
             .map(|Param { name, ty, .. }| quote!(#name: #ty));
         let args = construct(method);
-        let described = as_method(method);
         let (answer, call) = match &method.answer {
             Answer::Made => (
                 quote!(Self),
-                quote!(Self(::be_wasm_ops::guest::open(#described, &#args))),
+                quote!(Self(::be_wasm_ops::guest::open(__args::#constant, &#args))),
             ),
             Answer::Call(ty) => (
                 quote!(::be_wasm_ops::guest::Pending<#ty, #schema>),
-                quote!(::be_wasm_ops::guest::call(#described, &#args)),
+                quote!(::be_wasm_ops::guest::call(__args::#constant, &#args)),
             ),
             Answer::Stream(ty) => (
                 quote!(::be_wasm_ops::guest::Stream<#ty, #schema>),
-                quote!(::be_wasm_ops::guest::stream(#described, &#args)),
+                quote!(::be_wasm_ops::guest::stream(__args::#constant, &#args)),
             ),
         };
         match &method.resource {
@@ -1110,15 +1106,14 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
         .map(|resource| (resource.clone(), Vec::new()))
         .collect();
     for method in methods {
-        let ident = &method.ident;
+        let (ident, constant) = (&method.ident, &method.constant);
         let params: Vec<TokenStream> = method
             .params
             .iter()
             .map(|Param { name, ty, .. }| quote!(#name: #ty))
             .collect();
         let args = construct(method);
-        let described = as_method(method);
-        let start = |parent: TokenStream| quote!(connection.start(#parent, #described, ::be_wasm_ops::encode(&#args)));
+        let start = |parent: TokenStream| quote!(connection.start(#parent, __args::#constant, ::be_wasm_ops::encode(&#args)));
         match (&method.answer, &method.resource) {
             (Answer::Call(ty), None) => {
                 let start = start(quote!(::core::option::Option::None));

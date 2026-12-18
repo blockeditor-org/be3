@@ -555,10 +555,11 @@ impl Generator {
                 /// method of theirs is in `METHODS`.
                 pub const INTERFACES: &[&str] = &[#(#relayed),*];
 
-                /// The method of these interfaces `method` is the id of: its name and the kind
-                /// of op it starts, which a call of it starts with.
-                pub fn method(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<::be_wasm_ops::Method> {
-                    METHODS.iter().find(|named| named.id == method).copied()
+                pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
+                    METHODS
+                        .iter()
+                        .find(|named| named.id == method)
+                        .map(|named| named.name)
                 }
 
                 #embed_imports
@@ -638,7 +639,7 @@ impl Generator {
         for method in methods {
             let name = snake(method.function.item_name());
             let params = self.params(method)?;
-            let described = self.as_method(method)?;
+            let constant = &method.constant;
             let args = Self::construct(method);
             let resource = method.function.kind.resource().map(|resource| {
                 self.resolve.types[resource]
@@ -670,7 +671,7 @@ impl Generator {
                         #start(
                             ::be_wasm_ops::net::share(caller),
                             ::core::option::Option::None,
-                            #described,
+                            crate::__args::#constant,
                             &#args,
                         )
                     }
@@ -682,7 +683,7 @@ impl Generator {
                     pub fn new(#caller, #(#params),*) -> Self {
                         Self(::be_wasm_ops::net::open(
                             ::be_wasm_ops::net::share(caller),
-                            #described,
+                            crate::__args::#constant,
                             &#args,
                         ))
                     }
@@ -692,7 +693,7 @@ impl Generator {
                         #start(
                             self.0.caller(),
                             ::core::option::Option::Some(self.0.op()),
-                            #described,
+                            crate::__args::#constant,
                             &#args,
                         )
                     }
@@ -1536,40 +1537,39 @@ impl Generator {
 
     /// `METHODS`' entry of each of `methods`, with the kind of op it starts.
     fn named(&self, methods: &[Method<'_>]) -> Result<Vec<TokenStream>, String> {
-        methods.iter().map(|method| self.as_method(method)).collect()
-    }
-
-    /// `method` as `be_wasm_ops::Method`: its id, name and the kind of op it starts, which a
-    /// call of it starts with (`Connection::start`) and its `Start` frame carries.
-    fn as_method(&self, method: &Method<'_>) -> Result<TokenStream, String> {
-        let (constant, name) = (&method.constant, &method.name);
-        // A `*-watch` resource's `next` answers once what it watches changes.
-        let watch_next = method.function.item_name() == "next"
-            && method.function.kind.resource().is_some_and(|resource| {
-                self.resolve.types[resource]
-                    .name
-                    .as_deref()
-                    .is_some_and(|name| name.ends_with("-watch"))
-            });
-        let constructor = matches!(method.function.kind, FunctionKind::Constructor(_));
-        let listed = self.options.standing.contains(&standing_name(name));
-        if listed && (constructor || watch_next) {
-            return Err(format!(
-                "{name}: `standing` lists a constructor or a `*-watch`'s `next`, \
-                 which are standing already"
-            ));
-        }
-        let op = match constructor || watch_next || listed {
-            true => quote!(Standing),
-            false => quote!(Awaited),
-        };
-        Ok(quote! {
-            ::be_wasm_ops::Method {
-                id: crate::__args::#constant,
-                name: #name,
-                op: ::be_wasm_ops::OpKind::#op,
-            }
-        })
+        methods
+            .iter()
+            .map(|method| {
+                let (constant, name) = (&method.constant, &method.name);
+                // A `*-watch` resource's `next` answers once what it watches changes.
+                let watch_next = method.function.item_name() == "next"
+                    && method.function.kind.resource().is_some_and(|resource| {
+                        self.resolve.types[resource]
+                            .name
+                            .as_deref()
+                            .is_some_and(|name| name.ends_with("-watch"))
+                    });
+                let constructor = matches!(method.function.kind, FunctionKind::Constructor(_));
+                let listed = self.options.standing.contains(&standing_name(name));
+                if listed && (constructor || watch_next) {
+                    return Err(format!(
+                        "{name}: `standing` lists a constructor or a `*-watch`'s `next`, \
+                         which are standing already"
+                    ));
+                }
+                let op = match constructor || watch_next || listed {
+                    true => quote!(Standing),
+                    false => quote!(Awaited),
+                };
+                Ok(quote! {
+                    ::be_wasm_ops::Method {
+                        id: crate::__args::#constant,
+                        name: #name,
+                        op: ::be_wasm_ops::OpKind::#op,
+                    }
+                })
+            })
+            .collect()
     }
 
     fn watches(&self, methods: &[Method<'_>]) -> Result<Vec<TokenStream>, String> {
@@ -1636,7 +1636,7 @@ impl Generator {
         for method in methods {
             let name = snake(method.function.item_name());
             let params = self.params(method)?;
-            let described = self.as_method(method)?;
+            let constant = &method.constant;
             let args = Self::construct(method);
             if let Some(resource) = method.function.kind.resource() {
                 let resource = self.resolve.types[resource]
@@ -1646,7 +1646,7 @@ impl Generator {
                 let item = match (&method.function.kind, &method.shape) {
                     (FunctionKind::Constructor(_), _) => quote! {
                         pub fn new(#(#params),*) -> Self {
-                            Self(::be_wasm_ops::guest::open(#described, &#args))
+                            Self(::be_wasm_ops::guest::open(crate::__args::#constant, &#args))
                         }
                     },
                     (_, Shape::Call(result)) => {
@@ -1655,7 +1655,7 @@ impl Generator {
                         quote! {
                             pub fn #name(&self, #(#params),*) -> ::be_wasm_ops::guest::Pending<#result, #encoding> {
                                 ::be_wasm_ops::guest::with_parent(self.0.op(), || {
-                                    ::be_wasm_ops::guest::call(#described, &#args)
+                                    ::be_wasm_ops::guest::call(crate::__args::#constant, &#args)
                                 })
                             }
                         }
@@ -1666,7 +1666,7 @@ impl Generator {
                         quote! {
                             pub fn #name(&self, #(#params),*) -> ::be_wasm_ops::guest::Stream<#item, #encoding> {
                                 ::be_wasm_ops::guest::with_parent(self.0.op(), || {
-                                    ::be_wasm_ops::guest::stream(#described, &#args)
+                                    ::be_wasm_ops::guest::stream(crate::__args::#constant, &#args)
                                 })
                             }
                         }
@@ -1681,7 +1681,7 @@ impl Generator {
                     let result = self.optional(result.as_ref())?;
                     quote! {
                         pub fn #name(#(#params),*) -> ::be_wasm_ops::guest::Pending<#result, #encoding> {
-                            ::be_wasm_ops::guest::call(#described, &#args)
+                            ::be_wasm_ops::guest::call(crate::__args::#constant, &#args)
                         }
                     }
                 }
@@ -1690,7 +1690,7 @@ impl Generator {
                     let item = self.optional(item.as_ref())?;
                     quote! {
                         pub fn #name(#(#params),*) -> ::be_wasm_ops::guest::Stream<#item, #encoding> {
-                            ::be_wasm_ops::guest::stream(#described, &#args)
+                            ::be_wasm_ops::guest::stream(crate::__args::#constant, &#args)
                         }
                     }
                 }
@@ -2107,16 +2107,11 @@ impl Generator {
         })
     }
 
-    fn starting(
-        &self,
-        method: &Method<'_>,
-        parent: TokenStream,
-        args: &TokenStream,
-    ) -> Result<TokenStream, String> {
-        let described = self.as_method(method)?;
-        Ok(quote! {
-            let op = connection.start(#parent, #described, ::be_wasm_ops::encode(&#args));
-        })
+    fn starting(method: &Method<'_>, parent: TokenStream, args: &TokenStream) -> TokenStream {
+        let constant = &method.constant;
+        quote! {
+            let op = connection.start(#parent, crate::__args::#constant, ::be_wasm_ops::encode(&#args));
+        }
     }
 
     fn host_returns(
@@ -2145,7 +2140,7 @@ impl Generator {
         }
         for method in methods {
             let params = self.params(method)?;
-            let described = self.as_method(method)?;
+            let constant = &method.constant;
             let args = Self::construct(method);
             let result = self.result_of(method)?;
             match method.function.kind {
@@ -2153,7 +2148,7 @@ impl Generator {
                     let name = snake(method.function.item_name());
                     let (returns, wrap) = self.host_returns(method, &result);
                     let starting =
-                        self.starting(method, quote!(::core::option::Option::None), &args)?;
+                        Self::starting(method, quote!(::core::option::Option::None), &args);
                     free.push(quote! {
                         pub fn #name(
                             connection: &mut ::be_wasm_ops::Connection,
@@ -2169,7 +2164,7 @@ impl Generator {
                         pub fn new(connection: &mut ::be_wasm_ops::Connection, #(#params),*) -> Self {
                             Self(connection.start(
                                 ::core::option::Option::None,
-                                #described,
+                                crate::__args::#constant,
                                 ::be_wasm_ops::encode(&#args),
                             ))
                         }
@@ -2179,7 +2174,7 @@ impl Generator {
                     let name = snake(method.function.item_name());
                     let (returns, wrap) = self.host_returns(method, &result);
                     let starting =
-                        self.starting(method, quote!(::core::option::Option::Some(self.0)), &args)?;
+                        Self::starting(method, quote!(::core::option::Option::Some(self.0)), &args);
                     impls.entry(resource).or_default().push(quote! {
                         pub fn #name(
                             self,

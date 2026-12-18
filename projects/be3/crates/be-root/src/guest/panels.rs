@@ -10,8 +10,7 @@ use be_sdk_root::{PanelPlace, PanelReport};
 use beui::Vec2;
 
 use super::*;
-use super::stack_panel::{BlockStackPanel, StackShown};
-use crate::{FIRST_PANEL_LAYER, MENU_SURFACE, PANEL_SURFACES};
+use crate::{FIRST_PANEL_LAYER, MENU_SURFACE, PANEL_NOT_DRAWN, PANEL_SURFACES};
 
 /// What names a place among every app's: its placer, its view and its id there.
 type PanelKey = (EditorInstanceId, ViewId, ChildId);
@@ -36,8 +35,6 @@ pub(super) struct PanelSurface {
     report: Rc<Cell<PanelReport>>,
     /// The apps a Running Apps panel lists, once its view was made.
     apps: Rc<Cell<Option<Signal<AppsListed>>>>,
-    /// What a Block Stack State panel shows, once its view was made.
-    stack: Rc<Cell<Option<Signal<StackShown>>>>,
 }
 
 /// What a Running Apps panel lists: the apps the root runs, and every app its host found staged.
@@ -54,33 +51,6 @@ pub(super) struct RunningApp {
     id: String,
     /// How it is: starting, running, or why it stopped, and in how many instances.
     state: String,
-    /// The screens its instances show, each as a line (`screen_line`).
-    screens: Vec<String>,
-}
-
-/// A screen an app's instance `instance` shows, as be-host's Running Apps panel listed a
-/// runtime's: the instance, view and screen, its size and scale, and the size and surface it was last painted at. Not the present's
-/// number, which changes with every painting.
-fn screen_line(instance: u64, shown: &be_sdk_root::ScreenShown) -> String {
-    let size = |size: be_lib_geometry::Vec2| format!("{:.0}x{:.0}", size.x, size.y);
-    let painted = match (shown.painted, shown.presented) {
-        (Some((width, height)), Some((surface, _))) => {
-            format!("drawn {width}x{height} px on surface {surface}")
-        }
-        _ => "not painted yet".to_owned(),
-    };
-    format!(
-        "instance {instance} · view {} #{} — {} pt @ {:.2}, {painted}{}{}",
-        shown.view.0,
-        shown.screen.0,
-        size(shown.logical),
-        shown.scale_factor,
-        shown
-            .used
-            .map(|used| format!(" · used {} pt", size(used)))
-            .unwrap_or_default(),
-        if shown.loading { " · loading" } else { "" },
-    )
 }
 
 /// What a Running Apps panel lists of `embedding` and the host's staged apps: each app the root
@@ -90,15 +60,8 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
     let headless = be_sdk_root::headless::apps();
     for embedded in embedding.apps().iter().chain(&headless) {
         let id = embedded.app();
-        let instance = embedded.instance();
-        let screens: Vec<String> = embedded
-            .screens_shown()
-            .iter()
-            .map(|shown| screen_line(instance, shown))
-            .collect();
-        if let Some((app, instances)) = running.iter_mut().find(|(app, _)| app.id == id) {
+        if let Some((_, instances)) = running.iter_mut().find(|(app, _)| app.id == id) {
             *instances += 1;
-            app.screens.extend(screens);
             continue;
         }
         let state = match (embedded.failure(), embedded.started()) {
@@ -106,14 +69,7 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
             (None, true) => "running".to_owned(),
             (None, false) => "starting".to_owned(),
         };
-        running.push((
-            RunningApp {
-                id,
-                state,
-                screens,
-            },
-            1,
-        ));
+        running.push((RunningApp { id, state }, 1));
     }
     // The block stack's instance the root reaches, which it spawns again in place of one that
     // stops (`run_stack`).
@@ -121,9 +77,8 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
         let state = stack.failure().unwrap_or_else(|| "running".to_owned());
         running.push((
             RunningApp {
-                id: be_wasm_stack_api::STAGED_APP.to_owned(),
+                id: be_sdk_root::stack::STAGED_APP.to_owned(),
                 state,
-                screens: Vec::new(),
             },
             1,
         ));
@@ -187,47 +142,32 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
                                 .unwrap_or_default()
                         })
                     });
-                    let screens_of = id.clone();
-                    let screens = create_memo(move || {
-                        apps.with(|apps| {
-                            apps.running
-                                .iter()
-                                .find(|app| app.id == screens_of)
-                                .map(|app| app.screens.clone())
-                                .unwrap_or_default()
-                        })
-                    });
                     let (kill, crash) = (id.clone(), id.clone());
                     let kill_id = format!("debug.apps.kill.{id}");
                     let crash_id = format!("debug.apps.crash.{id}");
                     view! {
                         <Frame padding={Padding::vertical(Space::Sm)}>
-                            <List direction=Direction::Vertical spacing=Space::Xs>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <Text size=TextSize::Lg>{id}</Text>
-                                    <ListItem grow=1.0>
-                                        <Text style=TextStyle::CAPTION>{state}</Text>
-                                    </ListItem>
-                                    <Button
-                                        label="Kill"
-                                        variant=ButtonVariant::Secondary
-                                        @test_id={kill_id}
-                                        on_click={move || stop.call((kill.clone(), false))}
-                                    />
-                                    <Button
-                                        label="Crash"
-                                        variant=ButtonVariant::Secondary
-                                        @test_id={crash_id}
-                                        on_click={move || stop.call((crash.clone(), true))}
-                                    />
-                                </List>
-                                <ForEach value={screens}>|line: String|
-                                    <Text style=TextStyle::CAPTION>{line}</Text>
-                                </ForEach>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <Text size=TextSize::Lg>{id}</Text>
+                                <ListItem grow=1.0>
+                                    <Text style=TextStyle::CAPTION>{state}</Text>
+                                </ListItem>
+                                <Button
+                                    label="Kill"
+                                    variant=ButtonVariant::Secondary
+                                    @test_id={kill_id}
+                                    on_click={move || stop.call((kill.clone(), false))}
+                                />
+                                <Button
+                                    label="Crash"
+                                    variant=ButtonVariant::Secondary
+                                    @test_id={crash_id}
+                                    on_click={move || stop.call((crash.clone(), true))}
+                                />
                             </List>
                         </Frame>
                     }
@@ -410,27 +350,13 @@ impl Root {
     }
 
     /// Once what its Running Apps panels list changed (`apps_changed`, which be-sdk-root's
-    /// `when_apps_change` sets as an app starts or stops, or the screens one shows change): says
-    /// in a toast that an app the session's editor's children run stopped, unless it was killed,
-    /// as the session's own app says (`settle_session`), and shows every Running Apps panel what
-    /// it lists now.
+    /// `when_apps_change` sets): says in a toast that an app the session's editor's children
+    /// run stopped, unless it was killed, as the session's own app says (`settle_session`), and
+    /// shows every Running Apps panel what it lists now.
     pub(super) fn settle_apps(&self) {
         if !self.apps_changed.take() {
             return;
         }
-        self.tell_stopped();
-        let listed = apps_listed(&self.embedding.borrow());
-        for held in self.panels.borrow_mut().iter_mut() {
-            if let Some(apps) = held.apps.get() {
-                let listed = listed.clone();
-                held.surface.enter(|| apps.set(listed));
-            }
-        }
-    }
-
-    /// Says in a toast that an app the session's editor's children run stopped, unless it was
-    /// killed.
-    fn tell_stopped(&self) {
         let session_app = self.session_app();
         // Those it let go of once they stopped too, which the children showing them may have
         // closed before this heard them stop.
@@ -461,6 +387,13 @@ impl Root {
                 self.toast_stopped(&app.name, &app.why);
             }
         }
+        let listed = apps_listed(&self.embedding.borrow());
+        for held in self.panels.borrow_mut().iter_mut() {
+            if let Some(apps) = held.apps.get() {
+                let listed = listed.clone();
+                held.surface.enter(|| apps.set(listed));
+            }
+        }
     }
 
     /// Lets go of every panel, as when the session's editor that placed them goes.
@@ -478,13 +411,6 @@ impl Root {
         self.menu_shows
             .borrow_mut()
             .retain(|(surface, ..)| *surface != id);
-        if held.panel == HostPanel::BlockStack {
-            let watchers = self.stack_watchers.get().saturating_sub(1);
-            self.stack_watchers.set(watchers);
-            if watchers == 0 {
-                self.stack_following.take();
-            }
-        }
         if held.panel == HostPanel::Performance {
             let watchers = self.statistics_watchers.get().saturating_sub(1);
             self.statistics_watchers.set(watchers);
@@ -514,12 +440,6 @@ impl Root {
         let apps: Rc<Cell<Option<Signal<AppsListed>>>> = Rc::default();
         let listed = Rc::clone(&apps);
         let first_apps = apps_listed(&self.embedding.borrow());
-        let stack: Rc<Cell<Option<Signal<StackShown>>>> = Rc::default();
-        let stack_shown = Rc::clone(&stack);
-        let first_stack = StackShown {
-            state: None,
-            saving: self.saving_now.borrow().clone(),
-        };
         let (asked, wakes_stop) = (Rc::clone(&self.apps_asked), self.waker.clone());
         let panel = place.panel;
         let menu = self.menu_parts(id);
@@ -592,15 +512,13 @@ impl Root {
                         </Root>
                     }
                 }
-                HostPanel::BlockStack => {
-                    let shown = create_signal(first_stack);
-                    stack_shown.set(Some(shown));
-                    view! {
-                        <Root>
-                            <BlockStackPanel shown={shown} />
-                        </Root>
-                    }
-                }
+                HostPanel::BlockStack => view! {
+                    <Root>
+                        <Frame padding=Space::Md>
+                            <Text color=TextColor::Muted>{PANEL_NOT_DRAWN}</Text>
+                        </Frame>
+                    </Root>
+                },
             },
         )
         .ok()?;
@@ -608,9 +526,6 @@ impl Root {
         surface.hand_tab_on();
         if panel == HostPanel::Performance {
             self.watch_statistics();
-        }
-        if panel == HostPanel::BlockStack {
-            self.watch_stack_state();
         }
         Some(PanelSurface {
             key: place.key(),
@@ -622,7 +537,6 @@ impl Root {
             statistics,
             report,
             apps,
-            stack,
         })
     }
 
@@ -651,38 +565,6 @@ impl Root {
                 Rc::clone(&self.memory_fed),
             ));
         }
-    }
-
-    /// Counts another Block Stack State panel: the first follows what the stack the root reaches
-    /// says of its state (`stack.state`), handing each change to every such panel, until the
-    /// last goes.
-    fn watch_stack_state(&self) {
-        self.stack_watchers.set(self.stack_watchers.get() + 1);
-        if self.stack_following.borrow().is_some() {
-            return;
-        }
-        let panels = Rc::downgrade(&self.panels);
-        let following = be_sdk_root::stack::follow(
-            |stack, seen| Some(stack.state(seen)),
-            |state| state.generation,
-            move |heard| {
-                let Some(panels) = panels.upgrade() else {
-                    return;
-                };
-                let state = match heard {
-                    be_sdk_root::stack::Heard::Said(state) => Some(state),
-                    // Another stack, or none, has said nothing yet.
-                    _ => None,
-                };
-                stack_panels_show(&panels, |shown| shown.state = state.clone());
-            },
-        );
-        *self.stack_following.borrow_mut() = Some(following);
-    }
-
-    /// Changes what every Block Stack State panel shows with `change`.
-    pub(super) fn stack_panels_show(&self, change: impl Fn(&mut StackShown)) {
-        stack_panels_show(&self.panels, change);
     }
 
     /// Asks the session's editor to show the host's panel `panel`, as be-host asks its shell
@@ -758,15 +640,6 @@ async fn feed_statistics(
         }
     }
     fed.set(false);
-}
-
-/// Changes what every Block Stack State panel in `panels` shows with `change`.
-fn stack_panels_show(panels: &RefCell<Vec<PanelSurface>>, change: impl Fn(&mut StackShown)) {
-    for held in panels.borrow_mut().iter_mut() {
-        if let Some(shown) = held.stack.get() {
-            held.surface.enter(|| shown.update(|shown| change(shown)));
-        }
-    }
 }
 
 /// Hands each change of the host's memory over time to every performance panel in `panels`

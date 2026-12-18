@@ -20,8 +20,6 @@ be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
-be-wasm-ops = { path = "../be-wasm-ops" }
-be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }

@@ -266,6 +266,10 @@ Each step lands on its own.
     interface is that contract. Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.
 
+24. **What the root's own documents and frames still miss.**
+    - Running Apps lists no runtime's surfaces, which the root does not know.
+    - Block Stack State shows `PANEL_NOT_DRAWN`: its lines come from the instance natively.
+
 26. **The editor as a grant.** Write the design note
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
     editor's frames, rendering and input as a grant the root hands an app, its grants per editor
@@ -325,12 +329,12 @@ Each step lands on its own.
     - **Crates:** besides be-host's settings (above), be-host-desktop depends on be-block,
       be-block-content and be-block-input, be-host-settings on be-block-content and
       be-wasm-stack-api, be-wasm-root-host on
-      be-wasm-stack-api (the settings types). projects/be3/buck/layers.bzl's `HOST_PLATFORM`
-      already keeps the rest of be-host's platform crates off `HOST_PLATFORM_DENY`; these four
-      join it once clean.
+      be-wasm-stack-api (the settings types), and be-host-base on be-sdk-type-api and be-wasm-stack-api
+      for the methods it relays (`ops::interfaces`).
 
     Done when: be-host and the crates it links for the platform depend on no block, type,
-    server or stack crate, and `HOST_PLATFORM` names them all. Touches be-host,
+    server or stack crate, and a rule in projects/monorepo/buck/rust/layers.bzl keeps it so (the `be-host` family
+    holds the stack's crates too, so the rule names the platform's crates). Touches be-host,
     be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-grants,
     be-host-settings, be-host-staged, be-host-stack, be-host-stack-instance, be-sdk-root,
     be-root.

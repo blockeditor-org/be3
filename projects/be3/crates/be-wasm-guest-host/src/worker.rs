@@ -182,7 +182,7 @@ impl<C: Channel> Worker<C> {
             stepped: (0, Duration::ZERO),
             steps: 0,
             watched: None,
-            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
+            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
         }
     }
 

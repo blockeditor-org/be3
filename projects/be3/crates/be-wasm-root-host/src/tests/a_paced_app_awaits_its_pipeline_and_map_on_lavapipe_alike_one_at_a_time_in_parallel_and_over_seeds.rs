@@ -68,7 +68,7 @@ fn heard(run: be_sim::Run, schedule: be_sim::Schedule) -> Heard {
             }
             while let Some(event) = connection.next_event() {
                 if let Incoming::Started(started) = event {
-                    assert_eq!(started.method, REPORT.id, "guest {at} calls only to report");
+                    assert_eq!(started.method, REPORT, "guest {at} calls only to report");
                     heard.reports[at].push(started.args().to_vec());
                     heard.rounds[at].push(round);
                     connection.complete(started.op, Outcome::Ok(Vec::new().into()));

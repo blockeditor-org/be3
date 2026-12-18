@@ -65,17 +65,8 @@ pub enum Transport {
         runtime: tokio::runtime::Handle,
         seed: u64,
         ticks: tokio::sync::watch::Receiver<u64>,
-        /// Polls a future on that runtime, and every task ready beside it, until it is done or
-        /// nothing is ready (be-sim's `Polled::run`), answering whether it is done: how the
-        /// test's store calls run (`Server::block_on`), so a server task they wait on runs too.
-        polling: Polling,
     },
 }
-
-/// Polls a future on the runtime a test polls until it is done or nothing is ready, answering
-/// whether it is done (`Transport::Memory`'s `polling`).
-pub type Polling =
-    Arc<dyn Fn(std::pin::Pin<&mut (dyn Future<Output = ()> + '_)>) -> bool + Send + Sync>;
 
 /// Where the server listens, as it started.
 enum Listening {
@@ -115,12 +106,9 @@ struct Inner {
     relays: Mutex<Vec<Weak<Relay>>>,
     /// How long each device's relay holds each answer of the server's (`slow`).
     latency: Mutex<Duration>,
-    /// The runtime of the server's own thread over TCP, or in memory the test's, which the
-    /// network in memory runs on.
+    /// Where the test's store calls run (`block_on`): the runtime of the server's own thread
+    /// over TCP, or in memory the test's, between its polls.
     handle: tokio::runtime::Handle,
-    /// How the test's store calls run in memory (`Transport::Memory`'s `polling`): none over
-    /// TCP, where they run on `handle`.
-    polling: Option<Polling>,
     /// The runtime of a server on a thread of its own, kept while it runs; none in memory.
     _runtime: Option<tokio::runtime::Runtime>,
     /// Whether it started the process's clock at a set moment (`Options::starts_at`), which
@@ -189,7 +177,7 @@ impl Server {
             config.host_message_burst = burst;
         }
         let shifted = matches!(options.transport, Transport::Tcp) && options.starts_at.is_some();
-        let (store, running, listening, handle, runtime, polling) = match options.transport {
+        let (store, running, listening, handle, runtime) = match options.transport {
             Transport::Tcp => {
                 if let Some(starts_at) = options.starts_at {
                     be_block_commit::start_now_at(starts_at);
@@ -219,14 +207,12 @@ impl Server {
                     Listening::Tcp(address),
                     handle,
                     Some(runtime),
-                    None,
                 )
             }
             Transport::Memory {
                 runtime,
                 seed,
                 ticks,
-                polling,
             } => {
                 let starts_at = options.starts_at.unwrap_or_default();
                 config.outside = be_server::outside::Outside::seeded(seed, starts_at);
@@ -239,7 +225,7 @@ impl Server {
                     config.clone(),
                 );
                 let listening = Listening::Memory(Mutex::new(dialer), ticks);
-                (store, running, listening, runtime, None, Some(polling))
+                (store, running, listening, runtime, None)
             }
         };
         Self {
@@ -252,7 +238,6 @@ impl Server {
                 relays: Mutex::new(Vec::new()),
                 latency: Mutex::new(Duration::ZERO),
                 handle,
-                polling,
                 _runtime: runtime,
                 shifted,
                 data: Data(directory),
@@ -307,23 +292,9 @@ impl Server {
     }
 
     /// Runs a call of the test's store to its end: on the server's runtime over TCP, or, in
-    /// memory, polled on the test's runtime with every server task ready beside it, between its
-    /// polls, so a call that waits on one (for the database's lock) is not left waiting.
+    /// memory, in place on the test's runtime, between its polls.
     fn block_on<T>(&self, call: impl Future<Output = T>) -> T {
-        let Some(polling) = &self.inner.polling else {
-            return self.inner.handle.block_on(call);
-        };
-        let mut answer = None;
-        let done = {
-            let mut asked = std::pin::pin!(async {
-                answer = Some(call.await);
-            });
-            polling(asked.as_mut())
-        };
-        match (done, answer) {
-            (true, Some(answer)) => answer,
-            _ => panic!("a call of the test's store waits on something its server never does"),
-        }
+        self.inner.handle.block_on(call)
     }
 
     /// The server's data, which a test may read or change behind its back.

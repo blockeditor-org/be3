@@ -4,7 +4,7 @@ use super::*;
 fn a_latest_outlet_sends_only_the_newest_value_once_it_has_room() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let op = guest.start(None, method("test#clock"), encode(&()));
+    let op = guest.start(None, method_id("test#clock"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
     let mut clock = Outlets::default();

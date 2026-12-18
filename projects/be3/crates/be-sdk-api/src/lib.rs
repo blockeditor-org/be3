@@ -6440,8 +6440,8 @@ pub mod editor_app {
             }
 
             /// The methods of every interface of the app protocol, the app's exports among them,
-            /// each an interface's `METHODS`: what a host relaying its frames names ops by
-            /// (`ops::open::MethodNames`).
+            /// each an interface's `METHODS`: what a host relaying its frames tells ops apart by
+            /// (`ops::open::Kinds`).
             pub fn interfaces() -> Vec<&'static [ops::Method]> {
                 vec![$($($module)::+::METHODS,)* crate::app::METHODS, crate::debug::paintings::METHODS]
             }
@@ -6451,9 +6451,9 @@ pub mod editor_app {
                 std::iter::empty()$(.chain($($module)::+::WATCHES))*
             }
 
-            /// The method `method` is the id of, of whichever interface.
-            pub fn method(method: ops::MethodId) -> Option<ops::Method> {
-                None$(.or_else(|| $($module)::+::method(method)))*
+            /// The name of the method `method` is, of whichever interface.
+            pub fn method_name(method: ops::MethodId) -> Option<&'static str> {
+                None$(.or_else(|| $($module)::+::method_name(method)))*
             }
         };
     }

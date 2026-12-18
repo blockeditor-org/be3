@@ -613,20 +613,6 @@ struct StackSignInPagesArgs
 struct StackStartArgs
   1 config
 
-struct StackStateArgs
-  1 seen
-
-struct StackStateShown
-  1 generation
-  2 account
-  3 organization
-  4 running
-  5 roots
-  6 live_blocks
-  7 waiting
-  8 conflicted
-  9 error
-
 struct StackStopArgs
 
 struct StackStoreDroppedArgs
@@ -760,4 +746,3 @@ interface stack
   49 store_dropped
   50 retired audio_status
   51 remap_run
-  52 state

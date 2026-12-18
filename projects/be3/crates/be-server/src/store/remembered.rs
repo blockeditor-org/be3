@@ -2,9 +2,7 @@
 //! (`codes::CODES_PER_ACCOUNT`): one that signed in, or finished a registration or recovery
 //! from the email's own mail. Bounded, and kept in memory: a restart forgets them.
 
-use std::{collections::HashMap, sync::Mutex};
-
-use tokio::time::Instant;
+use std::{collections::HashMap, sync::Mutex, time::Instant};
 
 use crate::address::address_key_text;
 

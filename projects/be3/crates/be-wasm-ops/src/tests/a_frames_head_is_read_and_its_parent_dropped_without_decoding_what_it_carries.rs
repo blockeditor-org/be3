@@ -1,30 +1,28 @@
 use super::*;
 
-/// A frame's head (its kind, op, a start's parent, method and whether it is standing) is read without what it carries,
+/// A frame's head (its kind, op, a start's parent and method) is read without what it carries,
 /// as decoding the whole frame reads it, and a start is given no parent by copying its arguments
 /// across as they were encoded: whatever the parent and method, and arguments whose length takes
 /// one byte, two or three to encode, as a start the connection frames itself is. A head is read
 /// from a frame's first bytes alone too (`of_start`), as the web's capabilities shim hands them.
 #[test]
 fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries() {
-    let start = |parent, method, standing, args: &[u8]| {
+    let start = |parent, method, args: &[u8]| {
         encode_frame(&Frame::Start {
             op: 7,
             parent,
             method,
-            standing,
             args: args.to_vec(),
         })
     };
     for parent in [None, Some(0), Some(u64::MAX)] {
-        for (method, standing) in [(0, false), (u32::MAX, true)] {
+        for method in [0, u32::MAX] {
             for args in [vec![], vec![1; 127], vec![2; 128], vec![3; 16384]] {
-                let frame = start(parent, method, standing, &args);
+                let frame = start(parent, method, &args);
                 let Ok(Frame::Start {
                     op,
                     parent: decoded_parent,
                     method: decoded_method,
-                    standing: decoded_standing,
                     ..
                 }) = decode_frame::<Frame>(&frame)
                 else {
@@ -36,7 +34,6 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
                         op,
                         parent: decoded_parent,
                         method: decoded_method,
-                        standing: decoded_standing,
                     }),
                     "{parent:?} {method} {}",
                     args.len()
@@ -52,8 +49,7 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
                         FrameHead::Start {
                             op: 7,
                             parent,
-                            method,
-                            standing,
+                            method
                         },
                         &args
                     ),
@@ -63,7 +59,7 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
                 );
                 assert_eq!(
                     unparented_start(&frame),
-                    Ok(start(None, method, standing, &args)),
+                    Ok(start(None, method, &args)),
                     "{parent:?} {method} {}",
                     args.len()
                 );
@@ -80,7 +76,7 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
         unparented_start(&completed).is_err(),
         "only a start is given no parent"
     );
-    let frame = start(Some(5), 3, false, b"args");
+    let frame = start(Some(5), 3, b"args");
     assert!(
         FrameHead::of(&frame[..frame.len() - 1]).is_err(),
         "a frame cut short"
