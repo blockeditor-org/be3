@@ -431,6 +431,13 @@ impl ModuleRunner {
                 level,
                 ..
             } => {
+                // An app's windows show in its host's views: one asked offscreen (only a root asks
+                // so of its host) is refused, as closed at once.
+                if placement == WindowPlacement::Offscreen {
+                    self.runner
+                        .push(Incoming::Window(WindowReport::Closed(window)));
+                    return;
+                }
                 let opener = match &placement {
                     WindowPlacement::Over { window, .. } => self.region_of(*window),
                     _ => None,
@@ -494,6 +501,11 @@ impl ModuleRunner {
                 self.push_ask(window, Ask::Close(window_view(window)));
                 self.floated.remove(&window);
             }
+            // Nowhere to place an open window offscreen.
+            WindowRequest::Place {
+                placement: WindowPlacement::Offscreen,
+                ..
+            } => {}
             WindowRequest::Place { window, placement } => {
                 let placement = self.placement_of(placement, ratio);
                 self.push_ask(
@@ -509,8 +521,7 @@ impl ModuleRunner {
 
     fn placement_of(&self, placement: WindowPlacement, ratio: f32) -> be_sdk_api::WindowPlacement {
         match placement {
-            // An app shows no window offscreen (only a root asks that of its host): it opens
-            // where the pointer is.
+            // Refused before it is asked (`ask`).
             WindowPlacement::AtPointer | WindowPlacement::Offscreen => {
                 be_sdk_api::WindowPlacement::AtPointer
             }

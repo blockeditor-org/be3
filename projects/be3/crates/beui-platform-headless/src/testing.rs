@@ -180,10 +180,16 @@ impl Windows {
     }
 
     fn opened(&mut self, id: WindowId, placement: &WindowPlacement, size: Vec2) {
+        // It shows every window it opens: one asked offscreen (only a root asks so of its
+        // host) it refuses, as closed at once.
+        if *placement == WindowPlacement::Offscreen {
+            self.reports.push(WindowReport::Closed(id));
+            return;
+        }
         let placement = match placement {
             WindowPlacement::Host(placement) => placement.clone(),
             WindowPlacement::AtPointer => HostPlacement("at the pointer".to_owned()),
-            WindowPlacement::Offscreen => HostPlacement("offscreen".to_owned()),
+            WindowPlacement::Offscreen => return,
             WindowPlacement::Over { window, at } => {
                 HostPlacement(format!("over {} at {} {}", window.raw(), at.x, at.y))
             }
