@@ -170,6 +170,11 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
   physically held, and a modifier so pressed is released with its own release, whatever the rules
   make of it. The release of a key the remapper never saw go down (it was installed, or the session
   came back to its terminal, while the key was held) passes through as it is.
+- **Which runs.** The stack's instance reads the remapper block the input settings it holds
+  name (be-host-core's `remap::Remap`) and answers what it runs, app, module and config, through
+  `be3:stack`'s `remap-run`; the root hands it on (`host.apply-remap`, be-sdk-root's
+  `stack::relay_settings`) and the host runs it (`remap::apply`). Until the instance has read the
+  settings and the block they name, it answers them unread and the host keeps running what it ran.
 - **In the host.** be-host-desktop's `remap/linux.rs` fetches the module (only from an app with an
   `InputRemapper` editor), compiles it off the session's thread and installs it in the frame the
   compile wakes (the loader keeps it on its way until then, so a config or module change meanwhile

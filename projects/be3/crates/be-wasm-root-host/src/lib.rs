@@ -293,6 +293,9 @@ struct Core<G> {
         be_wasm_root_api::SettingsKind,
         be_wasm_root_api::LayerSettings,
     )>,
+    /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
+    /// takes them: only the latest counts.
+    applied_remap: Option<Option<be_wasm_root_api::RemapRun>>,
     /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
     /// each kind's in order.
     settings_writes: Vec<be_wasm_root_api::KindWrites>,
@@ -550,6 +553,7 @@ impl<G: Inline> Core<G> {
             host_commands: Vec::new(),
             pages: Vec::new(),
             applied_settings: Vec::new(),
+            applied_remap: None,
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
             file_asks: Vec::new(),
@@ -961,6 +965,11 @@ impl<G: Inline> Core<G> {
         be_wasm_root_api::LayerSettings,
     )> {
         std::mem::take(&mut self.applied_settings)
+    }
+
+    /// The remaps the root last asked the host to run, if it asked since the last call.
+    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_root_api::RemapRun>> {
+        self.applied_remap.take()
     }
 
     /// Hands the root the host's `writes` to its settings of `kind`, after those it has not
@@ -1692,6 +1701,10 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::ApplySettings { kind, held, reply } => {
                 self.applied_settings.push((kind, held));
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::ApplyRemap { run, reply } => {
+                self.applied_remap = Some(run);
                 reply.send(&mut self.connection, &());
             }
             // One call waits at a time: a later one takes the place of the one before, which

@@ -21,6 +21,7 @@ pub mod host {
     use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::PushEndpoint;
     use be_wasm_stack_api::types::ReceivedPush;
+    use be_wasm_stack_api::types::RemapRun;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::ShownNotices;
@@ -648,6 +649,11 @@ pub mod host {
         /// settings, applies them and keeps them on the device. It answers at
         /// once.
         async fn apply_settings(kind: SettingsKind, held: LayerSettings);
+        /// Runs the input remaps the stack's instance holds (`be3:stack`'s
+        /// `remap-run`, which a root that reaches the stack through its
+        /// instance watches and hands on once it read them), or none. It
+        /// answers at once.
+        async fn apply_remap(run: Option<RemapRun>);
         /// The host's writes to the settings it applies itself since this was
         /// last answered (keeping or reverting a display mode, cycling the
         /// theme), each kind's in order, once there are some, which a root that
@@ -1126,7 +1132,7 @@ pub use be_wasm_stack_api::{
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
     PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
+    RelayedFrames, RemapRun, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
     SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
     ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
     ShownNotification, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,

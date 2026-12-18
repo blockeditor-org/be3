@@ -12,7 +12,7 @@ use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings};
 use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
-use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsKind, SettingsWrite};
+use be_wasm_stack_api::{HeldLayers, HeldRemap, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
 use crate::held_settings::HeldSettings;
@@ -372,6 +372,8 @@ impl Core for InstanceCore {
 pub struct InstanceSettings {
     display: Held<DisplaySettings>,
     input: Held<InputSettings>,
+    /// The remapper block the input settings name, and the remaps read from it.
+    remap: crate::remap::Remap,
     /// What the stack changed since the last step.
     changes: be_host_stack::ChangeWatch,
 }
@@ -381,6 +383,7 @@ impl Default for InstanceSettings {
         Self {
             display: Held::default(),
             input: Held::default(),
+            remap: crate::remap::Remap::default(),
             changes: be_host_stack::ChangeWatch::new(),
         }
     }
@@ -405,6 +408,12 @@ impl Settings for InstanceSettings {
         let changes = self.changes.take();
         self.display.step(&changes);
         self.input.step(&changes);
+        let chosen = self
+            .input
+            .held
+            .read()
+            .map(|read| read.layered().remapper.map(|choice| choice.block));
+        self.remap.step(chosen, &changes, &mut crate::held_settings::Stack);
     }
 
     fn held(&self, kind: SettingsKind) -> HeldLayers {
@@ -417,7 +426,16 @@ impl Settings for InstanceSettings {
             read,
         }
     }
+
+    fn remap(&self) -> HeldRemap {
+        HeldRemap {
+            generation: 0,
+            read: self.remap.read(),
+            run: self.remap.run().cloned(),
+        }
+    }
 }
+
 
 /// A kind of settings held, and what `held-settings` answers of it.
 struct Held<R> {
