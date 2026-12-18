@@ -2284,7 +2284,7 @@ fn controller(
     arguments: &[String],
     at: impl Fn(&str) -> Result<Pos2, String>,
 ) -> Result<Vec<Vec<Incoming>>, String> {
-    use beui_runner::{Controller, Hand, HandPose};
+    use be_lib_window_system::controller::{Controller, Hand, HandPose};
     let usage = "xr takes HAND pose X Y Z [YAW PITCH], HAND point TARGET, HAND trigger VALUE, \
                  HAND squeeze VALUE, HAND click TARGET or HAND lost, where HAND is left or right";
     let word = |index: usize| arguments.get(index).map(String::as_str).ok_or(usage);

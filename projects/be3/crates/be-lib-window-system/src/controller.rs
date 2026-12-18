@@ -1,3 +1,6 @@
+//! The controllers of a headset or a simulated one: where each hand points and grips, and how
+//! far its trigger and grip are pulled.
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Hand {
     Left,
@@ -31,8 +34,8 @@ pub enum Controller {
     },
     Toward {
         hand: Hand,
-        window: beui_types::WindowId,
-        at: beui_types::Pos2,
+        window: be_lib_ui_types::WindowId,
+        at: be_lib_geometry::Pos2,
     },
     Trigger {
         hand: Hand,

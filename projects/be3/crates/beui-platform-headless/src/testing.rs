@@ -156,7 +156,7 @@ pub struct Windows {
     pub open: Vec<HostedWindow>,
     pub requests: Vec<WindowRequest>,
     pub outputs: Vec<WindowOutput>,
-    pub controllers: Vec<beui_runner::Controller>,
+    pub controllers: Vec<be_lib_window_system::controller::Controller>,
     reports: Vec<WindowReport>,
     main: Option<Vec2>,
 }

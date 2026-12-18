@@ -8,6 +8,7 @@ pub mod accessibility;
 pub mod app;
 pub mod clip;
 pub mod clipboard;
+pub mod controller;
 pub mod event;
 pub mod file_picker;
 pub mod file_saver;

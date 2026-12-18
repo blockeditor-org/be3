@@ -1,4 +1,4 @@
-use beui_runner::{Controller, Hand, HandPose};
+use be_lib_window_system::controller::{Controller, Hand, HandPose};
 use openxr as xr;
 
 const PROFILES: [(&str, &str, &str); 5] = [
