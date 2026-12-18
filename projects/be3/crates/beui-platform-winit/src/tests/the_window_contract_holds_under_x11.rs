@@ -1,6 +1,7 @@
 use super::*;
 use crate::xvfb::{Watchdog, Xvfb};
 use be_lib_window_conformance::{CASES, Record, Recorder, Seen, Step};
+use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{
     BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ClientMessageEvent, ConfigureWindowAux,
@@ -9,7 +10,6 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
-use x11rb::CURRENT_TIME;
 
 /// The window contract's conformance cases (be-lib-window-conformance) put in at X11's side
 /// through XTEST, as a person's keyboard and mouse would, and a window manager's resize and close.

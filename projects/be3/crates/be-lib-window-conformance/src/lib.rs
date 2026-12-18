@@ -215,8 +215,9 @@ pub fn seen(event: &Event) -> Vec<Seen> {
             at: at(*pos),
         },
         Input::Scroll(delta) => {
-            let (ScrollDelta::Pixels(delta) | ScrollDelta::Lines(delta) | ScrollDelta::Pages(delta)) =
-                *delta;
+            let (ScrollDelta::Pixels(delta)
+            | ScrollDelta::Lines(delta)
+            | ScrollDelta::Pages(delta)) = *delta;
             Seen::Scrolled(match delta.y.abs() >= delta.x.abs() {
                 true if delta.y < 0.0 => Direction::Down,
                 true => Direction::Up,
@@ -244,7 +245,10 @@ pub struct Record(Arc<(Mutex<State>, Condvar)>);
 
 impl Record {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn change(&self, change: impl FnOnce(&mut State)) {
@@ -280,19 +284,16 @@ impl Record {
     /// Waits until `seen` came, then forgets everything seen so far: what a test's setup
     /// (moving the pointer in, focusing the window) leaves behind.
     pub fn settle(&self, seen: &Seen) -> Result<(), String> {
-        self.wait(|state| {
-            state
-                .seen
-                .contains(seen)
-                .then(|| state.seen.clear())
-        })
+        self.wait(|state| state.seen.contains(seen).then(|| state.seen.clear()))
     }
 
     /// Waits for as many as `case` expects, takes them, and checks them.
     pub fn check(&self, case: &Case) -> Result<(), String> {
         let count = case.expected.len();
         let seen = self
-            .wait(|state| (state.seen.len() >= count).then(|| state.seen.drain(..).collect::<Vec<_>>()))
+            .wait(|state| {
+                (state.seen.len() >= count).then(|| state.seen.drain(..).collect::<Vec<_>>())
+            })
             .map_err(|error| format!("{}: {error}", case.name))?;
         check(case, &seen)
     }
