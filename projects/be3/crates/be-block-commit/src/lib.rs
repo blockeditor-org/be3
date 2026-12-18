@@ -114,8 +114,8 @@ pub fn run_now_on_the_system_clock() {
     SHIFT.store(0, Ordering::Relaxed);
 }
 
-/// Pins `now_milliseconds` for the whole process, `None` unpins it. A test drives it: be-host
-/// pins it to its wall clock while that is pinned, and be-host-stack's harness sets it, so
+/// Pins `now_milliseconds` for the whole process, `None` unpins it. A test drives it: the host
+/// tests in process pin it to the host's wall clock, and be-host-stack's harness sets it, so
 /// commit times, and the history an embedded server keeps, follow the test's clock.
 pub fn pin_now(milliseconds: Option<i64>) {
     PINNED_NOW.store(

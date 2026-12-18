@@ -141,10 +141,7 @@ write_package_value("rust.crate", {
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "store",
-            ],
+            "features": [],
             "test_deps": [],
             "test_features": [],
         },

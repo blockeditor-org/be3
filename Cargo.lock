@@ -1579,7 +1579,6 @@ name = "be-host"
 version = "0.1.0"
 dependencies = [
  "be-block",
- "be-block-commit",
  "be-block-content",
  "be-block-input",
  "be-block-store",
@@ -2057,6 +2056,7 @@ name = "be-host-tests"
 version = "0.1.0"
 dependencies = [
  "be-block-client",
+ "be-block-commit",
  "be-block-keys",
  "be-block-protocol",
  "be-block-store",
