@@ -39,6 +39,7 @@ config_changes = "orientation|keyboardHidden|screenSize|screenLayout"
 exported = true
 
 [dependencies]
+be-lib-net = { path = "../be-lib-net" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-host-settings = { path = "../be-host-settings" }
 be-host-grants = { path = "../be-host-grants" }
@@ -48,7 +49,6 @@ be-block-input = { path = "../be-block-input" }
 # and executor come from its own transport/.
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
-be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }

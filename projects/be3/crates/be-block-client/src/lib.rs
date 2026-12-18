@@ -11,8 +11,6 @@ pub mod http;
 #[cfg(not(target_arch = "wasm32"))]
 mod in_a_guest;
 pub mod keys;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod net;
 pub mod peer;
 pub mod refs;
 pub mod share_links;
@@ -37,10 +35,6 @@ pub use refs::{
     LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside, UnsentBlock,
 };
 pub use share_links::ScopeOffer;
-#[cfg(not(target_arch = "wasm32"))]
-pub use transport::native::Dial;
-#[cfg(not(target_arch = "wasm32"))]
-pub use transport::tls_config;
 
 pub fn socket_url(server_url: &str) -> String {
     let base = match server_url.split_once("://") {

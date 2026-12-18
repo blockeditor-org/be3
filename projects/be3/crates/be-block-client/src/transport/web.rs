@@ -73,8 +73,8 @@ pub(crate) async fn request(
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
-) -> Result<Vec<u8>, crate::http::Error> {
-    use crate::http::Error;
+) -> Result<Vec<u8>, be_lib_net::http::Error> {
+    use be_lib_net::http::Error;
     let init = web_sys::RequestInit::new();
     init.set_method(method);
     init.set_mode(web_sys::RequestMode::Cors);
@@ -113,8 +113,8 @@ pub(crate) async fn request(
 async fn read_body(
     response: &web_sys::Response,
     limit: usize,
-) -> Result<Vec<u8>, crate::http::Error> {
-    use crate::http::Error;
+) -> Result<Vec<u8>, be_lib_net::http::Error> {
+    use be_lib_net::http::Error;
     let length = response
         .headers()
         .get("content-length")

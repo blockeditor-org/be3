@@ -167,7 +167,6 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [
-                "default",
                 "vault",
             ],
             "test_deps": [],

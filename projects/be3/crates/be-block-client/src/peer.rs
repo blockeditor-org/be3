@@ -118,7 +118,7 @@ pub struct PeerConfig {
     /// What makes its connections' streams, in place of a socket to `url`'s host: a server in
     /// process, over streams in memory (`Connection::connect_dialed`).
     #[cfg(not(target_arch = "wasm32"))]
-    pub dial: Option<crate::Dial>,
+    pub dial: Option<be_lib_net::Dial>,
 }
 
 impl PeerConfig {
@@ -138,7 +138,7 @@ impl PeerConfig {
 
     /// Has its connections dialed by `dial` (`PeerConfig::dial`).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn dialing(mut self, dial: crate::Dial) -> Self {
+    pub fn dialing(mut self, dial: be_lib_net::Dial) -> Self {
         self.dial = Some(dial);
         self
     }

@@ -1,0 +1,32 @@
+[package]
+name = "be-lib-net"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# The network as a host reaches it natively (WebSockets and HTTP through `HTTPS_PROXY`, trusting
+# `tls_config`'s roots), which be-block-client's connections and the network a host grants its
+# sandbox instances (`Native`) both run on. Only `http::Error` builds for wasm.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+futures-util = { workspace = true, features = ["default"] }
+httparse.workspace = true
+rustls = { workspace = true, features = ["logging", "ring", "std", "tls12"] }
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }
+tokio-rustls = { workspace = true, features = ["logging", "ring", "tls12"] }
+tokio-tungstenite = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+webpki-roots.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }
+
+[lints]
+workspace = true

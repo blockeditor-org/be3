@@ -202,7 +202,7 @@ pub(crate) fn another_root_pass(
 /// in memory to a test's server, which `advance` moves to each frame's time.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct Sim {
-    pub(crate) net: be_block_client::net::Native,
+    pub(crate) net: be_lib_net::Native,
     pub(crate) pacer: std::sync::Arc<dyn be_wasm_guest_host::thread::Pacer>,
     pub(crate) advance: Box<dyn FnMut(Duration)>,
 }

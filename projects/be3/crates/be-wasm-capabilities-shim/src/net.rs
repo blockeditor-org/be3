@@ -1,5 +1,5 @@
 //! The browser's network as a granted instance's worker reaches it: WebSockets and `fetch`, as
-//! natively be-block-client's `net::Native` serves the same calls, with what the browser allows a
+//! natively be-lib-net's `Native` serves the same calls, with what the browser allows a
 //! page. A socket's handshake carries none of the headers the instance gives, since a page may
 //! add none, and a `ws:` socket from an `https:` page is blocked. Of a request's headers, those
 //! the browser sets itself are dropped here (`OWN_HEADERS`); a malformed name or value (a line

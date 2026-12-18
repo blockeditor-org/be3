@@ -15,7 +15,7 @@ no organization of its own: each call names one (a `Peer` its own,
 serve any of the account's organizations. Below it, `transport/` has a `Writer`, a `Reader` and a
 `spawn` per platform (tokio and tokio-tungstenite natively, the browser's
 `WebSocket` in `web.rs`, and in a guest the `net` and `timers` capabilities its spawner granted it
-in `guest.rs`, projects/be3/guides/apps/runtime.md: its host answers them natively with `net::Native`, this
+in `guest.rs`, projects/be3/guides/apps/runtime.md: its host answers them natively with be-lib-net's `Native`, this
 crate's own native transport). A guest's `Reader` takes the socket's messages in a task of its own,
 since the connection drops a `next` it stops waiting for and a message the host answered it with
 would go with it; a guest speaks only websockets. Natively an `http(s)://` URL takes the server's HTTP

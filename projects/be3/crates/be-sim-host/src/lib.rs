@@ -7,7 +7,7 @@
 //! the bundle `BE_BUNDLE` names.
 //!
 //! What a root may grant its instances: the network, as streams to the server
-//! (be-block-client's `net::Native::dialing` `Server::connect`); timers on the virtual clock; the
+//! (be-lib-net's `Native::dialing` `Server::connect`); timers on the virtual clock; the
 //! staged apps' type modules; and directories under a temporary directory, one per name, as
 //! be-host grants them under its data directory.
 
@@ -103,7 +103,7 @@ pub struct Seams {
     // the directory last.
     server: Server,
     rounds: Rounds,
-    net: be_block_client::net::Native,
+    net: be_lib_net::Native,
     /// How many connections to the server the network opened.
     connections: Arc<std::sync::atomic::AtomicUsize>,
     directory: Directory,
@@ -136,7 +136,7 @@ impl Seams {
         std::fs::create_dir_all(&directory.0)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
         let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let dial: be_block_client::Dial = {
+        let dial: be_lib_net::Dial = {
             let server = server.clone();
             let connections = Arc::clone(&connections);
             Arc::new(move || {
@@ -147,7 +147,7 @@ impl Seams {
                 connected
             })
         };
-        let net = be_block_client::net::Native::dialing(dial, runtime);
+        let net = be_lib_net::Native::dialing(dial, runtime);
         Ok(Self {
             server,
             rounds,
@@ -167,9 +167,9 @@ impl Seams {
     pub fn net_through(
         &self,
         link: Arc<be_host_server::testing::Link>,
-    ) -> be_block_client::net::Native {
+    ) -> be_lib_net::Native {
         let runtime = self.rounds.polled().handle().clone();
-        be_block_client::net::Native::dialing(Arc::new(move || link.connect()), runtime)
+        be_lib_net::Native::dialing(Arc::new(move || link.connect()), runtime)
     }
 
     /// Moves the server's clock, which the rounds poll, on to a time since the host started.
@@ -184,7 +184,7 @@ impl Seams {
     }
 
     /// The network a root grants its instances: streams in memory to the server.
-    pub fn net(&self) -> &be_block_client::net::Native {
+    pub fn net(&self) -> &be_lib_net::Native {
         &self.net
     }
 
