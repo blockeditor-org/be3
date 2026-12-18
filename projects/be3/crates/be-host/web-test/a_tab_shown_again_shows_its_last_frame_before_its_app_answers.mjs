@@ -35,7 +35,10 @@ export default async function (test) {
         await drive("key", "Enter");
         await drive("wait", `TreeItem "${name}"`);
     }
+    // Each step on the page's console, among what its canvases did (be-host's canvases.rs).
+    const step = (what) => page.evaluate((what) => console.debug(`test: ${what}`), what);
     await drive("wait", 'Tab "Two" selected');
+    await step("switching to One");
     await press('Tab "One"');
     await drive("wait", 'Tab "One" selected');
     await drive("wait", "#text.surface");
@@ -53,6 +56,7 @@ export default async function (test) {
     })()`);
     if (marked === 0) throw new Error("One's tab shows no app screen");
 
+    await step(`marked ${marked}; switching to Two`);
     await press('Tab "Two"');
     await drive("wait", 'Tab "Two" selected');
     await drive("settle");
@@ -78,6 +82,7 @@ export default async function (test) {
             });
         }
     })()`);
+    await step("switching back to One");
     await press('Tab "One"');
     await drive("wait", 'Tab "One" selected');
     await drive("wait", "#text.surface");
