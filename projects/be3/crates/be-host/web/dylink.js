@@ -34,7 +34,8 @@ function named(shim, entries) {
 
 /**
  * Fetches and compiles the library named identity from beside near, refusing
- * one whose bytes do not hash to its name. The compile streams, which lets the
+ * one whose bytes do not hash to its name, with the limits of the memory it
+ * imports (null for none). The compile streams, which lets the
  * browser keep the compiled code for the next worker that fetches the same
  * library.
  */
@@ -49,7 +50,87 @@ export async function fetchLibrary(shim, identity, near) {
         WebAssembly.compileStreaming(response).catch(() => null),
     ]);
     await checkLibrary(shim, bytes, identity);
-    return { bytes, module: compiled ?? (await WebAssembly.compile(bytes)) };
+    const module = compiled ?? (await WebAssembly.compile(bytes));
+    const memory = importedMemory(bytes);
+    release(bytes);
+    return { module, memory };
+}
+
+/**
+ * Frees `bytes` now rather than at the next garbage collection. A worker that
+ * has linked its app idles until it is asked for something, and V8 collects
+ * only as a worker allocates, so the bytes of the modules it fetched (some
+ * 100 MB for an app's libraries) would stay in memory for its life. Detaching
+ * the buffer frees them at once; the compiled modules keep copies of their own.
+ */
+export function release(bytes) {
+    bytes.transfer(0);
+}
+
+// WebAssembly.Module.imports does not report a memory's limits, and a memory
+// has to be created with limits the module accepts, so the import section is
+// read out of the module's bytes. A module that imports no
+// memory has null, and is bound to the memory it exports once it is
+// instantiated.
+export function importedMemory(bytes) {
+    const view = new DataView(bytes);
+    let at = 8;
+    const byte = () => view.getUint8(at++);
+    const leb = () => {
+        let value = 0;
+        let shift = 0;
+        for (;;) {
+            const part = byte();
+            value += (part & 0x7f) * 2 ** shift;
+            if ((part & 0x80) === 0) {
+                return value;
+            }
+            shift += 7;
+        }
+    };
+    const name = () => {
+        const length = leb();
+        at += length;
+    };
+    while (at < view.byteLength) {
+        const section = byte();
+        const size = leb();
+        const end = at + size;
+        if (section !== 2) {
+            at = end;
+            continue;
+        }
+        const count = leb();
+        for (let index = 0; index < count; index += 1) {
+            name();
+            name();
+            const kind = byte();
+            if (kind === 0) {
+                leb();
+            } else if (kind === 1) {
+                byte();
+                const flags = byte();
+                leb();
+                if (flags & 1) {
+                    leb();
+                }
+            } else if (kind === 2) {
+                const flags = byte();
+                const initial = leb();
+                const maximum = flags & 1 ? leb() : undefined;
+                return { initial, maximum, shared: (flags & 2) !== 0 };
+            } else if (kind === 3) {
+                byte();
+                byte();
+            } else if (kind === 4) {
+                byte();
+                byte();
+                leb();
+            }
+        }
+        at = end;
+    }
+    return null;
 }
 
 /**
