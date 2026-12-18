@@ -291,6 +291,10 @@ pub const SECOND_WINDOW: u64 = 7;
 /// The second window's size, in points, which `SECOND_LAYER` fills.
 pub const SECOND_SIZE: (f32, f32) = (160.0, 100.0);
 
+/// What the root says through its host as a press lands in its second window, followed by where,
+/// in that window's points, as X,Y rounded.
+pub const SECOND_PRESSED: &str = "second-pressed:";
+
 /// The one layer of the second window: `SECOND_COLOR` over all of it.
 pub const SECOND_LAYER: LayerId = LayerId(8);
 

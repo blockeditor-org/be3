@@ -77,6 +77,7 @@ APPS = {
     "a_pen_draws_a_line_on_a_canvas_with_the_pen_tool": ["infinite-canvas"],
     "a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab": ["example-beui-gallery"],
     "a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck": ["infinite-canvas", "presentation", "text"],
+    "a_press_in_a_root_window_reaches_the_root_under_its_id_in_its_points": ["example-triangle", "//projects/be3/crates/be-sdk-root-testing"],
     "a_press_outside_a_menu_and_its_submenu_closes_both_and_reaches_what_it_landed_on": ["example-block-debug", "text"],
     "a_program_window_that_minimized_itself_comes_back_from_its_chip": ["desktop"],
     "a_programs_popup_shows_and_takes_presses_past_its_window": ["desktop"],

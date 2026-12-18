@@ -44,6 +44,14 @@ pub(super) struct Surfaces {
     gpu: Option<(wgpu::Device, wgpu::Queue)>,
     /// What happened to the windows the root opened since its last frame, in its ids.
     reports: Rc<RefCell<Vec<WindowReport>>>,
+    /// Where the pointer last was in the host's own window, in its points: where a window the
+    /// root opens at the pointer opens.
+    pointer: beui::Pos2,
+    /// The window a press is held in, by the root's id (the host's own as `WindowId::MAIN`),
+    /// which the pointer's input goes to until it is let go, wherever it moves.
+    captured: Option<WindowId>,
+    /// The window last pressed in, which the keyboard's input goes to.
+    focused: WindowId,
     /// What the root's own surfaces painted when last asked (drive's `paint`), by their ids.
     paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
 }
@@ -79,6 +87,9 @@ struct Opened {
     open: WindowRequest,
     /// Its size, in points: as the root asked it, then as its host reports it.
     size: Signal<beui::Vec2>,
+    /// Where its top left is in the host's own window, in its points, while it shows there as an
+    /// overlay (a platform that opens no windows of its own: winit, headless).
+    at: Signal<beui::Pos2>,
     composited: Rc<RefCell<Composited>>,
     /// What moves, resizes and places it, once it is built.
     handle: Rc<Cell<Option<WindowHandle>>>,
@@ -125,6 +136,9 @@ impl Surfaces {
             opened,
             offscreen: BTreeMap::new(),
             gpu: None,
+            pointer: beui::Pos2::ZERO,
+            captured: None,
+            focused: WindowId::MAIN,
             reports: Rc::default(),
             paintings: Rc::default(),
         };
@@ -191,12 +205,14 @@ impl Surfaces {
                 }
                 (open @ WindowRequest::Open { size, .. }, None) => {
                     let windows = self.opened;
+                    let at = self.opens_at(&open);
                     beui::native::enter(document, || {
                         let opened = Opened {
                             id: window,
                             shown: WindowId::next(),
                             open,
                             size: create_signal(size),
+                            at: create_signal(at),
                             composited: Rc::new(RefCell::new(Composited::new(create_signal(None)))),
                             handle: Rc::default(),
                             reports: Rc::default(),
@@ -232,6 +248,120 @@ impl Surfaces {
                 // Raising one, and anything asked of a window that is not open, does nothing yet.
                 (WindowRequest::Raise(_), _) | (_, None) => {}
             }
+        }
+    }
+
+    /// Where a window `open` opens, as an overlay in the host's own window: at the pointer, or
+    /// over the host's window or one the root opened where it says, else at the top left.
+    fn opens_at(&self, open: &WindowRequest) -> beui::Pos2 {
+        let WindowRequest::Open { placement, .. } = open else {
+            return beui::Pos2::ZERO;
+        };
+        match placement {
+            WindowPlacement::AtPointer => self.pointer,
+            WindowPlacement::Over { window, at } if window.is_main() => *at,
+            WindowPlacement::Over { window, at } => self
+                .opened
+                .with_untracked(|opened| {
+                    opened
+                        .iter()
+                        .find(|opened| opened.id == *window)
+                        .map(|opened| opened.at.get_untracked())
+                })
+                .map_or(*at, |origin| origin + at.to_vec2()),
+            WindowPlacement::Host(_) | WindowPlacement::Offscreen => beui::Pos2::ZERO,
+        }
+    }
+
+    /// Which of the root's windows `input` in the document's `window` is for, by the root's id
+    /// for it (the host's own as `WindowId::MAIN`), and the input in that window's pixels at
+    /// `scale`. A window of its own the platform opened for one names it. Over the host's own
+    /// window, where the root's windows show as overlays, the pointer's input goes to the
+    /// topmost one under it, or to the one a press is held in until it is let go, moved into
+    /// its pixels; the keyboard's to the one last pressed in.
+    pub(super) fn retarget(
+        &mut self,
+        window: WindowId,
+        input: beui::Input,
+        scale: f32,
+    ) -> (WindowId, beui::Input) {
+        if !window.is_main() {
+            let root = self.opened.with_untracked(|opened| {
+                opened
+                    .iter()
+                    .find(|opened| opened.shown == window)
+                    .map(|opened| opened.id)
+            });
+            let target = root.unwrap_or(window);
+            self.note(target, &input);
+            return (target, input);
+        }
+        let Some(at) = position(&input) else {
+            return match &input {
+                beui::Input::Key(_)
+                | beui::Input::Text(_)
+                | beui::Input::Ime(_)
+                | beui::Input::Paste(_)
+                | beui::Input::PastePiece(_) => (self.focused, input),
+                _ => (WindowId::MAIN, input),
+            };
+        };
+        let points = beui::pos2(at.x / scale, at.y / scale);
+        self.pointer = points;
+        let over = self.captured.unwrap_or_else(|| {
+            self.opened.with_untracked(|opened| {
+                opened
+                    .iter()
+                    .rev()
+                    .filter(|opened| {
+                        !opened
+                            .handle
+                            .get()
+                            .is_some_and(|handle| handle.hosted().get_untracked())
+                    })
+                    .find(|opened| {
+                        beui::Rect::from_min_size(
+                            opened.at.get_untracked(),
+                            opened.size.get_untracked(),
+                        )
+                        .contains(points)
+                    })
+                    .map_or(WindowId::MAIN, |opened| opened.id)
+            })
+        });
+        self.note(over, &input);
+        let origin = self.opened.with_untracked(|opened| {
+            opened
+                .iter()
+                .find(|opened| opened.id == over)
+                .map(|opened| opened.at.get_untracked())
+        });
+        let input = match origin {
+            Some(origin) => input.translated(-(origin.to_vec2() * scale)),
+            None => input,
+        };
+        (over, input)
+    }
+
+    /// Notes a press in `window`, which holds the pointer's input there until it is let go and
+    /// gives that window the keyboard's.
+    fn note(&mut self, window: WindowId, input: &beui::Input) {
+        match input {
+            beui::Input::PointerButton { pressed: true, .. }
+            | beui::Input::Touch {
+                phase: beui::TouchPhase::Start,
+                ..
+            } => {
+                self.captured = Some(window);
+                self.focused = window;
+            }
+            beui::Input::PointerButton { pressed: false, .. }
+            | beui::Input::Touch {
+                phase: beui::TouchPhase::End | beui::TouchPhase::Cancel,
+                ..
+            }
+            | beui::Input::PointersCancelled => self.captured = None,
+            _ => {}
         }
     }
 
@@ -659,6 +789,7 @@ fn OpenedWindow(opened: Opened) -> NodeId {
     };
     let drawing = opened.composited.borrow().shown;
     let size = opened.size;
+    let at = opened.at;
     let reports = Rc::clone(&opened.reports);
     let handle = Rc::clone(&opened.handle);
     let id = opened.id;
@@ -672,6 +803,7 @@ fn OpenedWindow(opened: Opened) -> NodeId {
         <Window
             id={Some(opened.shown)}
             size={size}
+            at={at}
             placement={placement}
             role={role}
             level={level}
@@ -683,6 +815,19 @@ fn OpenedWindow(opened: Opened) -> NodeId {
                 <Drawing draw={move || draw_gpu(drawing.get())} />
             }
         }</Window>
+    }
+}
+
+/// Where `input` is in its window, if it is anywhere.
+fn position(input: &beui::Input) -> Option<beui::Pos2> {
+    match input {
+        beui::Input::PointerMoved(at)
+        | beui::Input::PointerRested(at)
+        | beui::Input::Predicted(at)
+        | beui::Input::PointerButton { pos: at, .. }
+        | beui::Input::Touch { pos: at, .. }
+        | beui::Input::Pen { pos: at, .. } => Some(*at),
+        _ => None,
     }
 }
 
