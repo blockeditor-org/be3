@@ -360,18 +360,11 @@ Each step lands on its own.
    crate-wide dead-code allow), once be-host-desktop no longer links the stack either. Done
    when: be-host's page links no be-host-stack. Touches be-host, be-host-stack.
 
-   31d. **Programs' files and input remaps through the root.** A bug as well as a link: since
-   the switch no stack runs in be-host's process, but be-host-desktop still asks one there, so
-   both quietly get nothing, and no test covers either. A block opened in a native program
-   (`programs.rs`: `be_host_stack::plain_file`, `from_file`) is never read, and what the
-   program saves is refused as "not on this device yet"; the input remap block
-   (`remap/linux.rs`: `hold`, `content`, `ChangeWatch`) is never read. The host asks the root
-   for a block's plain file and hands it back what the program saved, and hears the remap
-   block's content, as it does the push and thumbnail calls: the root asks the stack's
-   instance. Done when: a test opens a block in a native program, reads it and saves a change
-   back, and one has a remap block read and applied; be-host-desktop depends on no
-   be-host-stack. Touches be-host-desktop, be-host (`src/root*`), be-wasm-root-api,
-   be-wasm-root-host, be-sdk-root, be-root, be-host-stack-instance.
+   31d. **Programs' files through the root.** A bug as well as a link: since the switch no
+   stack runs in be-host's process, but be-host-desktop still asks one there, so a block opened
+   in a native program (`programs.rs`: `be_host_stack::plain_file`, `from_file`) is never read,
+   what the program saves is refused as "not on this device yet", and no test covers it. Done
+   when: be-host-desktop depends on no be-host-stack. Touches be-host-desktop.
 
    31e. **Serving's tests.** Step 16 deleted be-host-runtime's own serving with its tests (git
    9dfcaad4 and 4d488f92), and the ones about what an editor is served of its blocks have no

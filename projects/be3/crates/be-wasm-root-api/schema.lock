@@ -73,6 +73,9 @@ struct HostAnswerPushArgs
   1 id
   2 answer
 
+struct HostApplyRemapArgs
+  1 run
+
 struct HostApplySettingsArgs
   1 kind
   2 held
@@ -510,6 +513,7 @@ interface host
   79 warm_apps
   80 memory_pressure
   81 passes_pictures
+  82 apply_remap
 
 interface input
   1 deliver

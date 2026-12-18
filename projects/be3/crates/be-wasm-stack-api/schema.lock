@@ -184,6 +184,11 @@ struct HeldLayers
   1 generation
   2 read
 
+struct HeldRemap
+  1 generation
+  2 read
+  3 run
+
 struct HostedBlock
   1 block
   2 name
@@ -386,6 +391,11 @@ struct RelayedFrames
   1 instance
   2 frames
   3 broke
+
+struct RemapRun
+  1 app
+  2 module
+  3 config
 
 struct RoleChange
   1 account
@@ -651,6 +661,9 @@ struct StackPushKeyArgs
 struct StackRegisterPushArgs
   1 endpoint
 
+struct StackRemapRunArgs
+  1 seen
+
 struct StackSavingArgs
   1 seen
 
@@ -831,3 +844,4 @@ interface stack
   48 open_pushed
   49 store_dropped
   50 audio_status
+  51 remap_run

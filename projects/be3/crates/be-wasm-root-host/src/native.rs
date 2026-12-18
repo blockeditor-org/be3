@@ -461,6 +461,12 @@ impl Root {
         self.core.take_applied_settings()
     }
 
+    /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
+    /// since the last call: as the stack's instance holds them.
+    pub fn take_applied_remap(&mut self) -> Option<Option<be_wasm_root_api::RemapRun>> {
+        self.core.take_applied_remap()
+    }
+
     /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),
     /// which it sends to the stack's instance. If the root waits on them, it is stepped for
     /// them.
