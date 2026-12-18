@@ -25,7 +25,7 @@ use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowR
 use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2};
 
-use crate::Simulation;
+use be_lib_window_dummy::Simulation;
 use beui_core::program::accessibility_dump::Rendered;
 
 mod find;

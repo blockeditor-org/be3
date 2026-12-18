@@ -15,7 +15,8 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 - projects/be3/crates/beui-platform-winit (desktop), beui-platform-web (+ beui-web-input,
   the browser's event mapping), beui-platform-android (with its Java in
   `android/`), beui-platform-drm (displays and libinput with no display
-  server), beui-platform-headless (no window: tests and `:dev`).
+  server), be-lib-window-dummy (no screen: `:dev` and `BEUI_PLATFORM=headless`), and
+  beui-platform-headless, beui's test harness (`testing`) on the dummy platform's window.
 - projects/be3/crates/beui-renderer-wgpu: the one renderer.
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
@@ -28,16 +29,16 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   (projects/be3/plans/beui_platforms_stand_alone.md).
 
 A platform that runs an `App` (`be_lib_window_system::platform::Platform`: winit, the web,
-Android) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
+Android, the dummy platform) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
 through a `PlatformHandle`, whose `surface` the app loads its renderer on in `App::resumed`. A
 `Surface` is a native window, one the OS takes back as it pleases (`Surface::Leased`,
-Android's, which a renderer draws to only while its `SurfaceLease` lasts) or a web canvas,
+Android's, which a renderer draws to only while its `SurfaceLease` lasts), a window no one sees
+(`Surface::Offscreen`, the dummy platform's, which the runner treats as occluded) or a web canvas,
 which the web platform makes in its element. beui's loader (`beui_runner::renderer::Load`)
 returns a future: natively it is ready at once, on the web it waits for the GPU adapter, and
 the runner polls it again only as its waker fires, running no frame until it loaded.
 beui-host-window and beui-host run these platforms through `beui_runner::ThroughApp`, which
-turns the `Launch` into a `Runner` with `Launch::app`. DRM and headless still take the
-`Launch` themselves.
+turns the `Launch` into a `Runner` with `Launch::app`. DRM still takes the `Launch` itself.
 
 ## The runner
 
@@ -377,10 +378,13 @@ phone locked) is shown again when it regains it; on the web the viewport asks fo
 the focus takes text, the document scrolls the focused field into what is
 left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 
-**Headless.** `beui_platform_headless::Simulation` is the window: a
-`PlatformHandle` with a clipboard, a share sheet a test can turn on, and a screen to go fullscreen into, and the
-only window a driver can `resize`. beui's tests drive one with a renderer that
-draws nothing.
+**Headless.** `be_lib_window_dummy::Dummy` runs an `App` on one offscreen window, paced as a
+60 Hz display would be, which beui-host-window draws with `OffscreenSurface` or, without
+`BEUI_RENDERER`, a renderer that draws nothing; it pins beui's wall clock itself when asked.
+`be_lib_window_dummy::Simulation` is the window: a `PlatformHandle` with a clipboard, a share
+sheet a test can turn on, and a screen to go fullscreen into, and the only window a driver can
+`resize`. beui's tests (beui-platform-headless's `testing`) drive a `Runner` on one directly,
+with a renderer that draws nothing.
 
 ## Displays under beui-platform-drm
 

@@ -5,16 +5,13 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-window-dummy = { path = "../be-lib-window-dummy" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }
 beui-runner = { path = "../beui-runner" }
 beui-layer-drive = { path = "../beui-layer-drive" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
-pollster.workspace = true
 
 [lints]
 workspace = true
