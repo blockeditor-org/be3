@@ -236,9 +236,12 @@ impl HeldOutput {
     }
 
     fn waits(&self, op: OpId) -> bool {
-        [&self.opening.as_ref().map(|(op, _)| *op), &self.draining.as_ref().map(|(op, _)| *op)]
-            .into_iter()
-            .any(|waiting| *waiting == Some(op))
+        [
+            &self.opening.as_ref().map(|(op, _)| *op),
+            &self.draining.as_ref().map(|(op, _)| *op),
+        ]
+        .into_iter()
+        .any(|waiting| *waiting == Some(op))
     }
 }
 
@@ -748,9 +751,12 @@ impl Serving {
 
     fn canceled(&mut self, op: OpId) {
         if let Some(held) = self.outputs.remove(&op) {
-            for waiting in [held.opening.map(|(op, _)| op), held.draining.map(|(op, _)| op)]
-                .into_iter()
-                .flatten()
+            for waiting in [
+                held.opening.map(|(op, _)| op),
+                held.draining.map(|(op, _)| op),
+            ]
+            .into_iter()
+            .flatten()
             {
                 self.connection
                     .complete(waiting, Outcome::Err(OpError::Canceled));
@@ -765,7 +771,11 @@ impl Serving {
             return;
         }
         if let Some(held) = self.outputs.values_mut().find(|held| held.waits(op)) {
-            if held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op) {
+            if held
+                .opening
+                .as_ref()
+                .is_some_and(|(waiting, _)| *waiting == op)
+            {
                 held.opening = None;
             } else {
                 held.draining = None;

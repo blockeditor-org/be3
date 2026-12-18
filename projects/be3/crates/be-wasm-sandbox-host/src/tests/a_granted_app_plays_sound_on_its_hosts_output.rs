@@ -72,7 +72,10 @@ fn a_granted_app_plays_sound_on_its_hosts_output() {
         }
     );
     let expected: Vec<f32> = (0..800).map(|at| at as f32 / 800.0).collect();
-    assert_eq!(streams[0].1, expected, "the host was handed the frames as made");
+    assert_eq!(
+        streams[0].1, expected,
+        "the host was handed the frames as made"
+    );
 
     let mut silent = Pump::granting(Capabilities::default());
     let refused = silent.run(async {

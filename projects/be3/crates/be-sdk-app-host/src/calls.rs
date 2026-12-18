@@ -168,8 +168,9 @@ pub enum Heard {
 
 pub fn instance_of(call: &ShellCall) -> Option<EditorInstanceId> {
     match call {
-        ShellCall::Tell { instance, .. }
-        | ShellCall::ChildStatusesWatchNew { instance, .. } => Some(*instance),
+        ShellCall::Tell { instance, .. } | ShellCall::ChildStatusesWatchNew { instance, .. } => {
+            Some(*instance)
+        }
         ShellCall::ChildStatusesWatchNext { .. }
         | ShellCall::BlockTypesWatchNew { .. }
         | ShellCall::BlockTypesWatchNext { .. } => None,

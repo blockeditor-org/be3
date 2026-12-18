@@ -39,13 +39,19 @@ fn a_stream_plays_what_is_written_and_answers_each_write_with_room() {
         "200 frames ahead of the second is less than the lead"
     );
     assert!(
-        queue.write(frames(100, 0.25), room(&heard, "third")).is_none(),
+        queue
+            .write(frames(100, 0.25), room(&heard, "third"))
+            .is_none(),
         "400 frames ahead of the third is past the lead"
     );
 
     let mut chunk = Vec::new();
     let rooms = queue.take(100, &mut chunk);
-    assert_eq!(chunk, frames(100, 0.5), "the device reads the frames as written");
+    assert_eq!(
+        chunk,
+        frames(100, 0.5),
+        "the device reads the frames as written"
+    );
     assert!(rooms.is_empty(), "300 frames still wait ahead of the third");
     let rooms = queue.take(100, &mut chunk);
     assert_eq!(rooms.len(), 1, "200 frames wait ahead of the third now");

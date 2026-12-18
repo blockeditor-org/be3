@@ -88,7 +88,9 @@ impl Player {
             media_type: media_type.into(),
             bytes: bytes.into(),
         };
-        let duration_micros = Decoding::open(&track).ok().and_then(|decoding| decoding.duration);
+        let duration_micros = Decoding::open(&track)
+            .ok()
+            .and_then(|decoding| decoding.duration);
         self.stop();
         self.change(|state| {
             state.track = Some(track);
@@ -359,7 +361,9 @@ impl Decoding {
             decoder,
             format: Format {
                 rate,
-                channels: params.channels.map_or(2, |channels| channels.count() as u16),
+                channels: params
+                    .channels
+                    .map_or(2, |channels| channels.count() as u16),
             },
             duration,
         })
@@ -367,14 +371,13 @@ impl Decoding {
 
     /// The next tenth of a second or so of interleaved samples, none at the file's end.
     fn next_batch(&mut self) -> Result<Option<Vec<f32>>, String> {
-        let wanted = (self.format.rate / BATCH_DIVISOR) as usize * usize::from(self.format.channels);
+        let wanted =
+            (self.format.rate / BATCH_DIVISOR) as usize * usize::from(self.format.channels);
         let mut batch = Vec::new();
         while batch.len() < wanted {
             let packet = match self.reader.next_packet() {
                 Ok(packet) => packet,
-                Err(Error::IoError(error))
-                    if error.kind() == std::io::ErrorKind::UnexpectedEof =>
-                {
+                Err(Error::IoError(error)) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
                     break;
                 }
                 Err(Error::ResetRequired) => break,

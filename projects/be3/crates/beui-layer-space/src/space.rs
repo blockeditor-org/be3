@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use be_lib_window_system::app::Frame as RunnerFrame;
 use be_lib_window_system::app::Setup;
-use beui_runner::Units;
 use be_lib_window_system::window::WindowState;
 use beui_core::context::Context;
 use beui_core::display::Layer;
@@ -13,6 +12,7 @@ use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::painter::Shape;
 use beui_core::window::WindowHosting;
 use beui_renderer_wgpu::present::GpuSetup;
+use beui_runner::Units;
 use beui_runner::{Controller, Hand, Incoming, LayerFrame, LayerView, Shown as Layered};
 use beui_types::Color32;
 use beui_types::geometry::Region;
@@ -727,7 +727,8 @@ impl Space {
                 let start = out.len();
                 self.platform_input(units, window, input, out);
                 for made in &mut out[start..] {
-                    if let Incoming::Input { at: made, .. } | Incoming::Layer { at: made, .. } = made
+                    if let Incoming::Input { at: made, .. } | Incoming::Layer { at: made, .. } =
+                        made
                         && made.is_none()
                     {
                         *made = at;

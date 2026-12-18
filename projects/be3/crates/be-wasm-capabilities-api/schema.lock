@@ -2,10 +2,31 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct AudioOutputClearArgs
+
+struct AudioOutputDrainedArgs
+
+struct AudioOutputNewArgs
+  1 format
+
+struct AudioOutputOpenedArgs
+
+struct AudioOutputPauseArgs
+  1 paused
+
+struct AudioOutputPlayedArgs
+
+struct AudioOutputWriteArgs
+  1 samples
+
 enum Failure
   1 TooLarge
   2 Invalid
   3 Failed
+
+struct Format
+  1 rate
+  2 channels
 
 struct Header
   1 name
@@ -40,6 +61,15 @@ struct Response
 
 struct TimersSleepUntilArgs
   1 at
+
+interface audio
+  1 output.new
+  2 output.opened
+  3 output.write
+  4 output.pause
+  5 output.clear
+  6 output.played
+  7 output.drained
 
 interface net
   1 fetch

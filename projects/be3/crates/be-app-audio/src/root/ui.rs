@@ -3,11 +3,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use be_lib_audio_play::{Player, Status};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_lib_audio_play::{Player, Status};
 use be_sdk_beui::{ContentFileReplace, Editor};
 
 use super::{decode, filter, format_micros};

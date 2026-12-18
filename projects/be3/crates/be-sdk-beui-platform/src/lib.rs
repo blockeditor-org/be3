@@ -602,12 +602,7 @@ impl ModuleRunner {
     /// that moved over another view is released where it was pressed. Pointer input for
     /// neither has nowhere to go and is dropped, never sent to another view's window; keys,
     /// text and modifiers change state every window shares, so they go in as they are.
-    fn push_for(
-        &mut self,
-        target: ViewRef,
-        region: ViewRef,
-        incoming: Incoming,
-    ) -> bool {
+    fn push_for(&mut self, target: ViewRef, region: ViewRef, incoming: Incoming) -> bool {
         let window = self
             .windows
             .get(&target)

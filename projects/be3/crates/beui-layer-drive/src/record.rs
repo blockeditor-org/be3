@@ -14,8 +14,8 @@ use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use beui_runner::Units;
 use beui_runner::Incoming;
+use beui_runner::Units;
 use beui_runner::renderer::Capture;
 use beui_types::Input;
 use beui_types::{PenPhase, TouchPhase};

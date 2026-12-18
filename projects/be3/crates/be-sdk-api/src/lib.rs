@@ -6501,9 +6501,9 @@ pub use host_services::{
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{
-    ArtifactDescription, Catalog, ChildPreview,
-    CreationProgress, DialogAnswer, DialogStatus, DropAction, EditorDescriptor, ExporterDescriptor,
-    FitArea, OfferedClipItem, PreviewImage, Stopped, TemplateDescriptor, ViewChange,
+    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DialogStatus,
+    DropAction, EditorDescriptor, ExporterDescriptor, FitArea, OfferedClipItem, PreviewImage,
+    Stopped, TemplateDescriptor, ViewChange,
 };
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,

@@ -38,3 +38,4 @@ interfaces
   33 be3:block-type/replicas
   34 be3:stack/services
   35 be3:root/stack_state
+  36 be3:capabilities/audio

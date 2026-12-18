@@ -175,24 +175,9 @@ struct ArtifactState
   5 error
   6 regenerating
 
-enum AudioCommand
-  1 Load
-  2 Toggle
-  3 Reset
-
 struct AudioOutput
   1 id
   2 name
-
-struct AudioSource
-  1 media_type
-  2 bytes
-
-struct AudioStatus
-  1 playing
-  2 position_micros
-  3 duration_micros
-  4 error
 
 enum AutoComplete
   1 Inline
@@ -2176,11 +2161,6 @@ struct ShareLink
   6 maker_name
   7 opened_by
 
-struct ShellAudioStatusWatchNewArgs
-  1 instance
-
-struct ShellAudioStatusWatchNextArgs
-
 struct ShellBlockTypesWatchNewArgs
 
 struct ShellBlockTypesWatchNextArgs
@@ -2208,7 +2188,7 @@ enum ShellMessage
   10 ViewStopped
   11 Present
   12 ChangeView
-  13 PlayAudio
+  13 retired PlayAudio
   14 Focused
   15 HandlesDismiss
   16 CloseDialog
@@ -2840,8 +2820,8 @@ interface screen_lock
   2 screen_locked_watch.next
 
 interface shell
-  1 audio_status_watch.new
-  2 audio_status_watch.next
+  1 retired audio_status_watch.new
+  2 retired audio_status_watch.next
   3 retired web_view.new
   4 retired web_view.load
   5 retired web_view.reload

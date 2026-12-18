@@ -14,7 +14,11 @@ fn a_wav_decodes_to_its_frames_in_tenths_of_a_second() {
             channels: 2
         }
     );
-    assert_eq!(decoding.duration, Some(250_000), "2000 frames at 8 kHz last a quarter second");
+    assert_eq!(
+        decoding.duration,
+        Some(250_000),
+        "2000 frames at 8 kHz last a quarter second"
+    );
 
     let mut samples = Vec::new();
     while let Some(batch) = decoding.next_batch().expect("it decodes") {
@@ -24,8 +28,18 @@ fn a_wav_decodes_to_its_frames_in_tenths_of_a_second() {
         );
         samples.extend(batch);
     }
-    assert_eq!(samples.len(), 2000 * 2, "every frame is decoded, interleaved");
+    assert_eq!(
+        samples.len(),
+        2000 * 2,
+        "every frame is decoded, interleaved"
+    );
     let step = 1.0 / 32768.0;
-    assert!((samples[2] - step).abs() < 1e-6, "frame 1's left is 1 in 32768");
-    assert!((samples[3] + step).abs() < 1e-6, "and its right the negative");
+    assert!(
+        (samples[2] - step).abs() < 1e-6,
+        "frame 1's left is 1 in 32768"
+    );
+    assert!(
+        (samples[3] + step).abs() < 1e-6,
+        "and its right the negative"
+    );
 }

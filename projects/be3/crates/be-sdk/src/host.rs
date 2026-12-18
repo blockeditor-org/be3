@@ -19,12 +19,11 @@ use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragStart, ShellMessage};
 use be_sdk_api::{
-    AccessLevel, AccessListing, ArtifactAction, BlockAgent,
-    BlockCommand, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement,
-    ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FileSave, FitArea,
-    HostPanel, HostView, HostWindowId, LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView,
-    PerformanceMeasurement, RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange,
-    ViewId, ViewPlacement, Watched,
+    AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
+    ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
+    EditorInstanceId, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId, LinkAdmits,
+    MenuEntry, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, ShareLink,
+    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -2391,7 +2390,6 @@ impl EditorHost {
     pub fn set_phone_layout(&self, on: bool) -> Asked<Result<(), Failure>> {
         Asked::of(self.ask(|| host_services::set_phone_layout(on)))
     }
-
 
     /// Sends `request` through the host, the app's only network on any platform, and answers
     /// with the response's status and headers once they arrive; the body follows as it
