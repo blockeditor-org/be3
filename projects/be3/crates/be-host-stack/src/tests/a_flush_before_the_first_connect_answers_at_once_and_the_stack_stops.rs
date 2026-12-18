@@ -10,9 +10,10 @@ fn a_flush_before_the_first_connect_answers_at_once_and_the_stack_stops() {
     let mut harness = Harness::start().on_manual_clock();
     harness.stop_server();
     harness.connect();
-    wait_until("its first connect failed and waits to try again", |shared| {
-        shared.reconnect.is_some()
-    });
+    wait_until(
+        "its first connect failed and waits to try again",
+        |shared| shared.reconnect.is_some(),
+    );
     assert_eq!(crate::flush(), 0, "nothing was unsaved");
     crate::stop_and_wait();
     harness.start_server();
