@@ -10,7 +10,7 @@
 use be_lib_ui_types::KeyChord;
 use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId};
 use be_sdk_root::Embedded;
-use be_wasm_root_api::{OpenableBlock, OpenedIn};
+use be_wasm_stack_api::{OpenableBlock, OpenedIn};
 
 use super::*;
 use crate::PALETTE_SURFACE;

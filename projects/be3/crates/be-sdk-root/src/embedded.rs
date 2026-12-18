@@ -56,7 +56,8 @@ use be_sdk_app_host::{
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
-use be_wasm_root_api::{Shown, ShownBlock, host::guest as host};
+use be_wasm_root_api::host::guest as host;
+use be_wasm_stack_api::{Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::{
@@ -117,7 +118,7 @@ pub struct Hosted {
     /// Whether the editor pans and zooms its own world (`stack.editor-of`'s `pan-and-zoom`).
     pub pan_and_zoom: bool,
     /// Which gestures over its content move its camera (`stack.editor-of`'s `pan`).
-    pub pan: be_wasm_root_api::PanMode,
+    pub pan: be_wasm_stack_api::PanMode,
     /// The editor, as its app's manifest names it (`stack.editor-of`'s `editor`).
     pub shows: [u8; 16],
     /// Whether the stack's instance shows the windows it opens from its main view as its own, which the
@@ -3114,13 +3115,12 @@ impl State {
 }
 
 /// The catalog as the root last heard it, which every app it runs is told: the stack's
-/// (`be3:stack`'s `block-types`), with the editors of the programs its host
-/// lists (`host.program-editors`).
+/// (`be3:stack`'s `block-types`).
 struct Types {
     generation: u64,
     catalog: Catalog,
     debug_templates: Vec<DebugTemplate>,
-    apps: Vec<be_wasm_root_api::FoundApp>,
+    apps: Vec<be_wasm_stack_api::FoundApp>,
 }
 
 thread_local! {
@@ -3130,9 +3130,9 @@ thread_local! {
     static APPS: RefCell<Vec<Weak<RefCell<State>>>> = const { RefCell::new(Vec::new()) };
     /// Whether the root hears the catalog.
     static HEARING_TYPES: Cell<bool> = const { Cell::new(false) };
-    /// The stack's catalog and the host's program editors as last heard, which make `TYPES`.
-    static HEARD_TYPES: RefCell<(Option<be_wasm_root_api::BlockCatalog>, Option<Vec<be_sdk_api::EditorDescriptor>>)> =
-        const { RefCell::new((None, None)) };
+    /// The stack's catalog as last heard, which makes `TYPES`.
+    static HEARD_TYPES: RefCell<Option<be_wasm_stack_api::BlockCatalog>> =
+        const { RefCell::new(None) };
     /// How many catalogs the apps were told, which counts the one told next.
     static TOLD_TYPES: Cell<u64> = const { Cell::new(0) };
     /// Which hearing of the stack's catalog is the one that tells the apps: each new one, and
@@ -3167,14 +3167,14 @@ pub(crate) fn apps_changed() {
 
 /// The apps the stack's instance found staged, as it last said (`stack.block-types`): none until the
 /// root runs an app, which hears them.
-pub fn staged_apps() -> Vec<be_wasm_root_api::FoundApp> {
+pub fn staged_apps() -> Vec<be_wasm_stack_api::FoundApp> {
     TYPES
         .with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
         .unwrap_or_default()
 }
 
 /// The catalog the apps the root runs were last told, and which telling it was (counted from
-/// 1): none until both its halves were heard, the stack's and the host's program editors. A
+/// 1): none until the stack's was heard. A
 /// root reads it to list block types and editors itself; `when_apps_change` says it changed.
 pub fn told_catalog() -> Option<(u64, Catalog)> {
     TYPES.with_borrow(|types| {
@@ -3220,30 +3220,17 @@ fn tell_types_to(state: &Rc<RefCell<State>>) {
         apps.push(Rc::downgrade(state));
     });
     if !HEARING_TYPES.replace(true) {
-        be_wasm_ops::guest::spawn(hear_types());
+        hear_types();
     }
 }
 
 /// Hears the catalog as it changes and tells every app the root runs: the stack's, of the
-/// instance the root reaches (`stack::reach`, and each reached after), and the host's program
-/// editors. A catalog the root cannot read is told no app: each keeps the one it heard before.
-async fn hear_types() {
+/// instance the root reaches (`stack::reach`, and each reached after). A catalog the root cannot
+/// read is told no app: each keeps the one it heard before.
+fn hear_types() {
     if let Some(stack) = crate::stack::reach() {
         hear_catalog_through(stack);
     }
-    let mut seen = 0;
-    while let Ok(heard) = host::program_editors(seen).await {
-        seen = heard.generation;
-        if let Some(editors) = be_sdk_api::ops::decode(&heard.editors) {
-            HEARD_TYPES.with_borrow_mut(|heard| heard.1 = Some(editors));
-            tell_types();
-        }
-    }
-    // The stack's catalog heard ends with it, and what was heard goes: a root that hears the
-    // catalog again tells its apps nothing until both halves are heard afresh.
-    CATALOG_EPOCH.set(CATALOG_EPOCH.get() + 1);
-    HEARD_TYPES.set((None, None));
-    HEARING_TYPES.set(false);
 }
 
 /// Hears the catalog of the stack's instance `stack` while the root reaches it and no later
@@ -3262,20 +3249,19 @@ pub(crate) fn hear_catalog_through(stack: crate::stack::Stack) {
                 return;
             }
             seen = heard.generation;
-            HEARD_TYPES.with_borrow_mut(|types| types.0 = Some(heard));
+            HEARD_TYPES.set(Some(heard));
             tell_types();
         }
     });
 }
 
-/// Tells every app the root runs the catalog as last heard, once both its parts are.
+/// Tells every app the root runs the catalog as last heard, once it is.
 fn tell_types() {
-    let types = HEARD_TYPES.with_borrow(|(catalog, programs)| {
-        let (catalog, programs) = (catalog.as_ref()?, programs.as_ref()?);
-        let mut told = be_sdk_api::ops::decode::<Catalog>(&catalog.catalog)?;
+    let types = HEARD_TYPES.with_borrow(|catalog| {
+        let catalog = catalog.as_ref()?;
+        let told = be_sdk_api::ops::decode::<Catalog>(&catalog.catalog)?;
         let debug_templates =
             be_sdk_api::ops::decode::<Vec<DebugTemplate>>(&catalog.debug_templates)?;
-        told.editors.extend(programs.iter().cloned());
         Some((told, debug_templates, catalog.apps.clone()))
     });
     let Some((catalog, debug_templates, apps)) = types else {

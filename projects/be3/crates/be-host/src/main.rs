@@ -186,10 +186,43 @@ fn native_options() -> beui_host::native::RunOptions {
         #[cfg(target_os = "linux")]
         device_extensions: &be_lib_dmabuf::DEVICE_EXTENSIONS,
         #[cfg(target_os = "linux")]
-        platforms: vec![Box::new(beui_platform_drm::Drm)],
+        platforms: vec![Box::new(beui_platform_drm::Drm {
+            opens: Box::new(DisplayDevice),
+        })],
         #[cfg(windows)]
         device_extensions: &be_host_win32_capture::DEVICE_EXTENSIONS,
         ..run_options()
+    }
+}
+
+/// The device be-host draws on under the login session, which it opens for the displays'
+/// platform to scan out from (`beui_platform_drm::OpensDevice`): on the adapter driving the
+/// displays, with the browser's features, every limit it has, and the extensions scanout asks.
+#[cfg(target_os = "linux")]
+struct DisplayDevice;
+
+#[cfg(target_os = "linux")]
+impl beui_platform_drm::OpensDevice for DisplayDevice {
+    fn open(
+        &self,
+        adapter: &wgpu::Adapter,
+        extensions: &'static [&'static std::ffi::CStr],
+    ) -> Result<(wgpu::Device, wgpu::Queue, beui_host::native::Lost), String> {
+        let descriptor = wgpu::DeviceDescriptor {
+            label: Some("be-host's device"),
+            required_features: beui_host::native::browser_features(adapter),
+            required_limits: adapter.limits(),
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+            memory_hints: wgpu::MemoryHints::Performance,
+            trace: wgpu::Trace::Off,
+        };
+        let (device, queue) =
+            beui_host::native::open_vulkan_device(adapter, &descriptor, extensions)
+                .ok_or("the Vulkan device could not be opened")?;
+        let lost = beui_host::native::Lost::watch(&device);
+        // Until the session ends for it, a lost device's calls fail without panicking.
+        lost.panic_on_errors(&device);
+        Ok((device, queue, lost))
     }
 }
 
@@ -249,7 +282,7 @@ fn thrown(error: wasm_bindgen::JsValue) -> Box<dyn Error> {
 #[cfg(target_arch = "wasm32")]
 async fn run_web() -> Result<(), Box<dyn Error>> {
     panic_guard::install();
-    be_host_stack::discovery::load().await;
+    be_host_staged::discovery::load().await;
     // The page makes no file call: the host's worker reads its files and answers, while the
     // page's start-up look stays up (`#status`), then the host shows its first screen.
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
@@ -310,7 +343,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 fn android_main(android: beui_host_window::AndroidApp) {
     be_host_base::ops::install_op_kinds();
     let assets = android.clone();
-    be_host_stack::discovery::use_assets(move |path| {
+    be_host_staged::discovery::use_assets(move |path| {
         use std::io::Read;
         let name = std::ffi::CString::new(path)
             .map_err(|_| "the asset path is not a C string".to_owned())?;
@@ -354,7 +387,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
 /// Writes to the display settings, each to a layer.
 type DisplayWrites = Vec<(
     be_block_content::SettingsLayer,
-    be_host_core::held_settings::LayerWrite<DisplaySettings>,
+    be_host_settings::LayerWrite<DisplaySettings>,
 )>;
 
 /// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an

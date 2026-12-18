@@ -277,7 +277,7 @@ pub(super) fn start(
     app: &str,
     root: u64,
     granted: std::path::PathBuf,
-    stack_start: Option<be_wasm_root_api::StartConfig>,
+    stack_start: Option<be_wasm_root_api::StackStart>,
     warm_apps: Vec<be_wasm_root_api::WarmApp>,
     sim: Option<&super::Sim>,
     background: bool,
@@ -314,7 +314,7 @@ pub(super) fn start(
 pub(super) fn connect(
     root: &mut Root,
     display: Option<&be_wasm_host::Display>,
-    setup: &beui::native::Setup,
+    setup: &be_lib_window_system::app::Setup,
     simulated: bool,
 ) {
     if let Some(display) = display {
@@ -337,12 +337,12 @@ pub(super) fn connect(
 /// host's `root`th root, whose handles start afresh, and its handle there.
 fn platform(root: u64) -> be_wasm_root_host::Platform {
     Arc::new(move |app: &str, extension: &str, instance: u64| {
-        let manifests = be_host_stack::discovery::manifests();
+        let manifests = be_host_staged::discovery::manifests();
         let manifest = manifests
             .iter()
             .find(|manifest| manifest.identity.id == app)
             .ok_or_else(|| format!("no staged app is {app}"))?;
-        be_host_blocks::platform_grant::grant(manifest, extension, root, instance)
+        be_host_grants::platform_grant::grant(manifest, extension, root, instance)
     })
 }
 

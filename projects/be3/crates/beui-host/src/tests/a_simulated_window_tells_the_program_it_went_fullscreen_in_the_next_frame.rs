@@ -1,6 +1,9 @@
 use super::*;
-use crate::native::{Simulation, WindowSize};
-use beui_core::program::SafeArea;
+use crate::native::Simulation;
+use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
+use be_lib_window_system::window::WindowSize;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, RunOptions, Runner};
 

@@ -1,5 +1,5 @@
 use be_host_base::push_device::{self, PushDevice};
-use be_wasm_stack_api::Lifecycle;
+use be_wasm_host_types::Lifecycle;
 
 /// Whether this device shows notifications comes to the stack as its platform tells it
 /// (`Lifecycle::PushDevice`: under a root, its host through the root), and the stack publishes

@@ -112,7 +112,7 @@ pub fn picture(context: &Context, icon: CursorIcon) -> WindowOutput {
     });
     let mut window = output.windows.swap_remove(0);
     window.size = Vec2::splat(drawn_cursor::EXTENT);
-    window.window.appearance.clear_color = Color32::TRANSPARENT;
+    window.window.appearance.clear_color = be_lib_window_system::window::Rgba::TRANSPARENT;
     window
 }
 

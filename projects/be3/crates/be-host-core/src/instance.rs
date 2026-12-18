@@ -11,13 +11,14 @@ use be_block_content::{BlockContent, Layers, Root};
 use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings};
-use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
-use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsKind, SettingsWrite};
+use be_wasm_stack_api::{CoreCommand, CoreView, SecretCommand};
+use be_wasm_stack_api::{HeldLayers, HeldRemap, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
-use crate::held_settings::{HeldSettings, Kind, LayerContents};
+use crate::held_settings::HeldSettings;
 use crate::secrets::Secrets;
 use crate::{StackEvent, StackState, workspaces};
+use be_host_settings::{Kind, LayerContents};
 
 /// The stack's state the instance serves, and the secrets a root asked it for.
 pub struct InstanceCore {
@@ -41,6 +42,9 @@ pub struct InstanceCore {
     /// What `view` read of the block stack as it last built it, which it reads again each time
     /// to tell whether that changed.
     marks: Option<Marks>,
+    /// Whether the block stack was connected at the last step, for the endpoint the distributor
+    /// gave to be registered again as it connects (`register_kept_push`).
+    connected: bool,
 }
 
 /// What the view shows of the block stack that it posts no `Changes` for, each cheap to read
@@ -86,6 +90,21 @@ impl Marks {
 const DATA: &str = "/data";
 
 impl InstanceCore {
+    /// Registers the endpoint the distributor gave this device (`keep_push_address`) with the
+    /// server the block stack just connected to: the server keeps one per organization, so
+    /// each organization that opens, and each that connects again, has it registered.
+    fn register_kept_push(&self) {
+        match be_host_stack::device_push::registration(&self.stack.store) {
+            Ok(Some(endpoint)) => be_host_stack::register_push_endpoint(endpoint, |registered| {
+                if let Err(why) = registered {
+                    eprintln!("be-host-core: the push endpoint was not registered again: {why}");
+                }
+            }),
+            Ok(None) => {}
+            Err(why) => eprintln!("be-host-core: the push endpoint cannot be read: {why}"),
+        }
+    }
+
     /// Opens the accounts kept in `data` (`accounts.sqlite3`), and the organizations each last
     /// listed (the refs database there).
     pub fn open(data: &str) -> Result<Box<dyn Core>, String> {
@@ -102,6 +121,7 @@ impl InstanceCore {
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
+            connected: false,
             dirty: true,
             marks: None,
         }))
@@ -202,8 +222,8 @@ impl InstanceCore {
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
-                // Natively a local account's storage is kept: the web's asking to keep it is
-                // its root's (projects/be3/plans/host_as_platform_adapter.md, step 6).
+                // Asking the browser to keep a local account's storage is the root's
+                // (`host.ask-host`'s `keep-storage`).
                 StackEvent::LocalAccountAdded => {}
             }
         }
@@ -236,6 +256,11 @@ impl Core for InstanceCore {
 
     fn step(&mut self, answer: &mut Answer<'_>) {
         self.dirty |= crate::desk().deliver(&mut self.stack);
+        let connected = be_host_stack::status().connected;
+        let was = std::mem::replace(&mut self.connected, connected);
+        if connected && !was {
+            self.register_kept_push();
+        }
         self.secrets.answer_made(&mut self.stack, &mut &mut *answer);
         // An agent deferred until the organization's last request was answered.
         self.secrets.ask(&mut self.stack, Vec::new(), &mut *answer);
@@ -262,7 +287,7 @@ impl Core for InstanceCore {
         }
     }
 
-    /// As be-host reads them for its own stack (`sync_local_settings`).
+    /// The layer blocks of `kind` this device's settings name.
     fn settings_layers(&self, kind: SettingsKind) -> Option<Layers> {
         if !self.running {
             return Some(Layers::default());
@@ -294,7 +319,7 @@ impl Core for InstanceCore {
             desktop,
         } = start;
         self.running = true;
-        self.device = be_host_stack::device_class::from_stack(device);
+        self.device = device_class(device);
         self.stack.device_name = device_name;
         // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
         if desktop {
@@ -347,6 +372,8 @@ impl Core for InstanceCore {
 pub struct InstanceSettings {
     display: Held<DisplaySettings>,
     input: Held<InputSettings>,
+    /// The remapper block the input settings name, and the remaps read from it.
+    remap: crate::remap::Remap,
     /// What the stack changed since the last step.
     changes: be_host_stack::ChangeWatch,
 }
@@ -356,6 +383,7 @@ impl Default for InstanceSettings {
         Self {
             display: Held::default(),
             input: Held::default(),
+            remap: crate::remap::Remap::default(),
             changes: be_host_stack::ChangeWatch::new(),
         }
     }
@@ -380,6 +408,13 @@ impl Settings for InstanceSettings {
         let changes = self.changes.take();
         self.display.step(&changes);
         self.input.step(&changes);
+        let chosen = self
+            .input
+            .held
+            .read()
+            .map(|read| read.layered().remapper.map(|choice| choice.block));
+        self.remap
+            .step(chosen, &changes, &mut crate::held_settings::Stack);
     }
 
     fn held(&self, kind: SettingsKind) -> HeldLayers {
@@ -390,6 +425,14 @@ impl Settings for InstanceSettings {
         HeldLayers {
             generation: 0,
             read,
+        }
+    }
+
+    fn remap(&self) -> HeldRemap {
+        HeldRemap {
+            generation: 0,
+            read: self.remap.read(),
+            run: self.remap.run().cloned(),
         }
     }
 }
@@ -416,7 +459,7 @@ impl<R> Default for Held<R> {
 impl<R: Kind> Held<R> {
     /// Writes `writes`, or none if any one's settings do not decode.
     fn write(&mut self, writes: Vec<SettingsWrite>) -> Result<(), String> {
-        let writes = crate::held_settings::decode_writes::<R>(writes)?;
+        let writes = be_host_settings::decode_writes::<R>(writes)?;
         self.held.commit(writes, None);
         self.show();
         Ok(())
@@ -444,4 +487,14 @@ impl<R: Kind> Held<R> {
 
 fn encoded<R: Kind>(settings: &R) -> Vec<u8> {
     Document::new(settings).encode()
+}
+
+/// The kind of device the stack's instance was told it runs on, as be-block names it.
+fn device_class(class: be_wasm_stack_api::DeviceClass) -> be_block::DeviceClass {
+    match class {
+        be_wasm_stack_api::DeviceClass::Desktop => be_block::DeviceClass::Desktop,
+        be_wasm_stack_api::DeviceClass::Phone => be_block::DeviceClass::Phone,
+        be_wasm_stack_api::DeviceClass::Tablet => be_block::DeviceClass::Tablet,
+        be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
+    }
 }

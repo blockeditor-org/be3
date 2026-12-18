@@ -53,6 +53,20 @@ impl Color32 {
     }
 }
 
+/// The colour as the window system takes one (a window's clear colour): beui's colours become
+/// the contract's, and back, here alone.
+impl From<Color32> for be_lib_window_system::window::Rgba {
+    fn from(color: Color32) -> Self {
+        Self(color.0)
+    }
+}
+
+impl From<be_lib_window_system::window::Rgba> for Color32 {
+    fn from(color: be_lib_window_system::window::Rgba) -> Self {
+        Self(color.0)
+    }
+}
+
 fn linear_from_gamma(value: u8) -> f32 {
     let value = value as f32 / 255.0;
     if value <= 0.04045 {

@@ -8,14 +8,14 @@ fn queued(id: u64) -> Child {
         *block_id = [id as u8; 16];
     }
     let child = wanted(placement);
-    let app = be_wasm_root_api::EditorApp {
+    let app = be_wasm_stack_api::EditorApp {
         app: "be3.canvas".to_owned(),
         module: "canvas.wasm".to_owned(),
         editor: [4; 16],
         name: "Canvas".to_owned(),
         preview: true,
         pan_and_zoom: false,
-        pan: be_wasm_root_api::PanMode::TwoFinger,
+        pan: be_wasm_stack_api::PanMode::TwoFinger,
         hosts_windows: false,
         extensions: Vec::new(),
     };

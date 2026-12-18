@@ -24,7 +24,7 @@ fn exiting_takes_the_compositor_down_before_the_thread_ends() {
             </beui::styled::Root>
         }
     });
-    let mut setup = Setup::new(beui::native::Waker::new(|| {}));
+    let mut setup = Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(beui_host::native::GpuSetup {
         device,
         queue,

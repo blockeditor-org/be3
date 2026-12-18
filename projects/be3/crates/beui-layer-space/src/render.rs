@@ -987,7 +987,7 @@ impl Gpu {
             let Some(panel) = sheets.get_mut(&window) else {
                 continue;
             };
-            let background = output.window.appearance.clear_color;
+            let background = output.window.appearance.clear_color.into();
             let (repaint, moved) = match pending.whole || !panel.painted {
                 true => (Repaint::Everything, None),
                 false => output.repaint_moving(background),

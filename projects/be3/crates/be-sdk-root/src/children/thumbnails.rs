@@ -9,10 +9,10 @@
 
 use std::{cell::RefCell, collections::VecDeque, rc::Weak, time::Duration};
 
-use be_wasm_root_api::EditorApp;
-use be_wasm_root_api::PreviewPicture;
-use be_wasm_root_api::Shown;
 use be_wasm_root_api::ThumbnailAnswer;
+use be_wasm_stack_api::EditorApp;
+use be_wasm_stack_api::PreviewPicture;
+use be_wasm_stack_api::Shown;
 
 use crate::stack::Keep;
 

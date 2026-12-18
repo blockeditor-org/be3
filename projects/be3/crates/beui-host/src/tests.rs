@@ -7,6 +7,8 @@ use crate::native::*;
 use crate::native::{Embed, EmbedPlacement, EmbedSlot};
 use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
 
 mod a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there;
 mod a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it;
@@ -84,6 +86,7 @@ mod a_colon_in_a_text_area_offers_emoji_that_enter_inserts;
 mod a_color_input_opens_its_picker_from_the_swatch;
 mod a_color_input_reports_the_hex_it_was_typed;
 mod a_color_input_takes_a_hex_typed_without_a_hash_and_keeps_its_opacity;
+mod a_command_left_unanswered_names_every_reason_the_program_was_busy;
 mod a_command_palette_closed_by_a_click_outside_opens_again;
 mod a_command_palette_closed_by_a_click_outside_within_one_frame_opens_again;
 mod a_command_palette_closed_by_escape_opens_again;
@@ -1423,7 +1426,7 @@ impl Harness {
             beui_devtools::PaintVerifier::new(),
         )));
         crate::inspector::install(&mut document);
-        let window = beui_core::window::WindowSize {
+        let window = be_lib_window_system::window::WindowSize {
             size: viewport,
             scale: 1.0,
         };
@@ -2812,11 +2815,11 @@ fn reopens_after(close: impl Fn(&mut Harness)) {
 
 #[derive(Default)]
 struct DrivenPlatform {
-    unanswered: Vec<crate::native::PasteAnswer>,
+    unanswered: Vec<be_lib_window_system::clipboard::PasteAnswer>,
 }
 
 impl beui_runner::PlatformServices for DrivenPlatform {
-    fn paste(&mut self, _formats: &[String], answer: crate::native::PasteAnswer) {
+    fn paste(&mut self, _formats: &[String], answer: be_lib_window_system::clipboard::PasteAnswer) {
         self.unanswered.push(answer);
     }
 }
@@ -2829,7 +2832,7 @@ pub(crate) fn headless<A: Program + 'static>(program: A) -> crate::native::testi
     crate::native::testing::Stepped::new(
         context(),
         program,
-        beui_core::window::WindowSize {
+        be_lib_window_system::window::WindowSize {
             size: VIEWPORT,
             scale: 1.0,
         },
@@ -2969,7 +2972,8 @@ fn FocusPanel(
     }
 }
 
-pub(crate) type PasteAsk = Rc<RefCell<Option<(crate::native::PasteRequest, Vec<String>)>>>;
+pub(crate) type PasteAsk =
+    Rc<RefCell<Option<(be_lib_window_system::clipboard::PasteRequest, Vec<String>)>>>;
 
 struct Seeing(Rc<RefCell<Vec<Event>>>, PasteAsk);
 
@@ -2979,11 +2983,15 @@ impl Program for Seeing {
         if let Some((request, kinds)) = self.1.borrow_mut().take() {
             context.accept_pastes(&kinds);
             match request {
-                crate::native::PasteRequest::Asked => context.requests().request_paste(),
-                crate::native::PasteRequest::Shortcut { plain } => {
+                be_lib_window_system::clipboard::PasteRequest::Asked => {
+                    context.requests().request_paste()
+                }
+                be_lib_window_system::clipboard::PasteRequest::Shortcut { plain } => {
                     context.requests().paste_shortcut(plain)
                 }
-                crate::native::PasteRequest::Typed => context.requests().request_typed_paste(),
+                be_lib_window_system::clipboard::PasteRequest::Typed => {
+                    context.requests().request_typed_paste()
+                }
             }
         }
     }
@@ -2991,14 +2999,14 @@ impl Program for Seeing {
 
 #[derive(Default)]
 pub(crate) struct IntakePlatform {
-    pub(crate) clipboard: Option<crate::Clip>,
+    pub(crate) clipboard: Option<be_lib_window_system::clip::Clip>,
     pub(crate) delivers_paste: bool,
     pub(crate) shows_keyboard: bool,
     pub(crate) pastes: Vec<Vec<String>>,
 }
 
 impl beui_runner::PlatformServices for IntakePlatform {
-    fn paste(&mut self, formats: &[String], answer: crate::native::PasteAnswer) {
+    fn paste(&mut self, formats: &[String], answer: be_lib_window_system::clipboard::PasteAnswer) {
         self.pastes.push(formats.to_vec());
         match &self.clipboard {
             Some(clip) => clip.resolve(formats, move |item| answer.send(item)),
@@ -3060,8 +3068,10 @@ impl Intaken {
             self.runner.push(input);
         }
         loop {
-            self.runner
-                .frame(&mut self.platform, beui_core::program::SafeArea::default());
+            self.runner.frame(
+                &mut self.platform,
+                be_lib_window_system::app::SafeArea::default(),
+            );
             if !self.runner.has_events() {
                 break;
             }

@@ -3,6 +3,7 @@ pub mod find;
 pub mod format_bar;
 
 use crate::frame::{Border, Frame, Radius};
+use be_lib_window_system::clip::Clip;
 
 use crate::button::ButtonVariant;
 use crate::button::{Button, ButtonSize};

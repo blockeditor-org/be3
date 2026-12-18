@@ -181,9 +181,11 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   them to `be_letter_arrived`, which puts the letter on the page's own list and wakes the
   host; the mailbox decodes it as it delivers it. One thread's letters arrive in the order it posted
   them. Only the page makes mailboxes on the web.
-- A change to the host's own state (a sign-in, a setting) is kept when the host's worker next
-  takes it, as the port delivers it; one still on its way as the page unloads is lost
-  (projects/be3/decisions/web_host_state_in_a_worker.md).
+- A change to the host's own state (a setting the page applies before its root runs, the apps
+  it warms) is kept when the host's worker next takes it, as the port delivers it; one still on
+  its way as the page unloads is lost (projects/be3/decisions/web_host_state_in_a_worker.md). The
+  worker stays even though the page runs no block stack: this state is be-host's own, which
+  natively it keeps in `host.sqlite3` itself, not the stack's.
 - Every context counts the monotonic clock from `performance.timeOrigin`, so an `Instant` means
   the same time in the page and the worker.
 - `web/sw.js`, the service worker, keeps what the page fetched (network first, except `/api` and

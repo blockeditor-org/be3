@@ -13,8 +13,9 @@ mod win32_shape;
 
 use std::time::Duration;
 
+use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostWindow, HostWindowId};
-use beui::native::{Context, Document, Setup};
+use beui::native::{Context, Document};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Rect};
@@ -77,12 +78,11 @@ pub fn configure(change: impl FnOnce(&mut DesktopSettings)) {
 }
 
 /// Publishes the platform's program windows and their programs to the apps
-/// (be3:desktop's `windows` and `open-programs`), less the windows bound to a block's editor,
-/// from an effect in the current scope that runs again whenever either changes.
+/// (be3:desktop's `windows` and `open-programs`), from an effect in the current scope that runs
+/// again whenever they change.
 pub fn publish_windows() {
-    let bound = crate::programs::bound_windows();
     create_effect(move || {
-        let listed = bound.with(|bound| Host::listed(bound));
+        let listed = Host::listed();
         be_host_base::watches::publish::<be_sdk_api::OpenProgramsWatch>(&open_programs(&listed));
         be_host_base::watches::publish::<be_sdk_api::WindowsWatch>(&listed);
     });
@@ -150,13 +150,9 @@ pub trait DesktopHost {
 
     fn set_locked(_locked: bool) {}
 
-    /// The program windows listed, less `hidden`, tracking what they are read from, so an
-    /// effect over them (`publish_windows`) runs again when they change.
-    fn listed(_hidden: &[HostWindowId]) -> Vec<HostWindow> {
-        Vec::new()
-    }
-
-    fn opening_windows() -> Vec<(uuid::Uuid, HostWindowId)> {
+    /// The program windows listed, tracking what they are read from, so an effect over them
+    /// (`publish_windows`) runs again when they change.
+    fn listed() -> Vec<HostWindow> {
         Vec::new()
     }
 

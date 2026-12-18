@@ -1,7 +1,7 @@
 use super::*;
-use crate::Clip;
 use crate::native::testing::{Showing, Stepped};
-use beui_core::window::WindowSize;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::window::WindowSize;
 
 #[test]
 fn a_share_button_shows_where_the_platform_has_a_share_sheet_and_hands_it_the_clip() {

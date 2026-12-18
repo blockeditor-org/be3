@@ -1,4 +1,4 @@
-use beui_core::program::{Setup, Waker};
+use be_lib_window_system::app::{Setup, Waker};
 
 use super::*;
 

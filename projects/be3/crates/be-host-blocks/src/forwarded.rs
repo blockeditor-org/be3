@@ -58,7 +58,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
         be_host_base::watches::serve_forwarded();
         Self {
             wire: Wire::granting(app.extensions.clone())
-                .offering(crate::published::offered)
+                .offering(be_host_grants::published::offered)
                 .relayed(),
             serving,
             outside,
@@ -614,3 +614,6 @@ impl<H: ServingHost> Drop for Forwarded<H> {
         self.serving.let_go_all(&self.outside);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -184,19 +184,15 @@ struct HeldLayers
   1 generation
   2 read
 
+struct HeldRemap
+  1 generation
+  2 read
+  3 run
+
 struct HostedBlock
   1 block
   2 name
   3 now
-
-struct InStep
-  1 generation
-  2 busy
-  3 unsynced
-  4 connected
-  5 running
-  6 on_server
-  7 unsaved
 
 struct Invitation
   1 organization
@@ -239,19 +235,6 @@ struct Leaving
   4 busy
   5 refused
 
-enum Lifecycle
-  1 Background
-  2 Foreground
-  3 Hurried
-  4 Unhurried
-  5 Rest
-  6 PushDevice
-  7 SavesHeld
-
-struct Lifecycle#Rest
-  1 away
-  2 on_power
-
 enum MemberRole
   1 Administrator
   2 Editor
@@ -275,13 +258,6 @@ struct MembersArea
 enum NewAccount
   1 Local
   2 Server
-
-struct Notice
-  1 id
-  2 message
-  3 failure
-  4 report
-  5 link
 
 struct OpenableBlock
   1 block
@@ -341,12 +317,6 @@ struct ProfileRow
   1 id
   2 name
   3 current
-
-enum PushDeviceState
-  1 Unsupported
-  2 Off
-  3 On
-  4 Denied
 
 struct PushEndpoint
   1 service
@@ -521,10 +491,6 @@ struct ShownDialog
   2 sheet
   3 done
 
-struct ShownNotices
-  1 generation
-  2 shown
-
 struct ShownNotification
   1 title
   2 body
@@ -651,6 +617,9 @@ struct StackPushKeyArgs
 struct StackRegisterPushArgs
   1 endpoint
 
+struct StackRemapRunArgs
+  1 seen
+
 struct StackSavingArgs
   1 seen
 
@@ -746,32 +715,6 @@ struct UnsentEdit
   4 aside
   5 kept_edits
 
-struct ViewSize
-  1 width
-  2 height
-
-struct WindowIcon
-  1 width
-  2 height
-  3 rgba
-
-struct WindowMenuAsk
-  1 asked
-  2 x
-  3 y
-
-struct WindowState
-  1 title
-  2 icon
-  3 group
-  4 raised
-  5 rung
-  6 minimized
-  7 fullscreen
-  8 notice
-  9 menu_asked
-  10 intrinsic
-
 interface services
   1 pick_file
   2 save_file
@@ -831,3 +774,4 @@ interface stack
   48 open_pushed
   49 store_dropped
   50 audio_status
+  51 remap_run

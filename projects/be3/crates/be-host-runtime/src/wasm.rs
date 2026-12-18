@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::AtomicBool};
 
-use be_host_stack::discovery;
+use be_host_staged::discovery;
 
 use be_sdk_manifest::AppManifest;
 use be_wasm_guest_host::thread::Threaded;

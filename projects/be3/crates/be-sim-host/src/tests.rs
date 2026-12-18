@@ -3,6 +3,7 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT, STARTS_STACK
 use super::*;
 
 mod a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it;
+mod a_root_run_without_a_ui_registers_the_distributors_endpoint_again_once_its_stack_connects;
 mod be_hosts_root_path_answers_the_roots_file_dialogs_through_drive_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_copies_and_pastes_through_the_windows_clipboard_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_declares_a_silently_dropped_connection_lost_on_its_clock_alike_one_at_a_time_and_in_parallel;
@@ -43,6 +44,8 @@ fn stack_started(setup: Setup) -> (SimHost, usize) {
 struct InHost {
     host: be_host::testing::InProcess,
     seams: Seams,
+    /// The account signed in on the test's server, when it started signed in.
+    account: Option<uuid::Uuid>,
 }
 
 /// Starts be-host with the staged app `app` as its root, on seams whose rounds run as `run` says,
@@ -79,12 +82,12 @@ fn in_host_as(
     background: Option<Vec<be_wasm_root_api::PushAskKind>>,
 ) -> InHost {
     let seams = Seams::new(&setup).expect("the seams are made");
-    let dev_workspace = signed_in.then(|| {
+    let account = signed_in.then(|| seams.server().account("Dev").id);
+    let dev_workspace = account.map(|account| {
         let server = seams.server();
-        let account = server.account("Dev");
         be_wasm_root_api::DevWorkspace {
             server: Some(server.url()),
-            token: Some(server.token(account.id)),
+            token: Some(server.token(account)),
         }
     });
     let seams_of = be_host::testing::Seams {
@@ -103,5 +106,9 @@ fn in_host_as(
         None => be_host::testing::root(seams_of),
     }
     .expect("be-host starts");
-    InHost { host, seams }
+    InHost {
+        host,
+        seams,
+        account,
+    }
 }

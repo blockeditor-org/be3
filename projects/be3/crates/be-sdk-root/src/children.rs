@@ -81,9 +81,9 @@ use be_sdk_api::{
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
-use be_wasm_root_api::{
-    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview,
-    ShownWindow, ViewSize,
+use be_wasm_host_types::ViewSize;
+use be_wasm_stack_api::{
+    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow,
 };
 use uuid::Uuid;
 
@@ -453,11 +453,11 @@ impl Editor {
     }
 
     /// Which gestures over its content move its camera, once opened.
-    fn pan_mode(&self) -> be_wasm_root_api::PanMode {
+    fn pan_mode(&self) -> be_wasm_stack_api::PanMode {
         match &*self.showing.borrow() {
             Showing::Shown { hosted, .. } => hosted.pan,
             Showing::Opening | Showing::Label | Showing::Failed(_) => {
-                be_wasm_root_api::PanMode::TwoFinger
+                be_wasm_stack_api::PanMode::TwoFinger
             }
         }
     }
@@ -4135,7 +4135,7 @@ async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, U
 
 /// Opens `shown`'s editor in the app `editor`, as the host named it (`open`).
 async fn open_with(
-    editor: be_wasm_root_api::EditorApp,
+    editor: be_wasm_stack_api::EditorApp,
     shown: Shown,
     preview: bool,
     with: &SpawnWith,

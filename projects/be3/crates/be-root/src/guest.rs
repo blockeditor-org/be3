@@ -18,16 +18,20 @@ use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
 use be_sdk_root::{Delivery, Embedding, OwnSurface, Wants};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
+use be_wasm_host_types::Notice;
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AboutHost, AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand,
-    CoreSecret, CoreView, CoreWait, DisplayQuestion, FrameDone, FrameRequest, HostCommand,
-    HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState, MemberRole,
-    MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
-    PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
-    WindowSize, frames, host::guest as host, input, paintings, stack_state,
+    AboutHost, DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView,
+    LockState, MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host,
+    input, paintings, stack_state,
+};
+use be_wasm_stack_api::{
+    AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
+    CoreView, CoreWait, HostedBlock, InvitationRow, InvitationState, MemberRole, MemberRow,
+    NewAccount, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, Refusal,
+    RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview,
+    SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -137,6 +141,9 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
+    /// The local account the root last asked its host to keep the storage of
+    /// (`HostCommand::KeepStorage`), so it asks once as each opens.
+    storage_kept_for: Rc<RefCell<Option<String>>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<RootView>>>>,
@@ -150,6 +157,10 @@ struct Root {
     /// Whether closing the host waits for the person to discard the changes not saved yet
     /// (`ask_close`).
     close_discards: Rc<Cell<bool>>,
+    /// Whether a close it was asked for waits on the answer it asked of the stack's instance
+    /// (`ask_close`), or on its host closing: it owes a frame meanwhile, as that answer comes
+    /// through a standing call, which holds up no settle of its own.
+    closing: Rc<Cell<bool>>,
     /// Whether its menu's Close was picked since its last frame, which asks to close
     /// (`ask_close`).
     close_wanted: Rc<Cell<bool>>,
@@ -473,11 +484,13 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
+            storage_kept_for: Rc::default(),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
             onboarding_losing: Rc::default(),
             close_discards: Rc::default(),
+            closing: Rc::default(),
             close_wanted: Rc::default(),
             onboarding_secret: Rc::default(),
             onboarding_answer: Rc::default(),
@@ -804,7 +817,10 @@ impl Root {
         let mut hearing_links = false;
         loop {
             let stack = be_sdk_root::stack::Stack::spawn_staged();
-            if let Err(why) = stack.start(config.clone()).await {
+            if let Err(why) = stack
+                .start(be_sdk_root::stack::start_config(config.clone()))
+                .await
+            {
                 self.toast_failure("The block stack did not start", &why);
                 return;
             }
@@ -851,7 +867,7 @@ impl Root {
         self.show_notices();
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
-        be_wasm_ops::guest::spawn(hear_sign_in_pages(stack.clone()));
+        be_wasm_ops::guest::spawn(self.clone().hear_sign_in_pages(stack.clone()));
         be_sdk_root::stack::relay_settings(&stack);
     }
 
@@ -969,18 +985,21 @@ impl Root {
             app.forward_held();
         }
         drop(embedding);
+        self.closing.set(true);
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
             let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
                 .await
                 .is_ok_and(|saving| saving.unsaved);
             match unsaved {
-                true => {
-                    root.close_discards.set(true);
-                    root.waker.wake();
+                true => root.close_discards.set(true),
+                // A host that cannot hear it has stopped, which the root hears from its frames.
+                false => {
+                    let _ = host::ask_host(HostCommand::Close).await;
                 }
-                false => ask_host(HostCommand::Close),
             }
+            root.closing.set(false);
+            root.waker.wake();
         });
     }
 
@@ -992,6 +1011,25 @@ impl Root {
             seen = displays.generation;
             *self.keep_asking.borrow_mut() = displays.asking;
             self.waker.wake();
+        }
+    }
+
+    /// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its
+    /// host as sign-in pages, while the root reaches the stack through it. A host that opens a
+    /// page only within a press (`opens-pages-only-in-a-press`, a browser) is handed none: the
+    /// person presses Open browser, which opens it within that press.
+    async fn hear_sign_in_pages(self, stack: be_sdk_root::stack::Stack) {
+        let instance = stack.clone();
+        while let Ok(pages) = instance.sign_in_pages().await {
+            if !be_sdk_root::stack::reaches(&stack) {
+                return;
+            }
+            if self.core.borrow().host.opens_pages_only_in_a_press {
+                continue;
+            }
+            for page in pages {
+                open_page(page, true);
+            }
         }
     }
 
@@ -1031,6 +1069,19 @@ impl Root {
     /// its dialog while they show it.
     fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
+        // A local account opened where the host keeps it in a browser's storage: the browser is
+        // asked to keep it, once as each opens.
+        let local = view
+            .stack
+            .accounts
+            .iter()
+            .find(|account| account.current && account.server.is_none())
+            .map(|account| account.key.clone());
+        if view.host.kept_in_browser && local.is_some() && *self.storage_kept_for.borrow() != local
+        {
+            *self.storage_kept_for.borrow_mut() = local;
+            ask_host(HostCommand::KeepStorage { tell: false });
+        }
         self.menus_show(Some(&view), None);
         if let (Some(accounts), Some(shown)) = (
             &mut *self.onboarding.borrow_mut(),
@@ -1976,7 +2027,7 @@ impl Held {
     }
 
     /// The agent's credentials it is, if they are.
-    fn agent(&self) -> Option<&be_wasm_root_api::AgentCredentials> {
+    fn agent(&self) -> Option<&be_wasm_stack_api::AgentCredentials> {
         match &*self.0 {
             CoreSecret::Agent(agent) => Some(agent),
             _ => None,
@@ -2089,22 +2140,6 @@ async fn hear_opened_links() {
     while let Ok(links) = host::opened_links().await {
         for link in links {
             ask_core(CoreCommand::OpenLink(link));
-        }
-    }
-}
-
-/// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its host
-/// as sign-in pages, while the root reaches the stack through it. On the web the root reaches
-/// no instance yet (projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6), where a page opens only within a
-/// press.
-async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
-    let instance = stack.clone();
-    while let Ok(pages) = instance.sign_in_pages().await {
-        if !be_sdk_root::stack::reaches(&stack) {
-            return;
-        }
-        for page in pages {
-            open_page(page, true);
         }
     }
 }
@@ -2401,6 +2436,9 @@ impl frames::exports::Guest for Root {
             let mut owes = embedding.owes();
             if root.session_loading() {
                 owes.push("the root is loading its session's block".to_owned());
+            }
+            if root.closing.get() {
+                owes.push("the root asks whether anything is unsaved before it closes".to_owned());
             }
             root.told.set(wants);
             // The lock screen, or else the dialog, or else the accounts, drawn for the first time

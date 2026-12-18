@@ -14,7 +14,7 @@ use be_host_base::{host, host_state, panic_guard};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
-use be_wasm_root_api::Lifecycle;
+use be_wasm_host_types::Lifecycle;
 use host_state::HostStateStore;
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -163,7 +163,6 @@ impl Platform {
         let mut platform = Self::new(HostStateStore::open(
             data_dir.join(host_state::HOST_STATE_FILE),
         )?);
-        platform.programs.keep_files_in(data_dir.join("files"));
         platform.data_dir = data_dir;
         // Whether this device can show notifications (Settings' push switch): natively it cannot
         // yet.
@@ -219,18 +218,12 @@ impl Platform {
         }
     }
 
-    /// Applies the settings the host applies itself, as their layers hold them.
-    pub(crate) fn sync_settings(&mut self) {
-        self.input.sync(&self.host_state);
-        self.display.sync(&self.host_state);
-    }
-
     /// Runs as the desktop: the desktop shell is the session's editor, with the desktop's OS
     /// services (the screen lock, notifications, the tray, screenshots).
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn run_as_desktop(&mut self) {
         self.desktop = true;
-        be_host_blocks::published::run_as_desktop(true);
+        be_host_grants::published::run_as_desktop(true);
         be_host_base::watches::publish::<be_sdk_api::DesktopBarWatch>(&true);
         #[cfg(windows)]
         be_host_base::watches::publish::<be_sdk_api::SuperKeptWatch>(&true);
@@ -255,7 +248,7 @@ impl Platform {
     /// Starts what the host keeps of the platform once its window opened (the plan's What the
     /// host keeps): the input devices and the displays, the login session on a seat it owns,
     /// and the settings each was left with.
-    pub(crate) fn start_platform(&mut self, setup: &beui::native::Setup) {
+    pub(crate) fn start_platform(&mut self, setup: &be_lib_window_system::app::Setup) {
         input::start(setup);
         #[cfg(target_os = "linux")]
         if let Some(problems) = setup.get::<beui_platform_drm::Problems>() {
@@ -604,11 +597,11 @@ impl Platform {
     /// device alone.
     pub(crate) fn drain_display_writes(
         &mut self,
-        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_root_api::SettingsWrite>)>,
+        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_stack_api::SettingsWrite>)>,
     ) {
         for writes in std::mem::take(&mut self.display_writes) {
             if let Some(instance) = instance.as_deref_mut() {
-                instance(be_host_core::held_settings::encode_writes(writes.clone()));
+                instance(be_host_settings::encode_writes(writes.clone()));
             }
             self.display.commit(&self.host_state, writes);
         }
@@ -665,6 +658,12 @@ impl Platform {
     }
 }
 
+/// What the person is told when the browser would not keep the page's storage, which a local
+/// account lives in alone.
+#[cfg(target_arch = "wasm32")]
+const STORAGE_NOT_KEPT: &str = "This browser did not agree to keep this site's data, so it may \
+    delete your local account and everything in it when it runs short of space.";
+
 /// What the host does with the platform alone, under a root (`root::RootShell`): the root
 /// reaches the block stack through the stack's instance, natively and on the page.
 impl Platform {
@@ -675,7 +674,6 @@ impl Platform {
 
     fn run_frame(&mut self) {
         self.begin_frame();
-        self.sync_settings();
         self.end_frame();
     }
 
@@ -735,6 +733,19 @@ impl Platform {
                 }
             }
             HostCommand::OpenInspector => self.inspector_requested = Some(true),
+            // On the web a local account lives only in this origin's storage, which the browser
+            // may delete unless asked to keep it.
+            #[cfg(target_arch = "wasm32")]
+            HostCommand::KeepStorage { tell } => {
+                be_host_base::platform::spawn_request(async move {
+                    if !be_host_base::platform::keep_storage().await && tell {
+                        be_host_base::notices::refuse(STORAGE_NOT_KEPT.to_owned());
+                    }
+                });
+            }
+            // A native host keeps its data directory itself.
+            #[cfg(not(target_arch = "wasm32"))]
+            HostCommand::KeepStorage { .. } => {}
         }
     }
 

@@ -28,10 +28,11 @@ use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
 
+use be_wasm_host_types::{Notice, ShownNotices};
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::AudioStatuses,
-    host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus,
-    host::PowerAction, host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
+    FrameDone, FrameRequest, ImeShown, frames, host, host::AudioStatuses, host::HostStatistics,
+    host::LockState, host::MemoryPressure, host::PlayerStatus, host::PowerAction,
+    host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -187,11 +188,6 @@ struct Core<G> {
     in_step: Option<Ticket<be_wasm_root_api::StackInStep, be_wasm_ops::wire::Schema>>,
     /// What the root answered it, or why it could not be read, until the host takes it.
     in_step_answered: Option<Result<be_wasm_root_api::StackInStep, String>>,
-    /// The editors of the programs the host lists, which `host.program-editors` answers: the
-    /// generation counts each change.
-    program_editors: ProgramEditors,
-    /// The root's `host.program-editors` calls waiting for them to change from those it saw.
-    program_editors_watchers: Vec<Reply<ProgramEditors, be_wasm_ops::wire::Schema>>,
     /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
     /// generation counts each change.
     memory_pressure: MemoryPressure,
@@ -231,7 +227,7 @@ struct Core<G> {
     background: bool,
     /// What the block stack's instance starts with, where the host grants it
     /// (`host.stack-start`).
-    stack_start: Option<be_wasm_root_api::StartConfig>,
+    stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps the root starts ahead of their first use (`host.warm-apps`).
     warm_apps: Vec<be_wasm_root_api::WarmApp>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
@@ -290,9 +286,12 @@ struct Core<G> {
     /// The settings the root asked the host to apply (`host.apply-settings`), each with its
     /// kind, until the host takes them.
     applied_settings: Vec<(
-        be_wasm_root_api::SettingsKind,
-        be_wasm_root_api::LayerSettings,
+        be_wasm_stack_api::SettingsKind,
+        be_wasm_stack_api::LayerSettings,
     )>,
+    /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
+    /// takes them: only the latest counts.
+    applied_remap: Option<Option<be_wasm_host_types::RemapRun>>,
     /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
     /// each kind's in order.
     settings_writes: Vec<be_wasm_root_api::KindWrites>,
@@ -331,9 +330,9 @@ struct Core<G> {
     push_device_replies:
         std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
-    lifecycle: Vec<be_wasm_root_api::Lifecycle>,
+    lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
-    lifecycle_watcher: Option<Reply<Vec<be_wasm_root_api::Lifecycle>, be_wasm_ops::wire::Schema>>,
+    lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>, be_wasm_ops::wire::Schema>>,
     /// What the host's platform asked of the block stack for its pushes that the root has not
     /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
@@ -382,7 +381,7 @@ pub struct ThumbnailAsk {
     /// thumbnail is offered to.
     pub placer: u64,
     /// What the root read, which the host offers as it stands.
-    pub read: be_wasm_root_api::ThumbnailRead,
+    pub read: be_wasm_stack_api::ThumbnailRead,
     /// The image the placer imports it as.
     pub image: u64,
 }
@@ -420,7 +419,7 @@ enum ThumbnailReply {
     Show(Reply<be_wasm_root_api::ThumbnailAnswer, be_wasm_ops::wire::Schema>),
     Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
     /// `offer-picture`, answered with the picture's size, or none.
-    Offer(Reply<Option<be_wasm_root_api::PictureSize>, be_wasm_ops::wire::Schema>),
+    Offer(Reply<Option<be_wasm_stack_api::PictureSize>, be_wasm_ops::wire::Schema>),
 }
 
 impl ThumbnailReply {
@@ -467,11 +466,6 @@ impl<G: Inline> Core<G> {
             painted: None,
             in_step: None,
             in_step_answered: None,
-            program_editors: ProgramEditors {
-                generation: 1,
-                editors: Vec::new(),
-            },
-            program_editors_watchers: Vec::new(),
             memory_pressure: MemoryPressure {
                 generation: 1,
                 pressed: false,
@@ -550,6 +544,7 @@ impl<G: Inline> Core<G> {
             host_commands: Vec::new(),
             pages: Vec::new(),
             applied_settings: Vec::new(),
+            applied_remap: None,
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
             file_asks: Vec::new(),
@@ -685,25 +680,6 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.audio);
-        }
-        answered
-    }
-
-    /// Hands the root the editors of the programs the host lists (be-sdk-api's
-    /// `list<editor-descriptor>`, encoded) as `host.program-editors` carries them, in place of
-    /// those handed before. Answers whether a root's call waited for them.
-    fn show_program_editors(&mut self, editors: Vec<u8>) -> bool {
-        if editors == self.program_editors.editors {
-            return false;
-        }
-        self.program_editors = ProgramEditors {
-            generation: self.program_editors.generation + 1,
-            editors,
-        };
-        let watching = std::mem::take(&mut self.program_editors_watchers);
-        let answered = !watching.is_empty();
-        for reply in watching {
-            reply.send(&mut self.connection, &self.program_editors);
         }
         answered
     }
@@ -957,18 +933,23 @@ impl<G: Inline> Core<G> {
     fn take_applied_settings(
         &mut self,
     ) -> Vec<(
-        be_wasm_root_api::SettingsKind,
-        be_wasm_root_api::LayerSettings,
+        be_wasm_stack_api::SettingsKind,
+        be_wasm_stack_api::LayerSettings,
     )> {
         std::mem::take(&mut self.applied_settings)
+    }
+
+    /// The remaps the root last asked the host to run, if it asked since the last call.
+    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_host_types::RemapRun>> {
+        self.applied_remap.take()
     }
 
     /// Hands the root the host's `writes` to its settings of `kind`, after those it has not
     /// heard yet (`host.settings-writes`). Answers whether a root's call waited for them.
     fn write_settings(
         &mut self,
-        kind: be_wasm_root_api::SettingsKind,
-        writes: Vec<be_wasm_root_api::SettingsWrite>,
+        kind: be_wasm_stack_api::SettingsKind,
+        writes: Vec<be_wasm_stack_api::SettingsWrite>,
     ) -> bool {
         if writes.is_empty() {
             return false;
@@ -1101,7 +1082,7 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.push_syncs)
     }
 
-    fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) -> bool {
+    fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) -> bool {
         queue_lifecycle(&mut self.lifecycle, change);
         let Some(reply) = self.lifecycle_watcher.take() else {
             return false;
@@ -1182,7 +1163,7 @@ impl<G: Inline> Core<G> {
     fn answer_picture_offer(
         &mut self,
         id: u64,
-        offered: Option<be_wasm_root_api::PictureSize>,
+        offered: Option<be_wasm_stack_api::PictureSize>,
     ) -> bool {
         let Some(ThumbnailReply::Offer(reply)) = self.take_thumbnail_reply(id) else {
             return false;
@@ -1616,12 +1597,6 @@ impl<G: Inline> Core<G> {
                 true => self.audio_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.audio),
             },
-            host::embed::Call::ProgramEditors { seen, reply } => {
-                match seen == self.program_editors.generation {
-                    true => self.program_editors_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.program_editors),
-                }
-            }
             host::embed::Call::MemoryPressure { seen, reply } => {
                 match seen == self.memory_pressure.generation {
                     true => self.memory_pressure_watchers.push(reply),
@@ -1692,6 +1667,10 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::ApplySettings { kind, held, reply } => {
                 self.applied_settings.push((kind, held));
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::ApplyRemap { run, reply } => {
+                self.applied_remap = Some(run);
                 reply.send(&mut self.connection, &());
             }
             // One call waits at a time: a later one takes the place of the one before, which
@@ -1953,8 +1932,8 @@ const MAX_LIFECYCLE: usize = 16;
 /// Queues `change` for the root (`host.lifecycle`): one the same as the last queued is told
 /// once, and at most `MAX_LIFECYCLE` wait, the oldest dropped first.
 fn queue_lifecycle(
-    queue: &mut Vec<be_wasm_root_api::Lifecycle>,
-    change: be_wasm_root_api::Lifecycle,
+    queue: &mut Vec<be_wasm_host_types::Lifecycle>,
+    change: be_wasm_host_types::Lifecycle,
 ) {
     if queue.last() == Some(&change) {
         return;

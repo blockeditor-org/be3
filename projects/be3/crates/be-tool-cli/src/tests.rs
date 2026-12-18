@@ -88,7 +88,7 @@ fn manifests() {
             .iter()
             .map(|(source, document)| (source.as_str(), document.as_str()))
             .collect();
-        std::mem::forget(be_host_stack::discovery::install_for_testing(&documents));
+        std::mem::forget(be_host_staged::discovery::install_for_testing(&documents));
     });
 }
 

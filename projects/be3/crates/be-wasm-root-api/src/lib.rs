@@ -14,21 +14,76 @@ pub use be_wasm_ops as ops;
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
+    use be_wasm_host_types::Lifecycle;
+    use be_wasm_host_types::RemapRun;
+    use be_wasm_host_types::ShownNotices;
+    use be_wasm_host_types::WindowState;
     use be_wasm_schema::Schema;
-    use be_wasm_stack_api::stack::StartConfig;
     use be_wasm_stack_api::types::LayerSettings;
-    use be_wasm_stack_api::types::Lifecycle;
     use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::PushEndpoint;
     use be_wasm_stack_api::types::ReceivedPush;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
-    use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ShownNotification;
     use be_wasm_stack_api::types::ThumbnailRead;
-    use be_wasm_stack_api::types::WindowState;
 
     use super::input::DroppedFile;
+
+    /// What the host says the block stack's instance starts with (`stack-start`), in its own
+    /// terms: the device's facts, the apps it staged and the dev workspace to open. The root
+    /// says it to the instance in the stack's (be3:stack's `start`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StackStart {
+        /// The dev workspace to open, if any (be-host's `--dev-workspace`).
+        pub dev_workspace: Option<DevWorkspace>,
+        /// The kind of device the host runs on.
+        pub device: DeviceClass,
+        /// Whether the host runs as a desktop (be-host's `--desktop`), whose session's editor
+        /// shows the windows its programs open.
+        pub desktop: bool,
+        /// The name the host gives the device ("Desktop", "Phone", or "Browser" on the web).
+        pub device_name: String,
+        /// The apps the host staged.
+        pub apps: Vec<StagedApp>,
+        /// The build's metadata (be-lib-build-id's `FILE`), if the host knows it.
+        pub build: Option<String>,
+        /// The offset of the person's time zone from UTC, in seconds.
+        pub utc_offset: i32,
+    }
+
+    /// A dev workspace to open: its server, a test's, else a local account named Dev, and the
+    /// token a test's server issues.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DevWorkspace {
+        pub server: Option<String>,
+        pub token: Option<String>,
+    }
+
+    /// The kind of device the host runs on.
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DeviceClass {
+        #[default]
+        Desktop,
+        Phone,
+        Tablet,
+        /// A tablet with an e-paper display.
+        EpaperTablet,
+    }
+
+    /// An app the host staged: its manifest's name among the staged files, the manifest's text,
+    /// and the hash staged beside its type module (`NAME.sha256`), if it has one, which a guest
+    /// cannot read.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StagedApp {
+        pub name: String,
+        pub manifest: String,
+        pub type_module_tag: Option<be_wasm_ops::ids::Hash>,
+    }
 
     /// An app the person used last time, which the root starts ahead of its first use: its
     /// staged id, its entry point and the extensions it is granted, as `be3:stack`'s
@@ -234,6 +289,11 @@ pub mod host {
         /// which clearing the site's data, or a private window, deletes: a local
         /// account made there lives there alone.
         pub kept_in_browser: bool,
+        /// Whether the host opens a page in the person's browser only within
+        /// a press, as a browser opens a tab: the root then opens none it is
+        /// asked to outside one, such as the stack's sign-in pages, and the
+        /// person presses Open browser.
+        pub opens_pages_only_in_a_press: bool,
     }
 
     /// What the person asked of the host itself, beside its block stack
@@ -258,6 +318,12 @@ pub mod host {
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
         OpenInspector,
+        /// Ask to keep what this device holds where the host keeps it in a
+        /// browser's storage (`kept-in-browser`), which the browser may delete
+        /// when it runs short of space: a local account lives there alone. The
+        /// root asks as a local account opens, and with `tell` as one is made,
+        /// when the person hears it if the browser refused.
+        KeepStorage { tell: bool },
     }
 
     // The editors the host opens in apps the root spawned, as the stack's instance names them
@@ -287,20 +353,6 @@ pub mod host {
         pub generation: u64,
         /// The question, while the host asks it.
         pub asking: Option<DisplayQuestion>,
-    }
-
-    /// The editors of the programs the host lists, as the app protocol's
-    /// `catalog` names editors (`editor-descriptor`), in be-wasm-ops'
-    /// encoding, which the root adds to the stack's catalog (`be3:stack`'s
-    /// `block-types`) it tells its apps.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ProgramEditors {
-        /// Which change of them this is, which the next `program-editors`
-        /// call names as `seen`: never 0.
-        pub generation: u64,
-        /// be-sdk-api's `list<editor-descriptor>`.
-        pub editors: Vec<u8>,
     }
 
     /// Whether the host's system is short of memory, as `memory-pressure`
@@ -538,13 +590,13 @@ pub mod host {
         /// (`push-asks`, `lifecycle`), and makes no surface, answering its frames with no layer.
         /// The same every call: a root asks once, on its first frame.
         async fn background() -> bool;
-        /// What the block stack's instance starts with (`be3:stack`'s `start`), on a host that
-        /// grants it what it needs (the network, timers, its own files and type modules), so
-        /// the root spawns it and reaches the stack through it from then on: the apps staged,
-        /// the build, the time zone, the kind of device and the dev workspace to open. None
-        /// on a host that cannot, whose own stack the root reaches (`core` and the rest). The
-        /// same every call: a root asks once.
-        async fn stack_start() -> Option<StartConfig>;
+        /// What the block stack's instance starts with, on a host that grants it what it needs
+        /// (the network, timers, its own files and type modules), so the root spawns it and
+        /// reaches the stack through it from then on: the apps staged, the build, the time
+        /// zone, the kind of device and the dev workspace to open, which the root says to the
+        /// instance (`be3:stack`'s `start`). None on a host that cannot, where the root reaches
+        /// no stack. The same every call: a root asks once.
+        async fn stack_start() -> Option<StackStart>;
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
         /// starts ahead of their first use, as be-host warmed the apps a restored workspace
         /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md); those no longer staged
@@ -648,6 +700,11 @@ pub mod host {
         /// settings, applies them and keeps them on the device. It answers at
         /// once.
         async fn apply_settings(kind: SettingsKind, held: LayerSettings);
+        /// Runs the input remaps the stack's instance holds (`be3:stack`'s
+        /// `remap-run`, which a root that reaches the stack through its
+        /// instance watches and hands on once it read them), or none. It
+        /// answers at once.
+        async fn apply_remap(run: Option<RemapRun>);
         /// The host's writes to the settings it applies itself since this was
         /// last answered (keeping or reverting a display mode, cycling the
         /// theme), each kind's in order, once there are some, which a root that
@@ -714,12 +771,6 @@ pub mod host {
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
-        /// The editors of the programs the host lists, once they differ from
-        /// the generation `seen`, as `notices` answers: the root adds them to
-        /// the stack's catalog it tells every app it embeds, which reads its
-        /// block types' names and icons from it.
-        #[standing]
-        async fn program_editors(seen: u64) -> ProgramEditors;
         /// How the block whose thumbnail the root read through the stack's
         /// instance (`read`, its `thumbnail`) is shown, placed as a preview by an
         /// editor in the root's `placer` instance, as `thumbnail` answers for
@@ -1043,8 +1094,8 @@ pub mod frames {
 /// and `offline`).
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod stack_state {
+    use be_wasm_host_types::InStep;
     use be_wasm_schema::Schema;
-    use be_wasm_stack_api::types::InStep;
 
     /// Which block stack the root reaches, and what drive waits on of it.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -1116,29 +1167,12 @@ pub fn executor<
     }))
 }
 
-/// Defined by the stack's instance, which says them (`be3:stack`).
-pub use be_wasm_stack_api::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, DevWorkspace, DeviceClass, EditorApp, EditorAsks, FoundApp, HeldLayers,
-    HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
-    LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
-    ShownNotification, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,
-    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
-    WindowMenuAsk, WindowState,
-};
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
-    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow,
-    ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer,
-    ViewRect, WarmApp,
+    AboutHost, AudioStatuses, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion,
+    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
+    LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PlayerStatus, PowerAction,
+    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StackStart,
+    StagedApp, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

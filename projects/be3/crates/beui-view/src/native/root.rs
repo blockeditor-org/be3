@@ -22,9 +22,7 @@ pub(crate) fn root(props: RootProps) -> Root {
         let Some(window) = window() else {
             return;
         };
-        with_document(|document| {
-            document.update_appearance(window, |appearance| appearance.clear_color = color)
-        });
+        with_document(|document| document.set_clear_color(window, color));
     });
     if let Some(title) = title {
         create_effect(move || {

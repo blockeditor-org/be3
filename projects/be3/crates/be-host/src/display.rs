@@ -21,7 +21,7 @@ use linux::apply;
 pub(crate) use linux::{epaper, run_epaper, run_screen_input, start, stop};
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn start(_setup: &beui::native::Setup) {}
+pub(crate) fn start(_setup: &be_lib_window_system::app::Setup) {}
 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn epaper() -> bool {

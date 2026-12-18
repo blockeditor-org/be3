@@ -4059,10 +4059,14 @@ where
         self.covered = true;
     }
 
+    /// Whether it holds nothing the order lacks: no edit unsent, waiting or in doubt, no seal
+    /// owed, and no replacement queued or on its way (`replacing_from`), which is an edit too,
+    /// though its stash and reload are not sent yet.
     fn is_clean(&self) -> bool {
         self.pending.is_empty()
             && self.unsent.is_empty()
             && self.doubtful.is_empty()
+            && self.replacing_from.is_none()
             && !self.owes()
     }
 

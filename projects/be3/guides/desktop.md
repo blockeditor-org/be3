@@ -17,8 +17,7 @@ no `--desktop`.
 Only `--desktop` hosts program windows: `Platform::desktop` (`src/host_platform.rs`), set by `run_as_desktop`, makes be-host
 start the platform's `DesktopHost` (Linux's compositor and Xwayland, Windows' window watcher), and
 only then are the package's `windows` and `programs` offered. Any other run answers those two
-`unsupported`, so it lists no program windows, no programs to launch and no program as an editor of
-a block. A desktop refuses to start on a data directory another be-host already runs on
+`unsupported`, so it lists no program windows and no programs to launch. A desktop refuses to start on a data directory another be-host already runs on
 (projects/be3/guides/running/native.md).
 
 Under the root, which be-host runs natively (projects/be3/guides/apps/runtime.md, The root guest), `--desktop`
@@ -57,7 +56,7 @@ A compositor in another language could implement it from its description alone.
 - An app uses it only by naming `be3:desktop` in its manifest's `extensions`: the desktop app,
   workspace-ui (for program windows) and settings (displays, input devices, remaps). The host
   denies every other app.
-- What is published: be-host-blocks' `published` (`offered`). On Linux, the whole package (its
+- What is published: be-host-grants' `published` (`offered`). On Linux, the whole package (its
   `windows` and `programs` only under `--desktop`); on Windows, under `--desktop` only, `windows`,
   `programs` and `power`. Elsewhere every watch answers `unsupported` and calls are dropped.
 - Each watch is published as soon as the service behind it runs, even empty.
@@ -93,8 +92,7 @@ calls `desk.deliver(&mut c)` (the platform's hand-overs and logind, `Programs`, 
 
 The host keeps what it knows of each window in be-host-desktop's `KnownWindow` and publishes only
 its `listed()` part, from an effect (`desktop_host::publish_windows`) over the platform's windows
-(`DesktopHost::listed`, which tracks what it reads) and the windows bound to a block's editor
-(`programs::bound_windows`, a signal), so nothing compares a counter each frame.
+(`DesktopHost::listed`, which tracks what it reads), so nothing compares a counter each frame.
 `be_host_desktop::naming::window_name` names a window everywhere it shows: the program's name, then
 " — " and the window's title when it says more. The name comes first from
 the program the desktop launched the window from (`origin.program`), else the desktop entry (Linux)

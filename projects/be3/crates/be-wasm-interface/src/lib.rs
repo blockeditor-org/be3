@@ -400,8 +400,6 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     // from what it was given.
     let mut described = interface_of(&as_written).expect("marked an interface");
     described.package = options.package.clone();
-    let ids = interface_ids(&read_interfaces()?, &read_lock()?, &described)
-        .map_err(|error| syn::Error::new(Span::call_site(), error))?;
     let Some((_, items)) = module.content.take() else {
         return Err(syn::Error::new_spanned(
             &module,
@@ -421,6 +419,10 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             item => kept.push(item),
         }
     }
+    // Refused before the lockfile is read, which names only what compiles.
+    let watched = watched(&methods, &resources)?;
+    let ids = interface_ids(&read_interfaces()?, &read_lock()?, &described)
+        .map_err(|error| syn::Error::new(Span::call_site(), error))?;
     // What the macro names for two methods would be one item: refused by name. (Its names live
     // in `__args` and `embed::Call`, which the module's own items never meet.)
     let mut taken: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
@@ -452,7 +454,6 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     }
     let args = arguments(&methods);
     let interface_name = format!("{}/{interface}", options.package);
-    let watched = watched(&methods, &resources);
     let watches = watched.iter().map(|(_, open, next, _)| {
         let (open, next) = (&open.constant, &next.constant);
         quote! {
@@ -579,31 +580,45 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
 
 /// The resources that are latest-value watches (`be_wasm_ops::Watched`): named `*Watch`, with a
 /// constructor taking nothing and one method, `async fn next(&self) -> T`; each with its
-/// constructor, its `next` and `T`.
+/// constructor, its `next` and `T`. Every `*Watch` is a watch, whose `next` is standing: one that
+/// is not shaped as one (a constructor, and a `next` taking nothing and answering once) is
+/// refused rather than counted as something else.
 fn watched<'a>(
     methods: &'a [Method],
     resources: &'a [Ident],
-) -> Vec<(&'a Ident, &'a Method, &'a Method, &'a Type)> {
-    resources
-        .iter()
-        .filter(|resource| resource.to_string().ends_with("Watch"))
-        .filter_map(|resource| {
-            let of: Vec<&Method> = methods
-                .iter()
-                .filter(|method| method.resource.as_ref() == Some(resource))
-                .collect();
-            let open = of
-                .iter()
-                .find(|method| matches!(method.answer, Answer::Made) && method.params.is_empty())?;
-            let next = of
-                .iter()
-                .find(|method| method.ident == "next" && method.params.is_empty())?;
-            let Answer::Call(value) = &next.answer else {
-                return None;
-            };
-            (of.len() == 2).then_some((resource, *open, *next, value))
-        })
-        .collect()
+) -> syn::Result<Vec<(&'a Ident, &'a Method, &'a Method, &'a Type)>> {
+    let mut watched = Vec::new();
+    for resource in resources {
+        if !resource.to_string().ends_with("Watch") {
+            continue;
+        }
+        let of: Vec<&Method> = methods
+            .iter()
+            .filter(|method| method.resource.as_ref() == Some(resource))
+            .collect();
+        let open = of
+            .iter()
+            .find(|method| matches!(method.answer, Answer::Made));
+        let next = of.iter().find(|method| {
+            method.ident == "next"
+                && method.params.is_empty()
+                && matches!(method.answer, Answer::Call(_))
+        });
+        let (Some(open), Some(next), 2) = (open, next, of.len()) else {
+            return Err(syn::Error::new(
+                resource.span(),
+                format!(
+                    "`{resource}` is named as a watch, which has a constructor and one method, \
+                     `async fn next(&self) -> T`, answering once what it watches changed: give it \
+                     that shape, or a name not ending in `Watch`"
+                ),
+            ));
+        };
+        if let (true, Answer::Call(value)) = (open.params.is_empty(), &next.answer) {
+            watched.push((resource, *open, *next, value));
+        }
+    }
+    Ok(watched)
 }
 
 fn arguments(methods: &[Method]) -> TokenStream {

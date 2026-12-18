@@ -10,7 +10,8 @@ use beui_types::{CursorIcon, HostPlacement, Pos2, Vec2, WindowId, WindowReport, 
 
 use crate::display::Layer;
 use crate::frame_output::{EscapedOutput, Moved};
-use crate::window::{Appearance, WindowHosting, WindowState};
+use crate::window::WindowHosting;
+use be_lib_window_system::window::{Appearance, WindowState};
 
 #[derive(Clone, Default)]
 pub(crate) struct KnownWindow {

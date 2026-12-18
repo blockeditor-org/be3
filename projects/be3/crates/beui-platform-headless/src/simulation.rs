@@ -1,5 +1,6 @@
-use beui_core::clipboard::{Clip, PasteAnswer};
-use beui_core::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
 use beui_runner::PlatformServices;
 use beui_types::Vec2;
 

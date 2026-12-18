@@ -19,6 +19,7 @@ be-block-store = { path = "../be-block-store" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-block-vcs = { path = "../be-block-vcs" }
 be-host-base = { path = "../be-host-base" }
+be-host-staged = { path = "../be-host-staged" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
@@ -26,6 +27,7 @@ be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-lib-search = { path = "../be-lib-search" }
 futures-util = { workspace = true, features = ["default", "io"] }
 be-sdk-type-host = { path = "../be-sdk-type-host" }
@@ -46,12 +48,8 @@ be-wasm-host = { path = "../be-wasm-host" }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
 # A guest (the block stack's instance): its loop runs on its executor.
-[target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 be-wasm-ops = { path = "../be-wasm-ops" }
-
-# The browser's program (wasm32-wasip1-threads, whose target has atomics).
-[target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
-wasm-bindgen-futures.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }

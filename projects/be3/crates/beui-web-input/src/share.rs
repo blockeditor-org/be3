@@ -48,7 +48,7 @@ pub fn has_share_sheet() -> bool {
 
 /// Hands `clip`'s plain text to the share sheet, as its `url` when it is one link. The browser
 /// shares only within the user gesture a press makes.
-pub fn share(clip: &beui_types::Clip) {
+pub fn share(clip: &be_lib_window_system::clip::Clip) {
     let Some(navigator) = navigator() else {
         return;
     };
@@ -56,7 +56,7 @@ pub fn share(clip: &beui_types::Clip) {
         return;
     };
     let data = ShareData::new();
-    match beui_types::clip::shared_link(&text) {
+    match be_lib_window_system::clip::shared_link(&text) {
         Some(link) => data.set_url(link),
         None => data.set_text(&text),
     }

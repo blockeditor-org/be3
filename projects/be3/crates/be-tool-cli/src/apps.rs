@@ -1,5 +1,5 @@
 //! What `be` knows of block types from the apps' manifests, which it reads as be-host does,
-//! through `be_host_stack::discovery` (`crate::release`).
+//! through `be_host_staged::discovery` (`crate::release`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Once, PoisonError};
@@ -12,9 +12,9 @@ static NAMES: Mutex<Option<HashMap<Uuid, &'static str>>> = Mutex::new(None);
 /// The apps discovery found; the first call, whichever command needs them first, reports
 /// what discovery could not read (a deployed `be` whose release did not answer, a manifest
 /// that did not parse), once.
-pub fn found() -> Arc<be_host_stack::discovery::Apps> {
+pub fn found() -> Arc<be_host_stack::apps::Apps> {
     static REPORTED: Once = Once::new();
-    let apps = be_host_stack::discovery::apps();
+    let apps = be_host_stack::apps::apps();
     REPORTED.call_once(|| {
         for error in apps.errors() {
             eprintln!("be: {error}");

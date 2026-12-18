@@ -12,13 +12,13 @@ use std::time::Duration;
 use super::nanos;
 use be_host_base::notices;
 use be_lib_ui_types::ClipItem;
-use be_wasm_root_api::{
-    AboutHost, CoreFailure, DisplayQuestion, HostView, Notice, SettingsKind, StatisticRow,
-};
+use be_lib_window_system::clip::Clip;
+use be_wasm_host_types::Notice;
+use be_wasm_root_api::{AboutHost, CoreFailure, DisplayQuestion, HostView, StatisticRow};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
-use beui::Clip;
+use be_wasm_stack_api::SettingsKind;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::host_platform::Platform;
@@ -299,20 +299,10 @@ impl PushRelay {
     }
 }
 
-/// Hands the root the editors of the programs listed (`host.program-editors`) once they
-/// changed, which it adds to the block types' editors.
-pub(super) fn show_program_editors(
-    root: &mut Root,
-    programs: &mut be_host_base::program_editors::Hearing,
-) {
-    if let Some(programs) = programs.take() {
-        root.show_program_editors(be_sdk_api::ops::encode(&programs));
-    }
-}
-
 /// Does what the root asked of the host itself since the last frame: the pages it opens
 /// (`host.open-page`), its commands of the host (`ask-host`), and the settings the host applies
-/// itself as the stack the root reaches holds them (`apply-settings`).
+/// itself as the stack the root reaches holds them (`apply-settings`), and the input remaps it
+/// holds (`apply-remap`).
 pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
     for (page, sign_in) in root.take_pages() {
         core.open_root_page(&page, sign_in);
@@ -326,6 +316,9 @@ pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::n
             SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
             SettingsKind::Input => platform.input.apply_held(&platform.host_state, held),
         }
+    }
+    if let Some(run) = root.take_applied_remap() {
+        be_host_desktop::remap::apply(run.map(|run| (run.app, run.module, run.config)));
     }
 }
 
@@ -344,6 +337,8 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         // Closing be-host is offered everywhere but a browser.
         can_close: !cfg!(target_arch = "wasm32"),
         kept_in_browser: cfg!(target_arch = "wasm32"),
+        // A browser opens a tab only within a press.
+        opens_pages_only_in_a_press: cfg!(target_arch = "wasm32"),
     }
 }
 
@@ -557,11 +552,11 @@ fn serve_windows(core: &Platform, root: &mut Root) {
 #[cfg(not(target_arch = "wasm32"))]
 fn window_state(
     status: be_host_desktop::window_body::WindowStatus,
-) -> be_wasm_root_api::WindowState {
+) -> be_wasm_host_types::WindowState {
     let intrinsic = status.intrinsic();
-    be_wasm_root_api::WindowState {
+    be_wasm_host_types::WindowState {
         title: status.title,
-        icon: status.icon.map(|icon| be_wasm_root_api::WindowIcon {
+        icon: status.icon.map(|icon| be_wasm_host_types::WindowIcon {
             width: icon.width,
             height: icon.height,
             rgba: icon.rgba,
@@ -572,12 +567,12 @@ fn window_state(
         minimized: status.minimized,
         fullscreen: status.fullscreen,
         notice: status.notice,
-        menu_asked: status.menu.map(|ask| be_wasm_root_api::WindowMenuAsk {
+        menu_asked: status.menu.map(|ask| be_wasm_host_types::WindowMenuAsk {
             asked: ask.asked,
             x: ask.at.x,
             y: ask.at.y,
         }),
-        intrinsic: intrinsic.map(|size| be_wasm_root_api::ViewSize {
+        intrinsic: intrinsic.map(|size| be_wasm_host_types::ViewSize {
             width: size.x,
             height: size.y,
         }),

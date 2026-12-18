@@ -119,7 +119,7 @@ pub(crate) fn headless(
     if let Some(origin) = clock {
         context.set_clock(origin);
     }
-    let window = beui::native::WindowSize { size, scale: 1.0 };
+    let window = be_lib_window_system::window::WindowSize { size, scale: 1.0 };
     beui_host::native::testing::Stepped::new(context, shell, window, screen)
 }
 
@@ -360,11 +360,9 @@ pub struct RootShell {
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
     /// Wakes the window for a frame, which asks the root for what drive asked.
-    waker: Option<beui::native::Waker>,
+    waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
     notices: Option<u64>,
-    /// The programs' editors as they are pushed to the root (`show_program_editors`).
-    program_editors: be_host_base::program_editors::Hearing,
     /// What the window's clipboard answered the root's pastes with, by their ids, until the
     /// root is handed them.
     pasted: Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
@@ -542,7 +540,6 @@ impl RootShell {
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
-            program_editors: Default::default(),
             pasted: Rc::default(),
             memory: None,
             tree: be_sdk_app_host::accessibility::Graft::new(
@@ -570,14 +567,14 @@ impl RootShell {
         // or replaced, no instance does.
         let running = self.root.as_ref().map(|_| self.roots_started);
         if self.shell_named_by.is_some() && self.shell_named_by != running {
-            be_host_blocks::platform_grant::clear_shell();
+            be_host_grants::platform_grant::clear_shell();
             self.shell_named_by = None;
             self.session_shows = false;
         }
         if let (Some(root), Some(started)) = (self.root.as_mut(), running)
             && let Some(shell) = root.take_shell()
         {
-            be_host_blocks::platform_grant::set_shell(started, shell);
+            be_host_grants::platform_grant::set_shell(started, shell);
             self.shell_named_by = Some(started);
             self.session_shows = shell.is_some();
         }
@@ -644,7 +641,7 @@ impl RootShell {
         }
         for ask in root.take_data_reads() {
             let data_read = std::sync::Arc::clone(&self.data_read);
-            be_host_stack::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
+            be_host_staged::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
                 data_read
                     .lock()
                     .unwrap_or_else(|held| held.into_inner())
@@ -722,7 +719,7 @@ impl RootShell {
 
     /// Tells the root what happened to the app, which it tells the stack's instance it reaches
     /// (`host.lifecycle`): none while no root runs.
-    fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) {
+    fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) {
         if let Some(root) = self.root.as_mut() {
             let _ = root.tell_lifecycle(change);
         }
@@ -768,7 +765,7 @@ impl RootShell {
     /// Connects the root it started to the window `setup` sets up: the device it and its apps
     /// draw on, and its wakes.
     #[cfg(not(target_arch = "wasm32"))]
-    fn connect_root(&mut self, setup: &beui::native::Setup) {
+    fn connect_root(&mut self, setup: &be_lib_window_system::app::Setup) {
         let simulated = self.sim.is_some();
         if let Some(root) = &mut self.root {
             window::connect(root, self.display.as_ref(), setup, simulated);
@@ -795,7 +792,7 @@ impl RootShell {
         // What the host wrote of its settings for the root it applies itself.
         self.core.drain_display_writes(None);
         // No instance of the stopped root holds the shell any more.
-        be_host_blocks::platform_grant::clear_shell();
+        be_host_grants::platform_grant::clear_shell();
         self.shell_named_by = None;
         self.session_shows = false;
         self.push.stopped();
@@ -849,13 +846,14 @@ impl RootShell {
     /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
     /// apps staged beside the executable, the build, the time zone and the dev workspace.
     #[cfg(not(target_arch = "wasm32"))]
-    fn stack_start(&self) -> Option<be_wasm_root_api::StartConfig> {
-        let (build, apps) = be_host_stack::types::staged_for_instance();
-        Some(be_wasm_root_api::StartConfig {
+    fn stack_start(&self) -> Option<be_wasm_root_api::StackStart> {
+        let (build, apps) = be_host_staged::staged_for_instance();
+        Some(be_wasm_root_api::StackStart {
             dev_workspace: self.dev_workspace.clone(),
-            device: be_host_stack::device_class::to_stack(crate::device_class()),
+            device: be_host_staged::device_class::to_root(crate::device_class()),
             desktop: self.core.desktop,
-            device_name: be_host_core::root_settings::device_name(crate::device_class()).to_owned(),
+            device_name: be_host_staged::device_class::device_name(crate::device_class())
+                .to_owned(),
             apps,
             build,
             utc_offset: self.utc_offset(),
@@ -870,7 +868,7 @@ impl RootShell {
         let Ok(apps) = self.core.host_state.warm_apps() else {
             return Vec::new();
         };
-        let manifests = be_host_stack::discovery::manifests();
+        let manifests = be_host_staged::discovery::manifests();
         apps.iter()
             .filter_map(|app| {
                 manifests
@@ -967,15 +965,16 @@ impl RootShell {
         root.pin_wall_clock(
             beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
         );
-        // The host's writes to the settings it applies itself go to the stack the root reaches:
-        // its instance's through the root (`settings-writes`), else the host's own.
+        // The host's writes to the settings it applies itself go to the stack's instance through
+        // the root (`settings-writes`) while the root reaches one; they are applied and kept on
+        // the device either way.
         let reaches_instance = self
             .in_step
             .as_ref()
             .is_some_and(|in_step| in_step.instance.is_some());
         match reaches_instance {
             true => self.core.drain_display_writes(Some(&mut |writes| {
-                root.write_settings(be_wasm_root_api::SettingsKind::Display, writes)
+                root.write_settings(be_wasm_stack_api::SettingsKind::Display, writes)
             })),
             false => self.core.drain_display_writes(None),
         }
@@ -1006,7 +1005,6 @@ impl RootShell {
                 .clock
                 .deadline(self.pass, context.clock_stopped(), since(Instant::now()));
         show_notices(root, &mut self.notices);
-        show_program_editors(root, &mut self.program_editors);
         show_statistics(root, &mut self.memory);
         show_memory_pressure(root);
         for (id, item) in self.pasted.take() {
@@ -1374,7 +1372,7 @@ struct RootWindow {
 /// the root said of it last (`stack-state.in-step`), and nothing until it first says.
 impl RootShell {
     /// What the stack's instance the root reaches says, while it reaches one.
-    fn reached_instance(&self) -> Option<&be_wasm_root_api::InStep> {
+    fn reached_instance(&self) -> Option<&be_wasm_host_types::InStep> {
         self.in_step.as_ref()?.instance.as_ref()
     }
     /// Why the stack keeps a driver waiting, in two parts: the session's own, and the
@@ -1498,7 +1496,7 @@ impl RootShell {
 }
 
 impl beui::native::Program for RootShell {
-    fn setup(&mut self, setup: &beui::native::Setup) {
+    fn setup(&mut self, setup: &be_lib_window_system::app::Setup) {
         self.waker = Some(setup.waker.clone());
         // A notice shown wakes the window, whose next frame hands it to the root.
         let waker = setup.waker.clone();
@@ -1532,7 +1530,7 @@ impl beui::native::Program for RootShell {
         }
     }
 
-    fn renderer_replaced(&mut self, setup: &beui::native::Setup) {
+    fn renderer_replaced(&mut self, setup: &be_lib_window_system::app::Setup) {
         if self.core.desktop {
             Host::replace_gpu(setup);
         }
@@ -1575,15 +1573,15 @@ impl beui::native::Program for RootShell {
             // begins, since telling it each frame would leave it something to hear every frame,
             // so it never settles.
             if !was_hurried {
-                self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+                self.tell_lifecycle(be_wasm_host_types::Lifecycle::Hurried);
             }
         } else if was_hurried {
-            self.tell_lifecycle(be_wasm_root_api::Lifecycle::Unhurried);
+            self.tell_lifecycle(be_wasm_host_types::Lifecycle::Unhurried);
         }
         self.pastes_held = context.drive().pastes_held();
         let held = context.drive().store_held();
         if std::mem::replace(&mut self.saves_held, held) != held {
-            self.tell_lifecycle(be_wasm_root_api::Lifecycle::SavesHeld(held));
+            self.tell_lifecycle(be_wasm_host_types::Lifecycle::SavesHeld(held));
         }
         // The desktop host before the core: a window it took in this frame is in the list the
         // core publishes in it.
@@ -1842,13 +1840,13 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root hears it, which tells the stack's instance it reaches.
-    fn lifecycle(&mut self, change: beui::native::Lifecycle) {
-        use be_wasm_root_api::Lifecycle;
+    fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
+        use be_wasm_host_types::Lifecycle;
         self.tell_lifecycle(match change {
-            beui::native::Lifecycle::Background => Lifecycle::Background,
-            beui::native::Lifecycle::Foreground
-            | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => Lifecycle::Foreground,
+            be_lib_window_system::app::Lifecycle::Background => Lifecycle::Background,
+            be_lib_window_system::app::Lifecycle::Foreground
+            | be_lib_window_system::app::Lifecycle::Focused
+            | be_lib_window_system::app::Lifecycle::NetworkChanged => Lifecycle::Foreground,
         });
     }
 
@@ -1929,7 +1927,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
-        be_host_blocks::platform_grant::clear_shell();
+        be_host_grants::platform_grant::clear_shell();
         self.shell_named_by = None;
         self.session_shows = false;
         if self.core.desktop {

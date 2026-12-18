@@ -404,6 +404,7 @@ struct Unjournaled
   8 seal_retry_at
   9 merge_failures
   10 resubmits_through
+  11 recent
 
 struct Written
   1 bytes

@@ -166,7 +166,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   directory of the origin private file system (`Capabilities::files` names where they are
   kept), which a files.js worker started beside the instance answers as its `/data`. The web
   grants staged apps everything but a platform extension, which it offers none of yet. An extension
-  a host offers nothing of is granted as nothing, natively too (be-host-blocks'
+  a host offers nothing of is granted as nothing, natively too (be-host-grants'
   `platform_grant::grant`): the app runs without it, its calls of it refused as not offered. A guest granted
   the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
   children as nested workers (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
@@ -347,13 +347,17 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   page in the person's browser with the host's own capability (the browser sign-in's;
   `Root::take_pages`), and none in a login session, whose own sign-in shows it; the stack's
   instance hands the pages it asks to open over through `be3:stack`'s `sign-in-pages`, which
-  a root reaching the stack through it opens with `host.open-page` as sign-in pages. The
+  a root reaching the stack through it opens with `host.open-page` as sign-in pages, but for a
+  host that opens a page only within a press (`opens-pages-only-in-a-press`, the web's page),
+  where the person presses Open browser instead. The
   settings the host applies itself (projects/be3/guides/blocks/workspaces.md) go between the host and a
   stack's instance through the root, which holds the layer blocks it names itself:
   `host.apply-settings` hands the host each layer's
   settings as the instance holds them, to layer, apply and keep (`Root::take_applied_settings`),
   and `host.settings-writes` hands the root the host's writes to them, once there are some
-  (`Root::write_settings`).
+  (`Root::write_settings`); `host.apply-remap` hands it the input remaps the instance reads
+  from the remapper block those settings name (`be3:stack`'s `remap-run`,
+  `Root::take_applied_remap`).
   A secret the stack hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own, `be3:stack`'s `make-secret`,
@@ -910,7 +914,7 @@ instances something touched, so an idle instance costs nothing. Work off the
 frame runs in a worker (projects/be3/guides/adding_an_app.md, Workers; the PDF editor
 renders pages in one): its answer wakes the host, which steps the app with it,
 and the app asks for a frame through `request_repaint` or a
-`be_sdk_beui::native::Waker`.
+`be_lib_window_system::app::Waker`.
 
 ## Headless
 
@@ -954,7 +958,7 @@ the account and organization on the machine is refused before it starts
 `be_hosts_a_block_while_no_other_device_does`, `a_second_be_host_of_an_organization_is_refused`.
 
 `be` finds its apps as be-host does (`be_tool_cli::release`), through
-`be_host_stack::discovery`: the manifests, the type modules it reads blocks through
+`be_host_staged::discovery` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through
 (`be_host_stack::types::app_sources`, projects/be3/guides/type_modules.md, "Hosts") and the apps whose
 host components it runs. No app's wasm, manifest, type module, list or hash is compiled
 into it, so an app changing never relinks `be`. A build that was
@@ -967,7 +971,7 @@ stages every manifest and type module and no module. The tests stage the counter
 `BE_BUNDLE` and install every editor's manifest. `:native`, `be` alone as a deploy ships it,
 finds none built here. A deployed `be` ships alone, so it reads its release's apps: the
 web bundle a deploy publishes at `data/BUILD/web/` on the mirror (projects/be3/guides/hosting.md,
-Deploying), staged as be-host stages them, served to be-host-stack's discovery
+Deploying), staged as be-host stages them, served to be-host-staged's discovery
 through `use_assets` (a reader in place of the bundle beside the executable, as
 Android's assets are). Serving it downloads nothing (`be` reads its own `build-info.json`,
 never the release's), so a command that needs no block type fetches nothing; the first that

@@ -5,14 +5,15 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use beui_core::clipboard::PasteAnswer;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::window::{Resize, WindowSize, WindowState};
 use beui_core::context::Context;
-use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
-use beui_core::file_saver::{FileSaveAnswer, FileSaveRequest};
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::FrameTimes;
 use beui_core::program::accessibility_dump::{ACTIONS, AccessibilityDump, Line, Rendered};
-use beui_core::window::{Resize, WindowSize, WindowState};
 use beui_runner::renderer::Capture;
 use beui_runner::{Above, Frame, Incoming, Layer, LayerFrame, PlatformServices, Shown, Units};
 use beui_types::ActionGroup;
@@ -20,7 +21,6 @@ use beui_types::ClipItem;
 use beui_types::FileSave;
 use beui_types::Keyboard;
 use beui_types::WindowId;
-use beui_types::clip::Clip;
 use beui_types::clipboard::formats;
 use beui_types::drive;
 use beui_types::{DroppedFile, FileDrag};
@@ -271,7 +271,7 @@ impl Layer for Drive {
         self.context = Some(context.clone());
     }
 
-    fn setup(&mut self, setup: &beui_core::program::Setup) {
+    fn setup(&mut self, setup: &be_lib_window_system::app::Setup) {
         self.session.borrow().inbox.set_waker(setup.waker.clone());
     }
 
@@ -923,6 +923,12 @@ impl Session {
         // Only the program's own reasons may wait outside it: a frame drive is owed never does.
         self.outside = busy.is_empty() && frame.program.waits_on_outside();
         busy.extend(frame.program.busy());
+        // A command waits until nothing is busy, so a reason that names nothing leaves a hang
+        // that cannot be read.
+        debug_assert!(
+            busy.iter().all(|reason| !reason.trim().is_empty()),
+            "a program was busy for a reason that names nothing: {busy:?}"
+        );
         let out_of_step = match &self.active {
             Some(Active {
                 phase: Phase::Syncing,
@@ -979,7 +985,7 @@ impl Session {
                     shown,
                     shown.size,
                     view.pixels_per_point,
-                    shown.window.appearance.clear_color,
+                    shown.window.appearance.clear_color.into(),
                     beui_core::painting::Punches::Erase,
                 ),
                 None => Err(format!(
@@ -1519,7 +1525,7 @@ impl Session {
             "network" => {
                 frame
                     .program
-                    .lifecycle(beui_core::program::Lifecycle::NetworkChanged);
+                    .lifecycle(be_lib_window_system::app::Lifecycle::NetworkChanged);
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hurry" => {
@@ -2090,12 +2096,8 @@ impl Session {
         ));
         match &window.cursor_image {
             Some(image) => text.push_str(&format!(
-                "cursor image {}x{}, hotspot {},{} (else {:?})\n",
-                image.size.x,
-                image.size.y,
-                image.hotspot.x,
-                image.hotspot.y,
-                window.requests.cursor
+                "cursor image {}x{} pixels, hotspot {},{} (else {:?})\n",
+                image.width, image.height, image.hotspot.0, image.hotspot.1, window.requests.cursor
             )),
             None => text.push_str(&format!("cursor {:?}\n", window.requests.cursor)),
         }

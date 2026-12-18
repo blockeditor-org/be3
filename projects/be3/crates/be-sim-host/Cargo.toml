@@ -17,6 +17,8 @@ be-sim = { path = "../be-sim" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }
@@ -24,7 +26,7 @@ wgpu = { workspace = true, features = ["noop"] }
 [dev-dependencies]
 beui = { path = "../beui" }
 be-block-protocol = { path = "../be-block-protocol" }
-be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-sdk-root-testing = { path = "../be-sdk-root-testing" }

@@ -15,9 +15,11 @@ tag of its sessions), one instance per app; and the host's own types
 in process as its `BlockTypes`.
 
 A type's name, icon, color, child edits and press come from the declaring
-manifest (or `be_host_stack::host_block_types`), held by discovery
-(`editors/app/discovery.rs`), so a type is known before its module starts; an
-app that declares a taken type or edits an undeclared one is refused. The
+manifest (or `be_host_stack::apps::host_block_types`), held by the stack's apps
+(be-host-stack's `apps.rs`, over the manifests be-host-staged's `discovery` reads), so a
+type is known before its module starts; an app that declares a taken type or edits an
+undeclared one is refused there, while be-host, which links no stack, takes every staged
+manifest that parses. The
 registry (`be_block_type_host::modules`, sources listed in
 `be-host-stack/src/types.rs`) starts an app's module only once a block of its
 types needs it, so `be_host_stack::kind_of` is `None` until then and the worker
@@ -160,9 +162,8 @@ be-block-type-host's registry, which only the worker reads; what the worker show
 be-host-base's notices goes in an update too (`seen::notice`), as answers do.
 
 The reader and the worker share one process's channels and one `Handover`: natively the worker
-is a thread, in a guest a task on its executor. The web's page runs no stack: be-host-stack
-builds there only for what needs none (`discovery`, `types`, `device_class`; its `web.rs`
-platform starts nothing).
+is a thread, in a guest a task on its executor. be-host links no stack: it reaches the one its
+root's instance runs, and finds its staged apps through be-host-staged.
 
 Tests wait on the stack with `be_host_stack::wait_until(what, read)`, which
 fails at the caller, naming `what` ("opened the note"), after `WAIT_LIMIT`
@@ -269,7 +270,14 @@ joins a session of another build and diverges
 order numbered while the join was on its way reaches the replica it opens
 before its edits are given again, so one the order took meanwhile is not
 submitted twice: the join's journal may predate it, and each opening numbers
-its submissions from a fresh counter. `Connection::is_closed` reads true as soon as `close` is called, a moment
+its submissions from a fresh counter. A replacement of the content
+(`change.replace`, a file put over it), which the replica makes by a stash and a
+reload rather than as an edit of the order, waits in `Open::replay` while the
+made-up session is one for a join on its way or for a block the server lacks
+yet (`Replayed::Change::deferred`): it counts as an edit the replica has not
+taken, and the replica opened on the session it joined is given it. Offline, a
+replacement stashes on the device as it would online. Until a replacement lands,
+the replica's status is not clean (`replacing_from`). `Connection::is_closed` reads true as soon as `close` is called, a moment
 before `Connection::closed` says so, so be-host's link never hands a new stack
 the connection a stopping stack closed.
 

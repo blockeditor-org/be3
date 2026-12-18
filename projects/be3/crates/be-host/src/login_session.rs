@@ -26,7 +26,7 @@ use sleep::{Inhibit, SleepGuard};
 const SHOWN_FRAMES: u32 = 2;
 const SECOND: Duration = Duration::from_secs(1);
 
-pub(crate) fn owns_a_seat(setup: &beui::native::Setup) -> bool {
+pub(crate) fn owns_a_seat(setup: &be_lib_window_system::app::Setup) -> bool {
     setup.get::<beui_platform_drm::DisplayControl>().is_some()
 }
 
@@ -269,11 +269,11 @@ impl SessionControl for Live<'_> {
     }
 
     fn windows(&self) -> usize {
-        Host::listed(&[]).len()
+        Host::listed().len()
     }
 
     fn close_windows(&mut self) {
-        for window in Host::listed(&[]) {
+        for window in Host::listed() {
             Host::close(window.id);
         }
         be_host_base::host::wake();

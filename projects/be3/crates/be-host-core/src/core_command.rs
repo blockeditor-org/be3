@@ -6,7 +6,7 @@ use be_host_base::host_state::ServerLocation;
 use be_host_base::notices;
 use be_host_stack::accounts;
 use be_wasm_password::Password;
-use be_wasm_root_api::{CoreCommand, MemberRole, NewAccount};
+use be_wasm_stack_api::{CoreCommand, MemberRole, NewAccount};
 use uuid::Uuid;
 
 use crate::{AccountForm, NO_SERVER, OrganizationOperation, StackState};

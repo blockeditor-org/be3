@@ -13,6 +13,7 @@ use std::{
     task::{Poll, Waker},
 };
 
+use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
 use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
@@ -21,10 +22,9 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, InStep,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
     OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
-    stack::embed as stack,
+    ShownChild, StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
@@ -537,12 +537,12 @@ thread_local! {
 struct Told {
     hurried: bool,
     /// The last `Lifecycle::Rest`, `Lifecycle::PushDevice` and `Lifecycle::SavesHeld` told.
-    device: Vec<be_wasm_stack_api::Lifecycle>,
+    device: Vec<be_wasm_host_types::Lifecycle>,
 }
 
 impl Told {
-    fn hear(&mut self, change: be_wasm_stack_api::Lifecycle) {
-        use be_wasm_stack_api::Lifecycle;
+    fn hear(&mut self, change: be_wasm_host_types::Lifecycle) {
+        use be_wasm_host_types::Lifecycle;
         match change {
             Lifecycle::Hurried => self.hurried = true,
             Lifecycle::Unhurried => self.hurried = false,
@@ -556,10 +556,10 @@ impl Told {
     }
 
     /// What an instance reached now hears, in order.
-    fn on_reach(&self) -> Vec<be_wasm_stack_api::Lifecycle> {
+    fn on_reach(&self) -> Vec<be_wasm_host_types::Lifecycle> {
         let mut heard = self.device.clone();
         if self.hurried {
-            heard.push(be_wasm_stack_api::Lifecycle::Hurried);
+            heard.push(be_wasm_host_types::Lifecycle::Hurried);
         }
         heard
     }
@@ -744,6 +744,11 @@ impl Stack {
         self.ask(|connection| stack::held_settings(connection, kind, seen))
     }
 
+    /// The input remaps as the instance holds them, once they differ from the generation `seen`.
+    pub fn remap_run(&self, seen: u64) -> Answer<HeldRemap> {
+        self.ask(|connection| stack::remap_run(connection, seen))
+    }
+
     /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
     pub fn write_settings(
         &self,
@@ -754,7 +759,7 @@ impl Stack {
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
-    pub fn lifecycle(&self, change: be_wasm_stack_api::Lifecycle) -> Answer<()> {
+    pub fn lifecycle(&self, change: be_wasm_host_types::Lifecycle) -> Answer<()> {
         self.ask(|connection| stack::lifecycle(connection, change))
     }
 
@@ -961,10 +966,45 @@ impl Stack {
     }
 }
 
+/// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its
+/// own terms (`host.stack-start`).
+pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::StartConfig {
+    be_wasm_stack_api::StartConfig {
+        dev_workspace: start
+            .dev_workspace
+            .map(|workspace| be_wasm_stack_api::DevWorkspace {
+                server: workspace.server,
+                token: workspace.token,
+            }),
+        device: match start.device {
+            be_wasm_root_api::DeviceClass::Desktop => be_wasm_stack_api::DeviceClass::Desktop,
+            be_wasm_root_api::DeviceClass::Phone => be_wasm_stack_api::DeviceClass::Phone,
+            be_wasm_root_api::DeviceClass::Tablet => be_wasm_stack_api::DeviceClass::Tablet,
+            be_wasm_root_api::DeviceClass::EpaperTablet => {
+                be_wasm_stack_api::DeviceClass::EpaperTablet
+            }
+        },
+        desktop: start.desktop,
+        device_name: start.device_name,
+        apps: start
+            .apps
+            .into_iter()
+            .map(|app| be_wasm_stack_api::StagedApp {
+                name: app.name,
+                manifest: app.manifest,
+                type_module_tag: app.type_module_tag,
+            })
+            .collect(),
+        build: start.build,
+        utc_offset: start.utc_offset,
+    }
+}
+
 /// Relays the settings the host applies itself from the stack's instance `stack` to the host
 /// (projects/be3/guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
 /// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
-/// as the instance counts its own. Called for each instance the root reaches the stack through,
+/// as the instance counts its own, and the input remaps it holds (`remap-run`) the host runs
+/// (`host.apply-remap`) once it read them. Called for each instance the root reaches the stack through,
 /// right after `reach_through`; the watches end once it is let go of. The host's writes are
 /// relayed apart (`relay_settings_writes`).
 pub fn relay_settings(stack: &Stack) {
@@ -983,6 +1023,16 @@ pub fn relay_settings(stack: &Stack) {
             }
         });
     }
+    let instance = stack.clone();
+    be_wasm_ops::guest::spawn(async move {
+        let mut seen = 0;
+        while let Ok(held) = instance.remap_run(seen).await {
+            seen = held.generation;
+            if held.read && host::apply_remap(held.run).await.is_err() {
+                return;
+            }
+        }
+    });
 }
 
 /// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the

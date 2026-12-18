@@ -3,9 +3,8 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Root};
-use be_block_input::{InputRemapper, InputSettings};
+use be_block_content::Root;
+use be_block_input::InputRemapper;
 use be_host_remap_host::be_lib_remap::Wheel;
 use be_host_remap_host::be_lib_remap::protocol::{decode, encode};
 use be_host_remap_host::be_lib_remap::rules::exe_name;
@@ -17,10 +16,9 @@ use be_sdk_api::{
     WheelTurn,
 };
 use beui_platform_drm::{InputControl, InputFilter, RawInput};
-use uuid::Uuid;
 
 use be_host_base::host_state::HostStateStore;
-use be_host_stack::discovery;
+use be_host_staged::discovery;
 use loader::{Loader, Step, Wanted};
 
 mod loader;
@@ -33,11 +31,6 @@ type Fetched = Arc<Mutex<Option<(String, String, Result<Vec<u8>, String>)>>>;
 struct State {
     control: Option<InputControl>,
     filter: Option<Rc<RefCell<Filter>>>,
-    chosen: Option<Uuid>,
-    /// Whether the chosen block changed since it was read.
-    due: bool,
-    /// What the host stack changed, which says when the chosen block did.
-    changes: be_host_stack::ChangeWatch,
     loader: Loader,
     fetched: Fetched,
     window: Option<Window>,
@@ -160,19 +153,14 @@ pub fn load_cached(cached: Option<Vec<u8>>) {
     install(wanted, module);
 }
 
-pub fn configure(settings: &InputSettings) {
-    let chosen = settings.remapper.map(|choice| choice.block);
-    let cleared = STATE.with_borrow_mut(|state| {
-        if state.chosen == chosen {
-            return false;
-        }
-        state.chosen = chosen;
-        state.due = true;
-        chosen.is_none()
-    });
-    if cleared {
-        want(None);
-    }
+/// Runs the remaps the stack's instance holds (`be3:stack`'s `remap-run`, which the root hands
+/// on): the staged app's worker module with its configuration, or none.
+pub fn apply(run: Option<(String, String, Vec<u8>)>) {
+    want(run.map(|(app, module, config)| Wanted {
+        app,
+        module,
+        config,
+    }));
 }
 
 pub fn focus(window: Option<be_host_wayland::WindowInfo>) {
@@ -204,7 +192,6 @@ pub fn set_locked(locked: bool) {
 }
 
 pub fn frame(store: &HostStateStore) {
-    read_chosen();
     take_fetched();
     take_compiled();
     // Starts the remaps, or takes their answer to starting, without waiting.
@@ -264,34 +251,6 @@ fn capture() {
     if let Some(value) = value {
         be_host_base::watches::publish::<InputCaptureWatch>(&value);
     }
-}
-
-fn read_chosen() {
-    let changes = STATE.with_borrow(|state| state.changes.take());
-    let Some(block) = STATE.with_borrow(|state| state.chosen) else {
-        return;
-    };
-    let due = STATE.with_borrow_mut(|state| std::mem::take(&mut state.due) || changes.block(block));
-    if !due {
-        return;
-    }
-    be_host_stack::hold(block, InputRemapper::CONTENT_TYPE);
-    // One not loaded yet is read when it arrives, which the stack tells of.
-    let Some(content) = be_host_stack::content(block) else {
-        return;
-    };
-    let wanted = Document::<InputRemapper>::decode(content.bytes())
-        .ok()
-        .and_then(|content| {
-            let remapper = content.root();
-            let (app, module, config) = remapper.runs()?;
-            Some(Wanted {
-                app: app.to_owned(),
-                module: module.to_owned(),
-                config: config.to_vec(),
-            })
-        });
-    want(wanted);
 }
 
 fn want(wanted: Option<Wanted>) {

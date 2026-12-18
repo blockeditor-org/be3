@@ -89,22 +89,22 @@ impl Members {
 impl Members {
     /// The organization's self as a root shows them, `me` the person's own account:
     /// listed once `show` asked and the server answered.
-    pub fn root_area(&self, me: Uuid) -> be_wasm_root_api::MembersArea {
-        be_wasm_root_api::MembersArea {
+    pub fn root_area(&self, me: Uuid) -> be_wasm_stack_api::MembersArea {
+        be_wasm_stack_api::MembersArea {
             listed: self.open && !self.busy,
             members: self
                 .members
                 .iter()
-                .map(|member| be_wasm_root_api::MemberRow {
+                .map(|member| be_wasm_stack_api::MemberRow {
                     account: member.account.into_bytes(),
                     name: named(member),
                     email: member.email.clone(),
                     role: match member.role {
                         OrganizationRole::Administrator => {
-                            be_wasm_root_api::MemberRole::Administrator
+                            be_wasm_stack_api::MemberRole::Administrator
                         }
-                        OrganizationRole::Editor => be_wasm_root_api::MemberRole::Editor,
-                        OrganizationRole::Guest => be_wasm_root_api::MemberRole::Guest,
+                        OrganizationRole::Editor => be_wasm_stack_api::MemberRole::Editor,
+                        OrganizationRole::Guest => be_wasm_stack_api::MemberRole::Guest,
                     },
                     me: member.account == me,
                     agent: member.created_by.is_some(),

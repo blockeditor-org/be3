@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use beui_types::{DroppedFile, FileFilter, FilePick};
 
 pub fn open(request: FilePickRequest, answer: FilePickAnswer) {

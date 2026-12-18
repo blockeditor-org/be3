@@ -828,7 +828,7 @@ fn ShareFixture() -> NodeId {
                 <Button
                     id="share.button"
                     label="Share"
-                    on_click={Callback::new(|()| share(beui::Clip::text("https://be3.example/invite")))}
+                    on_click={Callback::new(|()| share(be_lib_window_system::clip::Clip::text("https://be3.example/invite")))}
                 />
             </Show>
         </List>

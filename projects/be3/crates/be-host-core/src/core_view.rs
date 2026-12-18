@@ -3,9 +3,9 @@
 
 use be_block_protocol::{InvitationState, OrganizationKind};
 use be_host_base::host_state::SavedAccount;
-pub use be_wasm_root_api::CoreWait;
-use be_wasm_root_api::Invitation;
-use be_wasm_root_api::{
+pub use be_wasm_stack_api::CoreWait;
+use be_wasm_stack_api::Invitation;
+use be_wasm_stack_api::{
     AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
     SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea, UnsentEdit,

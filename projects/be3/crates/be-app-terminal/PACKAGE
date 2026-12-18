@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-type-terminal:be-type-terminal",

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
+use be_lib_window_system::window::WindowState;
 use beui_core::frame_output::WindowOutput;
-use beui_core::window::WindowState;
 use beui_types::Color32;
 use beui_types::geometry::Region;
 use glam::Quat;
@@ -10,7 +10,7 @@ use super::*;
 
 fn solid(id: WindowId, size: Vec2, color: Color32) -> WindowOutput {
     let mut state = WindowState::default();
-    state.appearance.clear_color = color;
+    state.appearance.clear_color = color.into();
     WindowOutput {
         id,
         size,

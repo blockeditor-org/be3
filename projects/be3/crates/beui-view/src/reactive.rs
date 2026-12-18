@@ -21,12 +21,12 @@ pub use crate::measure::{
 };
 pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};
+pub use crate::types::ClipItem;
 pub use crate::types::clipboard::formats;
 pub use crate::types::keys::{KeyAt, KeyEvent, KeyInput, KeyReveal};
 pub use crate::types::layer::OverlayAnchor;
 pub use crate::types::node::{BuildsNode, ImeCursor, NamesNode, NodeId, NodeRef, create_host};
 pub use crate::types::tree::{BareChild, FromPlaced, ParentKind, Placed};
-pub use crate::types::{Clip, ClipItem};
 
 pub type Child = NodeId;
 
@@ -161,14 +161,14 @@ pub fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 
 /// Puts `clip` on the clipboard: `Clip::text` for plain text, or several
 /// representations of the same content, richest first.
-pub fn copy(clip: crate::types::Clip) {
+pub fn copy(clip: be_lib_window_system::clip::Clip) {
     core::copy(clip);
 }
 
 /// Hands `clip` to the platform's share sheet (the web's `navigator.share`, Android's send
 /// intent), from the press that asks for it: a browser shares only within a user gesture.
 /// Does nothing where `use_share_sheet` says the platform has none.
-pub fn share(clip: crate::types::Clip) {
+pub fn share(clip: be_lib_window_system::clip::Clip) {
     core::share(clip);
 }
 

@@ -1,4 +1,4 @@
-use beui_core::window::{MAX_PIXELS, WindowSize};
+use be_lib_window_system::window::{MAX_PIXELS, WindowSize};
 use beui_types::Vec2;
 
 pub const PLATFORM: &str = "BEUI_PLATFORM";

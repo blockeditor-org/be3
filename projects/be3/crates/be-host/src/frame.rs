@@ -1,7 +1,8 @@
 use std::cell::RefCell;
 
 use be_host_base::host::{self, Frame, PickSlot, SaveSlot};
-use beui::native::{FilePickId, FileSaveId};
+use be_lib_window_system::file_picker::FilePickId;
+use be_lib_window_system::file_saver::FileSaveId;
 
 thread_local! {
     static WAITING: RefCell<Waiting> = RefCell::new(Waiting::default());

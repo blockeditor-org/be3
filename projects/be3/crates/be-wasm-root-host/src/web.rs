@@ -17,8 +17,9 @@ use std::{
 };
 
 use be_wasm_guest_host::Wake;
+use be_wasm_host_types::Notice;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, Notice, host::LockState, host::PowerAction, host::StatisticRow,
+    FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Loader, Server};
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
@@ -412,7 +413,7 @@ impl Root {
 
     /// What the block stack's instance starts with (`host.stack-start`), as natively
     /// (`native::Root::with_stack_start`): none unless set, so the root reaches its host's stack.
-    pub fn with_stack_start(self, config: be_wasm_root_api::StartConfig) -> Self {
+    pub fn with_stack_start(self, config: be_wasm_root_api::StackStart) -> Self {
         self.shared.core.borrow_mut().stack_start = Some(config);
         self
     }
@@ -464,16 +465,6 @@ impl Root {
     /// before, stepped for them at once if it waits on them.
     pub fn show_audio(&self, players: Vec<be_wasm_root_api::PlayerStatus>) {
         let answered = self.shared.core.borrow_mut().show_audio(players);
-        if answered {
-            ring(self.shared.id);
-        }
-    }
-
-    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
-    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before, stepped
-    /// for them at once if it waits on them.
-    pub fn show_program_editors(&self, editors: Vec<u8>) {
-        let answered = self.shared.core.borrow_mut().show_program_editors(editors);
         if answered {
             ring(self.shared.id);
         }
@@ -566,10 +557,16 @@ impl Root {
     pub fn take_applied_settings(
         &self,
     ) -> Vec<(
-        be_wasm_root_api::SettingsKind,
-        be_wasm_root_api::LayerSettings,
+        be_wasm_stack_api::SettingsKind,
+        be_wasm_stack_api::LayerSettings,
     )> {
         self.shared.core.borrow_mut().take_applied_settings()
+    }
+
+    /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
+    /// since the last call: as the stack's instance holds them.
+    pub fn take_applied_remap(&self) -> Option<Option<be_wasm_host_types::RemapRun>> {
+        self.shared.core.borrow_mut().take_applied_remap()
     }
 
     /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),
@@ -577,8 +574,8 @@ impl Root {
     /// them.
     pub fn write_settings(
         &self,
-        kind: be_wasm_root_api::SettingsKind,
-        writes: Vec<be_wasm_root_api::SettingsWrite>,
+        kind: be_wasm_stack_api::SettingsKind,
+        writes: Vec<be_wasm_stack_api::SettingsWrite>,
     ) {
         let answered = self.shared.core.borrow_mut().write_settings(kind, writes);
         if answered {
@@ -689,7 +686,7 @@ impl Root {
 
     /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
     /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
-    pub fn tell_lifecycle(&self, change: be_wasm_root_api::Lifecycle) {
+    pub fn tell_lifecycle(&self, change: be_wasm_host_types::Lifecycle) {
         if self.shared.core.borrow_mut().tell_lifecycle(change) {
             ring(self.shared.id);
         }
@@ -742,7 +739,7 @@ impl Root {
     }
 
     /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
-    pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_root_api::PictureSize>) {
+    pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_stack_api::PictureSize>) {
         if self
             .shared
             .core

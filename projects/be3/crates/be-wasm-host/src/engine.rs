@@ -496,10 +496,11 @@ pub(crate) fn compile(scope: &mut v8::PinScope<'_, '_>, bytes: &[u8]) -> Result<
         return compile_with_cache(scope, bytes, crate::cache::entry(bytes));
     };
     let lock = || kept.lock().unwrap_or_else(|held| held.into_inner());
-    let found = |kept: &[(Vec<u8>, Module)]| {
+    // Each kept module's bytes are V8's own (its wire bytes), held for it anyway.
+    let found = |kept: &[Module]| {
         kept.iter()
-            .find(|(held, _)| held.as_slice() == bytes)
-            .map(|(_, module)| Arc::clone(module))
+            .find(|module| module.module.get_wire_bytes_ref() == bytes)
+            .map(Arc::clone)
     };
     if let Some(module) = found(&lock()) {
         return Ok(module);
@@ -511,13 +512,14 @@ pub(crate) fn compile(scope: &mut v8::PinScope<'_, '_>, bytes: &[u8]) -> Result<
     if let Some(module) = found(&kept) {
         return Ok(module);
     }
-    kept.push((bytes.to_vec(), Arc::clone(&module)));
+    kept.push(Arc::clone(&module));
     Ok(module)
 }
 
-/// Every module `compile` compiled, with its bytes, once [`keep_compiled`] is called: a
-/// process keeps few, and comparing bytes is cheaper than hashing them.
-static KEPT: OnceLock<std::sync::Mutex<Vec<(Vec<u8>, Module)>>> = OnceLock::new();
+/// Every module `compile` compiled once [`keep_compiled`] is called, found again by its bytes,
+/// which V8 holds for it (its wire bytes): a process keeps few, and comparing bytes is cheaper
+/// than hashing them.
+static KEPT: OnceLock<std::sync::Mutex<Vec<Module>>> = OnceLock::new();
 
 /// Keeps every module compiled from here on for the life of the process, with the code V8
 /// compiled for it as it ran, and hands it to each later compile of the same bytes: for a

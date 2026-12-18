@@ -490,7 +490,8 @@ fn off_ray(point: Vec3, origin: Vec3, toward: Vec3) -> f32 {
 fn painted_space() -> (Space, Instant, Context) {
     let (mut space, now) = space();
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-    let mut setup = beui_core::program::Setup::new(beui_core::program::Waker::new(|| {}));
+    let mut setup =
+        be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(context.clone());
     space.setup(&setup);
     (space, now, context)
@@ -514,11 +515,11 @@ fn assert_scene(
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::window::WindowSize;
 use beui_host::Color32;
 use beui_host::native::testing::{PanZoomStage, build_node, dock_tab, windowed_dock};
-use beui_host::native::{
-    Document, Program, RendererInfo, Setup, Simulation, Waker, WindowSize, context,
-};
+use beui_host::native::{Document, Program, RendererInfo, Simulation, context};
 use beui_host::primitives::{Frame, Interactive};
 use beui_host::reactive::*;
 use beui_host::styled;
@@ -605,7 +606,7 @@ impl InSpace {
             self.runner.push(input);
         }
         self.runner
-            .frame(&mut Nowhere, beui_core::program::SafeArea::default());
+            .frame(&mut Nowhere, be_lib_window_system::app::SafeArea::default());
         ::beui_reactive::flush();
     }
 
@@ -621,7 +622,7 @@ impl InSpace {
             self.runner.push(controller);
         }
         self.runner
-            .frame(&mut Nowhere, beui_core::program::SafeArea::default());
+            .frame(&mut Nowhere, be_lib_window_system::app::SafeArea::default());
         ::beui_reactive::flush();
     }
 

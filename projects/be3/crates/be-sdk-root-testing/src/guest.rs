@@ -20,10 +20,11 @@ use be_sdk_api::{
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
 use be_sdk_root::{Delivery, Embedded, Embedding, OwnSurface, Spawn};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
+use be_wasm_host_types::Notice;
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, HostStatistics, LockState, Notice, frames, host::guest as host, input,
+    FrameDone, FrameRequest, HostStatistics, LockState, frames, host::guest as host, input,
     paintings, stack_state,
 };
 use be_wasm_stack_api::{CoreCommand, NewAccount, OrganizationsListed, StartConfig};
@@ -36,13 +37,13 @@ use crate::{
     APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_STATISTICS, ORIGIN, PICKED, PICKS_FILE, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES,
-    RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT,
-    SAVES_FILE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED,
-    SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
-    STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE,
-    STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER,
-    TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    OPENS_STATISTICS, ORIGIN, PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK,
+    ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN,
+    SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED, SESSION_SHOWN,
+    SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA,
+    STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
+    TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
+    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -147,19 +148,14 @@ impl Root {
             if !reports.get() {
                 return;
             }
-            let Some((generation, catalog)) = be_sdk_root::told_catalog() else {
+            let Some((generation, _)) = be_sdk_root::told_catalog() else {
                 return;
             };
             if told.replace(generation) == generation {
                 return;
             }
-            let programs = catalog
-                .editors
-                .iter()
-                .filter(|editor| editor.name == PROGRAM_EDITOR)
-                .count();
             be_wasm_ops::guest::spawn(async move {
-                let page = format!("{CATALOG_TOLD}{generation} {programs}");
+                let page = format!("{CATALOG_TOLD}{generation}");
                 let _ = say(page).await;
             });
         });
@@ -809,7 +805,7 @@ impl Root {
 /// be-root starts it, else no apps and no dev workspace.
 async fn stack_config() -> StartConfig {
     match host::stack_start().await {
-        Ok(Some(config)) => config,
+        Ok(Some(start)) => be_sdk_root::stack::start_config(start),
         _ => StartConfig {
             dev_workspace: None,
             device: be_wasm_stack_api::DeviceClass::Desktop,
@@ -932,7 +928,7 @@ fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
     let name = create_signal(String::new());
     let rename = move || done.call(Some(name.get()));
     let sheet = use_share_sheet();
-    let share_name = move || share(beui::Clip::text(name.get_untracked()));
+    let share_name = move || share(be_lib_window_system::clip::Clip::text(name.get_untracked()));
     // Escape closes it once nothing inside it, such as a popup, took the key first.
     on_key(
         KeyAt::Node(component_node()),

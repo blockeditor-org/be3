@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
+use be_lib_window_system::window::WindowState;
 use beui_core::context::Context;
 use beui_core::display::Layer;
 use beui_core::frame_output::WindowOutput;
 use beui_core::icons::{ICON_MOVE, ICON_ROTATE_3D, ICON_ROTATE_CW_SQUARE, ICON_SPLINE};
 use beui_core::painter::Shape;
-use beui_core::window::WindowState;
 use beui_types::Color32;
 use beui_types::Corners;
 use beui_types::geometry::Region;
@@ -745,7 +745,7 @@ pub fn output(window: WindowId, look: &Look, context: Option<&Context>) -> Windo
         }
     }
     let mut state = WindowState::default();
-    state.appearance.clear_color = Color32::TRANSPARENT;
+    state.appearance.clear_color = be_lib_window_system::window::Rgba::TRANSPARENT;
     WindowOutput {
         id: window,
         size,

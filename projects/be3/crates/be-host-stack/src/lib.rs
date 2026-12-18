@@ -1,8 +1,3 @@
-// The page (be-host's web build) runs no stack: it links this crate for `discovery`, `types` and
-// `device_class`, and for the API be-host-blocks and be-host-core call, which answers as with no
-// stack running. So there the worker and everything only a running stack reaches go unused.
-#![cfg_attr(all(target_arch = "wasm32", not(be_guest)), allow(dead_code))]
-
 use std::sync::{
     Arc, OnceLock, PoisonError,
     atomic::{AtomicUsize, Ordering},
@@ -16,12 +11,11 @@ use uuid::Uuid;
 
 pub mod accounts;
 pub mod app_graph;
+pub mod apps;
 mod changes;
 pub mod conflicts;
-pub mod device_class;
 pub mod device_push;
 mod diff;
-pub mod discovery;
 mod graph;
 mod hosting;
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,16 +46,11 @@ mod guest;
 pub mod instance;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-/// The page's (be-host's web build), which runs no stack (`web.rs`).
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-mod web;
 
 #[cfg(be_guest)]
 use guest as platform;
 #[cfg(not(target_arch = "wasm32"))]
 use native as platform;
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-use web as platform;
 
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
@@ -272,7 +261,7 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
 }
 
 pub use seen::KnownKind;
-pub use types::{host_block_types, provided};
+pub use types::provided;
 
 /// Whether the running stack's modules know `content_type`, as of what the page read
 /// (`Seen::kinds`): the page asks the worker's modules nothing directly. So it answers false
@@ -2091,7 +2080,10 @@ pub fn busy(hurried: bool) -> Vec<String> {
 pub fn could_end_now() -> bool {
     with_stack(|stack| {
         let view = stack.view();
-        stack.pending_changes() == 0 && view.uploading == 0 && !view.graph.loading() && view.undurable == 0
+        stack.pending_changes() == 0
+            && view.uploading == 0
+            && !view.graph.loading()
+            && view.undurable == 0
     })
     .unwrap_or(true)
         && status().unsaved == 0
@@ -2201,8 +2193,8 @@ pub fn seal_owed() {
 /// stack's instance as its root relays it): gone to the background flushes (`backgrounded`), back
 /// in the foreground or on a changed network reconnects now (`retry_now`), and a hurried frame
 /// seals what is owed (`seal_owed`). Each is counted (`lifecycle_heard`).
-pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
-    use be_wasm_stack_api::Lifecycle;
+pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
+    use be_wasm_host_types::Lifecycle;
     let slot = match change {
         Lifecycle::Background => {
             backgrounded();

@@ -40,5 +40,7 @@ fn an_edit_made_offline_is_lacking_until_the_drain_publishes_it() {
     editor.until("the drain published the edit made offline", |editor| {
         editor.mirror.lacking().is_empty()
     });
-    assert_eq!(count_of(block), Some(5));
+    // The editor's mirror hears the server took the edit before the stack hands over what its
+    // replica holds after rejoining, so the count is waited for, not read at once.
+    wait_for_count(block, 5);
 }

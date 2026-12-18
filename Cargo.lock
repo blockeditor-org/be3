@@ -926,6 +926,7 @@ dependencies = [
 name = "be-app-desktop"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui",
  "be-sdk-shell",
@@ -1047,6 +1048,7 @@ name = "be-app-infinite-canvas"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-database",
  "be-sdk-test",
@@ -1141,6 +1143,7 @@ dependencies = [
 name = "be-app-terminal"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-terminal",
  "be-sdk-test",
@@ -1156,6 +1159,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-graphemes",
  "be-lib-search",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-test",
  "be-sdk-text",
@@ -1582,30 +1586,25 @@ dependencies = [
  "be-block-client",
  "be-block-commit",
  "be-block-content",
- "be-block-graph",
  "be-block-input",
- "be-block-keys",
  "be-block-protocol",
- "be-block-session",
  "be-block-store",
- "be-block-type-host",
  "be-host-audio",
  "be-host-base",
- "be-host-blocks",
- "be-host-core",
  "be-host-desktop",
+ "be-host-grants",
  "be-host-services",
- "be-host-stack",
+ "be-host-settings",
+ "be-host-staged",
  "be-host-testing",
  "be-host-wayland",
  "be-host-win32-capture",
  "be-lib-build-id",
  "be-lib-dmabuf",
  "be-lib-layers",
- "be-lib-qr",
- "be-lib-quoted-name",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-manifest",
@@ -1615,11 +1614,13 @@ dependencies = [
  "be-type-workspace",
  "be-wasm-guest-host",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-panic",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "be-wasm-threads",
  "beui",
  "beui-font-skrifa",
@@ -1681,6 +1682,7 @@ dependencies = [
  "be-sdk-type-api",
  "be-wasm-capabilities-api",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-panic",
  "be-wasm-root-api",
@@ -1732,7 +1734,9 @@ dependencies = [
  "be-block-graph",
  "be-block-model",
  "be-host-base",
+ "be-host-grants",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-geometry",
  "be-lib-rank",
@@ -1742,9 +1746,13 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
- "be-wasm-capabilities-host",
+ "be-type-checklist",
+ "be-type-example-counter",
+ "be-type-text",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-stack-api",
+ "pollster",
  "serde_json",
  "uuid",
 ]
@@ -1762,9 +1770,12 @@ dependencies = [
  "be-block-protocol",
  "be-block-store",
  "be-host-base",
+ "be-host-settings",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
+ "be-wasm-host-types",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-stack-api",
@@ -1778,25 +1789,39 @@ dependencies = [
  "be-block",
  "be-block-content",
  "be-block-input",
- "be-block-type-host",
  "be-host-base",
  "be-host-programs",
  "be-host-remap-host",
- "be-host-stack",
+ "be-host-staged",
  "be-host-wayland",
  "be-host-win32",
  "be-host-win32-capture",
  "be-host-win32-input",
  "be-lib-layers",
+ "be-lib-window-system",
  "be-sdk-api",
  "beui",
  "beui-host",
  "beui-platform-drm",
  "image",
- "notify",
  "pollster",
  "uuid",
  "wgpu",
+]
+
+[[package]]
+name = "be-host-grants"
+version = "0.1.0"
+dependencies = [
+ "be-block",
+ "be-host-base",
+ "be-lib-stable-hash",
+ "be-sdk-api",
+ "be-sdk-app-host",
+ "be-sdk-manifest",
+ "be-wasm-capabilities-host",
+ "be-wasm-ops",
+ "uuid",
 ]
 
 [[package]]
@@ -1832,7 +1857,9 @@ dependencies = [
  "be-host-audio",
  "be-host-base",
  "be-host-blocks",
+ "be-host-grants",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-stable-hash",
  "be-sdk-api",
@@ -1899,6 +1926,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-settings"
+version = "0.1.0"
+dependencies = [
+ "be-block-content",
+ "be-host-base",
+ "be-wasm-stack-api",
+]
+
+[[package]]
 name = "be-host-stack"
 version = "0.1.0"
 dependencies = [
@@ -1920,6 +1956,7 @@ dependencies = [
  "be-host-base",
  "be-host-server",
  "be-host-stack-guest-testing",
+ "be-host-staged",
  "be-lib-build-id",
  "be-lib-search",
  "be-lib-stable-hash",
@@ -1946,6 +1983,7 @@ dependencies = [
  "be-type-workspace",
  "be-wasm-guest-abi",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-sandbox-host",
  "be-wasm-stack-api",
@@ -1959,7 +1997,6 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
- "wasm-bindgen-futures",
  "zeroize",
 ]
 
@@ -1974,6 +2011,7 @@ dependencies = [
  "be-host-blocks",
  "be-host-core",
  "be-host-stack",
+ "be-host-staged",
  "be-type-example-counter",
  "be-wasm-guest-abi",
  "be-wasm-ops",
@@ -1991,6 +2029,23 @@ dependencies = [
  "be-host-stack",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+]
+
+[[package]]
+name = "be-host-staged"
+version = "0.1.0"
+dependencies = [
+ "be-block",
+ "be-host-base",
+ "be-lib-build-id",
+ "be-lib-stable-hash",
+ "be-sdk-manifest",
+ "be-sdk-type-api",
+ "be-wasm-host",
+ "be-wasm-root-api",
+ "futures-util",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2019,6 +2074,7 @@ dependencies = [
  "be-sim-host",
  "be-tool-drive",
  "be-wasm-guest-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
@@ -2041,6 +2097,7 @@ dependencies = [
  "be-lib-failure-budget",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui",
  "beui-host",
  "beui-layer-space",
@@ -2284,6 +2341,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-texture-readback"
+version = "0.1.0"
+dependencies = [
+ "wgpu",
+]
+
+[[package]]
 name = "be-lib-ui-keys"
 version = "0.1.0"
 dependencies = [
@@ -2328,6 +2392,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-window-system"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+]
+
+[[package]]
 name = "be-root"
 version = "0.1.0"
 dependencies = [
@@ -2336,6 +2408,7 @@ dependencies = [
  "be-lib-qr",
  "be-lib-quoted-name",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-root-accounts-ui",
  "be-sdk-api",
  "be-sdk-beui-root",
@@ -2344,10 +2417,12 @@ dependencies = [
  "be-wasm-gpu-guest",
  "be-wasm-guest-abi",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-root-host",
+ "be-wasm-stack-api",
  "beui",
  "beui-fonts",
  "beui-paint-format",
@@ -2359,6 +2434,7 @@ dependencies = [
 name = "be-root-accounts-ui"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui",
  "beui-host",
 ]
@@ -2435,6 +2511,7 @@ dependencies = [
  "be-block-graph",
  "be-block-store",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
  "be-sdk-beui-platform",
@@ -2452,6 +2529,7 @@ name = "be-sdk-beui-platform"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
  "be-sdk-beui-platform-api",
@@ -2485,6 +2563,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-root",
  "be-wasm-gpu-guest",
  "be-wasm-ops",
@@ -2568,6 +2647,7 @@ dependencies = [
  "be-sdk-app-host",
  "be-sdk-window-stack",
  "be-wasm-gpu-abi",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
@@ -2582,11 +2662,13 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui-root",
  "be-sdk-root",
  "be-wasm-gpu-guest",
  "be-wasm-guest-abi",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-root-api",
@@ -2599,6 +2681,7 @@ name = "be-sdk-shell"
 version = "0.1.0"
 dependencies = [
  "be-lib-quoted-name",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-type-settings",
  "beui",
@@ -2622,6 +2705,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-session",
  "be-block-store",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-beui",
@@ -2874,7 +2958,7 @@ dependencies = [
  "be-host",
  "be-host-base",
  "be-host-server",
- "be-host-stack",
+ "be-host-staged",
  "be-lib-ui-types",
  "be-sdk-root",
  "be-sdk-root-testing",
@@ -2882,8 +2966,10 @@ dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-host",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-root-api",
  "be-wasm-root-host",
+ "be-wasm-stack-api",
  "beui",
  "uuid",
  "wgpu",
@@ -2985,6 +3071,7 @@ dependencies = [
  "be-host-blocks",
  "be-host-runtime",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-build-id",
  "be-lib-datetime",
@@ -3056,6 +3143,7 @@ dependencies = [
  "be-block-content",
  "be-lib-prompt",
  "be-lib-sha256",
+ "be-lib-window-system",
  "be-sdk-terminal",
  "be-sdk-test",
  "be-tool-build-helper-protocol",
@@ -3692,6 +3780,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-host-types"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-schema",
+]
+
+[[package]]
 name = "be-wasm-interface"
 version = "0.1.0"
 dependencies = [
@@ -3772,6 +3867,7 @@ version = "0.1.0"
 name = "be-wasm-root-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
@@ -3798,6 +3894,7 @@ dependencies = [
  "be-wasm-guest-host",
  "be-wasm-guest-paced-gpu",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-pure-wasi",
@@ -3925,6 +4022,7 @@ dependencies = [
 name = "be-wasm-stack-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
@@ -3991,6 +4089,7 @@ dependencies = [
  "be-lib-datetime",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-components-unstyled",
  "beui-core",
  "beui-draw",
@@ -4011,6 +4110,7 @@ dependencies = [
  "be-lib-motion",
  "be-lib-rank",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-reactive",
  "beui-text-editor-core",
  "beui-view",
@@ -4028,6 +4128,7 @@ dependencies = [
  "be-lib-input-router",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-lucide",
  "beui-paint-format",
  "beui-reactive",
@@ -4047,6 +4148,7 @@ dependencies = [
  "accesskit",
  "base64 0.22.1",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-fonts",
  "beui-html",
  "beui-reactive",
@@ -4067,6 +4169,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk-test",
  "be-tool-bench",
  "beui",
@@ -4177,6 +4280,7 @@ dependencies = [
  "accesskit",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-tool-bench",
  "beui",
  "beui-core",
@@ -4203,6 +4307,7 @@ dependencies = [
 name = "beui-host-window"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-wasm-threads",
  "beui",
  "beui-core",
@@ -4267,6 +4372,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4277,6 +4383,7 @@ name = "beui-layer-space"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-components-styled",
  "beui-core",
  "beui-draw",
@@ -4303,6 +4410,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-font-skrifa",
  "beui-layer-space",
@@ -4373,6 +4481,7 @@ dependencies = [
  "accesskit",
  "accesskit_android",
  "base64 0.22.1",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4392,7 +4501,9 @@ dependencies = [
  "be-lib-dmabuf",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-wasm-panic",
  "beui",
  "beui-core",
@@ -4409,6 +4520,7 @@ dependencies = [
 name = "beui-platform-headless"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui-core",
  "beui-layer-drive",
  "beui-paint-snapshot",
@@ -4422,6 +4534,7 @@ dependencies = [
 name = "beui-platform-web"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4443,6 +4556,7 @@ dependencies = [
  "accesskit_windows",
  "arboard",
  "ashpd",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4482,6 +4596,8 @@ dependencies = [
  "be-lib-layers",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
+ "be-lib-window-system",
  "be-tool-bench",
  "beui-components-unstyled",
  "beui-core",
@@ -4516,6 +4632,7 @@ name = "beui-runner"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-window-system",
  "be-wasm-panic",
  "beui-core",
  "beui-reactive",
@@ -4527,6 +4644,7 @@ dependencies = [
 name = "beui-tests"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-tool-drive",
  "be-wasm-threads",
  "beui",
@@ -4581,6 +4699,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-lucide",
  "beui-tree",
  "thumbhash",
@@ -4599,6 +4718,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-core-html",
  "beui-html",
@@ -4613,6 +4733,7 @@ dependencies = [
 name = "beui-web-input"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui-types",
  "wasm-bindgen",
  "web-sys",

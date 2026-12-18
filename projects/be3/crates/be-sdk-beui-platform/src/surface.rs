@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
+use be_lib_window_system::app::Setup;
 use be_sdk::driver::{Damage, Surface};
 use beui_core::context::RendererInfo;
 use beui_core::display::Layer;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::painter::Shape;
-use beui_core::program::Setup;
 use beui_runner::renderer::Renderer;
 use beui_types::Color32;
 use beui_types::geometry::Region;
@@ -65,7 +65,7 @@ pub(crate) fn note(
     overlays: &[Rect],
 ) {
     let output = erased_under(shifted(output, by), overlays, by);
-    let background = output.window.appearance.clear_color;
+    let background: beui_types::Color32 = output.window.appearance.clear_color.into();
     let look = (output.pixels_per_point, by, background);
     let painter = &mut surface.painter;
     let moved = painter.look.as_ref() != Some(&look);

@@ -4,9 +4,8 @@ Depends on: none at the plan level; see each step.
 
 `beui-platform-drm` (about 9k lines, 6k without tests) is the login session's display and
 input. It depends on `beui`, `beui-core`, `beui-host` and `beui-runner` for:
-- wgpu and Vulkan setup and device loss (`open_gpu` in `runner.rs`, `beui_host::native::Lost`
-  and `Resources` in `gpu.rs`);
-- reading textures back (`screenshot.rs`);
+- device loss (`beui_host::native::Lost`, which the program hands over with the device it opens
+  for the displays, `OpensDevice`) and beui's renderer `Resources` (`gpu.rs`);
 - drawing beui's cursors (`cursors.rs`: `beui_core::drawn_cursor`'s icons, rendered with beui's
   renderer at the displays' scale);
 - compositing outputs, which it hosts as placed windows, with beui's renderer (`outputs.rs`,
@@ -50,21 +49,21 @@ real hardware.
    (`PlatformHandle`), beside the `CursorIcon` platforms with system cursors take. beui's runner
    rasterizes `drawn_cursor`'s icons at the output's scale and hands them over when the icon or
    the scale changes; `cursors.rs` keeps only showing images, through the path `Look::Client`
-   uses. The cursor tests (`every_cursor_shows_on_light_and_dark` and the rest) move to the
+   uses, and `gpu.rs` holds beui's renderer `Resources` no more. The cursor tests (`every_cursor_shows_on_light_and_dark` and the rest) move to the
    runner or test the handed image. Touches beui-platform-drm, beui-runner,
    `be-lib-window-system`. Depends on: projects/be3/plans/beui_platforms_stand_alone.md step 2.
-2. **The device from the program.** The platform takes the wgpu device, queue and loss signal
-   from the program's renderer side instead of opening them (`open_gpu`); its scanout
-   resources and readback stop using `beui_host::native`. Touches beui-platform-drm,
-   beui-host, be-host.
 3. **Outputs composited by the host's layer-list pass.** The platform hands each output's
    swapchain image to the program as the window's surface, and be-host's layer-list pass draws
    that window's layers into it, with the rotation and e-paper damage the platform reports;
-   `outputs.rs` and `screen.rs` stop drawing placed windows with beui's renderer. Depends on: step 2;
-   check the host's native layer-list pass draws every window be-host shows before starting.
-4. **The platform runs an `App`.** `Platform::run` takes an `App`; input, outputs, pacing, VT
+   `outputs.rs` and `screen.rs` stop drawing placed windows with beui's renderer, and `gpu.rs`
+   keeps beui's renderer `Resources` only for the cursors (step 1). Its check found the root has
+   the host's one window: it lists layers only for the main window, which is all be-host's
+   layer-list pass draws (`root/window.rs`'s `show`), so a display past the first shows nothing
+   of it under the root.
+   Depends on: projects/be3/plans/host_as_platform_adapter.md step 23 (a window per display).
+4. **The platform runs an `App`.** `Platform::run` takes an `App`, and the loss signal the program hands over with the device (`OpensDevice`) is a type of the contract's, not beui's `Lost`; input, outputs, pacing, VT
    switching and power report through the contract, and the crate drops `beui`, `beui-core`,
-   `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 to 3;
+   `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 and 3;
    projects/be3/plans/beui_platforms_stand_alone.md step 2.
 5. **Guides.** `projects/be3/guides/beui/platforms.md` and `projects/be3/guides/desktop/login_session.md`. Depends on:
    step 4.

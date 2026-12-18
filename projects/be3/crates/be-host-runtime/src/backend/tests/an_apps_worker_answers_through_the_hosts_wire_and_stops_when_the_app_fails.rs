@@ -28,7 +28,7 @@ const MANIFEST: &str = r#"{"id": "be3.echo", "name": "Echo", "version": "0.1.0",
 /// that discovery reads the staged files from while the answer's guard is held.
 fn stage() -> (
     std::path::PathBuf,
-    be_host_stack::discovery::AssetsForTesting,
+    be_host_staged::discovery::AssetsForTesting,
 ) {
     let bundle = std::env::temp_dir().join(format!("be3-worker-bundle-{}", std::process::id()));
     let workers = bundle.join("workers/be3.echo");
@@ -39,7 +39,7 @@ fn stage() -> (
     std::fs::write(bundle.join("echo.wasm"), module("ECHO_APP_WASM")).unwrap();
     std::fs::write(workers.join(MODULE), module("ECHO_WORKER_WASM")).unwrap();
     let staged = bundle.clone();
-    let assets = be_host_stack::discovery::assets_for_testing(move |path| {
+    let assets = be_host_staged::discovery::assets_for_testing(move |path| {
         std::fs::read(staged.join(path)).map_err(|error| format!("{path}: {error}"))
     });
     (bundle, assets)
@@ -59,7 +59,7 @@ fn guest() -> Executor {
 fn an_apps_worker_answers_through_the_hosts_wire_and_stops_when_the_app_fails() {
     let (bundle, _assets) = stage();
     let _installed =
-        be_host_stack::discovery::install_for_testing(&[("be3.echo.app.json", MANIFEST)]);
+        be_host_staged::discovery::install_for_testing(&[("be3.echo.app.json", MANIFEST)]);
     let (wake, woken) = mpsc::channel();
     let wake = Mutex::new(wake);
     be_host_base::host::install_waker(move || {

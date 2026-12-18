@@ -4,7 +4,7 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::HtmlInputElement;
 
-use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use beui_types::{DroppedFile, FileFilter, FilePick};
 
 pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {

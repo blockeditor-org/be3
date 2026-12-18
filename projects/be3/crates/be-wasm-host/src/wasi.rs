@@ -873,7 +873,12 @@ fn poll_oneoff(call: &Call) -> Answer {
     let (subscriptions, events, count, written) =
         (call.u32(0), call.u32(1), call.u32(2), call.u32(3));
     let view = &call.view;
-    let mut soonest: Option<u64> = None;
+    // The soonest wait on the instance's clock (its host's frame clock, which a held clock
+    // reaches only once its host moves it), as the instant it reaches; and the soonest on the
+    // real clock (the real-time one, or any where the instance has no clock), as how long it
+    // lasts.
+    let mut on_clock: Option<u64> = None;
+    let mut real: Option<u64> = None;
     for index in 0..count {
         let at = subscriptions.wrapping_add(index.wrapping_mul(SUBSCRIPTION));
         if view.read(at.wrapping_add(8), 1)?[0] != CLOCK {
@@ -885,22 +890,41 @@ fn poll_oneoff(call: &Call) -> Answer {
             view.read(at.wrapping_add(40), 1)?[0],
             view.read(at.wrapping_add(41), 1)?[0],
         ]);
+        let now = now(call.wasi, clock);
         let wait = match flags & ABSOLUTE {
             0 => timeout,
-            _ => timeout.saturating_sub(now(call.wasi, clock)),
+            _ => timeout.saturating_sub(now),
         };
-        soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
+        match clock != REALTIME && call.wasi.clock.is_some() {
+            true => {
+                let until = now.saturating_add(wait);
+                on_clock = Some(on_clock.map_or(until, |soonest| soonest.min(until)));
+            }
+            false => real = Some(real.map_or(wait, |soonest| soonest.min(wait))),
+        }
     }
     // In slices, since terminating the isolate does not reach the host's own sleep: an app that
     // is stopped stops waiting within one.
-    if let Some(wait) = soonest {
-        let until = Instant::now() + Duration::from_nanos(wait);
-        while !call.interrupt.interrupted() {
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                break;
+    match (on_clock, real, call.wasi.clock.as_ref()) {
+        (Some(until), None, Some(clock)) => {
+            clock.wait_until(until, SLEEP_SLICE, || call.interrupt.interrupted());
+        }
+        (on_clock, real, clock) => {
+            // Both kinds at once: the real wait, or what is left of the clock's now, whichever is
+            // sooner, as a guest waiting on either is woken by the first.
+            let left = on_clock
+                .zip(clock)
+                .map(|(until, clock)| until.saturating_sub(clock.now()));
+            if let Some(wait) = [left, real].into_iter().flatten().min() {
+                let until = Instant::now() + Duration::from_nanos(wait);
+                while !call.interrupt.interrupted() {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    std::thread::sleep(left.min(SLEEP_SLICE));
+                }
             }
-            std::thread::sleep(left.min(SLEEP_SLICE));
         }
     }
     for index in 0..count {

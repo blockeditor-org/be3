@@ -14,6 +14,16 @@ struct CoreFailure
   1 message
   2 retired unsaved
 
+struct DevWorkspace
+  1 server
+  2 token
+
+enum DeviceClass
+  1 Desktop
+  2 Phone
+  3 Tablet
+  4 EpaperTablet
+
 struct DisplayQuestion
   1 round
   2 revert_at
@@ -73,6 +83,9 @@ struct HostAnswerPushArgs
   1 id
   2 answer
 
+struct HostApplyRemapArgs
+  1 run
+
 struct HostApplySettingsArgs
   1 kind
   2 held
@@ -112,6 +125,10 @@ enum HostCommand
   15 Exit
   16 Close
   17 OpenInspector
+  18 KeepStorage
+
+struct HostCommand#KeepStorage
+  1 tell
 
 struct HostCopyArgs
   1 items
@@ -208,9 +225,6 @@ struct HostPopup
   4 width
   5 height
 
-struct HostProgramEditorsArgs
-  1 seen
-
 struct HostPushAsksArgs
 
 struct HostReadDataArgs
@@ -269,6 +283,7 @@ struct HostView
   9 about
   10 can_close
   11 kept_in_browser
+  12 opens_pages_only_in_a_press
 
 struct HostWarmAppsArgs
 
@@ -353,10 +368,6 @@ enum PowerAction
   3 PowerOff
   4 LogOut
 
-struct ProgramEditors
-  1 generation
-  2 editors
-
 struct ProgramWindow
   1 id
   2 state
@@ -394,8 +405,22 @@ struct StackInStep
   1 generation
   2 instance
 
+struct StackStart
+  1 dev_workspace
+  2 device
+  3 desktop
+  4 device_name
+  5 apps
+  6 build
+  7 utc_offset
+
 struct StackStateInStepArgs
   1 seen
+
+struct StagedApp
+  1 name
+  2 manifest
+  3 type_module_tag
 
 struct StatisticRow
   1 heading
@@ -473,7 +498,7 @@ interface host
   42 retired settings_blocks
   43 apply_settings
   44 settings_writes
-  45 program_editors
+  45 retired program_editors
   46 offer_thumbnail
   47 keep_picture
   48 lifecycle
@@ -510,6 +535,7 @@ interface host
   79 warm_apps
   80 memory_pressure
   81 passes_pictures
+  82 apply_remap
 
 interface input
   1 deliver

@@ -21,7 +21,7 @@ struct Layouts {
     seat: Option<InputConfig>,
 }
 
-pub(crate) fn start(setup: &beui::native::Setup) {
+pub(crate) fn start(setup: &be_lib_window_system::app::Setup) {
     let control = setup.get::<InputControl>().cloned();
     if let Some(control) = &control {
         control.on_devices(|devices| {
@@ -80,7 +80,6 @@ pub(crate) fn apply(settings: &InputSettings) {
     be_host_desktop::desktop_host::configure(|desktop| {
         desktop.primary_selection = settings.middle_click_paste();
     });
-    be_host_desktop::remap::configure(settings);
     be_host_desktop::desktop_host::set_keyboard(&keyboard);
     be_host_desktop::desktop_host::set_layout(active);
     publish_layouts();

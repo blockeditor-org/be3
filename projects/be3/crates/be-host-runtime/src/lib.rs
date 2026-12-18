@@ -13,7 +13,7 @@ mod fonts;
 mod headless;
 mod input;
 mod instances;
-use be_host_blocks::published;
+use be_host_grants::published;
 pub use headless::Headless;
 mod runtime;
 mod surface;

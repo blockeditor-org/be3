@@ -10,14 +10,14 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
-    HeadlessEditor, HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice,
-    OpenableBlock, OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames,
-    SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
-    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
-    stack::exports as stack,
+    HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock,
+    OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames, SavingState,
+    SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotification, StartConfig,
+    StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -116,7 +116,7 @@ pub trait Editors {
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
-    /// they asked for, under way.
+    /// they asked for, and the artifacts they watch being made again, under way.
     fn busy(&self) -> Vec<String>;
     /// As the stack starts (`start`): whether the session's editor is the desktop shell
     /// (`StartConfig`'s `desktop`).
@@ -218,6 +218,9 @@ pub trait Settings {
     /// `kind` as the stack holds it now (`held-settings`), its generation for the instance to
     /// count: the same bytes for the same settings, so the instance sees only a change.
     fn held(&self, kind: SettingsKind) -> HeldLayers;
+    /// The input remaps as the stack holds them now (`remap-run`), its generation for the
+    /// instance to count.
+    fn remap(&self) -> HeldRemap;
 }
 
 /// A pressed notification's block waiting to open (`open-pushed`).
@@ -292,6 +295,8 @@ struct Served {
     settings: RefCell<Box<dyn Settings>>,
     /// Each kind of them (`held-settings`), by `kind_slot`.
     held: [Watch<HeldLayers>; 2],
+    /// The input remaps (`remap-run`).
+    remap: Watch<HeldRemap>,
     /// Opens the core.
     open_core: OpenCore,
     /// The core, once a call needed it.
@@ -377,6 +382,16 @@ impl Generations for BlockCatalog {
 }
 
 impl Generations for ShownNotices {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for HeldRemap {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -519,6 +534,7 @@ impl Stack {
             editors: RefCell::new(Box::new(editors)),
             settings: RefCell::new(Box::new(settings)),
             held: [Watch::default(), Watch::default()],
+            remap: Watch::default(),
             asks: RefCell::default(),
             pressed: RefCell::default(),
             relayed: RefCell::default(),
@@ -575,7 +591,7 @@ impl Stack {
     }
 
     /// What drive waits on of the stack now (`in-step`), with generation 0 (`Watch::count`
-    /// counts it): the block store's reasons and its editors' transfers under way.
+    /// counts it): the block store's reasons and its editors' work under way.
     fn in_step_now(&self) -> InStep {
         let editors = self.0.editors.borrow();
         let hurried = self.0.hurried.get();
@@ -697,6 +713,7 @@ impl Stack {
         for kind in KINDS {
             answered |= self.0.held[kind_slot(kind)].count(settings.held(kind));
         }
+        answered |= self.0.remap.count(settings.remap());
         answered
     }
 
@@ -1249,6 +1266,10 @@ impl stack::Guest for Stack {
         self.0.held[kind_slot(kind)].get(seen, Rc::clone(&self.0))
     }
 
+    fn remap_run(&self, seen: u64) -> LocalFuture<HeldRemap> {
+        self.0.remap.get(seen, Rc::clone(&self.0))
+    }
+
     fn write_settings(
         &self,
         kind: SettingsKind,
@@ -1494,7 +1515,7 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
         Some((manifest.identity.id, tag))
     });
     crate::types::hand_tags(tags.collect::<Vec<_>>());
-    crate::discovery::adopt(crate::discovery::Read::new(
+    be_host_staged::discovery::adopt(be_host_staged::discovery::Read::new(
         build,
         apps.into_iter()
             .map(|app| (app.name, app.manifest))

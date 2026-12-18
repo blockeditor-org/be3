@@ -203,39 +203,12 @@ test that two changes far apart leave the text between them untouched.
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`an_instance_that_stops_keeps_no_opening_waiting`** (projects/be3/crates/be-host-runtime). It hung a
-  verify in December 2026 for the whole 300 s with 0.1 s of CPU, so something waited on a wake
-  that never came, and passed on the next verify. Done when: the wake it waits on is found, and
-  the test passes 200 runs.
-- **`a_deleted_database_row_is_no_longer_found`** (projects/be3/crates/be-host-stack). It failed a verify in
-  December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
-  or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
-  200 runs.
 - **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (projects/be3/crates/be-host-stack).
   It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
   the test passes 200 runs.
-- **`an_edit_made_offline_is_lacking_until_the_drain_publishes_it`** (projects/be3/crates/be-host-stack). It
-  failed a verify in December 2026 at line 43, `count_of(block)` being `Some(2)` where `Some(5)` was
-  expected right after the editor's mirror stopped lacking: it seems to read the server's count
-  before the server applied what the drain sent. Done when: it waits on the server having
-  applied the drain, and passes 200 runs.
-- **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
-  (projects/be3/crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
-  painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
-  painting, and apart again on the second run. Done when: what places it a pixel differently
-  is found and the paintings hold over 100 runs.
 - **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (projects/be3/crates/be-host-stack). It
   failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
   found, and it passes 200 runs.
-- **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
-  (projects/be3/crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
-  made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
-  Done when: what it waits on is found, and the test passes 200 runs.
-- **`a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once`**
-  (projects/be3/crates/be-host-tests). It failed a verify in December 2026 with "the program stayed open when
-  asked to close", be-host's log ending at "closing asks the root, which counts what is
-  unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
-  when: what the close waits on is found, and the test passes 100 stressed runs.
 - **`:root-shown-again-web-host-test`'s `drive synced`** (projects/be3/crates/be-host web-test). In December
   2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
   edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
@@ -256,10 +229,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   first all the same). Done when: why the page made new
   canvases for the views it kept is found, and the test passes 30 fresh runs.
 
-- **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (projects/be3/crates/be-tool-cli,
-  `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
-  host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
-  Done when: what the viewer misses is found, and the test passes 200 runs.
+- **A host held busy under stress** (projects/be3/crates/be-host-tests,
+  `:test-shared-image+infinite-canvas-1`). In December 2026, `be-tool-local stress --group
+  shared-image+infinite-canvas-1 --parallel 3` on an agent VM failed 9 of 12 runs, several of the
+  group's tests each with "the program never answered [\"clock\", \"stop\"] in 600 frames", busy
+  for a reason drive noted itself, which the message then left out (it names every reason now).
+  Later runs on another VM failed 0 of 12. Done when: a failure's message names what kept it busy,
+  that is fixed, and the group passes 12 stressed runs.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
@@ -272,42 +248,19 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
 be-wasm-interface, be-wasm-ops-bindgen):
-- A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
-  as awaited. Done when: `watched()` in both refuses such a resource with a compile error.
-- be-wasm-ops-bindgen's `standing: [...]` accepts a constructor or a watch's `next`, which
-  `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
-  its package, so two packages' same-named interfaces both match. Done when: both refused or
-  keyed by package, as the macro does.
-- The test that every relayed method is in the shared table (be-host-base's list) finds bindgen
-  worlds by a hard-coded list of package prefixes (`be3:sandbox/`, `be3:capabilities/net#`,
-  `be3:capabilities/timers#`), so a new bindgen world relayed on a channel would default to
-  awaited unnoticed, and a standing method of it would hold be-host busy as "method 0x…". Done
-  when: the test lists every bindgen world whose WIT is not `local` from the worlds themselves.
-
-## 62. The frame clock under granted instances
-
-Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
-- A guest's `thread::sleep` (`poll_oneoff` in be-wasm-host's `wasi.rs`) waits on real time while
-  its clock reads the held one. Done when: an absolute monotonic wait under a held clock returns
-  once the clock is held past it, with a test.
-- `Clock::now` locks a mutex on every WASI clock read, against the firing thread. Done when:
-  measured, and atomics used if a guest reading the clock in a loop shows it.
-- `Server::for_type_modules` builds a `Clock` it never uses, and be-wasm-sandbox-host's web
-  `milliseconds()` reads the clock twice. Done when: the clock is the root's server's alone, and
-  the web reads one instant.
+- The test that every relayed method is in the shared table (be-host-base's list) reads each
+  bindgen world's relayed interfaces from the world (`embed::INTERFACES`), but which worlds there
+  are is a list it keeps by hand (be-wasm-sandbox-api's alone), so a new crate's bindgen world
+  relayed on a channel would default to awaited unnoticed, and a standing method of it would hold
+  be-host busy as "method 0x…". Done when: the worlds are found from the repository, as
+  `interfaces.lock` finds every `#[interface]` (be-wasm-schema-lock), or every bindgen world is
+  moved to `#[interface]`.
 
 ## 63. Children under the root
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
-  change only at its next press, release or wheel, in be-lib-input-router as in be-host's
-  `Replay`. Done when: decided, and held pointer moves restate too if so.
 - drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
   weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
-- With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
-  paints the image dialog at the picker card's earlier height after the card grows, though its
-  tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
-  resize, and the test runs under the root (projects/be3/plans/host_as_platform_adapter.md step 14).
 
 ## 64. The stack's state across the root
 
@@ -373,15 +326,6 @@ Left from the server in process (projects/be3/guides/test_host.md, The server in
 - `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
   moment, and a timer that falls due during the final park waits for the next settle. Done when:
   it steps from timer to timer, with a test.
-
-## 69. The root's editors, served from be-host-blocks
-
-Left from the native switch's pieces (projects/be3/plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
-`artifacts`, `child_status`; be-host's `editors.rs`):
-- `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
-  be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
-- `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
-  one into the other. Done when: one type.
 
 ## 70. Android under the root
 

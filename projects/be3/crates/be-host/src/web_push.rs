@@ -42,8 +42,8 @@ pub async fn push_server_key() -> Result<Vec<u8>, JsValue> {
 pub async fn push_register(address: String, p256dh: Vec<u8>, auth: Vec<u8>) -> Result<(), JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    let endpoint = be_wasm_root_api::PushEndpoint {
-        service: be_wasm_root_api::PushService::WebPush,
+    let endpoint = be_wasm_stack_api::PushEndpoint {
+        service: be_wasm_stack_api::PushService::WebPush,
         address,
         p256dh,
         auth,
@@ -68,7 +68,8 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     if PushMessage::decode(&bytes).is_none() {
         return Ok(JsValue::NULL);
     }
-    let opened = be_wasm_root_api::PushAskKind::Open(be_wasm_root_api::ReceivedPush::Opened(bytes));
+    let opened =
+        be_wasm_root_api::PushAskKind::Open(be_wasm_stack_api::ReceivedPush::Opened(bytes));
     let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
         return Ok(JsValue::NULL);
     };

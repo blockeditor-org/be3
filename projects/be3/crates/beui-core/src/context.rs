@@ -13,8 +13,8 @@ use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 use crate::input::InputState;
 use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
-use crate::program::Waker;
-use crate::window::Appearance;
+use be_lib_window_system::app::Waker;
+use be_lib_window_system::window::Appearance;
 use beui_text_layout::Galley;
 use beui_types::Event;
 use beui_types::NodeId;
@@ -624,7 +624,7 @@ impl Context {
     /// Shows `image` as the window's cursor in place of its icon, as a program's own cursor
     /// shows over its window; `None` shows the icon.
     pub fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
-        self.inner.windows.window.borrow_mut().cursor_image = image;
+        self.inner.windows.window.borrow_mut().cursor_image = image.as_ref().map(Into::into);
     }
 
     pub(crate) fn set_appearance(&self, appearance: &Appearance) {

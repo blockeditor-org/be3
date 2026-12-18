@@ -738,7 +738,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 window,
                 size,
                 shown.scale,
-                window.window.appearance.clear_color,
+                window.window.appearance.clear_color.into(),
                 beui::native::painting::Punches::Shown,
             )
             .ok()
@@ -815,7 +815,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 &escaped.output,
                 rect.size(),
                 shown.scale,
-                escaped.output.window.appearance.clear_color,
+                escaped.output.window.appearance.clear_color.into(),
                 beui::native::painting::Punches::Shown,
             ) else {
                 continue;

@@ -117,7 +117,7 @@ impl Sprite {
         window.size = size;
         window.changed = true;
         window.damage = Region::from(Rect::from_min_size(Pos2::ZERO, size));
-        window.window.appearance.clear_color = Color32::TRANSPARENT;
+        window.window.appearance.clear_color = be_lib_window_system::window::Rgba::TRANSPARENT;
         self.output = Some(window.clone());
         window
     }

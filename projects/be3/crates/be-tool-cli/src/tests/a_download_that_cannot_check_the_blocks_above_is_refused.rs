@@ -69,7 +69,7 @@ async fn a_download_that_cannot_check_the_blocks_above_is_refused() {
     let collected = be_block_type_host::transfer::collect(
         tracker.peer(),
         database,
-        be_host_stack::discovery::exported_whole,
+        be_host_stack::apps::exported_whole,
         &mut *tracker.types().await,
     )
     .await;

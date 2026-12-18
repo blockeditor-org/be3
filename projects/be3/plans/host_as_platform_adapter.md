@@ -239,45 +239,10 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-6. **The switch on the web.** be-root reaches the instance on the page as natively (the page
-   offers `host.stack-start`, `src/root/page.rs`), and be-host's page under the root runs no stack
-   of its own. On the web a page opens only
-   within a press, so the root drops the stack's sign-in pages there and the person presses Open
-   browser. The page's pushes (`src/web_push.rs`) go through the root's `push-asks`,
-   `answer-push` and `sync-push` (`src/root/push.rs`, through `RootShell`'s push relay, as
-   Android's), and a link the page was opened at reaches it as `core-command.open-link`.
-   Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
-   `src/web_push.rs`), be-root, be-host-core.
-
-9e. **Seal a long text incrementally.** A save hands back the parts that did not change
-    (`BlockContent::saved`), but finding them costs the whole text: `Document::to_parts`
-    re-encodes the document and content-chunks and hashes all of it at every seal, and search
-    (`Document::text_parts`) chunks and hashes the text again, so a seal of a text of a
-    megabyte costs that much CPU in its type module, which free-running frames show as about
-    twice the frames a key takes to settle. Keep a `Text` field's chunk boundaries and part
-    hashes with the document, and after an edit re-chunk only from the boundary before it to
-    the first boundary after it that matches the old ones (content-defined boundaries depend
-    only on nearby bytes), so a seal and a reindex cost the edit, not the text. Done when:
-    sealing after a keystroke into a text of a megabyte chunks and hashes about one part.
-    Touches be-block-model (`parts.rs`), be-type-text.
-
 10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
     Android's push receiver asks the stack's instance through it (`android_push::ask`): through
     the activity's root while it runs, else a root run without a UI for the ask
     (`root::run_background`). Left:
-    - Memory. be-sim-host's
-      `be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance` peaked at
-      581 MB resident for the whole test process (be-host, be-root, the instance signed in, and
-      the test's server), against 613 MB for be-root's account picker with its UI in the same
-      harness. The guests' wasm memories are small (the root 13 MB, the instance 4 MB,
-      `be3.workspace-ui` 1.3 MB): be-host's own process dominates (the compiled modules, the
-      test's server and binary). Measure a run without a UI on its own, without the test's
-      server, and bring down what dominates; a root run without a UI also spawns
-      `be3.workspace-ui` (the session's editor, or a host component), which it should not.
-    - An endpoint the instance kept is registered once, as the distributor gives it
-      (`set-push-address`); the server keeps it per organization, so the instance should
-      register it again as each organization opens (the native own UI did, `sync`): on
-      `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
 
@@ -335,7 +300,7 @@ Each step lands on its own.
     to what the person approved for the app; revoking ends the grant's watches and pending calls.
     An app open only as a preview then holds no published calls, and the shell's grants go once no
     shell editor is open. Done with tests in be-wasm-sandbox-host and be-sdk-root. Touches
-    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-blocks'
+    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-grants'
     `platform_grant`.
 
 29. **Sound as PCM, decoded in guests.** `be3:capabilities` gains sound output
@@ -363,14 +328,7 @@ Each step lands on its own.
    `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
-   31b. **The block stack leaves be-host.** Delete be-host-stack's
-   native thread, tokio runtime, rustls, tungstenite and ureq path; the rest of the web host's
-   worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper, which the
-   stack's own files replace); be-host-runtime's `Forwarded` and block serving with be-host's own
-   apps; and `HostCore`'s core part. The stack's browser path is gone already. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
-   native transport.
-
-   31c. **The decisions and guides.** Depends on steps 31a and 31b. Rewrite
+   31c. **The decisions and guides.** Depends on step 31a. Rewrite
    projects/be3/decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
    projects/be3/decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint natively) and
    projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's panels).
@@ -378,10 +336,12 @@ Each step lands on its own.
    projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
    projects/be3/guides/testing_a_gui.md.
 
-32. **be-host knows no blocks.** Depends on steps 6, 10 and 31b. What step 31b leaves of the
-    block stack in be-host after the stack runs only in its instance:
-    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks: `stack-start`
-      (`StartConfig`: the dev workspace, staged apps, device class and name), `apply-settings`
+32. **be-host knows no blocks.** Depends on step 10. What is left of the block stack in
+    be-host, which links none and reaches the one its root's instance runs:
+    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
+      is in its own terms, `StackStart`, which the root turns into the stack's, and what a host
+      and the stack both say, notices, lifecycle, in-step, window state and remap runs, is
+      be-wasm-host-types'): `apply-settings`
       and `settings-writes` as the stack's settings layers, the thumbnail calls
       (`offer-thumbnail`, `ThumbnailRead` from be-wasm-stack-api, `KeptThumbnail`,
       `ThumbnailAnswer`), the push asks (`push-asks`, `answer-push`, `sync-push`,
@@ -391,29 +351,26 @@ Each step lands on its own.
       device's facts, pictures by surface, push payloads as bytes, URLs to open.
     - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
       layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
-      `Document` and be-host-core's `HeldSettings`, over be-block's `DisplaySettings` and
+      `Document` and be-host-settings' writes, over be-block's `DisplaySettings` and
       be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
       to apply, in types of a crate that is no block crate; the host keeps on the device only what
       it needs before the root runs.
-    - **App discovery** (`be_host_stack::discovery`, `types::staged_for_instance`): the host finds
-      and loads a staged module by name, in a crate of its own; what a manifest says is the
-      root's.
-    - **Grants and the desktop** (be-host-blocks' `platform_grant`, `published::run_as_desktop`,
-      `cuts`): the root decides what each instance it spawns is granted, from the app's
+    - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
     - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
       `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability,
       be-block-protocol's `PushMessage` (`src/web_push.rs`).
-    - **Crates:** be-host-desktop depends on be-block, be-block-content, be-block-input,
-      be-block-type-host and be-host-stack, and be-host-base on be-block-protocol and
-      be-block-sqlite-schema. be-host lists be-block-keys, be-block-graph, be-block-session and
-      be-block-type-host, which its sources no longer use.
+    - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
+      be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block
+      (`device_class`) and be-wasm-stack-api (`staged_for_instance`), and be-host-settings on
+      be-block-content.
 
     Done when: be-host and the crates it links for the platform depend on no block, type,
     server or stack crate, and a rule in projects/monorepo/buck/rust/layers.bzl keeps it so (the `be-host` family
     holds the stack's crates too, so the rule names the platform's crates). Touches be-host,
-    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-blocks,
-    be-host-stack, be-host-stack-instance, be-sdk-root, be-root.
+    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-grants,
+    be-host-settings, be-host-staged, be-host-stack, be-host-stack-instance, be-sdk-root,
+    be-root.
 
 33. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
     blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file

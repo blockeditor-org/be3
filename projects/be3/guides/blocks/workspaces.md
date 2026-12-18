@@ -134,22 +134,21 @@ login session publishes `Power` and `InputDevices`). Compare devices
 
 ## Settings the host applies itself
 
-The host holds some settings blocks itself (`be_host_stack::hold`). be-host-core's
+The stack's instance holds these settings' blocks. be-host-core's
 `HeldSettings<R>` (`held_settings.rs`) holds a kind's layer blocks, layers them and
-keeps the outbox of writes not yet written. A kind the host applies implements
-be-host's `local_settings::LocalSettings` and is kept by a `SettingsSync`, which
-wraps a `HeldSettings` with the value last applied; its `apply` answers whether
-the settings may be saved now. The stack's instance serves the same through
+keeps the outbox of writes not yet written, and the instance serves them through
 `be3:stack`'s `held-settings` and `write-settings` (be-host-core's
 `instance::InstanceSettings`), holding the layer blocks its own `RootSettings`
-names for this device (`Core::settings_layers`), as be-host's
-`sync_local_settings` names its own. A root that reaches the stack through its
+names for this device (`Core::settings_layers`). A write is made of what it lands
+on (be-host-settings' `LayerWrite` and `Landing`). A kind the host applies
+implements be-host's `local_settings::LocalSettings` and is kept by a
+`SettingsSync`, the value last applied: its writes land on it (`written`) and
+its `apply` answers whether the settings may be saved now. A root that reaches the stack through its
 instance relays them (be-sdk-root's `stack::relay_settings`): what the stack
 holds to the host's `apply-settings`, which layers and applies it
 (`SettingsSync::apply_held`), for each instance it reaches; and the host's
 writes (`settings-writes`) to `write-settings` of whichever instance it reaches
-then (`stack::relay_settings_writes`). be-host hands no writes until it stops holding the settings
-itself (on the page, until projects/be3/plans/host_as_platform_adapter.md step 6).
+then (`stack::relay_settings_writes`).
 
 - `sync_local_settings` hands the input settings to the login session's seat
   (`beui_platform_drm::InputControl`) and nested Wayland clients, and the

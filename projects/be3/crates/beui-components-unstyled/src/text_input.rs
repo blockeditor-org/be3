@@ -1,3 +1,4 @@
+use be_lib_window_system::clip::Clip;
 use std::cell::RefCell;
 use std::ops::Range;
 use std::sync::Arc;

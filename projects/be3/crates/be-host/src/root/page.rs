@@ -139,14 +139,14 @@ impl DrawsCanvases for Drawer<'_> {
 /// workspace (`?dev-workspace`).
 async fn stack_start(
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-) -> be_wasm_root_api::StartConfig {
-    let (build, apps) = be_host_stack::types::staged_for_instance().await;
+) -> be_wasm_root_api::StackStart {
+    let (build, apps) = be_host_staged::staged_for_instance().await;
     let class = crate::device_class();
-    be_wasm_root_api::StartConfig {
+    be_wasm_root_api::StackStart {
         dev_workspace,
-        device: be_host_stack::device_class::to_stack(class),
+        device: be_host_staged::device_class::to_root(class),
         desktop: false,
-        device_name: be_host_core::root_settings::device_name(class).to_owned(),
+        device_name: be_host_staged::device_class::device_name(class).to_owned(),
         apps,
         build,
         utc_offset: be_host_base::platform::utc_offset(),
@@ -229,7 +229,7 @@ impl Surfaces {
         app: &str,
         granted: std::path::PathBuf,
         dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-        waker: beui::native::Waker,
+        waker: be_lib_window_system::app::Waker,
     ) -> Result<(), String> {
         let manifest = super::start::root_manifest(app)?;
         let url = manifest.entry_point.clone();
@@ -297,7 +297,7 @@ impl Surfaces {
         root: &Root,
         request: FrameRequest,
         deadline: Instant,
-        waker: Option<beui::native::Waker>,
+        waker: Option<be_lib_window_system::app::Waker>,
     ) -> Option<Result<FrameDone, String>> {
         if let Some(done) = self.answered.borrow_mut().take() {
             return Some(done);

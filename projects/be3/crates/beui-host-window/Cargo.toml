@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

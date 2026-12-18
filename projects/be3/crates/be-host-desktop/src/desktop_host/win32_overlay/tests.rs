@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use beui::{native::Context, native::WindowSize, vec2};
+use be_lib_window_system::window::WindowSize;
+use beui::native::Context;
+use beui::vec2;
 use beui_host::native::SkrifaFonts;
 use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
 

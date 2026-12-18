@@ -1,6 +1,6 @@
 use crate::icons;
 use crate::painter::Painter;
-use crate::touch_cursor;
+use be_lib_window_system::touch_cursor;
 use beui_text_layout::Galley;
 use beui_types::Color32;
 use beui_types::CursorIcon;
@@ -27,7 +27,7 @@ pub fn paint(painter: &Painter, at: Pos2, icon: CursorIcon, color: Color32) -> R
     match icon {
         CursorIcon::None => {}
         CursorIcon::Touch => {
-            touch_cursor::paint(painter, at);
+            touch(painter, at);
         }
         CursorIcon::Text => {
             ibeam(painter, at + shadow, SHADOW, OUTLINE);
@@ -126,4 +126,20 @@ fn ibeam(painter: &Painter, at: Pos2, color: Color32, grow: f32) {
             color,
         );
     }
+}
+
+/// The touch cursor (`touch_cursor`) as beui draws it, centred on `center`.
+fn touch(painter: &Painter, center: Pos2) -> Rect {
+    let color = Color32::from;
+    let (size, stroke) = (touch_cursor::SIZE, touch_cursor::STROKE);
+    let rect = Rect::from_center_size(center, Vec2::splat(size));
+    let inner = rect.shrink(stroke);
+    painter.rect_filled(inner, inner.width() / 2.0, color(touch_cursor::FILL));
+    painter.rect_stroke(
+        rect.shrink(stroke / 2.0),
+        (size - stroke) / 2.0,
+        stroke,
+        color(touch_cursor::RING),
+    );
+    rect
 }

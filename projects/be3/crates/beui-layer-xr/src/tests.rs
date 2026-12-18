@@ -6,9 +6,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::{Setup, Waker};
 use beui_core::context::Context;
 use beui_core::frame_output::FrameOutput;
-use beui_core::program::{Setup, Waker};
 use beui_renderer_wgpu::present::Gpu;
 use beui_runner::LayerView;
 use beui_types::vec2;

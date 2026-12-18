@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-host-grants = { path = "../be-host-grants" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-block-content = { path = "../be-block-content" }
@@ -20,6 +21,7 @@ be-host-audio = { path = "../be-host-audio" }
 be-host-base = { path = "../be-host-base" }
 be-host-blocks = { path = "../be-host-blocks" }
 be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }

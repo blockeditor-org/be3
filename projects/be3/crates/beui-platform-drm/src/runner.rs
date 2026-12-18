@@ -6,13 +6,16 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::window::WindowState;
 use beui::{
     Keystroke, Pen, PenPhase, PointerButton, Pos2, ScrollDelta, TouchId, TouchPhase,
-    TouchpadGesture, native::Setup, native::Waker, vec2,
+    TouchpadGesture, vec2,
 };
-use beui_core::clipboard::{Clip, PasteAnswer};
-use beui_core::program::SafeArea;
-use beui_core::window::{WindowHosting, WindowState};
+use beui_core::window::WindowHosting;
 use beui_runner::Incoming;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
@@ -179,7 +182,7 @@ impl PlatformServices for Seat {
     }
 }
 
-pub fn run(launch: Launch) -> Result<(), Box<dyn Error>> {
+pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn Error>> {
     let mut event_loop: EventLoop<'static, Session> = EventLoop::try_new()?;
     let handle = event_loop.handle();
     let (mut seat, notifier) =
@@ -213,7 +216,8 @@ pub fn run(launch: Launch) -> Result<(), Box<dyn Error>> {
     let control = InputControl::new(waker.clone());
     let display_control = DisplayControl::new(waker.clone());
 
-    let (device, queue, lost) = open_gpu(node)?;
+    let adapter = adapter_for(node).ok_or("no Vulkan device was found")?;
+    let (device, queue, lost) = opens.open(&adapter, &DEVICE_EXTENSIONS)?;
     let gpu = Rc::new(Gpu::new(device, queue, FORMAT, &lost));
     let buffers = buffers(fd, node, &gpu)?;
     let forced_scale = scale();
@@ -438,25 +442,6 @@ fn scale() -> Option<f32> {
         .ok()
         .and_then(|scale| scale.parse::<f32>().ok())
         .filter(|scale| scale.is_finite() && *scale > 0.0)
-}
-
-fn open_gpu(node: u64) -> Result<(wgpu::Device, wgpu::Queue, beui_host::native::Lost), String> {
-    let adapter = adapter_for(node).ok_or("no Vulkan device was found")?;
-    let descriptor = wgpu::DeviceDescriptor {
-        label: Some("beui device"),
-        required_features: beui_host::native::browser_features(&adapter),
-        required_limits: adapter.limits(),
-        experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        memory_hints: wgpu::MemoryHints::Performance,
-        trace: wgpu::Trace::Off,
-    };
-    let (device, queue) =
-        beui_host::native::open_vulkan_device(&adapter, &descriptor, &DEVICE_EXTENSIONS)
-            .ok_or("the Vulkan device could not be opened")?;
-    let lost = beui_host::native::Lost::watch(&device);
-    // Until `idle` ends the session, a lost device's calls fail without panicking.
-    lost.panic_on_errors(&device);
-    Ok((device, queue, lost))
 }
 
 impl Session {

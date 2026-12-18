@@ -22,6 +22,7 @@ pub mod held_settings;
 pub mod instance;
 pub mod invitations;
 pub mod members;
+pub mod remap;
 pub mod root_settings;
 pub mod secrets;
 pub mod share_link;
@@ -85,7 +86,7 @@ pub struct StackState {
     /// The name its host gives this device ("Desktop", "Phone", or "Browser" on the web), which
     /// its session and a pairing request it sends another device take.
     pub device_name: String,
-    /// The organizations each saved account last listed (`host_files`).
+    /// The organizations each saved account last listed.
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
     pub resumed: bool,
@@ -361,7 +362,7 @@ impl StackState {
     /// The session this device shows of the organization open, made with the account's files
     /// and a device profile of `class` first where they are not yet: none until the settings
     /// at the root are read, each named `name`, as the host names the device
-    /// (`root_settings::device_name`). A profile it set up is kept for the host to show
+    /// (be-host-staged's `device_class::device_name`). A profile it set up is kept for the host to show
     /// (`set_up_profile`).
     pub fn ensure_session(&mut self, class: be_block::DeviceClass, name: &str) -> Option<Uuid> {
         let settings = self.ensure_settings();

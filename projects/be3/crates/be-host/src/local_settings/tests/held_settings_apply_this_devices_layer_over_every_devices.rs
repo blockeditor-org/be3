@@ -18,7 +18,7 @@ fn held_settings_apply_this_devices_layer_over_every_devices() {
 
     sync.apply_held(
         &store.store,
-        be_wasm_root_api::LayerSettings {
+        be_wasm_stack_api::LayerSettings {
             every_device: Some(theme(Some(ThemeKind::Light))),
             this_device: Some(theme(None)),
         },
@@ -32,7 +32,7 @@ fn held_settings_apply_this_devices_layer_over_every_devices() {
 
     sync.apply_held(
         &store.store,
-        be_wasm_root_api::LayerSettings {
+        be_wasm_stack_api::LayerSettings {
             every_device: Some(theme(Some(ThemeKind::Light))),
             this_device: Some(theme(Some(ThemeKind::Dark))),
         },
@@ -50,7 +50,7 @@ fn held_settings_apply_this_devices_layer_over_every_devices() {
 
     sync.apply_held(
         &store.store,
-        be_wasm_root_api::LayerSettings {
+        be_wasm_stack_api::LayerSettings {
             every_device: Some(theme(Some(ThemeKind::Light))),
             this_device: Some(vec![1, 2, 3]),
         },

@@ -228,25 +228,25 @@ impl Contacts {
 impl Contacts {
     /// The person's self and the link opened as a root shows them, whether or not the
     /// host's own dialog is open.
-    pub fn root_area(&self) -> be_wasm_root_api::ContactsArea {
-        let card = |card: &ContactCard| be_wasm_root_api::ContactCard {
+    pub fn root_area(&self) -> be_wasm_stack_api::ContactsArea {
+        let card = |card: &ContactCard| be_wasm_stack_api::ContactCard {
             name: named(&card.display_name, &card.email),
             email: card.email.clone(),
         };
-        be_wasm_root_api::ContactsArea {
+        be_wasm_stack_api::ContactsArea {
             contacts: be_host_stack::contacts()
                 .into_iter()
-                .map(|contact| be_wasm_root_api::ContactRow {
+                .map(|contact| be_wasm_stack_api::ContactRow {
                     account: contact.account.into_bytes(),
                     name: named(&contact.display_name, &contact.email),
                     email: contact.email,
                     verified: contact.public.is_some(),
                     mismatch: contact.mismatch.map(|mismatch| match mismatch {
                         be_block_client::contacts::Mismatch::Older => {
-                            be_wasm_root_api::ContactMismatch::Older
+                            be_wasm_stack_api::ContactMismatch::Older
                         }
                         be_block_client::contacts::Mismatch::Unreadable => {
-                            be_wasm_root_api::ContactMismatch::Unreadable
+                            be_wasm_stack_api::ContactMismatch::Unreadable
                         }
                     }),
                 })

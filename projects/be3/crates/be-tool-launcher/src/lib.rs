@@ -27,9 +27,11 @@ use beui::styled::*;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 
+use be_lib_window_system::app::Setup;
+use beui::Rect;
 use beui::native::Document;
+use beui::native::{Context, Program};
 use beui::reactive::*;
-use beui::{Rect, native::Context, native::Program, native::Setup};
 
 use beui_host::native::build;
 use model::Model;

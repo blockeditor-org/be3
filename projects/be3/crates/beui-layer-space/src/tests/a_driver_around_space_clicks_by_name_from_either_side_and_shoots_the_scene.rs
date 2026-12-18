@@ -1,5 +1,5 @@
 use super::*;
-use beui_core::program::SafeArea;
+use be_lib_window_system::app::SafeArea;
 use beui_host::native::drive::{Drive, Inbox, Reply, ask};
 use beui_host::primitives::Text;
 use beui_host::reactive::*;

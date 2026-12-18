@@ -5269,7 +5269,7 @@ async fn export(
     let blocks = be_block_type_host::transfer::collect(
         peer,
         block,
-        crate::discovery::exported_whole,
+        crate::apps::exported_whole,
         &mut Exporting {
             peer,
             replicas,

@@ -65,7 +65,7 @@ pub struct Setup {
     pub platform: Option<be_wasm_root_host::Platform>,
     /// What the block stack's instance the root spawns starts with (`host.stack-start`), as
     /// be-host says it; none unless set.
-    pub stack_start: Option<be_wasm_root_api::StartConfig>,
+    pub stack_start: Option<be_wasm_root_api::StackStart>,
 }
 
 impl Default for Setup {

@@ -13,7 +13,7 @@ fn a_lazy_representation_renders_only_when_the_host_asks() {
                 let counted = counted.clone();
                 context
                     .requests()
-                    .copy(beui_core::clipboard::Clip::text("plain").with_lazy(
+                    .copy(be_lib_window_system::clip::Clip::text("plain").with_lazy(
                         "image/png",
                         move |answer| {
                             *counted.borrow_mut() += 1;

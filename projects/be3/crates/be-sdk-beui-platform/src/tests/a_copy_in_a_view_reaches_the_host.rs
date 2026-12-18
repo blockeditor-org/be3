@@ -10,7 +10,7 @@ fn a_copy_in_a_view_reaches_the_host() {
             if let Some(text) = copy.take() {
                 context
                     .requests()
-                    .copy(beui_core::clipboard::Clip::text(text));
+                    .copy(be_lib_window_system::clip::Clip::text(text));
             }
         }),
     );

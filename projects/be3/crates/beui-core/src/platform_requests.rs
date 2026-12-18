@@ -6,9 +6,10 @@ use std::rc::Rc;
 
 use beui_types::{ClipItem, FileFilter, FilePick, FileSave, SavedFile};
 
-use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
-use crate::file_picker::{FilePickId, FilePickRequest};
-use crate::file_saver::{FileSaveId, FileSaveRequest};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::{ClipboardRead, PasteRequest};
+use be_lib_window_system::file_picker::{FilePickId, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveId, FileSaveRequest};
 
 pub(crate) type CopyWatcher = Rc<dyn Fn(&Clip)>;
 

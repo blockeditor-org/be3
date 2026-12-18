@@ -1,5 +1,6 @@
 use super::*;
 use be_lib_motion::SpringMotion;
+use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
 use beui::Pos2;
 use beui::TextAlign;
