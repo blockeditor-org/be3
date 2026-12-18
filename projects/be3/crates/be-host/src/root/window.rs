@@ -286,7 +286,7 @@ pub(super) fn start(
     // renderer is chosen before the window opens (`BEUI_RENDERER`).
     let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
     let display = (renders || sim.is_some()).then(be_wasm_host::Display::pending);
-    let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
+    let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
     let mut started = super::start::start_root(
         app,
         super::start::RootStart {

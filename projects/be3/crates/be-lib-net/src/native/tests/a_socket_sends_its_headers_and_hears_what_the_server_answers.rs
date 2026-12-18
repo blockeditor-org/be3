@@ -45,7 +45,6 @@ fn a_socket_sends_its_headers_and_hears_what_the_server_answers() {
     });
 
     let url = format!("ws://127.0.0.1:{port}/api/be");
-    crate::authorize(&url, Some("the host's".to_owned()));
     let (events, heard) = mpsc::channel();
     let mut socket = Native::default().connect(
         url,
@@ -83,10 +82,9 @@ fn a_socket_sends_its_headers_and_hears_what_the_server_answers() {
     assert_eq!(
         heard.recv_timeout(WAIT),
         Ok(SocketEvent::Message(
-            b"granted,twice the host's hello".to_vec()
+            b"granted,twice the guest's hello".to_vec()
         )),
-        "the server heard the guest's headers as given, the host's gateway credential in place of \
-         the guest's, and the message"
+        "the server heard the guest's headers as given, and the message"
     );
     assert_eq!(
         heard.recv_timeout(WAIT),

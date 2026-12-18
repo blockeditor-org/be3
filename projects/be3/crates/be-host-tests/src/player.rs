@@ -27,7 +27,7 @@ pub struct Player {
     url: String,
     token: String,
     phrase: RecoveryPhrase,
-    dial: be_block_client::Dial,
+    dial: be_lib_net::Dial,
     world: Rc<World>,
 }
 
@@ -40,7 +40,7 @@ impl Player {
         let account = server.account(name);
         let token = server.token(account.id);
         let link = server.link();
-        let dial: be_block_client::Dial = Arc::new(move || link.connect());
+        let dial: be_lib_net::Dial = Arc::new(move || link.connect());
         let url = be_block_client::socket_url(&server.url());
         let phrase = RecoveryPhrase::generate();
         let peer = {
@@ -256,7 +256,7 @@ async fn connect(
     url: String,
     token: String,
     phrase: RecoveryPhrase,
-    dial: be_block_client::Dial,
+    dial: be_lib_net::Dial,
     organization: Uuid,
 ) -> Arc<Peer<MemoryStore>> {
     let peer = Peer::connect(

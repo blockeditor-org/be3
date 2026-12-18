@@ -138,7 +138,7 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
     let agent = ureq::AgentBuilder::new()
         .https_only(true)
         .try_proxy_from_env(true)
-        .tls_config(std::sync::Arc::new(be_block_client::tls_config()?))
+        .tls_config(std::sync::Arc::new(be_lib_net::tls_config()?))
         .build();
     let response = agent.get(url).call().map_err(|error| error.to_string())?;
     let mut bytes = Vec::new();

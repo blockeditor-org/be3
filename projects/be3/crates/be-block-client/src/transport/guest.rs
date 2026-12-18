@@ -1,5 +1,5 @@
 //! The transport in a guest (the block stack's instance): the `net` capability its spawner granted it (be3:capabilities), which its host answers
-//! natively with this crate's own native transport (`net::Native`) and in the browser with its
+//! natively with be-lib-net's `Native` and in the browser with its
 //! WebSocket and `fetch`. What it spawns runs on the guest's executor.
 
 use std::{future::Future, rc::Rc};
@@ -77,8 +77,8 @@ pub(crate) async fn request(
     headers_sent: &[(String, String)],
     body: &[u8],
     limit: usize,
-) -> Result<Vec<u8>, crate::http::Error> {
-    use crate::http::Error;
+) -> Result<Vec<u8>, be_lib_net::http::Error> {
+    use be_lib_net::http::Error;
     let answered = fetch(Request {
         method: method.to_owned(),
         url: url.to_owned(),

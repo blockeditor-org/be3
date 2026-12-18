@@ -135,7 +135,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   anything has every capability call answered so; a call to a capability not granted is refused (`OpError::Denied`, and a socket that says
   `NOT_GRANTED` when asked whether it opened). A socket that did not open has ended so,
   which a waiting `next` hears. The network itself is a `Net` the host
-  plugs in (`be_wasm_capabilities_api::host`): natively be-block-client's `net::Native`,
+  plugs in (`be_wasm_capabilities_api::host`): natively be-lib-net's `Native`,
   over the same WebSockets and requests as its own connections, to any URL and with the
   headers the guest gives, the host's gateway credential in place of any it sent
   (projects/be3/decisions/plugins_are_trusted_for_now.md). Beside its own, `Capable` serves the

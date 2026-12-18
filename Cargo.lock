@@ -1244,6 +1244,7 @@ dependencies = [
  "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
+ "be-lib-net",
  "be-server",
  "be-type-example-counter",
  "be-type-image",
@@ -1255,23 +1256,18 @@ dependencies = [
  "be-wasm-schema",
  "futures-channel",
  "futures-util",
- "httparse",
  "js-sys",
  "postcard",
  "rusqlite",
- "rustls",
  "serde",
  "serde_bytes",
  "sha2 0.10.9",
  "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
  "tracing",
  "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -1583,7 +1579,6 @@ name = "be-host"
 version = "0.1.0"
 dependencies = [
  "be-block",
- "be-block-client",
  "be-block-commit",
  "be-block-content",
  "be-block-input",
@@ -1601,6 +1596,7 @@ dependencies = [
  "be-lib-build-id",
  "be-lib-dmabuf",
  "be-lib-layers",
+ "be-lib-net",
  "be-lib-stable-hash",
  "be-lib-ui-types",
  "be-lib-window-system",
@@ -2066,6 +2062,7 @@ dependencies = [
  "be-block-store",
  "be-host",
  "be-host-server",
+ "be-lib-net",
  "be-sdk-api",
  "be-sdk-root-testing",
  "be-sdk-type-api",
@@ -2241,6 +2238,20 @@ name = "be-lib-motion"
 version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
+]
+
+[[package]]
+name = "be-lib-net"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-api",
+ "futures-util",
+ "httparse",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -2957,6 +2968,7 @@ dependencies = [
  "be-host-base",
  "be-host-server",
  "be-host-staged",
+ "be-lib-net",
  "be-lib-ui-types",
  "be-sdk-root",
  "be-sdk-root-testing",
@@ -3073,6 +3085,7 @@ dependencies = [
  "be-host-testing",
  "be-lib-build-id",
  "be-lib-datetime",
+ "be-lib-net",
  "be-lib-sha256",
  "be-lib-test-pause",
  "be-sdk-api",

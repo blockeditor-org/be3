@@ -1,7 +1,6 @@
-//! The native transport as the network a host serves the sandbox instances it grants `net`
-//! (be3:capabilities): the same WebSockets, through
-//! `HTTPS_PROXY` and trusting `tls_config`'s roots, and the same requests, as this crate's own
-//! connections make, to whatever URL and with whatever headers the instance gives
+//! The network a host serves the sandbox instances it grants `net` (be3:capabilities): WebSockets,
+//! through `HTTPS_PROXY` and trusting `tls_config`'s roots, and requests, to whatever URL and with
+//! whatever headers the instance gives
 //! (projects/be3/decisions/plugins_are_trusted_for_now.md). Each runs on one runtime of the process's, or,
 //! dialing (`Native::dialing`), over connections a dialer makes, on the runtime it is given.
 
@@ -12,7 +11,7 @@ use be_wasm_capabilities_api::{
     net::{Failure, Header, Request, Response},
 };
 
-use crate::transport::{self, Frame};
+use crate::Frame;
 
 /// Where every socket and request runs.
 static RUNTIME: LazyLock<Result<tokio::runtime::Runtime, String>> = LazyLock::new(|| {
@@ -23,6 +22,9 @@ static RUNTIME: LazyLock<Result<tokio::runtime::Runtime, String>> = LazyLock::ne
         .build()
         .map_err(|error| format!("the network's runtime could not start: {error}"))
 });
+
+/// The longest message a socket takes.
+const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
 /// The network as this process reaches it natively, or over connections a dialer makes
 /// (`dialing`).
@@ -89,7 +91,14 @@ impl Net for Native {
             }
         };
         runtime.spawn(async move {
-            let opened = transport::native::socket(&url, &pairs(headers), dial.as_ref()).await;
+            let opened = crate::socket(
+                &url,
+                &pairs(headers),
+                &[],
+                dial.as_ref(),
+                MAX_MESSAGE_BYTES,
+            )
+            .await;
             let (mut writer, mut reader) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
@@ -120,10 +129,6 @@ impl Net for Native {
                                 return;
                             }
                         }
-                        Some(Frame::Failed(error)) => {
-                            events(SocketEvent::Ended(Err(error)));
-                            return;
-                        }
                         Some(Frame::Closed) | None => {
                             events(SocketEvent::Ended(Ok(())));
                             return;
@@ -142,7 +147,7 @@ impl Net for Native {
         };
         runtime.spawn(async move {
             let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
-            let exchanged = transport::native::exchange(
+            let exchanged = crate::http::exchange(
                 &request.method,
                 &request.url,
                 &pairs(request.headers),

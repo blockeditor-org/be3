@@ -26,7 +26,7 @@ pub struct Seams {
     /// be-host's data directory, which it makes if it is not there.
     pub data_dir: PathBuf,
     /// The network the root grants its instances.
-    pub net: be_block_client::net::Native,
+    pub net: be_lib_net::Native,
     /// The rounds the root's instances step in.
     pub pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     /// Moves what the rounds poll (a test's server) on to each frame's time since the host's
