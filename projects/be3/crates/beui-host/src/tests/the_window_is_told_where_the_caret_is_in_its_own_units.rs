@@ -5,7 +5,8 @@ use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Runner};
 
 struct Window(Vec<Option<Rect>>);
 
@@ -32,7 +33,7 @@ impl Program for Field {
 #[test]
 fn the_window_is_told_where_the_caret_is_in_its_own_units() {
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Field),
         layers: Vec::new(),

@@ -16,7 +16,9 @@ pub use beui_platform_android::AndroidApp;
 pub use beui_platform_winit::winit;
 
 #[cfg(not(beui_html))]
-pub use beui_host::native::{Program, RunOptions};
+pub use beui_host::native::Program;
+#[cfg(not(beui_html))]
+pub use options::RunOptions;
 #[cfg(beui_html)]
 pub use html::RunOptions;
 
@@ -25,6 +27,8 @@ pub use crate::runner::native_platform;
 
 #[cfg(beui_html)]
 mod html;
+#[cfg(not(beui_html))]
+mod options;
 #[cfg(not(target_arch = "wasm32"))]
 mod runner;
 #[cfg(not(target_arch = "wasm32"))]

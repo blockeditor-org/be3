@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 beui = { path = "../beui" }
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui-host = { path = "../beui-host", features = ["web"] }
 image = { workspace = true, features = ["webp"] }
 js-sys.workspace = true

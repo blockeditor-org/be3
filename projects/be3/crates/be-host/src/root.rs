@@ -244,7 +244,7 @@ pub(crate) async fn run(
     core: Platform,
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     opened_link: Option<String>,
-    options: beui_host::native::RunOptions,
+    options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));

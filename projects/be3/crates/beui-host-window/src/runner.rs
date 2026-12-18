@@ -7,7 +7,10 @@ use beui_renderer_wgpu::present::OpenDevice;
 use beui_renderer_wgpu::window::WindowSurface;
 use beui_runner::renderer::{Load, Loaded, Loading};
 
-use beui_runner::{Launch, Layer, Platform, RunOptions};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Layer, Platform};
+
+use crate::RunOptions;
 
 use beui_runner::environment::{Base, Choice, Stacked};
 
@@ -69,7 +72,10 @@ pub(crate) async fn run_program(
             }
         })?;
     let launch = Launch {
-        options,
+        main_window: MainWindow {
+            size: options.size,
+            app_id: options.program_id,
+        },
         context: beui_host::native::system_context(),
         program,
         layers,

@@ -81,8 +81,9 @@ beui-host-window's `run` calls there.
 
 ### RunOptions and the rest of Program
 
-`RunOptions` hold the program id and
-starting size, `device_extensions` for wgpu's Vulkan device (be-host imports
+`beui_host_window::RunOptions` hold the program id and
+starting size (the runner is handed them as the contract's `MainWindow`), where
+`saving_preferences` keeps the program's preferences, `device_extensions` for wgpu's Vulkan device (be-host imports
 Wayland clients' buffers with them), and `platforms` the program offers beside
 the native one (such as `beui_platform_drm::Drm`) for `BEUI_PLATFORM` to pick
 by name (`beui_runner::environment::choose`). `BEUI_RENDERER` and

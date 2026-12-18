@@ -5,7 +5,8 @@ use be_lib_window_system::app::{AccessibilityRequest, App, SafeArea, Setup, Wake
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, RunOptions};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch};
 
 /// A window with no native window under it, as a test has.
 struct Native;
@@ -88,7 +89,7 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
     let (frames, keys, given) = (create_signal(0), create_signal(0), create_signal(None));
     let mut app: Box<dyn App> = Box::new(
         Launch {
-            options: RunOptions::default(),
+            main_window: MainWindow::default(),
             context: context(),
             program: Box::new(Counting {
                 frames,

@@ -14,7 +14,8 @@ mod bench {
     use beui::{CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId};
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch, RunOptions};
+    use be_lib_window_system::app::MainWindow;
+    use beui_host::native::{Incoming, Launch};
     use beui_layer_space::Space;
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
@@ -50,9 +51,9 @@ mod bench {
             context.stop_clock();
             let space = Rc::new(RefCell::new(Space::new()));
             let mut runner = Runner::new(Launch {
-                options: RunOptions {
+                main_window: MainWindow {
                     size: PLATFORM,
-                    ..RunOptions::default()
+                    ..MainWindow::default()
                 },
                 context,
                 program: Box::new(beui_host::native::build(|| {

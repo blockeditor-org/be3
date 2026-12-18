@@ -261,7 +261,6 @@ fn launched(host: &EditorHost, program: impl Program + 'static) -> Box<Driver<Mo
     host.join_module(&module);
     launch(
         host,
-        RunOptions::default(),
         beui_host::native::context(),
         Box::new(program),
     )

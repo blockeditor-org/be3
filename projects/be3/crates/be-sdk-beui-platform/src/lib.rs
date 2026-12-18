@@ -27,7 +27,8 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Incoming, Launch, Platform, Runner};
 use beui_types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,
     WindowRequests,
@@ -130,11 +131,9 @@ impl AppRuntime for Runtime {
         keeps_accessibility: bool,
         program: Box<dyn Program>,
     ) -> Result<(), Box<dyn Error>> {
-        let options = RunOptions {
-            accessibility_tree: keeps_accessibility,
-            ..RunOptions::default()
-        };
-        launch(host, options, fonts::context(), program)
+        let context = fonts::context();
+        context.accessibility().keep(keeps_accessibility);
+        launch(host, context, program)
     }
 
     fn build(&self, root: Box<dyn FnOnce() -> Root>) -> Document {
@@ -162,12 +161,11 @@ fn __be3_beui_app_runtime() -> &'static dyn AppRuntime {
 
 fn launch(
     host: &EditorHost,
-    options: RunOptions,
     context: Context,
     program: Box<dyn Program>,
 ) -> Result<(), Box<dyn Error>> {
     let launch = Launch {
-        options,
+        main_window: MainWindow::default(),
         context,
         program,
         layers: Vec::new(),

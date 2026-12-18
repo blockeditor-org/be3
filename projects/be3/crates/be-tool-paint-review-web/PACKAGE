@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/be-tool-paint-review:be-tool-paint-review",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",

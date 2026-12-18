@@ -4,7 +4,8 @@ use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Runner};
 
 type Log = Signal<Vec<&'static str>>;
 
@@ -36,7 +37,7 @@ fn a_runner_whose_program_panics_lets_the_program_exit_and_reports_why() {
     let _root = crate::reactive::RootScope::new();
     let log = create_signal(Vec::new());
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Failing { log, frames: 0 }),
         layers: Vec::new(),

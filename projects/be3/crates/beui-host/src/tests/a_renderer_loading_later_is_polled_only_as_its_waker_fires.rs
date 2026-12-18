@@ -10,7 +10,8 @@ use super::*;
 use be_lib_window_system::app::{App, SafeArea, Waker};
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, RunOptions};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch};
 
 struct Native;
 
@@ -88,7 +89,7 @@ fn a_renderer_loading_later_is_polled_only_as_its_waker_fires() {
     let loading = later.clone();
     let mut app: Box<dyn App> = Box::new(
         Launch {
-            options: RunOptions::default(),
+            main_window: MainWindow::default(),
             context: context(),
             program: Box::new(Idle),
             layers: Vec::new(),

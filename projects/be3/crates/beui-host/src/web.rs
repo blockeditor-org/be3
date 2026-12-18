@@ -4,16 +4,17 @@ use be_lib_window_system::platform::Surface;
 use beui_core::program::Program;
 use beui_platform_web::Web;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Layer, Platform, RunOptions};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Layer, Platform};
 
 pub async fn run_web(
     element_id: &str,
-    options: RunOptions,
+    main_window: MainWindow,
     layers: Vec<Box<dyn Layer>>,
     program: impl Program + 'static,
 ) -> Result<(), Box<dyn Error>> {
     let launch = Launch {
-        options,
+        main_window,
         context: crate::native::context(),
         program: Box::new(program),
         layers,

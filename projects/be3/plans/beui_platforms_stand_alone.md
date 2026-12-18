@@ -62,10 +62,6 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   and request, so they need no change to it.
 - **Layers.** Space, XR and drive are `beui_runner::Layer`s between the platform and the program.
   XR's controllers are the contract's (`be_lib_window_system::controller`, `Event::Controller`).
-- **Small leaks.**
-  - `RunOptions` carries saved preferences, the accessibility dump and Vulkan device
-    extensions.
-  - Android's activity is `com.be3.beui.BeuiActivity`.
 - **DRM isn't a platform in this sense yet:** projects/be3/plans/beui_platform_drm_split.md.
 
 ## The shape
@@ -129,13 +125,8 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
    (`Event::Controller`, already in the contract). Behaviour is tested with the Space simulator on
    Linux; XR on a headset is not tested.
    Depends on: projects/be3/plans/space_in_a_guest.md step 3.
-9. **Small leaks.** `RunOptions` stops carrying saved preferences, the accessibility dump and
-   Vulkan device extensions (they go to what needs them), and Android's activity
-   (`com.be3.beui.BeuiActivity`) is named for the window system, not beui. `BEUI_PLATFORM` and
-   `BEUI_LAYERS` stay: they choose how beui's runner starts.
-   Depends on: step 6.
 10. **Guides.** `projects/be3/guides/beui/platforms.md`, `projects/be3/guides/beui/programs.md`, `projects/be3/guides/apps/runtime.md`.
-    Depends on: steps 6 to 9.
+    Depends on: steps 6 and 8.
 11. **A conformance suite for the contract.** Scripted OS-level input (key presses with
     layouts and the input method, pointer and touch, wheels in lines and pixels, touchpad
     gestures, scale changes, window resizes and closes, clipboard round trips) goes in at each
