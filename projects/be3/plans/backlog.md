@@ -356,15 +356,6 @@ Left from the server in process (projects/be3/guides/test_host.md, The server in
   moment, and a timer that falls due during the final park waits for the next settle. Done when:
   it steps from timer to timer, with a test.
 
-## 69. The root's editors, served from be-host-blocks
-
-Left from the native switch's pieces (projects/be3/plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
-`artifacts`, `child_status`; be-host's `editors.rs`):
-- `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
-  be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
-- `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
-  one into the other. Done when: one type.
-
 ## 70. Android under the root
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
