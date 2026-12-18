@@ -1,20 +1,11 @@
-//! What a platform hands an app: input in a window, file drags, the time an event happened and
-//! what happened to a window.
+//! What a platform hands an app: input in a window, with when it happened and the scale its
+//! pixels are at, file drags, and what happened to a window.
 
 use std::time::Instant;
 
 use be_lib_ui_types::Input;
 use be_lib_ui_types::files::DroppedFile;
 use be_lib_ui_types::window::{WindowId, WindowReport};
-
-/// The units an event's input is in. Logical input is converted with the scale
-/// the frame lays out at, so no platform reads its scale at event time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Units {
-    Physical,
-    Logical,
-    Points,
-}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum FileDrag {
@@ -25,26 +16,18 @@ pub enum FileDrag {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
+    /// `input` in `window`, its positions and pixel scrolls in physical pixels at `scale`
+    /// (physical pixels per logical pixel, as the window was when it happened), and the wheel's
+    /// lines and pages as such (`ScrollDelta`).
     Input {
-        units: Units,
         window: WindowId,
         input: Input,
+        /// When it happened, which drives a fling's velocity.
+        at: Instant,
+        scale: f32,
     },
     FileDrag(FileDrag),
-    /// Pushed just after the event it stamps: when it happened.
-    Time(Instant),
     Window(WindowReport),
-}
-
-/// Input in the main window, in physical pixels.
-impl From<Input> for Event {
-    fn from(input: Input) -> Self {
-        Self::Input {
-            units: Units::Physical,
-            window: WindowId::MAIN,
-            input,
-        }
-    }
 }
 
 impl From<FileDrag> for Event {

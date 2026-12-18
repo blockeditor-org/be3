@@ -25,7 +25,7 @@ use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::FileDrag;
-use be_lib_window_system::event::{Event, Units};
+use be_lib_window_system::event::Event;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
@@ -242,22 +242,37 @@ fn supports(kind: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn push(input: impl Into<Event>) {
-    INPUT.with(|pending| pending.inputs.borrow_mut().push(input.into()));
+fn push_event(event: Event) {
+    INPUT.with(|pending| pending.inputs.borrow_mut().push(event));
     schedule();
 }
 
-fn push_logical(input: Input) {
-    push(Event::Input {
-        units: Units::Logical,
+/// Hands the app `input`, in CSS pixels, as it happens now.
+fn push(input: Input) {
+    push_at(input, Instant::now());
+}
+
+/// Hands the app `input`, in CSS pixels, as it happened at `at`: in the window's physical
+/// pixels, at the device's pixel ratio.
+fn push_at(input: Input, at: Instant) {
+    let scale = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio()) as f32;
+    push_event(Event::Input {
         window: WindowId::MAIN,
-        input,
+        input: match scale {
+            1.0 => input,
+            scale => input.scaled(scale),
+        },
+        at,
+        scale,
     });
 }
 
+fn push_drag(drag: FileDrag) {
+    push_event(drag.into());
+}
+
 fn push_sample(input: Input, sample: &web_sys::Event) {
-    push_logical(input);
-    push(Event::Time(happened(sample)));
+    push_at(input, happened(sample));
 }
 
 fn happened(event: &web_sys::Event) -> Instant {
@@ -974,7 +989,7 @@ fn listen(
         let surface = surface.clone();
         move |event: web_sys::PointerEvent| {
             if LOCK.with(|lock| lock.borrow().held()) {
-                push_logical(Input::PointerMotion(vec2(
+                push(Input::PointerMotion(vec2(
                     event.movement_x() as f32,
                     event.movement_y() as f32,
                 )));
@@ -997,7 +1012,7 @@ fn listen(
             if event.buttons() != 0
                 && let Some(predicted) = pointer_list(&event, "getPredictedEvents").last()
             {
-                push_logical(Input::Predicted(within(&bounds, predicted)));
+                push(Input::Predicted(within(&bounds, predicted)));
             }
         }
     })?;
@@ -1046,7 +1061,7 @@ fn listen(
             "touch" => {}
             "pen" => {
                 let pos = position(&surface, &event);
-                push_logical(pen(&event, PenPhase::Gone, pos));
+                push(pen(&event, PenPhase::Gone, pos));
             }
             _ => push(Input::PointerLeft),
         }
@@ -1057,7 +1072,7 @@ fn listen(
         let input =
             PINCH.with(|pinch| wheel(delta, event.delta_mode(), event.ctrl_key(), &pinch.borrow()));
         if let Some(input) = input {
-            push_logical(input);
+            push(input);
         }
     })?;
     on(surface_target, "gesturestart", {
@@ -1066,7 +1081,7 @@ fn listen(
             event.prevent_default();
             PINCH.with(|pinch| pinch.borrow_mut().start());
             if TOUCHES.with(|touches| touches.borrow().is_empty()) {
-                push_logical(Input::PointerMoved(position(&surface, &event)));
+                push(Input::PointerMoved(position(&surface, &event)));
             }
         }
     })?;
@@ -1075,7 +1090,7 @@ fn listen(
         let scale = client(&event, "scale").unwrap_or(1.0) as f32;
         let touching = TOUCHES.with(|touches| !touches.borrow().is_empty());
         if let Some(factor) = PINCH.with(|pinch| pinch.borrow_mut().change(scale, touching)) {
-            push_logical(Input::Zoom(factor));
+            push(Input::Zoom(factor));
         }
     })?;
     on(surface_target, "gestureend", |event: web_sys::Event| {
@@ -1095,24 +1110,24 @@ fn listen(
         let surface = surface.clone();
         move |event: web_sys::DragEvent| {
             event.prevent_default();
-            push_logical(Input::PointerMoved(position(&surface, &event)));
-            push(FileDrag::Hovered);
+            push(Input::PointerMoved(position(&surface, &event)));
+            push_drag(FileDrag::Hovered);
         }
     })?;
     on(surface_target, "dragleave", |_event: web_sys::DragEvent| {
-        push(FileDrag::Cancelled);
+        push_drag(FileDrag::Cancelled);
     })?;
     on(surface_target, "drop", {
         let surface = surface.clone();
         move |event: web_sys::DragEvent| {
             event.prevent_default();
-            push_logical(Input::PointerMoved(position(&surface, &event)));
+            push(Input::PointerMoved(position(&surface, &event)));
             let Some(files) = event.data_transfer().and_then(|transfer| transfer.files()) else {
-                push(FileDrag::Cancelled);
+                push_drag(FileDrag::Cancelled);
                 return;
             };
             if files.length() == 0 {
-                push(FileDrag::Cancelled);
+                push_drag(FileDrag::Cancelled);
                 return;
             }
             let files: Vec<web_sys::File> = (0..files.length())
@@ -1120,7 +1135,7 @@ fn listen(
                 .collect();
             // Kept as the browser's files, which are read a range at a time.
             for file in files {
-                push(FileDrag::Dropped(DroppedFile {
+                push_drag(FileDrag::Dropped(DroppedFile {
                     name: file.name(),
                     path: None,
                     bytes: None,

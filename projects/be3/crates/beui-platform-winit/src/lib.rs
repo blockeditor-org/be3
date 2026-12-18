@@ -326,8 +326,23 @@ impl Runner {
         event_loop.exit();
     }
 
-    fn push(&mut self, input: impl Into<Event>) {
-        self.app.event(input.into());
+    /// Hands the app `input` in the main window, in physical pixels at the window's scale, as
+    /// it happens now.
+    fn push(&mut self, input: Input) {
+        let scale = self
+            .surface
+            .as_ref()
+            .map_or(1.0, |surface| surface.window.scale_factor() as f32);
+        self.app.event(Event::Input {
+            window: be_lib_ui_types::WindowId::MAIN,
+            input,
+            at: Instant::now(),
+            scale,
+        });
+    }
+
+    fn push_drag(&mut self, drag: FileDrag) {
+        self.app.event(drag.into());
     }
 
     fn gesture(&mut self, gesture: Gesture, phase: winit::event::TouchPhase) {
@@ -800,7 +815,6 @@ impl ApplicationHandler for Runner {
             | WindowEvent::PointerLeft { .. }
             | WindowEvent::PointerButton { .. } => {
                 self.pointer_event(event);
-                self.push(Event::Time(Instant::now()));
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
                 let wheeled = self.wheel.event(phase, Instant::now());
@@ -879,7 +893,7 @@ impl ApplicationHandler for Runner {
                         self.pointer = physical(position);
                         self.push(Input::PointerMoved(self.pointer));
                     }
-                    self.push(FileDrag::Hovered);
+                    self.push_drag(FileDrag::Hovered);
                 }
             }
             WindowEvent::DragPosition { position, .. } => {
@@ -888,12 +902,12 @@ impl ApplicationHandler for Runner {
             }
             WindowEvent::DragLeft { .. } => {
                 self.dropping = None;
-                self.push(FileDrag::Cancelled);
+                self.push_drag(FileDrag::Cancelled);
             }
             WindowEvent::DragDropped { id, .. } => {
                 self.dropping = event_loop.fetch_data_transfer(id, &TypeHint::UriList).ok();
                 if self.dropping.is_none() {
-                    self.push(FileDrag::Cancelled);
+                    self.push_drag(FileDrag::Cancelled);
                 }
             }
             WindowEvent::DataTransferReceived { serial, value, .. }
@@ -902,7 +916,7 @@ impl ApplicationHandler for Runner {
                 self.dropping = None;
                 let paths = value.try_as_file_paths().unwrap_or_default();
                 if paths.is_empty() {
-                    self.push(FileDrag::Cancelled);
+                    self.push_drag(FileDrag::Cancelled);
                 }
                 for path in paths {
                     let name = path
@@ -910,7 +924,7 @@ impl ApplicationHandler for Runner {
                         .and_then(|name| name.to_str())
                         .unwrap_or_default()
                         .to_owned();
-                    self.push(FileDrag::Dropped(DroppedFile {
+                    self.push_drag(FileDrag::Dropped(DroppedFile {
                         name,
                         path: Some(path),
                         bytes: None,

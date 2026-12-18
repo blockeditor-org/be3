@@ -216,6 +216,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             surface: None,
         },
         window: None,
+        density: 1.0,
         safe_area: SafeArea::default(),
         next_update: None,
         redraw: false,
@@ -233,6 +234,8 @@ struct Runner {
     platform: AndroidPlatform,
     /// The surface the app draws into, and its lease.
     window: Option<(NativeWindow, u64)>,
+    /// The surface's pixels per logical pixel, which its input is at.
+    density: f32,
     safe_area: SafeArea,
     next_update: Option<Instant>,
     redraw: bool,
@@ -654,8 +657,19 @@ impl Runner {
         self.platform.drawn();
     }
 
-    fn push(&mut self, input: impl Into<Event>) {
-        self.app.event(input.into());
+    /// Hands the app `input`, in the surface's pixels, as it happens now.
+    fn push(&mut self, input: Input) {
+        self.push_at(input, Instant::now());
+    }
+
+    /// Hands the app `input`, in the surface's pixels at its density, as it happened at `at`.
+    fn push_at(&mut self, input: Input, at: Instant) {
+        self.app.event(Event::Input {
+            window: WindowId::MAIN,
+            input,
+            at,
+            scale: self.density,
+        });
     }
 
     fn fail(&mut self, error: impl ToString) {
@@ -733,16 +747,18 @@ impl Runner {
                 at,
             } => {
                 let pos = pos2(x, y);
-                self.push(Input::Touch {
-                    id: TouchId {
-                        device: u64::from(device.cast_unsigned()),
-                        finger: u64::from(id.cast_unsigned()),
+                self.push_at(
+                    Input::Touch {
+                        id: TouchId {
+                            device: u64::from(device.cast_unsigned()),
+                            finger: u64::from(id.cast_unsigned()),
+                        },
+                        phase,
+                        pos,
+                        force: Some(force),
                     },
-                    phase,
-                    pos,
-                    force: Some(force),
-                });
-                self.app.event(Event::Time(at));
+                    at,
+                );
             }
             Message::Pen {
                 phase,
@@ -751,12 +767,14 @@ impl Runner {
                 pen,
                 at,
             } => {
-                self.push(Input::Pen {
-                    phase,
-                    pos: pos2(x, y),
-                    pen,
-                });
-                self.app.event(Event::Time(at));
+                self.push_at(
+                    Input::Pen {
+                        phase,
+                        pos: pos2(x, y),
+                        pen,
+                    },
+                    at,
+                );
             }
             Message::Scroll(delta) => self.push(Input::Scroll(ScrollDelta::Lines(delta))),
             Message::Key {
@@ -800,6 +818,7 @@ impl Runner {
     }
 
     fn surface(&mut self, window: NativeWindow, lease: u64, width: u32, height: u32, density: f32) {
+        self.density = density;
         self.app.reports().scaled(density);
         self.app.reports().resized(width, height);
         self.redraw = true;

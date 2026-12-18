@@ -48,11 +48,10 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   `WindowReports`, `Resize`, `WindowSize`, `Appearance`, `SystemBars`, `Lifecycle`,
   `SafeArea`, `Setup`, `Waker` and the touch cursor live there; the platforms still depend on
   beui-core, beui-types and beui-runner for `Launch` and the runner.
-- **Normalization is the runner's.** It does:
-  - unit conversion at frame time (`Units::Physical/Logical/Points`);
-  - `SCROLL_LINE` and `SCROLL_PAGE`;
-  - host transforms;
-  - a timestamp pushed as its own `Incoming::Time` after the event it stamps.
+- **Normalization is the runner's.** A platform running an `App` hands each input with its
+  time and scale, in physical pixels; the runner converts it to logical pixels by that scale and
+  to points at frame time, and applies `SCROLL_LINE` and `SCROLL_PAGE` and host transforms.
+  DRM, headless and beui's layers still push the runner's `Incoming` in `Units`.
 - **Pacing is beui's frame.** `Frame::wait` and `next(presenting)`, and the context's refresh
   interval.
 - **One OS window on the desktop.** winit creates one window, and the runner defaults to
@@ -122,13 +121,8 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-5. **Events carry their own timestamps.** Each event the platform hands carries its time,
-   physical coordinates and scale, and the wheel tagged as lines or pixels; `Incoming::Time` goes,
-   and unit conversion and `SCROLL_LINE`/`SCROLL_PAGE` (now in be-lib-ui-types' `input`) happen
-   in the runner's intake.
 6. **be-host's root takes events as an `App`.** be-host's `--root` path receives the platform's
    events as an `App` rather than through beui's `Program::input` hook. `Launch` is deleted.
-   Depends on: step 5.
 7. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
    windows) that runs an `App`, and beui's test harness on top (document, paintings, drive).
 8. **XR and drive off the runner's layers.** XR's controllers (`beui_runner::Controller`) join
@@ -150,6 +144,6 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
     under X11 and under Wayland (in a nested compositor), the web build in headless Chromium,
     and the dummy platform; Windows, macOS and Android code is compile-checked only. A
     difference between platforms is fixed in the platform, never by a test expecting it.
-    projects/be3/guides/beui/platforms.md says how to run it and add a case. Depends on: steps 5 and 7.
+    projects/be3/guides/beui/platforms.md says how to run it and add a case. Depends on: step 7.
 
 Gamepads are not in the vocabulary; add them when a program needs them.

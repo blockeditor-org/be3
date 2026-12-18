@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 use be_lib_window_system::app::{AccessibilityRequest, App, SafeArea, Setup, Waker};
-use be_lib_window_system::event::{Event, Units};
+use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, RunOptions};
@@ -128,9 +128,10 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
     assert_eq!(frames.get_untracked(), 1);
 
     app.event(Event::Input {
-        units: Units::Physical,
         window: WindowId::MAIN,
         input: Input::Text("a".to_owned()),
+        at: std::time::Instant::now(),
+        scale: 1.0,
     });
     assert!(app.has_events(), "an event waits for the next frame");
     app.frame(&mut platform, SafeArea::default());
