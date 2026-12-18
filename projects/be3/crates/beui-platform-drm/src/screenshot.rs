@@ -1,6 +1,28 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use beui::Rect;
 use beui_runner::renderer::Capture;
 use beui_types::Image;
+
+/// The whole desktop as its displays last showed it, which the platform hands the program
+/// through `Setup` beside its `Displays`: for the screenshot portal.
+#[derive(Clone, Default)]
+pub struct Screenshots(Rc<RefCell<Option<Rc<dyn Fn() -> Option<Image>>>>>);
+
+impl Screenshots {
+    /// The whole desktop as its displays last showed it, without the pointer, at the largest
+    /// display scale, with transparency where no display reaches; `None` when no display has
+    /// drawn or the GPU could not read one back.
+    pub fn take(&self) -> Option<Image> {
+        let take = self.0.borrow().clone()?;
+        take()
+    }
+
+    pub(crate) fn take_with(&self, take: impl Fn() -> Option<Image> + 'static) {
+        *self.0.borrow_mut() = Some(Rc::new(take));
+    }
+}
 
 /// One display's picture and where it sits on the desktop, in points.
 pub struct Shown {

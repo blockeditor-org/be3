@@ -56,7 +56,6 @@ use be_lib_dmabuf::{DEVICE_EXTENSIONS, Vulkan, adapter_for};
 
 use crate::cursors::Handed;
 use crate::display::{DisplayConfig, DisplayControl, DisplayUse};
-use crate::displays::{Display, Displays};
 use crate::epaper::{Change, Epaper, Panel};
 use crate::escape::{Escape, FINGERS as ESCAPE_FINGERS, HOLD as ESCAPE_HOLD};
 use crate::flips::{Flip, Flips};
@@ -78,6 +77,7 @@ use crate::rotation::Turn;
 use crate::screen::FORMAT;
 use crate::screen_input::ScreenInput;
 use crate::wake::{Held, Input, WakeGate};
+use be_lib_window_system::display::{Display, Displays};
 
 const KEY_A: u32 = 30;
 const LONGEST_WAIT: Duration = Duration::from_secs(3600);
@@ -234,10 +234,12 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
         runner.context().windows().set_shows_main(false);
     }
     let displays = Displays::default();
+    let screenshots = crate::Screenshots::default();
     let pictured = Rc::downgrade(&outputs);
-    displays.take_screenshots_with(move || pictured.upgrade()?.try_borrow().ok()?.screenshot());
+    screenshots.take_with(move || pictured.upgrade()?.try_borrow().ok()?.screenshot());
     let mut setup = Setup::new(waker.clone());
     setup.provide(displays.clone());
+    setup.provide(screenshots);
     let screen_input = ScreenInput::default();
     setup.provide(screen_input.clone());
     setup.provide(Loop(handle.clone()));

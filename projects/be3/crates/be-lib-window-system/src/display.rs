@@ -1,8 +1,11 @@
+//! The displays a platform shows its windows on, where it has several (beui-platform-drm, the
+//! dummy platform with displays): handed to the app through `Setup`.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui::{HostPlacement, Pos2, Rect, Vec2, WindowPlacement};
-use beui_types::Image;
+use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_ui_types::window::{HostPlacement, WindowPlacement};
 
 #[derive(Clone, Debug, PartialEq)]
 /// A display on the desktop. `id` is stable while the monitor stays plugged in;
@@ -26,17 +29,13 @@ impl Display {
 struct Shared {
     displays: RefCell<Vec<Display>>,
     watchers: RefCell<Vec<Rc<dyn Fn()>>>,
-    // The program's screenshot hook: optional, shared and replaced in place, each layer of which is
-    // needed.
-    #[allow(clippy::type_complexity)]
-    screenshot: RefCell<Option<Rc<dyn Fn() -> Option<Image>>>>,
 }
 
 #[derive(Clone, Default)]
-/// The displays on the desktop, handed to the program through `Setup`. The
-/// platform opens no main window: the program opens one `Window` per display at
-/// `placement(id)` and the display's size, and any other `Window` is an overlay
-/// in the window it was opened in. Mirrors and displays turned off are not listed.
+/// The displays on the desktop, handed to the app through `Setup`. The app opens a
+/// window per display at `placement(id)` and the display's size; one placed nowhere
+/// else is an overlay in the window it was opened in. Mirrors and displays turned
+/// off are not listed.
 pub struct Displays(Rc<Shared>);
 
 impl Displays {
@@ -63,18 +62,6 @@ impl Displays {
     /// the frame it reaches lays out.
     pub fn watch(&self, watcher: impl Fn() + 'static) {
         self.0.watchers.borrow_mut().push(Rc::new(watcher));
-    }
-
-    /// The whole desktop as its displays last showed it, without the pointer, at the
-    /// largest display scale, with transparency where no display reaches; `None`
-    /// when no display has drawn or the GPU could not read one back.
-    pub fn screenshot(&self) -> Option<Image> {
-        let take = self.0.screenshot.borrow().clone()?;
-        take()
-    }
-
-    pub(crate) fn take_screenshots_with(&self, take: impl Fn() -> Option<Image> + 'static) {
-        *self.0.screenshot.borrow_mut() = Some(Rc::new(take));
     }
 
     pub fn placement(&self, id: &str) -> WindowPlacement {
