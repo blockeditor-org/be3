@@ -8,9 +8,6 @@ pub use beui_font_skrifa::{
 };
 pub use beui_inspector::install as install_inspector;
 pub use beui_layer_drive as drive;
-#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
-pub use beui_platform_headless::Headless;
-pub use beui_platform_headless::Simulation;
 #[cfg(not(target_arch = "wasm32"))]
 mod cursor;
 pub mod testing;

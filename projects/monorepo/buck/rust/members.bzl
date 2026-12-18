@@ -101,6 +101,7 @@ members = [
     "projects/be3/crates/be-lib-ui-preferences",
     "projects/be3/crates/be-lib-ui-types",
     "projects/be3/crates/be-lib-web-push",
+    "projects/be3/crates/be-lib-window-dummy",
     "projects/be3/crates/be-lib-window-system",
     "projects/be3/crates/be-root",
     "projects/be3/crates/be-root-accounts-ui",

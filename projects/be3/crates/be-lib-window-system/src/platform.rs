@@ -55,6 +55,9 @@ pub enum Surface {
         lease: Arc<SurfaceLease>,
         handed: u64,
     },
+    /// A window no one sees, `width` by `height` pixels, which a renderer draws offscreen (the
+    /// dummy platform's): the app treats it as covered, drawing each frame without presenting it.
+    Offscreen { width: u32, height: u32 },
     /// A canvas in a web page, which a renderer opens asynchronously.
     #[cfg(target_arch = "wasm32")]
     Canvas(web_sys::HtmlCanvasElement),

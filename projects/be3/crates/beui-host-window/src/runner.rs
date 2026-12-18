@@ -128,13 +128,21 @@ fn choose_platform(
             window,
             screen,
             pinned_clock,
-        } => Box::new(beui_platform_headless::Headless {
-            window,
-            screen,
-            open_device,
-            render: choice.render,
-            pinned_clock,
-        }),
+        } => {
+            if pinned_clock {
+                beui_core::timer::pin_wall_clock(Some((
+                    std::time::Instant::now(),
+                    beui_core::timer::TEST_WALL_CLOCK,
+                )));
+            }
+            let render = choice.render;
+            Box::new(beui_runner::ThroughApp {
+                platform: Box::new(be_lib_window_dummy::Dummy { window, screen }),
+                load: Box::new(move |surface: Surface| -> Loading {
+                    Box::pin(std::future::ready(offscreen(surface, render, open_device)))
+                }),
+            })
+        }
         #[cfg(target_os = "android")]
         Base::Headless { .. } => {
             let _ = open_device;
@@ -216,9 +224,36 @@ fn serve(_path: &std::path::Path) -> Result<beui_layer_drive::Inbox, Box<dyn Err
     Err("BEUI_DRIVE_SOCKET needs a Unix socket, which this platform lacks".into())
 }
 
+/// The renderer of the dummy platform's offscreen window: drawing offscreen when `render`,
+/// else painting frames it never draws.
+#[cfg(not(target_os = "android"))]
+fn offscreen(
+    surface: Surface,
+    render: bool,
+    open_device: OpenDevice,
+) -> Result<Loaded, Box<dyn Error>> {
+    let Surface::Offscreen { width, height } = surface else {
+        return Err("the headless platform draws offscreen".into());
+    };
+    let renderer: Box<dyn beui_runner::renderer::Renderer> = match render {
+        true => Box::new(pollster::block_on(
+            beui_renderer_wgpu::offscreen::OffscreenSurface::new(width, height, open_device),
+        )?),
+        false => Box::new(beui_runner::renderer::NoRenderer::new(width, height)),
+    };
+    Ok(Loaded {
+        renderer,
+        fonts: None,
+    })
+}
+
 pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
     let load: Load = Box::new(move |surface: Surface| -> Loading {
-        let (Surface::Native(window) | Surface::Leased { window, .. }) = surface;
+        let (Surface::Native(window) | Surface::Leased { window, .. }) = surface else {
+            return Box::pin(std::future::ready(Err(
+                "a native window draws into a native surface".into(),
+            )));
+        };
         Box::pin(std::future::ready(
             pollster::block_on(WindowSurface::new(window, open_device)).map(|surface| Loaded {
                 renderer: Box::new(surface),

@@ -38,7 +38,8 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 - **The platform runs beui.** winit, the web (with beui-web-input) and Android run an `App`
   (`be_lib_window_system::platform::Platform`) and depend on the API crate, be-lib-ui-types and
   be-lib-geometry alone; beui-host-window and beui-host run them through
-  `beui_runner::ThroughApp`. DRM and headless still implement beui-runner's own
+  `beui_runner::ThroughApp`, as they do the dummy platform (be-lib-window-dummy) that headless
+  runs on. DRM still implements beui-runner's own
   `Platform::run(Launch)`, which receives beui's `Context`, `Program` and layers, builds
   `beui_runner::Runner` itself, and drives its frame, present, reports, close, lifecycle and
   accessibility calls; removing `ThroughApp` and that trait is the first thing to land once they
@@ -51,7 +52,7 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 - **Normalization is the runner's.** A platform running an `App` hands each input with its
   time and scale, in physical pixels; the runner converts it to logical pixels by that scale and
   to points at frame time, and applies `SCROLL_LINE` and `SCROLL_PAGE` and host transforms.
-  DRM, headless and beui's layers still push the runner's `Incoming` in `Units`.
+  DRM, beui's test harness and beui's layers still push the runner's `Incoming` in `Units`.
 - **Pacing is beui's frame.** `Frame::wait` and `next(presenting)`, and the context's refresh
   interval.
 - **One OS window on the desktop.** winit creates one window, and the runner defaults to
@@ -65,8 +66,7 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   - `RunOptions` carries saved preferences, the accessibility dump and Vulkan device
     extensions.
   - Android's activity is `com.be3.beui.BeuiActivity`.
-- **DRM and headless aren't platforms in this sense:** projects/be3/plans/beui_platform_drm_split.md, and
-  step 7.
+- **DRM isn't a platform in this sense yet:** projects/be3/plans/beui_platform_drm_split.md.
 
 ## The shape
 
@@ -123,8 +123,6 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 6. **be-host's root takes events as an `App`.** be-host's `--root` path receives the platform's
    events as an `App` rather than through beui's `Program::input` hook. `Launch` is deleted.
-7. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
-   windows) that runs an `App`, and beui's test harness on top (document, paintings, drive).
 8. **XR and drive off the runner's layers.** XR's controllers (`beui_runner::Controller`) join
    the input vocabulary, XR becomes a virtual platform over another, and drive an event source.
    The space layer stays as it is. Behaviour is tested with the Space simulator and drive on
@@ -144,6 +142,6 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
     under X11 and under Wayland (in a nested compositor), the web build in headless Chromium,
     and the dummy platform; Windows, macOS and Android code is compile-checked only. A
     difference between platforms is fixed in the platform, never by a test expecting it.
-    projects/be3/guides/beui/platforms.md says how to run it and add a case. Depends on: step 7.
+    projects/be3/guides/beui/platforms.md says how to run it and add a case.
 
 Gamepads are not in the vocabulary; add them when a program needs them.

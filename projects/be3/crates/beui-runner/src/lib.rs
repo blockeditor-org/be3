@@ -938,6 +938,10 @@ impl App for Runner {
             .surface(WindowId::MAIN)
             .ok_or("the platform has no window to draw into")?;
         self.surface = Some(surface.clone());
+        // A window no one sees runs every frame without presenting it (`set_occluded`).
+        if let Surface::Offscreen { .. } = surface {
+            self.occluded = true;
+        }
         // A surface the OS may take back is held while the renderer loads and probes it; one
         // taken back already waits for the next.
         let held = match &surface {

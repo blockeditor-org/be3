@@ -2409,6 +2409,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-window-dummy"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
+]
+
+[[package]]
 name = "be-lib-window-system"
 version = "0.1.0"
 dependencies = [
@@ -4308,6 +4317,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-lib-texture-readback",
  "be-lib-ui-types",
+ "be-lib-window-dummy",
  "be-lib-window-system",
  "be-tool-bench",
  "beui",
@@ -4335,6 +4345,7 @@ dependencies = [
 name = "beui-host-window"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-dummy",
  "be-lib-window-system",
  "be-wasm-threads",
  "beui",
@@ -4344,7 +4355,6 @@ dependencies = [
  "beui-layer-space",
  "beui-layer-xr",
  "beui-platform-android",
- "beui-platform-headless",
  "beui-platform-winit",
  "beui-renderer-wgpu",
  "beui-runner",
@@ -4413,6 +4423,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-dummy",
  "be-lib-window-system",
  "beui-components-styled",
  "beui-core",
@@ -4549,14 +4560,13 @@ dependencies = [
 name = "beui-platform-headless"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-dummy",
  "be-lib-window-system",
  "beui-core",
  "beui-layer-drive",
  "beui-paint-snapshot",
- "beui-renderer-wgpu",
  "beui-runner",
  "beui-types",
- "pollster",
 ]
 
 [[package]]

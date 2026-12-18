@@ -20,6 +20,7 @@ be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [dev-dependencies]
+be-lib-window-dummy = { path = "../be-lib-window-dummy" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 beui-host = { path = "../beui-host" }
 beui-reactive = { path = "../beui-reactive" }
