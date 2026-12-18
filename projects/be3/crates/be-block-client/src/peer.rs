@@ -607,7 +607,10 @@ struct Anchor {
     clock: crate::Clock,
 }
 
-pub type Resolver = Arc<dyn Fn(Uuid, Vec<Uuid>) -> Vec<Uuid> + Send + Sync>;
+/// Resolves the references `block`'s content names, in its scope's ids, to blocks (a checkout's
+/// copies, be-host-stack's `resolve_through_graph`), given the references its own commit names
+/// (`written`): a copy named there is the one a reference means, whatever else is known yet.
+pub type Resolver = Arc<dyn Fn(Uuid, Vec<Uuid>, &[Uuid]) -> Vec<Uuid> + Send + Sync>;
 
 impl<S: ObjectStore> Peer<S> {
     pub async fn connect(config: PeerConfig, store: S) -> Result<Self, ClientError> {
@@ -2320,7 +2323,7 @@ impl<S: ObjectStore> Peer<S> {
         self.fetch_nodes(&commit.manifest).await?;
         let parts = self.commits.vault().references(&commit.manifest)?;
         let mut references = commit.references.clone();
-        references.extend(self.resolve(block, parts));
+        references.extend(self.resolve(block, parts, &commit.references));
         Ok(deduplicated(references))
     }
 
@@ -2341,7 +2344,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             None => {
                 let metadata = self.metadata_of_summary(summary).await?;
-                Ok(deduplicated(self.resolve(block, metadata.references())))
+                Ok(deduplicated(self.resolve(block, metadata.references(), &[])))
             }
         }
     }
@@ -2758,7 +2761,7 @@ impl<S: ObjectStore> Peer<S> {
         // Failing from here on, the root made for it is let go as `made` drops.
         let (root, placement, made) = self.new_log(block, parent).await?;
         let (key, keys, unchecked) = self.new_keys(block, parent, owner_only).await?;
-        let references = bounded(deduplicated(self.resolve(block, metadata.references())))?;
+        let references = bounded(deduplicated(self.resolve(block, metadata.references(), &[])))?;
         let metadata = self.commits.vault().seal(key, &metadata.encode())?;
         let creation = Creation {
             block,
@@ -3620,11 +3623,11 @@ impl<S: ObjectStore> Peer<S> {
         }
         let Some(head) = head else {
             let sealed = self.seal_metadata(block, &next).await?;
-            let references = bounded(deduplicated(self.resolve(block, next.references())))?;
+            let references = bounded(deduplicated(self.resolve(block, next.references(), &[])))?;
             return self.define_locally(summary, sealed, references);
         };
         let commit = self.load_head(block, head).await?;
-        let described = self.resolve(block, current.references());
+        let described = self.resolve(block, current.references(), &[]);
         let mut references = commit.references;
         references.retain(|reference| !described.contains(reference));
         let write = Write::written(commit.manifest, Some(head))
@@ -3657,7 +3660,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             let Some(head) = head else {
                 let sealed = self.seal_metadata(block, &next).await?;
-                let references = bounded(deduplicated(self.resolve(block, next.references())))?;
+                let references = bounded(deduplicated(self.resolve(block, next.references(), &[])))?;
                 if !self.is_attached() || self.refs.has_structural(block) {
                     return self.define_locally(summary, sealed, references);
                 }
@@ -3688,7 +3691,7 @@ impl<S: ObjectStore> Peer<S> {
                 }
             };
             let commit = self.load_head(block, head).await?;
-            let described = self.resolve(block, current.references());
+            let described = self.resolve(block, current.references(), &[]);
             let mut references = commit.references;
             references.retain(|reference| !described.contains(reference));
             let write = Write::written(commit.manifest, Some(head))
@@ -4519,9 +4522,9 @@ impl<S: ObjectStore> Peer<S> {
             None => self.metadata_at(block, write.expected).await?.defined,
         };
         let derived = std::mem::take(&mut write.derived);
-        let mut references = self.resolve(block, std::mem::take(&mut write.references));
+        let mut references = self.resolve(block, std::mem::take(&mut write.references), &[]);
         let metadata = BlockMetadata { defined, derived };
-        references.extend(self.resolve(block, metadata.references()));
+        references.extend(self.resolve(block, metadata.references(), &[]));
         write.references = bounded(deduplicated(references))?;
         Ok((manifest, parents, metadata))
     }
@@ -4598,7 +4601,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut expected = expected;
         let mut parents: Vec<_> = expected.into_iter().collect();
         let mut listed = references.clone();
-        listed.extend(self.resolve(block, self.commits.vault().references(&manifest)?));
+        listed.extend(self.resolve(block, self.commits.vault().references(&manifest)?, &[]));
         let listed = deduplicated(listed);
         parents.extend(extra_parents);
         let pinned = bookmark.is_some();
@@ -5103,13 +5106,15 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn references<C: BlockContent>(&self, block: Uuid, content: &C) -> Vec<Uuid> {
-        self.resolve(block, content.references_in(self.organization()))
+        self.resolve(block, content.references_in(self.organization()), &[])
     }
 
-    pub fn resolve(&self, block: Uuid, references: Vec<Uuid>) -> Vec<Uuid> {
+    /// The blocks `references`, named by `block`'s content, are (`Resolver`), beside the
+    /// references `block`'s own commit names, `written` (none outside a commit).
+    pub fn resolve(&self, block: Uuid, references: Vec<Uuid>, written: &[Uuid]) -> Vec<Uuid> {
         let resolver = self.resolver.lock().unwrap().clone();
         match resolver {
-            Some(resolver) => resolver(block, references),
+            Some(resolver) => resolver(block, references, written),
             None => references,
         }
     }

@@ -1527,7 +1527,7 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
 
 fn resolve_through_graph(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
     let resolving = Arc::clone(shared);
-    peer.set_resolver(Arc::new(move |block, references| {
+    peer.set_resolver(Arc::new(move |block, references, written| {
         let held = resolving.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(scope) = held.graph.scope_of(block) else {
             return references;
@@ -1535,8 +1535,15 @@ fn resolve_through_graph(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
         references
             .into_iter()
             .map(|reference| {
-                held.graph
-                    .to_real(scope, reference, be_sdk_api::BlockIdRole::Existing)
+                // A copy its own commit names is the one meant, though the graph may not hold
+                // it yet: a checkout writes a block's content before its children are copied.
+                let copy = be_block_repository::masked(reference, scope.mask);
+                match written.contains(&copy) {
+                    true => copy,
+                    false => held
+                        .graph
+                        .to_real(scope, reference, be_sdk_api::BlockIdRole::Existing),
+                }
             })
             .collect()
     }));

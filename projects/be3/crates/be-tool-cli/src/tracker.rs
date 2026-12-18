@@ -1808,7 +1808,7 @@ impl<S: ObjectStore> Tracker<S> {
                         block_type: TextContent::CONTENT_TYPE,
                         parent: None,
                         metadata: BlockMetadata::named(title).with_derived(description.derived),
-                        references: self.peer.resolve(page, description.references),
+                        references: self.peer.resolve(page, description.references, &[]),
                         content: Some(content),
                         log: Vec::new(),
                     },
