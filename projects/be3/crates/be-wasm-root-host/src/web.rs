@@ -411,7 +411,7 @@ impl Root {
 
     /// What the block stack's instance starts with (`host.stack-start`), as natively
     /// (`native::Root::with_stack_start`): none unless set, so the root reaches its host's stack.
-    pub fn with_stack_start(self, config: be_wasm_stack_api::StartConfig) -> Self {
+    pub fn with_stack_start(self, config: be_wasm_root_api::StackStart) -> Self {
         self.shared.core.borrow_mut().stack_start = Some(config);
         self
     }

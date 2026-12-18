@@ -806,7 +806,10 @@ impl Root {
         let mut hearing_links = false;
         loop {
             let stack = be_sdk_root::stack::Stack::spawn_staged();
-            if let Err(why) = stack.start(config.clone()).await {
+            if let Err(why) = stack
+                .start(be_sdk_root::stack::start_config(config.clone()))
+                .await
+            {
                 self.toast_failure("The block stack did not start", &why);
                 return;
             }
