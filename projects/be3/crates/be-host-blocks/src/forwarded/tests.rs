@@ -60,6 +60,11 @@ mod an_editor_watching_a_blocks_head_is_sent_its_stored_bytes;
 mod an_editor_watching_a_blocks_history_is_told_when_it_changes;
 mod an_editor_watching_its_blocks_members_is_told_their_names;
 mod an_editor_whose_access_crosses_join_opens_again_as_the_other_kind;
+mod a_block_is_named_after_its_content_until_someone_names_it;
+mod a_tentative_gesture_is_written_when_it_commits;
+mod closing_an_editor_drops_the_tentative_gesture_it_left_open;
+mod closing_an_editor_keeps_the_undo_group_it_left_open;
+mod an_earlier_replica_of_a_block_resumes_from_a_snapshot;
 mod an_app_run_again_is_sent_its_content_and_blocks_again;
 mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
 
@@ -271,6 +276,28 @@ impl Editor {
             BlockValue::Members(members) => members,
             other => panic!("not members: {other:?}"),
         }
+    }
+
+    /// The editor makes another replica of `block`, beside the one it holds: the replica and
+    /// what it is sent.
+    fn replica_again(
+        &mut self,
+        block: Uuid,
+        content_type: Uuid,
+    ) -> (Rc<Replica>, Rc<RefCell<Vec<ToEditor>>>) {
+        let earlier = self.replicas.remove(&block);
+        let later = self.replica(block, content_type);
+        let sent = self.replicas.remove(&block).map(|(_, sent)| sent);
+        if let Some(earlier) = earlier {
+            self.replicas.insert(block, earlier);
+        }
+        (later, sent.expect("the later replica is made"))
+    }
+
+    /// The host closes the editor, as the root does once it no longer shows it.
+    fn close(&mut self) {
+        self.forwarded.close(self.instance);
+        self.step();
     }
 
     /// The editor lets go of its replica of `block`.
