@@ -1,10 +1,10 @@
 use std::error::Error;
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::platform::Surface;
 use beui_core::program::Program;
 use beui_platform_web::Web;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Launch, Layer, Platform};
 
 pub async fn run_web(

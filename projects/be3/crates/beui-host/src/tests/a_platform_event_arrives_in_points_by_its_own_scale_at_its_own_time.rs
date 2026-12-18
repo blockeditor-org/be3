@@ -3,11 +3,11 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Launch, Runner};
 
 struct Window;

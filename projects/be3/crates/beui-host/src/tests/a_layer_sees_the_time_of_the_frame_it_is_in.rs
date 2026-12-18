@@ -1,12 +1,12 @@
 use super::*;
 use be_lib_window_system::app::Frame;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 use std::time::Instant;
 

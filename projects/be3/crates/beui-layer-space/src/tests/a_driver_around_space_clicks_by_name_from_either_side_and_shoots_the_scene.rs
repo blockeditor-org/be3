@@ -1,11 +1,11 @@
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use beui_host::native::drive::{Drive, Inbox, Reply, ask};
 use beui_host::primitives::Text;
 use beui_host::reactive::*;
 use beui_host::styled::*;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Launch, Runner};
 use std::future::Future;
 use std::task::Poll;

@@ -1,11 +1,11 @@
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Loaded, Renderer};
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Launch, Runner};
 
 struct Screen(Rc<RefCell<Vec<Color32>>>);

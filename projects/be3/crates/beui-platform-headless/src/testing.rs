@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{Resize, WindowSize};
@@ -19,7 +20,6 @@ use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 use beui_types::Color32;
 use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest};

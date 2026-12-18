@@ -50,4 +50,3 @@ fn config_directory() -> Option<std::path::PathBuf> {
     }
     variable("XDG_CONFIG_HOME").or_else(|| variable("HOME").map(|home| home.join(".config")))
 }
-

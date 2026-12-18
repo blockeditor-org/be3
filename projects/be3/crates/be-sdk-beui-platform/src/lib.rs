@@ -8,6 +8,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::platform::Running;
 use be_lib_window_system::window::WindowState;
@@ -27,7 +28,6 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Incoming, Launch, Platform, Runner};
 use beui_types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,

@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context as TaskContext, Poll};
 
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{App, SafeArea, Waker};
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
+use beui_runner::Launch;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
-use beui_runner::{Launch};
 
 struct Native;
 

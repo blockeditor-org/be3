@@ -2,12 +2,12 @@ use super::*;
 use std::cell::Cell;
 use std::sync::Arc;
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{CursorPixels, WindowState};
 use beui_core::program::Program;
 use beui_runner::renderer::{Loaded, Renderer};
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Launch, Runner};
 
 /// Draws each icon as one pixel whose red is the icon's place in `CursorIcon::ALL`, and

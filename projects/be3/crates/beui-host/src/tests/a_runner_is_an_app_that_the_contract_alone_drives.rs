@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{AccessibilityRequest, App, SafeArea, Setup, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
+use beui_runner::Launch;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
-use beui_runner::{Launch};
 
 /// A window with no native window under it, as a test has.
 struct Native;

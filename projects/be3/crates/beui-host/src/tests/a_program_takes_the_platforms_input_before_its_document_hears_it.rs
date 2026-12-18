@@ -5,11 +5,11 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Units;
 use beui_runner::renderer::Loaded;
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Incoming, Launch, Runner};
 
 struct Window;

@@ -4,6 +4,7 @@ mod bench {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
+    use be_lib_window_system::app::MainWindow;
     use be_lib_window_system::app::SafeArea;
     use be_lib_window_system::app::{Setup, Waker};
     use be_lib_window_system::platform::PlatformHandle;
@@ -14,7 +15,6 @@ mod bench {
     use beui::{CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId};
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
-    use be_lib_window_system::app::MainWindow;
     use beui_host::native::{Incoming, Launch};
     use beui_layer_space::Space;
     use beui_renderer_wgpu::offscreen::OffscreenSurface;

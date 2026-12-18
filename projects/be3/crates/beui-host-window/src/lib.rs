@@ -17,10 +17,10 @@ pub use beui_platform_winit::winit;
 
 #[cfg(not(beui_html))]
 pub use beui_host::native::Program;
-#[cfg(not(beui_html))]
-pub use options::RunOptions;
 #[cfg(beui_html)]
 pub use html::RunOptions;
+#[cfg(not(beui_html))]
+pub use options::RunOptions;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::runner::native_platform;

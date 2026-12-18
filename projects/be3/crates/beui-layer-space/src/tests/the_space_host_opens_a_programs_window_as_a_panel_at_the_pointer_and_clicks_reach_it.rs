@@ -1,10 +1,10 @@
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use beui_host::WindowHandle;
 use beui_host::styled::Window;
 use beui_host::{WindowId, WindowReport};
 use beui_runner::renderer::{Loaded, Renderer};
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Launch, Runner};
 
 struct Screen;

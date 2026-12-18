@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
@@ -7,7 +8,6 @@ use beui::geometry::Region;
 use beui::window::{WindowId, WindowReport};
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::{Loaded, Renderer};
-use be_lib_window_system::app::MainWindow;
 use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 
 struct Screen(Rc<RefCell<Vec<Color32>>>);

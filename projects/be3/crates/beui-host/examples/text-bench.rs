@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::platform::PlatformHandle;
@@ -17,7 +18,6 @@ use beui_host::native::Document;
 use beui_host::native::build;
 use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
-use be_lib_window_system::app::MainWindow;
 use beui_host::native::{Incoming, Launch};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
