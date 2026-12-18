@@ -18,6 +18,8 @@ web-sys = { workspace = true, features = [
     "BinaryType",
     "Event",
     "Headers",
+    "MessageChannel",
+    "MessagePort",
     "MessageEvent",
     "Performance",
     "ReadableStream",

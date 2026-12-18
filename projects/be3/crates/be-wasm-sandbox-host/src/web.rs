@@ -209,7 +209,7 @@ pub struct Config {
 pub struct Grants {
     pub net: Option<()>,
     pub timers: Option<Clock>,
-    /// Sound, which the web has no output for yet: its streams say they cannot open.
+    /// Sound, which the page plays over Web Audio (be-wasm-guest-host's `web::audio`).
     pub audio: bool,
     pub files: Option<std::path::PathBuf>,
     /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`).

@@ -101,6 +101,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
                 .push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
+            passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
             passed.push(
                 an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
             );
@@ -1252,6 +1253,35 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
         check(*met, || format!("{what} answered {:?}", reports[index]))?;
     }
     Ok("an instance granted the network fetched and opened a WebSocket from its worker".to_owned())
+}
+
+/// An instance granted sound plays a stream through the page's Web Audio: its worker feeds an
+/// AudioWorklet node the page opened for it, which converts the stream's 8 kHz mono to the
+/// context's rate and channels, answers its write once less than `audio::LEAD` waits ahead, and
+/// says it drained once every frame played. The page test's Chromium needs no gesture to play.
+async fn an_instance_granted_sound_plays_it_through_the_page() -> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Audio],
+                    between_passes: false,
+                },
+            );
+            ran(&instance, ["play 4000", "play 10"]).await
+        })
+        .await?;
+    check(reports == ["played 4000", "played 10"], || {
+        format!("an instance granted sound played streams as {reports:?}")
+    })?;
+    Ok("an instance granted sound played a stream through the page's Web Audio".to_owned())
 }
 
 /// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
