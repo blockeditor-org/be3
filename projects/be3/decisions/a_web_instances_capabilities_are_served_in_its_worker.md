@@ -9,17 +9,21 @@ the page, and steps the guest itself when an answer arrives. Its JS surface is o
 bundle that binds anything with wasm-bindgen, so no bundle lists it separately.
 
 Files are WASI, not `be3:capabilities` frames, and are served beside the instance rather than in
-its worker: a files.js worker of its own (be-host's `web/files.js`, the one that serves be-host's
-own files) answers its file calls from the granted directory of the origin private file system,
-as `/data`. Opening a sync access handle, and every step to it, is asynchronous, which a guest
+its worker: a files.js worker (be-host's `web/files.js`, the one that serves be-host's own files)
+answers its file calls from the granted directory of the origin private file system, as `/data`.
+Every live instance granted one directory shares its one worker, each with descriptors of its
+own and its calls answered one at a time, so two reach the same files through the same handles,
+as natively they reach the one directory; a sync access handle one worker holds would leave a
+file busy to another. Opening a sync access handle, and every step to it, is asynchronous, which a guest
 blocked in a WASI call cannot wait on in its own worker, so its wasi.js waits on the files worker
 with `Atomics.wait`, as be-host's worker does. A guest's memory is never shared
 (projects/be3/decisions/guests_are_single_threaded.md), so files.js cannot reach it as it reaches be-host's:
 the guest's wasi.js marshals each call through a window of shared memory, copying in what the call
 reads and out what it writes, by one table of what each call's arguments are (`FILE_ARGUMENTS`
 beside `FILE_CALLS`), and splits a read or write longer than the window into calls of what fits.
-be-wasm-guest-host's `WebGuest`, which starts the instance's worker, starts the files worker
-beside it and ends it with it.
+be-wasm-guest-host's `WebGuest`, which starts the instance's worker, joins it to its directory's
+files worker (`Files`), started for the first instance granted the directory and ended with the
+last, which lets go of what an instance held open as it leaves.
 
 Sound is answered in the worker too, but plays on the page, as only a window reaches Web Audio:
 `WebGuest` hands the worker one end of a channel (`Grants::audio`), and the page's end opens an
@@ -56,8 +60,6 @@ path beside the one spawn API, and every frame between the guest and its childre
 stack's content with its type modules) would cross the page's main thread twice, which is what
 serving net on the page was rejected for above.
 
-Two live instances granted the same name each have a files worker, so the second finds a file
-the first holds busy (`EBUSY`), where natively both reach the one directory (projects/be3/plans/backlog.md, §47).
 Files asynchronous to the guest, as `net` and `timers` are, are projects/be3/plans/deferred/async_guest_files.md.
 
 ## Why

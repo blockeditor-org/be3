@@ -120,7 +120,7 @@ function answer(wanted, memory, shim, answering) {
 // shim's module. A guest on a page, which shares wasi.js with the page's own
 // module, brings a WASI of its own (`wasi`), which answers it instead, and
 // wasi.js stays bound to the page's memory. An app its spawner granted files
-// has its file calls answered by a files.js worker of its own, as `/data`:
+// has its file calls answered by the files.js worker of that directory, as `/data`:
 // `files` is a port to it, which sends the channel to bind (wasi.js's
 // bindFiles).
 export async function link({ bytes, module: app, guest, imports, initialize, wake, wasi: own, files }, display) {

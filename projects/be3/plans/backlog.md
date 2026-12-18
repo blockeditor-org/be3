@@ -36,16 +36,6 @@ by keyboard and what they announce. Done when: a be-app-desktop test, with a pic
 as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
 announces in its accessibility tree.
 
-## 47. Two web instances granted the same files
-
-On the web, each instance granted files has a files.js worker of its own, holding a sync access
-handle on every file it opened (be-host's `web/files.js`), so a second live instance granted the
-same name finds a file the first still holds busy (`EBUSY`), where natively both reach the one
-directory (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md). Parked until
-something grants one name twice at once; nothing does yet. Done when: one files worker serves every instance
-granted a name (or the handles are let go between calls), with a page test of two live instances
-writing and reading the same file.
-
 ## 48. The network capability's loose ends
 
 Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
