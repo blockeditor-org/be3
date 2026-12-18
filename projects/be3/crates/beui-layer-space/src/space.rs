@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use be_lib_window_system::app::Frame as RunnerFrame;
 use be_lib_window_system::app::Setup;
+use be_lib_window_system::controller::{Controller, Hand};
 use be_lib_window_system::window::WindowState;
 use beui_core::context::Context;
 use beui_core::display::Layer;
@@ -13,7 +14,6 @@ use beui_core::painter::Shape;
 use beui_core::window::WindowHosting;
 use beui_renderer_wgpu::present::GpuSetup;
 use beui_runner::Units;
-use be_lib_window_system::controller::{Controller, Hand};
 use beui_runner::{Incoming, LayerFrame, LayerView, Shown as Layered};
 use beui_types::Color32;
 use beui_types::geometry::Region;

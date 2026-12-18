@@ -1,9 +1,9 @@
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::controller::{Controller, Hand, HandPose};
 use beui_core::context::Context;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::Units;
-use be_lib_window_system::controller::{Controller, Hand, HandPose};
 use beui_runner::{Incoming, LayerView};
 use beui_types::Rect;
 use beui_types::{
@@ -635,8 +635,17 @@ impl InSpace {
         }
     }
 
-    pub(crate) fn aim(&mut self, hand: be_lib_window_system::controller::Hand, window: beui_host::WindowId, at: Pos2) {
-        self.controllers([be_lib_window_system::controller::Controller::Toward { hand, window, at }]);
+    pub(crate) fn aim(
+        &mut self,
+        hand: be_lib_window_system::controller::Hand,
+        window: beui_host::WindowId,
+        at: Pos2,
+    ) {
+        self.controllers([be_lib_window_system::controller::Controller::Toward {
+            hand,
+            window,
+            at,
+        }]);
         for _ in 0..40 {
             self.runner
                 .context()
@@ -647,7 +656,10 @@ impl InSpace {
 
     pub(crate) fn tap(&mut self, hand: be_lib_window_system::controller::Hand) {
         for value in [1.0, 0.0] {
-            self.controllers([be_lib_window_system::controller::Controller::Trigger { hand, value }]);
+            self.controllers([be_lib_window_system::controller::Controller::Trigger {
+                hand,
+                value,
+            }]);
         }
         self.settle();
     }
