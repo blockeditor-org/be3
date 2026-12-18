@@ -1243,6 +1243,13 @@ struct Open {
     /// once an edit it submitted has waited for its number (`Owing::heard`), so a stuck
     /// submission names where its entry went without a log in its path.
     trace: std::collections::VecDeque<String>,
+    /// It opened online on the order this device numbered offline (`Loads`' kept journal), the
+    /// server holding no journal of the block: the server's order starts at 0, below the numbers
+    /// the replica heard, so a submission numbered there would come back under a number the
+    /// replica holds already, and never be heard. Its submissions wait (`Replicas::unsealed`)
+    /// until a seal of the block reaches the server (`Event::Sealed`), which the host asks of it
+    /// at once (`seal_offline_order`): the server's journal then starts at the seal.
+    unsealed_offline: bool,
     /// A join's answer held while the replica settles (`Replicas::settling`), handled once it
     /// has.
     held: Option<Io>,
@@ -1720,6 +1727,13 @@ pub struct Replicas<H: Host> {
     retried: HashMap<Uuid, (CommitId, u32)>,
     /// Submissions refused for a missing key, submitted again once keys arrive (`unlock`).
     refused: Vec<Refused>,
+    /// Submissions of replicas that opened online on an order this device numbered offline,
+    /// held until a seal of it reaches the server (`Open::unsealed_offline`), then submitted
+    /// (`submit_sealed`).
+    unsealed: Vec<Refused>,
+    /// How many of the order's entries the replicas dropped as heard already
+    /// (`entries_dropped`).
+    dropped: u64,
     /// Relays refused for a missing key, relayed again once keys arrive (`unlock`).
     held_relays: Vec<HeldRelay>,
     /// How many relays to come are refused as for a missing key, so a test can hold some.
@@ -1848,6 +1862,8 @@ impl<H: Host> Replicas<H> {
             not_yet: HashMap::new(),
             retried: HashMap::new(),
             refused: Vec::new(),
+            unsealed: Vec::new(),
+            dropped: 0,
             held_relays: Vec::new(),
             #[cfg(test)]
             failing_relays: 0,
@@ -2319,6 +2335,7 @@ impl<H: Host> Replicas<H> {
 
     async fn drain(&mut self, ctx: Ctx<'_, H>) {
         loop {
+            self.submit_sealed(ctx).await;
             while let Ok(io) = self.answers.try_recv() {
                 self.pending.push(io);
             }
@@ -3206,6 +3223,7 @@ impl<H: Host> Replicas<H> {
                 kept_through: given_up + replay_count,
                 heard_through: journal_through(opening_journal.as_ref()),
                 trace: std::collections::VecDeque::new(),
+                unsealed_offline: false,
                 // A block opened for the first time on this device keeps its origin at once.
                 edits_changed: !recovered_any,
                 next_seq,
@@ -3402,7 +3420,25 @@ impl<H: Host> Replicas<H> {
         if let Err(error) = mirror(peer, block, journal.as_ref(), true, from) {
             H::record(shared, error);
         }
+        let from_server = journal.is_some();
+        let server_journal = journal.as_ref().map(|(_, opened)| {
+            format!(
+                "base {} with {} entries",
+                opened.base.sequence,
+                opened.entries.len()
+            )
+        });
         let loads = reopening(open, peer, journal, true, from);
+        let opened_through = journal_through(loads.0.as_ref());
+        let kept = loads.1;
+        open.unsealed_offline = kept && !from_server;
+        open.note(self.modules.now(), || {
+            format!(
+                "opened through {opened_through:?} (the server's journal: {}; numbered \
+                 offline: {kept})",
+                server_journal.as_deref().unwrap_or("none")
+            )
+        });
         let from = loads.2;
         let commits_kept = match ahead.is_some() {
             true => (be_sdk_type_api::KeptCommits::Outbox, Vec::new()),
@@ -3417,6 +3453,7 @@ impl<H: Host> Replicas<H> {
         for replayed in early {
             self.replay(replica, replayed);
         }
+        self.seal_offline_order(replica);
         let mut heads = vec![head, H::known_head(shared, block)];
         heads.dedup();
         for moved in heads.into_iter().flatten() {
@@ -4186,6 +4223,13 @@ impl<H: Host> Replicas<H> {
     /// command line, a restore) fails at once rather than read default content or wait.
     pub fn not_yet(&self, block: Uuid) -> bool {
         self.not_yet.contains_key(&block)
+    }
+
+    /// How many of the order's entries its replicas dropped as heard already, each numbered at
+    /// or before the last the replica heard: a test reads it to see that none of this device's
+    /// own came back under a number its replica held (`Open::unsealed_offline`).
+    pub fn entries_dropped(&self) -> u64 {
+        self.dropped
     }
 
     /// Every block whose replica is open and has joined its session: what a test waits for
@@ -5367,9 +5411,20 @@ impl<H: Host> Replicas<H> {
                         }
                     }
                 }
+                let now = self.modules.now();
                 let Some(open) = self.open.get_mut(&replica) else {
                     return;
                 };
+                // The server's journal starts at a seal: what waited for one goes (`pump`).
+                open.unsealed_offline = false;
+                let (heard_through, joining) = (open.heard_through, open.joining);
+                open.note(now, || {
+                    format!(
+                        "sealed {commit} through {through} in run {run} (heard through \
+                         {heard_through:?}{})",
+                        if joining { ", joining" } else { "" }
+                    )
+                });
                 let replayed = Replayed::Sealed {
                     commit: *commit,
                     through: *through,
@@ -5458,6 +5513,7 @@ impl<H: Host> Replicas<H> {
                             return self.rejoin(peer, replica, rejoin);
                         }
                         Some(through) if entry.sequence <= through => {
+                            self.dropped += 1;
                             return open
                                 .note(now, || format!("{named} dropped: heard through {through}"));
                         }
@@ -6306,7 +6362,9 @@ impl<H: Host> Replicas<H> {
         if let Err(error) = mirror(peer, block, journal.as_ref(), true, open.status.head) {
             H::record(shared, error);
         }
+        let from_server = journal.is_some();
         let loads = reopening(open, peer, journal, true, open.status.head);
+        open.unsealed_offline = loads.1 && !from_server;
         let known = loads.2;
         let (ordered, early): (Vec<Replayed>, Vec<Replayed>) = early
             .into_iter()
@@ -6317,6 +6375,7 @@ impl<H: Host> Replicas<H> {
         for replayed in early {
             self.replay(replica, replayed);
         }
+        self.seal_offline_order(replica);
         if let Some(head) = head
             && Some(head) != known
         {
@@ -6846,6 +6905,26 @@ impl<H: Host> Replicas<H> {
         let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
         let arrivals = peer.arrivals();
         let online = !made_up && peer.is_attached();
+        let now = self.modules.now();
+        if online
+            && let Some(open) = self.open.get_mut(&replica)
+            && open.unsealed_offline
+        {
+            let counter = submission.id.counter;
+            open.note(now, || {
+                format!("holds {counter}: its offline order is not sealed on the server yet")
+            });
+            let epoch = open.epoch;
+            self.unsealed.push(Refused {
+                replica,
+                module,
+                generation: self.modules.generation(module),
+                epoch,
+                reply,
+                submission,
+            });
+            return;
+        }
         if online
             && let Some(submitted) = be_sdk_type_guest::wire::Submitted::decode(&submission.payload)
             && let Some(open) = self.open.get_mut(&replica)
@@ -6971,6 +7050,45 @@ impl<H: Host> Replicas<H> {
                 self.modules
                     .call(module, |connection| reply.send(connection, &failed));
             }
+        }
+    }
+
+    /// Asks `replica` to seal at once while it holds an order this device numbered offline that
+    /// the server holds no journal of (`Open::unsealed_offline`): its submissions wait for that.
+    fn seal_offline_order(&mut self, replica: ReplicaId) {
+        if let Some(open) = self.open.get(&replica)
+            && open.unsealed_offline
+        {
+            let block = open.block;
+            self.seal_later(block, false);
+        }
+    }
+
+    /// Submits what waited for its replica's offline order to be sealed on the server
+    /// (`Replicas::unsealed`), once it was. One whose replica opened again since is let go
+    /// unanswered, as that opening gave its edits again, as `resubmit` does.
+    async fn submit_sealed(&mut self, ctx: Ctx<'_, H>) {
+        if self.unsealed.is_empty() {
+            return;
+        }
+        let (go, wait): (Vec<Refused>, Vec<Refused>) =
+            std::mem::take(&mut self.unsealed)
+                .into_iter()
+                .partition(|held| {
+                    !self
+                        .open
+                        .get(&held.replica)
+                        .is_some_and(|open| open.unsealed_offline && open.epoch == held.epoch)
+                });
+        self.unsealed = wait;
+        for held in go {
+            if self.modules.generation(held.module) != held.generation
+                || self.open.get(&held.replica).map(|open| open.epoch) != Some(held.epoch)
+            {
+                continue;
+            }
+            self.submit(ctx, held.module, held.replica, held.reply, held.submission)
+                .await;
         }
     }
 

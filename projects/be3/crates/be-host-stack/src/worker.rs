@@ -930,6 +930,10 @@ pub struct Shared {
     /// as the last pass left them: what a test waits for before it takes the connection away.
     #[cfg(test)]
     pub(crate) joined: HashSet<Uuid>,
+    /// How many of the order's entries the replicas dropped as heard already
+    /// (`Replicas::entries_dropped`), as the last pass left it.
+    #[cfg(test)]
+    pub(crate) entries_dropped: u64,
     /// The moments on the stack's clock at which the page's waits on the worker's answers give
     /// up (`wait_for_answer`), while they wait: what a test moves a manual clock past
     /// (`tests::wait_out`).
@@ -2043,6 +2047,7 @@ impl Session<'_> {
                     held.joined = joined;
                     held.progressed += 1;
                 }
+                held.entries_dropped = self.replicas.entries_dropped();
             }
             step(shared, Some("the outbox"));
             moved |= self.settle_outbox().await;

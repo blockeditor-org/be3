@@ -156,6 +156,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   server, after the presses stopped settling first (the tab presses it fails after settle
   first all the same). Done when: why the page made new
   canvases for the views it kept is found, and the test passes 30 fresh runs.
+- **`:root-shown-again-web-host-test`'s idle frames** (projects/be3/crates/be-host web-test). In
+  1 of about 30 fresh runs on the build server in December 2026, past the tab switches and
+  `drive synced`, the idle spell failed with "idle for 6000 ms, the page ran 10 animation
+  frame(s) and its runner 9 frame(s), more than the 8 measuring it takes": the window ran 9
+  frames, the longest 16.4 ms, and the root no pass, so it was the host's own window frames,
+  not the root's, that went on. Done when: what asked for the frames past the measuring ones is
+  found, and the test passes 30 fresh runs.
 
 - **A host held busy under stress** (projects/be3/crates/be-host-tests,
   `:test-shared-image+infinite-canvas-1`). In December 2026, `be-tool-local stress --group
