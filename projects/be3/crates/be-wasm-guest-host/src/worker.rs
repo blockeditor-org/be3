@@ -222,6 +222,12 @@ impl<C: Channel> Worker<C> {
         self.queued
     }
 
+    /// How many of the frames it was handed it has stepped the guest with, or sent to be (the
+    /// rest wait, `queued`).
+    pub fn sent(&self) -> u64 {
+        self.queued - self.pending.len() as u64
+    }
+
     /// Ends a step after the frames queued so far: those queued after go in a step of their own,
     /// so what happens between them (a grant changed) falls between two steps.
     pub fn barrier(&mut self) {

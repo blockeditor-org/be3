@@ -21,7 +21,7 @@ use std::{
     },
 };
 
-use be_wasm_capabilities_host::{Grants, Net, Serving, Timers};
+use be_wasm_capabilities_host::{Grants, Net, Regrant, Serving, Timers};
 use js_sys::{Array, Function, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -76,6 +76,47 @@ pub fn start(
         });
     }));
     SERVING.set(Some(serving));
+    Ok(())
+}
+
+/// Gives the instance `what` (`net`, `audio` or `sandbox`) while it runs, or takes it back
+/// (`given`), as its spawner asked (`be3:sandbox`'s `instance.grant`): `value` is the page's end
+/// of a new channel to Web Audio for sound given, or the sandbox as `start` takes it. Taking one
+/// back ends what it holds with `denied`.
+#[wasm_bindgen]
+pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
+    let regrant = match what {
+        "net" => Regrant::Net(given.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>)),
+        "audio" => Regrant::Audio(match value.dyn_into::<web_sys::MessagePort>() {
+            Ok(page) if given => {
+                crate::audio::stop();
+                crate::audio::start(page);
+                Some(Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>)
+            }
+            _ => None,
+        }),
+        "sandbox" => Regrant::Interface(
+            "sandbox".to_owned(),
+            match given {
+                true => Some(
+                    be_wasm_sandbox_host::granted_sandbox(&value)
+                        .map_err(|why| JsError::new(&why))?,
+                ),
+                false => None,
+            },
+        ),
+        _ => return Err(JsError::new(&format!("no grant is named {what}"))),
+    };
+    let audio_taken = matches!(regrant, Regrant::Audio(None));
+    SERVING.with_borrow_mut(|serving| {
+        if let Some(serving) = serving {
+            serving.regrant(regrant);
+        }
+    });
+    // Its streams ended above; the page's channel goes with them.
+    if audio_taken {
+        crate::audio::stop();
+    }
     Ok(())
 }
 

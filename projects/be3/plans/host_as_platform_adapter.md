@@ -279,14 +279,6 @@ Each step lands on its own.
     every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
     shell flag). Done when: the decision records what was decided, and later steps are added here.
 
-27. **Granting while a web instance runs.** Natively, the root keeps each instance at the union
-    of its open editors' grants (be-sdk-root's `GrantsHeld`) through `instance.grant` and
-    `instance.revoke`. The web's sandbox refuses both, so a web instance keeps what it was spawned
-    with (sound). Left: the web's shim regrants net and sound on a running worker, ending what a
-    revoked grant holds with `denied` as be-wasm-capabilities-host's `Serving::regrant` does, with a
-    Chromium test (be-wasm-root-web-testing). Touches be-wasm-sandbox-host's web half and the
-    capabilities shim.
-
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and

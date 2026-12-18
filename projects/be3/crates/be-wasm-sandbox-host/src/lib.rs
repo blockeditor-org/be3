@@ -118,6 +118,10 @@ fn interface_name(grant: &api::Grant) -> Option<String> {
     }
 }
 
+/// Why timers and files are not granted to an instance that runs, nor taken back: they are its
+/// clock and its WASI preopens, set up as it starts.
+const GRANTED_AS_IT_STARTS: &str = "timers and files are granted as an instance starts, and stay";
+
 /// The staged apps' type modules, by the app's id: on the web also handed to the worker of an
 /// instance granted the sandbox, which serves it there (`web::Grants::type_modules`).
 pub type TypeModules = Arc<BTreeMap<String, Staged>>;
@@ -827,7 +831,7 @@ impl Server {
             .clone();
         let regrant = match (&grant, given) {
             (api::Grant::Timers | api::Grant::Files(_), _) => {
-                return Err("timers and files are granted as an instance starts, and stay".into());
+                return Err(GRANTED_AS_IT_STARTS.to_owned());
             }
             (api::Grant::Net, true) => Regrant::Net(Some(self.net()?)),
             (api::Grant::Net, false) => Regrant::Net(None),
@@ -885,10 +889,44 @@ impl Server {
         }
     }
 
-    /// Not yet on the web, whose instances' capabilities are served in their workers.
+    /// On the web, told to the instance's worker, whose capabilities serve it there
+    /// (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
     #[cfg(target_arch = "wasm32")]
-    fn regrant(&mut self, _: OpId, _: api::Grant, _: bool) -> Result<(), String> {
-        Err("this host grants nothing to an instance that runs yet".to_owned())
+    fn regrant(&mut self, op: OpId, grant: api::Grant, given: bool) -> Result<(), String> {
+        use web::Regrant;
+        if self.app.is_some() {
+            return Err(APPS_GRANT_NOTHING.to_owned());
+        }
+        if self.type_modules_only {
+            return Err(TYPE_MODULES_ONLY.to_owned());
+        }
+        let regrant = match (&grant, given) {
+            (api::Grant::Timers | api::Grant::Files(_), _) => {
+                return Err(GRANTED_AS_IT_STARTS.to_owned());
+            }
+            (api::Grant::Net, true) => {
+                self.net()?;
+                Regrant::Net(true)
+            }
+            (api::Grant::Net, false) => Regrant::Net(false),
+            (api::Grant::Audio, given) => Regrant::Audio(given),
+            (api::Grant::Sandbox, true) => Regrant::Sandbox(Some(self.sandbox_grant()?)),
+            (api::Grant::Sandbox, false) => Regrant::Sandbox(None),
+            // The web host offers no platform extension yet: granted as nothing, as at spawn.
+            (api::Grant::Extension(_), _) => return Ok(()),
+        };
+        match self
+            .instances
+            .get_mut(&op)
+            .map(|served| &mut served.instance)
+        {
+            Some(Ok(instance)) => {
+                instance.regrant(regrant);
+                Ok(())
+            }
+            Some(Err(failure)) => Err(failure.clone()),
+            None => Err("no such instance".to_owned()),
+        }
     }
 
     /// Whether `op` is one of its: an instance it made, or a call it holds to answer.

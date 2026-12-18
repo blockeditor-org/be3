@@ -8,6 +8,7 @@
 //! its memory, capped at the instance's limit (projects/be3/plans/host_as_platform_adapter.md, The sandbox
 //! API).
 
+use std::collections::VecDeque;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -392,6 +393,19 @@ pub struct Instance {
     /// The pictures of the presents that came with the frames taken since the last
     /// `take_pictures`, the latest of each surface.
     pictures: Vec<SurfaceBitmap>,
+    /// Each grant changed while it runs, with how many frames it was sent before: told to its
+    /// worker once those are on their way (`regrant`).
+    regrants: VecDeque<(u64, Regrant)>,
+    /// Whether it holds sound now, as it was granted at spawn or since.
+    audio: bool,
+}
+
+/// A grant given to a running instance, or taken back (`be3:sandbox`'s `instance.grant`).
+pub enum Regrant {
+    Net(bool),
+    Audio(bool),
+    /// The sandbox, given with the type modules it may spawn, or taken back.
+    Sandbox(Option<crate::TypeModules>),
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -403,8 +417,9 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         files,
         type_modules,
     } = &config.grants;
-    // As natively, a module from bytes is granted nothing.
-    let granted = (!config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
+    // As natively, a module from bytes is granted nothing. A staged app's worker is handed its
+    // grants, none or some, and serves them from the start, so grants given later join them.
+    let granted = (matches!(source, Source::App(_)) || !config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
         net: net.is_some(),
         timers: timers.is_some(),
         audio: *audio,
@@ -414,7 +429,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
             .map(|directory| directory.to_string_lossy().into_owned()),
         sandbox: type_modules.as_ref().map(sandbox_value),
     });
-    if granted.is_some() && !matches!(source, Source::App(_)) {
+    if !config.grants.is_empty() && !matches!(source, Source::App(_)) {
         return Err(format!(
             "{} is a pure guest, which is granted nothing",
             config.name
@@ -454,6 +469,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         held: RefCell::default(),
         shown: RefCell::default(),
         pictures: Vec::new(),
+        regrants: VecDeque::new(),
+        audio: *audio,
     })
 }
 
@@ -509,6 +526,55 @@ impl Instance {
         self.worker.channel().post(&message, None);
     }
 
+    /// Gives it a grant while it runs, or takes one back, once the frames sent to it so far are
+    /// stepped: its worker is told after them, and the frames sent after go in a step of their
+    /// own.
+    pub fn regrant(&mut self, regrant: Regrant) {
+        self.worker.barrier();
+        self.regrants.push_back((self.worker.queued(), regrant));
+        self.tell_regrants();
+    }
+
+    /// Tells its worker of each grant changed whose frames before it are on their way.
+    fn tell_regrants(&mut self) {
+        while let Some((after, _)) = self.regrants.front()
+            && *after <= self.worker.sent()
+        {
+            let (_, regrant) = self.regrants.pop_front().expect("a grant changed");
+            let message = be_wasm_guest_host::web::message("regrant");
+            let mut transfer = None;
+            let (what, given) = match regrant {
+                Regrant::Net(given) => ("net", given),
+                Regrant::Audio(given) => {
+                    if given == self.audio {
+                        continue;
+                    }
+                    self.audio = given;
+                    match self.worker.channel.regrant_audio(given) {
+                        Ok(port) => transfer = port.map(wasm_bindgen::JsValue::from),
+                        Err(why) => {
+                            self.failure.get_or_insert(why);
+                            continue;
+                        }
+                    }
+                    ("audio", given)
+                }
+                Regrant::Sandbox(type_modules) => {
+                    if let Some(type_modules) = &type_modules {
+                        be_wasm_guest_host::web::set(&message, "value", &sandbox_value(type_modules));
+                    }
+                    ("sandbox", type_modules.is_some())
+                }
+            };
+            be_wasm_guest_host::web::set(&message, "what", &what.into());
+            be_wasm_guest_host::web::set(&message, "given", &given.into());
+            if let Some(port) = &transfer {
+                be_wasm_guest_host::web::set(&message, "value", port);
+            }
+            self.worker.channel().post(&message, transfer.as_ref());
+        }
+    }
+
     /// Stops showing anything on the canvas `id` (`show`).
     pub fn forget(&self, id: u32) {
         if self.shown.borrow_mut().remove(&id).is_some() {
@@ -560,6 +626,7 @@ impl Instance {
             return Err(failure.clone());
         }
         self.failure = self.worker.queue(frames);
+        self.tell_regrants();
         self.failure.clone().map_or(Ok(()), Err)
     }
 
@@ -568,6 +635,7 @@ impl Instance {
     pub fn receive(&mut self) -> Result<Vec<Vec<u8>>, String> {
         if self.failure.is_none() {
             self.failure = self.worker.poll();
+            self.tell_regrants();
         }
         let mut held = self.held.borrow_mut();
         for surface in self.worker.take_released() {
