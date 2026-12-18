@@ -36,7 +36,8 @@ use be_lib_window_system::platform::WindowHandle;
 use be_lib_window_system::window::SystemBars;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Attaching, Leased, Loaded, SurfaceLease};
-use beui_runner::{Incoming, Launch, Platform, Running};
+use be_lib_window_system::platform::Running;
+use beui_runner::{Incoming, Launch, Platform};
 use beui_types::FileSave;
 use beui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
@@ -318,9 +319,9 @@ impl PlatformHandle for AndroidPlatform {
                 let update = tree();
                 // accesskit panics on a duplicate child without saying whose: name both parents.
                 debug_assert!(
-                    beui_core::accessibility::duplicate_child(&update).is_none(),
+                    be_lib_window_system::accessibility::duplicate_child(&update).is_none(),
                     "the tree update lists a child twice (child, first parent, second parent): {:?}",
-                    beui_core::accessibility::duplicate_child(&update)
+                    be_lib_window_system::accessibility::duplicate_child(&update)
                 );
                 update
             });

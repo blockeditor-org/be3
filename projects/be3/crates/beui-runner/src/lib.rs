@@ -1,14 +1,12 @@
 use std::cell::Ref;
 use std::error::Error;
-use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::pin::Pin;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use crate::renderer::{Capture, Load, Loaded, Rendering};
 use be_lib_window_system::app::{
-    AccessibilityRequest, App, Frame, Lifecycle, SafeArea, Setup, Waker,
+    AccessibilityRequest, App, Frame, Lifecycle, MainWindow, SafeArea, Setup, Waker,
 };
 use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
@@ -105,7 +103,27 @@ impl Launch {
     }
 }
 
-pub type Running = Pin<Box<dyn Future<Output = Result<(), Box<dyn Error>>>>>;
+use be_lib_window_system::platform::Running;
+
+/// A window system that runs an `App` (`be_lib_window_system::platform::Platform`) as a platform
+/// beui launches on: it runs the launch as beui's runner, loading its renderer with `load`.
+/// Platforms move to running an `App` one by one
+/// (projects/be3/plans/beui_platforms_stand_alone.md); this goes once every one does.
+pub struct ThroughApp {
+    pub platform: Box<dyn be_lib_window_system::platform::Platform>,
+    pub load: Load,
+}
+
+impl Platform for ThroughApp {
+    fn name(&self) -> &'static str {
+        self.platform.name()
+    }
+
+    fn run(self: Box<Self>, launch: Launch) -> Running {
+        let Self { platform, load } = *self;
+        platform.run(Box::new(launch.app(load)))
+    }
+}
 
 /// Owns the event loop and only translates native input into `Incoming`s for
 /// `Runner::push`; everything a frame does is `Runner::frame`, shared by every
@@ -126,6 +144,8 @@ impl Program for Exited {
 pub struct Runner {
     /// What loads the renderer once the platform has a window (`Launch::app`).
     load: Option<Load>,
+    /// How the platform opens the main window (`RunOptions::size` and `program_id`).
+    main_window: MainWindow,
     program: Box<dyn Program>,
     layers: Vec<Box<dyn Layer>>,
     shown: Option<Shown>,
@@ -192,6 +212,10 @@ impl Runner {
             .windows()
             .set_window_hosting(beui_core::window::WindowHosting::None);
         context.accessibility().keep(options.accessibility_tree);
+        let main_window = MainWindow {
+            size: options.size,
+            app_id: options.program_id.clone(),
+        };
         for layer in &mut layers {
             layer.attach(&context);
         }
@@ -202,6 +226,7 @@ impl Runner {
             context,
             rendering: None,
             load: None,
+            main_window,
             waker: None,
             tasks: tasks::Tasks::install(),
             events: Vec::new(),
@@ -893,6 +918,10 @@ impl Visit<'_> {
 
 /// beui's runner as the `App` a platform runs.
 impl App for Runner {
+    fn main_window(&self) -> MainWindow {
+        self.main_window.clone()
+    }
+
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
         let window = platform
             .window_handle(WindowId::MAIN)

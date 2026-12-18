@@ -26,7 +26,7 @@ pub use beui_core::performance::{
     FramePerformance, FrameWork, PerformanceSnapshot, PerformanceTimings,
 };
 pub use beui_core::program::accessibility_dump;
-pub use beui_core::program::{FrameTimes, NativeWindow, Program};
+pub use beui_core::program::{FrameTimes, Program};
 pub use beui_core::window::{WindowFit, WindowHosting};
 pub use beui_draw::{Draw, DrawAt, compose, drawing, painted_drawing, texture_quad};
 pub use beui_text_layout::rich;

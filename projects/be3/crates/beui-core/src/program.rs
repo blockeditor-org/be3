@@ -202,18 +202,6 @@ impl FrameTimes {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct NativeWindow(pub raw_window_handle::RawWindowHandle);
-
-impl NativeWindow {
-    pub fn win32(&self) -> Option<isize> {
-        match self.0 {
-            raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
-            _ => None,
-        }
-    }
-}
-
 pub fn next_batch(pending: &mut Vec<Event>) -> Vec<Event> {
     let typed = pending.iter().position(|event| match event {
         Event::Key { press, .. } => !press.key.is_modifier(),

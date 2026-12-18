@@ -20,7 +20,8 @@ use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, Running};
+use be_lib_window_system::platform::Running;
+use beui_runner::{Incoming, Launch, Platform};
 use beui_types::ClipItem;
 use beui_types::clipboard::{ClipFormat as _, formats};
 use beui_types::{

@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod tests;
 
-use beui_types::{TouchpadGesture, Vec2};
+use be_lib_geometry::Vec2;
+use be_lib_ui_types::input::TouchpadGesture;
 use winit::event::TouchPhase;
 
 #[derive(Clone, Copy, PartialEq, Debug)]

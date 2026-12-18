@@ -25,10 +25,9 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_unix-0.22.1",
                 "//third-party/rust:arboard-3.6.1",
@@ -47,10 +46,9 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_unix-0.22.1",
                 "//third-party/rust:arboard-3.6.1",
@@ -69,10 +67,9 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_macos-0.26.3",
                 "//third-party/rust:arboard-3.6.1",
@@ -92,10 +89,9 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_macos-0.26.3",
                 "//third-party/rust:arboard-3.6.1",
@@ -115,10 +111,9 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_windows-0.34.0",
                 "//third-party/rust:arboard-3.6.1",
@@ -136,10 +131,9 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_windows-0.34.0",
                 "//third-party/rust:arboard-3.6.1",

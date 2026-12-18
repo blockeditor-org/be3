@@ -50,24 +50,21 @@ use winit::window::{
 
 use accessibility::{Accessibility, Request};
 use accesskit::TreeUpdate;
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use be_lib_window_system::platform::PlatformHandle;
-use be_lib_window_system::platform::WindowHandle;
 use be_lib_window_system::window::WindowState;
-use beui_core::program::NativeWindow;
-use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, Running};
-use beui_types::DroppedFile;
-use beui_types::{
+use be_lib_window_system::platform::NativeWindow;
+use be_lib_window_system::event::{Event, FileDrag};
+use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
+use be_lib_geometry::{Pos2, Vec2, pos2, vec2};
+use be_lib_ui_types::DroppedFile;
+use be_lib_ui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Key, Keystroke, Modifiers, Pen, PenPhase, PointerButton,
     ScrollDelta, TouchId, TouchPhase,
 };
-use beui_types::{Pos2, Vec2, pos2, vec2};
 use clipboard::Clipboard;
 use preferences::SystemPreferences;
 use touchpad::{Gesture, Touchpad};
@@ -76,35 +73,24 @@ use wheel::{Wheel, Wheeled};
 const BUTTON_EVDEV_FIRST: u16 = 0x110;
 const XKB_AUDIO_MIC_MUTE: u32 = 0x1008_ffb2;
 
-use beui_runner::renderer::Load;
 
 type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
 
-pub struct Winit {
-    load: Load,
-}
-
-impl Winit {
-    pub fn new(
-        load: impl FnOnce(Arc<dyn WindowHandle>) -> Result<Loaded, Box<dyn Error>> + 'static,
-    ) -> Self {
-        Self {
-            load: Box::new(load),
-        }
-    }
-}
+/// The desktop's window system, through winit: one window, on Windows, macOS, X11 and Wayland.
+#[derive(Default)]
+pub struct Winit;
 
 impl Platform for Winit {
     fn name(&self) -> &'static str {
         "winit"
     }
 
-    fn run(self: Box<Self>, launch: Launch) -> Running {
-        Box::pin(async move { run(launch, self.load) })
+    fn run(self: Box<Self>, app: Box<dyn App>) -> Running {
+        Box::pin(async move { run(app) })
     }
 }
 
-fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
+fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     let _fine_timer = timer_resolution::FineTimer::hold();
     let event_loop = EventLoop::new()?;
@@ -113,16 +99,13 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
     // on Windows each is a WM_INPUT posted for every report of every mouse, a thousand a second
     // for some, which keeps the queue from emptying and the redraw (WM_PAINT) from coming.
     event_loop.listen_device_events(DeviceEvents::Never);
-    let size = launch.options.size;
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let program_id = launch.options.program_id.clone();
+    let main_window = app.main_window();
     let outcome = Outcome::default();
     let runner = Runner {
-        runner: beui_runner::Runner::new(launch),
-        size,
+        app,
+        size: main_window.size,
         #[cfg(all(unix, not(target_os = "macos")))]
-        program_id,
-        load: Some(load),
+        program_id: main_window.app_id,
         surface: None,
         pointer: Pos2::ZERO,
         pressed: 0,
@@ -155,11 +138,10 @@ struct Surface {
 }
 
 struct Runner {
-    runner: beui_runner::Runner,
+    app: Box<dyn App>,
     size: Vec2,
     #[cfg(all(unix, not(target_os = "macos")))]
     program_id: Option<String>,
-    load: Option<Load>,
     surface: Option<Surface>,
     pointer: Pos2,
     pressed: u32,
@@ -181,7 +163,7 @@ struct Runner {
 
 impl Drop for Runner {
     fn drop(&mut self) {
-        let finished = self.runner.outcome();
+        let finished = self.app.outcome();
         *self.outcome.borrow_mut() = Some(match self.error.take() {
             Some(error) => Err(error),
             None => finished,
@@ -193,6 +175,7 @@ struct WinitPlatform<'a> {
     surface: &'a mut Surface,
     clipboard: &'a mut Clipboard,
     event_loop: &'a dyn ActiveEventLoop,
+    proxy: &'a EventLoopProxy,
 }
 
 impl PlatformHandle for WinitPlatform<'_> {
@@ -277,6 +260,28 @@ impl PlatformHandle for WinitPlatform<'_> {
     fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
         self.surface.accessibility.update_if_active(tree);
     }
+
+    fn waker(&self) -> Option<Waker> {
+        let proxy = self.proxy.clone();
+        Some(Waker::new(move || proxy.wake_up()))
+    }
+
+    fn window_handle(&self, window: be_lib_ui_types::WindowId) -> Option<Arc<dyn WindowHandle>> {
+        (window == be_lib_ui_types::WindowId::MAIN)
+            .then(|| Arc::new(self.surface.window.clone()) as Arc<dyn WindowHandle>)
+    }
+
+    fn window_size(&self, window: be_lib_ui_types::WindowId) -> Option<(u32, u32)> {
+        let size = self.surface.window.surface_size();
+        (window == be_lib_ui_types::WindowId::MAIN).then_some((size.width, size.height))
+    }
+
+    fn provide(&self, setup: &mut Setup) {
+        setup.provide(self.surface.window.clone());
+        if let Ok(handle) = self.surface.window.window_handle() {
+            setup.provide(NativeWindow(handle.as_raw()));
+        }
+    }
 }
 
 fn ime_request(window: &WindowState, shown: &WindowState) -> Option<ImeRequest> {
@@ -312,12 +317,12 @@ impl Runner {
     }
 
     fn exit(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.runner.exit();
+        self.app.exit();
         event_loop.exit();
     }
 
-    fn push(&mut self, input: impl Into<Incoming>) {
-        self.runner.push(input);
+    fn push(&mut self, input: impl Into<Event>) {
+        self.app.event(input.into());
     }
 
     fn gesture(&mut self, gesture: Gesture, phase: winit::event::TouchPhase) {
@@ -327,7 +332,7 @@ impl Runner {
     }
 
     fn locked(&self) -> bool {
-        self.runner.window().requests.pointer_locked
+        self.app.window().requests.pointer_locked
             && self.surface.as_ref().is_some_and(|surface| surface.focused)
     }
 
@@ -345,11 +350,12 @@ impl Runner {
             surface,
             clipboard: &mut self.clipboard,
             event_loop,
+            proxy: &self.proxy,
         };
         self.presents.started(Instant::now());
-        let Some(frame) = self.runner.frame(&mut platform, SafeArea::default()) else {
+        let Some(frame) = self.app.frame(&mut platform, SafeArea::default()) else {
             self.next_update = None;
-            if self.runner.exited() {
+            if self.app.exited() {
                 event_loop.exit();
             }
             return false;
@@ -365,31 +371,37 @@ impl Runner {
         let prepared = std::mem::take(&mut self.prepared);
         if presents::redraw_runs_frame(
             prepared,
-            self.runner.has_events(),
+            self.app.has_events(),
             self.next_update,
             (
                 self.presents.last_started(),
-                self.runner.context().pacing().refresh_interval(),
+                self.app.refresh_interval(),
             ),
             Instant::now(),
         ) {
             self.update(event_loop);
         }
-        if self.runner.present() {
+        if self.app.present() {
             self.request_redraw();
         }
     }
 
-    fn attach(&mut self) -> Result<(), Box<dyn Error>> {
-        let (Some(surface), Some(rendering)) = (&self.surface, self.runner.rendering()) else {
+    /// Hands the app the window to draw into: as it first exists, and again after it was
+    /// suspended.
+    fn resume(&mut self, event_loop: &dyn ActiveEventLoop) -> Result<(), String> {
+        let Some(surface) = &mut self.surface else {
             return Ok(());
         };
-        if rendering.attached() {
-            return Ok(());
+        let mut platform = WinitPlatform {
+            surface,
+            clipboard: &mut self.clipboard,
+            event_loop,
+            proxy: &self.proxy,
+        };
+        self.app.resumed(&mut platform)?;
+        if let Some(surface) = &self.surface {
+            surface.window.request_redraw();
         }
-        let size = surface.window.surface_size();
-        rendering.attach(Arc::new(surface.window.clone()), size.width, size.height)?;
-        surface.window.request_redraw();
         Ok(())
     }
 
@@ -575,7 +587,7 @@ impl ApplicationHandler for Runner {
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         let now = Instant::now();
         let due =
-            self.runner.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
+            self.app.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
         // with whatever arrives until then (`presents`).
         let held = due && !self.presents.may_run(now);
@@ -601,14 +613,14 @@ impl ApplicationHandler for Runner {
             self.wayland = event_loop.is_wayland();
         }
         if self.surface.is_some() {
-            if let Err(error) = self.attach() {
+            if let Err(error) = self.resume(event_loop) {
                 self.fail(event_loop, error);
             }
             return;
         }
         let attributes = WindowAttributes::default()
             .with_title(
-                self.runner
+                self.app
                     .window()
                     .appearance
                     .title
@@ -641,27 +653,14 @@ impl ApplicationHandler for Runner {
         .ok()
         .and_then(|source| event_loop.create_custom_cursor(source).ok());
         window.set_visible(true);
-        let Some(load) = self.load.take() else {
-            return;
-        };
-        let loaded = match load(Arc::new(window.clone())) {
-            Ok(loaded) => loaded,
-            Err(error) => return self.fail(event_loop, error),
-        };
-        self.runner.reports().scaled(window.scale_factor() as f32);
-        report_refresh(self.runner.reports(), &*window);
+        self.app.reports().scaled(window.scale_factor() as f32);
+        report_refresh(self.app.reports(), &*window);
         self.preferences.window_theme(window.theme());
         let proxy = self.proxy.clone();
         self.preferences.watch_desktop(move || proxy.wake_up());
-        self.runner
+        self.app
             .reports()
             .system_preferences(self.preferences.layer());
-        let proxy = self.proxy.clone();
-        let mut setup = Setup::new(Waker::new(move || proxy.wake_up()));
-        setup.provide(window.clone());
-        if let Ok(handle) = window.window_handle() {
-            setup.provide(NativeWindow(handle.as_raw()));
-        }
         #[cfg(all(
             unix,
             not(any(target_os = "android", target_os = "macos", target_os = "ios"))
@@ -675,22 +674,17 @@ impl ApplicationHandler for Runner {
             focused: true,
             accessibility,
         });
-        if let Err(error) = self.runner.start(loaded, setup) {
-            return self.fail(event_loop, error);
-        }
-        if let Err(error) = self.attach() {
+        if let Err(error) = self.resume(event_loop) {
             self.fail(event_loop, error);
         }
     }
 
     fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        if let Some(rendering) = self.runner.rendering() {
-            rendering.detach();
-        }
+        self.app.suspended();
     }
 
     fn proxy_wake_up(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.runner
+        self.app
             .reports()
             .system_preferences(self.preferences.layer());
         self.prepared = false;
@@ -700,9 +694,11 @@ impl ApplicationHandler for Runner {
         };
         for request in surface.accessibility.take_requests() {
             match request {
-                Request::InitialTree => self.runner.accessibility_requested(),
-                Request::Action(request) => self.runner.accessibility_action(request),
-                Request::Deactivated => self.runner.accessibility_deactivated(),
+                Request::InitialTree => self.app.accessibility(AccessibilityRequest::InitialTree),
+                Request::Action(request) => {
+                    self.app.accessibility(AccessibilityRequest::Action(request))
+                }
+                Request::Deactivated => self.app.accessibility(AccessibilityRequest::Deactivated),
             }
         }
     }
@@ -724,14 +720,14 @@ impl ApplicationHandler for Runner {
             self.prepared = false;
         }
         match event {
-            WindowEvent::CloseRequested => match self.runner.os_close() {
+            WindowEvent::CloseRequested => match self.app.close_requested() {
                 true => event_loop.exit(),
                 false => self.request_redraw(),
             },
             WindowEvent::Destroyed => self.exit(event_loop),
             WindowEvent::SurfaceResized(size) => {
                 if let Some(surface) = &mut self.surface {
-                    let reports = self.runner.reports();
+                    let reports = self.app.reports();
                     let fullscreen = surface.window.fullscreen().is_some();
                     if std::mem::replace(&mut surface.fullscreen, fullscreen) != fullscreen {
                         reports.fullscreen(fullscreen);
@@ -746,15 +742,15 @@ impl ApplicationHandler for Runner {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.runner.reports().scaled(scale_factor as f32);
+                self.app.reports().scaled(scale_factor as f32);
                 if let Some(surface) = &self.surface {
-                    report_refresh(self.runner.reports(), &*surface.window);
+                    report_refresh(self.app.reports(), &*surface.window);
                 }
                 self.request_redraw();
             }
             WindowEvent::Moved(_) => {
                 if let Some(surface) = &self.surface {
-                    report_refresh(self.runner.reports(), &*surface.window);
+                    report_refresh(self.app.reports(), &*surface.window);
                 }
             }
             WindowEvent::Focused(focused) => {
@@ -764,7 +760,7 @@ impl ApplicationHandler for Runner {
                 }
                 if let Some(surface) = &mut self.surface {
                     surface.focused = focused;
-                    let state = self.runner.window();
+                    let state = self.app.window();
                     if state.requests.pointer_locked {
                         lock_pointer(&*surface.window, focused);
                         show_cursor(surface, state);
@@ -772,18 +768,18 @@ impl ApplicationHandler for Runner {
                 }
                 self.push(Input::Focus(focused));
                 if focused {
-                    self.runner.lifecycle(Lifecycle::Focused);
+                    self.app.lifecycle(Lifecycle::Focused);
                 }
             }
             WindowEvent::Occluded(occluded) => {
-                self.runner.lifecycle(match occluded {
+                self.app.lifecycle(match occluded {
                     true => Lifecycle::Background,
                     false => Lifecycle::Foreground,
                 });
             }
             WindowEvent::ThemeChanged(theme) => {
                 self.preferences.window_theme(Some(theme));
-                self.runner
+                self.app
                     .reports()
                     .system_preferences(self.preferences.layer());
                 self.request_redraw();
@@ -803,7 +799,7 @@ impl ApplicationHandler for Runner {
             | WindowEvent::PointerLeft { .. }
             | WindowEvent::PointerButton { .. } => {
                 self.pointer_event(event);
-                self.push(Incoming::Time(Instant::now()));
+                self.push(Event::Time(Instant::now()));
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
                 let wheeled = self.wheel.event(phase, Instant::now());

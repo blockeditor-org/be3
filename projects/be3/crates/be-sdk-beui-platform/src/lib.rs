@@ -26,7 +26,8 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, RunOptions, Runner, Running};
+use beui_runner::{Incoming, Launch, Platform, RunOptions, Runner};
+use be_lib_window_system::platform::Running;
 use beui_types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,
     WindowRequests,

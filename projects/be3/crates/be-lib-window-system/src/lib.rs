@@ -4,6 +4,7 @@
 //! (`window`), the events a platform hands an app (`event`), the `App` a platform runs and the
 //! `PlatformHandle` it calls back on (`app`, `platform`), and the touch cursor.
 
+pub mod accessibility;
 pub mod app;
 pub mod clip;
 pub mod clipboard;

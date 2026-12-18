@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use beui_types::{FileSave, SavedFile};
+use be_lib_ui_types::{FileSave, SavedFile};
 
 pub fn open(request: FileSaveRequest, answer: FileSaveAnswer) {
     let unanswered = answer.clone();

@@ -6,8 +6,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use beui_types::ClipItem;
-use beui_types::clipboard::formats;
+use be_lib_ui_types::ClipItem;
+use be_lib_ui_types::clipboard::formats;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
