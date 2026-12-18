@@ -248,6 +248,33 @@ pub const PICKS_FILE: Key = Key::F10;
 /// it could not.
 pub const PICKED: &str = "picked:";
 
+/// The key that opens the root's second window (`SECOND_WINDOW`) beside its host's own, and
+/// closes it again (projects/be3/plans/host_as_platform_adapter.md, step 23): intercepted wherever
+/// the focus is.
+pub const OPENS_WINDOW: Key = Key::F11;
+
+/// The key that makes the root ask its host to open a window by the host's own window's id
+/// (be-lib-ui-types' `WindowId::MAIN`), which the host closes again: intercepted wherever the
+/// focus is.
+pub const OPENS_MAIN_WINDOW: Key = Key::F1;
+
+/// What the root says through its host as its host reports one of its windows closed (or not
+/// opened), followed by the window's id.
+pub const WINDOW_CLOSED: &str = "window-closed:";
+
+/// The root's second window, by the id it opens it with.
+pub const SECOND_WINDOW: u64 = 7;
+
+/// The second window's size, in points, which `SECOND_LAYER` fills.
+pub const SECOND_SIZE: (f32, f32) = (160.0, 100.0);
+
+/// The one layer of the second window: `SECOND_COLOR` over all of it.
+pub const SECOND_LAYER: LayerId = LayerId(8);
+
+/// What the second window is filled with, as sRGB red, green, blue and alpha: a green unlike the
+/// root's own surface.
+pub const SECOND_COLOR: [u8; 4] = [40, 160, 90, 255];
+
 /// The key that makes the root ask its host where to save `SAVED_FILE`, holding `SAVED_TEXT`,
 /// for the triangle's instance (`host.save-file`), and say how it went (`SAVED`): intercepted
 /// wherever the focus is.

@@ -2205,6 +2205,7 @@ fn background_frame() -> FrameDone {
         fullscreen: false,
         host_input: Vec::new(),
         apps_in_use: None,
+        window_requests: Vec::new(),
         locked: false,
     }
 }
@@ -2214,7 +2215,11 @@ impl frames::exports::Guest for Root {
         let root = self.clone();
         Box::pin(async move {
             let time = Duration::from_nanos(request.time);
-            root.resize(Window::of(&request.window));
+            // Its own windows come with the windows it opens (host_as_platform_adapter step 23):
+            // it opens none yet, so it lays out the host's own alone.
+            if let Some(main) = request.windows.iter().find(|shown| shown.window.is_none()) {
+                root.resize(Window::of(&main.size));
+            }
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
             be_sdk_root::set_host_popups(
@@ -2612,6 +2617,7 @@ impl frames::exports::Guest for Root {
                     .any(be_sdk_root::Embedded::is_presenting),
                 host_input: embedding.take_host_input(),
                 apps_in_use,
+                window_requests: Vec::new(),
                 locked: root.lock.borrow().is_some(),
             }
         })

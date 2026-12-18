@@ -69,6 +69,8 @@ pub use floating::{WindowRoom, set_window_room};
 mod handoff;
 pub mod headless;
 mod intercept;
+mod opened;
+pub use opened::OpenedWindows;
 mod own;
 pub mod stack;
 mod windows;

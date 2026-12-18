@@ -2,7 +2,7 @@
 //! device (`Surfaces`), the root started on that device (`start`).
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, HashSet},
     rc::Rc,
     sync::Arc,
@@ -18,22 +18,55 @@ use beui::native::texture_quad::{Pipelines, Quad, Quads};
 use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};
 use beui::reactive::*;
 use beui::styled::*;
+use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
+use beui::LayerLevel;
+use beui::WindowHandle;
 
 use super::SHOWN;
 
 /// What the root is told when it asks for a device the window has none of.
 
-/// What the window shows of the root's frames: the surfaces of the last, drawn into the document
-/// as one drawing.
+/// What the windows show of the root's frames: the surfaces of the last, drawn into the
+/// document as one drawing per window, the host's own and each the root opened.
 pub(super) struct Surfaces {
+    /// What the host's own window shows.
+    main: Composited,
+    /// The windows the root opened (`frame-done.window-requests`), each a `Window` of the
+    /// document, which beui hosts as it hosts windows on the platform: a window of its own
+    /// where the platform opens them (displays under DRM, headless tests), else an overlay in
+    /// the host's window.
+    opened: Signal<Vec<Opened>>,
+    /// What happened to the windows the root opened since its last frame, in its ids.
+    reports: Rc<RefCell<Vec<WindowReport>>>,
+    /// What the root's own surfaces painted when last asked (drive's `paint`), by their ids.
+    paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
+}
+
+/// One window's drawing of the root's layers for it.
+struct Composited {
     /// What the window shows of the root's last frame.
     shown: Signal<Option<GpuDrawing>>,
     /// What the last frame showed, so an unchanged frame keeps its drawing, which shows it.
     drawn: Rc<RefCell<Vec<(Layer, Shown)>>>,
     /// The drawing showing `drawn`, redrawn where a frame changed it.
     drawing: Option<GpuDrawing>,
-    /// What the root's own surfaces painted when last asked (drive's `paint`), by their ids.
-    paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
+}
+
+/// A window the root opened, while it is open.
+#[derive(Clone)]
+struct Opened {
+    /// The window by the root's id for it.
+    id: WindowId,
+    /// The document's window showing it.
+    shown: WindowId,
+    open: WindowRequest,
+    /// Its size, in points: as the root asked it, then as its host reports it.
+    size: Signal<beui::Vec2>,
+    composited: Rc<RefCell<Composited>>,
+    /// What moves, resizes and places it, once it is built.
+    handle: Rc<Cell<Option<WindowHandle>>>,
+    /// What its document's window reported since the root's last frame, in the root's id.
+    reports: Rc<RefCell<Vec<WindowReport>>>,
 }
 
 impl Surfaces {
@@ -52,20 +85,147 @@ impl Surfaces {
                 super::platform::publish_windows();
             }
             let drawing = create_signal(None::<GpuDrawing>);
-            shown = Some(drawing);
+            let windows = create_signal(Vec::<Opened>::new());
+            shown = Some((drawing, windows));
             view! {
                 <beui::styled::Root title="be-host">
-                    <Drawing @test_id={SHOWN} draw={move || draw_gpu(drawing.get())} />
+                    <Layers>
+                        <Drawing @test_id={SHOWN} draw={move || draw_gpu(drawing.get())} />
+                        <ForEach value={windows} key={|opened: &Opened| opened.id}>|opened: ReadSignal<Opened>| {
+                            opened_window(opened.get_untracked())
+                        }</ForEach>
+                    </Layers>
                 </beui::styled::Root>
             }
         });
+        let (shown, opened) = shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
-            shown: shown.expect("the drawing's signal is made while the document is built"),
-            drawn: Rc::default(),
-            drawing: None,
+            main: Composited::new(shown),
+            opened,
+            reports: Rc::default(),
             paintings: Rc::default(),
         };
         (document, surfaces)
+    }
+
+    /// Does what the root asked of its windows (`frame-done.window-requests`). A window it asks
+    /// open by the host's own id, or by one open already, is closed again at once, and so
+    /// reported.
+    pub(super) fn request(
+        &mut self,
+        requests: Vec<WindowRequest>,
+        document: &mut beui::native::Document,
+    ) {
+        for request in requests {
+            let window = request.window();
+            let opened = self
+                .opened
+                .with_untracked(|opened| opened.iter().find(|opened| opened.id == window).cloned());
+            match (request, opened) {
+                (WindowRequest::Open { .. }, Some(_)) => {
+                    self.reports.borrow_mut().push(WindowReport::Closed(window));
+                }
+                (WindowRequest::Open { .. }, None) if window.is_main() => {
+                    self.reports.borrow_mut().push(WindowReport::Closed(window));
+                }
+                (open @ WindowRequest::Open { size, .. }, None) => {
+                    let windows = self.opened;
+                    beui::native::enter(document, || {
+                        let opened = Opened {
+                            id: window,
+                            shown: WindowId::next(),
+                            open,
+                            size: create_signal(size),
+                            composited: Rc::new(RefCell::new(Composited::new(create_signal(
+                                None,
+                            )))),
+                            handle: Rc::default(),
+                            reports: Rc::default(),
+                        };
+                        windows.update(|windows| windows.push(opened));
+                    });
+                }
+                (WindowRequest::Close(_), Some(_)) => {
+                    let windows = self.opened;
+                    beui::native::enter(document, || {
+                        windows.update(|windows| windows.retain(|opened| opened.id != window));
+                    });
+                    self.reports.borrow_mut().push(WindowReport::Closed(window));
+                }
+                (WindowRequest::Resize { size, .. }, Some(opened)) => {
+                    beui::native::enter(document, || opened.size.set(size));
+                }
+                (WindowRequest::BeginMove(_), Some(opened)) => {
+                    if let Some(handle) = opened.handle.get() {
+                        handle.begin_move();
+                    }
+                }
+                (WindowRequest::BeginResize { edge, .. }, Some(opened)) => {
+                    if let Some(handle) = opened.handle.get() {
+                        handle.begin_resize(edge);
+                    }
+                }
+                (WindowRequest::Place { placement, .. }, Some(opened)) => {
+                    if let Some(handle) = opened.handle.get() {
+                        handle.place(placement);
+                    }
+                }
+                // Raising one, and anything asked of a window that is not open, does nothing yet.
+                (WindowRequest::Raise(_), _) | (_, None) => {}
+            }
+        }
+    }
+
+    /// What happened to the windows the root opened since the last call, in its ids: those it
+    /// closed, those the host would not open, and what the document's windows reported.
+    pub(super) fn take_reports(
+        &mut self,
+        document: &mut beui::native::Document,
+    ) -> Vec<WindowReport> {
+        let mut reports = std::mem::take(&mut *self.reports.borrow_mut());
+        for opened in self.opened.get_untracked() {
+            reports.extend(opened.take_reports());
+        }
+        let closed: Vec<WindowId> = reports
+            .iter()
+            .filter_map(|report| match report {
+                WindowReport::Closed(window) => Some(*window),
+                _ => None,
+            })
+            .collect();
+        if !closed.is_empty() {
+            let windows = self.opened;
+            beui::native::enter(document, || {
+                windows.update(|opened| opened.retain(|opened| !closed.contains(&opened.id)));
+            });
+        }
+        reports
+    }
+
+    /// The windows the root's next frame is drawn in: the host's own at `main`, then each it
+    /// opened at its size, all at `pixels_per_point`.
+    pub(super) fn windows(
+        &self,
+        main: (f32, f32),
+        pixels_per_point: f32,
+    ) -> Vec<be_wasm_root_api::ShownWindow> {
+        let size = |width, height| be_wasm_root_api::WindowSize {
+            width,
+            height,
+            pixels_per_point,
+        };
+        let mut windows = vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: size(main.0, main.1),
+        }];
+        windows.extend(self.opened.get_untracked().into_iter().map(|opened| {
+            let shown = opened.size.get_untracked();
+            be_wasm_root_api::ShownWindow {
+                window: Some(opened.id.raw()),
+                size: size(shown.x, shown.y),
+            }
+        }));
+        windows
     }
 
     /// The popups of the program windows the last frame showed: each popup surface's rect, in
@@ -73,7 +233,7 @@ impl Surfaces {
     pub(super) fn host_popups(&self) -> Vec<be_wasm_root_api::HostPopup> {
         let mut popups: Vec<be_wasm_root_api::HostPopup> = Vec::new();
         let mut seen = Vec::new();
-        for (layer, shown) in self.drawn.borrow().iter() {
+        for (layer, shown) in self.main.drawn.borrow().iter() {
             let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
                 continue;
             };
@@ -105,9 +265,9 @@ impl Surfaces {
         *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
     }
 
-    /// Shows the layers of `list` in the host's one window, which the list names as none: each
-    /// texture the root or an app it embeds drew, and under `--desktop` each program window it
-    /// placed, which this places.
+    /// Shows the layers of `list` in its windows: each texture the root or an app it embeds
+    /// drew, and under `--desktop` each program window it placed in the host's own window, which
+    /// this places. A window it names that is not open shows nothing.
     pub(super) fn show(
         &mut self,
         desktop: bool,
@@ -129,52 +289,101 @@ impl Surfaces {
                 })
                 .collect();
         root.retain(|instance, surface| named.contains(&(instance, surface)));
-        let mut layers = Vec::new();
         let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
-        for layer in list
-            .windows
-            .into_iter()
-            .filter(|window| window.window.is_none())
-            .flat_map(|window| window.layers)
-            .filter(|layer| layer.shown)
-        {
-            // Under a host that does not draw, a surface holds no texture: its layer shows only
-            // its painting.
-            let painted = |texture: Option<&PresentedTexture>| match texture {
-                Some(texture) => Some(Shown::Texture(texture.clone())),
-                None => (!root.draws()).then_some(Shown::Painted),
-            };
-            let shown = match layer.surface {
-                Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
-                    painted(root.surface(instance, surface))
-                }
-                Surface::Root(surface) => painted(root.own_surface(surface)),
-                // A program window the root placed, which the desktop host configures to its
-                // layer's size (its pixels are the window's logical pixels) and draws once it
-                // drew something (`DesktopHost::picture`). It is placed as its layer shows it,
-                // zoomed or turned too, so its popups are kept on the screen as it shows there;
-                // it hears its pointer in its own pixels (the root's router maps it).
-                // Its popups' layer (what it draws past its place) shows the same picture.
-                Surface::Host(window) if desktop => {
-                    let window = HostWindowId(window);
-                    if !placed.iter().any(|(held, ..)| *held == window) {
-                        let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
-                        placed.push((window, size, layer.transform));
-                    }
-                    Host::picture(window).map(Shown::Window)
-                }
-                Surface::Host(_) | Surface::Fill => None,
-            };
-            // A layer whose surface shows nothing yet (a child its app has not drawn) still shows
-            // its fill.
-            let shown = shown.or_else(|| layer.fill.is_some().then_some(Shown::Fill));
-            if let Some(shown) = shown {
-                layers.push((layer, shown));
+        let mut main = Vec::new();
+        let mut others: Vec<(WindowId, Vec<(Layer, Shown)>)> = Vec::new();
+        for window in list.windows {
+            let own = window.window.is_none();
+            let layers = window
+                .layers
+                .into_iter()
+                .filter(|layer| layer.shown)
+                .filter_map(|layer| {
+                    let shown = shown_of(&layer, root, (desktop && own).then_some(&mut placed))?;
+                    Some((layer, shown))
+                })
+                .collect();
+            match window.window {
+                None => main = layers,
+                Some(id) => others.push((id, layers)),
             }
         }
         if desktop {
             Host::place_windows(&placed);
         }
+        self.main.show(main, &self.paintings, document);
+        for opened in self.opened.get_untracked() {
+            let layers = others
+                .iter()
+                .position(|(id, _)| *id == opened.id)
+                .map(|at| others.swap_remove(at).1)
+                .unwrap_or_default();
+            opened
+                .composited
+                .borrow_mut()
+                .show(layers, &self.paintings, document);
+        }
+    }
+}
+
+/// What `layer` shows: a texture the root or an app it embeds drew, its painting alone under a
+/// host that does not draw, a program window the root placed where `placed` takes them (the
+/// host's own window, under `--desktop`), or its fill. None for a layer that shows nothing.
+fn shown_of(
+    layer: &Layer,
+    root: &mut Root,
+    placed: Option<&mut Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)>>,
+) -> Option<Shown> {
+    // Under a host that does not draw, a surface holds no texture: its layer shows only its
+    // painting.
+    let draws = root.draws();
+    let painted = |texture: Option<&PresentedTexture>| match texture {
+        Some(texture) => Some(Shown::Texture(texture.clone())),
+        None => (!draws).then_some(Shown::Painted),
+    };
+    let shown = match layer.surface {
+        Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+            painted(root.surface(instance, surface))
+        }
+        Surface::Root(surface) => painted(root.own_surface(surface)),
+        // A program window the root placed, which the desktop host configures to its layer's
+        // size (its pixels are the window's logical pixels) and draws once it drew something
+        // (`DesktopHost::picture`). It is placed as its layer shows it, zoomed or turned too, so
+        // its popups are kept on the screen as it shows there; it hears its pointer in its own
+        // pixels (the root's router maps it). Its popups' layer (what it draws past its place)
+        // shows the same picture.
+        Surface::Host(window) => {
+            let placed = placed?;
+            let window = HostWindowId(window);
+            if !placed.iter().any(|(held, ..)| *held == window) {
+                let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
+                placed.push((window, size, layer.transform));
+            }
+            Host::picture(window).map(Shown::Window)
+        }
+        Surface::Fill => None,
+    };
+    // A layer whose surface shows nothing yet (a child its app has not drawn) still shows its
+    // fill.
+    shown.or_else(|| layer.fill.is_some().then_some(Shown::Fill))
+}
+
+impl Composited {
+    fn new(shown: Signal<Option<GpuDrawing>>) -> Self {
+        Self {
+            shown,
+            drawn: Rc::default(),
+            drawing: None,
+        }
+    }
+
+    /// Shows `layers`, redrawing only where they changed what the window shows.
+    fn show(
+        &mut self,
+        layers: Vec<(Layer, Shown)>,
+        paintings: &Rc<RefCell<BTreeMap<u64, Painting>>>,
+        document: &mut beui::native::Document,
+    ) {
         // Where the frame changed what the window shows: each layer whose place or texture
         // changed, where it was and where it is, and of a texture presented again in its place
         // what that present changed. The same layers in the same order are redrawn there alone,
@@ -192,7 +401,7 @@ impl Surfaces {
                 beui::native::painted_drawing(ShownLayers {
                     layers: Rc::clone(&self.drawn),
                     quads: Quads::default(),
-                    paintings: Rc::clone(&self.paintings),
+                    paintings: Rc::clone(paintings),
                     fills: RefCell::default(),
                 })
             }),
@@ -200,6 +409,82 @@ impl Surfaces {
         self.drawing = drawing.clone();
         let shown = self.shown;
         beui::native::enter(document, || shown.set(drawing));
+    }
+}
+
+/// One open window is one row of the document's windows, whatever its size.
+impl PartialEq for Opened {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.shown == other.shown
+    }
+}
+
+impl Opened {
+    fn take_reports(&self) -> Vec<WindowReport> {
+        std::mem::take(&mut *self.reports.borrow_mut())
+    }
+}
+
+/// The document's window showing `opened`: where the root asked it, at its size, drawing its
+/// layers, and telling the root what happened to it in the root's id for it.
+fn opened_window(opened: Opened) -> NodeId {
+    let WindowRequest::Open {
+        placement,
+        role,
+        level,
+        ..
+    } = opened.open.clone()
+    else {
+        unreachable!("a window is opened by its open request");
+    };
+    let (level, fullscreen) = match level {
+        be_lib_ui_types::WindowLevel::Normal => (LayerLevel::Normal, false),
+        be_lib_ui_types::WindowLevel::Above => (LayerLevel::Top, false),
+        be_lib_ui_types::WindowLevel::Fullscreen => (LayerLevel::Normal, true),
+    };
+    let drawing = opened.composited.borrow().shown;
+    let size = opened.size;
+    let reports = Rc::clone(&opened.reports);
+    let handle = Rc::clone(&opened.handle);
+    let id = opened.id;
+    let on_report = Callback::new(move |report: WindowReport| {
+        if let WindowReport::Resized { size: shown, .. } = &report {
+            size.set(*shown);
+        }
+        reports.borrow_mut().push(in_root(report, id));
+    });
+    view! {
+        <beui::unstyled::Window
+            id={Some(opened.shown)}
+            size={size}
+            placement={placement}
+            role={role}
+            level={level}
+            fullscreen={fullscreen}
+            on_report={on_report}
+        >|window: WindowHandle| {
+            handle.set(Some(window));
+            view! {
+                <Drawing draw={move || draw_gpu(drawing.get())} />
+            }
+        }</beui::unstyled::Window>
+    }
+}
+
+/// `report`, of the document's window, as of the root's window `window` it shows.
+fn in_root(report: WindowReport, window: WindowId) -> WindowReport {
+    match report {
+        WindowReport::Resized { size, .. } => WindowReport::Resized { window, size },
+        WindowReport::Placed { placement, .. } => WindowReport::Placed { window, placement },
+        WindowReport::Rastered {
+            pixels_per_point, ..
+        } => WindowReport::Rastered {
+            window,
+            pixels_per_point,
+        },
+        WindowReport::Moved { origin, .. } => WindowReport::Moved { window, origin },
+        WindowReport::Focused { focused, .. } => WindowReport::Focused { window, focused },
+        WindowReport::Closed(_) => WindowReport::Closed(window),
     }
 }
 

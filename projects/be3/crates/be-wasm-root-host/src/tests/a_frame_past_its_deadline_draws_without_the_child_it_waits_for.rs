@@ -13,7 +13,11 @@ fn a_frame_past_its_deadline_draws_without_the_child_it_waits_for() {
                 wall_clock: 0,
                 utc_offset: 0,
                 preferences: Default::default(),
-                window: window(),
+                windows: vec![be_wasm_root_api::ShownWindow {
+                    window: None,
+                    size: window(),
+                }],
+                reports: Vec::new(),
                 describe: false,
                 held: None,
                 presents_late: false,
