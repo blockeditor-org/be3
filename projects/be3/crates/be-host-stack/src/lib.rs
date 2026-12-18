@@ -2080,7 +2080,10 @@ pub fn busy(hurried: bool) -> Vec<String> {
 pub fn could_end_now() -> bool {
     with_stack(|stack| {
         let view = stack.view();
-        stack.pending_changes() == 0 && view.uploading == 0 && !view.graph.loading() && view.undurable == 0
+        stack.pending_changes() == 0
+            && view.uploading == 0
+            && !view.graph.loading()
+            && view.undurable == 0
     })
     .unwrap_or(true)
         && status().unsaved == 0
