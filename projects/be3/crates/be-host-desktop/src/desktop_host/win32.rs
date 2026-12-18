@@ -370,9 +370,7 @@ impl DesktopHost for Win32 {
             SHAPING.with_borrow_mut(|shaping| {
                 shaping.observe(&snapshot);
                 NOTES.with_borrow(|notes| {
-                    NAMES.with_borrow(|names| {
-                        win32_map::listed(&snapshot, shaping, notes, names)
-                    })
+                    NAMES.with_borrow(|names| win32_map::listed(&snapshot, shaping, notes, names))
                 })
             })
         })

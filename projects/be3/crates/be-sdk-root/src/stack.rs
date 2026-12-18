@@ -21,9 +21,9 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap, InStep,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
+    InStep, OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite,
+    Shown, ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
     stack::embed as stack,
 };
 

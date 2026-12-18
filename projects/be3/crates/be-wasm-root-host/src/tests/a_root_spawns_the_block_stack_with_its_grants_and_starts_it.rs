@@ -5,9 +5,8 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
 use be_sdk_root_testing::{
-    CATALOG_TOLD, CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN,
-    RESPAWNS_STACK, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO,
-    STARTS_STACK,
+    CATALOG_TOLD, CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, RESPAWNS_STACK,
+    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{

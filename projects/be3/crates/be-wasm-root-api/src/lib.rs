@@ -1112,8 +1112,8 @@ pub use be_wasm_stack_api::{
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
     PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
-    RelayedFrames, RemapRun, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
+    RelayedFrames, RemapRun, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind,
+    SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
     ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
     ShownNotification, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
@@ -1123,8 +1123,7 @@ pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Window
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow,
-    ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer,
-    ViewRect, WarmApp,
+    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow, ProgramWindows,
+    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;
