@@ -27,6 +27,7 @@ fn an_owed_seal_keeps_only_a_hurried_driver_waiting() {
                 rejoin_held: None,
                 closing: false,
                 keep_error: None,
+                heard: Vec::new(),
             }],
             ..crate::Seen::default()
         },
