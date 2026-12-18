@@ -698,23 +698,16 @@ impl Root {
         }
     }
 
-    /// The thumbnails the root asked to offer since the last call (`host.offer-thumbnail`), each
-    /// answered by its id with `answer_thumbnail`.
-    pub fn take_thumbnail_asks(&self) -> Vec<crate::ThumbnailAsk> {
-        self.shared.core.borrow_mut().take_thumbnail_asks()
+    /// The PNG pictures the root asked to offer since the last call (`host.offer-png`), each
+    /// answered by its id with `answer_picture_offer`.
+    pub fn take_png_offers(&self) -> Vec<crate::PngOffer> {
+        self.shared.core.borrow_mut().take_png_offers()
     }
 
     /// The pictures the root asked to keep since the last call (`host.keep-picture`), each
     /// answered by its id with `answer_keep`.
     pub fn take_thumbnail_keeps(&self) -> Vec<crate::ThumbnailKeep> {
         self.shared.core.borrow_mut().take_thumbnail_keeps()
-    }
-
-    /// Answers the root's `host.offer-thumbnail` of `id`.
-    pub fn answer_thumbnail(&self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) {
-        if self.shared.core.borrow_mut().answer_thumbnail(id, answer) {
-            ring(self.shared.id);
-        }
     }
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
@@ -737,7 +730,7 @@ impl Root {
     }
 
     /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
-    pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_stack_api::PictureSize>) {
+    pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_host_types::PictureSize>) {
         if self
             .shared
             .core
