@@ -123,7 +123,12 @@ impl Screen {
 
     /// Reads back the last picture drawn, upright and without the pointer.
     pub fn capture(&self, gpu: &Gpu) -> Option<beui_runner::renderer::Capture> {
-        let pixels = be_lib_texture_readback::read(gpu.device(), gpu.queue(), &self.retained)?;
+        let pixels = be_lib_texture_readback::read(
+            gpu.device(),
+            gpu.queue(),
+            &self.retained,
+            be_lib_texture_readback::Alpha::Opaque,
+        )?;
         Some(beui_runner::renderer::Capture {
             width: pixels.width,
             height: pixels.height,

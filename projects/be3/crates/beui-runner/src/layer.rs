@@ -158,6 +158,10 @@ pub trait Layer {
         below.has_share_sheet()
     }
 
+    fn has_system_cursors(&self, below: &dyn PlatformHandle) -> bool {
+        below.has_system_cursors()
+    }
+
     fn show_window(
         &mut self,
         window: &WindowState,
@@ -274,6 +278,10 @@ impl PlatformHandle for Below<'_> {
         self.beneath().has_share_sheet()
     }
 
+    fn has_system_cursors(&self) -> bool {
+        self.beneath().has_system_cursors()
+    }
+
     fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
         match self.split() {
             Some((top, mut below)) => top.show_window(window, shown, &mut below),
@@ -343,6 +351,16 @@ impl PlatformHandle for Beneath<'_> {
                 platform: self.platform,
             }),
             None => self.platform.has_share_sheet(),
+        }
+    }
+
+    fn has_system_cursors(&self) -> bool {
+        match self.layers.split_last() {
+            Some((top, rest)) => top.has_system_cursors(&Beneath {
+                layers: rest,
+                platform: self.platform,
+            }),
+            None => self.platform.has_system_cursors(),
         }
     }
 }
@@ -487,6 +505,10 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
 
     fn has_share_sheet(&self, below: &dyn PlatformHandle) -> bool {
         self.borrow().has_share_sheet(below)
+    }
+
+    fn has_system_cursors(&self, below: &dyn PlatformHandle) -> bool {
+        self.borrow().has_system_cursors(below)
     }
 
     fn show_window(

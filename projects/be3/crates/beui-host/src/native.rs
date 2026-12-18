@@ -12,6 +12,10 @@ pub use beui_layer_drive as drive;
 pub use beui_platform_headless::Headless;
 pub use beui_platform_headless::Simulation;
 pub mod testing;
+#[cfg(not(target_arch = "wasm32"))]
+mod cursor;
+#[cfg(not(target_arch = "wasm32"))]
+pub use cursor::cursor_pixels;
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
 pub use beui_platform_web::{accessibility_tree, let_go_kept, read_kept};
 #[cfg(not(target_arch = "wasm32"))]

@@ -4294,6 +4294,7 @@ dependencies = [
  "accesskit",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
  "be-lib-window-system",
  "be-tool-bench",
  "beui",

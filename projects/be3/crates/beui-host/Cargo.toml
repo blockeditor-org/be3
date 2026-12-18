@@ -27,6 +27,10 @@ beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 beui-view = { path = "../beui-view" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-lib-texture-readback = { path = "../be-lib-texture-readback" }
+wgpu.workspace = true
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 beui-platform-web = { path = "../beui-platform-web", optional = true }
 wasm-bindgen = { workspace = true, optional = true }
