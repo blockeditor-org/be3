@@ -290,7 +290,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let address = root.ask_push(PushAskKind::Address(Some(
         "https://push.example.com/device".to_owned(),
     )));
-    let opened = root.ask_push(PushAskKind::Open(be_wasm_stack_api::ReceivedPush::Sealed(
+    let opened = root.ask_push(PushAskKind::Open(be_wasm_host_types::ReceivedPush::Sealed(
         vec![3; 120],
     )));
     let mut answers = Vec::new();

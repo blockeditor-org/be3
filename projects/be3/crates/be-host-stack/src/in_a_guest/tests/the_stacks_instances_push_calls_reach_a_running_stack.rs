@@ -1,5 +1,6 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{PushEndpoint, PushService, ReceivedPush, StartConfig};
+use be_wasm_stack_api::{StartConfig};
+use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 
 use super::*;
 

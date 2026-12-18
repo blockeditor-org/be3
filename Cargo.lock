@@ -1583,7 +1583,6 @@ dependencies = [
  "be-block-commit",
  "be-block-content",
  "be-block-input",
- "be-block-protocol",
  "be-block-store",
  "be-host-audio",
  "be-host-base",
@@ -3752,6 +3751,7 @@ dependencies = [
 name = "be-wasm-host-types"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-ops",
  "be-wasm-schema",
 ]
 

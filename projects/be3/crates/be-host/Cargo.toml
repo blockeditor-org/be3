@@ -49,7 +49,6 @@ be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
-be-block-protocol = { path = "../be-block-protocol" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }
 # The sound of the apps the root embeds (src/root/audio.rs).
