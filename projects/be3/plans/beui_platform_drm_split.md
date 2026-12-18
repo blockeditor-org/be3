@@ -51,7 +51,7 @@ real hardware.
    the scale changes; `cursors.rs` keeps only showing images, through the path `Look::Client`
    uses, and `gpu.rs` holds beui's renderer `Resources` no more. The cursor tests (`every_cursor_shows_on_light_and_dark` and the rest) move to the
    runner or test the handed image. Touches beui-platform-drm, beui-runner,
-   `be-lib-window-system`. Depends on: projects/be3/plans/beui_platforms_stand_alone.md step 2.
+   `be-lib-window-system`.
 3. **Outputs composited by the host's layer-list pass.** The platform hands each output's
    swapchain image to the program as the window's surface, and be-host's layer-list pass draws
    that window's layers into it, with the rotation and e-paper damage the platform reports;
@@ -63,7 +63,6 @@ real hardware.
    Depends on: projects/be3/plans/host_as_platform_adapter.md step 23 (a window per display).
 4. **The platform runs an `App`.** `Platform::run` takes an `App`, and the loss signal the program hands over with the device (`OpensDevice`) is a type of the contract's, not beui's `Lost`; input, outputs, pacing, VT
    switching and power report through the contract, and the crate drops `beui`, `beui-core`,
-   `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 and 3;
-   projects/be3/plans/beui_platforms_stand_alone.md step 2.
+   `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 and 3.
 5. **Guides.** `projects/be3/guides/beui/platforms.md` and `projects/be3/guides/desktop/login_session.md`. Depends on:
    step 4.

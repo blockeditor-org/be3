@@ -7,11 +7,13 @@ use std::time::Instant;
 use super::*;
 use be_lib_window_system::app::SafeArea;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, PlatformServices, RunOptions, Runner, Units};
+use beui_runner::{Incoming, Launch, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::event::Units;
 
 struct Window;
 
-impl PlatformServices for Window {}
+impl PlatformHandle for Window {}
 
 /// Takes every touch, pointer press and change of modifiers for itself, and leaves the rest to
 /// its document.

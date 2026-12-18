@@ -44048,6 +44048,11 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi-html": {
+                "features": [
+                    "alloc",
+                ],
+            },
             "wasm32-bindgen": {
                 "features": [
                     "alloc",

@@ -3,11 +3,12 @@ use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
 
 struct Window(Signal<usize>);
 
-impl PlatformServices for Window {
+impl PlatformHandle for Window {
     fn raise_window(&mut self) {
         self.0.update(|raised| *raised += 1);
     }

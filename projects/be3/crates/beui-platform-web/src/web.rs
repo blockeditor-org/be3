@@ -18,14 +18,16 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
+use beui_runner::{Incoming, Launch, Platform, Running};
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::ClipItem;
 use beui_types::clipboard::{ClipFormat as _, formats};
 use beui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Modifiers, Pen, PenPhase, PointerButton, TouchId,
     TouchPhase,
 };
-use beui_types::{DroppedFile, FileDrag, Key};
+use beui_types::{DroppedFile, Key};
+use be_lib_window_system::event::FileDrag;
 use beui_types::{Motion, PreferenceLayer, ThemeKind};
 use beui_types::{Pos2, Rect, pos2, vec2};
 
@@ -393,7 +395,7 @@ struct WebPlatform {
     agent: web_sys::HtmlTextAreaElement,
 }
 
-impl PlatformServices for WebPlatform {
+impl PlatformHandle for WebPlatform {
     fn copy(&mut self, clip: Clip) {
         if let Err(error) = write_clip(&clip) {
             web_sys::console::warn_1(&error);

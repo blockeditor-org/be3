@@ -54,7 +54,7 @@ pub trait Program: std::any::Any {
     /// routes its windows' input itself (be-host's root) takes them, and its document hears
     /// none (`Event::FileHovered`, `FileHoverCancelled`, `FileDropped`). Answers whether it took
     /// `drag`.
-    fn file_drag(&mut self, _drag: &beui_types::FileDrag) -> bool {
+    fn file_drag(&mut self, _drag: &be_lib_window_system::event::FileDrag) -> bool {
         false
     }
 

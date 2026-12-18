@@ -8,7 +8,8 @@ use beui_layer_space::layers::Allowance;
 use beui_layer_space::notice::Notice;
 use beui_layer_space::{Composed, LayerTarget, Space, ViewTarget};
 use beui_renderer_wgpu::present::GpuSetup;
-use beui_runner::{Frame as RunnerFrame, Incoming, Layer, LayerFrame, LayerView, Shown};
+use be_lib_window_system::app::Frame as RunnerFrame;
+use beui_runner::{Incoming, Layer, LayerFrame, LayerView, Shown};
 use beui_types::WindowId;
 use beui_types::{Pos2, vec2};
 

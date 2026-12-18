@@ -6,6 +6,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+accesskit.workspace = true
+raw-window-handle = { workspace = true, features = ["alloc"] }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 

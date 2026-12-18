@@ -4,7 +4,7 @@ On the web, a focused beui-own field (a `TextInput`, a `TextArea`) types through
 on-screen keyboard, opened by focusing the page's hidden IME agent, on both cores: the HTML core's
 `ime.rs` agent and `beui-platform-web`'s textarea. beui's own keyboard (`beui::native::keyboard`)
 never opens by itself there: the web platform reports that it shows a keyboard
-(`PlatformServices::shows_keyboard`), so the runner never enables beui's, and the HTML core has no
+(`PlatformHandle::shows_keyboard`), so the runner never enables beui's, and the HTML core has no
 keyboard host. A view may still place beui's keyboard itself (beui-demo's Inputs page does).
 
 ## Why

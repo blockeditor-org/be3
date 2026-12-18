@@ -6,7 +6,7 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 
 ## Where the code is
 
-- projects/be3/crates/beui-runner: `Platform`, `PlatformServices`, `Runner`, `Layer`, the
+- projects/be3/crates/beui-runner: `Platform`, `Runner`, `Layer`, the
   input intake (`intake.rs`), the `Renderer` trait and `environment`
   (`BEUI_PLATFORM`, `BEUI_RENDERER`, `BEUI_LAYERS`).
 - projects/be3/crates/beui-host-window: picks a native platform (`native_platform`), loads
@@ -20,7 +20,10 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
-  (`Lifecycle`, `SafeArea`, `Setup`, `Waker`) and the touch cursor. beui's colours and images
+  (`Lifecycle`, `SafeArea`, `Setup`, `Waker`, `Frame`, and `App`, the program a platform runs,
+  which beui's `Runner` is: `Launch::app`), `PlatformHandle` (what an app asks of the
+  platform: the clipboard, files, the share sheet, its windows' handles and sizes, a waker),
+  `event` (`Event`, `Units`, `FileDrag`) and the touch cursor. beui's colours and images
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
 
@@ -29,7 +32,7 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 A platform owns the event loop and translates native input into `Incoming`s
 for `Runner::push`. Everything a frame does is `Runner::frame`: it applies
 window reports, normalizes input, runs the program, publishes accessibility,
-and tells the platform's `PlatformServices` what the program asked of the
+and tells the platform's `PlatformHandle` what the program asked of the
 window. `Frame::wait` is how long the platform may sleep (`None` until woken);
 a platform frames only when an event arrived, something asked for a repaint,
 or a `Waker` was woken.
@@ -234,7 +237,7 @@ plain text for a focus with only `on_text`, which a text paste no listener takes
 reaches as typing. A focus that types (`ime` and `on_text`: a text field) takes plain
 text itself, after only its own node's listeners, so a field inside a listener for text
 keeps the text pasted into it (on the web it stops such a paste, which the browser types). `request_paste` (a Paste menu) or Ctrl+V asks
-`PlatformServices::paste` for the first of them the clipboard holds; Ctrl+Shift+V
+`PlatformHandle::paste` for the first of them the clipboard holds; Ctrl+Shift+V
 asks for plain text only. The answer enters the intake as `Input::Paste`, after
 earlier input; `Input::PastePiece`s before it, which the app protocol sends for
 data over its message limit, are joined into it. Platforms that already deliver
@@ -253,7 +256,7 @@ Ctrl+V unanswered gets no paste on the web.
 `reactive::use_share_sheet()` says whether there is one: show a Share control
 only while it is true. The native core keeps the clip until the end of the frame
 (`Document::share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
-calls `PlatformServices::share`, where `has_share_sheet`, read each frame, says
+calls `PlatformHandle::share`, where `has_share_sheet`, read each frame, says
 there is a sheet. Call it from the press: the web shares only within a user
 gesture, which the end of the press's frame still is. The web
 (`beui-web-input/src/share.rs`, used by both cores) has one where
@@ -356,7 +359,7 @@ the focus takes text, the document scrolls the focused field into what is
 left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 
 **Headless.** `beui_platform_headless::Simulation` is the window: a
-`PlatformServices` with a clipboard, a share sheet a test can turn on, and a screen to go fullscreen into, and the
+`PlatformHandle` with a clipboard, a share sheet a test can turn on, and a screen to go fullscreen into, and the
 only window a driver can `resize`. beui's tests drive one with a renderer that
 draws nothing.
 

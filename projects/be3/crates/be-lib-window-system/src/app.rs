@@ -2,6 +2,11 @@
 
 use std::any::Any;
 use std::sync::Arc;
+use std::time::Duration;
+
+use crate::event::Event;
+use crate::platform::PlatformHandle;
+use crate::window::{WindowReports, WindowState};
 
 /// How far the screen's edges are covered (a notch, rounded corners, the system's bars), in
 /// pixels from each side.
@@ -62,4 +67,87 @@ impl std::fmt::Debug for Waker {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("Waker")
     }
+}
+
+/// What a frame left to do, which tells the platform when to run the next.
+pub struct Frame {
+    pub pending: bool,
+    pub deferred: bool,
+    pub repaint: bool,
+    pub repaint_after: Duration,
+    pub animating: bool,
+    pub unpaced: bool,
+}
+
+impl Frame {
+    pub fn again(&self) -> bool {
+        self.deferred || self.repaint || self.repaint_after.is_zero()
+    }
+
+    pub fn wait(&self) -> Option<Duration> {
+        match self.again() {
+            true => Some(Duration::ZERO),
+            false => (self.repaint_after != Duration::MAX).then_some(self.repaint_after),
+        }
+    }
+
+    pub fn next(&self, presenting: bool) -> Option<Duration> {
+        match presenting {
+            true => Some(Duration::ZERO),
+            false => self.wait(),
+        }
+    }
+}
+
+/// What an assistive technology asks of the app's accessibility tree.
+pub enum AccessibilityRequest {
+    /// It started listening: the app publishes its whole tree from now on.
+    InitialTree,
+    Action(accesskit::ActionRequest),
+    /// It stopped listening: the app stops publishing.
+    Deactivated,
+}
+
+/// A program a platform runs (as SDL or GLFW run theirs): the platform hands it every event and
+/// asks it for frames, and it calls back on the `PlatformHandle` it is given.
+pub trait App {
+    /// The main window exists: the app loads what it draws with on `platform`'s window handle.
+    fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String>;
+
+    /// The window went away (Android's surface destroyed): the app lets go of drawing into it.
+    fn suspended(&mut self);
+
+    fn event(&mut self, event: Event);
+
+    /// Whether events wait for a frame.
+    fn has_events(&self) -> bool;
+
+    /// Runs a frame, if the app has one to run; `None` once it exited or before it resumed.
+    fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame>;
+
+    /// Presents what the last frame drew: whether it presents again.
+    fn present(&mut self) -> bool;
+
+    fn lifecycle(&mut self, change: Lifecycle);
+
+    /// The window was asked to close from outside: whether the app agreed, and exited.
+    fn close_requested(&mut self) -> bool;
+
+    fn accessibility(&mut self, request: AccessibilityRequest);
+
+    /// What the app wants of its main window now.
+    fn window(&self) -> &WindowState;
+
+    /// Where the platform reports what happened to the window.
+    fn reports(&self) -> &WindowReports;
+
+    /// How often the display refreshes, as the app paces to it, once known.
+    fn refresh_interval(&self) -> Option<Duration>;
+
+    fn exit(&mut self);
+
+    fn exited(&self) -> bool;
+
+    /// Exits, and says whether the app stopped cleanly.
+    fn outcome(&mut self) -> Result<(), String>;
 }

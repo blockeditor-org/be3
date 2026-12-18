@@ -1758,14 +1758,14 @@ impl beui::native::Program for RootShell {
     /// the view under the pointer: dropped, each by an id the root reads it by off the frame's
     /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
     /// dropped together reach it together.
-    fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
+    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
         use be_wasm_root_api::input::FileDrag;
         let drag = match drag {
-            beui::FileDrag::Hovered => FileDrag::Hovered,
-            beui::FileDrag::Cancelled => FileDrag::Cancelled,
+            be_lib_window_system::event::FileDrag::Hovered => FileDrag::Hovered,
+            be_lib_window_system::event::FileDrag::Cancelled => FileDrag::Cancelled,
             // One that cannot be read (a folder, or one it may not read) is left out, but the
             // drop is handed on all the same, so the root ends the drag.
-            beui::FileDrag::Dropped(file) => {
+            be_lib_window_system::event::FileDrag::Dropped(file) => {
                 let dropped = dropped_size(file).map(|size| {
                     keep_file(
                         &mut self.dropped,

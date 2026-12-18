@@ -1,14 +1,14 @@
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
-use beui_runner::PlatformServices;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::Vec2;
 
 /// The headless platform's window: keeps the clip last copied, which pastes
 /// back every representation it holds, has a share sheet only when a test gives it
 /// one (`share_sheet`), keeping what is handed to it in `shared`, grows to `screen` for fullscreen, and reports its size,
 /// scale and fullscreen through `WindowReports` like a real window. It is the
-/// only window `PlatformServices::resize` works on.
+/// only window `PlatformHandle::resize` works on.
 pub struct Simulation {
     pub window: WindowSize,
     pub screen: Vec2,
@@ -56,7 +56,7 @@ impl Simulation {
     }
 }
 
-impl PlatformServices for Simulation {
+impl PlatformHandle for Simulation {
     fn copy(&mut self, clip: Clip) {
         self.clipboard = Some(clip);
     }

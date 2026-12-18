@@ -2,7 +2,8 @@ use std::time::{Duration, Instant};
 
 use beui_core::context::Context;
 use beui_core::frame_output::FrameOutput;
-use beui_runner::{Controller, Hand, HandPose, Incoming, LayerView, Units};
+use beui_runner::{Controller, Hand, HandPose, Incoming, LayerView};
+use be_lib_window_system::event::Units;
 use beui_types::Rect;
 use beui_types::{
     CursorIcon, Input, Key, Keystroke, Modifiers, PointerButton, ScrollDelta, TouchPhase,
@@ -563,7 +564,7 @@ impl beui_host::native::Program for SharedDocument {
 
 struct Nowhere;
 
-impl beui_runner::PlatformServices for Nowhere {}
+impl be_lib_window_system::platform::PlatformHandle for Nowhere {}
 
 pub(crate) struct InSpace {
     runner: beui_runner::Runner,

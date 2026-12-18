@@ -1,12 +1,12 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use be_lib_window_system::app::Setup;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::font::FontBackend;
 use beui_core::frame_output::WindowOutput;
+use be_lib_window_system::platform::WindowHandle;
 use beui_types::Color32;
 use beui_types::Vec2;
 
@@ -16,10 +16,6 @@ pub struct Capture {
     pub height: u32,
     pub rgba: Vec<u8>,
 }
-
-pub trait WindowHandle: HasWindowHandle + HasDisplayHandle + Send + Sync {}
-
-impl<T: HasWindowHandle + HasDisplayHandle + Send + Sync> WindowHandle for T {}
 
 /// Platforms draw through this and name no renderer crate. beui-host hands the
 /// runner a loader returning `Loaded`; the platform attaches and detaches the
@@ -110,6 +106,9 @@ impl Renderer for NoRenderer {
         false
     }
 }
+
+/// Loads the renderer that draws into a platform's window, as the platform's window exists.
+pub type Load = Box<dyn FnOnce(Arc<dyn WindowHandle>) -> Result<Loaded, Box<dyn Error>>>;
 
 pub struct Loaded {
     pub renderer: Box<dyn Renderer>,

@@ -58,7 +58,8 @@ use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
-use beui_runner::{Incoming, Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Incoming, Launch, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::geometry::Region;
 use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
 
@@ -322,7 +323,7 @@ struct Window {
     share_sheet: bool,
 }
 
-impl PlatformServices for Window {
+impl PlatformHandle for Window {
     fn delivers_paste_shortcut(&self) -> bool {
         self.paste_shortcut
     }

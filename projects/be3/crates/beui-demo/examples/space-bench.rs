@@ -13,7 +13,8 @@ mod bench {
     use beui::{CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId};
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};
+    use beui_host::native::{Incoming, Launch, RunOptions};
+    use be_lib_window_system::platform::PlatformHandle;
     use beui_layer_space::Space;
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
@@ -25,7 +26,7 @@ mod bench {
 
     struct Bare;
 
-    impl PlatformServices for Bare {}
+    impl PlatformHandle for Bare {}
 
     struct Bench {
         runner: Runner,

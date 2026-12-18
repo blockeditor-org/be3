@@ -3,11 +3,12 @@ use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
 
 struct Nowhere;
 
-impl PlatformServices for Nowhere {}
+impl PlatformHandle for Nowhere {}
 
 struct Heard(Rc<RefCell<Vec<Event>>>);
 
