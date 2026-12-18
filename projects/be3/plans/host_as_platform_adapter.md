@@ -358,7 +358,7 @@ Each step lands on its own.
       manifest; the host serves the interfaces granted.
     - **Crates:** besides be-host's settings (above), be-host-desktop depends on be-block,
       be-block-content and be-block-input, be-host-settings on be-block-content and
-      be-wasm-stack-api, be-host-grants on be-block (`SESSION_EDITORS`), be-wasm-root-host on
+      be-wasm-stack-api, be-wasm-root-host on
       be-wasm-stack-api (the settings types and `STAGED_APP`), and be-host-base on be-sdk-type-api and be-wasm-stack-api
       for the methods it relays (`ops::interfaces`).
 

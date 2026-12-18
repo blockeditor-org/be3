@@ -7,18 +7,15 @@ use std::collections::HashMap;
 
 use be_block::root_settings::SettingsGraph;
 use be_block::settings::{Settings, SettingsProfile};
-use be_block::{
-    DESKTOP_EDITOR, DeviceClass, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent,
-    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE,
-    WORKSPACE_TYPE, organization_settings,
-};
+use be_block::{DeviceClass, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent, Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE, WORKSPACE_TYPE, organization_settings};
+use be_sdk_manifest::DESKTOP_EDITOR;
 use be_block_content::{BlockContent, BlockMetadata, LiveEdit, NAME, Root, VIEW_EDITOR, VIEW_TYPE};
 use be_block_graph::BlockParent;
 use uuid::Uuid;
 
 pub const SESSION_TYPES: [(Uuid, &str); 2] = [
-    (be_block::SESSION_EDITORS[0], "Workspace UI"),
-    (be_block::SESSION_EDITORS[1], "Desktop"),
+    (be_sdk_manifest::SESSION_EDITORS[0], "Workspace UI"),
+    (be_sdk_manifest::SESSION_EDITORS[1], "Desktop"),
 ];
 
 pub fn session_type_name(editor: Uuid) -> &'static str {

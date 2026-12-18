@@ -929,6 +929,7 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui",
+ "be-sdk-manifest",
  "be-sdk-shell",
  "be-sdk-test",
  "be-type-database",
@@ -1222,6 +1223,7 @@ dependencies = [
  "be-block-model",
  "be-block-store",
  "be-lib-ui-preferences",
+ "be-sdk-manifest",
  "postcard",
  "serde",
  "uuid",
@@ -1761,6 +1763,7 @@ dependencies = [
  "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
+ "be-sdk-manifest",
  "be-wasm-host-types",
  "be-wasm-password",
  "be-wasm-root-api",
@@ -1799,7 +1802,6 @@ dependencies = [
 name = "be-host-grants"
 version = "0.1.0"
 dependencies = [
- "be-block",
  "be-host-base",
  "be-lib-stable-hash",
  "be-sdk-api",

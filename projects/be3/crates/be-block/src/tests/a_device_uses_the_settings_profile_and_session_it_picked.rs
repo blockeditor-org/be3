@@ -1,6 +1,6 @@
 use super::*;
 use crate::settings::{Settings, SettingsContent};
-use crate::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
+use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 use be_block_content::{ChildChange, Root};
 
 #[test]

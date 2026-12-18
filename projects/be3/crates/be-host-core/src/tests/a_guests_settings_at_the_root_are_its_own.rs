@@ -40,7 +40,7 @@ fn a_guests_settings_at_the_root_are_its_own() {
     // So do making a session and a profile, each of which may come in the same drain of
     // commands as opening another organization.
     be_host_stack::set_guest(false);
-    state.open_new_session(be_block::WORKSPACE_EDITOR);
+    state.open_new_session(be_sdk_manifest::WORKSPACE_EDITOR);
     assert!(be_host_stack::guest(), "making a session says so too");
     be_host_stack::set_guest(false);
     state.new_profile();

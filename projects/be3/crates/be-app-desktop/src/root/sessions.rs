@@ -1,5 +1,6 @@
 use be_sdk_beui::BlockParent;
-use be_sdk_beui::be_block::{Settings, SettingsContent, WORKSPACE_EDITOR};
+use be_sdk_beui::be_block::{Settings, SettingsContent};
+use be_sdk_manifest::WORKSPACE_EDITOR;
 use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::be_block_content::{BlockContent, VIEW_EDITOR};

@@ -48,11 +48,11 @@ fn naming_the_shell() {
     be_host_base::shell::enter(be_host_base::shell::fresh());
 }
 
-/// An app with the session's own editor (`be_block::DESKTOP_EDITOR`), which may be the shell.
+/// An app with the session's own editor (`be_sdk_manifest::DESKTOP_EDITOR`), which may be the shell.
 fn desktop() -> AppManifest {
     let mut desktop = app(&["be3:desktop"]);
     desktop.editors.push(be_sdk_manifest::EditorManifest {
-        id: be_block::DESKTOP_EDITOR.into_bytes(),
+        id: be_sdk_manifest::DESKTOP_EDITOR.into_bytes(),
         name: "desktop".to_owned(),
         edits: be_sdk_manifest::Edits::Any,
         display_name: "Desktop".to_owned(),
