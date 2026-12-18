@@ -1494,7 +1494,7 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
         Some((manifest.identity.id, tag))
     });
     crate::types::hand_tags(tags.collect::<Vec<_>>());
-    crate::discovery::adopt(crate::discovery::Read::new(
+    be_host_staged::discovery::adopt(be_host_staged::discovery::Read::new(
         build,
         apps.into_iter()
             .map(|app| (app.name, app.manifest))

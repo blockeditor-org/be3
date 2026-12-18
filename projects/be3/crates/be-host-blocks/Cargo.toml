@@ -15,6 +15,7 @@ be-block-graph = { path = "../be-block-graph" }
 be-lib-rank = { path = "../be-lib-rank" }
 be-host-base = { path = "../be-host-base" }
 be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }

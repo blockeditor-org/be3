@@ -65,6 +65,7 @@ members = [
     "projects/be3/crates/be-host-stack",
     "projects/be3/crates/be-host-stack-guest-testing",
     "projects/be3/crates/be-host-stack-instance",
+    "projects/be3/crates/be-host-staged",
     "projects/be3/crates/be-host-testing",
     "projects/be3/crates/be-host-tests",
     "projects/be3/crates/be-host-wayland",

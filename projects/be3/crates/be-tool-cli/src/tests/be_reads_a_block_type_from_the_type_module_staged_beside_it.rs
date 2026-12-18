@@ -2,7 +2,7 @@ use super::*;
 
 use be_type_example_counter::CounterContent;
 
-/// `be` reads its block types as be-host does, through be-host-stack's discovery, rather than
+/// `be` reads its block types as be-host does, through be-host-staged's discovery, rather than
 /// from anything compiled into it: here the counter's type module from the bundle BE_BUNDLE
 /// names, as a `be` that was not deployed reads the one staged beside it. Its session tag is its
 /// SHA-256, as be-host's is, and the module answers for its type.
@@ -21,7 +21,7 @@ async fn be_reads_a_block_type_from_the_type_module_staged_beside_it() {
     let mut modules = be_block_type_host::Modules::new(sources, be_block_client::Clock::real());
     modules.load(0).await;
 
-    let module = be_host_stack::discovery::open("counter_types.wasm")
+    let module = be_host_staged::discovery::open("counter_types.wasm")
         .and_then(|stored| stored.into_bytes())
         .expect("the counter's type module is staged");
     use be_lib_sha256::{Digest as _, Sha256};

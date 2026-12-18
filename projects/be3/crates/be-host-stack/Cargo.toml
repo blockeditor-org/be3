@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 be-block-repository = { path = "../be-block-repository" }
-be-block-input = { path = "../be-block-input" }
 be-block = { path = "../be-block" }
 be-block-search-index = { path = "../be-block-search-index" }
 be-block-content = { path = "../be-block-content" }
@@ -19,6 +18,7 @@ be-block-store = { path = "../be-block-store" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-block-vcs = { path = "../be-block-vcs" }
 be-host-base = { path = "../be-host-base" }
+be-host-staged = { path = "../be-host-staged" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }

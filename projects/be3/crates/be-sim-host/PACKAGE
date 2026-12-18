@@ -34,7 +34,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -62,7 +62,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -90,7 +90,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -118,7 +118,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -146,7 +146,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -174,7 +174,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -202,7 +202,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-host-stack:be-host-stack",
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",

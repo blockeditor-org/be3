@@ -318,7 +318,7 @@ impl Core for InstanceCore {
             desktop,
         } = start;
         self.running = true;
-        self.device = be_host_stack::device_class::from_stack(device);
+        self.device = be_host_staged::device_class::from_stack(device);
         self.stack.device_name = device_name;
         // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
         if desktop {

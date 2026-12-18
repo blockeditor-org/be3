@@ -644,7 +644,7 @@ impl RootShell {
         }
         for ask in root.take_data_reads() {
             let data_read = std::sync::Arc::clone(&self.data_read);
-            be_host_stack::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
+            be_host_staged::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
                 data_read
                     .lock()
                     .unwrap_or_else(|held| held.into_inner())
@@ -848,10 +848,10 @@ impl RootShell {
     /// apps staged beside the executable, the build, the time zone and the dev workspace.
     #[cfg(not(target_arch = "wasm32"))]
     fn stack_start(&self) -> Option<be_wasm_root_api::StartConfig> {
-        let (build, apps) = be_host_stack::types::staged_for_instance();
+        let (build, apps) = be_host_staged::staged_for_instance();
         Some(be_wasm_root_api::StartConfig {
             dev_workspace: self.dev_workspace.clone(),
-            device: be_host_stack::device_class::to_stack(crate::device_class()),
+            device: be_host_staged::device_class::to_stack(crate::device_class()),
             desktop: self.core.desktop,
             device_name: be_host_core::root_settings::device_name(crate::device_class()).to_owned(),
             apps,
@@ -868,7 +868,7 @@ impl RootShell {
         let Ok(apps) = self.core.host_state.warm_apps() else {
             return Vec::new();
         };
-        let manifests = be_host_stack::discovery::manifests();
+        let manifests = be_host_staged::discovery::manifests();
         apps.iter()
             .filter_map(|app| {
                 manifests

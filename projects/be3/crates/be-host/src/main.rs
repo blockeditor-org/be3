@@ -249,7 +249,7 @@ fn thrown(error: wasm_bindgen::JsValue) -> Box<dyn Error> {
 #[cfg(target_arch = "wasm32")]
 async fn run_web() -> Result<(), Box<dyn Error>> {
     panic_guard::install();
-    be_host_stack::discovery::load().await;
+    be_host_staged::discovery::load().await;
     // The page makes no file call: the host's worker reads its files and answers, while the
     // page's start-up look stays up (`#status`), then the host shows its first screen.
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
@@ -310,7 +310,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 fn android_main(android: beui_host_window::AndroidApp) {
     be_host_base::ops::install_op_kinds();
     let assets = android.clone();
-    be_host_stack::discovery::use_assets(move |path| {
+    be_host_staged::discovery::use_assets(move |path| {
         use std::io::Read;
         let name = std::ffi::CString::new(path)
             .map_err(|_| "the asset path is not a C string".to_owned())?;

@@ -382,9 +382,9 @@ Each step lands on its own.
       be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
       to apply, in types of a crate that is no block crate; the host keeps on the device only what
       it needs before the root runs.
-    - **App discovery** (`be_host_stack::discovery`, `types::staged_for_instance`): the host finds
-      and loads a staged module by name, in a crate of its own; what a manifest says is the
-      root's.
+    - **App discovery** (be-host-staged: `discovery`, `staged_for_instance`,
+      `host_block_types`): the host finds and loads a staged module by name; what a manifest
+      says, and which block types the host provides, is the root's.
     - **Grants and the desktop** (be-host-blocks' `platform_grant`, `published::run_as_desktop`,
       `cuts`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.

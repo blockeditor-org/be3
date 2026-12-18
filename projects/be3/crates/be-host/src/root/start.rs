@@ -9,7 +9,7 @@ use be_sdk_manifest::AppManifest;
 
 /// The manifest of the staged app `app`, which must say it is a root.
 pub(crate) fn root_manifest(app: &str) -> Result<Arc<AppManifest>, String> {
-    let apps = be_host_stack::discovery::apps();
+    let apps = be_host_staged::discovery::apps();
     let manifest = apps
         .manifests()
         .iter()
@@ -45,19 +45,19 @@ fn root_fallbacks(missing: &[char]) -> Option<Vec<u8>> {
 
 /// The module `module` of the staged app with the id `app_id`, as a root's sandbox spawns it
 /// (`be_wasm_sandbox_host::Loader`): the manifest's `entry_point`, or one of its `workers`, staged
-/// under `workers/<app id>/` (`be_host_stack::discovery::worker_file`). It is the one place that
+/// under `workers/<app id>/` (`be_host_staged::discovery::worker_file`). It is the one place that
 /// maps a module's name to a file, so any other name, a path or another app's module, is refused.
 pub(crate) fn staged_app(
     app_id: &str,
     module: &str,
 ) -> Result<be_wasm_sandbox_host::Staged, String> {
-    let manifest = be_host_stack::discovery::manifests()
+    let manifest = be_host_staged::discovery::manifests()
         .into_iter()
         .find(|manifest| manifest.identity.id == app_id)
         .ok_or_else(|| format!("no staged app has the id {app_id}"))?;
     let file = match module == manifest.entry_point {
         true => manifest.entry_point.clone(),
-        false => be_host_stack::discovery::worker_file(app_id, module)?,
+        false => be_host_staged::discovery::worker_file(app_id, module)?,
     };
     Ok(staged(file))
 }
@@ -67,7 +67,7 @@ pub(crate) fn staged_app(
 /// web each staged beside the page under the name its manifest gives it.
 pub(crate) fn staged_type_modules() -> be_wasm_sandbox_host::TypeModules {
     Arc::new(
-        be_host_stack::discovery::manifests()
+        be_host_staged::discovery::manifests()
             .into_iter()
             .filter_map(|manifest| {
                 let module = manifest.type_module()?.to_owned();
@@ -78,11 +78,11 @@ pub(crate) fn staged_type_modules() -> be_wasm_sandbox_host::TypeModules {
 }
 
 /// The staged module `file`: natively read from the staged apps, which every staged app's imports
-/// trim the libraries it links to (`be_host_stack::discovery::staged_module`); on the web fetched
+/// trim the libraries it links to (`be_host_staged::discovery::staged_module`); on the web fetched
 /// from beside the page.
 fn staged(file: String) -> be_wasm_sandbox_host::Staged {
     #[cfg(not(target_arch = "wasm32"))]
-    return be_host_stack::discovery::staged_module(file, |_| true);
+    return be_host_staged::discovery::staged_module(file, |_| true);
     #[cfg(target_arch = "wasm32")]
     return be_wasm_sandbox_host::Staged::new(file);
 }

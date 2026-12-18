@@ -17,7 +17,7 @@ const FOLDERS: [(&str, &str); 1] = [(
 fn restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
-    let _folders = be_host_stack::discovery::install_for_testing(&FOLDERS);
+    let _folders = be_host_staged::discovery::install_for_testing(&FOLDERS);
     let folder_type = Uuid::from_u128(0xb);
     let folder = Uuid::new_v4();
     be_host_stack::create(
