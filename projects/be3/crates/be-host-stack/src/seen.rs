@@ -1261,15 +1261,19 @@ impl Handover {
                         return false;
                     }
                     // A test whose driven clock no one moves on gives up after a real
-                    // `WAIT_LIMIT`, for its caller to say what it waited on: a manual clock is
-                    // only ever a test's, this crate's or one that links it (be-host-testing's).
-                    let (held, waited) = put
-                        .wait_timeout(held, crate::WAIT_LIMIT)
-                        .unwrap_or_else(PoisonError::into_inner);
-                    if waited.timed_out() {
-                        return false;
+                    // `WAIT_LIMIT`, for its caller to say what it waited on.
+                    #[cfg(test)]
+                    {
+                        let (held, waited) = put
+                            .wait_timeout(held, crate::WAIT_LIMIT)
+                            .unwrap_or_else(PoisonError::into_inner);
+                        if waited.timed_out() {
+                            return false;
+                        }
+                        held
                     }
-                    held
+                    #[cfg(not(test))]
+                    put.wait(held).unwrap_or_else(PoisonError::into_inner)
                 }
             };
         }

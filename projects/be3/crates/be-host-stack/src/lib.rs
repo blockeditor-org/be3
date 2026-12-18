@@ -1069,20 +1069,6 @@ pub fn retry_now() {
 /// above zero.
 pub fn flush() -> usize {
     let unsaved = status().unsaved;
-    // A worker with no session yet (its first connect under way, or its modules loading) has
-    // no replica open to seal, and takes no command until it has one: asked to, it would answer
-    // only once it connected, which a stopped server or a clock no one moves never lets it.
-    let in_session = with_stack(|stack| {
-        stack
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .peer
-            .is_some()
-    });
-    if in_session != Some(true) {
-        return unsaved;
-    }
     let (done, sealed) = std::sync::mpsc::channel();
     send(Command::Flush(worker::FlushReply(replies::expect(
         move |unsaved| {
