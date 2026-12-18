@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use beui_types::files::KeptFile;
+use be_lib_ui_types::files::KeptFile;
 use wasm_bindgen_futures::JsFuture;
 
 thread_local! {

@@ -16,7 +16,7 @@ impl Renderer for Watching {
 
     fn prepare(&mut self, _output: &WindowOutput, _scale: f32, _background: Color32) -> bool {
         assert!(
-            self.0.current.try_lock().is_err(),
+            self.0.held(),
             "preparing holds the lease"
         );
         true
@@ -24,7 +24,7 @@ impl Renderer for Watching {
 
     fn present(&mut self, _background: Color32) -> bool {
         assert!(
-            self.0.current.try_lock().is_err(),
+            self.0.held(),
             "presenting holds the lease, so a revoke waits for it"
         );
         false
@@ -39,7 +39,7 @@ fn revoking_a_surface_waits_for_the_draw_in_progress() {
     renderer.attach(Arc::new(Window), 10, 10).unwrap();
     renderer.present(Color32::BLACK);
     assert!(
-        lease.current.try_lock().is_ok(),
+        !lease.held(),
         "the lease is free between draws, so a revoke never waits for a frame"
     );
 }

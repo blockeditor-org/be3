@@ -1,3 +1,4 @@
+use be_lib_ui_types::input::{SCROLL_LINE, scrolled};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,7 @@ use beui_core::painter::Shape;
 use beui_core::window::WindowHosting;
 use beui_renderer_wgpu::present::GpuSetup;
 use beui_runner::{
-    Controller, Hand, Incoming, LayerFrame, LayerView, SCROLL_LINE, Shown as Layered, scrolled,
+    Controller, Hand, Incoming, LayerFrame, LayerView, Shown as Layered,
 };
 use beui_types::Color32;
 use beui_types::geometry::Region;

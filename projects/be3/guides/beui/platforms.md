@@ -27,11 +27,17 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
 
-A platform that runs an `App` (`be_lib_window_system::platform::Platform`; winit so far)
-knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it through a
-`PlatformHandle`, whose `window_handle` the app loads its renderer on in `App::resumed`.
-beui-host-window runs it through `beui_runner::ThroughApp`, which turns the `Launch` into a
-`Runner` with `Launch::app`. The other platforms still take the `Launch` themselves.
+A platform that runs an `App` (`be_lib_window_system::platform::Platform`: winit, the web,
+Android) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
+through a `PlatformHandle`, whose `surface` the app loads its renderer on in `App::resumed`. A
+`Surface` is a native window, one the OS takes back as it pleases (`Surface::Leased`,
+Android's, which a renderer draws to only while its `SurfaceLease` lasts) or a web canvas,
+which the web platform makes in its element. beui's loader (`beui_runner::renderer::Load`)
+returns a future: natively it is ready at once, on the web it waits for the GPU adapter, and
+the runner polls it again only as its waker fires, running no frame until it loaded.
+beui-host-window and beui-host run these platforms through `beui_runner::ThroughApp`, which
+turns the `Launch` into a `Runner` with `Launch::app`. DRM and headless still take the
+`Launch` themselves.
 
 ## The runner
 

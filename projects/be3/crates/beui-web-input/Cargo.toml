@@ -7,7 +7,8 @@ license.workspace = true
 
 [dependencies]
 be-lib-window-system = { path = "../be-lib-window-system" }
-beui-types = { path = "../beui-types" }
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

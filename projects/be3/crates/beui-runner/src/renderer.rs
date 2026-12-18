@@ -1,9 +1,11 @@
 use be_lib_stable_hash::HashMap;
 use std::error::Error;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
-use be_lib_window_system::platform::WindowHandle;
+use be_lib_window_system::platform::{Surface, SurfaceLease, WindowHandle};
 use be_lib_window_system::window::CursorPixels;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::font::FontBackend;
@@ -116,8 +118,12 @@ impl Renderer for NoRenderer {
     }
 }
 
-/// Loads the renderer that draws into a platform's window, as the platform's window exists.
-pub type Load = Box<dyn FnOnce(Arc<dyn WindowHandle>) -> Result<Loaded, Box<dyn Error>>>;
+/// A renderer loading, which a native loader has done by the time it returns and a web one
+/// finishes later (a GPU adapter is asked for asynchronously there).
+pub type Loading = Pin<Box<dyn Future<Output = Result<Loaded, Box<dyn Error>>>>>;
+
+/// Loads the renderer that draws into what a platform's window draws into, as it exists.
+pub type Load = Box<dyn FnOnce(Surface) -> Loading>;
 
 pub struct Loaded {
     pub renderer: Box<dyn Renderer>,
@@ -222,63 +228,6 @@ impl Rendering {
     }
 }
 
-/// Lets another thread take the window's surface away from a renderer running on
-/// the platform's thread, as Android's `surfaceDestroyed` does: the surface must
-/// be out of use when it returns. `revoke` waits only for a draw in progress,
-/// never for a whole frame, so a long step of the program cannot hold it up. A
-/// draw in progress may itself be waiting for the swapchain's next image, so
-/// `revoke` can wait about a display refresh.
-///
-/// The renderer is detached later, on the platform's thread, so its swapchain
-/// can outlive the surface; a platform whose graphics API minds that (EGL)
-/// waits briefly for the detach before it revokes.
-///
-/// Each surface the platform is handed is a lease, numbered by `current` on the
-/// thread that hands it over and given to `Leased::attaching` before the renderer
-/// is attached to it. Once `revoke` ends that lease, the renderer does not touch
-/// the surface again: what would draw to it does nothing until the platform
-/// detaches the renderer and attaches the next surface.
-#[derive(Default)]
-pub struct SurfaceLease {
-    current: std::sync::Mutex<u64>,
-}
-
-impl SurfaceLease {
-    pub fn new() -> Arc<Self> {
-        Arc::default()
-    }
-
-    /// The lease of the surface the platform is being handed now.
-    pub fn current(&self) -> u64 {
-        *self.lock()
-    }
-
-    /// Ends the current surface's lease. Returns once nothing draws to it.
-    pub fn revoke(&self) {
-        *self.lock() += 1;
-    }
-
-    /// Keeps the surface of lease `handed` from being revoked while the guard
-    /// lives, as while renderers load and probe it; `None` once it has been.
-    /// Loading at a cold start opens the GPU, and `revoke` (Android's
-    /// `surfaceDestroyed`, on the UI thread) waits that long if it comes then.
-    pub fn hold(&self, handed: u64) -> Option<SurfaceHeld<'_>> {
-        let current = self.lock();
-        (*current == handed).then_some(SurfaceHeld { _held: current })
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, u64> {
-        self.current
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-/// A surface kept from being revoked (`SurfaceLease::hold`) while it lives.
-pub struct SurfaceHeld<'a> {
-    _held: std::sync::MutexGuard<'a, u64>,
-}
-
 /// A renderer that draws to its window only while the window's `SurfaceLease`
 /// lasts.
 pub struct Leased {
@@ -312,10 +261,10 @@ impl Leased {
 
     /// Runs `draw` with the surface while its lease lasts.
     fn with_surface<R>(&mut self, gone: R, draw: impl FnOnce(&mut dyn Renderer) -> R) -> R {
-        let current = self.lease.lock();
-        match self.held {
-            Some(held) if held == *current => draw(&mut *self.inner),
-            _ => gone,
+        let lease = Arc::clone(&self.lease);
+        match self.held.and_then(|held| lease.hold(held)) {
+            Some(_held) => draw(&mut *self.inner),
+            None => gone,
         }
     }
 

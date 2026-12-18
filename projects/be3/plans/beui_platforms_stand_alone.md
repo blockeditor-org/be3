@@ -35,12 +35,14 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 
 **Tied to beui:**
 
-- **The platform runs beui.** winit runs an `App` (`be_lib_window_system::platform::Platform`)
-  and depends on the API crate, be-lib-ui-types and be-lib-geometry alone; beui-host-window
-  runs it through `beui_runner::ThroughApp`. Web, Android, DRM and headless still implement
-  beui-runner's own `Platform::run(Launch)`, which receives beui's `Context`, `Program` and
-  layers, builds `beui_runner::Runner` itself, and drives its frame, present, reports, close,
-  lifecycle and accessibility calls; `ThroughApp` and that trait go once they all run an `App`.
+- **The platform runs beui.** winit, the web (with beui-web-input) and Android run an `App`
+  (`be_lib_window_system::platform::Platform`) and depend on the API crate, be-lib-ui-types and
+  be-lib-geometry alone; beui-host-window and beui-host run them through
+  `beui_runner::ThroughApp`. DRM and headless still implement beui-runner's own
+  `Platform::run(Launch)`, which receives beui's `Context`, `Program` and layers, builds
+  `beui_runner::Runner` itself, and drives its frame, present, reports, close, lifecycle and
+  accessibility calls; removing `ThroughApp` and that trait is the first thing to land once they
+  run an `App` too.
 - **The contract's types are in `be-lib-window-system`, but platforms still take them through
   beui.** The clipboard (`clip`, `clipboard`), the file picker and saver, `WindowState`,
   `WindowReports`, `Resize`, `WindowSize`, `Appearance`, `SystemBars`, `Lifecycle`,
@@ -120,13 +122,10 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-4. **Web and Android run an `App`.** The same for `beui-platform-web` (with `beui-web-input`)
-   and `beui-platform-android`, compile-checked for Android. The web's renderer loads on a
-   canvas element, asynchronously, which `PlatformHandle::window_handle` does not yet cover.
 5. **Events carry their own timestamps.** Each event the platform hands carries its time,
    physical coordinates and scale, and the wheel tagged as lines or pixels; `Incoming::Time` goes,
-   and unit conversion and `SCROLL_LINE`/`SCROLL_PAGE` happen in the runner's intake. Depends on:
-   steps 3 and 4.
+   and unit conversion and `SCROLL_LINE`/`SCROLL_PAGE` (now in be-lib-ui-types' `input`) happen
+   in the runner's intake.
 6. **be-host's root takes events as an `App`.** be-host's `--root` path receives the platform's
    events as an `App` rather than through beui's `Program::input` hook. `Launch` is deleted.
    Depends on: step 5.

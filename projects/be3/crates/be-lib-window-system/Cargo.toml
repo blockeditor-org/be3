@@ -11,5 +11,8 @@ raw-window-handle = { workspace = true, features = ["alloc"] }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { workspace = true, features = ["HtmlCanvasElement"] }
+
 [lints]
 workspace = true

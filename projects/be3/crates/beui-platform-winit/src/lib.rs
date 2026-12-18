@@ -265,9 +265,13 @@ impl PlatformHandle for WinitPlatform<'_> {
         Some(Waker::new(move || proxy.wake_up()))
     }
 
-    fn window_handle(&self, window: be_lib_ui_types::WindowId) -> Option<Arc<dyn WindowHandle>> {
-        (window == be_lib_ui_types::WindowId::MAIN)
-            .then(|| Arc::new(self.surface.window.clone()) as Arc<dyn WindowHandle>)
+    fn surface(
+        &self,
+        window: be_lib_ui_types::WindowId,
+    ) -> Option<be_lib_window_system::platform::Surface> {
+        (window == be_lib_ui_types::WindowId::MAIN).then(|| {
+            be_lib_window_system::platform::Surface::Native(Arc::new(self.surface.window.clone()) as Arc<dyn WindowHandle>)
+        })
     }
 
     fn window_size(&self, window: be_lib_ui_types::WindowId) -> Option<(u32, u32)> {

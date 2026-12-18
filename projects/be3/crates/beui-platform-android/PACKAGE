@@ -17,10 +17,9 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_android-0.7.5",
                 "//third-party/rust:base64-0.22.1",

@@ -2,6 +2,8 @@ use std::cell::Ref;
 use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::renderer::{Capture, Load, Loaded, Rendering};
@@ -11,7 +13,7 @@ use be_lib_window_system::app::{
 use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
-use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::{WindowReports, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
@@ -35,7 +37,7 @@ mod tasks;
 
 pub use controller::{Controller, Hand, HandPose};
 use intake::{Drain, Intake};
-pub use intake::{Incoming, PINCH_SPEED, SCROLL_LINE, SCROLL_PAGE, scrolled};
+pub use intake::Incoming;
 pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 
 type Answered = (FilePickId, FilePick);
@@ -144,6 +146,12 @@ impl Program for Exited {
 pub struct Runner {
     /// What loads the renderer once the platform has a window (`Launch::app`).
     load: Option<Load>,
+    /// The renderer while it loads, after `resumed`.
+    loading: Option<Loading>,
+    /// Names the lease of the surface a leased renderer attaches to next.
+    attaching: Option<renderer::Attaching>,
+    /// What the main window draws into, from `resumed` until `suspended`.
+    surface: Option<Surface>,
     /// How the platform opens the main window (`RunOptions::size` and `program_id`).
     main_window: MainWindow,
     program: Box<dyn Program>,
@@ -226,6 +234,9 @@ impl Runner {
             context,
             rendering: None,
             load: None,
+            loading: None,
+            attaching: None,
+            surface: None,
             main_window,
             waker: None,
             tasks: tasks::Tasks::install(),
@@ -923,31 +934,44 @@ impl App for Runner {
     }
 
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
-        let window = platform
-            .window_handle(WindowId::MAIN)
+        let surface = platform
+            .surface(WindowId::MAIN)
             .ok_or("the platform has no window to draw into")?;
-        if self.rendering.is_none() {
+        self.surface = Some(surface.clone());
+        // A surface the OS may take back is held while the renderer loads and probes it; one
+        // taken back already waits for the next.
+        let held = match &surface {
+            Surface::Leased { lease, handed, .. } => match lease.hold(*handed) {
+                Some(held) => Some(held),
+                None => return Ok(()),
+            },
+            _ => None,
+        };
+        if self.rendering.is_none() && self.loading.is_none() {
             let load = self
                 .load
                 .take()
                 .ok_or("the runner has no renderer to load")?;
-            let loaded = load(window.clone()).map_err(|error| error.to_string())?;
-            let waker = platform.waker().ok_or("the platform cannot wake the app")?;
-            let mut setup = Setup::new(waker);
-            platform.provide(&mut setup);
-            self.start(loaded, setup)
-                .map_err(|error| error.to_string())?;
+            let app = platform.waker().ok_or("the platform cannot wake the app")?;
+            let loading = match &surface {
+                Surface::Leased { window, .. } => load(Surface::Native(window.clone())),
+                _ => load(surface.clone()),
+            };
+            self.loading = Some(Loading {
+                loading,
+                woken: Arc::new(LoadWoken {
+                    woken: AtomicBool::new(true),
+                    app,
+                }),
+            });
         }
-        let (width, height) = platform.window_size(WindowId::MAIN).unwrap_or((1, 1));
-        match self.rendering.as_mut() {
-            Some(rendering) if !rendering.attached() => rendering
-                .attach(window, width, height)
-                .map_err(|error| error.to_string()),
-            _ => Ok(()),
-        }
+        self.poll_loading(platform)?;
+        drop(held);
+        self.attach_surface(platform)
     }
 
     fn suspended(&mut self) {
+        self.surface = None;
         if let Some(rendering) = self.rendering.as_mut() {
             rendering.detach();
         }
@@ -962,6 +986,16 @@ impl App for Runner {
     }
 
     fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame> {
+        if self.loading.is_some() {
+            let loaded = self
+                .poll_loading(platform)
+                .and_then(|()| self.attach_surface(platform));
+            if let Err(error) = loaded {
+                self.failure.get_or_insert(error);
+                self.exit();
+                return None;
+            }
+        }
         Runner::frame(self, platform, safe_area)
     }
 
@@ -997,6 +1031,10 @@ impl App for Runner {
         self.context.pacing().refresh_interval()
     }
 
+    fn accessibility_text(&self) -> Option<String> {
+        Runner::accessibility_text(self)
+    }
+
     fn exit(&mut self) {
         Runner::exit(self);
     }
@@ -1007,5 +1045,87 @@ impl App for Runner {
 
     fn outcome(&mut self) -> Result<(), String> {
         Runner::outcome(self)
+    }
+}
+
+/// A renderer still loading (`App::resumed`), polled again only as its waker fires.
+struct Loading {
+    loading: renderer::Loading,
+    woken: Arc<LoadWoken>,
+}
+
+/// The waker a loading renderer is polled with: it marks the load as woken and wakes the app,
+/// whose next frame polls it again.
+struct LoadWoken {
+    woken: AtomicBool,
+    app: Waker,
+}
+
+impl std::task::Wake for LoadWoken {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.woken.store(true, Ordering::Release);
+        self.app.wake();
+    }
+}
+
+impl Runner {
+    /// Polls the renderer loading, if its waker fired since it was last polled, and starts the
+    /// program once it loaded.
+    fn poll_loading(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
+        let Some(loading) = &mut self.loading else {
+            return Ok(());
+        };
+        if !loading.woken.woken.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        let waker = std::task::Waker::from(Arc::clone(&loading.woken));
+        let polled = loading
+            .loading
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(&waker));
+        let std::task::Poll::Ready(loaded) = polled else {
+            return Ok(());
+        };
+        let app = loading.woken.app.clone();
+        self.loading = None;
+        let mut loaded = loaded.map_err(|error| error.to_string())?;
+        // A renderer on a surface the OS may take back draws only while its lease lasts.
+        if let Some(Surface::Leased { lease, .. }) = &self.surface {
+            let (leased, attaching) = renderer::Leased::new(loaded.renderer, Arc::clone(lease));
+            loaded.renderer = Box::new(leased);
+            self.attaching = Some(attaching);
+        }
+        let mut setup = Setup::new(app);
+        platform.provide(&mut setup);
+        self.start(loaded, setup).map_err(|error| error.to_string())
+    }
+
+    /// Attaches the renderer to the native window the platform handed `resumed`, once both
+    /// exist; a canvas's renderer opened it as it loaded.
+    fn attach_surface(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
+        let Some(rendering) = self.rendering.as_mut() else {
+            return Ok(());
+        };
+        if rendering.attached() {
+            return Ok(());
+        }
+        let window = match self.surface.clone() {
+            Some(Surface::Native(window)) => window,
+            Some(Surface::Leased { window, handed, .. }) => {
+                if let Some(attaching) = &self.attaching {
+                    attaching.set(handed);
+                }
+                window
+            }
+            _ => return Ok(()),
+        };
+        let (width, height) = platform.window_size(WindowId::MAIN).unwrap_or((1, 1));
+        rendering
+            .attach(window, width, height)
+            .map_err(|error| error.to_string())
     }
 }

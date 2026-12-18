@@ -1,7 +1,7 @@
 use wasm_bindgen::JsCast;
 
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use beui_types::{FileSave, SavedFile};
+use be_lib_ui_types::{FileSave, SavedFile};
 
 pub(crate) fn open(request: FileSaveRequest, answer: FileSaveAnswer) {
     answer.send(match download(&request.file) {
