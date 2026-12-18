@@ -209,9 +209,6 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 
 Left from the server in process (projects/be3/guides/test_host.md, The server inside; be-server's
 `listen` and `outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
-- `testing::Server::block_on` under `Transport::Memory` uses `Handle::block_on`, which drives no
-  task: a call can hang if a server task holds the database's lock when the polls stopped.
-  Done when: it runs through the polled runtime (`Polled::run`), or the case is shown impossible.
 - `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
   moment, and a timer that falls due during the final park waits for the next settle. Done when:
   it steps from timer to timer, with a test.

@@ -127,6 +127,7 @@ impl Seams {
             starts_at: Some(STARTS_AT),
             transport: Transport::Memory {
                 runtime: runtime.clone(),
+                polling: rounds.polling(),
                 seed: setup.seed,
                 ticks: rounds.polled().ticks(),
             },
