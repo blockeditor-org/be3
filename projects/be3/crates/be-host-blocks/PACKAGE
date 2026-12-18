@@ -44,6 +44,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },
@@ -77,6 +78,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },
@@ -110,6 +112,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },
@@ -143,6 +146,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },
@@ -176,6 +180,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },
@@ -239,6 +244,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },
@@ -272,6 +278,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
+                "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
             ],
             "test_features": [],
         },

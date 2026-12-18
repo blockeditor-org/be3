@@ -1,0 +1,216 @@
+//! An editor the stack's instance serves (`Forwarded` over `InstanceHost`), driven from the
+//! app's side of its ops as an app's own calls drive it, on a block stack and server running in
+//! the test (be-host-testing's `Harness`).
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use be_sdk_api::blocks::guest::Replica;
+use be_sdk_api::ops::OpId;
+use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
+use be_block_content::BlockContent as _;
+use be_sdk_type_guest::editor::{FromEditor, ToEditor};
+
+use super::*;
+use crate::instance_host::{Hosting, InstanceHost, Raised};
+use crate::serving::EditorBlock;
+
+/// Waits until the stack holds `block` counting `expected`.
+fn counted(block: Uuid, expected: i64) {
+    use be_block_content::BlockContent as _;
+    be_host_stack::wait_until(&format!("counted {expected}"), |shared| {
+        let held = shared.blocks.get(&block)?;
+        let counter =
+            be_type_example_counter::CounterContent::decode(held.bytes()).ok()?;
+        (counter.root().value() == expected).then_some(())
+    });
+}
+
+mod after_the_first_snapshot_an_editor_is_sent_operations;
+mod an_editor_can_read_and_edit_a_block_it_watches;
+
+/// The editor the tests open.
+const INSTANCE: EditorInstanceId = EditorInstanceId(1);
+
+/// An app with one editor open, which the stack's instance serves: what the app sends on the
+/// editor's ops reaches `forwarded`, and what that answers reaches the app.
+struct Editor {
+    forwarded: Forwarded<InstanceHost>,
+    app: Executor,
+    /// The op the editor was opened as, which what it asks is made under.
+    editor: OpId,
+    /// The replicas the editor made, by block, with what each was sent.
+    replicas: BTreeMap<Uuid, (Rc<Replica>, Rc<RefCell<Vec<ToEditor>>>)>,
+}
+
+impl Editor {
+    /// Opens an editor of `block`, of the type `block_type`.
+    fn open(block: Uuid, block_type: Uuid) -> Self {
+        let mut forwarded = Forwarded::with_host(
+            &app(),
+            InstanceHost::new(
+                0,
+                Raised::default(),
+                Hosting::default(),
+                Default::default(),
+                Default::default(),
+            ),
+        );
+        let opened = Rc::new(Cell::new(None));
+        let started = Rc::clone(&opened);
+        // The app: the editor, which the host opens under nothing.
+        let app = Executor::new(Box::new(move |_, op| {
+            if op.parent.is_none() {
+                started.set(Some(op.op));
+            }
+            Serve::Resource {
+                instance: Rc::new(()),
+                on_drop: Box::new(|| Box::pin(async {})),
+            }
+        }));
+        let frames = forwarded.open(
+            INSTANCE,
+            InstanceRole::Editor(
+                Uuid::nil(),
+                EditorBlock {
+                    id: block,
+                    block_type,
+                    view_block: None,
+                },
+            ),
+            Uuid::nil(),
+            &Arc::new(AppCatalog::default()),
+        );
+        let mut editor = Self {
+            forwarded,
+            app,
+            editor: 0,
+            replicas: BTreeMap::new(),
+        };
+        editor.exchange(frames);
+        editor.editor = opened.get().expect("the app was sent the editor");
+        editor
+    }
+
+    /// Passes frames between the app and the host until none moves, starting with `frames` for
+    /// the app.
+    fn exchange(&mut self, mut frames: Vec<Vec<u8>>) {
+        loop {
+            let mut sent = Vec::new();
+            self.app
+                .step(frames, &mut sent)
+                .expect("the host's frames decode");
+            let moved = !sent.is_empty();
+            frames = self
+                .forwarded
+                .receive(sent)
+                .expect("the app keeps the protocol");
+            if !moved && frames.is_empty() {
+                return;
+            }
+        }
+    }
+
+    /// Has the host send the app what changed for its editor since, and passes it on.
+    fn step(&mut self) {
+        let frames = self.forwarded.step();
+        self.exchange(frames);
+    }
+
+    /// The editor's replica of `block`, made the first time it is asked for.
+    fn replica(&mut self, block: Uuid, content_type: Uuid) -> Rc<Replica> {
+        if let Some((replica, _)) = self.replicas.get(&block) {
+            return Rc::clone(replica);
+        }
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let into = Rc::clone(&sent);
+        let editor = self.editor;
+        let replica = self.app.enter(|| {
+            let replica = Rc::new(with_parent(editor, || {
+                Replica::new(block.into_bytes(), content_type.into_bytes())
+            }));
+            let mut frames = replica.frames();
+            spawn(async move {
+                while let Some(frame) = frames.recv().await {
+                    into.borrow_mut().extend(
+                        be_host_stack::unframe(&frame).and_then(|bytes| ToEditor::decode(&bytes)),
+                    );
+                }
+            });
+            replica
+        });
+        self.replicas
+            .insert(block, (Rc::clone(&replica), Rc::clone(&sent)));
+        self.exchange(Vec::new());
+        replica
+    }
+
+    /// The editor's replica of `block` sends `message`.
+    fn to_replica(&mut self, block: Uuid, content_type: Uuid, message: &FromEditor) {
+        let replica = self.replica(block, content_type);
+        self.app.enter(|| {
+            let sending = replica.send(be_sdk_type_api::encode_frame(message));
+            spawn(async move {
+                let _ = sending.await;
+            });
+        });
+        self.exchange(Vec::new());
+    }
+
+    /// The editor lets go of its replica of `block`.
+    fn drop_replica(&mut self, block: Uuid) {
+        if let Some((replica, _)) = self.replicas.remove(&block) {
+            self.app.enter(|| drop(replica));
+            self.exchange(Vec::new());
+        }
+    }
+
+    /// What the editor's replica of `block` was sent since this was last asked.
+    fn from_replica(&mut self, block: Uuid) -> Vec<ToEditor> {
+        self.step();
+        self.replicas
+            .get(&block)
+            .map(|(_, sent)| std::mem::take(&mut *sent.borrow_mut()))
+            .unwrap_or_default()
+    }
+
+    /// What the editor's replica of `block` was sent until `done` holds of it all, waiting on
+    /// the stack between tries.
+    fn from_replica_until(
+        &mut self,
+        block: Uuid,
+        done: impl Fn(&[ToEditor]) -> bool,
+    ) -> Vec<ToEditor> {
+        let mut sent = Vec::new();
+        loop {
+            sent.extend(self.from_replica(block));
+            if done(&sent) {
+                return sent;
+            }
+            be_host_stack::wait_for_frames("another frame for the editor", INSTANCE.0);
+        }
+    }
+}
+
+/// The app the tests' editors are of, granted nothing of its own.
+fn app() -> AppManifest {
+    AppManifest {
+        identity: be_sdk_manifest::AppIdentity {
+            id: "be3.test".to_owned(),
+            name: "Test".to_owned(),
+            version: "0.1.0".to_owned(),
+        },
+        editors: Vec::new(),
+        block_types: Vec::new(),
+        entry_point: "test.wasm".to_owned(),
+        network: Vec::new(),
+        extensions: Vec::new(),
+        block_agents: false,
+        sharing: false,
+        hosts: Vec::new(),
+        workers: Vec::new(),
+        root: false,
+        stack: false,
+    }
+}
