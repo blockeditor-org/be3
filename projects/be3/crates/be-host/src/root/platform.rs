@@ -12,9 +12,8 @@ use std::time::Duration;
 use super::nanos;
 use be_host_base::notices;
 use be_lib_ui_types::ClipItem;
-use be_wasm_root_api::{
-    AboutHost, CoreFailure, DisplayQuestion, HostView, Notice, SettingsKind, StatisticRow,
-};
+use be_wasm_root_api::{AboutHost, CoreFailure, DisplayQuestion, HostView, StatisticRow};
+use be_wasm_stack_api::{Notice, SettingsKind};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
@@ -552,11 +551,11 @@ fn serve_windows(core: &Platform, root: &mut Root) {
 #[cfg(not(target_arch = "wasm32"))]
 fn window_state(
     status: be_host_desktop::window_body::WindowStatus,
-) -> be_wasm_root_api::WindowState {
+) -> be_wasm_stack_api::WindowState {
     let intrinsic = status.intrinsic();
-    be_wasm_root_api::WindowState {
+    be_wasm_stack_api::WindowState {
         title: status.title,
-        icon: status.icon.map(|icon| be_wasm_root_api::WindowIcon {
+        icon: status.icon.map(|icon| be_wasm_stack_api::WindowIcon {
             width: icon.width,
             height: icon.height,
             rgba: icon.rgba,
@@ -567,12 +566,12 @@ fn window_state(
         minimized: status.minimized,
         fullscreen: status.fullscreen,
         notice: status.notice,
-        menu_asked: status.menu.map(|ask| be_wasm_root_api::WindowMenuAsk {
+        menu_asked: status.menu.map(|ask| be_wasm_stack_api::WindowMenuAsk {
             asked: ask.asked,
             x: ask.at.x,
             y: ask.at.y,
         }),
-        intrinsic: intrinsic.map(|size| be_wasm_root_api::ViewSize {
+        intrinsic: intrinsic.map(|size| be_wasm_stack_api::ViewSize {
             width: size.x,
             height: size.y,
         }),

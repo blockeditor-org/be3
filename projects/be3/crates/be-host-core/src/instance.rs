@@ -11,7 +11,7 @@ use be_block_content::{BlockContent, Layers, Root};
 use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings};
-use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
+use be_wasm_stack_api::{CoreCommand, CoreView, SecretCommand};
 use be_wasm_stack_api::{HeldLayers, HeldRemap, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 

@@ -1113,23 +1113,6 @@ pub fn executor<
     }))
 }
 
-/// Defined by the stack's instance, which says them (`be3:stack`).
-pub use be_wasm_stack_api::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, DevWorkspace, DeviceClass, EditorApp, EditorAsks, FoundApp, HeldLayers,
-    HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
-    LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
-    RelayedFrames, RemapRun, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind,
-    SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
-    ShownNotification, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,
-    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
-    WindowMenuAsk, WindowState,
-};
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,

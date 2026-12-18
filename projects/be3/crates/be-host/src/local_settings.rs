@@ -75,7 +75,7 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
     pub(crate) fn apply_held(
         &mut self,
         store: &HostStateStore,
-        held: be_wasm_root_api::LayerSettings,
+        held: be_wasm_stack_api::LayerSettings,
     ) {
         let decode = |content: Option<Vec<u8>>| {
             content

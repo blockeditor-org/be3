@@ -23,7 +23,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, NodeId, TextAlign};
 
-use be_wasm_root_api::ShownBlock;
+use be_wasm_stack_api::ShownBlock;
 
 use super::{CoreCommand, Root, Window, ask_core, host, waits_for};
 use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};

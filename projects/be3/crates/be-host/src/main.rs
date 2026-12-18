@@ -161,7 +161,7 @@ async fn run_host(
     // The stack's instance the root spawns opens it, signed in with the token.
     let dev_workspace = arguments
         .dev_workspace
-        .then(|| be_wasm_root_api::DevWorkspace {
+        .then(|| be_wasm_stack_api::DevWorkspace {
             server: arguments.dev_server.clone(),
             token: dev_token,
         });
@@ -295,7 +295,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     platform._unkept = Some(unkept);
     be_host_base::push_device::publish();
     let dev_workspace = match page.search_params().has("dev-workspace") {
-        true => Some(be_wasm_root_api::DevWorkspace {
+        true => Some(be_wasm_stack_api::DevWorkspace {
             server: Some(location.origin().map_err(thrown)?),
             token: None,
         }),

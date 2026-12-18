@@ -64,7 +64,7 @@ fn show_core(root: &mut Root, view: be_wasm_root_api::HostView) {
 /// is a stop of the menu's keyboard, disabled or not. The root reaches no stack's instance here,
 /// so it shows the stack's view as it starts.
 fn offered() -> Vec<Option<Entry>> {
-    let stack = be_wasm_root_api::CoreView::default();
+    let stack = be_wasm_stack_api::CoreView::default();
     let mut rows = vec![None];
     if !stack.unsent.is_empty() {
         rows.push(Some(Entry::Unsent));

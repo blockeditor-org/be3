@@ -138,11 +138,11 @@ impl DrawsCanvases for Drawer<'_> {
 /// (`RootShell::stack_start`): the apps the page staged, the build, the time zone and the dev
 /// workspace (`?dev-workspace`).
 async fn stack_start(
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-) -> be_wasm_root_api::StartConfig {
+    dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+) -> be_wasm_stack_api::StartConfig {
     let (build, apps) = be_host_staged::staged_for_instance().await;
     let class = crate::device_class();
-    be_wasm_root_api::StartConfig {
+    be_wasm_stack_api::StartConfig {
         dev_workspace,
         device: be_host_staged::device_class::to_stack(class),
         desktop: false,
@@ -223,7 +223,7 @@ impl Surfaces {
         &mut self,
         app: &str,
         granted: std::path::PathBuf,
-        dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+        dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
         waker: beui::native::Waker,
     ) -> Result<(), String> {
         let manifest = super::start::root_manifest(app)?;

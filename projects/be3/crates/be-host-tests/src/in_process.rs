@@ -134,7 +134,7 @@ impl InProcess {
     /// server's address does, in a world of its own.
     pub(crate) fn start() -> Result<Self, String> {
         let world = World::new()?;
-        let workspace = be_wasm_root_api::DevWorkspace {
+        let workspace = be_wasm_stack_api::DevWorkspace {
             server: None,
             token: None,
         };
@@ -155,7 +155,7 @@ impl InProcess {
     pub(crate) fn device(account: &be_host_server::testing::Account) -> Result<Self, String> {
         let world = World::of(&account.server)
             .ok_or("the account's server was not made in process: make it with server()")?;
-        let workspace = be_wasm_root_api::DevWorkspace {
+        let workspace = be_wasm_stack_api::DevWorkspace {
             server: Some(account.server.url()),
             token: Some(account.server.token(account.id)),
         };
@@ -169,7 +169,7 @@ impl InProcess {
         net: be_block_client::net::Native,
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
-        workspace: Option<be_wasm_root_api::DevWorkspace>,
+        workspace: Option<be_wasm_stack_api::DevWorkspace>,
     ) -> Result<Self, String> {
         let data_dir = world.directory();
         let opening = Opening {
@@ -300,7 +300,7 @@ struct Opening {
     /// The staged app the root is (`--root=APP`).
     app: String,
     /// The dev workspace it opens; none for no account.
-    workspace: Option<be_wasm_root_api::DevWorkspace>,
+    workspace: Option<be_wasm_stack_api::DevWorkspace>,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
