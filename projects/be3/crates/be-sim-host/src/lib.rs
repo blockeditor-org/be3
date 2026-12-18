@@ -342,6 +342,7 @@ impl SimHost {
         };
         self.root.input(
             None,
+            1.0,
             be_lib_ui_types::input::encode(&[stroke(true), stroke(false)]),
         )
     }

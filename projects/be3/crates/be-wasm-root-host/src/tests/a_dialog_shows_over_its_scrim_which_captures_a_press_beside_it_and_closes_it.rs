@@ -64,7 +64,7 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
 
     // A press on the dialog, by its title, is the dialog's.
     let on_title = pos2(DIALOG_ORIGIN.0 + 60.0, DIALOG_ORIGIN.1 + 30.0);
-    root.input(None, be_lib_ui_types::input::encode(&click(on_title)))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&click(on_title)))
         .expect("the root takes input");
     for _ in 0..4 {
         time += 1;

@@ -30,13 +30,22 @@ impl Program for Taking {
         self.heard.borrow_mut().extend(events);
     }
 
-    fn input(&mut self, window: WindowId, input: &Input, _time: Option<Instant>) -> bool {
+    /// Keeps what it takes in its points: it is handed the window's pixels at their scale.
+    fn input(
+        &mut self,
+        window: WindowId,
+        input: &Input,
+        scale: f32,
+        _time: Option<Instant>,
+    ) -> bool {
         let takes = matches!(
             input,
             Input::Touch { .. } | Input::PointerButton { .. } | Input::Modifiers(_)
         );
         if takes {
-            self.taken.borrow_mut().push((window, input.clone()));
+            self.taken
+                .borrow_mut()
+                .push((window, input.clone().scaled(1.0 / scale)));
         }
         takes
     }

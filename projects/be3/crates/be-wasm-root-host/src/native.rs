@@ -747,12 +747,18 @@ impl Root {
         }
     }
 
-    /// Hands the root `window`'s input since the last call, in the window's points: `events` is
-    /// be-lib-ui-types' `input::encode`, and `window` the layer list's `WindowId`, by its number
+    /// Hands the root `window`'s input since the last call, in the window's physical pixels at
+    /// `scale` to the root's point (be3:root's `input.deliver`): `events` is be-lib-ui-types'
+    /// `input::encode`, and `window` the layer list's `WindowId`, by its number
     /// (`None`: the host's one window). The root takes it in with the next `frame`, ahead of
     /// drawing it, and routes it by the layers it drew last. A root that stopped says why.
-    pub fn input(&mut self, window: Option<u64>, events: Vec<u8>) -> Result<(), String> {
-        self.core.input(window, events)
+    pub fn input(
+        &mut self,
+        window: Option<u64>,
+        scale: f32,
+        events: Vec<u8>,
+    ) -> Result<(), String> {
+        self.core.input(window, scale, events)
     }
 
     /// Hands the root an assistive technology's action on a node of its accessibility tree for

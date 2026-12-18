@@ -27,7 +27,7 @@ fn an_op_the_host_withholds_names_the_root_busy_until_it_is_answered() {
     );
     // A press gives the triangle's screen the keyboard.
     let on_triangle = pos2(ORIGIN.0 + 10.0, ORIGIN.1 + SCREEN_SIZE.1 as f32 / 2.0);
-    root.input(None, be_lib_ui_types::input::encode(&click(on_triangle)))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&click(on_triangle)))
         .expect("the root takes input");
     for _ in 0..4 {
         time += 1;

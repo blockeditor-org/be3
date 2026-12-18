@@ -20,6 +20,7 @@ fn lock(available: bool, locked: bool) -> LockState {
 fn super_l_asks(root: &mut Root, time: &mut u64) -> bool {
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::L, Modifiers::LOGO)),
     )
     .expect("the root takes input");

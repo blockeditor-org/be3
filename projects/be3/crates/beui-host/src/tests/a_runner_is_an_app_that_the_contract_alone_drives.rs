@@ -72,6 +72,7 @@ impl Program for Counting {
         &mut self,
         _window: WindowId,
         input: &Input,
+        _scale: f32,
         _time: Option<std::time::Instant>,
     ) -> bool {
         if matches!(input, Input::Text(_)) {

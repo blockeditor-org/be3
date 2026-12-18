@@ -153,6 +153,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     sim.frame(&mut root);
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(STARTS_STACK, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -373,6 +374,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     // settings reach the host.
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(RESPAWNS_STACK, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -400,6 +402,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     // not lost, and the live one before is dropped too.
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(LOSES_STACK, Modifiers::NONE)),
     )
     .expect("the root takes input");

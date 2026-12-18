@@ -32,9 +32,11 @@ pub trait Program: std::any::Any {
     fn exiting(&mut self) {}
 
     /// Whether the program takes `input` for `window` itself, before beui makes the document's
-    /// events of it: the platform's input after the layers' (`Layer::input`), in the window's
-    /// points, each offered once, in order, with `time`, when the platform sampled it if it said
-    /// (pens and touches mostly do). It is the intake's queue, so a run of moves is merged to
+    /// events of it: the platform's input after the layers' (`Layer::input`), each offered once,
+    /// in order, with `time`, when the platform sampled it if it said (pens and touches mostly
+    /// do). It is in the window contract's terms (`be_lib_window_system::event::Event::Input`),
+    /// whether the platform or a layer (drive's) made it: positions and pixel scrolls in the
+    /// window's physical pixels, at `scale` physical pixels per point, the document's unit. It is the intake's queue, so a run of moves is merged to
     /// its last within a frame unless the window asks for every sample
     /// (`Context::want_every_sample`). What it takes no document hears, though the intake still
     /// follows the pointer, its buttons and the modifiers through it. A program that routes its windows'
@@ -46,7 +48,13 @@ pub trait Program: std::any::Any {
     /// `PointersCancelled` the program took leaves the emulated finger down with no end or
     /// cancel; and a taken `Modifiers` or `Focus(false)` leaves the document's modifiers as
     /// they were until it next hears them change.
-    fn input(&mut self, _window: WindowId, _input: &Input, _time: Option<Instant>) -> bool {
+    fn input(
+        &mut self,
+        _window: WindowId,
+        _input: &Input,
+        _scale: f32,
+        _time: Option<Instant>,
+    ) -> bool {
         false
     }
 

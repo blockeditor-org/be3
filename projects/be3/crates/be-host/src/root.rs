@@ -21,7 +21,9 @@
 //! It runs on be-host's startup path and window, through beui's runner; only what the window shows
 //! comes from the root. The root takes the window's input as the platform delivered it, before beui
 //! makes events of it (`Program::input`): beui's document hears none of it, so keys the root does
-//! not route reach nothing in be-host. What the root asks of the window, its input method's area,
+//! not route reach nothing in be-host. It is in the window contract's terms, the window's physical
+//! pixels with their scale to the root's point, which the root reads it in (`be3:root`'s
+//! `input.deliver`). What the root asks of the window, its input method's area,
 //! cursor shape, pointer lock and every sample of the pointer's moves, are the window's requests
 //! (`frame-done`); each input it is handed carries the frame clock's time it was sampled at, when
 //! the platform said.
@@ -809,7 +811,9 @@ impl RootShell {
             return;
         };
         for run in input.chunk_by(|left, right| match (left, right) {
-            (Taken::Input(left, ..), Taken::Input(right, ..)) => left == right,
+            (Taken::Input(left, _, left_scale, _), Taken::Input(right, _, right_scale, _)) => {
+                left == right && left_scale == right_scale
+            }
             _ => false,
         }) {
             let handed = match &run[0] {
@@ -817,19 +821,19 @@ impl RootShell {
                 // opens the root one.
                 Taken::Files(drag) => root.drag_files(None, drag.clone()),
                 Taken::Act(request) => root.act(None, be_sdk_api::ops::encode(request)),
-                Taken::Input(window, ..) => {
+                Taken::Input(window, _, scale, _) => {
                     let window = (!window.is_main()).then(|| window.raw());
                     let events: Vec<Timed> = run
                         .iter()
                         .filter_map(|taken| match taken {
-                            Taken::Input(_, input, time) => Some(Timed {
+                            Taken::Input(_, input, _, time) => Some(Timed {
                                 input: input.clone(),
                                 time: time.map(|at| nanos(at.saturating_duration_since(origin))),
                             }),
                             Taken::Files(_) | Taken::Act(_) => None,
                         })
                         .collect();
-                    root.input(window, be_lib_ui_types::input::encode(&events))
+                    root.input(window, *scale, be_lib_ui_types::input::encode(&events))
                 }
             };
             if let Err(why) = handed {
@@ -1709,9 +1713,15 @@ impl beui::native::Program for RootShell {
 
     /// The root takes all of its windows' input, which it routes to its surfaces itself; beui's
     /// document, which only shows what the root drew, hears none of it.
-    fn input(&mut self, window: WindowId, input: &Input, time: Option<Instant>) -> bool {
+    fn input(
+        &mut self,
+        window: WindowId,
+        input: &Input,
+        scale: f32,
+        time: Option<Instant>,
+    ) -> bool {
         self.active |= activity(input);
-        self.input.push(Taken::Input(window, input.clone(), time));
+        self.input.push(Taken::Input(window, input.clone(), scale, time));
         true
     }
 
@@ -1967,7 +1977,8 @@ fn activity(input: &Input) -> bool {
 /// What `RootShell` hands the root in order: an input in a window, files dragged over the
 /// window from outside it, or an assistive technology's action on a node of its tree.
 enum Taken {
-    Input(WindowId, Input, Option<Instant>),
+    /// An input in a window's physical pixels, at the scale after it to the root's point.
+    Input(WindowId, Input, f32, Option<Instant>),
     Files(be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree, in the root's ids.
     Act(be_sdk_api::accessibility::ActionRequest),

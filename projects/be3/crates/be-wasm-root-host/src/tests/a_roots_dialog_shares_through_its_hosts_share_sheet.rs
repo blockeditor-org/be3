@@ -16,7 +16,7 @@ fn a_roots_dialog_shares_through_its_hosts_share_sheet() {
         .into_iter()
         .map(|event| Input::Ime(event).into())
         .collect();
-    root.input(None, be_lib_ui_types::input::encode(&typed))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&typed))
         .expect("the root takes input");
 
     // Tab walks from the field to Share, and Enter presses it.
@@ -25,7 +25,7 @@ fn a_roots_dialog_shares_through_its_hosts_share_sheet() {
     let shared = (0..12)
         .find_map(|step_at| {
             if step_at == 2 {
-                root.input(None, be_lib_ui_types::input::encode(&keys))
+                root.input(None, 1.0, be_lib_ui_types::input::encode(&keys))
                     .expect("the root takes input");
             }
             time += 1;

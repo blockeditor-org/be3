@@ -137,7 +137,8 @@ each as an `Incoming` in logical pixels by the scale it came with. What still pu
 physical pixels, logical pixels or points (`Units`), with the time it happened if it knows it
 (`Incoming::at`). The intake is the one place input becomes `Event`s, after the
 program has taken what it routes itself (`Program::input`, offered each input
-in points just before it becomes events, with the timestamp the platform gave
+just before it becomes events, in the window contract's terms whoever made it: the window's
+physical pixels at their scale to a point, with the timestamp the platform gave
 it, if any); drive's
 gestures, the on-screen keyboard and typed pastes push `Input` there too, so
 they are normalized like a window's. At the start of each frame it converts to

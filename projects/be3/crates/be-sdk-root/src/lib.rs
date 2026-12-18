@@ -468,12 +468,23 @@ impl Embedding {
         owes
     }
 
-    /// Routes `window`'s input (`events`, be-lib-ui-types' `input::encode`, as `be3:root`'s
-    /// `input.deliver` carries it) over the layers drawn last: what lands on an app's screen goes
+    /// Routes `window`'s input (`events`, be-lib-ui-types' `input::encode`, in the window's
+    /// physical pixels at `scale` to a point, as `be3:root`'s `input.deliver` carries it), read in
+    /// points, over the layers drawn last: what lands on an app's screen goes
     /// to the app, at the time it was sampled; what lands on the root's own surfaces is
     /// answered, for the root to take in.
-    pub fn input(&mut self, window: Option<u64>, events: &[u8]) -> Result<Routed, String> {
+    pub fn input(
+        &mut self,
+        window: Option<u64>,
+        scale: f32,
+        events: &[u8],
+    ) -> Result<Routed, String> {
         let mut events = input::decode(events)?;
+        if scale != 1.0 {
+            for event in &mut events {
+                event.input = event.input.clone().scaled(1.0 / scale);
+            }
+        }
         // Where the pointer is in the main window, where a window an app opens at the pointer
         // opens and a move or resize of one follows it; the moves that move or resize one the
         // root takes itself (`Embedded::follow_held`).

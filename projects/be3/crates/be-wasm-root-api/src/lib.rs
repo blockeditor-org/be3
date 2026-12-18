@@ -773,8 +773,11 @@ pub mod input {
     }
 
     pub trait Input {
-        /// The window's input since the last call, in order, in the window's
-        /// points: be-lib-ui-types' `Timed` inputs, each with the frame clock's
+        /// The window's input since the last call, in order, as the window
+        /// contract hands it (be-lib-window-system's `Event::Input`): positions
+        /// and pixel scrolls in the window's physical pixels, at `scale` of them
+        /// to the root's point, which the root reads them in. be-lib-ui-types'
+        /// `Timed` inputs, each with the frame clock's
         /// time it was sampled at when the platform said, in its encoding
         /// (`input::encode`), as the layer list is be-lib-layers'. A pointer's
         /// moves within a frame are merged to the last unless the root asked for
@@ -788,7 +791,7 @@ pub mod input {
         /// each call until it is answered. The host calls it ahead of the frame it
         /// is input for, and steps the root through it with that frame, or with
         /// the frame being drawn if one is.
-        async fn deliver(window: Option<u64>, events: Vec<u8>);
+        async fn deliver(window: Option<u64>, scale: f32, events: Vec<u8>);
         /// Hands the root files dragged over `window` from outside it, which it
         /// carries to the view under the pointer that takes a drag, as an editor's
         /// dragged block is carried (`editor-event.drag`, its items a `Files`

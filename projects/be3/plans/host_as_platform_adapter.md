@@ -159,7 +159,8 @@ The root routes every event to the surface it is for, from the areas each layer 
 be-lib-input-router (be-sdk-root's `Windows`: a `Router` per window over the layers it drew last),
 as beui routes inside a document (projects/be3/decisions/beui_hit_areas_are_declared.md; projects/be3/guides/beui_keyboard.md,
 One input path). beui-core's forwarding catchers use the same router, so its rules live in one
-place. The host hands the root the platform's raw input for each window, timed on the frame clock
+place. The host hands the root the platform's raw input for each window in the window contract's terms
+(its physical pixels at their scale to the root's point), timed on the frame clock
 (`input.deliver`), file drags (`input.drag-files`) and accessibility actions (`input.act`), and
 sets what the root asks of the window (`frame-done`'s cursor, pointer lock, every sample, input
 method area, fullscreen).
@@ -261,9 +262,9 @@ Each step lands on its own.
     window's texture is composited only when it has damage and handed back by handle on the
     host's device. Done when: a root test opens a second window, draws a layer list into it and
     closes it, natively; and one opens an offscreen window, draws an app's surface into it and
-    reads the texture back. Depends on projects/be3/plans/beui_platforms_stand_alone.md, steps 1 to 6 (the
-    window vocabulary in the API crate, and the platforms turned around), so the root's window
-    interface is that contract. Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
+    reads the texture back. The root's window interface is the window contract's
+    (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
+    API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.
 
 24. **What the root's own documents and frames still miss.**

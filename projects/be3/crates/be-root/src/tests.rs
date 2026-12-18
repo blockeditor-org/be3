@@ -280,7 +280,7 @@ fn until(
     done: impl Fn(&FrameDone) -> bool,
 ) -> FrameDone {
     if !events.is_empty() {
-        root.input(None, be_lib_ui_types::input::encode(&events))
+        root.input(None, 1.0, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
     }
     for _ in 0..12 {
@@ -296,7 +296,7 @@ fn until(
 /// Hands the root `events` and draws a few frames.
 fn hand(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) {
     if !events.is_empty() {
-        root.input(None, be_lib_ui_types::input::encode(&events))
+        root.input(None, 1.0, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
     }
     for _ in 0..4 {

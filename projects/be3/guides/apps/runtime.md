@@ -221,7 +221,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   that the root's instances, compiles and own wakes ring, giving up on a root
   still busy `with_patience` (`STEP_TIMEOUT`) past the deadline.
   `Root::input` starts the root's `input.deliver` op with the window's input,
-  each with the frame clock's time it was sampled at when the platform said
+  in the window's physical pixels with their scale to the root's point, which the
+  root reads them in (`Root::input` in be-sdk-root), each with the frame clock's time it was sampled at when the platform said
   (be-lib-ui-types' `Timed`s in `input::encode`, since be-wasm crates use only
   be-wasm ones), which the root takes in with the frame being drawn (on the page, at
   its next resume), or else ahead of the next frame, so it routes by the
@@ -408,7 +409,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
   (projects/be3/decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
-  window's input as the platform delivered it, in points and with its time,
+  window's input as the platform delivered it, in its pixels at their scale and with its time,
   which beui's document never hears (`Program::input`), asks it for a frame
   by the deadline it keeps (`FrameClock`), and again in the same host frame while
   serving it sent it something (`Root::host_sent`; up to `ROOT_PASSES`, never
