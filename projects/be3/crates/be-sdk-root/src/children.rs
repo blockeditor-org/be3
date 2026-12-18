@@ -3299,7 +3299,9 @@ impl Children {
             let waiting = drawn.is_none();
             let Some(mut shown_child) = drawn.or_else(|| {
                 Some(Layer {
-                    id: app.layer_id(child.screen(editor)),
+                    // An id of its own: the child's layer, which the keyboard may be handed to
+                    // before it shows, is the app's surface once it does.
+                    id: LayerId::fill_of(app.layer_id(child.screen(editor))),
                     surface: Surface::Fill,
                     size: (0, 0),
                     // Its view's points, as it would draw them.
@@ -3311,6 +3313,7 @@ impl Children {
                     shown: true,
                     input: LayerInput {
                         hit: Area::Nowhere,
+                        focuses: false,
                         ..LayerInput::default()
                     },
                 })
@@ -3370,9 +3373,11 @@ impl Children {
                 false => shown_child.clip.intersect(place),
             };
             shown_child.opacity = layer.opacity * opacity.clamp(0.0, 1.0);
-            shown_child.input.placer = Some(layer.id);
             // One its app has not drawn yet shows its fill alone, taking no input: presses there
             // reach its placer, as before it was placed.
+            if !waiting {
+                shown_child.input.placer = Some(layer.id);
+            }
             if waiting {
                 match (framing, placement.layer) {
                     (false, ChildLayer::Below) => below.push(shown_child),
