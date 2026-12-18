@@ -22,6 +22,7 @@ pub mod held_settings;
 pub mod instance;
 pub mod invitations;
 pub mod members;
+pub mod remap;
 pub mod root_settings;
 pub mod secrets;
 pub mod share_link;
