@@ -14,7 +14,7 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
     let mut editor = Editor::open(block, CounterContent::CONTENT_TYPE);
     assert_eq!(editor.lifecycle(), ["open"]);
     let served = |editor: &Editor| {
-        let entry = &editor.forwarded.serving.blocks[&INSTANCE];
+        let entry = &editor.forwarded.serving.blocks[&editor.instance];
         (entry.joined, entry.content.is_some())
     };
     assert_eq!(served(&editor), (false, true), "an editor holds its content");

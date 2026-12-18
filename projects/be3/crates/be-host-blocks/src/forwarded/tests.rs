@@ -60,13 +60,19 @@ mod an_editor_watching_a_blocks_head_is_sent_its_stored_bytes;
 mod an_editor_watching_a_blocks_history_is_told_when_it_changes;
 mod an_editor_watching_its_blocks_members_is_told_their_names;
 mod an_editor_whose_access_crosses_join_opens_again_as_the_other_kind;
+mod an_app_run_again_is_sent_its_content_and_blocks_again;
+mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
 
-/// The editor the tests open.
-const INSTANCE: EditorInstanceId = EditorInstanceId(1);
+thread_local! {
+    /// The editor last opened: each is numbered afresh, as the stack's instance numbers them.
+    static LAST: Cell<u64> = const { Cell::new(0) };
+}
 
 /// An app with one editor open, which the stack's instance serves: what the app sends on the
 /// editor's ops reaches `forwarded`, and what that answers reaches the app.
 struct Editor {
+    /// The editor, as the host numbers it.
+    instance: EditorInstanceId,
     forwarded: Forwarded<InstanceHost>,
     app: Executor,
     /// The op the editor was last opened as, which what it asks is made under.
@@ -80,8 +86,14 @@ struct Editor {
 impl Editor {
     /// Opens an editor of `block`, of the type `block_type`.
     fn open(block: Uuid, block_type: Uuid) -> Self {
+        Self::open_in(&app(), block, block_type)
+    }
+
+    /// Opens an editor of `block` as `open` does, in the app `app`: a new run of an app that
+    /// restarted, once the one before was let go of, is opened so too.
+    fn open_in(app: &AppManifest, block: Uuid, block_type: Uuid) -> Self {
         let mut forwarded = Forwarded::with_host(
-            &app(),
+            app,
             InstanceHost::new(
                 0,
                 Raised::default(),
@@ -110,8 +122,12 @@ impl Editor {
                 }),
             }
         }));
+        let instance = EditorInstanceId(LAST.with(|last| {
+            last.set(last.get() + 1);
+            last.get()
+        }));
         let frames = forwarded.open(
-            INSTANCE,
+            instance,
             InstanceRole::Editor(
                 Uuid::nil(),
                 EditorBlock {
@@ -124,6 +140,7 @@ impl Editor {
             &Arc::new(AppCatalog::default()),
         );
         let mut editor = Self {
+            instance,
             forwarded,
             app,
             opened,
@@ -286,7 +303,7 @@ impl Editor {
             if done(&sent) {
                 return sent;
             }
-            be_host_stack::wait_for_frames("another frame for the editor", INSTANCE.0);
+            be_host_stack::wait_for_frames("another frame for the editor", self.instance.0);
         }
     }
 }
