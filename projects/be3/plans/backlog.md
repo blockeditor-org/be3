@@ -237,11 +237,3 @@ What is left of a 32 MiB file dropped on a canvas (be-host-tests'
   debug build. A smaller maximum, or sealing a chunk across steps, would shorten it.
 Done when: each is done or set aside in projects/be3/decisions/, and the test's memory bound is tightened to
 match.
-
-## 80. A picked file is read whole into host memory
-
-A file a person picks for an app (`host.pick-file`) streams into its editor's block a chunk a
-step, as a dropped one does, but the platform's picker reads all of it into memory first
-(beui's `PickedFile` holds bytes), where a native drop hands over its path. Done when: a native
-pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
-drop keep the browser's `File` rather than its bytes.
