@@ -1,0 +1,11 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_tests")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+cargo_library()
+
+# The guest half of the app framework, which is behind cfg(target_arch =
+# "wasm32"), so its tests only exist compiled to wasm and run the way an
+# app's are.
+app_tests()

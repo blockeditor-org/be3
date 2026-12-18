@@ -1,6 +1,6 @@
 name: Deploy
 
-# ./scripts/deploy (guides/hosting.md, Deploying), run by hand from the Actions
+# ./scripts/deploy (projects/be3/guides/hosting.md, Deploying), run by hand from the Actions
 # tab on whichever branch "Use workflow from" names. It builds be-server, be and
 # be-host's downloads from that branch's head, uploads them to the be-app Bunny
 # zone, swaps the server on the VPS and points index.html and live/ at
@@ -56,7 +56,7 @@ jobs:
     environment: deploy
     timeout-minutes: 180
     env:
-      # The build server and its token, as in ci.yml's ci job (guides/build_server.md).
+      # The build server and its token, as in ci.yml's ci job (projects/monorepo/guides/build_server.md).
       BE3_BUILD_SERVER: nl.be3.pfg.pw
       BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
     steps:
@@ -68,7 +68,7 @@ jobs:
 
       # ssh and scp reach the VPS as root (BE3_DEPLOY_HOST's default) with the
       # CI deploy key, a key used for nothing else, whose public half is the
-      # "CI deploy key" entry in servers/common.nix; they check the host
+      # "CI deploy key" entry in projects/monorepo/servers/common.nix; they check the host
       # against the recorded key rather than trusting the first one offered. The release
       # keystore signs the APK on this runner; no key enters a build action.
       - name: Install the deployment keys
@@ -99,12 +99,13 @@ jobs:
           ANDROID: ${{ inputs.android }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
-          set --
+          target=//projects/be3/crates/be-tool-local:deploy
+          [ "$ANDROID" = true ] || target=//projects/be3/crates/be-tool-local:deploy-without-android
+          [ "$DOWNLOADS" = true ] || target=//projects/be3/crates/be-tool-local:deploy-without-downloads
+          set -- "$target"
           [ "$SERVER" = true ] || set -- "$@" --skip-server
           [ "$BE" = true ] || set -- "$@" --skip-be
           [ "$WEB" = true ] || set -- "$@" --skip-web
-          [ "$DOWNLOADS" = true ] || set -- "$@" --skip-downloads
-          [ "$ANDROID" = true ] || set -- "$@" --skip-android
           [ "$DRY_RUN" = false ] || set -- "$@" --dry-run
           ./scripts/deploy "$@"
 

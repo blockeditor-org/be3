@@ -1,5 +1,5 @@
 # The releases the scripts download, each checked against its SHA-256 by the
-# triple it runs on. Lines are name='value', which crates/be-tool-bootstrap and
+# triple it runs on. Lines are name='value', which projects/monorepo/crates/be-tool-bootstrap and
 # scripts/internal/bootstrap.sh both read; an empty hash is a platform with no
 # release.
 
@@ -16,7 +16,7 @@ buck2_sha256_x86_64_pc_windows_msvc='1f0619b285ee3cbdc562a38b70f2636f73e8233b2f5
 buck2_sha256_aarch64_pc_windows_msvc='58edb0718e3b89a3f875129cc72640f2f4cb80487ec42057eb88447519dff0cf'
 
 # cargo, rust-toolchain.toml's release, which the bootstrap's lock step brings
-# Cargo.lock up to date with (crates/be-tool-bootstrap/src/lock.rs): Rust's own
+# Cargo.lock up to date with (projects/monorepo/crates/be-tool-bootstrap/src/lock.rs): Rust's own
 # https://static.rust-lang.org/dist/cargo-<version>-<triple>.tar.gz, by its
 # SHA-256, as https://static.rust-lang.org/dist/channel-rust-<version>.toml
 # lists it, and its size in bytes.
@@ -34,18 +34,18 @@ cargo_size_aarch64_apple_darwin='12993393'
 cargo_size_x86_64_pc_windows_msvc='14552810'
 cargo_size_aarch64_pc_windows_msvc='16125527'
 
-# crates/be-tool-bootstrap, which every script runs: the SHA-256 of each platform's
+# projects/monorepo/crates/be-tool-bootstrap, which every script runs: the SHA-256 of each platform's
 # binary, which is also its name at https://be3-ci.b-cdn.net/bootstrap/<sha256>.
 # CI uploads and pins a new release when the binaries built from the checkout
-# are not these (guides/bootstrap.md).
-bootstrap_sha256_x86_64_unknown_linux_gnu='2588b27b5070b9c6384f456f1622b095214c022b6abf417a5a1e7c9d088785f1'
-bootstrap_sha256_aarch64_unknown_linux_gnu='7bc800d9d413a2cc033ab62d111606ef0de2474028787be48f965f2688bfc00a'
-bootstrap_sha256_x86_64_apple_darwin='92acaa6f9a858784016aee025daa96b4382f82880e91f171d677bfd6fc888633'
-bootstrap_sha256_aarch64_apple_darwin='a88059d285f64fd7f5ef8c06083f09561f9f16664e09078bfa088ad3b8e6d643'
-bootstrap_sha256_x86_64_pc_windows_msvc='596291155229ec4149d89015762103ef27408577d9f5e763f384ebcdde83ab1f'
-bootstrap_sha256_aarch64_pc_windows_msvc='78766bc8db3f111bf14ff9e4f9ed0af39d3c941d77aed0be81b86664452cdd57'
+# are not these (projects/monorepo/guides/bootstrap.md).
+bootstrap_sha256_x86_64_unknown_linux_gnu='ddc01ce5903934fde4262157f3376cc4e6e0dd41a47e9d15c60215ef6fc5a0f3'
+bootstrap_sha256_aarch64_unknown_linux_gnu='2db5cc376a5ee6dfa94250e32e44b3337eb5a5f646ae4f58ba069049d7f0de9d'
+bootstrap_sha256_x86_64_apple_darwin='9ce5669e0034addd072737ea9259e27bbd87d242895f79d1db7cd6644c2188cf'
+bootstrap_sha256_aarch64_apple_darwin='9522f4846d6ef945d45df6b7bdfe37f4829f881d9f5e83ba7c4b873edd2daee2'
+bootstrap_sha256_x86_64_pc_windows_msvc='2ccc35c0a24d8bf0a9099cd97568dff61980f8b6350a18093ecdc4c01f4c3778'
+bootstrap_sha256_aarch64_pc_windows_msvc='154b3617f2cd6a000fc330c6eeda03ab965f031753925f0c6ba73d6e82b89799'
 
 # bootstrap_from='cargo', added by hand to a change that needs the checkout's
-# own bootstrap, has every script build crates/be-tool-bootstrap with cargo and
-# run that, as BE3_BOOTSTRAP=cargo does (guides/bootstrap.md). CI removes the
+# own bootstrap, has every script build projects/monorepo/crates/be-tool-bootstrap with cargo and
+# run that, as BE3_BOOTSTRAP=cargo does (projects/monorepo/guides/bootstrap.md). CI removes the
 # line in the commit that pins the release built from that change.

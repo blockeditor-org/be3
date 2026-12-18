@@ -1,0 +1,70 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "combined_fix", "fixer", "package_fix", "verify_report")
+load("@root//projects/monorepo/buck/rust:members.bzl", "members")
+
+# be3's own package: its Starlark (PACKAGE, buck/), its Rust fixers and interfaces.lock.
+package_fix()
+
+# The fixer of be3's Rust files, before rustfmt (project() in PACKAGE): be-tool-fix-rust's
+# fixes with be3's rules (projects/be3/crates/be-tool-fix-rust-source).
+fixer(
+    name = "fix-rust",
+    files = False,
+    suffixes = [".rs"],
+    tool = "//projects/be3/crates/be-tool-fix-rust-source:bin",
+)
+
+# The ids of every #[interface] in be3 (be-wasm-schema-lock), which each crate that may define
+# one reads (rust_manifest_sources in PACKAGE), and :interfaces rewrites from every be3 crate's
+# Rust files.
+export_file(
+    name = "interfaces.lock",
+    src = "interfaces.lock",
+)
+
+fixer(
+    name = "fix-interfaces",
+    args = ["--interfaces"],
+    files = False,
+    suffixes = [".rs"],
+    tool = "//projects/be3/crates/be-tool-fix-rust-source:bin",
+)
+
+combined_fix(
+    name = "interfaces",
+    fixers = [":fix-interfaces"],
+    fixes = ["//{}:fix".format(path) for path in members if path.startswith("projects/be3/")],
+    srcs = {"projects/be3/interfaces.lock": "interfaces.lock"},
+    suffixes = [".rs"],
+)
+
+# The commands a person runs in be3:
+#
+#   ./scripts/buck run //projects/be3:rust-project
+
+# rust-project.json as //:rust-project writes it, with the guests too: each app's guest library
+# and be-sdk, built for the apps' platform.
+command_alias(
+    name = "rust-project",
+    args = [
+        "$(exe //projects/monorepo/crates/be-tool-buck:bin)",
+        "rust-project",
+        "$(location //projects/monorepo/buck/rust:rust-project)",
+        "$(location //projects/monorepo/buck/rust:analyzer-sysroot)",
+        "--also",
+        "root//projects/be3/buck/platforms:wasi_guest",
+        "wasm32-wasip1",
+        ",".join(["//{}:wasm".format(path) for path in members if path.split("/")[-1].startswith("be-app-")] + ["//projects/be3/crates/be-sdk:be-sdk"]),
+    ],
+)
+
+# The paint previews ./scripts/ci makes on a pull request (projects/be3/crates/be-tool-local's
+# `ci`): every painting it changed, drawn by the browser rasterizer, and the paint review site.
+verify_report(
+    name = "paint-previews",
+    args = ["ci"],
+    inputs = {
+        "browser-rasterizer": "//projects/be3/crates/be-tool-browser-rasterizer:release",
+        "paint-review-site": "//projects/be3/crates/be-tool-paint-review-web:web-release",
+    },
+    tool = "//projects/be3/crates/be-tool-local:release",
+)

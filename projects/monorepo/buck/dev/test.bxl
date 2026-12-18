@@ -1,0 +1,100 @@
+load("@root//projects/monorepo/buck/dev:test.bzl", "TestRunInfo", "run_test")
+
+# ./scripts/test --update, in one buck2 command (a plain ./scripts/test is
+# buck2 test, projects/monorepo/crates/be-tool-bootstrap/src/test.rs): each test it names, run as
+# run_test's "record" action (projects/monorepo/buck/dev/test.bzl) with libtest's --nocapture and
+# the name to filter by, so that what comes back is the test's output and the
+# paintings that changed rather than its binary and everything it reads; a
+# test that paints is compared with its accepted paintings in an action after
+# its own, which has none of them among its inputs. A test
+# whose inputs have not changed comes from the cache. Each prints
+# "<name><TAB><directory>", the record, for projects/monorepo/crates/be-tool-bootstrap to print
+# and to copy its paintings into the crate's snapshots/.
+#
+# A record is kept, and cached, when its test fails too. --again names the runs
+# (as printed) whose last record was a failure, and --nonce goes into those
+# runs' environment alone, so that they run again while every run that passed
+# still comes from the cache.
+#
+#   ./scripts/buck bxl //projects/monorepo/buck/dev/test.bxl:main -- --target //projects/be3/crates/be-lib-geometry:test --name rotates
+#
+# A local test, such as a web_drive_test, which needs a browser, runs here. A
+# run_apart test (projects/be3/crates/be-host-tests) runs each part, a test file, whose
+# test (its libtest, such as tests::<file>::<file>) contains the name, or every
+# part without one, as an action of its own with that file's environment,
+# which names its own app.
+
+def _impl(ctx: bxl.Context):
+    args = ctx.cli_args
+    actions = ctx.bxl_actions().actions
+    filters = ["--nocapture"] + ([args.name] if args.name else [])
+    ran = []
+    for label in args.target:
+        target = ctx.configured_targets(label)
+        info = ctx.analysis(target).providers()[TestRunInfo]
+        parts = [part for part in info.parts if not args.name or args.name in info.parts[part].libtest]
+        runs = [("-" + part, info.parts[part], ["--nocapture"]) for part in parts]
+        if not runs:
+            runs = [("", info, filters)]
+        for suffix, run, run_filters in runs:
+            name = str(target.label.raw_target()) + suffix
+            out = run_test(
+                actions,
+                run,
+                "test/{}/{}{}".format(target.label.package, target.label.name, suffix),
+                "record",
+                env = {"MONOREPO_TEST_NONCE": args.nonce} if name in args.again else {},
+                filters = run_filters,
+                identifier = name,
+                update = args.update,
+            )
+            ran.append((name, out))
+    paths = ctx.output.ensure_multiple([out for _, out in ran])
+    for (name, _), path in zip(ran, paths):
+        ctx.output.print(name, path.abs_path(), sep = "\t")
+
+main = bxl_main(
+    cli_args = {
+        "again": cli_args.list(cli_args.string(), default = []),
+        "name": cli_args.string(""),
+        "nonce": cli_args.string(""),
+        "target": cli_args.list(cli_args.string()),
+        "update": cli_args.bool(False),
+    },
+    impl = _impl,
+)
+
+# What ./scripts/test NAME and ./scripts/test TARGET choose among (projects/monorepo/crates/be-tool-bootstrap's
+# test.rs): each test --target names, or every test that is no part of another without one,
+# on its own default platform, as "test<TAB>label<TAB>path" with the file of its tests' names
+# (TestRunInfo's names; an empty path when its rules make none), and each of its parts as
+# "part<TAB>label<TAB>part's label<TAB>libtest".
+#
+#   ./scripts/buck bxl //projects/monorepo/buck/dev/test.bxl:names
+def _names_impl(ctx: bxl.Context):
+    if ctx.cli_args.target:
+        labels = ctx.cli_args.target
+    else:
+        tests = ctx.uquery().kind("^_be_test$", "root//...")
+        tests = tests - ctx.uquery().attrregexfilter("part_of", ".", tests)
+        labels = [str(target.label) for target in tests]
+    found = []
+    for target in ctx.configured_targets(labels):
+        found.append((str(target.label.raw_target()), ctx.analysis(target).providers()[TestRunInfo]))
+    paths = ctx.output.ensure_multiple([info.names for _, info in found if info.names])
+    at = 0
+    for label, info in found:
+        path = ""
+        if info.names:
+            path = paths[at].abs_path()
+            at += 1
+        ctx.output.print("test", label, path, sep = "\t")
+        for part, part_label in info.part_labels.items():
+            ctx.output.print("part", label, part_label, info.parts[part].libtest, sep = "\t")
+
+names = bxl_main(
+    cli_args = {
+        "target": cli_args.list(cli_args.string(), default = []),
+    },
+    impl = _names_impl,
+)

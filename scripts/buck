@@ -1,12 +1,12 @@
 #!/bin/sh
 #
-# buck2, run against the build server (guides/buck2.md, guides/build_server.md).
+# buck2, run against the build server (projects/monorepo/guides/buck2.md, projects/monorepo/guides/build_server.md).
 #
 # Usage:
-#   ./scripts/buck build //crates/...
-#   ./scripts/buck test //crates/...
-#   ./scripts/buck run //crates/be-host:native
+#   ./scripts/buck build //projects/be3/crates/...
+#   ./scripts/buck test //projects/cvl2/...
+#   ./scripts/buck run //projects/be3/crates/be-host:native
 #
-# guides/bootstrap.md says what runs it.
+# projects/monorepo/guides/bootstrap.md says what runs it.
 
 exec sh "$(dirname "$0")/internal/bootstrap.sh" buck "$@"

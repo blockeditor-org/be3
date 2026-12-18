@@ -1,0 +1,5 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# An app's staged directory as one compressed file (projects/monorepo/guides/buck2.md, "Shipping"):
+# `pack` makes it on a worker and `run` unpacks it here and runs the program in it.
+cargo_crate()

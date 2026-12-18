@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds libghostty-vt for one target, the action crates/be-lib-ghostty-vt's
+# Builds libghostty-vt for one target, the action projects/be3/crates/be-lib-ghostty-vt's
 # :libghostty-vt.a runs. Everything it reads is a pinned download that BUCK
 # hands it: zig on PATH, Ghostty's source at a commit, and the tarball of each
 # Zig package the build asks for, so nothing here reaches the network.

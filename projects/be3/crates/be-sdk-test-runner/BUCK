@@ -1,0 +1,5 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package")
+
+cargo_package()
+
+cargo_binary()

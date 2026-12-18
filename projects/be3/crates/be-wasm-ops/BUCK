@@ -1,0 +1,12 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+cargo_test(resources = glob(["test-wit/*.wit"]))
+
+filegroup(
+    name = "wit",
+    srcs = glob(["wit/*.wit"]),
+)

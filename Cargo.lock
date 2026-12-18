@@ -1068,22 +1068,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-app-logic-grid"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-logic-grid",
- "beui",
- "bytemuck",
- "logicgame",
- "serde",
- "serde_json",
- "uuid",
- "wgpu",
-]
-
-[[package]]
 name = "be-app-map"
 version = "0.1.0"
 dependencies = [
@@ -1611,7 +1595,7 @@ dependencies = [
  "be-host-core",
  "be-host-desktop",
  "be-host-services",
- "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-host-wayland",
  "be-host-win32-capture",
@@ -1749,6 +1733,7 @@ dependencies = [
  "be-block-model",
  "be-host-base",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-geometry",
  "be-lib-rank",
@@ -1779,6 +1764,7 @@ dependencies = [
  "be-block-store",
  "be-host-base",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
  "be-wasm-password",
@@ -1799,6 +1785,7 @@ dependencies = [
  "be-host-programs",
  "be-host-remap-host",
  "be-host-stack",
+ "be-host-staged",
  "be-host-wayland",
  "be-host-win32",
  "be-host-win32-capture",
@@ -1849,6 +1836,7 @@ dependencies = [
  "be-host-base",
  "be-host-blocks",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-stable-hash",
  "be-sdk-api",
@@ -1924,7 +1912,6 @@ dependencies = [
  "be-block-content",
  "be-block-fault-relay",
  "be-block-graph",
- "be-block-input",
  "be-block-keys",
  "be-block-protocol",
  "be-block-repository",
@@ -1936,6 +1923,7 @@ dependencies = [
  "be-host-base",
  "be-host-server",
  "be-host-stack-guest-testing",
+ "be-host-staged",
  "be-lib-build-id",
  "be-lib-search",
  "be-lib-stable-hash",
@@ -1990,6 +1978,7 @@ dependencies = [
  "be-host-blocks",
  "be-host-core",
  "be-host-stack",
+ "be-host-staged",
  "be-type-example-counter",
  "be-wasm-guest-abi",
  "be-wasm-ops",
@@ -2007,6 +1996,29 @@ dependencies = [
  "be-host-stack",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+]
+
+[[package]]
+name = "be-host-staged"
+version = "0.1.0"
+dependencies = [
+ "be-block",
+ "be-block-content",
+ "be-block-input",
+ "be-block-repository",
+ "be-block-store",
+ "be-host-base",
+ "be-lib-build-id",
+ "be-lib-stable-hash",
+ "be-sdk-api",
+ "be-sdk-manifest",
+ "be-sdk-type-api",
+ "be-wasm-host",
+ "be-wasm-stack-api",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -2205,13 +2217,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-lib-paint-accept"
-version = "0.1.0"
-dependencies = [
- "be-lib-sha256",
-]
-
-[[package]]
 name = "be-lib-prompt"
 version = "0.1.0"
 dependencies = [
@@ -2286,6 +2291,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-snapshot-accept"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+]
+
+[[package]]
 name = "be-lib-stable-hash"
 version = "0.1.0"
 dependencies = [
@@ -2328,6 +2340,10 @@ dependencies = [
  "serde",
  "uuid",
 ]
+
+[[package]]
+name = "be-lib-wasm-ld"
+version = "0.1.0"
 
 [[package]]
 name = "be-lib-web-push"
@@ -2872,7 +2888,6 @@ dependencies = [
 name = "be-sim"
 version = "0.1.0"
 dependencies = [
- "be-wasm-capabilities-api",
  "be-wasm-guest-host",
  "be-wasm-ops",
  "tokio",
@@ -2887,7 +2902,7 @@ dependencies = [
  "be-host",
  "be-host-base",
  "be-host-server",
- "be-host-stack",
+ "be-host-staged",
  "be-lib-ui-types",
  "be-sdk-root",
  "be-sdk-root-testing",
@@ -2914,9 +2929,9 @@ dependencies = [
  "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
- "be-lib-paint-accept",
  "be-lib-prompt",
  "be-lib-sha256",
+ "be-lib-snapshot-accept",
  "flate2",
  "serde_json",
  "zstd",
@@ -2942,6 +2957,7 @@ dependencies = [
  "be-lib-deps",
  "be-lib-sha256",
  "flate2",
+ "serde",
  "serde_json",
  "toml",
  "zip",
@@ -2997,6 +3013,7 @@ dependencies = [
  "be-host-blocks",
  "be-host-runtime",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-build-id",
  "be-lib-datetime",
@@ -3039,11 +3056,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-tool-fix-rust"
+version = "0.1.0"
+dependencies = [
+ "ra_ap_syntax",
+]
+
+[[package]]
 name = "be-tool-fix-rust-source"
 version = "0.1.0"
 dependencies = [
+ "be-tool-fix-rust",
  "be-wasm-schema-lock",
  "ra_ap_syntax",
+]
+
+[[package]]
+name = "be-tool-fuzz"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -3079,7 +3111,7 @@ dependencies = [
  "be-lib-git",
  "be-lib-prompt",
  "be-lib-sha256",
- "be-tool-fix-rust-source",
+ "be-tool-fix-rust",
  "be-tool-paint-compare",
  "be-tool-paint-review-manifest",
  "be-tool-run-test",
@@ -3095,6 +3127,15 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "x509-cert 0.2.5",
+ "zip",
+]
+
+[[package]]
+name = "be-tool-package"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+ "serde_json",
  "zip",
 ]
 
@@ -3189,8 +3230,8 @@ dependencies = [
  "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
- "be-lib-paint-accept",
  "be-lib-sha256",
+ "be-lib-snapshot-accept",
  "serde_json",
 ]
 
@@ -3243,7 +3284,6 @@ dependencies = [
  "be-type-example-triangle",
  "be-type-image",
  "be-type-infinite-canvas",
- "be-type-logic-grid",
  "be-type-map",
  "be-type-pdf",
  "be-type-presentation",
@@ -3385,19 +3425,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-type-database",
  "pollster",
- "serde",
- "uuid",
-]
-
-[[package]]
-name = "be-type-logic-grid"
-version = "0.1.0"
-dependencies = [
- "be-block-commit",
- "be-block-content",
- "be-block-model",
- "be-sdk-type-guest",
- "logicgame",
  "serde",
  "uuid",
 ]
@@ -3716,6 +3743,7 @@ dependencies = [
 name = "be-wasm-link"
 version = "0.1.0"
 dependencies = [
+ "be-lib-wasm-ld",
  "be-wasm-dylink",
 ]
 
@@ -8054,17 +8082,6 @@ name = "log"
 version = "0.4.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "113b30b4cd05f7c06868fdb2854f66a7b9fece9a48425351cd532e810d74024f"
-
-[[package]]
-name = "logicgame"
-version = "0.1.0"
-dependencies = [
- "rand 0.9.4",
- "rand_chacha 0.9.0",
- "serde",
- "serde_json",
- "uuid",
-]
 
 [[package]]
 name = "logos"

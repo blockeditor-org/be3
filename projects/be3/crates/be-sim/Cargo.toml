@@ -1,0 +1,17 @@
+[package]
+name = "be-sim"
+description = "Rounds: a scheduler that steps guests deterministically, for tests"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+tokio = { workspace = true, features = ["rt", "test-util", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "sync", "test-util", "time"] }
+
+[lints]
+workspace = true

@@ -12,10 +12,10 @@ shelley.db*
 /.deps-storage-key
 /dist/
 __pycache__/
-/buck/android/ci-keystore.base64
-/buck/android/release-keystore.base64
-/buck/program/build-info.json
+/projects/be3/buck/android/ci-keystore.base64
+/projects/be3/buck/android/release-keystore.base64
+/projects/monorepo/buck/build/build-info.json
 /be-server-data/
-/buck/program/browser-tests/node_modules/
-/crates/be-wasm-gpu-abi/wit/deps/
+/projects/be3/buck/program/browser-tests/node_modules/
+/projects/be3/crates/be-wasm-gpu-abi/wit/deps/
 perf.data*

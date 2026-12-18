@@ -1,0 +1,11 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_example", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+cargo_test()
+
+# Timing access on a large organization: `./scripts/buck run -m release //projects/be3/crates/be-block-graph:example-access-bench`.
+
+cargo_example("access-bench")

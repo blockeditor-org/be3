@@ -1,0 +1,80 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
+load(":cross.bzl", "CROSS_PLATFORMS")
+load(":defs.bzl", "execution_platform", "execution_platforms", "target_platform")
+
+# Where every action runs: a worker of the build server ./scripts/buck picked,
+# Linux on x86_64 whatever the machine that asked, in the image
+# projects/monorepo/buck/tools/defs.bzl names. Nothing is uploaded from here; the server caches
+# what its workers ran.
+execution_platform(
+    name = "default",
+    cpu_configuration = "prelude//cpu:x86_64",
+    os_configuration = "prelude//os:linux",
+    remote_execution_properties = worker_properties(),
+)
+
+execution_platforms(
+    name = "execution_platforms",
+    platforms = [
+        ":default",
+    ],
+)
+
+# The same platform with every action run on this machine, for when no build
+# server is reachable: a local build names this list instead of the one
+# above (projects/monorepo/guides/running/local_buck2.md). It takes :default's label, so outputs
+# land where a build server's would.
+execution_platform(
+    name = "default_local",
+    cpu_configuration = "prelude//cpu:x86_64",
+    label = ":default",
+    os_configuration = "prelude//os:linux",
+    remote = False,
+    remote_execution_properties = worker_properties(),
+)
+
+execution_platforms(
+    name = "execution_platforms_local",
+    platforms = [
+        ":default_local",
+    ],
+)
+
+# What every build is for unless it says otherwise, whatever machine asks, so a
+# Mac's or Windows machine's builds share CI's cache and its tests can run on a
+# worker. buck2's own default would follow the machine. ./scripts/buck run
+# builds for the machine instead.
+target_platform(
+    name = "linux_x86_64",
+    constraint_values = [
+        "prelude//cpu/constraints:cpu[x86_64]",
+        "prelude//os/constraints:os[linux]",
+    ],
+)
+
+# WebAssembly with WASI, threaded (wasm32-wasip1-threads). Its constraints are the ones
+# prelude//rust:cargo_package.bzl maps to its platform name "wasi". A project adds platforms of
+# its own beside these, each a target_platform() with its plans (plans.bzl).
+target_platform(
+    name = "wasi",
+    constraint_values = [
+        "prelude//cpu/constraints:cpu[wasm32]",
+        "prelude//os/constraints:os[wasi]",
+    ],
+)
+
+# The platforms that are cross-compiled from a Linux worker, which cross.bzl
+# lists.
+[
+    target_platform(
+        name = name,
+        constraint_values = [
+            "prelude//cpu/constraints:cpu[{}]".format(cpu),
+            "prelude//os/constraints:os[{}]".format(os),
+        ],
+    )
+    for name, (cpu, os, _) in CROSS_PLATFORMS.items()
+]
+
+package_fix()

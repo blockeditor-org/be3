@@ -1,0 +1,20 @@
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+# What ./scripts/verify and ./scripts/ci run once projects/monorepo/buck/dev/verify.bxl has built
+# what they check, built for this machine in that same command and downloaded
+# to run here, so in the release profile (:release) and with no dependency
+# beyond sha2. The reports a project declares (verify_report) are the rest.
+
+cargo_library()
+
+cargo_test()
+
+cargo_binary()
+
+released(
+    name = "release",
+    actual = ":bin",
+)

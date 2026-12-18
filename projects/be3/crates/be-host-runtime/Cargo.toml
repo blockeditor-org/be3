@@ -1,0 +1,52 @@
+[package]
+name = "be-host-runtime"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-panic = { path = "../be-wasm-panic" }
+be-block-content = { path = "../be-block-content" }
+be-block-client = { path = "../be-block-client" }
+be-block-commit = { path = "../be-block-commit" }
+be-block-graph = { path = "../be-block-graph" }
+# The beui facade without its components, under the facade's name, so the runtime spells
+# every item as other crates do (`beui::Pos`, `beui::native::Context`) without depending
+# on the components (projects/be3/decisions/beui_facade_excludes_the_engine.md).
+beui = { path = "../beui-documents", package = "beui-documents" }
+beui-font-skrifa = { path = "../beui-font-skrifa" }
+be-host-audio = { path = "../be-host-audio" }
+be-host-base = { path = "../be-host-base" }
+be-host-blocks = { path = "../be-host-blocks" }
+be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-app-host = { path = "../be-sdk-app-host" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-sdk-type-api = { path = "../be-sdk-type-api" }
+be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
+be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+
+[dev-dependencies]
+be-host-testing = { path = "../be-host-testing" }
+be-type-checklist = { path = "../be-type-checklist" }
+be-type-example-counter = { path = "../be-type-example-counter" }
+be-type-database = { path = "../be-type-database" }
+pollster.workspace = true
+wgpu.workspace = true
+be-sdk-worker = { path = "../be-sdk-worker" }
+be-sdk-worker-echo = { path = "../be-sdk-worker-echo" }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
+be-type-text = { path = "../be-type-text" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-block-repository = { path = "../be-block-repository" }
+
+[lints]
+workspace = true

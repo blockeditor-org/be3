@@ -1,0 +1,21 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "wasm32_bindgen_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+# The browser's half of the app protocol's gpu abi: a real wgpu device in the
+# app's worker, which draws what the app shows into canvases the page
+# transferred to the worker and positions behind the app. It only exists in the
+# browser, so it is only ever built for wasm32-unknown-unknown, on a platform
+# of its own (wasm32_bindgen) so its wgpu and web-sys stay out of the pure
+# guests', and the web bundle in projects/be3/crates/be-host has wasm-bindgen write its
+# JavaScript.
+cargo_library(
+    target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+)
+
+wasm32_bindgen_module(
+    name = "module",
+    library = ":be-wasm-gpu-shim",
+    module = "block_gpu_shim",
+)

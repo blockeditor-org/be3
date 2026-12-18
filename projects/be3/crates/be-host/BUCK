@@ -1,0 +1,394 @@
+load("@root//projects/be3/buck:packages.bzl", "app_packages")
+load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
+load("@root//projects/be3/buck/program:defs.bzl", "bundle_hashes", "program")
+load("@root//projects/be3/buck/program:drive.bzl", "headless", "page_test", "web_host_test")
+load("@root//projects/be3/buck/wasm:defs.bzl", "wasi_program_module", "web_library")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package", "cargo_test")
+load(":test_environment.bzl", "HOST_TEST_ENVIRONMENT")
+
+cargo_package()
+
+# On Android be-host is this library, loaded by MainActivity under cargo's
+# name for it; on the web it is the module :web runs wasm-bindgen over.
+web_library(
+    role = "program",
+    soname = "libbe_host.so",
+)
+
+cargo_test(
+    env = HOST_TEST_ENVIRONMENT,
+    run_env = HOST_TEST_ENVIRONMENT,
+    snapshots = True,
+)
+
+cargo_binary()
+
+# The roots every host stages beside its apps: be-root, which be-host runs
+# unless `--root=` (natively) or `?root=` (on the web page) names another; and
+# the block stack's instance be-root spawns.
+roots = ["projects/be3/crates/be-root", "projects/be3/crates/be-host-stack-instance"]
+
+# be-host with every app beside it, and be-root: `./scripts/buck run
+# //projects/be3/crates/be-host:native` runs it. projects/be3/buck/program says how it is laid out.
+program(
+    name = "native",
+    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    binary = ":bin",
+    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    executable_name = "be-host",
+    files = ["//projects/be3/buck/program:build-info.json"],
+    index = True,
+    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
+    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+    visibility = ["//projects/be3/crates/be-tool-bench:", "//projects/be3/crates/be-tool-local:"],
+)
+
+# The apps alone: every editor's manifest and module, and the roots, for CI to
+# ship once beside every platform's be-host.
+program(
+    name = "apps",
+    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    index = True,
+    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
+    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+)
+
+# Every app file's SHA-256 (app-hashes.json), which the web bundle carries, so a
+# deployed release lists them beside its apps: `be` checks each app it downloads
+# from data/BUILD/web/ against it (projects/be3/guides/apps/runtime.md, "Headless").
+bundle_hashes(
+    name = "app-hashes",
+    dir = ":apps",
+)
+
+# What CI ships per platform: be-host under cargo's name; the apps ship
+# once, from :apps, and the server from //projects/be3/crates/be-server-bin:dist.
+program(
+    name = "native-dist",
+    binary = ":bin",
+    executable_name = "be-host",
+    files = ["//projects/be3/buck/program:build-info.json"],
+    manifests = [],
+    modules = [],
+)
+
+# The web bundle: be-host for wasi and the gpu shim for wasm32, each through
+# wasm-bindgen, the generated HTML page, shims in web/, and the apps. :web-dist is CI's,
+# without them. `./scripts/buck run //projects/be3/crates/be-host:web` serves it here with
+# Caddy, with be-server behind it (web/serve.sh).
+wasi_program_module(
+    name = "web-module",
+    library = ":be-host",
+    module = "be_host",
+)
+
+web_files = glob(["web/*.js"]) + ["//projects/be3/crates/be-tool-local:host-index"] + ["//projects/be3/buck/program:build-info.json"]
+
+# The WASI and be-wasm-threads shims, which every program in the browser
+# (web_program in projects/be3/buck/wasm/defs.bzl) needs too, with what thread.js imports, app.js, which boots an app
+# in its worker (be-wasm-host's :standalone-web-test boots one with it), and
+# worker.js, which boots an app's worker (be-wasm-root-web-testing's page
+# spawns the root's child with it), and files.js, which answers the file calls of
+# an app granted files there.
+[
+    export_file(
+        name = shim,
+        src = "web/" + shim,
+        visibility = [
+            "//projects/be3/crates/be-server-portal-ui:",
+            "//projects/be3/crates/be-tool-paint-review-web:",
+            "//projects/be3/crates/be-wasm-host:",
+            "//projects/be3/crates/be-wasm-root-web-testing:",
+            "//projects/be3/crates/beui-demo:",
+            "//projects/be3/crates/beui-tests:",
+        ],
+    )
+    for shim in ["wasi.js", "files.js", "threads.js", "thread.js", "dylink.js", "env.js", "app.js", "worker.js"]
+]
+
+# The web bundle with every app and be-root (:web), and with the root built on be-sdk-root staged
+# beside them too, for the web host tests that run it (`?root=be3.root-testing`).
+[
+    program(
+        name = name,
+        app_types = ["//{}:types".format(package) for package in packages],
+        bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
+        data = ["//{}:data".format(package) for package in packages],
+        files = web_files + [":app-hashes"],
+        index = True,
+        manifests = ["//{}:manifest".format(package) for package in packages],
+        modules = ["//{}:module".format(package) for package in packages],
+        run_with = [
+            "sh",
+            "$(location :serve.sh)",
+            "$(location //projects/monorepo/buck/tools:caddy)",
+            "$(location :Caddyfile)",
+            "$(location //projects/be3/crates/be-server-bin:bin)",
+        ],
+        wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
+        visibility = visibility,
+    )
+    for name, packages, visibility in [
+        ("web", app_packages() + roots, ["//projects/be3/crates/be-tool-local:"]),
+        ("web-root-testing", app_packages() + roots + ["projects/be3/crates/be-sdk-root-testing"], []),
+    ]
+]
+
+# What CI publishes: the bundle with be-root and the block stack's instance, which the page
+# runs, and without the editing apps, which :apps builds once for every platform, beside it.
+program(
+    name = "web-dist",
+    app_types = ["//{}:types".format(package) for package in roots],
+    bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
+    data = ["//{}:data".format(package) for package in roots],
+    files = web_files,
+    index = True,
+    manifests = ["//{}:manifest".format(package) for package in roots],
+    modules = ["//{}:module".format(package) for package in roots],
+    wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
+)
+
+# The host's web build served here and open in a headless Chromium for an agent to
+# drive, signed in with a workspace open: projects/be3/guides/running/web.md.
+command_alias(
+    name = "web-dev",
+    args = [
+        "sh",
+        "$(location //projects/be3/buck/program:web-dev.sh)",
+        "$(location //projects/monorepo/buck/tools:caddy)",
+        "$(location :Caddyfile)",
+        "$(location :web)",
+        "$(location //projects/be3/crates/be-server-bin:bin)",
+        "$(location //projects/be3/buck/program:drive-browser)/web-drive.mjs",
+    ],
+)
+
+export_file(
+    name = "Caddyfile",
+    src = "web/Caddyfile",
+)
+
+export_file(
+    name = "serve.sh",
+    src = "web/serve.sh",
+)
+
+# The Android app: the APK is built unsigned locally, with the apps in its
+# assets, and `./scripts/buck run :android` signs it here
+# into target/android/be-host.apk (`-- --install` installs and starts it).
+# The build helper's APK carries the same apps, since an APK has nowhere else to find
+# them, and has an id and label of its own, so that it installs beside a local
+# build rather than colliding with it: sharing the package name, it would
+# either overwrite a local install signed with the same key or fail to install
+# over one signed with another.
+program(
+    name = "android-assets",
+    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    index = True,
+    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
+    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+)
+
+# The build helper finalizes :android-dist with CI's key; deploy finalizes :android-release
+# locally. Buck outputs are unsigned templates without build metadata.
+# What ./scripts/deploy uploads is :android-release, signed with the release
+# keystore, under the id and label its --android-id and --android-label give
+# (be3.android_id and be3.android_label), so that it can install beside CI's.
+[
+    android_apk(
+        name = name,
+        activity = "com.be3.host.MainActivity",
+        application_id = application_id,
+        assets = ":android-assets",
+        java = glob(["android/java/**/*.java"]) + ["//projects/be3/crates/beui-platform-android:android-java"],
+        label = label,
+        library = ":be-host",
+        manifest = "android/AndroidManifest.xml",
+        min_sdk = 24,
+        package = "com.be3.host",
+        resources = "android/res",
+        signing = signing,
+        target_sdk = 35,
+        version_code = 1,
+        version_name = "0.1.0",
+        visibility = ["//projects/be3/crates/be-tool-local:"],
+    )
+    for name, application_id, label, signing in [
+        ("android", "com.be3.host.dev", "be-host (Dev)", "dev"),
+        ("android-dist", "com.be3.host.ci", "be-host (CI)", "ci"),
+        (
+            "android-release",
+            read_config("be3", "android_id", "com.be3.host"),
+            read_config("be3", "android_label", "be-host"),
+            "release",
+        ),
+    ]
+]
+
+export_file(
+    name = "android-res",
+    src = "android/res",
+    visibility = ["//projects/be3/crates/be-tool-launcher:"],
+)
+
+# be-host with its apps installed under /usr/local (or the prefix given after
+# `--`), with a wayland-sessions entry that runs it as a login session
+# (BEUI_PLATFORM=drm and --desktop), for a display manager to offer on its login
+# screen: projects/be3/guides/desktop/login_session.md, Installing it.
+command_alias(
+    name = "install-login-session",
+    args = [
+        "$(location :native)/be-host",
+        "--install-login-session",
+    ],
+)
+
+# The host headless for an agent to drive, signed in with a workspace open:
+# projects/be3/guides/running/drive.md. `-c be3.apps=checklist,text` stages
+# only the editors it names, each projects/be3/crates/be-app-NAME by its NAME, plus
+# workspace, which draws the workspace itself, file-tree, its files pane, and
+# be-root, which shows them.
+# The bundle is named after the apps it stages, :dev-host-checklist-text, so
+# each selection has outputs of its own rather than overwriting another's.
+selected_apps = sorted({name.strip(): None for name in read_config("be3", "apps", "").split(",") if name.strip()}.keys())
+
+app_names = [package.removeprefix("projects/be3/crates/be-app-") for package in app_packages()]
+
+[
+    fail("be3.apps names {}, which is no projects/be3/crates/be-app-NAME: it is a comma-separated list of {}".format(name, ", ".join(app_names)))
+    for name in selected_apps
+    if name not in app_names
+]
+
+dev_apps = [
+    package
+    for package in app_packages()
+    if not selected_apps or package.removeprefix("projects/be3/crates/be-app-") in ["workspace", "file-tree"] + selected_apps
+] + roots
+
+dev_host = "-".join(["dev-host"] + selected_apps)
+
+program(
+    name = dev_host,
+    app_types = ["//{}:types".format(package) for package in dev_apps],
+    binary = ":bin",
+    data = ["//{}:data".format(package) for package in dev_apps],
+    executable_name = "be-host",
+    files = ["//projects/be3/buck/program:build-info.json"],
+    index = True,
+    manifests = ["//{}:manifest".format(package) for package in dev_apps],
+    modules = ["//{}:module".format(package) for package in dev_apps],
+)
+
+headless(
+    name = "dev",
+    archive = "$(location :{}[archive])".format(dev_host),
+    args = ["--dev-workspace"],
+    beside = ["$(location //projects/be3/buck/program:build-info.json)"],
+    data = True,
+    program = "be-host",
+    program_name = "dev",
+)
+
+# Push notifications on the web (projects/be3/plans/notifications.md): a real service worker in Chromium
+# gets pushes delivered as a push service would, and a page standing in for the host opens
+# them (sw.js and push.js are the real ones; headless Chromium never grants the permission to
+# show a notification, so web-test/sw.js reports what the worker shows to the page instead).
+page_test(
+    name = "push-web-test",
+    files = {
+        "index.html": "web-test/index.html",
+        "push.js": "web/push.js",
+        "sw-under-test.js": "web/sw.js",
+        "sw.js": "web-test/sw.js",
+    },
+)
+
+# The root built on be-sdk-root spawns the block stack's instance on the page (`?root=be3.root-testing`):
+# its worker is granted the network, timers, its own directory and the sandbox, which spawns its
+# type modules from that worker, and the root adds a local account through it.
+web_host_test(
+    name = "root-stack-web-host-test",
+    bundle = ":web-root-testing",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_root_spawns_the_block_stack_and_adds_an_account_through_it.mjs",
+)
+
+# be-root in place of the host's own UI on the page (`?root=be3.root`): its canvas and its
+# apps' screens show the workspace.
+web_host_test(
+    name = "root-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/be_root_shows_the_workspace_in_place_of_the_hosts_ui.mjs",
+)
+
+# The root's counterpart of the popover test above: the same script, with be-root in place of
+# the host's own UI (4g7g2c4b).
+web_host_test(
+    name = "root-popover-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_child_placed_in_a_popover_shows_above_it.mjs",
+)
+
+# Under the root, a hidden canvas leaves the page once its app lets its surface go, so switching
+# tabs leaves no canvases behind (4g7g2c4b).
+web_host_test(
+    name = "root-tab-switches-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/tabs_switched_often_leave_no_hidden_canvases_behind.mjs",
+)
+
+# The root's counterpart of the shown-again test: be-root keeps the last frames of the views a
+# tab it hides shows, so shown again they show at once (4g7g2c4b).
+web_host_test(
+    name = "root-shown-again-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_tab_shown_again_shows_its_last_frame_before_its_app_answers.mjs",
+)
+
+# The root's counterpart of the grown test: be-root fills its own surface with the backdrop of
+# the workspace's view, under it (4g7g2c4b).
+web_host_test(
+    name = "root-grown-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_grown_page_shows_the_workspaces_backdrop_beyond_its_last_frame.mjs",
+)
+
+# The root's counterpart of the two pages' chat test (4g7g2c4c).
+web_host_test(
+    name = "root-own-memory-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs",
+)
+
+# A push the server sends shows who wrote what where, once, and signing out forgets the browser's
+# endpoint, through the root and its block stack's instance (`root::push`).
+web_host_test(
+    name = "root-push-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    root = "be3.root",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs",
+)
