@@ -33,7 +33,7 @@ change that replaces a decision there.
 ### 1. One handle per editor
 
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
-`AudioStatusWatch::new`, `ChildStatusesWatch::new`, `DockWatch::new`,
+`ChildStatusesWatch::new`, `DockWatch::new`,
 `ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
 call (`host_services`, `blocks`), and the exported `Editor` resource.
 
