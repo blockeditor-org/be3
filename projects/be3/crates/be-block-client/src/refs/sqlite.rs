@@ -38,7 +38,7 @@ impl SqliteRefs {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        Self::with_connection(be_block_sqlite_schema::open(path).map_err(failed)?)
+        Self::with_connection(be_lib_sqlite_schema::open(path).map_err(failed)?)
     }
 
     pub(crate) fn in_memory() -> Result<Self, StoreError> {
@@ -46,11 +46,11 @@ impl SqliteRefs {
     }
 
     fn with_connection(connection: Connection) -> Result<Self, StoreError> {
-        be_block_sqlite_schema::use_wal(&connection).map_err(failed)?;
+        be_lib_sqlite_schema::use_wal(&connection).map_err(failed)?;
         connection
             .pragma_update(None, "synchronous", "NORMAL")
             .map_err(failed)?;
-        be_block_sqlite_schema::ensure(&connection, SCHEMA).map_err(failed)?;
+        be_lib_sqlite_schema::ensure(&connection, SCHEMA).map_err(failed)?;
         Ok(Self {
             connection: Mutex::new(connection),
             written: AtomicU64::new(0),
@@ -143,7 +143,7 @@ impl SqliteRefs {
             }
         }
         let connection = self.connection.lock().unwrap();
-        let transaction = be_block_sqlite_schema::write_transaction(&connection).map_err(failed)?;
+        let transaction = be_lib_sqlite_schema::write_transaction(&connection).map_err(failed)?;
         {
             let mut upsert = transaction
                 .prepare_cached(
@@ -196,7 +196,7 @@ impl SqliteRefs {
             return Err(StoreError::Corrupt);
         };
         let connection = self.connection.lock().unwrap();
-        let transaction = be_block_sqlite_schema::write_transaction(&connection).map_err(failed)?;
+        let transaction = be_lib_sqlite_schema::write_transaction(&connection).map_err(failed)?;
         let account = scope.account.as_bytes().as_slice();
         let organization = scope.organization.as_bytes().as_slice();
         let kind = i64::from(row.table.code());

@@ -8,7 +8,7 @@ fn the_open_organization_publishes_what_its_editors_watch_of_the_account() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
     let store =
-        be_host_base::host_state::AccountStore::open(":memory:").expect("the accounts open");
+        be_host_stack::accounts::AccountStore::open(":memory:").expect("the accounts open");
     let mut state = crate::StackState::open(store).expect("the stack's state opens");
     let published = || {
         be_host_base::watches::published()

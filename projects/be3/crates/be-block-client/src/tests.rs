@@ -581,7 +581,7 @@ impl Harness {
     }
 
     fn database(&self) -> rusqlite::Connection {
-        be_block_sqlite_schema::open(self.server.directory.join("metadata.sqlite")).unwrap()
+        be_lib_sqlite_schema::open(self.server.directory.join("metadata.sqlite")).unwrap()
     }
 
     async fn stop(self) {

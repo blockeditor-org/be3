@@ -437,7 +437,7 @@ impl Server {
     /// account signs out everywhere, and cuts the connections they are on (`cut`): each device
     /// finds its token refused as it connects again.
     pub fn end_sessions(&self, of: &Account) {
-        be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+        be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
             .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
             .execute(
                 "DELETE FROM sessions WHERE account_id = ?1",
@@ -453,7 +453,7 @@ impl Server {
     /// (projects/be3/guides/blocks/keys.md, "Contacts"). Every contact's record is spoiled alike.
     pub fn spoil_contacts(&self, of: &Account) {
         let of = of.id.to_string();
-        be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+        be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
             .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
             .execute(
                 "UPDATE wrapped_keys SET sealed = x'07070707070707070707070707070707'
@@ -472,7 +472,7 @@ impl Server {
     /// straight into the server's data, as a server adding a member on its own would: no
     /// invitation signed them into the organization's log.
     pub fn add_member(&self, of: &Account, name: &str, joiner: &Account) {
-        let added = be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+        let added = be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
             .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
             .execute(
                 "INSERT INTO memberships (organization_id, account_id, role)
@@ -495,7 +495,7 @@ impl Server {
     /// Where `block`'s journal stands in the server's data: the commit its base rests on, the
     /// base's number and the order's last number. None while the block has no journal.
     pub fn journal_of(&self, block: Uuid) -> Option<JournalAt> {
-        let database = be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+        let database = be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
             .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"));
         let mut statement = database
             .prepare(

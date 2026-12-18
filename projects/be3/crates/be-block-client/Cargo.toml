@@ -32,7 +32,7 @@ uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 # The refs database, on every platform: the web build's file is in the
 # browser's origin private file system.
 rusqlite = { workspace = true, features = ["bundled"] }
-be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
+be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { workspace = true, features = [

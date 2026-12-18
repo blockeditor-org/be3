@@ -1241,10 +1241,10 @@ dependencies = [
  "be-block-model",
  "be-block-protocol",
  "be-block-session",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
  "be-lib-net",
+ "be-lib-sqlite-schema",
  "be-server",
  "be-type-example-counter",
  "be-type-image",
@@ -1473,13 +1473,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-block-sqlite-schema"
-version = "0.1.0"
-dependencies = [
- "rusqlite",
-]
-
-[[package]]
 name = "be-block-store"
 version = "0.1.0"
 dependencies = [
@@ -1537,10 +1530,10 @@ dependencies = [
  "be-block-keys",
  "be-block-protocol",
  "be-block-session",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
  "be-lib-failure-budget",
+ "be-lib-sqlite-schema",
  "be-sdk-type-api",
  "be-sdk-type-guest",
  "be-sdk-type-testing",
@@ -1667,10 +1660,9 @@ dependencies = [
 name = "be-host-base"
 version = "0.1.0"
 dependencies = [
- "be-block-protocol",
- "be-block-sqlite-schema",
  "be-host-stack-guest-testing",
  "be-lib-build-id",
+ "be-lib-sqlite-schema",
  "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-type-api",
@@ -1889,7 +1881,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-commit",
  "be-block-fault-relay",
- "be-block-sqlite-schema",
+ "be-lib-sqlite-schema",
  "be-server",
  "be-sim",
  "tokio",
@@ -1943,7 +1935,6 @@ dependencies = [
  "be-block-protocol",
  "be-block-repository",
  "be-block-search-index",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-block-type-host",
  "be-block-vcs",
@@ -1953,6 +1944,7 @@ dependencies = [
  "be-host-staged",
  "be-lib-build-id",
  "be-lib-search",
+ "be-lib-sqlite-schema",
  "be-lib-stable-hash",
  "be-lib-test-pause",
  "be-lib-web-push",
@@ -1984,6 +1976,7 @@ dependencies = [
  "futures-util",
  "imbl",
  "postcard",
+ "rusqlite",
  "serde",
  "serde_bytes",
  "serde_json",
@@ -2333,6 +2326,13 @@ name = "be-lib-snapshot-accept"
 version = "0.1.0"
 dependencies = [
  "be-lib-sha256",
+]
+
+[[package]]
+name = "be-lib-sqlite-schema"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
 ]
 
 [[package]]
@@ -2879,9 +2879,9 @@ dependencies = [
  "be-block-protocol",
  "be-block-search-index",
  "be-block-session",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
+ "be-lib-sqlite-schema",
  "be-lib-test-pause",
  "be-lib-web-push",
  "be-server-portal",

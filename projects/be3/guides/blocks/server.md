@@ -103,15 +103,15 @@ is gone, and collection will race a new child its parent has not listed yet.
 ## be-server
 
 SQLite for metadata (`schema.rs`, checked on open by
-`be_block_sqlite_schema::ensure`, which only lets a schema grow; the host's
+`be_lib_sqlite_schema::ensure`, which only lets a schema grow; the host's
 `host.sqlite3` and the device's `accounts.sqlite3` are checked the same way and
 recreated, the latter signing the device out, when they do not match), an object store (`objects.rs`, "Where objects live"
 below), and postcard frames over a websocket. Every transaction that writes
-begins with `be_block_sqlite_schema::write_transaction`, which takes the write
+begins with `be_lib_sqlite_schema::write_transaction`, which takes the write
 lock up front, so a second connection to the database (a test or tool opening a
 `ServerStore` beside a running server) waits out `BUSY_TIMEOUT` rather than
 failing with `SQLITE_BUSY`. Opening switches the database to WAL with
-`be_block_sqlite_schema::use_wal`, never the bare pragma: of two connections
+`be_lib_sqlite_schema::use_wal`, never the bare pragma: of two connections
 switching a new database at once, the second fails at once with `SQLITE_BUSY`
 (SQLite runs no busy handler there), and `use_wal` waits for the first instead.
 

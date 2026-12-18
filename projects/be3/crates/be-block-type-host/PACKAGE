@@ -41,7 +41,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",
@@ -79,7 +79,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",
@@ -117,7 +117,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",
@@ -155,7 +155,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",
@@ -193,7 +193,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",
@@ -259,7 +259,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",
@@ -297,7 +297,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-sdk-type-testing:be-sdk-type-testing",
                 "//projects/be3/crates/be-server:be-server",
                 "//projects/be3/crates/be-sim:be-sim",

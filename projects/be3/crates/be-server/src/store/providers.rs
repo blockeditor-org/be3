@@ -256,7 +256,7 @@ impl ServerStore {
     pub(crate) async fn provider_room(&self, address: &str) -> Result<(), ServerError> {
         let address = crate::address::address_key_text(address);
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             room_for_sign_in(&transaction, &address)?;
             transaction.commit()?;
             Ok(())
@@ -288,7 +288,7 @@ impl ServerStore {
         let attempt = hash_token(TokenKind::Attempt, attempt);
         let address = crate::address::address_key_text(address);
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             room_for_sign_in(&transaction, &address)?;
             let now = now();
             transaction.execute(
@@ -326,7 +326,7 @@ impl ServerStore {
             hash_token(TokenKind::Attempt, attempt),
         );
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             #[allow(clippy::type_complexity)]
             let row: Option<(String, String, String, String, String, String, String)> = transaction
                 .query_row(
@@ -387,7 +387,7 @@ impl ServerStore {
                 );
                 let browser = hash_token(TokenKind::Session, browser);
                 self.with_database(move |store, database| {
-                    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     // The browser must still be the account that began it, and have proved so
                     // just now: a session that changed or went stale meanwhile links nothing.
                     super::codes::require_fresh_proof(&transaction, &browser, account)?;
@@ -428,7 +428,7 @@ impl ServerStore {
                     (hash_token(TokenKind::Attempt, attempt), begun.device_code);
                 let found = self
                     .with_database(move |_, database| {
-                        let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                        let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                         let held: Option<(String, String)> = transaction
                             .query_row(
                                 "SELECT account_id, email FROM identities WHERE kind = 'oidc' AND subject = ?1",
@@ -526,7 +526,7 @@ impl ServerStore {
             display_name.trim().to_owned(),
         );
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let row: Option<(String, String, String)> = transaction
                 .query_row(
                     "SELECT subject, email, device_code FROM oidc_pending WHERE attempt_hash = ?1 AND expires > ?2",

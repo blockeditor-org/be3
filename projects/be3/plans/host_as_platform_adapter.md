@@ -342,10 +342,12 @@ Each step lands on its own.
       it needs before the root runs.
     - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
-    - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
-      be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block
-      (`device_class`) and be-wasm-stack-api (`staged_for_instance`), and be-host-settings on
-      be-block-content.
+    - **Crates:** besides be-host's settings (above), be-host-desktop depends on be-block,
+      be-block-content and be-block-input, be-host-settings on be-block-content and
+      be-wasm-stack-api, be-host-grants on be-block (`SESSION_EDITORS`), be-wasm-root-host on
+      be-wasm-stack-api (the settings types and `STAGED_APP`), be-host-staged on
+      be-sdk-type-api (`SessionTag`), and be-host-base on be-sdk-type-api and be-wasm-stack-api
+      for the methods it relays (`ops::interfaces`).
 
     Done when: be-host and the crates it links for the platform depend on no block, type,
     server or stack crate, and a rule in projects/monorepo/buck/rust/layers.bzl keeps it so (the `be-host` family

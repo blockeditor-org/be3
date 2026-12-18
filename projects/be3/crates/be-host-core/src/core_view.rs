@@ -2,7 +2,7 @@
 //! state: a host shows its own parts beside it (`be3:root`'s `host-view`).
 
 use be_block_protocol::{InvitationState, OrganizationKind};
-use be_host_base::host_state::SavedAccount;
+use be_host_stack::accounts::SavedAccount;
 pub use be_wasm_stack_api::CoreWait;
 use be_wasm_stack_api::Invitation;
 use be_wasm_stack_api::{
@@ -163,7 +163,7 @@ impl StackState {
             organization: organization.map(|organization| organization.name.clone()),
             company: organization
                 .is_some_and(|organization| organization.kind == OrganizationKind::Company),
-            local: self.account.server == be_host_base::host_state::ServerLocation::Local,
+            local: self.account.server == be_host_stack::accounts::ServerLocation::Local,
             administrator: organization.is_some_and(|organization| {
                 organization.kind == OrganizationKind::Company
                     && organization.role == be_block_protocol::OrganizationRole::Administrator

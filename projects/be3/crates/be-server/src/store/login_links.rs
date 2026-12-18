@@ -122,7 +122,7 @@ impl ServerStore {
         let token_hash = hash_token(TokenKind::LoginLink, token);
         let used = self
             .with_database(move |store, database| {
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 let row: Option<(String, String)> = transaction
                     .query_row(
                         "SELECT account_id, email FROM login_links WHERE token_hash = ?1 AND expires > ?2",

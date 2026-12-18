@@ -4,8 +4,8 @@ use crate::ServerError;
 
 pub fn initialize(connection: &Connection) -> Result<(), ServerError> {
     connection.pragma_update(None, "foreign_keys", true)?;
-    be_block_sqlite_schema::use_wal(connection)?;
-    be_block_sqlite_schema::ensure(connection, SCHEMA)?;
+    be_lib_sqlite_schema::use_wal(connection)?;
+    be_lib_sqlite_schema::ensure(connection, SCHEMA)?;
     connection.execute(
         "INSERT INTO database_instance (id) SELECT randomblob(16)
          WHERE NOT EXISTS (SELECT 1 FROM database_instance)",

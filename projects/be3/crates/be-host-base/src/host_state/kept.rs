@@ -65,31 +65,31 @@ impl From<rusqlite::Error> for Opened {
     }
 }
 
-impl From<be_block_sqlite_schema::SchemaError> for Opened {
-    fn from(error: be_block_sqlite_schema::SchemaError) -> Self {
+impl From<be_lib_sqlite_schema::SchemaError> for Opened {
+    fn from(error: be_lib_sqlite_schema::SchemaError) -> Self {
         match error {
-            be_block_sqlite_schema::SchemaError::Mismatch(problems) => {
+            be_lib_sqlite_schema::SchemaError::Mismatch(problems) => {
                 Self::Incompatible(problems.join("; "))
             }
-            be_block_sqlite_schema::SchemaError::Database(error) => error.into(),
+            be_lib_sqlite_schema::SchemaError::Database(error) => error.into(),
         }
     }
 }
 
 fn with_schema(connection: Connection, schema: &str) -> Result<Connection, Opened> {
     connection.pragma_update(None, "foreign_keys", true)?;
-    be_block_sqlite_schema::ensure(&connection, schema)?;
+    be_lib_sqlite_schema::ensure(&connection, schema)?;
     Ok(connection)
 }
 
 /// Opens the database at `path` with `schema`; one an incompatible build made is deleted and
 /// made afresh, which the person is told of as `cleared`.
-pub(super) fn open_or_clear(
+pub fn open_or_clear(
     path: &Path,
     schema: &str,
     cleared: &str,
 ) -> Result<Connection, HostStateError> {
-    match with_schema(be_block_sqlite_schema::open(path)?, schema) {
+    match with_schema(be_lib_sqlite_schema::open(path)?, schema) {
         Err(Opened::Incompatible(problems)) => {
             for stale in [
                 path.to_owned(),
@@ -104,14 +104,14 @@ pub(super) fn open_or_clear(
                 }
             }
             crate::notices::report(format!("{cleared}: {problems}"));
-            with_schema(be_block_sqlite_schema::open(path)?, schema).map_err(Opened::into_error)
+            with_schema(be_lib_sqlite_schema::open(path)?, schema).map_err(Opened::into_error)
         }
         opened => opened.map_err(Opened::into_error),
     }
 }
 
 /// The settings `table` holds, by key.
-pub(super) fn settings(
+pub fn settings(
     connection: &Connection,
     table: &str,
 ) -> Result<BTreeMap<String, String>, HostStateError> {
@@ -196,7 +196,7 @@ impl Keeper {
     }
 }
 
-pub(super) fn parse_uuid(value: String) -> Result<Uuid, rusqlite::Error> {
+pub fn parse_uuid(value: String) -> Result<Uuid, rusqlite::Error> {
     Uuid::parse_str(&value).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(
             value.len(),

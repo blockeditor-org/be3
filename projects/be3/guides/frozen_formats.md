@@ -27,7 +27,7 @@ A frozen format is one every later build must read, forever. It then changes
 only by adding to it:
 
 - **SQLite.** Add tables, indexes and columns with a default;
-  `be_block_sqlite_schema::ensure` adds them to an existing database on open.
+  `be_lib_sqlite_schema::ensure` adds them to an existing database on open.
   Never drop, rename or retype a column, or change how a value in one is
   written.
 - **CBOR values** (commits, manifests, metadata, registers). Add fields with
