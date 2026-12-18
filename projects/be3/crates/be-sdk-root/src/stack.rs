@@ -195,6 +195,9 @@ impl Stack {
                     Grant::Net,
                     Grant::Sandbox,
                 ],
+                // It serves the root as be-host served it, between the root's passes
+                // (`Root::frame`).
+                between_passes: true,
             },
         );
         let stack = Self(Rc::new(Spoken {

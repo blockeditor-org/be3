@@ -444,10 +444,7 @@ impl ThumbnailReply {
 impl<G: Inline> Core<G> {
     /// Takes over `guest`, the root, which has started, and what it sent while it started; the
     /// root and its apps draw if `draws`, as they have a display.
-    fn new(guest: G, mut sandbox: Server, draws: bool) -> Result<Self, String> {
-        // The block stack's instance serves the root as be-host served it, between the root's
-        // passes (`Root::frame`).
-        sandbox.serve_between_passes(be_wasm_stack_api::STAGED_APP);
+    fn new(guest: G, sandbox: Server, draws: bool) -> Result<Self, String> {
         let mut core = Self {
             guest,
             tally: be_wasm_guest_host::tally::Tally::default(),

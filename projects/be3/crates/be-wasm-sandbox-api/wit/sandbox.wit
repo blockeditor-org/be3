@@ -109,6 +109,11 @@ interface sandbox {
         memory-limit: u64,
         /// What it may do beside its frames.
         grants: list<grant>,
+        /// Whether it serves the guest as the guest's host would (the block stack's instance
+        /// serves the root), rather than drawing for it: what it sends is handed the guest
+        /// only as a pass of the guest's starts, while the host holds it, and its sleeps are
+        /// the ones the host's clock moves to as the guest's next due work.
+        between-passes: bool,
     }
 
     /// An instance of a source. Dropping it stops it, even in the middle of a

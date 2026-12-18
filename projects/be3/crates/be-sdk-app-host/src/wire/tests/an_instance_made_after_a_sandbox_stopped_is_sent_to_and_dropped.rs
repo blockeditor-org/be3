@@ -33,6 +33,7 @@ fn an_instance_made_after_a_sandbox_stopped_is_sent_to_and_dropped() {
                 name: "worker".to_owned(),
                 memory_limit: 1 << 20,
                 grants: Vec::new(),
+                between_passes: false,
             },
         );
         be_sdk_api::ops::guest::spawn(async move {

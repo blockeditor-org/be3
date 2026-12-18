@@ -141,6 +141,7 @@ impl Raw {
             name: format!("worker {module}"),
             memory_limit: MEMORY_LIMIT,
             grants: Vec::new(),
+            between_passes: false,
         };
         Self {
             sender: RawSender(Rc::new(Instance::new(source, config))),

@@ -92,6 +92,7 @@ fn type_module_granted(app: &str, grants: Vec<Grant>) -> Instance {
             name: format!("{app}'s types"),
             memory_limit: 16 << 20,
             grants,
+            between_passes: false,
         },
     )
 }
@@ -244,6 +245,7 @@ async fn run(command: &str) -> Result<String, String> {
                     name: "an app".to_owned(),
                     memory_limit: 1 << 30,
                     grants: Vec::new(),
+                    between_passes: false,
                 },
             );
             instance

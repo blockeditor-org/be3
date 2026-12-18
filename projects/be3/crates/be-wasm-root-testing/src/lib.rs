@@ -169,6 +169,7 @@ impl Frames {
                     // library alone fills much of.
                     memory_limit: 1 << 30,
                     grants: Vec::new(),
+                    between_passes: false,
                 },
             ))
         });
@@ -403,6 +404,7 @@ impl Frames {
                     name: "painter".to_owned(),
                     memory_limit: 16 << 20,
                     grants: Vec::new(),
+                    between_passes: false,
                 },
             ))
         }));
