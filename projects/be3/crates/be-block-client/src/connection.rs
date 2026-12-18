@@ -661,8 +661,10 @@ impl Connection {
             join,
             answered: false,
         };
+        // Through the connection, so the join is a request `settle` waits on
+        // (`awaited_requests`).
         let joining = be_block_protocol::ask::<JoinedSession, _>(
-            &self.peer,
+            self,
             Some(organization),
             Query::Session { block, tag },
             true,

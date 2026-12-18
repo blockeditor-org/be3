@@ -172,24 +172,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
 
-## 65. The server requests the block client awaits
-
-Left from the requests the block client awaits (projects/be3/guides/test_host.md, Settled, from the
-executor; be-block-client, be-host-stack):
-- A connection is declared lost on real time (`ANSWER_WAIT` + `PONG_WAIT`, about 25 s), so
-  `a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost` waits
-  that long each run. Done when: the client's clock in be-host follows the frame clock, and the
-  test moves it past the wait with drive.
-- `Connection::join` asks for a session on the `net::Peer` below the counting `Caller`, so
-  `settle` does not wait for a hosted block's join. Done when: it is counted, or
-  projects/be3/guides/blocks/client.md says why not.
-- Reads after some pushes are still counted though they read whole things again (`MailboxChanged`
-  to `account_notices` and `contacts`, `MutesChanged` to `mutes`, `Roots` to `owner_offers`,
-  `KeysChanged` to `relearn_locked`): harmless while the server answers, but each holds `settle`
-  until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
-- `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
-  awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
-
 ## 67. Rounds
 
 Left from rounds and the root under them (projects/be3/guides/test_host.md, Rounds; be-sim,
