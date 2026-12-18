@@ -384,9 +384,17 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   surface edits is `frame-done`'s `ime`. Choosing and saving files are the
   platform's own dialogs, which `be3:root` does not carry yet. `frame-request` carries the frame clock's
   time and the host's wall clock (`wall-clock`), the only clocks a root reads, the host's
-  time zone (`utc-offset`, seconds east of UTC), and the host's one window (`window`: its
-  size in points and its pixels per point), which a root lays its surfaces out in, resizing
-  them as it changes.
+  time zone (`utc-offset`, seconds east of UTC), and its windows (`windows`: the host's own
+  first, then each the root opened, by its id, with its size in points and its pixels per
+  point), which a root lays its surfaces out in, resizing them as they change.
+  A root opens windows of its own beside the host's (be-sdk-root's `OpenedWindows`): it asks
+  with be-lib-ui-types' `WindowRequest`s (`frame-done.window-requests`, in their encoding),
+  names each window by the id it chose in its layer list and input, and hears what came of
+  them as `WindowReport`s (`frame-request.reports`). be-host shows each as a beui `Window` of
+  its document, drawing that window's layers (`src/root/window.rs`), so beui hosts it as it
+  hosts windows on the platform: a window of its own where the platform opens them, an overlay
+  in the host's window under winit. It closes again at once, reporting `Closed`, a window asked
+  open by the host's own id or by one open already, and on the page every one.
   A root, single-threaded as every guest is, starts no threads, and nothing
   it runs waits: it runs on the host's frame thread. The root's
   `paintings` export answers what its surfaces painted, in

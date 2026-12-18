@@ -11,7 +11,11 @@ fn a_root_paints_its_own_surface_with_beui_in_the_hosts_fonts() {
             wall_clock: 0,
             utc_offset: 0,
             preferences: Default::default(),
-            window: window(),
+            windows: vec![be_wasm_root_api::ShownWindow {
+                window: None,
+                size: window(),
+            }],
+            reports: Vec::new(),
             describe: false,
             held: None,
             presents_late: false,

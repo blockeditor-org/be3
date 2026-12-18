@@ -90,9 +90,10 @@ use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_layers::LayerList;
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
+use be_lib_ui_types::window::{WindowReport, WindowRequest};
 use be_sdk_api::HostWindowId;
 use be_sdk_app_host::pacing::FrameClock;
-use be_wasm_root_api::{FrameRequest, WindowSize};
+use be_wasm_root_api::FrameRequest;
 use be_wasm_root_host::Root;
 use beui::{CursorIcon, Input, WindowId};
 #[cfg(target_arch = "wasm32")]
@@ -279,6 +280,10 @@ pub struct RootShell {
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
+    /// What happened to the windows the root opened, for its next frame
+    /// (`frame-request.reports`): on the page, each it asked open, which the page's one window
+    /// closes again at once.
+    window_reports: Vec<WindowReport>,
     /// The layers of the root's last frame in the host's one window, kept while drive automates
     /// the window, whose `hit` names the topmost layer under a point and its placers.
     layers: be_lib_layers::WindowLayers,
@@ -533,6 +538,7 @@ impl RootShell {
             core,
             document,
             surfaces,
+            window_reports: Vec::new(),
             layers: be_lib_layers::WindowLayers::default(),
             input: Vec::new(),
             root: None,
@@ -1025,16 +1031,30 @@ impl RootShell {
             context.request_repaint();
         }
         self.describing = describing;
+        // The host's own window, and natively each the root opened.
+        #[cfg(not(target_arch = "wasm32"))]
+        let windows = {
+            self.window_reports
+                .extend(self.surfaces.take_reports(&mut self.document));
+            self.surfaces
+                .windows((area.width(), area.height()), context.pixels_per_point())
+        };
+        #[cfg(target_arch = "wasm32")]
+        let windows = vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: be_wasm_root_api::WindowSize {
+                width: area.width(),
+                height: area.height(),
+                pixels_per_point: context.pixels_per_point(),
+            },
+        }];
         let request = FrameRequest {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
             utc_offset,
             preferences: be_sdk_api::ops::encode(&context.preferences()),
-            window: WindowSize {
-                width: area.width(),
-                height: area.height(),
-                pixels_per_point: context.pixels_per_point(),
-            },
+            windows,
+            reports: WindowReport::encode_all(&std::mem::take(&mut self.window_reports)),
             describe: describing,
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
             // `drive present late`).
@@ -1055,6 +1075,7 @@ impl RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let mut request = request;
             let started = since(Instant::now());
             let mut passes = 0;
             let mut until = deadline;
@@ -1081,6 +1102,8 @@ impl RootShell {
                     Ok(done) => done,
                     Err(why) => return self.stopped(&why),
                 };
+                // Its windows' reports are told once, in the frame's first pass.
+                request.reports.clear();
                 // What waits for the root once its frame is done (the completion of a deadline
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
@@ -1228,6 +1251,25 @@ impl RootShell {
         time: Duration,
         done: be_wasm_root_api::FrameDone,
     ) -> Option<RootWindow> {
+        self.root.as_ref()?;
+        // What the root asked of the windows it opens.
+        let requests = match WindowRequest::decode_all(&done.window_requests) {
+            Ok(requests) => requests,
+            Err(why) => {
+                self.stopped(&why);
+                return None;
+            }
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        self.surfaces.request(requests, &mut self.document);
+        // The page shows one window: each the root asks open is closed again at once.
+        #[cfg(target_arch = "wasm32")]
+        self.window_reports.extend(
+            requests
+                .iter()
+                .filter(|request| matches!(request, WindowRequest::Open { .. }))
+                .map(|request| WindowReport::Closed(request.window())),
+        );
         let root = self.root.as_mut()?;
         // What the root's router delivered to the program windows it placed, which each hears
         // as its view would have caught it.

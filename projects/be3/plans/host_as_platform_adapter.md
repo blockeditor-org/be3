@@ -247,22 +247,23 @@ Each step lands on its own.
     - Background sync has no caller until a platform schedules one.
 
 
-23. **The root opens OS windows and offscreen windows.** The root has the host's one window today.
-    `be3:root` gains window requests and reports (`WindowRequests`, `WindowReports`): the root opens
-    a window per display, floats dock tabs out and lets popups escape their window, and opens
-    offscreen windows the host composites into a texture. With them, a lock layer per window or
+23. **The root opens OS windows and offscreen windows.** The root opens windows beside the host's
+    own (made: projects/be3/guides/apps/runtime.md; `frame-done.window-requests` and
+    `frame-request.windows` and `reports`, in be-lib-ui-types' `WindowRequest` and `WindowReport`).
+    What is left, each landing on its own: offscreen windows (`WindowPlacement::Offscreen`) the
+    host composites into a texture; and with them the root opens a window per display, floats
+    dock tabs out and lets popups escape their window. With them, a lock layer per window or
     display, each its size; a floating window kept within the work area of the display it is on,
     not the view it opened from; an `at-pointer` window opened at the pointer as the window it was
     last seen in saw it, in desktop points (`Opener::pointer` is noted only for the main window in
     `Root::input`); intercepted chords per window; and files dragged from outside
     named by the window they are over (beui's `Incoming::FileDrag`, `Program::file_drag` and
     be-host's `Taken::Files` name none, so the host hands the root every drag as its main
-    window's). be3:root's frame names
-    windows by id rather than the host's one window (`FrameRequest::window`). An offscreen
+    window's); and what a frame asks of a window (`ime`, `cursor`, `pointer-locked`,
+    `every-sample`, `accessibility`) per window, not of the host's own alone. An offscreen
     window's texture is composited only when it has damage and handed back by handle on the
-    host's device. Done when: a root test opens a second window, draws a layer list into it and
-    closes it, natively; and one opens an offscreen window, draws an app's surface into it and
-    reads the texture back. The root's window interface is the window contract's
+    host's device. Done when: a root test opens an offscreen window, draws an app's surface into
+    it and reads the texture back. The root's window interface is the window contract's
     (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
     API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.

@@ -37,7 +37,7 @@ use crate::{
     APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_STATISTICS, ORIGIN, PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK,
+    OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, SECOND_COLOR, WINDOW_CLOSED, SECOND_LAYER, SECOND_SIZE, SECOND_WINDOW, ORIGIN, PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK,
     ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN,
     SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED, SESSION_SHOWN,
     SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA,
@@ -104,6 +104,8 @@ struct Root {
     /// Whether it says each catalog it tells its apps (`CATALOG_TOLD`): once it started the
     /// stack's instance, so a host that never has it start one is opened no such page.
     reports_catalog: Rc<std::cell::Cell<bool>>,
+    /// Its second window, while `OPENS_WINDOW` has it open.
+    windows: Rc<RefCell<be_sdk_root::OpenedWindows>>,
     /// Wakes the root, and so its host, for a frame its beui document wants.
     waker: Waker,
 }
@@ -182,8 +184,20 @@ impl Root {
             stack: Rc::default(),
             let_go: Rc::default(),
             reports_catalog,
+            windows: Rc::default(),
             waker,
         }
+    }
+
+    /// Opens its second window, or closes it while it is open: drawn from the next frame.
+    fn toggle_window(&self) {
+        let second = be_lib_ui_types::WindowId::from_raw(SECOND_WINDOW);
+        let mut windows = self.windows.borrow_mut();
+        match windows.is_open(second) {
+            true => windows.close(second),
+            false => windows.open(second, vec2(SECOND_SIZE.0, SECOND_SIZE.1)),
+        }
+        self.waker.wake();
     }
 
     /// Spawns the block stack's instance with its grants, once, and starts it for a local
@@ -614,6 +628,17 @@ impl Root {
                         self.pick_file();
                         None
                     }
+                    Some(key) if key == OPENS_MAIN_WINDOW => {
+                        self.windows
+                            .borrow_mut()
+                            .open(be_lib_ui_types::WindowId::MAIN, vec2(SECOND_SIZE.0, SECOND_SIZE.1));
+                        self.waker.wake();
+                        None
+                    }
+                    Some(key) if key == OPENS_WINDOW => {
+                        self.toggle_window();
+                        None
+                    }
                     Some(key) if key == SAVES_FILE => {
                         self.save_file();
                         None
@@ -901,6 +926,27 @@ fn invalid_tree() -> Vec<u8> {
 /// Escape while the dialog is open but the focus
 /// is outside it. With the focus in the dialog, Escape is its document's, which closes it once
 /// nothing in it (a popup) took the key first.
+/// The second window's one layer: `SECOND_COLOR` over all of it, taking no input.
+fn second_layer() -> be_lib_layers::Layer {
+    let (width, height) = SECOND_SIZE;
+    be_lib_layers::Layer {
+        id: SECOND_LAYER,
+        surface: Surface::Fill,
+        size: (width as u32, height as u32),
+        transform: be_lib_layers::Affine::IDENTITY,
+        clip: be_lib_geometry::Rect::from_min_size(pos2(0.0, 0.0), be_lib_geometry::vec2(width, height)),
+        corner_radius: 0.0,
+        opacity: 1.0,
+        fill: Some(SECOND_COLOR),
+        shown: true,
+        input: LayerInput {
+            hit: Area::Nowhere,
+            focuses: false,
+            ..LayerInput::default()
+        },
+    }
+}
+
 fn chords(escape: bool) -> Vec<KeyChord> {
     let mut chords = vec![
         KeyChord::new(OPENS_DIALOG, Modifiers::NONE),
@@ -913,6 +959,8 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(RESPAWNS_STACK, Modifiers::NONE),
         KeyChord::new(PICKS_FILE, Modifiers::NONE),
         KeyChord::new(SAVES_FILE, Modifiers::NONE),
+        KeyChord::new(OPENS_WINDOW, Modifiers::NONE),
+        KeyChord::new(OPENS_MAIN_WINDOW, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));
@@ -1174,6 +1222,16 @@ impl frames::exports::Guest for Root {
         let root = self.clone();
         Box::pin(async move {
             let time = Duration::from_nanos(request.time);
+            let closed = root
+                .windows
+                .borrow_mut()
+                .heard(&request)
+                .expect("the root's host tells it of its windows");
+            for window in closed {
+                be_wasm_ops::guest::spawn(async move {
+                    let _ = say(format!("{WINDOW_CLOSED}{}", window.raw())).await;
+                });
+            }
             root.own(time, Duration::from_nanos(request.wall_clock))
                 .await
                 .expect("the root's host gives it fonts and a device to draw its own surface on");
@@ -1307,12 +1365,19 @@ impl frames::exports::Guest for Root {
                 };
                 layers.push(layer);
             }
-            let list = LayerList {
+            let mut list = LayerList {
                 windows: vec![WindowLayers {
                     window: None,
                     layers,
                 }],
             };
+            let second = be_lib_ui_types::WindowId::from_raw(SECOND_WINDOW);
+            if root.windows.borrow().is_open(second) {
+                list.windows.push(WindowLayers {
+                    window: Some(second),
+                    layers: vec![second_layer()],
+                });
+            }
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
             let owes = embedding.owes();
@@ -1419,6 +1484,7 @@ impl frames::exports::Guest for Root {
                 },
                 host_input,
                 apps_in_use: None,
+                window_requests: root.windows.borrow_mut().take_requests(),
                 locked: root.lock.borrow().is_some(),
             }
         })
