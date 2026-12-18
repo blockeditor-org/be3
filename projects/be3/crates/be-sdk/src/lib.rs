@@ -55,7 +55,7 @@ pub use be_sdk_api::clipboard;
 pub use be_sdk_api::desktop;
 pub use be_sdk_api::{
     AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, ArtifactAction,
-    AudioCommand, AudioOutput, AudioSource, AudioStatus, BlockAgent, BlockCommand, BlockFilter,
+    AudioOutput, BlockAgent, BlockCommand, BlockFilter,
     BlockLocation, BlockMute, BlockPick, BlockTypeDescriptor, CapturedChord, CapturedTrigger,
     Catalog, ChildContent, ChildId, ChildLayer, ChildMode, ChildOperations, ChildPlacement,
     ChildPreview, ChildStatus, ConflictSide, ContactsWatch, CreationProgress, CursorIcon,

@@ -3262,32 +3262,6 @@ pub mod shell_types {
         pub editors: Vec<EditorDescriptor>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct AudioSource {
-        pub media_type: String,
-        pub bytes: Vec<u8>,
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum AudioCommand {
-        Load(AudioSource),
-        Toggle,
-        Reset,
-    }
-
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
-    #[schema(unfrozen)]
-    pub struct AudioStatus {
-        pub playing: bool,
-        pub position_micros: u64,
-        pub duration_micros: Option<u64>,
-        pub error: Option<String>,
-    }
-
     /// The menu of one of the editor's views, replacing the one it sent for
     /// that view before. The menu of the view that holds the editor's
     /// content is its frame's (a placer reads it as `child-status.menu`);
@@ -3389,8 +3363,6 @@ pub mod shell_types {
         Present(bool),
         /// The editor asks the host to move its view.
         ChangeView(ViewChange),
-        /// Loads, plays or pauses, or stops the editor's audio.
-        PlayAudio(AudioCommand),
         /// Where the editor's focus is now.
         Focused(Focus),
         /// Whether the editor, shown as a dialog, answers a dismissal itself
@@ -3448,19 +3420,9 @@ pub mod shell_types {
 /// What an editor tells the shell around it.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod shell {
-    pub use super::shell_types::AudioStatus;
     pub use super::shell_types::Catalog;
     pub use super::shell_types::ChildStatus;
     pub use super::shell_types::ShellMessage;
-
-    /// The status of the audio the editor plays, watched like preferences once
-    /// it plays any.
-    #[resource]
-    pub trait AudioStatusWatch {
-        #[constructor]
-        fn new(instance: crate::EditorInstanceId);
-        async fn next(&self) -> AudioStatus;
-    }
 
     /// The statuses of the children an editor placed. `next` answers with every
     /// status that changed since the last answer, the latest of each child.
@@ -6539,7 +6501,7 @@ pub use host_services::{
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{
-    ArtifactDescription, AudioCommand, AudioSource, AudioStatus, Catalog, ChildPreview,
+    ArtifactDescription, Catalog, ChildPreview,
     CreationProgress, DialogAnswer, DialogStatus, DropAction, EditorDescriptor, ExporterDescriptor,
     FitArea, OfferedClipItem, PreviewImage, Stopped, TemplateDescriptor, ViewChange,
 };

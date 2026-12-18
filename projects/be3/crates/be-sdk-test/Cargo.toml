@@ -26,6 +26,8 @@ serde.workspace = true
 uuid = { workspace = true, features = ["default"] }
 be-sdk-window-stack = { path = "../be-sdk-window-stack" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 
 [dev-dependencies]
 be-type-text = { path = "../be-type-text" }

@@ -61,7 +61,6 @@
 //! frame the root answers after its children draws once it has, from a later host frame. The
 //! native-only parts, the desktop, program windows and the login session, are left out.
 
-mod audio;
 #[cfg(target_arch = "wasm32")]
 mod canvases;
 mod file_dialogs;
@@ -272,8 +271,6 @@ pub struct RootShell {
     pub(crate) background: bool,
     /// What the host's platform asks of the block stack for its pushes, through the root.
     push: PushRelay,
-    /// The players the root asked for its apps' sound.
-    players: audio::Players,
     /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
     /// own block stack, which it steps each frame and the root shows.
     core: Platform,
@@ -536,7 +533,6 @@ impl RootShell {
             #[cfg(not(target_arch = "wasm32"))]
             background: false,
             push: PushRelay::default(),
-            players: audio::Players::default(),
             core,
             document,
             surfaces,
@@ -1308,7 +1304,6 @@ impl RootShell {
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
         thumbnails::serve_thumbnails(root);
-        self.players.serve(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {

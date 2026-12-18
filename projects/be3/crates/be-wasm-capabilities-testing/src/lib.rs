@@ -22,6 +22,8 @@
 //!   may send, and reports what it fetched or `failed` and why;
 //! - `hold URL`: opens a WebSocket to URL, reports `holding` once it opened and keeps it open;
 //! - `panic`: panics, which stops the guest;
+//! - `play FRAMES`: opens a sound stream of mono at 8 kHz, writes FRAMES frames rising from 0
+//!   towards 1, waits for them to play and reports `played FRAMES` as the stream counts them;
 //! - `sleep MILLISECONDS`: sleeps that long on its host's frame clock, which WASI reads to it as
 //!   its monotonic one, and reports `slept` once that clock has passed it;
 //! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
@@ -32,6 +34,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_capabilities_api::{
+    audio::{Format, guest as audio},
     net::{Header, Request, guest as net},
     timers::guest as timers,
 };
@@ -305,6 +308,20 @@ async fn run(command: &str) -> Result<String, String> {
             Ok("holding".to_owned())
         }
         ["panic"] => panic!("asked to panic"),
+        ["play", frames] => {
+            let frames: usize = frames.parse().map_err(|_| "not a number")?;
+            let called = |error: be_wasm_ops::OpError| format!("{error:?}");
+            let output = audio::Output::new(Format {
+                rate: 8000,
+                channels: 1,
+            });
+            output.opened().await.map_err(called)??;
+            let samples = (0..frames).map(|at| at as f32 / frames as f32).collect();
+            output.write(samples).await.map_err(called)??;
+            output.drained().await.map_err(called)?;
+            let played = output.played().await.map_err(called)?;
+            Ok(format!("played {played}"))
+        }
         ["sleep", milliseconds] => {
             let milliseconds: u64 = milliseconds.parse().map_err(|_| "not a number")?;
             let until = monotonic() + milliseconds * 1_000_000;

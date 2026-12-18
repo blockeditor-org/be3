@@ -19,7 +19,7 @@ use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragStart, ShellMessage};
 use be_sdk_api::{
-    AccessLevel, AccessListing, ArtifactAction, AudioCommand, AudioSource, AudioStatus, BlockAgent,
+    AccessLevel, AccessListing, ArtifactAction, BlockAgent,
     BlockCommand, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement,
     ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FileSave, FitArea,
     HostPanel, HostView, HostWindowId, LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView,
@@ -523,7 +523,6 @@ pub enum Pushed {
     Peers,
     Histories,
     Artifacts,
-    Audio,
     Focus,
     Catalog,
     Shows,
@@ -547,11 +546,10 @@ pub enum Pushed {
 }
 
 impl Pushed {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 17] = [
         Self::Peers,
         Self::Histories,
         Self::Artifacts,
-        Self::Audio,
         Self::Focus,
         Self::Catalog,
         Self::Shows,
@@ -665,8 +663,6 @@ pub struct EditorHost {
     drops: Rc<RefCell<HashMap<ViewId, ViewDrops>>>,
     children: Rc<RefCell<Children>>,
     child_statuses: Rc<RefCell<HashMap<ChildId, ChildStatus>>>,
-    plays_audio: Rc<Cell<bool>>,
-    audio_status: Rc<RefCell<AudioStatus>>,
     presenting: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
@@ -2396,42 +2392,6 @@ impl EditorHost {
         Asked::of(self.ask(|| host_services::set_phone_layout(on)))
     }
 
-    pub fn load_audio(&self, media_type: impl Into<String>, bytes: Vec<u8>) {
-        self.command_audio(AudioCommand::Load(AudioSource {
-            media_type: media_type.into(),
-            bytes,
-        }));
-    }
-
-    pub fn play_audio(&self) {
-        self.command_audio(AudioCommand::Toggle);
-    }
-
-    pub fn reset_audio(&self) {
-        self.command_audio(AudioCommand::Reset);
-    }
-
-    fn command_audio(&self, command: AudioCommand) {
-        self.plays_audio.set(true);
-        self.tell(ShellMessage::PlayAudio(command));
-    }
-
-    /// Whether the editor ever played audio, so its status is worth watching.
-    pub(crate) fn plays_audio(&self) -> bool {
-        self.plays_audio.get()
-    }
-
-    pub fn audio(&self) -> AudioStatus {
-        self.audio_status.borrow().clone()
-    }
-
-    pub fn set_audio(&self, status: AudioStatus) {
-        *self.audio_status.borrow_mut() = status;
-        self.push(Pushed::Audio);
-        // A status comes from a task watching the host's player, not from a call the host made
-        // to the editor, so nothing else tells the runtime this editor has a frame to draw.
-        self.waker.wake();
-    }
 
     /// Sends `request` through the host, the app's only network on any platform, and answers
     /// with the response's status and headers once they arrive; the body follows as it

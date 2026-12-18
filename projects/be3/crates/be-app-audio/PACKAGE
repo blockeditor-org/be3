@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-audio-play:be-lib-audio-play",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-type-audio:be-type-audio",
                 "//projects/be3/crates/beui:beui",

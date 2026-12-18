@@ -1,6 +1,5 @@
 //! What a host and an app say to each other on a `Wire`, in the host's terms: `Outbound` and the
 //! calls it carries, `Heard`, and visiting the block ids that cross the protocol (`BlockIds`).
-use be_sdk_api::AudioStatus;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::BlockLocation;
 use be_sdk_api::Catalog;
@@ -72,7 +71,6 @@ pub enum EditorCall {
         open: be_sdk_api::ops::MethodId,
         value: std::sync::Arc<Vec<u8>>,
     },
-    AudioStatus(AudioStatus),
     CommitCreation,
     RegenerateArtifact(Vec<u8>),
     RenderClip {
@@ -171,12 +169,10 @@ pub enum Heard {
 pub fn instance_of(call: &ShellCall) -> Option<EditorInstanceId> {
     match call {
         ShellCall::Tell { instance, .. }
-        | ShellCall::ChildStatusesWatchNew { instance, .. }
-        | ShellCall::AudioStatusWatchNew { instance, .. } => Some(*instance),
+        | ShellCall::ChildStatusesWatchNew { instance, .. } => Some(*instance),
         ShellCall::ChildStatusesWatchNext { .. }
         | ShellCall::BlockTypesWatchNew { .. }
-        | ShellCall::BlockTypesWatchNext { .. }
-        | ShellCall::AudioStatusWatchNext { .. } => None,
+        | ShellCall::BlockTypesWatchNext { .. } => None,
     }
 }
 

@@ -73,6 +73,10 @@ pub struct Capabilities {
     /// worker reaches it.
     #[cfg(target_arch = "wasm32")]
     pub net: bool,
+    /// The device's sound output natively, which the root grants its apps (`grant.audio`); where
+    /// there is none, their streams say they cannot open.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub audio: Option<std::sync::Arc<dyn be_wasm_host::capabilities::Audio>>,
     /// Where the directories granted as files are kept, one per name: under the host's data
     /// directory, or on the web a directory of the origin private file system.
     pub files: Option<std::path::PathBuf>,
@@ -693,6 +697,16 @@ impl Server {
         for grant in asked {
             match grant {
                 api::Grant::Net => grants.net = Some(self.net()?),
+                // Where the host has no output its streams say they cannot open.
+                #[cfg(not(target_arch = "wasm32"))]
+                api::Grant::Audio => {
+                    grants.audio = Some(self.capabilities.audio.clone().unwrap_or_else(|| {
+                        Arc::new(be_wasm_host::capabilities::NoOutput)
+                            as Arc<dyn be_wasm_host::capabilities::Audio>
+                    }))
+                }
+                #[cfg(target_arch = "wasm32")]
+                api::Grant::Audio => grants.audio = true,
                 // Natively a staged app's sleeps are counted as its own (`pending_sleeps_between_passes`).
                 #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Timers => {
