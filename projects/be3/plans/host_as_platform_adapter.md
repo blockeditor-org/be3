@@ -279,15 +279,13 @@ Each step lands on its own.
     every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
     shell flag). Done when: the decision records what was decided, and later steps are added here.
 
-27. **Granting and revoking while an instance runs.**
-    (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Required"). The sandbox API
-    grants and revokes an interface on a running instance; the root keeps each instance at the
-    union of its open editors' grant sets (session editor, tab, preview, shell, headless), limited
-    to what the person approved for the app; revoking ends the grant's watches and pending calls.
-    An app open only as a preview then holds no published calls, and the shell's grants go once no
-    shell editor is open. Done with tests in be-wasm-sandbox-host and be-sdk-root. Touches
-    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-grants'
-    `platform_grant`.
+27. **Granting while a web instance runs.** Natively, the root keeps each instance at the union
+    of its open editors' grants (be-sdk-root's `GrantsHeld`) through `instance.grant` and
+    `instance.revoke`. The web's sandbox refuses both, so a web instance keeps what it was spawned
+    with (sound). Left: the web's shim regrants net and sound on a running worker, ending what a
+    revoked grant holds with `denied` as be-wasm-capabilities-host's `Serving::regrant` does, with a
+    Chromium test (be-wasm-root-web-testing). Touches be-wasm-sandbox-host's web half and the
+    capabilities shim.
 
 29. **Sound on the web.** Apps play sound as PCM through `be3:capabilities`' `audio`, decoded in
     the guest (be-lib-audio-play), and natively be-host-audio plays it over cpal. On the web the

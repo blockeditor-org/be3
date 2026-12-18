@@ -288,9 +288,6 @@ struct Core<G> {
         Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
     /// The file dialogs the root asked for that the host has not taken yet.
     file_asks: Vec<FileAsk>,
-    /// The instance the root last named its session's editor's (`host.set-shell`), until the
-    /// host takes it.
-    shell: Option<Option<u64>>,
     /// The root's file dialog calls the host has yet to answer, by the id it answers them by:
     /// its saves, and its picks (`pick_replies`).
     file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
@@ -525,7 +522,6 @@ impl<G: Inline> Core<G> {
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
             file_asks: Vec::new(),
-            shell: None,
             file_replies: std::collections::BTreeMap::new(),
             pick_replies: std::collections::BTreeMap::new(),
             next_file: 0,
@@ -950,12 +946,6 @@ impl<G: Inline> Core<G> {
         let app = self.app_of(instance);
         self.file_asks.push(FileAsk { id, app, kind });
         id
-    }
-
-    /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`): none named, `Some(None)`; nothing named since, `None`.
-    fn take_shell(&mut self) -> Option<Option<u64>> {
-        self.shell.take()
     }
 
     /// The file dialogs the root asked for since the last call, oldest first.
@@ -1637,10 +1627,6 @@ impl<G: Inline> Core<G> {
                     &std::mem::take(&mut self.settings_writes),
                 ),
             },
-            host::embed::Call::SetShell { instance, reply } => {
-                self.shell = Some(instance);
-                reply.send(&mut self.connection, &());
-            }
             host::embed::Call::PickFile {
                 instance,
                 filter,

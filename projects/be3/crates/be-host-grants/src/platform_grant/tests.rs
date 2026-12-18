@@ -7,8 +7,8 @@ mod a_granted_instance_hears_what_is_published_and_its_calls_are_taken;
 mod a_shell_only_call_queued_before_the_shell_moves_on_is_never_taken;
 mod an_extension_is_granted_only_to_an_app_that_names_it_on_a_host_that_offers_it;
 mod an_instance_holds_at_most_so_many_watches_open;
+mod the_shell_is_held_by_root_and_handle_and_lost_as_its_instance_goes;
 mod only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls;
-mod the_shell_is_named_by_root_and_handle_and_cleared_as_its_root_goes;
 mod two_be_hosts_in_a_process_each_name_the_shell_among_their_own_instances;
 
 fn app(extensions: &[&str]) -> AppManifest {
@@ -69,6 +69,14 @@ fn desktop() -> AppManifest {
     desktop
 }
 
+/// Grants the instance `instance` of `root`, of `app`, the desktop again, holding the shell or
+/// not (`extension-grant.shell`), as its root does while it runs.
+fn grant_shell(app: &AppManifest, root: u64, instance: u64, holds: bool) {
+    grant(app, "be3:desktop", root, instance, holds)
+        .expect("granted")
+        .expect("offered on this host");
+}
+
 /// An instance's end of its channel, with the guest's end it talks to.
 struct Ends {
     guest: Connection,
@@ -82,7 +90,7 @@ impl Ends {
     }
 
     fn granted_as(extension: &str, app: &AppManifest, root: u64, instance: u64) -> Self {
-        let make = grant(app, extension, root, instance)
+        let make = grant(app, extension, root, instance, false)
             .expect("granted")
             .expect("offered on this host");
         Self {

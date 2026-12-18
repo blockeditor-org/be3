@@ -332,11 +332,6 @@ pub struct RootShell {
     held: Option<String>,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
-    /// The root that last named its session's shell (`platform_grant::set_shell`), while it runs.
-    shell_named_by: Option<u64>,
-    /// Whether the root says its session's editor shows: it named that editor's instance
-    /// (`host.set-shell`) and has not let go of it since.
-    session_shows: bool,
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
@@ -558,8 +553,6 @@ impl RootShell {
             hitting: false,
             hit: None,
             roots_started: 0,
-            shell_named_by: None,
-            session_shows: false,
             file_dialogs: Default::default(),
             data_read: Default::default(),
             dropped: std::collections::HashMap::new(),
@@ -585,29 +578,6 @@ impl RootShell {
             in_step: None,
             dev_workspace: None,
             opened_links: Vec::new(),
-        }
-    }
-
-    /// Reads what the editors it serves for the root (`Forwarded`) watch and call of the
-    /// published interfaces its own block stack publishes, as its own runtimes' are read: the
-    /// platform's own reach an app through its grant, never through here
-    /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
-    fn relay_published(&mut self) {
-        // The instance the root's session's editor runs in alone holds the shell's watches and
-        // calls (`platform_grant::set_shell`), by the root that named it: once that root is gone
-        // or replaced, no instance does.
-        let running = self.root.as_ref().map(|_| self.roots_started);
-        if self.shell_named_by.is_some() && self.shell_named_by != running {
-            be_host_grants::platform_grant::clear_shell();
-            self.shell_named_by = None;
-            self.session_shows = false;
-        }
-        if let (Some(root), Some(started)) = (self.root.as_mut(), running)
-            && let Some(shell) = root.take_shell()
-        {
-            be_host_grants::platform_grant::set_shell(started, shell);
-            self.shell_named_by = Some(started);
-            self.session_shows = shell.is_some();
         }
     }
 
@@ -822,10 +792,6 @@ impl RootShell {
     fn let_go_of_root(&mut self) {
         // What the host wrote of its settings for the root it applies itself.
         self.core.drain_display_writes(None);
-        // No instance of the stopped root holds the shell any more.
-        be_host_grants::platform_grant::clear_shell();
-        self.shell_named_by = None;
-        self.session_shows = false;
         self.push.stopped();
         self.next = None;
         self.owes.clear();
@@ -1636,7 +1602,6 @@ impl beui::native::Program for RootShell {
         }
         // What the root's editors called and watch on the published interfaces, before the
         // platform's parts take it in the core's frame.
-        self.relay_published();
         self.relay_file_dialogs();
         self.relay_data_reads();
         self.relay_dropped_reads();
@@ -1658,9 +1623,10 @@ impl beui::native::Program for RootShell {
         if let Some(preferences) = self.core.preferences.take() {
             context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
-        // Programs own their windows' input while the session's editor shows: the root says whether
-        // it does, by naming its instance or none (`host.set-shell`), whichever stack it reaches.
-        let owned = self.core.desktop && self.session_shows;
+        // Programs own their windows' input while the session's editor shows: while an instance
+        // the root granted holds the shell (`extension-grant.shell`), which it does only while
+        // that editor is open, and no longer once the instance stops.
+        let owned = self.core.desktop && be_host_grants::platform_grant::shell_held();
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
         // What the host did in this frame reaches whoever waits on it.
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
@@ -1966,9 +1932,6 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
-        be_host_grants::platform_grant::clear_shell();
-        self.shell_named_by = None;
-        self.session_shows = false;
         if self.core.desktop {
             Host::exiting();
         }

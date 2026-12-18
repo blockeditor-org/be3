@@ -134,6 +134,72 @@ pub struct SpawnFailure {
     pub why: String,
 }
 
+/// What an editor open in an app needs granted: the instance holds the union of its open
+/// editors' (`Embedded::regrant`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A block's editor shown as itself: in a tab, a window or a child's place.
+    Editor,
+    /// The session's editor, which runs its shell: an editor's grants, and the shell's watches
+    /// and calls (`extension-grant.shell`).
+    Shell,
+    /// A preview of a block: no sound, and no platform extension.
+    Preview,
+    /// An editor with no view (an artifact's exporter, a hosted block's component): the platform
+    /// extensions, and no sound.
+    Headless,
+}
+
+/// What an instance is granted beside what it was spawned with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GrantsHeld {
+    pub(crate) audio: bool,
+    /// Its manifest's extensions, the shell's parts too while `Some(true)`.
+    pub(crate) extensions: Option<bool>,
+}
+
+impl GrantsHeld {
+    /// What editors of `kinds` need, together.
+    pub(crate) fn of<'a>(kinds: impl Iterator<Item = &'a Kind>) -> Self {
+        let kinds: Vec<Kind> = kinds.copied().collect();
+        let any = |wanted: &[Kind]| kinds.iter().any(|kind| wanted.contains(kind));
+        Self {
+            audio: any(&[Kind::Editor, Kind::Shell]),
+            extensions: any(&[Kind::Editor, Kind::Shell, Kind::Headless])
+                .then(|| any(&[Kind::Shell])),
+        }
+    }
+
+    /// The grants given (true) and taken back (false) to go from this to `wanted`.
+    pub(crate) fn changes(self, wanted: Self, extensions: &[String]) -> Vec<(Grant, bool)> {
+        let mut changes = Vec::new();
+        if self.audio != wanted.audio {
+            changes.push((Grant::Audio, wanted.audio));
+        }
+        if self.extensions != wanted.extensions {
+            for name in extensions {
+                changes.push(match wanted.extensions {
+                    Some(shell) => (
+                        Grant::Extension(ExtensionGrant {
+                            name: name.clone(),
+                            shell,
+                        }),
+                        true,
+                    ),
+                    None => (
+                        Grant::Extension(ExtensionGrant {
+                            name: name.clone(),
+                            shell: false,
+                        }),
+                        false,
+                    ),
+                });
+            }
+        }
+        changes
+    }
+}
+
 /// The editor an app opens once it says hello.
 enum Opened {
     /// One the root opened itself, whose host serves it nothing: what it asks of a host is
@@ -159,6 +225,13 @@ struct State {
     instance: Rc<Instance>,
     /// The staged app it runs, by its id.
     app: String,
+    /// The platform's extensions its manifest names, which the host checks again
+    /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
+    extensions: Vec<String>,
+    /// What each editor it has open needs granted (`Kind`).
+    kinds: HashMap<EditorInstanceId, Kind>,
+    /// What the instance was last granted (`Embedded::regrant`).
+    grants: GrantsHeld,
     /// The app's name, once its host opened an editor in it (`open_editor`): the label of the
     /// pane each of its screens' trees hangs under, as be-host labels its own.
     name: Option<String>,
@@ -379,10 +452,11 @@ impl Embedded {
         let app = spawn.app.clone();
         // An app spawned by its id alone (a test root's) is granted no extension: `spawn_block`
         // grants those `editor-of` names.
-        let instance = instance(spawn.app, spawn.module, Vec::new());
+        let instance = instance(spawn.app, spawn.module);
         Self::start(
             instance,
             app,
+            Vec::new(),
             Opened::Root(spawn.opening),
             spawn.screens,
             spawn.surface,
@@ -422,7 +496,8 @@ impl Embedded {
                 now,
             },
         );
-        let editor = match app.open_editor(Shown::Block(spawn.shown)).await {
+        // The session's editor, whose instance holds its shell.
+        let editor = match app.open_editor(Shown::Block(spawn.shown), Kind::Shell).await {
             Ok(editor) => editor,
             Err(why) => {
                 crate::children::release_app(&app);
@@ -457,8 +532,9 @@ impl Embedded {
         now: Duration,
     ) -> Self {
         Self::start(
-            instance(app.clone(), module, extensions),
+            instance(app.clone(), module),
             app,
+            extensions,
             Opened::Host,
             Vec::new(),
             surface,
@@ -470,11 +546,15 @@ impl Embedded {
     /// Has the stack's instance open `shown`'s editor in this app (`stack.open-editor`), which must
     /// run the app that edits it, and serve it from then on: the editor's instance, once the
     /// frames that open it are on their way to the app, or why the host would not.
-    pub async fn open_editor(&self, shown: Shown) -> Result<EditorInstanceId, String> {
+    pub async fn open_editor(&self, shown: Shown, kind: Kind) -> Result<EditorInstanceId, String> {
         let opened = crate::stack::reached(|stack| stack.open_editor(self.instance, shown))
             .await
             .map_err(|error| format!("the host did not open the block's editor: {error}"))
             .and_then(|opened| opened)?;
+        let editor = EditorInstanceId(opened.editor);
+        // Granted what it needs before the frames that open it reach the app.
+        self.state.borrow_mut().kinds.insert(editor, kind);
+        self.regrant();
         let mut state = self.state.borrow_mut();
         if let Some(failure) = &state.failure {
             return Err(failure.clone());
@@ -482,7 +562,7 @@ impl Embedded {
         state.name = Some(opened.name);
         // Before the hello the frames wait with the rest that open its editors.
         state.relay(opened.frames);
-        Ok(EditorInstanceId(opened.editor))
+        Ok(editor)
     }
 
     /// Has the stack open the headless editor `key` (`be3:stack`'s `open-headless`) in this
@@ -493,13 +573,42 @@ impl Embedded {
             .await
             .map_err(|error| format!("the stack did not open the headless editor: {error}"))
             .and_then(|opened| opened)?;
+        let editor = EditorInstanceId(opened.editor);
+        self.state.borrow_mut().kinds.insert(editor, Kind::Headless);
+        self.regrant();
         let mut state = self.state.borrow_mut();
         if let Some(failure) = &state.failure {
             return Err(failure.clone());
         }
         state.name = Some(opened.name);
         state.relay(opened.frames);
-        Ok(EditorInstanceId(opened.editor))
+        Ok(editor)
+    }
+
+    /// Keeps the instance granted the union of what its open editors need (`Kind`), limited to
+    /// the extensions its manifest names: what an editor that opened brings is granted, and what
+    /// no editor still open needs is taken back
+    /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Required").
+    /// A host that cannot change what a running instance holds (the web, for now) keeps what it
+    /// was granted at spawn.
+    fn regrant(&self) {
+        let (instance, changes) = {
+            let mut state = self.state.borrow_mut();
+            let kinds = state.kinds.values();
+            let wanted = GrantsHeld::of(kinds);
+            let held = std::mem::replace(&mut state.grants, wanted);
+            (Rc::clone(&state.instance), held.changes(wanted, &state.extensions))
+        };
+        for (grant, given) in changes {
+            let instance = Rc::clone(&instance);
+            be_wasm_ops::guest::spawn(async move {
+                // One refused is one the host cannot change while the app runs.
+                let _ = match given {
+                    true => instance.grant(grant).await,
+                    false => instance.revoke(grant).await,
+                };
+            });
+        }
     }
 
     /// Asks the app for `screens` of its editor `editor` in place of those of it it was asked
@@ -538,10 +647,12 @@ impl Embedded {
             state.accepting.remove(&editor);
             state.focus_reports.remove(&editor);
             state.menu_picked.remove(&editor);
+            state.kinds.remove(&editor);
         }
         if self.state.borrow().failure.is_some() {
             return;
         }
+        self.regrant();
         let closed = crate::stack::reached(|stack| stack.close_editor(self.instance, editor.0));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
@@ -746,6 +857,7 @@ impl Embedded {
     fn start(
         instance: Rc<Instance>,
         app: String,
+        extensions: Vec<String>,
         opened: Opened,
         screens: Vec<ScreenRequest>,
         surface: SurfaceSpec,
@@ -770,6 +882,12 @@ impl Embedded {
         let state = Rc::new(RefCell::new(State {
             instance: Rc::clone(&instance),
             app,
+            extensions,
+            kinds: HashMap::default(),
+            grants: GrantsHeld {
+                audio: true,
+                extensions: None,
+            },
             name: None,
             wire: Wire::default(),
             late: Vec::new(),
@@ -1950,10 +2068,9 @@ fn next_opened() -> u64 {
     })
 }
 
-/// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted sound and the
-/// platform's `extensions` its manifest names, which the host checks again
-/// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
-fn instance(app: String, module: String, extensions: Vec<String>) -> Rc<Instance> {
+/// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted sound, which
+/// any app may play: what else it holds follows the editors it has open (`Embedded::regrant`).
+fn instance(app: String, module: String) -> Rc<Instance> {
     Rc::new(Instance::new(
         Source::App(StagedModule {
             app: app.clone(),
@@ -1962,15 +2079,7 @@ fn instance(app: String, module: String, extensions: Vec<String>) -> Rc<Instance
         Config {
             name: app,
             memory_limit: APP_MEMORY,
-            // Sound, which any app may play (`be3:capabilities`' `audio`), and the platform's
-            // extensions its manifest names.
-            grants: std::iter::once(Grant::Audio)
-                .chain(
-                    extensions
-                        .into_iter()
-                        .map(|name| Grant::Extension(ExtensionGrant { name })),
-                )
-                .collect(),
+            grants: vec![Grant::Audio],
             between_passes: false,
         },
     ))

@@ -102,6 +102,9 @@ interface sandbox {
     record extension-grant {
         /// The extension's package, as a manifest's `extensions` names it.
         name: string,
+        /// Its shell-only watches and calls too: the instance runs the session's shell. Held
+        /// only by an app that may be the shell.
+        shell: bool,
     }
 
     /// How an instance runs.
@@ -148,6 +151,19 @@ interface sandbox {
         /// only when its instances are (the block stack, whose type modules are instances of
         /// their own) counts a step it sent in flight until this answers.
         settled: async func();
+        /// Hands it `grant` while it runs, served at its own end as a grant at spawn is:
+        /// answered once it holds it, or why not (a grant this spawner may not give, for the
+        /// reasons a spawn is refused for; timers and files, which its WASI is given as it
+        /// starts). Granting one of a kind it holds (and name, for an extension) replaces it,
+        /// as a narrowing changed (`extension-grant.shell`).
+        grant: async func(grant: grant) -> result<_, string>;
+        /// Takes back the grant of `grant`'s kind (and name, for an extension): what it holds
+        /// open of it ends — its pending and standing calls answer `denied`, the resources it
+        /// made of it (sockets, sound streams, spawned type modules) go — and its calls of it
+        /// from then on are refused as not granted. Answered once that is done, or why it
+        /// cannot be: timers and files stay with it. Taking back one it does not hold does
+        /// nothing.
+        revoke: async func(grant: grant) -> result<_, string>;
     }
 }
 

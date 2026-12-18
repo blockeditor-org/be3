@@ -666,12 +666,6 @@ pub mod host {
         /// its instance asks it to open each (`core-command.open-link`).
         #[standing]
         async fn opened_links() -> Vec<Password>;
-        /// Names the root's instance its session's editor runs in (none while none does), which
-        /// alone hears and makes the shell's published watches and calls: the host takes it only
-        /// for an instance of an app declaring an editor a session opens in, and every other
-        /// instance it granted an extension loses them
-        /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). It answers at once.
-        async fn set_shell(instance: Option<u64>);
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
         /// names in the dialog where the platform can: answered once picked with the file, which

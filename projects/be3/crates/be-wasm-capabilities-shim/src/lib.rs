@@ -49,7 +49,7 @@ pub fn start(
     let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
         true => Vec::new(),
         false => vec![
-            be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?,
+            ("sandbox".to_owned(), be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?),
         ],
     };
     STEP.set(Some(step));
