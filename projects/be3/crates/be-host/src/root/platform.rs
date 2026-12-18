@@ -299,17 +299,6 @@ impl PushRelay {
     }
 }
 
-/// Hands the root the editors of the programs listed (`host.program-editors`) once they
-/// changed, which it adds to the block types' editors.
-pub(super) fn show_program_editors(
-    root: &mut Root,
-    programs: &mut be_host_base::program_editors::Hearing,
-) {
-    if let Some(programs) = programs.take() {
-        root.show_program_editors(be_sdk_api::ops::encode(&programs));
-    }
-}
-
 /// Does what the root asked of the host itself since the last frame: the pages it opens
 /// (`host.open-page`), its commands of the host (`ask-host`), and the settings the host applies
 /// itself as the stack the root reaches holds them (`apply-settings`), and the input remaps it

@@ -797,8 +797,7 @@ pub mod types {
         /// Which change of it this is, which the next `block-types` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// be-sdk-api's `Catalog`: a root adds the editors of the programs
-        /// its host lists (`be3:root`'s `program-editors`).
+        /// be-sdk-api's `Catalog`.
         pub catalog: Vec<u8>,
         /// be-sdk-api's `list<debug-template>`.
         pub debug_templates: Vec<u8>,
