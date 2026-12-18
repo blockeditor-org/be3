@@ -7575,7 +7575,7 @@ impl<H: Host> Replicas<H> {
             Call::Described { reply, description } => {
                 self.acknowledge(module, reply);
                 let reader = self.open.get(&replica).is_some_and(|open| open.reader);
-                let references = peer.resolve(block, description.references.clone());
+                let references = peer.resolve(block, description.references.clone(), &[]);
                 H::described(shared, block, references, description);
                 if reader && let Some(open) = self.open.get(&replica) {
                     let handle = open.handle;
