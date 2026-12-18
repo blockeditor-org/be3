@@ -6,7 +6,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use be_sdk_api::blocks::guest::Replica;
+use be_sdk_api::blocks::guest::{BlockWatch, Replica};
+use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
 use be_block_content::BlockContent as _;
@@ -18,7 +19,6 @@ use crate::serving::EditorBlock;
 
 /// Waits until the stack holds `block` counting `expected`.
 fn counted(block: Uuid, expected: i64) {
-    use be_block_content::BlockContent as _;
     be_host_stack::wait_until(&format!("counted {expected}"), |shared| {
         let held = shared.blocks.get(&block)?;
         let counter =
@@ -29,6 +29,9 @@ fn counted(block: Uuid, expected: i64) {
 
 mod after_the_first_snapshot_an_editor_is_sent_operations;
 mod an_editor_can_read_and_edit_a_block_it_watches;
+mod an_editor_watching_a_blocks_head_is_sent_its_stored_bytes;
+mod an_editor_watching_a_blocks_history_is_told_when_it_changes;
+mod an_editor_watching_its_blocks_members_is_told_their_names;
 
 /// The editor the tests open.
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
@@ -156,6 +159,39 @@ impl Editor {
             });
         });
         self.exchange(Vec::new());
+    }
+
+    /// The values the editor's watch of `subject` is told, from now on, as it is told them.
+    fn watch(&mut self, subject: BlockSubject) -> Rc<RefCell<Vec<BlockValue>>> {
+        let told = Rc::new(RefCell::new(Vec::new()));
+        let telling = Rc::clone(&told);
+        let editor = self.editor;
+        self.app.enter(|| {
+            let watch = with_parent(editor, || BlockWatch::new(subject));
+            spawn(async move {
+                while let Ok(value) = watch.next().await {
+                    telling.borrow_mut().push(value);
+                }
+            });
+        });
+        self.exchange(Vec::new());
+        told
+    }
+
+    /// Steps until `done` holds, waiting between tries for the stack to post the host
+    /// something (`letters_posted`), naming `what` for a wait that fails.
+    fn until(&mut self, what: &str, done: impl Fn(&mut Self) -> bool) {
+        loop {
+            let seen = be_host_base::host::letters_posted();
+            be_host_stack::flush_and_send();
+            self.step();
+            if done(self) {
+                return;
+            }
+            be_host_stack::take_updates_or_wait(what, || {
+                be_host_base::host::letters_posted() > seen
+            });
+        }
     }
 
     /// The editor lets go of its replica of `block`.
