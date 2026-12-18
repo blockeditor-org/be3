@@ -471,7 +471,8 @@ impl Host {
     /// terminal names, which may have just lost the lease, or not have taken over yet though
     /// it holds it, around a handover: so one that does not write passes what it was sent on
     /// to the terminal host that holds the lease, keeps it while it holds the lease itself
-    /// (answered once it takes over), and drops it only while no host holds it.
+    /// (answered once it takes over) or the holder's presence has not arrived, and drops it
+    /// only while no one holds it.
     fn pass_held<S: ObjectStore + 'static>(
         &mut self,
         session: &mut Hosted<S>,
@@ -491,11 +492,17 @@ impl Host {
         if session.is_holder() {
             return Ok(());
         }
-        let held = std::mem::take(&mut self.held);
-        if let Some(holder) = session.holder().filter(|_| standing_by(session)) {
-            for payload in held {
-                session.send(Some(holder), TerminalMessage::ID, payload);
-            }
+        let Some(holder) = session.holder() else {
+            self.held.clear();
+            return Ok(());
+        };
+        // A holder whose presence has not arrived yet may be the host that writes: what was
+        // sent is kept until it shows itself one, which wakes this to pass it on.
+        if !standing_by(session) {
+            return Ok(());
+        }
+        for payload in std::mem::take(&mut self.held) {
+            session.send(Some(holder), TerminalMessage::ID, payload);
         }
         Ok(())
     }
