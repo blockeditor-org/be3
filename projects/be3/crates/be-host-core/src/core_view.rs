@@ -169,8 +169,7 @@ impl StackState {
                     && organization.role == be_block_protocol::OrganizationRole::Administrator
             }),
             escrow_warning: be_host_stack::escrow_warning(),
-            clock_ahead: be_host_stack::clock_ahead()
-                .and_then(|ahead| u64::try_from(ahead).ok()),
+            clock_ahead: be_host_stack::clock_ahead().and_then(|ahead| u64::try_from(ahead).ok()),
             default_server: be_host_base::platform::default_account_server().map(|server| {
                 DefaultServer {
                     name: server.name,
