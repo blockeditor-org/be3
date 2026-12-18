@@ -244,6 +244,14 @@ Each fails a whole `./scripts/verify` when it flakes.
   not its last frame"), its text's body and format bar. Done when: why the page made new
   canvases for the views it kept is found, and the test passes 30 fresh runs.
 
+- **A host busy for no reason it names** (projects/be3/crates/be-host-tests,
+  `:test-shared-image+infinite-canvas-1`). In December 2026, `be-tool-local stress --group
+  shared-image+infinite-canvas-1 --parallel 3` on an agent VM failed 9 of 12 runs, several of the
+  group's tests each with "the program never answered [\"clock\", \"stop\"] in 600 frames; the
+  program was still busy: " and an empty reason. A busy with no named reason means something keeps
+  the host from settling without saying what, so such a failure cannot be read. Done when every
+  busy names itself (a debug assertion, or a test that a busy host always gives a reason), and
+  what kept these runs busy is found.
 - **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (projects/be3/crates/be-tool-cli,
   `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
   host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
