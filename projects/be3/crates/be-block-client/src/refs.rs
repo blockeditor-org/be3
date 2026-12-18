@@ -3492,15 +3492,12 @@ impl Refs {
 
     pub fn has_structural(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
-        state
-            .outbox
-            .of(block)
-            .any(|(_, op)| {
-                !matches!(
-                    op,
-                    Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_)
-                )
-            })
+        state.outbox.of(block).any(|(_, op)| {
+            !matches!(
+                op,
+                Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_)
+            )
+        })
     }
 
     pub fn below(&self, root: Uuid) -> HashSet<Uuid> {

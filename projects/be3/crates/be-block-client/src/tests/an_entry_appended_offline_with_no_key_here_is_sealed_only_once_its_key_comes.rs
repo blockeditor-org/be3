@@ -29,7 +29,12 @@ async fn an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_
     let phone = Peer::connect(config, MemoryStore::new()).await.unwrap();
     phone.detach();
     let kept = phone
-        .append(chat, "test.app", b"sealed later", be_block_content::Along::default())
+        .append(
+            chat,
+            "test.app",
+            b"sealed later",
+            be_block_content::Along::default(),
+        )
         .await
         .unwrap();
     let Appended::Kept { id } = kept else {
@@ -54,9 +59,8 @@ async fn an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_
     // and sends nothing of the entry.
     relay.refuse(Some(std::sync::Arc::new(|method, args| {
         method == be_block_protocol::__args::SERVER_READ
-            && be_wasm_ops::decode::<be_block_protocol::__args::ServerReadArgs>(args).is_some_and(
-                |asked| matches!(asked.query, be_block_protocol::Query::Keys { .. }),
-            )
+            && be_wasm_ops::decode::<be_block_protocol::__args::ServerReadArgs>(args)
+                .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Keys { .. }))
     })));
     // Connecting reads its keys, which ends the connection as it does.
     let _ = attach(&relay, &phone, owner.token()).await;
@@ -67,7 +71,11 @@ async fn an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_
             .any(|outcome| matches!(outcome, Drained::Appended { .. }))),
         "nothing of it went out: {drained:?}"
     );
-    assert_eq!(phone.unsealed_entries(chat), [id], "it still waits, unsealed");
+    assert_eq!(
+        phone.unsealed_entries(chat),
+        [id],
+        "it still waits, unsealed"
+    );
     assert_eq!(
         owner.read_log(chat, 0, 10).await.unwrap().head.size,
         0,
