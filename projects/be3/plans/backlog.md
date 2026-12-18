@@ -214,9 +214,6 @@ Left from the server in process (projects/be3/guides/test_host.md, The server in
   still in a fixed order, with a test.
 - hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
   runs. Done when: it is off, or stamped from the server's `Outside`.
-- `outside::current()` falls back to the system's outside a store job, silently, so async code
-  calling a function that reads it draws from the system even on a seeded server. Done when: a
-  `debug_assert` catches a read outside a job on a seeded server.
 - `testing::Server::block_on` under `Transport::Memory` uses `Handle::block_on`, which drives no
   task: a call can hang if a server task holds the database's lock when the polls stopped.
   Done when: it runs through the polled runtime (`Polled::run`), or the case is shown impossible.
