@@ -64,7 +64,8 @@ export default async function (test) {
             for (const canvas of document.querySelectorAll("canvas")) {
                 if (shown(canvas) && !canvas.beforeTheSwitch && !canvas.afterTheSwitch) {
                     canvas.afterTheSwitch = true;
-                    window.freshScreens.push(canvas.getAttribute("style"));
+                    // What the page noted of how it came to show it (be-host's canvases.rs).
+                    window.freshScreens.push({ style: canvas.getAttribute("style"), ...canvas.dataset });
                 }
             }
         };
@@ -84,9 +85,12 @@ export default async function (test) {
 
     const fresh = await page.evaluate("window.freshScreens");
     if (fresh.length > 0) {
+        const canvases = await page.evaluate(
+            `[...document.querySelectorAll("canvas")].map((canvas) => ({ ...canvas.dataset, before: !!canvas.beforeTheSwitch, style: canvas.getAttribute("style") }))`,
+        );
         throw new Error(
             `shown again, One's tab showed ${fresh.length} canvas(es) that were not its last frame, ` +
-                `empty until its app drew them: ${JSON.stringify(fresh)}`,
+                `empty until its app drew them: ${JSON.stringify(fresh)}\nevery canvas: ${JSON.stringify(canvases)}`,
         );
     }
     const back = await page.evaluate(`(() => {

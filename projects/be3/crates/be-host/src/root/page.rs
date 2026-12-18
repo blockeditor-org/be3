@@ -28,7 +28,7 @@ use super::SHOWN;
 
 /// What a canvas shows: a surface of the root's own, or a screen or anchored view of an app it
 /// spawned.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Root(u32),
     App {
