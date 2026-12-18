@@ -76,6 +76,10 @@ pub async fn run(group: String) -> Result<String, JsValue> {
                     .await?,
             );
             passed.push(
+                a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(&mut linked)
+                    .await?,
+            );
+            passed.push(
                 a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(&mut linked).await?,
             );
         }
@@ -477,6 +481,88 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
     }
     Ok(
         "a page delivered the paste for the app with the keyboard, in the formats it takes"
+            .to_owned(),
+    )
+}
+
+/// A window that takes the clipboard's keys itself (a terminal's) hears Ctrl+V alone, as
+/// natively: the paste the page delivers for the key does not reach it, while the one after
+/// Ctrl+Shift+V does, as a page without a root lets it (be-sdk-root's `page_paste_kept`). The
+/// triangle's window takes them once K asked, and it then asks for a paste once its window says
+/// so and once for each paste it hears, which the root reads for it (`take_pastes`).
+async fn a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(
+    linked: &mut Linked,
+) -> Result<String, JsValue> {
+    use be_lib_ui_types::input::{Input, Keystroke, Timed, encode};
+    use be_lib_ui_types::{ClipItem, Key, Modifiers};
+    let root = Rc::clone(&linked.root);
+    let stroke = |key, pressed| {
+        Timed::from(Input::Key(Keystroke {
+            key: Some(key),
+            pressed,
+            ..Keystroke::default()
+        }))
+    };
+    // The triangle has the keyboard since the check before: K, and its window takes the keys.
+    root.input(None, encode(&vec![stroke(Key::K, true), stroke(Key::K, false)]))?;
+    let mut asked = 0;
+    for _ in 0..12 {
+        linked.frame(PATIENT).await??;
+        asked += root.take_pastes().len();
+        if asked > 0 {
+            break;
+        }
+    }
+    check(asked == 1, || {
+        format!("after K the triangle's window says it takes the keys once, not {asked} times")
+    })?;
+    // Its window's request reaches the root with the frame that said it.
+    for _ in 0..4 {
+        linked.frame(PATIENT).await??;
+    }
+    check(root.take_pastes().is_empty(), || {
+        "the triangle asked for a paste it heard none for".to_owned()
+    })?;
+    let chord = |modifiers: Modifiers, pasted: &str| {
+        vec![
+            Input::Modifiers(modifiers).into(),
+            stroke(Key::V, true),
+            stroke(Key::V, false),
+            Input::Modifiers(Modifiers::NONE).into(),
+            Input::Paste(ClipItem::text(pasted)).into(),
+        ]
+    };
+    // Ctrl+V, and the paste the page delivers for it: the triangle hears the key alone.
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    root.input(None, encode(&chord(ctrl, "for the key")))?;
+    for _ in 0..8 {
+        linked.frame(PATIENT).await??;
+        let asked = root.take_pastes();
+        check(asked.is_empty(), || {
+            format!("the triangle heard the paste the page delivered for Ctrl+V: {asked:?}")
+        })?;
+    }
+    // Ctrl+Shift+V, and its paste: that one reaches it.
+    let plain = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    root.input(None, encode(&chord(plain, "for the paste")))?;
+    let mut asked = 0;
+    for _ in 0..12 {
+        linked.frame(PATIENT).await??;
+        asked += root.take_pastes().len();
+    }
+    check(asked == 1, || {
+        format!("the triangle heard the paste after Ctrl+Shift+V once, not {asked} times")
+    })?;
+    Ok(
+        "a window taking the clipboard's keys heard Ctrl+V alone from its page, and the paste \
+        after Ctrl+Shift+V"
             .to_owned(),
     )
 }
