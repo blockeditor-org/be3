@@ -218,10 +218,6 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (projects/be3/crates/be-host-stack). It
   failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
   found, and it passes 200 runs.
-- **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
-  (projects/be3/crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
-  made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
-  Done when: what it waits on is found, and the test passes 200 runs.
 - **`a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once`**
   (projects/be3/crates/be-host-tests). It failed a verify in December 2026 with "the program stayed open when
   asked to close", be-host's log ending at "closing asks the root, which counts what is
