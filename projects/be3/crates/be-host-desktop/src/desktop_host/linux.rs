@@ -23,7 +23,8 @@ struct Running {
     cursor: Option<beui_platform_drm::SoftwareCursor>,
     display: Option<beui_platform_drm::DisplayControl>,
     flips: Option<beui_platform_drm::Flips>,
-    displays: Option<beui_platform_drm::Displays>,
+    displays: Option<be_lib_window_system::display::Displays>,
+    screenshots: Option<beui_platform_drm::Screenshots>,
     blanked: bool,
     lock_due: bool,
     lock_noticed: bool,
@@ -140,7 +141,10 @@ impl DesktopHost for Linux {
         if let Some(beui_platform_drm::Loop(handle)) = setup.get::<beui_platform_drm::Loop>() {
             compositor.join_loop(handle);
         }
-        let displays = setup.get::<beui_platform_drm::Displays>().cloned();
+        let displays = setup
+            .get::<be_lib_window_system::display::Displays>()
+            .cloned();
+        let screenshots = setup.get::<beui_platform_drm::Screenshots>().cloned();
         RUNNING.with(|running| {
             *running.borrow_mut() = Some(Running {
                 compositor,
@@ -148,6 +152,7 @@ impl DesktopHost for Linux {
                 display,
                 flips,
                 displays,
+                screenshots,
                 blanked: false,
                 lock_due: false,
                 lock_noticed: false,
@@ -549,7 +554,7 @@ pub fn set_keyboard(keyboard: &be_host_wayland::KeyboardConfig) -> bool {
 /// The whole desktop as the displays show it, for the screenshot portal; `None`
 /// while be-host runs in a window rather than on the displays.
 pub fn screenshot() -> Option<beui::Image> {
-    with(|running| running.displays.as_ref()?.screenshot()).flatten()
+    with(|running| running.screenshots.as_ref()?.take()).flatten()
 }
 
 pub fn set_layout(index: u32) {

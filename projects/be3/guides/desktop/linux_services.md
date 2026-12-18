@@ -87,7 +87,7 @@ Programs such as flameshot take screenshots through xdg-desktop-portal's
 `org.freedesktop.portal.Screenshot`, which forwards to a backend chosen by the desktop's name.
 Under `--desktop` the host is that backend: it serves `org.freedesktop.impl.portal.Screenshot` as
 `screenshot::NAME` (`src/screenshot.rs`), asks the UI thread for the picture (be-host-desktop's
-`desktop_host::screenshot`, which is `beui_platform_drm::Displays::screenshot`: every desktop
+`desktop_host::screenshot`, which is `beui_platform_drm::Screenshots::take`: every desktop
 display's last drawn picture, upright, without the pointer, placed at the largest display scale),
 saves it as a PNG in `$XDG_RUNTIME_DIR/be-host/screenshots` and answers its `file://` URI. It
 reports interface version 1, so xdg-desktop-portal shows no access dialog first; `interactive` is

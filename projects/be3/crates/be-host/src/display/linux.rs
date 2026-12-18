@@ -2,10 +2,10 @@ use std::cell::RefCell;
 
 use be_block::DisplaySettings;
 use be_block::display_settings::ScreenUse;
+use be_lib_window_system::display::{Display, Displays};
 use be_sdk_api::{HostDisplay, ScreenInputState, ScreenRegionState, ScreenSide, ScreenWallState};
 use beui_platform_drm::{
-    Display, DisplayConfig, DisplayControl, DisplayUse, Displays, Epaper, Monitor, Region,
-    ScreenInput, Side, Wall,
+    DisplayConfig, DisplayControl, DisplayUse, Epaper, Monitor, Region, ScreenInput, Side, Wall,
 };
 
 use super::Screen;

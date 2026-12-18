@@ -434,7 +434,8 @@ projects/be3/plans/deferred/window_conformance.md.
 `BEUI_PLATFORM=drm`) drives the displays and input devices itself; the Linux
 login session runs on it (projects/be3/guides/desktop/login_session.md). It shows no main window
 and opens only windows it placed (`WindowHosting::Placed`), one per display.
-The program gets a `beui_platform_drm::Displays` handle through `Setup`, opens
+The program gets the contract's `be_lib_window_system::display::Displays` handle through
+`Setup` (and `beui_platform_drm::Screenshots`, the whole desktop as one picture), opens
 a `Window` at `displays.placement(id)` and the display's size for each
 display, and the platform matches it to the display in the same frame, so it
 lays out at the right size in the frame that first shows it. It reports each

@@ -1,7 +1,6 @@
 mod cursors;
 mod density;
 mod display;
-mod displays;
 mod epaper;
 mod escape;
 mod flips;
@@ -27,7 +26,6 @@ mod swapchain;
 mod wake;
 
 pub use display::{DisplayConfig, DisplayControl, DisplayMode, DisplayUse, Monitor};
-pub use displays::{Display, Displays};
 pub use epaper::Epaper;
 pub use flips::{Flip, Flips};
 pub use gpu::{CursorImage, SoftwareCursor};
@@ -39,6 +37,7 @@ pub use problems::Problems;
 pub use rotation::Rotation;
 pub use runner::{Loop, Session, run};
 pub use screen_input::{Region, RegionState, ScreenInput, ScreenInputState, Side, Wall, WallState};
+pub use screenshot::Screenshots;
 
 use beui_runner::{Launch, Platform};
 
