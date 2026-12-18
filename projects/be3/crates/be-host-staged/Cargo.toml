@@ -9,7 +9,6 @@ license.workspace = true
 # the block stack (be-host-stack), which links it too and settles what the manifests say
 # (be-host-stack's `apps`).
 [dependencies]
-be-block = { path = "../be-block" }
 be-host-base = { path = "../be-host-base" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }

@@ -144,7 +144,7 @@ async fn stack_start(
     let class = crate::device_class();
     be_wasm_root_api::StackStart {
         dev_workspace,
-        device: be_host_staged::device_class::to_root(class),
+        device: class,
         desktop: false,
         device_name: be_host_staged::device_class::device_name(class).to_owned(),
         apps,
