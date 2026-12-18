@@ -116,25 +116,6 @@ never written. Done when: the bootstrap passes `-M none` to `build` unless the c
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`:root-shown-again-web-host-test`'s `drive synced`** (projects/be3/crates/be-host web-test). In December
-  2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
-  edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
-  nothing in the outbox and no error. A console trace in the path hid it, so it is a race in
-  timing; the suspect is the replica's own entry arriving while it joins or reopens (parked while
-  `joining`, or answered for an epoch it no longer has). A replica now keeps its last events in
-  memory and its status carries them once a submission has waited `STUCK` (be-sdk-type-guest's
-  `Unjournaled::recent`), which `synced`'s busy reason prints under the block, with where its
-  order stands (applied, ahead, waiting, pending). It has not failed since, in 32 fresh runs (10
-  on the build server, 22 on an agent's VM, 12 of those three at once). Done when: a failure's
-  trace names what it waited on, that is fixed, and the test passes 30 fresh runs
-  (`./scripts/test` serves a passing run from the cache, so each needs a new input).
-- **`:root-shown-again-web-host-test`'s fresh canvases** (projects/be3/crates/be-host web-test). In
-  1 of 22 runs on an agent's VM in December 2026, the switch back to One's tab showed 2 screen
-  canvases that were not its last frame ("shown again, One's tab showed 2 canvas(es) that were
-  not its last frame"), its text's body and format bar, and again in 1 fresh run on the build
-  server, after the presses stopped settling first (the tab presses it fails after settle
-  first all the same). Done when: why the page made new
-  canvases for the views it kept is found, and the test passes 30 fresh runs.
 - **`:root-shown-again-web-host-test`'s idle frames** (projects/be3/crates/be-host web-test). In
   1 of about 30 fresh runs on the build server in December 2026, past the tab switches and
   `drive synced`, the idle spell failed with "idle for 6000 ms, the page ran 10 animation
