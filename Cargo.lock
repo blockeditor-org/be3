@@ -2327,6 +2327,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-texture-readback"
+version = "0.1.0"
+dependencies = [
+ "wgpu",
+]
+
+[[package]]
 name = "be-lib-ui-keys"
 version = "0.1.0"
 dependencies = [
@@ -4436,6 +4443,7 @@ dependencies = [
  "be-lib-dmabuf",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
  "be-lib-ui-types",
  "be-wasm-panic",
  "beui",
@@ -4526,6 +4534,7 @@ dependencies = [
  "be-lib-layers",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
  "be-tool-bench",
  "beui-components-unstyled",
  "beui-core",

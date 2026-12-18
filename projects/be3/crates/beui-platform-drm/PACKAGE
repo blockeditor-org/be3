@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -43,6 +44,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -67,6 +69,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -91,6 +94,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -115,6 +119,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -139,6 +144,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -163,6 +169,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-dmabuf:be-lib-dmabuf",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
                 "//projects/be3/crates/beui-core:beui-core",

@@ -42,7 +42,23 @@ pub use screen_input::{Region, RegionState, ScreenInput, ScreenInputState, Side,
 
 use beui_runner::{Launch, Platform};
 
-pub struct Drm;
+/// What opens the GPU device the displays are scanned out from: the program's renderer side,
+/// which makes the device it draws on (be-host's, through OpenXR when a headset is on), not the
+/// platform.
+pub trait OpensDevice {
+    /// Opens a device on `adapter`, the one driving the displays, with `extensions` enabled
+    /// where it has them, for scanout: the device, its queue, and what says it was lost.
+    fn open(
+        &self,
+        adapter: &wgpu::Adapter,
+        extensions: &'static [&'static std::ffi::CStr],
+    ) -> Result<(wgpu::Device, wgpu::Queue, beui_host::native::Lost), String>;
+}
+
+/// The login session's displays and input, on the device `opens` opens (`OpensDevice`).
+pub struct Drm {
+    pub opens: Box<dyn OpensDevice>,
+}
 
 impl Platform for Drm {
     fn name(&self) -> &'static str {
@@ -50,6 +66,6 @@ impl Platform for Drm {
     }
 
     fn run(self: Box<Self>, launch: Launch) -> beui_runner::Running {
-        Box::pin(async move { run(launch) })
+        Box::pin(async move { run(launch, self.opens.as_ref()) })
     }
 }

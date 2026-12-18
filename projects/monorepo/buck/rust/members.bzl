@@ -94,6 +94,7 @@ members = [
     "projects/be3/crates/be-lib-sequence",
     "projects/be3/crates/be-lib-stable-hash",
     "projects/be3/crates/be-lib-test-pause",
+    "projects/be3/crates/be-lib-texture-readback",
     "projects/be3/crates/be-lib-ui-keys",
     "projects/be3/crates/be-lib-ui-preferences",
     "projects/be3/crates/be-lib-ui-types",
