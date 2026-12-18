@@ -689,8 +689,12 @@ pub fn read_texture(
     queue: &wgpu::Queue,
     texture: &wgpu::Texture,
 ) -> Option<beui_runner::renderer::Capture> {
-    let pixels =
-        be_lib_texture_readback::read(device, queue, texture, be_lib_texture_readback::Alpha::Opaque)?;
+    let pixels = be_lib_texture_readback::read(
+        device,
+        queue,
+        texture,
+        be_lib_texture_readback::Alpha::Opaque,
+    )?;
     Some(beui_runner::renderer::Capture {
         width: pixels.width,
         height: pixels.height,

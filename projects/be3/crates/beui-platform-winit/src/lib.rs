@@ -50,21 +50,21 @@ use winit::window::{
 
 use accessibility::{Accessibility, Request};
 use accesskit::TreeUpdate;
-use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Setup, Waker};
-use be_lib_window_system::clip::Clip;
-use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
-use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use be_lib_window_system::window::WindowState;
-use be_lib_window_system::platform::NativeWindow;
-use be_lib_window_system::event::{Event, FileDrag};
-use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
 use be_lib_geometry::{Pos2, Vec2, pos2, vec2};
 use be_lib_ui_types::DroppedFile;
 use be_lib_ui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Key, Keystroke, Modifiers, Pen, PenPhase, PointerButton,
     ScrollDelta, TouchId, TouchPhase,
 };
+use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::event::{Event, FileDrag};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::platform::NativeWindow;
+use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
+use be_lib_window_system::window::WindowState;
 use clipboard::Clipboard;
 use preferences::SystemPreferences;
 use touchpad::{Gesture, Touchpad};
@@ -72,7 +72,6 @@ use wheel::{Wheel, Wheeled};
 
 const BUTTON_EVDEV_FIRST: u16 = 0x110;
 const XKB_AUDIO_MIC_MUTE: u32 = 0x1008_ffb2;
-
 
 type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
 
@@ -373,10 +372,7 @@ impl Runner {
             prepared,
             self.app.has_events(),
             self.next_update,
-            (
-                self.presents.last_started(),
-                self.app.refresh_interval(),
-            ),
+            (self.presents.last_started(), self.app.refresh_interval()),
             Instant::now(),
         ) {
             self.update(event_loop);
@@ -586,8 +582,7 @@ impl Runner {
 impl ApplicationHandler for Runner {
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         let now = Instant::now();
-        let due =
-            self.app.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
+        let due = self.app.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
         // with whatever arrives until then (`presents`).
         let held = due && !self.presents.may_run(now);
@@ -695,9 +690,9 @@ impl ApplicationHandler for Runner {
         for request in surface.accessibility.take_requests() {
             match request {
                 Request::InitialTree => self.app.accessibility(AccessibilityRequest::InitialTree),
-                Request::Action(request) => {
-                    self.app.accessibility(AccessibilityRequest::Action(request))
-                }
+                Request::Action(request) => self
+                    .app
+                    .accessibility(AccessibilityRequest::Action(request)),
                 Request::Deactivated => self.app.accessibility(AccessibilityRequest::Deactivated),
             }
         }

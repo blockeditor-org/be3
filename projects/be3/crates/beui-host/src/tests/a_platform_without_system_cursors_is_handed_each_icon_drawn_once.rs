@@ -130,7 +130,11 @@ fn a_platform_without_system_cursors_is_handed_each_icon_drawn_once() {
             place(CursorIcon::Text),
             "an icon shown again is the picture drawn before"
         );
-        assert_eq!(show(CursorIcon::None), None, "a hidden cursor has no picture");
+        assert_eq!(
+            show(CursorIcon::None),
+            None,
+            "a hidden cursor has no picture"
+        );
         assert_eq!(
             *drawn.borrow(),
             [(CursorIcon::Text, 1.0), (CursorIcon::Default, 1.0)],

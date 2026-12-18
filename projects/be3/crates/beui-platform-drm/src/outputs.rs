@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
-use beui::native::{RendererInfo, WindowOutput};
 use be_lib_window_system::window::CursorPixels;
+use beui::native::{RendererInfo, WindowOutput};
 use beui::{Color32, CursorIcon, Pos2, Rect, Vec2, WindowId};
 use beui_host::native::GpuSetup;
 use beui_runner::renderer::Renderer;

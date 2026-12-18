@@ -24,7 +24,13 @@ fn a_handed_cursor_is_uploaded_once_and_sized_by_its_scale() {
         "an image drawn at two pixels a point is half its pixels in points"
     );
     let again = cursors.get(&gpu, &handed(Arc::clone(&white)));
-    assert!(Rc::ptr_eq(&shape, &again), "an image handed again is uploaded once");
+    assert!(
+        Rc::ptr_eq(&shape, &again),
+        "an image handed again is uploaded once"
+    );
     let other = cursors.get(&gpu, &handed(Arc::from([0u8; 4 * 6 * 4])));
-    assert!(!Rc::ptr_eq(&shape, &other), "another image is uploaded anew");
+    assert!(
+        !Rc::ptr_eq(&shape, &other),
+        "another image is uploaded anew"
+    );
 }

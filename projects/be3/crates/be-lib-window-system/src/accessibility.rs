@@ -18,4 +18,3 @@ pub fn duplicate_child(update: &TreeUpdate) -> Option<(AccessNodeId, AccessNodeI
     }
     None
 }
-

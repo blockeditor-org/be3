@@ -54,6 +54,7 @@ use smithay::utils::{Clock, DeviceFd, Monotonic};
 
 use be_lib_dmabuf::{DEVICE_EXTENSIONS, Vulkan, adapter_for};
 
+use crate::cursors::Handed;
 use crate::display::{DisplayConfig, DisplayControl, DisplayUse};
 use crate::displays::{Display, Displays};
 use crate::epaper::{Change, Epaper, Panel};
@@ -67,7 +68,6 @@ use crate::input::{
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
 use crate::output::{Buffers, Output, connected, wait_for};
-use crate::cursors::Handed;
 use crate::outputs::{DisplayRenderer, Outputs};
 use crate::pacing::{Lane, Pacer, Wait};
 use crate::plan::plan;

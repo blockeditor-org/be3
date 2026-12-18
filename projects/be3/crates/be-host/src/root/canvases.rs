@@ -242,7 +242,10 @@ impl<S: Copy + PartialEq + std::fmt::Debug> Canvases<S> {
                                     "layer {:?} from {:?}; hidden then: {:?}",
                                     placement.layer,
                                     shown.surface,
-                                    self.hidden.iter().map(|hidden| hidden.surface).collect::<Vec<_>>()
+                                    self.hidden
+                                        .iter()
+                                        .map(|hidden| hidden.surface)
+                                        .collect::<Vec<_>>()
                                 ),
                             );
                             shown.surface = placement.surface;

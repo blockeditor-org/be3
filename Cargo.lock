@@ -4647,6 +4647,7 @@ name = "beui-runner"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-stable-hash",
  "be-lib-window-system",
  "be-wasm-panic",
  "beui-core",

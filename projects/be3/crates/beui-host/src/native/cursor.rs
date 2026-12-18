@@ -98,10 +98,7 @@ pub fn cursor_pixels(
     Some(CursorPixels {
         width: pixels.width,
         height: pixels.height,
-        hotspot: (
-            (at.x * scale).round() as u32,
-            (at.y * scale).round() as u32,
-        ),
+        hotspot: ((at.x * scale).round() as u32, (at.y * scale).round() as u32),
         rgba: pixels.rgba.into(),
     })
 }

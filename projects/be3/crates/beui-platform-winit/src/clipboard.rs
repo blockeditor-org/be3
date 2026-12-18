@@ -1,8 +1,8 @@
-use be_lib_window_system::clip::{Clip, HeldClip};
-use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_ui_types::ClipItem;
 #[cfg(not(target_os = "ios"))]
 use be_lib_ui_types::clipboard::formats;
+use be_lib_window_system::clip::{Clip, HeldClip};
+use be_lib_window_system::clipboard::PasteAnswer;
 #[cfg(not(target_os = "ios"))]
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 

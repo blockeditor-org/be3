@@ -1,6 +1,6 @@
 use super::*;
-use be_lib_ui_types::Keyboard;
 use be_lib_geometry::Rect;
+use be_lib_ui_types::Keyboard;
 use be_lib_ui_types::window::WindowRequests;
 
 #[test]
