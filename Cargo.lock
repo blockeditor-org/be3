@@ -1609,6 +1609,7 @@ dependencies = [
  "be-type-workspace",
  "be-wasm-guest-host",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-panic",
  "be-wasm-password",
  "be-wasm-root-api",
@@ -2063,6 +2064,7 @@ dependencies = [
  "be-sim-host",
  "be-tool-drive",
  "be-wasm-guest-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
@@ -2927,6 +2929,7 @@ dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-host",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-root-api",
  "be-wasm-root-host",
  "be-wasm-stack-api",
@@ -3739,6 +3742,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-host-types"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-schema",
+]
+
+[[package]]
 name = "be-wasm-interface"
 version = "0.1.0"
 dependencies = [
@@ -3819,6 +3829,7 @@ version = "0.1.0"
 name = "be-wasm-root-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
@@ -3845,6 +3856,7 @@ dependencies = [
  "be-wasm-guest-host",
  "be-wasm-guest-paced-gpu",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-pure-wasi",
@@ -3972,6 +3984,7 @@ dependencies = [
 name = "be-wasm-stack-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",

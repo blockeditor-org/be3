@@ -10,7 +10,7 @@ use std::{
 
 use be_wasm_host::{App, PresentedTexture};
 use be_wasm_root_api::{FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow};
-use be_wasm_stack_api::{Notice};
+use be_wasm_host_types::{Notice};
 use be_wasm_sandbox_host::{Loader, Server};
 
 use crate::{Core, Inline, Password, Progress};
@@ -453,7 +453,7 @@ impl Root {
 
     /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
     /// since the last call: as the stack's instance holds them.
-    pub fn take_applied_remap(&mut self) -> Option<Option<be_wasm_stack_api::RemapRun>> {
+    pub fn take_applied_remap(&mut self) -> Option<Option<be_wasm_host_types::RemapRun>> {
         self.core.take_applied_remap()
     }
 
@@ -581,7 +581,7 @@ impl Root {
     /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
     /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
     /// Answers whether it waited.
-    pub fn tell_lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) -> bool {
+    pub fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) -> bool {
         let waited = self.core.tell_lifecycle(change);
         if waited {
             self.bell.ring();
