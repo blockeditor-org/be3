@@ -219,17 +219,6 @@ moving the host tests in process, when be-sim-host's
 server started at 2025-06 and the device at 2026-03). Done when: what refuses it is found, and a
 device whose clock is far off its server's either opens its workspace or says why it cannot.
 
-## 76. A device's first settings profile loses its name once another session is made
-
-A device's first profile is made named for its class ("Desktop", `RootSettings::ensure_profile`),
-and the session picker lists it so, but after a second profile and then a new session it lists it
-as "Profile", the fallback `RootSettings::named` gives a block whose metadata has no name: what
-the profile block's node holds as metadata changes under it, while the session made the same way
-keeps its name (found porting be-root's sessions test,
-be-host-tests' `opens_sessions_of_every_type_and_uses_a_profile`).
-Done when: what drops the name is found, and that test asserts the first profile keeps its name
-after a new session.
-
 ## 77. A large blob's payload costs more than its reader's one copy
 
 What is left of a 32 MiB file dropped on a canvas (be-host-tests'
