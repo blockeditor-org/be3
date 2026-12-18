@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use be_lib_window_system::event::{FileDrag, Units};
+use be_lib_window_system::event::FileDrag;
 use beui_types::HostTransform;
 use beui_types::ScrollDelta;
 use beui_types::input::enqueue;
@@ -11,22 +11,33 @@ use beui_types::{WindowId, WindowReport};
 
 use be_lib_ui_types::input::scrolled;
 
+/// The units an `Incoming` input is in. Logical input is converted with the zoom the frame
+/// lays out at; physical with the frame's whole scale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Units {
+    Physical,
+    Logical,
+    Points,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Incoming {
     Input {
         units: Units,
         window: WindowId,
         input: Input,
+        /// When it happened, which becomes `PointerEvent::time` and drives fling velocity. Input
+        /// without one happens at the frame clock's `now`, so tests step time by stepping
+        /// frames.
+        at: Option<Instant>,
     },
     Layer {
         layer: u64,
         input: Input,
+        /// When it happened, as `Input`'s.
+        at: Option<Instant>,
     },
     FileDrag(FileDrag),
-    /// Pushed just after the event it stamps; becomes `PointerEvent::time` and
-    /// drives fling velocity. An event pushed without one happens at the frame
-    /// clock's `now`, so tests step time by stepping frames.
-    Time(Instant),
     Window(WindowReport),
     Controller(super::Controller),
 }
@@ -37,7 +48,16 @@ impl Incoming {
             units,
             window: WindowId::MAIN,
             input,
+            at: None,
         }
+    }
+
+    /// The same input, happened at `happened`, if known.
+    pub fn at(mut self, happened: Option<Instant>) -> Self {
+        if let Self::Input { at, .. } | Self::Layer { at, .. } = &mut self {
+            *at = happened;
+        }
+        self
     }
 
     pub fn logical(input: Input) -> Self {
@@ -49,7 +69,11 @@ impl Incoming {
     }
 
     pub fn layer(layer: u64, input: Input) -> Self {
-        Self::Layer { layer, input }
+        Self::Layer {
+            layer,
+            input,
+            at: None,
+        }
     }
 
     /// Whether this is pointer input, which only means something in a window. Keys, text and
@@ -107,17 +131,22 @@ impl From<be_lib_window_system::event::Event> for Incoming {
     fn from(event: be_lib_window_system::event::Event) -> Self {
         use be_lib_window_system::event::Event;
         match event {
+            // In logical pixels by the scale it came at, which the frame then zooms.
             Event::Input {
-                units,
                 window,
                 input,
+                at,
+                scale,
             } => Self::Input {
-                units,
+                units: Units::Logical,
                 window,
-                input,
+                input: match scale {
+                    1.0 => input,
+                    scale => input.scaled(1.0 / scale),
+                },
+                at: Some(at),
             },
             Event::FileDrag(drag) => Self::FileDrag(drag),
-            Event::Time(at) => Self::Time(at),
             Event::Window(report) => Self::Window(report),
         }
     }
@@ -208,22 +237,13 @@ impl Intake {
         let mut queue = Vec::new();
         for incoming in std::mem::take(&mut self.incoming) {
             match incoming {
-                Incoming::Time(at) => {
-                    if let Some(last) = queue.last_mut()
-                        && let Queued {
-                            time: time @ None, ..
-                        } = last
-                    {
-                        *time = Some(at);
-                    }
-                }
                 Incoming::FileDrag(drag) => queue.push(Queued {
                     entry: Entry::FileDrag(drag),
                     time: None,
                 }),
                 Incoming::Window(report) => self.reports.push(report),
                 Incoming::Controller(_) => {}
-                Incoming::Layer { layer, input } => {
+                Incoming::Layer { layer, input, at } => {
                     let Some((window, to_host)) = (drain.layer_target)(layer) else {
                         continue;
                     };
@@ -235,7 +255,7 @@ impl Intake {
                                 window,
                                 input: from_host(input, to_host),
                             },
-                            time: None,
+                            time: at,
                         },
                         self.every_sample.contains(&window),
                     );
@@ -244,6 +264,7 @@ impl Intake {
                     units,
                     window,
                     input,
+                    at,
                 } => enqueue(
                     &mut queue,
                     Queued {
@@ -252,7 +273,7 @@ impl Intake {
                             window,
                             input,
                         },
-                        time: None,
+                        time: at,
                     },
                     self.every_sample.contains(&window),
                 ),
@@ -593,7 +614,7 @@ pub(crate) fn ends_something(incoming: &Incoming) -> bool {
         Incoming::Input { input, .. } | Incoming::Layer { input, .. } => input_ends(input),
         Incoming::FileDrag(drag) => !matches!(drag, FileDrag::Hovered),
         Incoming::Window(_) => true,
-        Incoming::Time(_) | Incoming::Controller(_) => false,
+        Incoming::Controller(_) => false,
     }
 }
 

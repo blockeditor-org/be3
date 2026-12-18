@@ -36,7 +36,7 @@ pub mod renderer;
 mod tasks;
 
 pub use controller::{Controller, Hand, HandPose};
-pub use intake::Incoming;
+pub use intake::{Incoming, Units};
 use intake::{Drain, Intake};
 pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 

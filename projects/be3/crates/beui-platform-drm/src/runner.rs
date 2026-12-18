@@ -1114,10 +1114,8 @@ impl Session {
     }
 
     fn push_sample(&mut self, event: impl Into<beui_runner::Incoming>) {
-        self.push(event);
-        if let Some(at) = self.sampled {
-            self.push(beui_runner::Incoming::Time(at));
-        }
+        let sampled = self.sampled;
+        self.push(event.into().at(sampled));
     }
 
     fn point(&mut self, pointer: Pos2) {

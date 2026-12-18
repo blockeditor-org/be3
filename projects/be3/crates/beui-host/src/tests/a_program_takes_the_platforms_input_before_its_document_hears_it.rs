@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::*;
 use be_lib_window_system::app::SafeArea;
-use be_lib_window_system::event::Units;
+use beui_runner::Units;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, RunOptions, Runner};
@@ -87,6 +87,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
         units: Units::Points,
         window: WindowId::MAIN,
         input: touch(TouchPhase::End),
+        at: None,
     });
     runner.frame(&mut window, SafeArea::default());
 

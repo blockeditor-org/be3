@@ -125,10 +125,14 @@ does not count as `has_events`, so a platform does not spin waiting.
 
 ## Input
 
-A platform pushes an `Incoming`: an `Input` in physical pixels, logical pixels
-or points (`Units`), a file drag (`Incoming::FileDrag`, which never crosses the
-app protocol: the app's host turns it into `drag-over`), a timestamp, or a
-window report. The intake is the one place input becomes `Event`s, after the
+A platform that runs an `App` hands it `Event`s (`be_lib_window_system::event`): an `Input` in
+a window, in physical pixels at the scale the window was at, with the time it happened and the
+wheel in lines, pages or pixels (`ScrollDelta`); a file drag (`FileDrag`, which never crosses the
+app protocol: the app's host turns it into `drag-over`); or a window report. The runner reads
+each as an `Incoming` in logical pixels by the scale it came with. What still pushes an
+`Incoming` itself (DRM, headless, beui's layers, an app's own platform) gives an `Input` in
+physical pixels, logical pixels or points (`Units`), with the time it happened if it knows it
+(`Incoming::at`). The intake is the one place input becomes `Event`s, after the
 program has taken what it routes itself (`Program::input`, offered each input
 in points just before it becomes events, with the timestamp the platform gave
 it, if any); drive's
@@ -157,8 +161,8 @@ window relays (a dock bar an app's grip moves across the app protocol).
 
 Per-device behaviour that spans platforms:
 
-- **Timestamps** (`Incoming::Time`): the web, Android and DRM use the device's;
-  winit stamps on arrival.
+- **Timestamps** (each `Event::Input`'s `at`, `Incoming::at`): the web, Android and DRM use
+  the device's; winit stamps on arrival.
 - **Prediction.** The web pushes `Input::Predicted` after a pressed move
   (`getPredictedEvents`), carried as `PointerPress::predicted`. The next sample
   replaces it, so draw it only as a transient tail; never store it.

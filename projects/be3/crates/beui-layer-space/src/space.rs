@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use be_lib_window_system::app::Frame as RunnerFrame;
 use be_lib_window_system::app::Setup;
-use be_lib_window_system::event::Units;
+use beui_runner::Units;
 use be_lib_window_system::window::WindowState;
 use beui_core::context::Context;
 use beui_core::display::Layer;
@@ -721,7 +721,19 @@ impl Space {
                 units,
                 window,
                 input,
-            } => self.platform_input(units, window, input, out),
+                at,
+            } => {
+                // What the input becomes happened when it did.
+                let start = out.len();
+                self.platform_input(units, window, input, out);
+                for made in &mut out[start..] {
+                    if let Incoming::Input { at: made, .. } | Incoming::Layer { at: made, .. } = made
+                        && made.is_none()
+                    {
+                        *made = at;
+                    }
+                }
+            }
             Incoming::Controller(controller) => self.controller(controller, out),
             other => out.push(other),
         }
