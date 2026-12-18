@@ -426,7 +426,7 @@ impl SessionRegistry {
                     .entry(account)
                     .or_insert_with(|| crate::limits::Bucket::full(burst));
                 match sends.take(
-                    std::time::Instant::now(),
+                    tokio::time::Instant::now(),
                     crate::limits::HOST_MESSAGES_PER_SECOND,
                     burst,
                 ) {

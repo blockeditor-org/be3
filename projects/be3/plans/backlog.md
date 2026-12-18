@@ -193,10 +193,6 @@ Left from the server in process (projects/be3/guides/test_host.md, The server in
   still in a fixed order, with a test.
 - hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
   runs. Done when: it is off, or stamped from the server's `Outside`.
-- `std::time::Instant::now` reads ignore the virtual clock: `sessions.rs`' host-message bucket
-  (several devices in one process need it), `http.rs`' idle times, `store/codes.rs`,
-  `store/login_links.rs`, `store/passkeys.rs` and `oidc.rs`. Done when: each reads
-  `tokio::time::Instant`.
 - `outside::current()` falls back to the system's outside a store job, silently, so async code
   calling a function that reads it draws from the system even on a seeded server. Done when: a
   `debug_assert` catches a read outside a job on a seeded server.
