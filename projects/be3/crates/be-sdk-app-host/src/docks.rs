@@ -121,27 +121,6 @@ impl Docks {
         self.apps.remove(&instance);
     }
 
-    /// Forgets what `app`'s instances declared, as a restart does (`Run::restart`).
-    pub(crate) fn restarted(&mut self, app: &str) {
-        let gone: Vec<EditorInstanceId> = self
-            .apps
-            .iter()
-            .filter(|(_, held)| *held == app)
-            .map(|(instance, _)| *instance)
-            .collect();
-        for instance in gone {
-            self.children.remove(&instance);
-            self.declared.remove(&instance);
-            self.hosted.remove(&instance);
-            self.hosting.retain(|(root, _), _| *root != instance);
-            self.delivered.retain(|(root, _), _| *root != instance);
-            self.epochs.retain(|(root, _), _| *root != instance);
-            self.forget_restores(instance);
-            self.outbox.retain(|(to, _)| *to != instance);
-        }
-        self.refresh();
-    }
-
     pub fn placed(
         &mut self,
         placer: EditorInstanceId,

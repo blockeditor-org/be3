@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_api::{ChildPlacements, DockMessage, PresentedFrame};
 mod a_child_comes_or_goes_only_with_the_frame_its_placer_draws_it_in;
-mod a_frame_held_for_its_children_is_dropped_when_the_app_stops_or_restarts;
+mod a_frame_held_for_its_children_is_dropped_when_the_app_stops;
 mod a_frame_whose_children_wait_for_the_poll_is_shown_with_them;
 mod a_frames_dock_messages_wait_with_the_children_it_places;
 mod presents_taken_in_late_are_heard_in_order_at_the_poll;

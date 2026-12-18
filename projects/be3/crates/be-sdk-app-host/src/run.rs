@@ -1,13 +1,10 @@
 //! One run of an app as its host keeps it: what the host told the app and heard from it since
-//! its module last started, which a restart forgets (projects/be3/guides/apps/runtime.md, When an app stops).
-//! A host keeps one `Run` per app and drives its pieces; `restart` is the one place that says
-//! what a restart keeps, resends and drops.
+//! its module started (projects/be3/guides/apps/runtime.md, When an app stops). A host keeps one
+//! `Run` per app and drives its pieces; an app that stops starts again as a new run.
 use be_sdk_api::{Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest};
 
 use crate::{
-    accessibility::Graft,
     calls::{AppCall, Outbound},
-    docks::Docks,
     holds::{Holds, Presents, Shown},
     pacing::Pacing,
     session::Session,
@@ -57,16 +54,6 @@ pub struct Telling<F> {
     pub describing: bool,
     pub preferences: Preferences,
     pub utc_offset: i32,
-}
-
-/// What a host keeps of what an app's views described, outside the `Run`: a graft for each
-/// screen and the actions each view offers. The library says only that a restart forgets a
-/// view's actions, not how the host keeps them.
-pub trait Descriptions {
-    /// Calls `each` with the graft of every screen of the app's views.
-    fn grafts(&mut self, each: &mut dyn FnMut(&mut Graft));
-    /// Forgets the actions every view described.
-    fn forget_actions(&mut self);
 }
 
 impl<A> Run<A> {
@@ -193,36 +180,6 @@ impl<A> Run<A> {
             calls.push(AppCall::UtcOffset(telling.utc_offset));
         }
         calls
-    }
-
-    /// Starts a new run of `app` in `session`, told `preferences` with its hello. What the old
-    /// run was sent or held goes: its session, the calls queued for it, the answers held and
-    /// what they wait for, its layout and the views it closed or left out (`Shown`), its
-    /// presents, its frames in flight, the screens and paintings it was asked for, and what its
-    /// instances' docks declared. Its views' accessibility panes stay, empty, and offer no
-    /// actions until the new run describes them. It is told the fonts, whether to describe and
-    /// the UTC offset again once it runs (`tell`); the host sends its instances' content again
-    /// itself.
-    pub fn restart(
-        &mut self,
-        session: Session,
-        preferences: Preferences,
-        app: &str,
-        docks: &mut Docks,
-        described: &mut impl Descriptions,
-    ) {
-        self.session = session;
-        self.queued.clear();
-        self.holds.clear();
-        self.shown.clear();
-        self.presents = Presents::default();
-        self.pacing.reset();
-        self.screens.clear();
-        self.layout = ScreenLayout::default();
-        self.told = Told::new(preferences);
-        docks.restarted(app);
-        described.grafts(&mut Graft::restarted);
-        described.forget_actions();
     }
 }
 

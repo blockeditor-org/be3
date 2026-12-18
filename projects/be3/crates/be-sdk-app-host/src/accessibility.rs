@@ -147,10 +147,10 @@ impl Graft {
         self.document
     }
 
-    /// Forgets the app's tree, as a restart does (`Run::restart`): the pane stays, empty, until
-    /// the new run describes the screen. Host ids are not reused, so one the old run's node had
-    /// never names a node of the new run's.
-    pub(crate) fn restarted(&mut self) {
+    /// Forgets the app's tree, as one too deep to take is (`InvalidTree::TooDeep`): the pane
+    /// stays, empty, until the app describes the screen again. Host ids are not reused, so one
+    /// a forgotten node had never names a node described after.
+    pub(crate) fn forget_tree(&mut self) {
         self.nodes.clear();
         self.local.clear();
         self.remote.clear();
@@ -264,7 +264,7 @@ impl Graft {
             // Known only once taken: a graft that went too deep lets go of the whole tree, an
             // empty pane, as the app is stopped for it.
             if self.deeper_than(MAX_DEPTH) {
-                self.restarted();
+                self.forget_tree();
                 return Err(InvalidTree::TooDeep { limit: MAX_DEPTH });
             }
         }

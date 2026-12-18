@@ -55,17 +55,6 @@ never written. Done when: the bootstrap passes `-M none` to `build` unless the c
 `--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
 --update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
 
-## 52. Restarting an app in place
-
-be-host-runtime's in-place restart (`Runtime::restart`, which calls be-sdk-app-host's
-`Run::restart`) is left with one caller, `replace_gpu`. Under be-host's old UI, an in-place
-restart of the triangle after it stopped left its editor marked as waiting ("the app be3.triangle
-has an editor waiting for a block's content") though the triangle reads no content; nothing shows
-whether `Run::restart` still does. (Under the root, a stopped session's app starts again in a new
-instance from the session picker: `the_workspace_killed_starts_again_from_the_session_picker_and_settles`.)
-- Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
-  editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
-
 ## 56. Replicas and keys
 
 - **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports

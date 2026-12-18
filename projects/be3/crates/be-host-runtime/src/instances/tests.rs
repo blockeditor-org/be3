@@ -225,7 +225,6 @@ mod a_host_component_reaches_only_its_own_block_and_asks_no_one;
 mod a_paste_names_where_a_cut_reference_was_cut_from_once;
 mod a_preview_keeps_the_menu_of_a_tell_and_drops_its_leave;
 mod a_publish_right_after_a_revoke_lands_without_waiting;
-mod a_restarted_app_lets_go_of_its_revision_previews_and_numbers_them_afresh;
 mod a_revision_preview_dropped_before_it_opens_is_let_go_once_it_opens;
 mod a_revision_preview_dropped_once_open_is_let_go;
 mod an_app_grants_or_reveals_access_only_if_its_manifest_allows;
@@ -242,17 +241,3 @@ mod clearing_a_name_names_the_block_after_its_content_at_once;
 mod revision_history_editors_cannot_mutate_any_block;
 mod what_a_root_relays_from_a_checkout_names_the_real_blocks;
 
-/// Restarts the instances' app as `Runtime::restart` does.
-fn restart(instances: &mut Instances) {
-    use be_sdk_app_host::{docks::Docks, run::Run, session::Session};
-    let session = || Session::new("Test", None);
-    let preferences = be_sdk_api::Preferences::default();
-    Run::<()>::new(session(), true, preferences).restart(
-        session(),
-        preferences,
-        "app",
-        &mut Docks::default(),
-        instances,
-    );
-    instances.reopen();
-}
