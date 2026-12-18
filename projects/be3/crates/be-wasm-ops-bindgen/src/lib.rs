@@ -1536,7 +1536,10 @@ impl Generator {
 
     /// `METHODS`' entry of each of `methods`, with the kind of op it starts.
     fn named(&self, methods: &[Method<'_>]) -> Result<Vec<TokenStream>, String> {
-        methods.iter().map(|method| self.as_method(method)).collect()
+        methods
+            .iter()
+            .map(|method| self.as_method(method))
+            .collect()
     }
 
     /// `method` as `be_wasm_ops::Method`: its id, name and the kind of op it starts, which a

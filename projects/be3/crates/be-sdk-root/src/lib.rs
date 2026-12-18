@@ -82,9 +82,8 @@ pub use children::{
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, Spawn, SpawnFailure, Wants,
-    describing,
-    next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
-    staged_apps, take_in_deferred, tell_editor, told_catalog, when_apps_change,
+    describing, next_document, next_frame, now, phone, set_clock, set_describing, set_drive,
+    set_preferences, staged_apps, take_in_deferred, tell_editor, told_catalog, when_apps_change,
 };
 pub use own::OwnSurface;
 pub use windows::{Delivery, Windows};

@@ -1418,12 +1418,12 @@ pub mod stack {
     use super::types::OpenedIn;
     use super::types::RelayedFrames;
     use super::types::SavingState;
-    use super::types::StackStateShown;
     use super::types::SecretCommand;
     use super::types::SettingsKind;
     use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
+    use super::types::StackStateShown;
     use super::types::ThumbnailRead;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1820,6 +1820,6 @@ pub use types::{
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
     SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
-    UnsentEdit,
+    ShownPreview, ShownWindow, SigningIn, StackStateShown, StoredThumbnail, SyncState,
+    ThumbnailRead, UnlockArea, UnsentEdit,
 };

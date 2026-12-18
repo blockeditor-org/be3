@@ -7,7 +7,8 @@ use be_wasm_ops::OpKind;
 /// work.
 #[test]
 fn every_interface_a_host_serves_is_named_by_its_methods() {
-    let methods: Vec<&be_wasm_ops::Method> = crate::ops::interfaces().into_iter().flatten().collect();
+    let methods: Vec<&be_wasm_ops::Method> =
+        crate::ops::interfaces().into_iter().flatten().collect();
     let mut ids = HashMap::new();
     for method in &methods {
         if let Some(other) = ids.insert(method.id, method.name) {

@@ -12,10 +12,7 @@ fn a_guest_task_awaits_an_import_and_dropping_it_cancels() {
         guest::spawn(async move {
             let answer = guest::call::<u32, wire::Plain, _>(method("test#ask"), &()).await;
             heard.borrow_mut().push(answer);
-            drop(guest::call::<u32, wire::Plain, _>(
-                method("test#ask"),
-                &(),
-            ));
+            drop(guest::call::<u32, wire::Plain, _>(method("test#ask"), &()));
         });
         guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));

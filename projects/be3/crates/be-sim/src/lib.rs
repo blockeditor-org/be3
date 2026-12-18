@@ -159,8 +159,9 @@ struct Guest {
 
 /// Runs a future to its end or until nothing is ready, answering whether it is done
 /// (`Rounds::polling`).
-type Polling =
-    Arc<dyn Fn(std::pin::Pin<&mut (dyn std::future::Future<Output = ()> + '_)>) -> bool + Send + Sync>;
+type Polling = Arc<
+    dyn Fn(std::pin::Pin<&mut (dyn std::future::Future<Output = ()> + '_)>) -> bool + Send + Sync,
+>;
 
 impl Rounds {
     pub fn new(run: Run) -> Self {

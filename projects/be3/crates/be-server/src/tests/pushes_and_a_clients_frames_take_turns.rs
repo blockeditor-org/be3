@@ -12,7 +12,13 @@ fn pushes_and_a_clients_frames_take_turns() {
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
     let mut taken = Vec::new();
     for turn in 0..6 {
-        match crate::in_turn(&mut pushes, &mut arriving, true, turn % 2 == 0, &mut context) {
+        match crate::in_turn(
+            &mut pushes,
+            &mut arriving,
+            true,
+            turn % 2 == 0,
+            &mut context,
+        ) {
             std::task::Poll::Ready(crate::Turn::Pushed(Some(push))) => taken.push(push),
             std::task::Poll::Ready(crate::Turn::Arrived(Some(frame))) => taken.push(frame),
             _ => panic!("both have one waiting at turn {turn}"),

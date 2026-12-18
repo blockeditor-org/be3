@@ -9,8 +9,8 @@ use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
 use be_sdk_root::{PanelPlace, PanelReport};
 use beui::Vec2;
 
-use super::*;
 use super::stack_panel::{BlockStackPanel, StackShown};
+use super::*;
 use crate::{FIRST_PANEL_LAYER, MENU_SURFACE, PANEL_SURFACES};
 
 /// What names a place among every app's: its placer, its view and its id there.
@@ -106,14 +106,7 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
             (None, true) => "running".to_owned(),
             (None, false) => "starting".to_owned(),
         };
-        running.push((
-            RunningApp {
-                id,
-                state,
-                screens,
-            },
-            1,
-        ));
+        running.push((RunningApp { id, state, screens }, 1));
     }
     // The block stack's instance the root reaches, which it spawns again in place of one that
     // stops (`run_stack`).

@@ -13,8 +13,7 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
     let executor = guest::Executor::new(Box::new(move |_, _| {
         let heard = Rc::clone(&kept);
         guest::spawn(async move {
-            let answer =
-                guest::call::<Vec<u8>, wire::Plain, _>(method("test#secret"), &()).await;
+            let answer = guest::call::<Vec<u8>, wire::Plain, _>(method("test#secret"), &()).await;
             // What the guest decoded into, which its own type would zero (a `Password`).
             let mut answer = answer.unwrap();
             heard.borrow_mut().push(answer == SENTINEL);

@@ -15,6 +15,8 @@ pub fn watching(method: MethodId) -> Option<Watching> {
 
 /// The published interface a call belongs to, if it is a published one's.
 pub fn interface_of(started: &Started) -> Option<&'static str> {
-    let (interface, _) = be_sdk_api::editor_app::method(started.method)?.name.split_once('#')?;
+    let (interface, _) = be_sdk_api::editor_app::method(started.method)?
+        .name
+        .split_once('#')?;
     be_sdk_api::is_published(interface).then_some(interface)
 }

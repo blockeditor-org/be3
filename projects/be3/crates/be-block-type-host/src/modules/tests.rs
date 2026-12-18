@@ -264,13 +264,16 @@ impl Guest for Ticked {
         } else if self.sleep.is_none()
             && let Some(at) = self.told
         {
-            self.sleep = Some(connection.start(
-                None,
-                be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL).unwrap(),
-                be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
-                    &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
+            self.sleep = Some(
+                connection.start(
+                    None,
+                    be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL)
+                        .unwrap(),
+                    be_sdk_type_api::ops::wire::encode::<be_sdk_type_api::Wire, _>(
+                        &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
+                    ),
                 ),
-            ));
+            );
         }
         if woke {
             let _ = connection.start(

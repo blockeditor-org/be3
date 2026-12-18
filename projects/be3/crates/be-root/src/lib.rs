@@ -179,7 +179,6 @@ pub const PANEL_SURFACES: u32 = 64;
 /// The layers showing the host panels' surfaces: each its surface's number past this.
 pub const FIRST_PANEL_LAYER: u64 = 1 << 32;
 
-
 /// What the session's notice says while its editor's app starts.
 pub const LOADING_APP: &str = "Loading app…";
 

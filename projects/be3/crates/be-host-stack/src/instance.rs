@@ -16,8 +16,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
     HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock,
-    OpenedEditor, RelayedFrames, SavingState, StackStateShown, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
+    ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -1555,7 +1556,11 @@ fn state_now() -> StackStateShown {
             .then(|| count(crate::query(crate::Query::Roots).len())),
         live_blocks: count(status.blocks),
         waiting: count(status.waiting),
-        conflicted: status.conflicted.iter().map(|block| block.into_bytes()).collect(),
+        conflicted: status
+            .conflicted
+            .iter()
+            .map(|block| block.into_bytes())
+            .collect(),
         error: status.error,
     }
 }
