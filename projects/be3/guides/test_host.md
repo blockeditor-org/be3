@@ -134,7 +134,7 @@ any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
 - **The server inside.** be-host-server's test `Server` with `Transport::Memory` runs be-server over
   streams in memory (`be_server::listen::memory`) on a be-sim `Polled` runtime, current-thread with
   its time paused, which the rounds poll until nothing is ready before their guests step, and whose
-  clock only `Polled::advance_to` moves. It is seeded (`be_server::outside::Outside::seeded`): its
+  clock only `Polled::advance_to` moves, from one timer due to the next, each at its own moment. It is seeded (`be_server::outside::Outside::seeded`): its
   ids and secrets come from the seed, its time of day from that clock, and its file work runs in
   place on the polling thread. Its `select!`s are `biased;` (a connection takes pushes and its
   client's frames in turn by a counter, `in_turn`, so neither waits behind every one of the other)

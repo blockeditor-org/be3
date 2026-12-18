@@ -3,9 +3,10 @@
 //! is ready, on a clock that moves only when the scheduler moves it.
 //!
 //! It is a current-thread runtime with its time paused. tokio moves a paused clock on by itself
-//! when its thread would park with nothing ready (auto-advance); here it never parks: just
-//! before it would, a hook wakes the future `run` polls, which answers that nothing is ready.
-//! Its clock then moves only by `advance_to`, from the scheduler's.
+//! when its thread would park with nothing ready (auto-advance), to the next timer due; here it
+//! parks only while `advance_to` moves it: otherwise, just before it would, a hook wakes the
+//! future `run` polls, which answers that nothing is ready. Its clock then moves only by
+//! `advance_to`, from the scheduler's, from one timer to the next as tokio does.
 
 use std::{
     future::Future,
@@ -36,12 +37,17 @@ pub struct Polled {
 struct Idle {
     /// Whether the runtime came to park since `run`'s future last looked.
     parked: AtomicBool,
+    /// Whether `advance_to` moves the clock, which a park then does (auto-advance).
+    advancing: AtomicBool,
     /// The waker of `run`'s future, which the hook wakes so the runtime does not park.
     waker: Mutex<Option<Waker>>,
 }
 
 impl Idle {
     fn park(&self) {
+        if self.advancing.load(Ordering::SeqCst) {
+            return;
+        }
         self.parked.store(true, Ordering::SeqCst);
         if let Some(waker) = self
             .waker
@@ -122,13 +128,19 @@ impl Polled {
         self.ticks.subscribe()
     }
 
-    /// Moves the clock to `at` since the runtime started (never back) and polls until nothing
-    /// is ready: every timer due by then fires.
+    /// Moves the clock to `at` since the runtime started (never back), polling until nothing
+    /// is ready at each timer due on the way, each at its own moment, and at `at`.
     pub fn advance_to(&mut self, at: Duration) {
         if at > self.now {
             let by = at - self.now;
             self.now = at;
-            self.run(tokio::time::advance(by));
+            // A sleep until `at`, which the runtime parks for: each park moves the clock to the
+            // next timer due, which runs what it wakes before the next.
+            self.idle.advancing.store(true, Ordering::SeqCst);
+            self.runtime.block_on(async move {
+                tokio::time::sleep_until(tokio::time::Instant::now() + by).await;
+            });
+            self.idle.advancing.store(false, Ordering::SeqCst);
         }
         self.settle();
     }
