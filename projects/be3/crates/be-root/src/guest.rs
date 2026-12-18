@@ -150,6 +150,10 @@ struct Root {
     /// Whether closing the host waits for the person to discard the changes not saved yet
     /// (`ask_close`).
     close_discards: Rc<Cell<bool>>,
+    /// Whether a close it was asked for waits on the answer it asked of the stack's instance
+    /// (`ask_close`), or on its host closing: it owes a frame meanwhile, as that answer comes
+    /// through a standing call, which holds up no settle of its own.
+    closing: Rc<Cell<bool>>,
     /// Whether its menu's Close was picked since its last frame, which asks to close
     /// (`ask_close`).
     close_wanted: Rc<Cell<bool>>,
@@ -478,6 +482,7 @@ impl Root {
             onboarding_shown: Rc::default(),
             onboarding_losing: Rc::default(),
             close_discards: Rc::default(),
+            closing: Rc::default(),
             close_wanted: Rc::default(),
             onboarding_secret: Rc::default(),
             onboarding_answer: Rc::default(),
@@ -969,18 +974,21 @@ impl Root {
             app.forward_held();
         }
         drop(embedding);
+        self.closing.set(true);
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
             let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
                 .await
                 .is_ok_and(|saving| saving.unsaved);
             match unsaved {
-                true => {
-                    root.close_discards.set(true);
-                    root.waker.wake();
+                true => root.close_discards.set(true),
+                // A host that cannot hear it has stopped, which the root hears from its frames.
+                false => {
+                    let _ = host::ask_host(HostCommand::Close).await;
                 }
-                false => ask_host(HostCommand::Close),
             }
+            root.closing.set(false);
+            root.waker.wake();
         });
     }
 
@@ -2401,6 +2409,11 @@ impl frames::exports::Guest for Root {
             let mut owes = embedding.owes();
             if root.session_loading() {
                 owes.push("the root is loading its session's block".to_owned());
+            }
+            if root.closing.get() {
+                owes.push(
+                    "the root asks whether anything is unsaved before it closes".to_owned(),
+                );
             }
             root.told.set(wants);
             // The lock screen, or else the dialog, or else the accounts, drawn for the first time
