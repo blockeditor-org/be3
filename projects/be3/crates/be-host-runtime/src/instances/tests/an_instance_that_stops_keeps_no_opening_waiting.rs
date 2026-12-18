@@ -9,8 +9,10 @@ use be_type_example_counter::CounterContent;
 fn an_instance_that_stops_keeps_no_opening_waiting() {
     let mut harness = be_host_testing::Harness::start();
     harness.connect();
-    be_host_stack::wait_until("knew the counter type", |_| {
-        be_host_stack::is_known(CounterContent::CONTENT_TYPE).then_some(())
+    // Local type modules make the type known before the first connect: the server stops once
+    // the stack is in its session, offline, rather than while it still connects.
+    be_host_stack::wait_until("connected, knowing the counter type", |shared| {
+        (shared.connected && be_host_stack::is_known(CounterContent::CONTENT_TYPE)).then_some(())
     });
     let mut instances = placed_on(Uuid::new_v4(), CounterContent::CONTENT_TYPE);
     harness.stop_server();
