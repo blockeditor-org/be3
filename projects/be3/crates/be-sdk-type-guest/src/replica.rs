@@ -73,6 +73,27 @@ pub const RESTART_CEILING: usize = 4;
 /// it seals and goes.
 const CLOSING_PATIENCE: u64 = 5_000;
 
+/// How long a submission waits for its number before the replica's status says what it heard
+/// meanwhile (`Unjournaled::recent`): far past a server's answer, short of drive's `synced`.
+pub(crate) const STUCK: u64 = 10_000;
+
+/// How many of its last events a replica keeps for that (`Replica::trace`).
+const TRACED: usize = 32;
+
+/// The kind of a host's answer, as a replica's trace names it.
+fn input_kind(input: &Input) -> &'static str {
+    match input {
+        Input::Read { .. } => "read",
+        Input::PartRead { .. } => "part read",
+        Input::PartPut { .. } => "part put",
+        Input::Appended { .. } => "appended",
+        Input::LogRead { .. } => "log read",
+        Input::Submitted { .. } => "submitted",
+        Input::Sequenced(_) => "sequenced",
+        _ => "other",
+    }
+}
+
 const JOURNAL_LIMIT: usize = 1024;
 /// An operation whose bytes pass this goes by the part they were put as (`Payload::Part`).
 pub(crate) const LARGEST_RELAYED_OPERATION: usize = 1024 * 1024;
@@ -475,6 +496,9 @@ struct Sent<C: LiveEdit> {
     entry: Entry,
     /// A replacement's request, answered once it lands.
     reply: Option<RequestId>,
+    /// When it was submitted, on the replica's clock: one still not numbered `STUCK` after it
+    /// has the replica's recent events said with its status (`Unjournaled::recent`).
+    submitted_at: u64,
 }
 
 /// An edit of the tentative layer: made in an open tentative gesture, or one that committed and
@@ -829,6 +853,11 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     waiting: Option<Wait<C>>,
     tokens: Token,
     now: u64,
+    /// Its last events (submits, their answers, the order's entries, leases, answers for an
+    /// earlier opening), newest last, at most `TRACED`: said with its status only once an edit
+    /// it submitted has waited `STUCK` for its number (`Unjournaled::recent`), which is how a
+    /// stuck submission names what it waited on without a log in its path.
+    trace: VecDeque<String>,
     owes_since: Option<u64>,
     last_edit: Option<u64>,
     /// When this replica made the first edit no seal holds yet: a holder's pause is timed from
@@ -1010,11 +1039,21 @@ where
                 message: wire::decode(&bytes),
             }),
             Input::Sequenced(ops) => {
+                self.note(|| {
+                    let entries: Vec<String> = ops
+                        .iter()
+                        .map(|op| format!("{}:{}.{}", op.sequence, op.id.origin, op.id.counter))
+                        .collect();
+                    format!("sequenced {}", entries.join(" "))
+                });
                 for op in ops {
                     self.jobs.push_back(Job::Ordered(op));
                 }
             }
-            Input::Submitted { counter, outcome } => self.answer_submitted(counter, outcome),
+            Input::Submitted { counter, outcome } => {
+                self.note(|| format!("answered {counter}: {outcome:?}"));
+                self.answer_submitted(counter, outcome)
+            }
             Input::Drained { refused, commits } => self.lacking.drained(refused, &commits),
             Input::Head(
                 event @ (HeadEvent::Published { .. }
@@ -1065,6 +1104,9 @@ where
         self.in_step_at()
             .into_iter()
             .chain(self.read_retry.values().copied())
+            // Once a submission is stuck its status says what the replica heard (`recent`),
+            // which a wake then reports, as nothing else may happen to report it.
+            .chain(self.stuck_at().filter(|at| *at > self.now))
             .min()
     }
 
@@ -1135,6 +1177,7 @@ where
 
     fn late(&mut self, now: u64, epoch: u64, input: Input, out: &mut Vec<Effect>) {
         self.now = self.now.max(now);
+        self.note(|| format!("answered for epoch {epoch}: {}", input_kind(&input)));
         // A part read is made for a range, never carried as an ask, so it fills ranges alone.
         if let Input::PartRead { token, result } = &input {
             self.part_read_late(epoch, *token, result);
@@ -1291,6 +1334,7 @@ where
             waiting: None,
             tokens: 0,
             now: opened.now,
+            trace: VecDeque::new(),
             owes_since: None,
             last_edit: None,
             edited_since: None,
@@ -2328,6 +2372,7 @@ where
             | Input::Sequenced(_)
             | Input::Drained { .. } => {}
             Input::Lease { session } => {
+                self.note(|| "lease".to_owned());
                 self.adopt(session);
                 // A new lease is a new chance for a failed seal.
                 self.seal_failures = 0;
@@ -3588,9 +3633,13 @@ where
     /// The order's next entry: applied in order, held when it arrives early.
     fn ordered(&mut self, op: SessionOp) {
         if op.sequence <= self.applied {
+            let applied = self.applied;
+            self.note(|| format!("passed over {} (applied {applied})", op.sequence));
             return self.passed_over(op.id, op.sequence);
         }
         if op.sequence > self.applied + 1 {
+            let applied = self.applied;
+            self.note(|| format!("ahead {} (applied {applied})", op.sequence));
             self.ahead.insert(op.sequence, op);
             return;
         }
@@ -4010,10 +4059,14 @@ where
         self.covered = true;
     }
 
+    /// Whether it holds nothing the order lacks: no edit unsent, waiting or in doubt, no seal
+    /// owed, and no replacement queued or on its way (`replacing_from`), which is an edit too,
+    /// though its stash and reload are not sent yet.
     fn is_clean(&self) -> bool {
         self.pending.is_empty()
             && self.unsent.is_empty()
             && self.doubtful.is_empty()
+            && self.replacing_from.is_none()
             && !self.owes()
     }
 
@@ -4375,6 +4428,7 @@ where
         };
         self.lacking.submitted(submission.id.counter, weight);
         self.pending.push_back(Sent {
+            submitted_at: self.now,
             id: submission.id,
             operation: Some(operation),
             through,
@@ -4382,6 +4436,7 @@ where
             entry,
             reply: None,
         });
+        self.note_submitted();
         self.out.push(Effect::Submit {
             replica: self.id,
             epoch: self.epoch,
@@ -4422,6 +4477,7 @@ where
         };
         self.lacking.submitted(id.counter, weight);
         self.pending.push_back(Sent {
+            submitted_at: self.now,
             id,
             operation: Some(operation),
             through,
@@ -4429,6 +4485,7 @@ where
             entry,
             reply: None,
         });
+        self.note_submitted();
         // What it shows was made of the edits as typed, after a reopen.
         if !shown {
             self.rebuild_visible();
@@ -4493,6 +4550,7 @@ where
         let submission = self.submission(through, entry.clone(), barrier);
         let id = submission.id;
         self.pending.push_back(Sent {
+            submitted_at: self.now,
             id,
             operation: None,
             through,
@@ -4500,6 +4558,7 @@ where
             entry,
             reply,
         });
+        self.note_submitted();
         self.out.push(Effect::Submit {
             replica: self.id,
             epoch: self.epoch,
@@ -4601,6 +4660,7 @@ where
             self.reloading.push(id);
         }
         self.pending.push_back(Sent {
+            submitted_at: self.now,
             id,
             operation: None,
             through: local,
@@ -4609,6 +4669,7 @@ where
             entry,
             reply,
         });
+        self.note_submitted();
         self.out.push(Effect::Submit {
             replica: self.id,
             epoch: self.epoch,
@@ -5407,7 +5468,54 @@ where
                 .and_then(|(.., kept)| kept.as_ref())
                 .map(|kept| kept.through)
                 .filter(|through| self.edit_number() < *through),
+            recent: match self.stuck_at().is_some_and(|at| at <= self.now) {
+                true => self.recent(),
+                false => Vec::new(),
+            },
         }
+    }
+
+    /// When the oldest submission still not numbered counts as stuck (`STUCK` after it went).
+    fn stuck_at(&self) -> Option<u64> {
+        self.pending.front().map(|sent| sent.submitted_at + STUCK)
+    }
+
+    /// Its last events (`trace`), then where its order stands.
+    fn recent(&self) -> Vec<String> {
+        let mut recent: Vec<String> = self.trace.iter().cloned().collect();
+        let pending: Vec<String> = self
+            .pending
+            .iter()
+            .map(|sent| format!("{}@{}", sent.id.counter, sent.submitted_at))
+            .collect();
+        recent.push(format!(
+            "now {}, epoch {}, applied {}, ahead {:?}, waiting {}, pending [{}]",
+            self.now,
+            self.epoch,
+            self.applied,
+            self.ahead.keys().collect::<Vec<_>>(),
+            self.waiting.is_some(),
+            pending.join(" ")
+        ));
+        recent
+    }
+
+    /// Notes an event in its trace (`trace`), dropping the oldest past `TRACED`.
+    fn note(&mut self, what: impl FnOnce() -> String) {
+        if self.trace.len() == TRACED {
+            self.trace.pop_front();
+        }
+        let line = format!("{} {}", self.now, what());
+        self.trace.push_back(line);
+    }
+
+    /// Notes the submission it just made (`pending`'s newest) in its trace.
+    fn note_submitted(&mut self) {
+        let Some(sent) = self.pending.back() else {
+            return;
+        };
+        let line = format!("submitted {} epoch {}", sent.id.counter, self.epoch);
+        self.note(|| line);
     }
 
     fn report(&mut self) {

@@ -614,3 +614,6 @@ impl<H: ServingHost> Drop for Forwarded<H> {
         self.serving.let_go_all(&self.outside);
     }
 }
+
+#[cfg(test)]
+mod tests;

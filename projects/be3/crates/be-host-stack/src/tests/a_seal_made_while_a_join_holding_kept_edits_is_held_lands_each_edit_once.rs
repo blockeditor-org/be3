@@ -40,6 +40,11 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     wait_until("kept the edit the server has not answered", |shared| {
         kept_edits(shared, block) >= 1
     });
+    // The head the seal that follows moves on from: the last before the crash, which the replica
+    // opened again offline holds until it seals, whenever that is.
+    let before = crate::wait_until("read the head before the crash", |shared| {
+        Some(shared.peer.as_ref()?.local_head(block))
+    });
 
     crash();
     platform::wait_for_stopped();
@@ -48,9 +53,6 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     harness.connect();
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 7);
-    let before = crate::wait_until("read the head kept from before the crash", |shared| {
-        Some(shared.peer.as_ref()?.local_head(block))
-    });
 
     let paused = std::sync::Arc::new(tokio::sync::Notify::new());
     let resume = std::sync::Arc::new(tokio::sync::Notify::new());
@@ -59,14 +61,17 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     retry_now();
     runtime().block_on(paused.notified());
 
-    // The join is held with the server's answer: the made-up session seals the ordered edit
-    // into the outbox, and an edit is made meanwhile.
-    // The seal moves this device's head; the drain may send it before it is ever seen waiting,
-    // so what waits is read in the same look as the head that moved.
+    // The join is held with the server's answer: the made-up session has sealed the ordered edit
+    // into the outbox, and an edit is made meanwhile. Whether it sealed offline as it opened or
+    // only now, what is waited for is a head past the one from before the crash, with no seal
+    // owed for the block, not a move of the head from wherever it was last read: a seal that
+    // landed before that read would leave the wait nothing to see. The drain may send the seal
+    // before it is ever seen waiting, so what waits is read in the same look.
     let (seal, sealed) = crate::wait_until("sealed what the made-up session held", |shared| {
         let peer = shared.peer.as_ref()?;
         let head = peer.local_head(block)?;
-        (Some(head) != before).then(|| (head, peer.pending_commits(block)))
+        let owed = shared.owing_blocks.iter().any(|owing| owing.block == block);
+        (Some(head) != before && !owed).then(|| (head, peer.pending_commits(block)))
     });
     add(block, 8);
     wait_for_count(block, 15);

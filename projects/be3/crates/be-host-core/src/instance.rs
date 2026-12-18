@@ -413,7 +413,8 @@ impl Settings for InstanceSettings {
             .held
             .read()
             .map(|read| read.layered().remapper.map(|choice| choice.block));
-        self.remap.step(chosen, &changes, &mut crate::held_settings::Stack);
+        self.remap
+            .step(chosen, &changes, &mut crate::held_settings::Stack);
     }
 
     fn held(&self, kind: SettingsKind) -> HeldLayers {
@@ -435,7 +436,6 @@ impl Settings for InstanceSettings {
         }
     }
 }
-
 
 /// A kind of settings held, and what `held-settings` answers of it.
 struct Held<R> {

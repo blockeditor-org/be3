@@ -270,7 +270,14 @@ joins a session of another build and diverges
 order numbered while the join was on its way reaches the replica it opens
 before its edits are given again, so one the order took meanwhile is not
 submitted twice: the join's journal may predate it, and each opening numbers
-its submissions from a fresh counter. `Connection::is_closed` reads true as soon as `close` is called, a moment
+its submissions from a fresh counter. A replacement of the content
+(`change.replace`, a file put over it), which the replica makes by a stash and a
+reload rather than as an edit of the order, waits in `Open::replay` while the
+made-up session is one for a join on its way or for a block the server lacks
+yet (`Replayed::Change::deferred`): it counts as an edit the replica has not
+taken, and the replica opened on the session it joined is given it. Offline, a
+replacement stashes on the device as it would online. Until a replacement lands,
+the replica's status is not clean (`replacing_from`). `Connection::is_closed` reads true as soon as `close` is called, a moment
 before `Connection::closed` says so, so be-host's link never hands a new stack
 the connection a stopping stack closed.
 

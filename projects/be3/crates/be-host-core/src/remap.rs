@@ -2,8 +2,8 @@
 //! the input settings name (be-block-input's `InputRemapper`), read as it changes, and what it
 //! runs.
 
-use be_block_content::{BlockContent, Root};
 use be_block_content::be_block_model::Document;
+use be_block_content::{BlockContent, Root};
 use be_block_input::InputRemapper;
 use be_wasm_stack_api::RemapRun;
 use uuid::Uuid;

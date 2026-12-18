@@ -19,7 +19,10 @@ fn the_remapper_block_the_input_settings_name_is_read_and_read_again_as_it_chang
     blocks.remapper(block, "be3.remaps", "remap.wasm", b"first");
     remap.step(Some(Some(block)), &changed(block), &mut blocks);
     assert!(remap.read());
-    assert_eq!(remap.run(), Some(&run("be3.remaps", "remap.wasm", b"first")));
+    assert_eq!(
+        remap.run(),
+        Some(&run("be3.remaps", "remap.wasm", b"first"))
+    );
 
     blocks.remapper(block, "be3.remaps", "remap.wasm", b"second");
     remap.step(Some(Some(block)), &nothing, &mut blocks);
@@ -29,7 +32,10 @@ fn the_remapper_block_the_input_settings_name_is_read_and_read_again_as_it_chang
         "not read again until the stack says it changed"
     );
     remap.step(Some(Some(block)), &changed(block), &mut blocks);
-    assert_eq!(remap.run(), Some(&run("be3.remaps", "remap.wasm", b"second")));
+    assert_eq!(
+        remap.run(),
+        Some(&run("be3.remaps", "remap.wasm", b"second"))
+    );
 
     remap.step(Some(None), &nothing, &mut blocks);
     assert!(remap.read());

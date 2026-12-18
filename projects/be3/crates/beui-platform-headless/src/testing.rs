@@ -715,8 +715,8 @@ impl<A: Program + 'static> Stepped<A> {
             return Ok(());
         }
         let why = format!(
-            "the program did not exit in {frames} frames after it was asked to close; it was busy: {}",
-            self.runner.program().busy().join("; ")
+            "the program did not exit in {frames} frames after it was asked to close{}",
+            beui_layer_drive::still_busy(&self.inbox)
         );
         canceller.cancel(why.clone());
         Err(why)
@@ -768,8 +768,8 @@ impl<A: Program + 'static> Stepped<A> {
             }
         }
         let why = format!(
-            "the program never answered {words:?} in {frames} frames; the program was still busy: {}",
-            self.runner.program().busy().join("; ")
+            "the program never answered {words:?} in {frames} frames{}",
+            beui_layer_drive::still_busy(&self.inbox)
         );
         canceller.cancel(why.clone());
         Err(why)

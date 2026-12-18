@@ -203,46 +203,37 @@ test that two changes far apart leave the text between them untouched.
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`a_deleted_database_row_is_no_longer_found`** (projects/be3/crates/be-host-stack). Not a wait:
-  the replace that removes the "roof" row is lost, and the block keeps its first content (in a loop
-  of the test, about once in 50 runs). The block is made with content and opened at once, so its
-  replica starts in a made-up session (the server lacks it yet) and joins once the server has it.
-  `change.replace` does not record an edit: the replica queues a `Job::Replace` that stashes what it
-  replaces, stashes the new content and submits a reload, and its status reads `clean` meanwhile
-  (`is_clean` ignores `replacing_from`). Two ways lose it: the join goes on (`rejoined`,
-  `joined_settled`) before the replacement lands, and opens on the server's content; and, held
-  until it lands (tried: a `Status::replacing` that `settling` holds the join on), the
-  replacement's stash reaches a server that refuses it (`BlockNotFound`) since it lacks the block.
-  Any whole-content replace made just after a block is made can be lost this way. Done when: a
-  replacement made in a made-up session lands (kept on the device until the server has the
-  block, and carried into the join), and the test passes 200 runs.
 - **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (projects/be3/crates/be-host-stack).
   It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
   the test passes 200 runs.
 - **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (projects/be3/crates/be-host-stack). It
   failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
   found, and it passes 200 runs.
-- **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
-  (projects/be3/crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
-  made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
-  Done when: what it waits on is found, and the test passes 200 runs.
 - **`:root-shown-again-web-host-test`'s `drive synced`** (projects/be3/crates/be-host web-test). In December
   2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
   edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
-  nothing in the outbox and no error. A console trace in the path hides it (0 in 13 runs with
-  every step between the page and its workers traced, 0 in 10 with the instance's submits, their
-  answers and the sequenced entries it heard traced, every online submit answered `Held` and the
-  answer reaching the module), so it is a race in timing; the suspect is the replica's own entry
-  arriving while it joins or reopens (parked while `joining`, or answered for an epoch it no
-  longer has). Done when: an in-memory trace of the replica's last events, dumped only by drive's
-  busy reason once `synced` waits past its usual time, names what it waited on, and the test
-  passes 30 fresh runs (`./scripts/test` serves a passing run from the cache, so each needs a new
-  input).
+  nothing in the outbox and no error. A console trace in the path hid it, so it is a race in
+  timing; the suspect is the replica's own entry arriving while it joins or reopens (parked while
+  `joining`, or answered for an epoch it no longer has). A replica now keeps its last events in
+  memory and its status carries them once a submission has waited `STUCK` (be-sdk-type-guest's
+  `Unjournaled::recent`), which `synced`'s busy reason prints under the block, with where its
+  order stands (applied, ahead, waiting, pending). It has not failed since, in 32 fresh runs (10
+  on the build server, 22 on an agent's VM, 12 of those three at once). Done when: a failure's
+  trace names what it waited on, that is fixed, and the test passes 30 fresh runs
+  (`./scripts/test` serves a passing run from the cache, so each needs a new input).
+- **`:root-shown-again-web-host-test`'s fresh canvases** (projects/be3/crates/be-host web-test). In
+  1 of 22 runs on an agent's VM in December 2026, the switch back to One's tab showed 2 screen
+  canvases that were not its last frame ("shown again, One's tab showed 2 canvas(es) that were
+  not its last frame"), its text's body and format bar. Done when: why the page made new
+  canvases for the views it kept is found, and the test passes 30 fresh runs.
 
-- **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (projects/be3/crates/be-tool-cli,
-  `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
-  host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
-  Done when: what the viewer misses is found, and the test passes 200 runs.
+- **A host held busy under stress** (projects/be3/crates/be-host-tests,
+  `:test-shared-image+infinite-canvas-1`). In December 2026, `be-tool-local stress --group
+  shared-image+infinite-canvas-1 --parallel 3` on an agent VM failed 9 of 12 runs, several of the
+  group's tests each with "the program never answered [\"clock\", \"stop\"] in 600 frames", busy
+  for a reason drive noted itself, which the message then left out (it names every reason now).
+  Later runs on another VM failed 0 of 12. Done when: a failure's message names what kept it busy,
+  that is fixed, and the group passes 12 stressed runs.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
@@ -363,15 +354,6 @@ Left from the server in process (projects/be3/guides/test_host.md, The server in
 - `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
   moment, and a timer that falls due during the final park waits for the next settle. Done when:
   it steps from timer to timer, with a test.
-
-## 69. The root's editors, served from be-host-blocks
-
-Left from the native switch's pieces (projects/be3/plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
-`artifacts`, `child_status`; be-host's `editors.rs`):
-- `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
-  be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
-- `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
-  one into the other. Done when: one type.
 
 ## 70. Android under the root
 

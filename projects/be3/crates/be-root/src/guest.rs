@@ -1070,9 +1070,7 @@ impl Root {
             .iter()
             .find(|account| account.current && account.server.is_none())
             .map(|account| account.key.clone());
-        if view.host.kept_in_browser
-            && local.is_some()
-            && *self.storage_kept_for.borrow() != local
+        if view.host.kept_in_browser && local.is_some() && *self.storage_kept_for.borrow() != local
         {
             *self.storage_kept_for.borrow_mut() = local;
             ask_host(HostCommand::KeepStorage { tell: false });
