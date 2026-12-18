@@ -64,16 +64,6 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//third-party/rust:qrcodegen-1.8.0",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [

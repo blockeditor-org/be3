@@ -20,3 +20,13 @@ pub fn from_stack(class: be_wasm_stack_api::DeviceClass) -> be_block::DeviceClas
         be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
     }
 }
+
+/// The name a host gives the device it runs on, which a device profile and a session it makes
+/// for it take: its class's, or "Browser" for be-host's page. Read where be-host itself is
+/// built: a guest running the stack (the stack's instance) is handed it (`StartConfig`).
+pub fn device_name(class: be_block::DeviceClass) -> &'static str {
+    match cfg!(target_arch = "wasm32") {
+        true => "Browser",
+        false => class.name(),
+    }
+}

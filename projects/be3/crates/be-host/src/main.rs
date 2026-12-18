@@ -354,7 +354,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
 /// Writes to the display settings, each to a layer.
 type DisplayWrites = Vec<(
     be_block_content::SettingsLayer,
-    be_host_core::held_settings::LayerWrite<DisplaySettings>,
+    be_host_settings::LayerWrite<DisplaySettings>,
 )>;
 
 /// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an

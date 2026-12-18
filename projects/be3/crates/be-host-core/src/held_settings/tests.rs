@@ -1,6 +1,8 @@
 use be_block::DisplaySettings;
 use be_block::display_settings::DisplayMode;
 
+use be_block_content::Root;
+
 use super::*;
 
 mod a_committed_mode_keeps_the_rotation_of_the_layer_under_it;
