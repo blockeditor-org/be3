@@ -157,6 +157,11 @@ struct Guest {
     closed: bool,
 }
 
+/// Runs a future to its end or until nothing is ready, answering whether it is done
+/// (`Rounds::polling`).
+type Polling =
+    Arc<dyn Fn(std::pin::Pin<&mut (dyn std::future::Future<Output = ()> + '_)>) -> bool + Send + Sync>;
+
 impl Rounds {
     pub fn new(run: Run) -> Self {
         Self::scheduled(run, Schedule::Canonical)
@@ -194,6 +199,14 @@ impl Rounds {
     /// clock, between rounds.
     pub fn polled(&self) -> impl std::ops::DerefMut<Target = Polled> + '_ {
         PolledGuard(self.0.polled.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Runs a future on the runtime each round polls (`poll`), and every task ready beside it,
+    /// until it is done or nothing is ready, answering whether it is done: how a test's calls
+    /// into a server in process run between rounds (be-host-server's `Transport::Memory`).
+    pub fn polling(&self) -> Polling {
+        let rounds = self.clone();
+        Arc::new(move |future| rounds.polled().run(future).is_some())
     }
 
     /// What the rounds ran so far, in order.
