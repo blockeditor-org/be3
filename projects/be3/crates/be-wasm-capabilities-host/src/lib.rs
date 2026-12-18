@@ -16,11 +16,14 @@ use std::{
 };
 
 pub use be_wasm_capabilities_api::host::{
-    Audio, Net, Output, OutputEvent, OutputEvents, Socket, SocketEvent, SocketEvents,
+    Audio, Fetching, Net, Output, OutputEvent, OutputEvents, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_capabilities_api::{
     audio::embed::Call as AudioCall,
-    net::{Failure, Response, embed::Call as NetCall},
+    net::{
+        Failure, MAX_WAITING_HEARD, MAX_WAITING_SENDS, MESSAGE_WEIGHT, Response,
+        embed::Call as NetCall,
+    },
     timers::embed::Call as TimersCall,
 };
 use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
@@ -167,6 +170,10 @@ struct Held {
     /// Whether it opened, once it said.
     opened: Option<Result<(), String>>,
     messages: VecDeque<Vec<u8>>,
+    /// What `messages` weigh (`net::MAX_WAITING_HEARD`).
+    heard: usize,
+    /// What its sends not handed to its connection yet weigh (`net::MAX_WAITING_SENDS`).
+    waiting: usize,
     /// How it ended, once it did.
     ended: Option<Result<(), String>>,
     opening: Option<(OpId, Answer<Result<(), String>>)>,
@@ -180,6 +187,8 @@ impl Held {
             socket,
             opened: failed.clone(),
             messages: VecDeque::new(),
+            heard: 0,
+            waiting: 0,
             ended: failed,
             opening: None,
             next: None,
@@ -194,7 +203,11 @@ impl Held {
             let (op, outcome) = answer(opened);
             connection.complete(op, outcome);
         }
-        let next = match (self.messages.pop_front(), &self.ended) {
+        let taken = self.messages.pop_front();
+        if let Some(message) = &taken {
+            self.heard -= weight(message);
+        }
+        let next = match (taken, &self.ended) {
             (Some(message), _) => Some(Ok(Some(message))),
             (None, Some(Ok(()))) => Some(Ok(None)),
             (None, Some(Err(failure))) => Some(Err(failure.clone())),
@@ -205,10 +218,18 @@ impl Held {
                 let (op, outcome) = answer(&next);
                 connection.complete(op, outcome);
             }
-            (Some(Ok(Some(message))), None) => self.messages.push_front(message),
+            (Some(Ok(Some(message))), None) => {
+                self.heard += weight(&message);
+                self.messages.push_front(message);
+            }
             (_, waiting) => self.next = waiting,
         }
     }
+}
+
+/// What a message waiting on a socket counts against its bounds.
+fn weight(message: &[u8]) -> usize {
+    message.len() + MESSAGE_WEIGHT
 }
 
 /// A sound stream as its instance holds it.
@@ -293,14 +314,24 @@ pub struct Serving {
     inbox: Inbox,
     connection: Connection,
     sockets: BTreeMap<OpId, Held>,
-    sending: HashMap<OpId, Answer<Result<(), String>>>,
-    fetching: HashMap<OpId, Answer<Result<Response, Failure>>>,
+    /// Each send waiting, with its socket and what it weighs.
+    sending: HashMap<OpId, (OpId, usize, Answer<Result<(), String>>)>,
+    /// Each request waiting, with what cancels it once dropped.
+    fetching: HashMap<OpId, (Answer<Result<Response, Failure>>, Fetching)>,
     sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
     outputs: BTreeMap<OpId, HeldOutput>,
     writing: HashMap<OpId, Answer<Result<(), String>>>,
     /// Ops a grant taken back ended (`regrant`), whose cancels the guest may still send: taken
     /// and dropped, never passed on to the spawner.
     ended: std::collections::HashSet<OpId>,
+    /// The calls `claims` took for its own since the last `route`.
+    claimed: std::collections::HashSet<OpId>,
+    /// The calls the guest canceled in the step that started them, whose acknowledgements wait
+    /// in `ready`: they ride with its next step and ask for none of their own, so a call started
+    /// and dropped at once costs the instance no step.
+    forgotten: std::collections::HashSet<OpId>,
+    /// The calls the batch `route` takes starts, while `serve` takes it.
+    starting: Vec<OpId>,
     /// What the host connection answered, for the guest's next step.
     ready: Vec<Vec<u8>>,
     /// The other interfaces it was granted (`Grants::interfaces`), by name.
@@ -329,6 +360,9 @@ impl Serving {
             outputs: BTreeMap::new(),
             writing: HashMap::new(),
             ended: std::collections::HashSet::new(),
+            claimed: std::collections::HashSet::new(),
+            forgotten: std::collections::HashSet::new(),
+            starting: Vec::new(),
             ready: Vec::new(),
         }
     }
@@ -426,7 +460,9 @@ impl Serving {
     /// the frame's kind, op and method are read (`FrameHead::of_start`), never its arguments, so a
     /// large frame the spawner gets (an editor's snapshot) is not copied to be told apart, and
     /// `frame` may be only its start (`claims`).
-    fn ours(&self, frame: &[u8]) -> bool {
+    /// Whether `frame` is one of its calls' frames: a call it accepts, or a cancel or credit of
+    /// one it serves, `starting` in this batch, or `claimed` ahead of it.
+    fn ours(&self, frame: &[u8], starting: &[OpId]) -> bool {
         let Ok(head) = FrameHead::of_start(frame) else {
             return false;
         };
@@ -443,6 +479,8 @@ impl Serving {
             }
             FrameHead::Cancel { op } | FrameHead::Credit { op } => {
                 self.serves(op)
+                    || starting.contains(&op)
+                    || self.claimed.contains(&op)
                     || self
                         .interfaces
                         .iter()
@@ -509,8 +547,14 @@ impl Serving {
     /// Whether a frame the guest sent, of which `head` is the start (`CLAIM_HEAD` bytes, or all of
     /// it if shorter), is one of its capability calls' frames, which `route` takes: so a caller
     /// that has to copy a frame to hand it over (the web's shim) copies only those.
-    pub fn claims(&self, head: &[u8]) -> bool {
-        self.ours(head)
+    /// A call it claims counts as its own for the frames claimed after it, before `route` takes
+    /// them (a call the guest cancels in the step that started it).
+    pub fn claims(&mut self, head: &[u8]) -> bool {
+        let ours = self.ours(head, &[]);
+        if ours && let Ok(FrameHead::Start { op, .. }) = FrameHead::of_start(head) {
+            self.claimed.insert(op);
+        }
+        ours
     }
 
     /// Splits what the guest sent: its capability frames are taken here, the rest returned for the
@@ -521,7 +565,7 @@ impl Serving {
         // socket and its first calls), before `serve` holds them.
         let mut starting = Vec::new();
         for frame in outbound {
-            if self.ours(&frame) {
+            if self.ours(&frame, &starting) {
                 let (mut frame, started) = self.unparented(frame, &starting);
                 starting.extend(started);
                 // A frame that does not decode was not taken for ours.
@@ -532,7 +576,10 @@ impl Serving {
                 onward.push(frame);
             }
         }
+        self.claimed.clear();
+        self.starting = starting;
         self.serve();
+        self.starting.clear();
         if self.has_answers() {
             self.ask_step();
         }
@@ -554,18 +601,25 @@ impl Serving {
     pub fn take_answers(&mut self) -> Vec<Vec<u8>> {
         self.take_arrived();
         self.ready.extend(self.connection.take_outbound());
+        self.forgotten.clear();
         std::mem::take(&mut self.ready)
     }
 
-    /// Whether answers wait for the guest's next step.
+    /// Whether answers wait for the guest's next step that it waits on: not only the
+    /// acknowledgements of calls it canceled.
     pub fn has_answers(&self) -> bool {
-        !self.ready.is_empty()
+        self.ready.iter().any(|frame| {
+            !matches!(
+                FrameHead::of(frame),
+                Ok(FrameHead::Complete { op }) if self.forgotten.contains(&op)
+            )
+        })
     }
 
     /// Why its interfaces have work left (`Interface::unsettled`), or answers wait for the
     /// instance.
     pub fn unsettled(&self) -> Option<&'static str> {
-        match self.ready.is_empty() {
+        match !self.has_answers() {
             true => self
                 .interfaces
                 .iter()
@@ -602,19 +656,41 @@ impl Serving {
                             }
                             held.opened = Some(opened);
                         }
-                        SocketEvent::Message(message) => held.messages.push_back(message),
-                        SocketEvent::Ended(ended) => held.ended = Some(ended),
+                        // What it hears after it ended goes nowhere.
+                        SocketEvent::Message(_) if held.ended.is_some() => {}
+                        SocketEvent::Message(message) => {
+                            if held.heard + weight(&message) > MAX_WAITING_HEARD {
+                                // Its instance does not keep up: the socket closes, and once it
+                                // took what it heard, it hears why.
+                                held.socket = Box::new(Refused);
+                                held.ended.get_or_insert_with(|| {
+                                    Err(format!(
+                                        "it heard more than {MAX_WAITING_HEARD} bytes its \
+                                         instance did not take"
+                                    ))
+                                });
+                            } else {
+                                held.heard += weight(&message);
+                                held.messages.push_back(message);
+                            }
+                        }
+                        SocketEvent::Ended(ended) => {
+                            held.ended.get_or_insert(ended);
+                        }
                     }
                     held.answer(&mut self.connection);
                 }
                 Arrived::Sent(op, sent) => {
-                    if let Some(answer) = self.sending.remove(&op) {
+                    if let Some((socket, weight, answer)) = self.sending.remove(&op) {
+                        if let Some(held) = self.sockets.get_mut(&socket) {
+                            held.waiting -= weight;
+                        }
                         let (op, outcome) = answer(&sent);
                         self.connection.complete(op, outcome);
                     }
                 }
                 Arrived::Fetched(op, fetched) => {
-                    if let Some(answer) = self.fetching.remove(&op) {
+                    if let Some((answer, _)) = self.fetching.remove(&op) {
                         let (op, outcome) = answer(&fetched);
                         self.connection.complete(op, outcome);
                     }
@@ -678,6 +754,9 @@ impl Serving {
                     }
                 }
                 Incoming::Canceled { op } => {
+                    if self.starting.contains(&op) {
+                        self.forgotten.insert(op);
+                    }
                     match self
                         .interfaces
                         .iter_mut()
@@ -741,8 +820,19 @@ impl Serving {
             } => match self.sockets.get_mut(&this.op()) {
                 Some(held) => {
                     let op = reply.op();
-                    self.sending
-                        .insert(op, Box::new(move |value| reply.answer(value)));
+                    let weight = weight(&message);
+                    if held.waiting + weight > MAX_WAITING_SENDS {
+                        let (op, outcome) = reply.answer(&Err(format!(
+                            "more than {MAX_WAITING_SENDS} bytes wait to be sent on the socket"
+                        )));
+                        self.connection.complete(op, outcome);
+                        return;
+                    }
+                    held.waiting += weight;
+                    self.sending.insert(
+                        op,
+                        (this.op(), weight, Box::new(move |value| reply.answer(value))),
+                    );
                     let inbox = self.inbox.clone();
                     held.socket.send(
                         message,
@@ -757,12 +847,14 @@ impl Serving {
                     return;
                 };
                 let op = reply.op();
-                self.fetching
-                    .insert(op, Box::new(move |value| reply.answer(value)));
                 let inbox = self.inbox.clone();
-                net.fetch(
+                let fetching = net.fetch(
                     request,
                     Box::new(move |fetched| inbox.put(Arrived::Fetched(op, fetched))),
+                );
+                self.fetching.insert(
+                    op,
+                    (Box::new(move |value| reply.answer(value)), fetching),
                 );
             }
         }

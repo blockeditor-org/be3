@@ -37,7 +37,8 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
         be_block_protocol::hello("a test build", &be_block_protocol::Greeting::default()),
         Box::new(|_| {}),
     );
-    {
+    // Held until it is answered: dropped, it would be cancelled.
+    let _fetching = {
         let fetched = Arc::clone(&fetched);
         host.seams().net().fetch(
             Request {
@@ -58,8 +59,8 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
                         .expect("the server answers the fetch"),
                 );
             }),
-        );
-    }
+        )
+    };
     for _ in 0..10 {
         host.frame().expect("the root draws");
     }

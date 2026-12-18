@@ -50,15 +50,6 @@ writing and reading the same file.
 
 Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
 natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities-shim):
-- **A fetch cannot be cancelled.** An instance that drops a `fetch` it waits on leaves the request
-  running to its end, natively and in the browser. Done when: `host::Net::fetch` hands back a cancel handle,
-  which the browser's shim answers with an `AbortController` and natively drops the request's
-  task, and a test drops a fetch to a server that never answers and sees the server's connection
-  close.
-- **Nothing bounds what waits.** A socket's sends queued before it opens, and the messages it
-  heard before the instance asked, grow without bound, and a request whose server never answers
-  waits forever. Done when: a bound on each queue (a send past it fails; a socket that hears past it
-  ends), a timeout on a response, and tests of each.
 - **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
   for its origin (the gateway's credential among them), which is fine while plugins are trusted
   (projects/be3/decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
@@ -193,10 +184,6 @@ be-wasm-interface, be-wasm-ops-bindgen):
   `interfaces.lock` finds every `#[interface]` (be-wasm-schema-lock), or every bindgen world is
   moved to `#[interface]`.
 
-## 64. The stack's state across the root
-
-Left from the native switch to the stack's instance (projects/be3/plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
-
 ## 65. The server requests the block client awaits
 
 Left from the requests the block client awaits (projects/be3/guides/test_host.md, Settled, from the
@@ -214,11 +201,6 @@ executor; be-block-client, be-host-stack):
   until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
 - `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
   awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
-
-## 66. Closing through the root
-
-Left from closing under the root (projects/be3/plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
-stack's `editor-asks`):
 
 ## 67. Rounds
 

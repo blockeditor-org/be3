@@ -128,7 +128,7 @@ pub fn claim_head() -> usize {
 /// frames, however large, are not copied in.
 #[wasm_bindgen]
 pub fn claims(head: &[u8]) -> bool {
-    SERVING.with_borrow(|serving| serving.as_ref().is_some_and(|serving| serving.claims(head)))
+    SERVING.with_borrow_mut(|serving| serving.as_mut().is_some_and(|serving| serving.claims(head)))
 }
 
 /// Takes the capability frames among `frames`, which the guest sent and `claims` claimed, and

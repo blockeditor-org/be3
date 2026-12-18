@@ -6,7 +6,9 @@ use std::{
 
 use super::*;
 
+mod a_dropped_request_closes_its_connection;
 mod a_request_answers_its_status_headers_and_body_up_to_its_limit;
+mod a_request_no_answer_comes_to_fails_once_its_time_is_up;
 mod a_socket_sends_its_headers_and_hears_what_the_server_answers;
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -58,7 +60,7 @@ fn request(port: u16, limit: u64) -> Request {
 
 fn fetched(request: Request) -> Result<Response, Failure> {
     let (done, answered) = mpsc::channel();
-    Native::default().fetch(
+    let _fetching = Native::default().fetch(
         request,
         Box::new(move |answer| {
             let _ = done.send(answer);
