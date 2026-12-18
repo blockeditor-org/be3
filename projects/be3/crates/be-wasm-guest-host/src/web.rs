@@ -21,6 +21,8 @@ pub struct Grants {
     pub net: bool,
     /// Sleeping on the clock WASI reads to it as its monotonic one.
     pub timers: bool,
+    /// Sound, whose streams say they cannot open until the web has an output.
+    pub audio: bool,
     /// Where the page holds that clock as it starts, in milliseconds, while its frame clock is
     /// stopped: the worker then reads it there until told otherwise (a `clock` message).
     pub held_clock: Option<f64>,
@@ -84,6 +86,7 @@ impl<P: Pictures> WebGuest<P> {
             let granted = js_sys::Object::new();
             set(&granted, "net", &grants.net.into());
             set(&granted, "timers", &grants.timers.into());
+            set(&granted, "audio", &grants.audio.into());
             if let Some(held) = grants.held_clock {
                 set(&granted, "heldClock", &held.into());
             }

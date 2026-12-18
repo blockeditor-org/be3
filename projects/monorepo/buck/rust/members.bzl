@@ -73,6 +73,7 @@ members = [
     "projects/be3/crates/be-host-win32",
     "projects/be3/crates/be-host-win32-capture",
     "projects/be3/crates/be-host-win32-input",
+    "projects/be3/crates/be-lib-audio-play",
     "projects/be3/crates/be-lib-build-id",
     "projects/be3/crates/be-lib-cbor",
     "projects/be3/crates/be-lib-datetime",

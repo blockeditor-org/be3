@@ -10,7 +10,6 @@ use be_wasm_sandbox_api::embed::sandbox;
 
 use crate::sandbox::{Sandbox, Stopped};
 
-use be_sdk_api::AudioStatus;
 use be_sdk_api::Catalog;
 use be_sdk_api::ChildStatus;
 use be_sdk_api::DebugTemplate;
@@ -75,7 +74,6 @@ pub struct Wire {
     draws: BTreeMap<OpId, Awaited>,
     answering: BTreeMap<OpId, (EditorInstanceId, Answering)>,
     painting: HashMap<OpId, Ticket<Vec<u8>, wire::Schema>>,
-    audio: HashMap<EditorInstanceId, Watch<AudioStatus>>,
     published: HashMap<OpId, PublishedWatch>,
     extensions: Vec<String>,
     preferences: Watch<Preferences>,
@@ -166,7 +164,6 @@ impl Default for Wire {
             draws: BTreeMap::new(),
             answering: BTreeMap::new(),
             painting: HashMap::default(),
-            audio: HashMap::default(),
             published: HashMap::default(),
             extensions: Vec::new(),
             preferences: Watch::default(),
@@ -283,7 +280,6 @@ impl Wire {
         }
         self.child_statuses.remove(&instance);
         self.docks.remove(&instance);
-        self.audio.remove(&instance);
     }
 
     /// Sends the app `outbound` in order, the events among them included.
@@ -364,12 +360,6 @@ impl Wire {
                 {
                     watch.set(connection, value.to_vec());
                 }
-            }
-            EditorCall::AudioStatus(status) => {
-                self.audio
-                    .entry(instance)
-                    .or_default()
-                    .change(connection, |_| status);
             }
             EditorCall::ChildStatuses(statuses) => {
                 self.child_statuses
@@ -604,17 +594,6 @@ impl Wire {
     fn watch_call(&mut self, call: ShellCall, heard: &mut Vec<Heard>) {
         let connection = &mut self.connection;
         match call {
-            ShellCall::AudioStatusWatchNew { resource, instance } => self
-                .audio
-                .entry(instance)
-                .or_default()
-                .opened(resource.op()),
-            ShellCall::AudioStatusWatchNext { this, reply } => {
-                match self.audio.values_mut().find(|watch| watch.is(this.op())) {
-                    Some(watch) => watch.next(connection, reply),
-                    None => reply.fail(connection, OpError::Canceled),
-                }
-            }
             ShellCall::ChildStatusesWatchNew { resource, instance } => self
                 .child_statuses
                 .entry(instance)
@@ -1018,13 +997,11 @@ impl Wire {
                 }
                 let watched = self.child_statuses.values().any(|watch| watch.is(op))
                     || self.docks.values().any(|watch| watch.is(op))
-                    || self.audio.values().any(|watch| watch.is(op))
                     || self.published.contains_key(&op)
                     || self.block_types.is(op)
                     || self.debug_templates.is(op);
                 self.child_statuses.retain(|_, watch| !watch.is(op));
                 self.docks.retain(|_, watch| !watch.is(op));
-                self.audio.retain(|_, watch| !watch.is(op));
                 if let Some((instance, open, _)) = self.published.remove(&op)
                     && !self
                         .published

@@ -7,7 +7,8 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_sdk_beui::{AudioStatus, ContentFileReplace, Editor};
+use be_lib_audio_play::{Player, Status};
+use be_sdk_beui::{ContentFileReplace, Editor};
 
 use super::{decode, filter, format_micros};
 use be_type_audio::AudioContent;
@@ -17,7 +18,7 @@ const PADDING: Space = Space::Lg;
 const SPACING: Space = Space::Md;
 const SECOND_MICROS: u64 = 1_000_000;
 
-fn played_to(status: &AudioStatus, since: Duration) -> u64 {
+fn played_to(status: &Status, since: Duration) -> u64 {
     let since = match status.playing {
         true => since.as_micros() as u64,
         false => 0,
@@ -60,7 +61,15 @@ pub fn AudioView(editor: Editor) -> NodeId {
 fn Track(editor: Editor) -> NodeId {
     let audio = editor.block_content::<AudioContent>();
     let source = audio.project(|audio| audio.header().source_name.clone());
-    let status = editor.audio();
+    // Decoded here and played through the sound output the root grants the app; its status
+    // changes only as playback starts, pauses, ends or fails, and the position counts on the
+    // editor's own clock between.
+    let status = create_signal(Status::default());
+    let player = Player::new(move |changed| status.set(changed.clone()));
+    on_cleanup({
+        let player = player.clone();
+        move || player.reset()
+    });
 
     let playing = create_memo(move || status.with(|status| status.playing));
     let received = create_memo(move || status.with(|_| now()));
@@ -104,17 +113,16 @@ fn Track(editor: Editor) -> NodeId {
     let reason =
         create_memo(move || status.with(|status| status.error.clone().unwrap_or_default()));
 
-    let host = editor.host();
     let payload = audio.payload();
     let loaded = Rc::new(Cell::new(None::<u64>));
     create_effect({
-        let host = host.clone();
+        let player = player.clone();
         let loaded = Rc::clone(&loaded);
         move || {
             let revision = audio.revision().ok();
             if loaded.get().is_some_and(|held| Some(held) != revision) {
                 loaded.set(None);
-                host.reset_audio();
+                player.reset();
             }
         }
     });
@@ -129,10 +137,10 @@ fn Track(editor: Editor) -> NodeId {
             let Ok(bytes) = payload.get_untracked() else {
                 return;
             };
-            host.load_audio(media_type, bytes.to_vec());
+            player.load(media_type, bytes.to_vec());
             loaded.set(Some(revision));
         }
-        host.play_audio();
+        player.toggle();
     };
 
     view! {

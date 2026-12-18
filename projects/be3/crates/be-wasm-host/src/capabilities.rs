@@ -16,7 +16,8 @@ use std::{
 use crate::Clock;
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
-    Interface, MakeInterface, NOT_GRANTED, Net, Socket, SocketEvent, SocketEvents,
+    Audio, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output, OutputEvent,
+    OutputEvents, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_guest_host::{
     Produced, Wake,
@@ -30,6 +31,8 @@ pub struct Grants {
     pub net: Option<Arc<dyn Net>>,
     /// Sleeping on its host's frame clock, which its WASI monotonic clock reads too.
     pub timers: Option<Clock>,
+    /// The device's sound output (`Audio`).
+    pub audio: Option<Arc<dyn Audio>>,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
     /// Interfaces beside `be3:capabilities` answered at its end as these are, each made on its
@@ -42,6 +45,7 @@ impl Grants {
     pub fn is_empty(&self) -> bool {
         self.net.is_none()
             && self.timers.is_none()
+            && self.audio.is_none()
             && self.files.is_none()
             && self.interfaces.is_empty()
     }
@@ -82,6 +86,7 @@ impl<R> Capable<R> {
                 timers: grants
                     .timers
                     .map(|clock| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
+                audio: grants.audio,
                 interfaces: grants.interfaces,
             })
         });

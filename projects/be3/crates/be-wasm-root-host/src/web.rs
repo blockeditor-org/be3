@@ -467,21 +467,6 @@ impl Root {
         self.shared.core.borrow_mut().take_hit()
     }
 
-    /// What the root asked of its players since the last call (`host.play-audio`,
-    /// `host.close-audio`), in order, for the page to do.
-    pub fn take_audio(&self) -> Vec<crate::AudioAsk> {
-        self.shared.core.borrow_mut().take_audio()
-    }
-
-    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
-    /// before, stepped for them at once if it waits on them.
-    pub fn show_audio(&self, players: Vec<be_wasm_root_api::PlayerStatus>) {
-        let answered = self.shared.core.borrow_mut().show_audio(players);
-        if answered {
-            ring(self.shared.id);
-        }
-    }
-
     /// Shows the person `shown`, the host's notices, oldest first, in place of those shown
     /// before: the root hears them from its `host.notices`, stepped for them at once if it waits
     /// on that.

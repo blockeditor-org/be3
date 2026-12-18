@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-lib-audio-play = { path = "../be-lib-audio-play" }
 be-type-audio = { path = "../be-type-audio" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }

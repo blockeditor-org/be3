@@ -209,6 +209,8 @@ pub struct Config {
 pub struct Grants {
     pub net: Option<()>,
     pub timers: Option<Clock>,
+    /// Sound, which the web has no output for yet: its streams say they cannot open.
+    pub audio: bool,
     pub files: Option<std::path::PathBuf>,
     /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`).
     pub type_modules: Option<crate::TypeModules>,
@@ -218,6 +220,7 @@ impl Grants {
     fn is_empty(&self) -> bool {
         self.net.is_none()
             && self.timers.is_none()
+            && !self.audio
             && self.files.is_none()
             && self.type_modules.is_none()
     }
@@ -396,6 +399,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let Grants {
         net,
         timers,
+        audio,
         files,
         type_modules,
     } = &config.grants;
@@ -403,6 +407,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let granted = (!config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
         net: net.is_some(),
         timers: timers.is_some(),
+        audio: *audio,
         held_clock: timers.as_ref().and_then(|clock| clock.held),
         files: files
             .as_ref()

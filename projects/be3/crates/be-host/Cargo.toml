@@ -51,7 +51,7 @@ be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }
-# The sound of the apps the root embeds (src/root/audio.rs).
+# The sound output the root grants its apps (`be3:capabilities`' `audio`), natively.
 be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
 be-host-staged = { path = "../be-host-staged" }
