@@ -126,8 +126,9 @@ pub struct Server {
     display: bool,
     /// What the guest may grant the instances it spawns: nothing unless the host says.
     capabilities: Capabilities,
-    /// The clock the instances it grants timers sleep on (`hold_clock`).
-    clock: Clock,
+    /// The clock the instances it grants timers sleep on (`hold_clock`): none for a server of
+    /// type modules (`for_type_modules`), which grants nothing.
+    clock: Option<Clock>,
     /// Whether it serves an instance the root granted the sandbox, which spawns only type
     /// modules (`for_type_modules`).
     type_modules_only: bool,
@@ -189,7 +190,7 @@ impl Server {
             #[cfg(target_arch = "wasm32")]
             display: false,
             capabilities: Capabilities::default(),
-            clock: Clock::default(),
+            clock: Some(Clock::default()),
             type_modules_only: false,
             between_passes: Vec::new(),
             holding: false,
@@ -200,7 +201,7 @@ impl Server {
     /// (the root guest's own, `be_wasm_root_host::Root::start`), rather than one of its own.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn with_clock(mut self, clock: Clock) -> Self {
-        self.clock = clock;
+        self.clock = Some(clock);
         self
     }
 
@@ -233,6 +234,7 @@ impl Server {
                 type_modules: Some(type_modules),
                 ..Capabilities::default()
             },
+            clock: None,
             ..Self::new(wake, Box::new(|_, _| Err(TYPE_MODULES_ONLY.to_owned())))
         }
     }
@@ -248,37 +250,52 @@ impl Server {
     /// fire only as the host moves it; `None`, while the host's clock runs, lets it follow the
     /// monotonic clock. On the web each instance's worker follows it as it hears of it.
     pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
+        let Some(clock) = &mut self.clock else {
+            return;
+        };
         #[cfg(not(target_arch = "wasm32"))]
-        self.clock.hold(at);
+        clock.hold(at);
         #[cfg(target_arch = "wasm32")]
-        if self.clock.hold(at) {
+        if clock.hold(at) {
             for served in self.instances.values() {
                 if let Ok(instance) = &served.instance {
-                    instance.hold_clock(&self.clock);
+                    instance.hold_clock(clock);
                 }
             }
         }
+    }
+
+    /// The clock the instances it grants timers sleep on, which only a server of type modules,
+    /// granting nothing, lacks.
+    fn timers(&self) -> Result<&Clock, String> {
+        self.clock
+            .as_ref()
+            .ok_or_else(|| TYPE_MODULES_ONLY.to_owned())
     }
 
     /// Has the wall clock of the instances it grants timers follow `wall`, the host's wall
     /// clock while a test pins it, else the system's (`be_wasm_host::Clock::pin_wall`).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
-        self.clock.pin_wall(wall);
+        if let Some(clock) = &self.clock {
+            clock.pin_wall(wall);
+        }
     }
 
     /// When each sleep of the instances it granted timers falls due on its clock, soonest first:
     /// while the host holds it, those only the host moving it fires.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
-        self.clock.pending()
+        self.clock.as_ref().map_or_else(Vec::new, Clock::pending)
     }
 
     /// When each sleep of the instances of the staged app `app` falls due, soonest first, as
     /// `pending_sleeps`: what that app has next to do on the clock.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pending_sleeps_of(&self, app: &str) -> Vec<std::time::Instant> {
-        self.clock.pending_of(app)
+        self.clock
+            .as_ref()
+            .map_or_else(Vec::new, |clock| clock.pending_of(app))
     }
 
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
@@ -675,13 +692,14 @@ impl Server {
                 // Natively a staged app's sleeps are counted as its own (`pending_sleeps_of`).
                 #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Timers => {
+                    let clock = self.timers()?;
                     grants.timers = Some(match app {
-                        Some(app) => self.clock.owned_by(app),
-                        None => self.clock.clone(),
+                        Some(app) => clock.owned_by(app),
+                        None => clock.clone(),
                     });
                 }
                 #[cfg(target_arch = "wasm32")]
-                api::Grant::Timers => grants.timers = Some(self.clock.clone()),
+                api::Grant::Timers => grants.timers = Some(self.timers()?.clone()),
                 #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Sandbox => grants.interfaces.push(self.sandbox_grant()?),
                 // Served in the instance's worker, which is handed the type modules
