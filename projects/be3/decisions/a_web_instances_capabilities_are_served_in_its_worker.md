@@ -30,6 +30,13 @@ stream's rate and channels as rodio does natively, and reports what it played an
 answers the worker's writes once less than `audio::LEAD` waits. The context starts at the
 person's first press where the browser holds it until then.
 
+A grant given to a running instance, or taken back (`instance.grant`, `instance.revoke`), is a
+`regrant` message to its worker, which the shim serves as natively `Serving::regrant` does. The
+page posts it once the frames sent before it are on their way, so the worker takes it between
+the steps of the frames before and after it. A staged app's worker loads the shim even when it
+starts with no grant, so a grant given later has it to join. Sound given later is a new channel
+to the page's Web Audio, and taken back, that channel closes with its streams.
+
 ## One spawn API; a guest's children run wherever its own capabilities are served
 
 There is one API for spawning wasm, be-wasm-sandbox-host's `Server` (`be3:sandbox`), and a guest

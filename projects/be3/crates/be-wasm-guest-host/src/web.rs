@@ -210,6 +210,20 @@ impl<P: Pictures> WebGuest<P> {
         })
     }
 
+    /// Gives the guest sound while it runs, or takes it back: the worker's end of a new channel
+    /// to the page's Web Audio (`audio`) to hand it, or None as the page's end of the old one
+    /// closes, with every stream it played.
+    pub fn regrant_audio(&mut self, given: bool) -> Result<Option<web_sys::MessagePort>, String> {
+        self.audio = None;
+        if !given {
+            return Ok(None);
+        }
+        let channel = web_sys::MessageChannel::new()
+            .map_err(|_| "the guest's sound could not be connected".to_owned())?;
+        self.audio = Some(audio::Served::new(&channel.port1()));
+        Ok(Some(channel.port2()))
+    }
+
     pub fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> bool {
         match transfer {
             Some(transfer) => self

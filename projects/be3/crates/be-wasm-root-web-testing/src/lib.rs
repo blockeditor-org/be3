@@ -103,6 +103,10 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
             passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
             passed.push(
+                a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_back()
+                    .await?,
+            );
+            passed.push(
                 an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
             );
         }
@@ -1282,6 +1286,83 @@ async fn an_instance_granted_sound_plays_it_through_the_page() -> Result<String,
         format!("an instance granted sound played streams as {reports:?}")
     })?;
     Ok("an instance granted sound played a stream through the page's Web Audio".to_owned())
+}
+
+/// The network and sound given to an instance that runs reach its worker after the frames sent
+/// before them, and the network taken back ends the socket it waits on `denied` and refuses its
+/// next request, as natively. Timers, which its WASI is given as it starts, are neither given
+/// nor taken back.
+async fn a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_back()
+-> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        net: true,
+        ..Capabilities::default()
+    });
+    let (before, granted, listened, refused, played, stays) = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: Vec::new(),
+                    between_passes: false,
+                },
+            );
+            let fetched = format!("fetch {origin}/fetched.txt");
+            let before = ran(&instance, [fetched.as_str()]).await?;
+            let called = |error: be_wasm_ops::OpError| format!("{error:?}");
+            instance.grant(Grant::Net).await.map_err(called)??;
+            let granted = ran(&instance, [fetched.as_str()]).await?;
+            instance
+                .send(vec![capabilities::command(&format!("listen {socket}"))])
+                .await
+                .map_err(called)?;
+            instance.revoke(Grant::Net).await.map_err(called)??;
+            let listened = loop {
+                let frames = instance.next().await.map_err(called)??;
+                if let Some(frame) = frames.into_iter().next() {
+                    break String::from_utf8_lossy(&frame).into_owned();
+                }
+            };
+            let refused = ran(&instance, [fetched.as_str()]).await?;
+            instance.grant(Grant::Audio).await.map_err(called)??;
+            let played = ran(&instance, ["play 10"]).await?;
+            instance.revoke(Grant::Audio).await.map_err(called)??;
+            let stays = (
+                instance.grant(Grant::Timers).await.map_err(called)?,
+                instance.revoke(Grant::Timers).await.map_err(called)?,
+            );
+            Ok::<_, String>((before, granted, listened, refused, played, stays))
+        })
+        .await?;
+    let wanted = [
+        (before[0] == "failed Denied", "a fetch before the network was given", before[0].clone()),
+        (granted[0] == "fetched 200 hello", "a fetch once it was given", granted[0].clone()),
+        (
+            listened.starts_with("failed") && listened.contains("Denied"),
+            "the socket it waited on as it was taken back",
+            listened.clone(),
+        ),
+        (refused[0] == "failed Denied", "a fetch once it was taken back", refused[0].clone()),
+        (played[0] == "played 10", "a stream once sound was given", played[0].clone()),
+        (
+            stays.0.is_err() && stays.1.is_err(),
+            "timers given or taken back",
+            format!("{stays:?}"),
+        ),
+    ];
+    for (met, what, answered) in wanted {
+        check(met, || format!("{what} answered {answered:?}"))?;
+    }
+    Ok("a running instance was given the network and sound, and had the network taken back"
+        .to_owned())
 }
 
 /// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
