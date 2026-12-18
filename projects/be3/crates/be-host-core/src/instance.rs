@@ -41,6 +41,9 @@ pub struct InstanceCore {
     /// What `view` read of the block stack as it last built it, which it reads again each time
     /// to tell whether that changed.
     marks: Option<Marks>,
+    /// Whether the block stack was connected at the last step, for the endpoint the distributor
+    /// gave to be registered again as it connects (`register_kept_push`).
+    connected: bool,
 }
 
 /// What the view shows of the block stack that it posts no `Changes` for, each cheap to read
@@ -86,6 +89,21 @@ impl Marks {
 const DATA: &str = "/data";
 
 impl InstanceCore {
+    /// Registers the endpoint the distributor gave this device (`keep_push_address`) with the
+    /// server the block stack just connected to: the server keeps one per organization, so
+    /// each organization that opens, and each that connects again, has it registered.
+    fn register_kept_push(&self) {
+        match be_host_stack::device_push::registration(&self.stack.store) {
+            Ok(Some(endpoint)) => be_host_stack::register_push_endpoint(endpoint, |registered| {
+                if let Err(why) = registered {
+                    eprintln!("be-host-core: the push endpoint was not registered again: {why}");
+                }
+            }),
+            Ok(None) => {}
+            Err(why) => eprintln!("be-host-core: the push endpoint cannot be read: {why}"),
+        }
+    }
+
     /// Opens the accounts kept in `data` (`accounts.sqlite3`), and the organizations each last
     /// listed (the refs database there).
     pub fn open(data: &str) -> Result<Box<dyn Core>, String> {
@@ -102,6 +120,7 @@ impl InstanceCore {
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
+            connected: false,
             dirty: true,
             marks: None,
         }))
@@ -236,6 +255,11 @@ impl Core for InstanceCore {
 
     fn step(&mut self, answer: &mut Answer<'_>) {
         self.dirty |= crate::desk().deliver(&mut self.stack);
+        let connected = be_host_stack::status().connected;
+        let was = std::mem::replace(&mut self.connected, connected);
+        if connected && !was {
+            self.register_kept_push();
+        }
         self.secrets.answer_made(&mut self.stack, &mut &mut *answer);
         // An agent deferred until the organization's last request was answered.
         self.secrets.ask(&mut self.stack, Vec::new(), &mut *answer);

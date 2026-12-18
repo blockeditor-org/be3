@@ -672,9 +672,11 @@ received, opened by the browser (`ReceivedPush::Opened`) or sealed to the
 instance's keys (`Sealed`), and to open a pressed notification's block
 (`open-pushed`: its organization opened first, the block shown once the stack
 lists it, within `PRESSED_PATIENCE`), each answered as the instance answers
-(`host.answer-push`). The root tells the host when to register again (the
-instance connected) or drop its subscription (no account left,
-`host.sync-push`, `relay_push_sync`).
+(`host.answer-push`). The root tells the host when to register its browser
+subscription again (the instance connected) or drop it (no account left,
+`host.sync-push`, `relay_push_sync`). A distributor's address the instance
+registers again itself each time its stack connects, since the server keeps an
+endpoint per organization (be-host-core's `register_kept_push`).
 
 ## Saving and the outbox
 

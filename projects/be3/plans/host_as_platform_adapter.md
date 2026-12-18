@@ -265,10 +265,6 @@ Each step lands on its own.
     Android's push receiver asks the stack's instance through it (`android_push::ask`): through
     the activity's root while it runs, else a root run without a UI for the ask
     (`root::run_background`). Left:
-    - An endpoint the instance kept is registered once, as the distributor gives it
-      (`set-push-address`); the server keeps it per organization, so the instance should
-      register it again as each organization opens (the native own UI did, `sync`): on
-      `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
 
