@@ -800,11 +800,31 @@ impl Stack {
         placer: u64,
         block: be_wasm_ops::ids::BlockId,
         image: u64,
-    ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
+    ) -> Answer<ThumbnailAnswer> {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
         Box::pin(async move {
-            let read = read.await?;
-            hosted(host::offer_thumbnail(placer, image, read)).await
+            // Where no picture passes between instances (the web), every preview is drawn live.
+            if !crate::children::passes_pictures() {
+                return Ok(ThumbnailAnswer::Live);
+            }
+            let kept = match read.await? {
+                be_wasm_stack_api::ThumbnailRead::Live => return Ok(ThumbnailAnswer::Live),
+                be_wasm_stack_api::ThumbnailRead::None(source) => {
+                    return Ok(ThumbnailAnswer::None(source));
+                }
+                be_wasm_stack_api::ThumbnailRead::Kept(kept) => kept,
+            };
+            let offered = hosted(host::offer_png(placer, image, kept.picture)).await?;
+            Ok(match offered {
+                Some(size) => ThumbnailAnswer::Kept(KeptThumbnail {
+                    width: size.width,
+                    height: size.height,
+                    current: kept.current,
+                    app: kept.app,
+                    source: kept.source,
+                }),
+                None => ThumbnailAnswer::None(kept.source),
+            })
         })
     }
 
@@ -815,7 +835,7 @@ impl Stack {
         &self,
         keep: Keep,
         image: u64,
-    ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
+    ) -> Answer<Result<KeptThumbnail, String>> {
         let stack = self.clone();
         let picture = hosted(host::keep_picture(
             keep.placer,
@@ -845,7 +865,7 @@ impl Stack {
             be_wasm_ops::guest::spawn(async move {
                 let _ = written.await;
             });
-            Ok(Ok(be_wasm_root_api::KeptThumbnail {
+            Ok(Ok(KeptThumbnail {
                 width,
                 height,
                 current: true,
@@ -960,6 +980,35 @@ impl Stack {
     pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::dock(connection, instance, editor, updates))
     }
+}
+
+/// A block's kept thumbnail, offered to a placer (projects/be3/guides/blocks/host.md, "Thumbnails").
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeptThumbnail {
+    pub width: u32,
+    pub height: u32,
+    /// Whether it shows the block's content as its head holds it now: one that does not is shown
+    /// while a new one is drawn.
+    pub current: bool,
+    /// The manifest id of the app whose editor drew it: one drawn by another than the block's
+    /// editor now is drawn again.
+    pub app: String,
+    /// The content the block's head holds now (a thumbnail's `source`), which a picture drawn
+    /// from here on shows at least.
+    pub source: Vec<u8>,
+}
+
+/// How a block placed as a preview is shown (`Stack::thumbnail`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ThumbnailAnswer {
+    /// It is open on this device, or no picture passes between instances, so its preview is
+    /// drawn live by its editor.
+    Live,
+    /// It has no thumbnail this account may read: the content its head holds now (a thumbnail's
+    /// `source`), empty for a block with none.
+    None(Vec<u8>),
+    /// Its thumbnail, offered to the placer's app as the image the root named.
+    Kept(KeptThumbnail),
 }
 
 /// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its

@@ -346,7 +346,7 @@ struct Core<G> {
     /// The thumbnails the root asked to offer and the pictures it asked to keep
     /// (`host.offer-thumbnail`, `host.keep-picture`), until the host takes them, and the root's
     /// calls, by their id, until it answers them.
-    thumbnail_asks: Vec<ThumbnailAsk>,
+    png_offers: Vec<PngOffer>,
     thumbnail_keeps: Vec<ThumbnailKeep>,
     thumbnail_replies: Vec<(u64, ThumbnailReply)>,
     /// The id the next thumbnail, picture to keep or picture to offer is answered by.
@@ -368,18 +368,17 @@ struct Core<G> {
     picture_offers: Vec<PictureOffer>,
 }
 
-/// A thumbnail the root read of the stack's instance and asked the host to offer
-/// (`host.offer-thumbnail`), which the host answers by `id` (`Root::answer_thumbnail`).
+/// A PNG picture the root asked the host to offer (`host.offer-png`), a block's kept thumbnail,
+/// which the host answers by `id` with its size (`Root::answer_png_offer`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ThumbnailAsk {
+pub struct PngOffer {
     pub id: u64,
     /// The op of the sandbox `instance` resource of the app placing the preview, which the
-    /// thumbnail is offered to.
+    /// picture is offered to.
     pub placer: u64,
-    /// What the root read, which the host offers as it stands.
-    pub read: be_wasm_stack_api::ThumbnailRead,
     /// The image the placer imports it as.
     pub image: u64,
+    pub png: Vec<u8>,
 }
 
 /// A picture the root asked the host to offer (`host.offer-picture`): a copy of what the surface
@@ -412,16 +411,14 @@ pub struct ThumbnailKeep {
 
 /// A root's call about thumbnails, waiting for the host's answer.
 enum ThumbnailReply {
-    Show(Reply<be_wasm_root_api::ThumbnailAnswer, be_wasm_ops::wire::Schema>),
     Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
-    /// `offer-picture`, answered with the picture's size, or none.
-    Offer(Reply<Option<be_wasm_stack_api::PictureSize>, be_wasm_ops::wire::Schema>),
+    /// `offer-picture` or `offer-png`, answered with the picture's size, or none.
+    Offer(Reply<Option<be_wasm_host_types::PictureSize>, be_wasm_ops::wire::Schema>),
 }
 
 impl ThumbnailReply {
     fn op(&self) -> OpId {
         match self {
-            Self::Show(reply) => reply.op(),
             Self::Picture(reply) => reply.op(),
             Self::Offer(reply) => reply.op(),
         }
@@ -429,7 +426,6 @@ impl ThumbnailReply {
 
     fn fail(self, connection: &mut Connection, error: OpError) {
         match self {
-            Self::Show(reply) => reply.fail(connection, error),
             Self::Picture(reply) => reply.fail(connection, error),
             Self::Offer(reply) => reply.fail(connection, error),
         }
@@ -564,7 +560,7 @@ impl<G: Inline> Core<G> {
             push_syncs: Vec::new(),
             opened_links: Vec::new(),
             links_watcher: None,
-            thumbnail_asks: Vec::new(),
+            png_offers: Vec::new(),
             thumbnail_keeps: Vec::new(),
             thumbnail_replies: Vec::new(),
             next_editor: 1,
@@ -1101,9 +1097,9 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// The thumbnails the root asked to offer since the last call.
-    fn take_thumbnail_asks(&mut self) -> Vec<ThumbnailAsk> {
-        std::mem::take(&mut self.thumbnail_asks)
+    /// The PNG pictures the root asked to offer since the last call (`host.offer-png`).
+    fn take_png_offers(&mut self) -> Vec<PngOffer> {
+        std::mem::take(&mut self.png_offers)
     }
 
     /// The pictures the root asked to keep since the last call.
@@ -1111,14 +1107,6 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.thumbnail_keeps)
     }
 
-    /// Answers the root's `host.offer-thumbnail` of `id`. Answers whether the root waited for it.
-    fn answer_thumbnail(&mut self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) -> bool {
-        let Some(ThumbnailReply::Show(reply)) = self.take_thumbnail_reply(id) else {
-            return false;
-        };
-        reply.send(&mut self.connection, &answer);
-        true
-    }
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
     /// why not. Answers whether the root waited for it.
@@ -1159,7 +1147,7 @@ impl<G: Inline> Core<G> {
     fn answer_picture_offer(
         &mut self,
         id: u64,
-        offered: Option<be_wasm_stack_api::PictureSize>,
+        offered: Option<be_wasm_host_types::PictureSize>,
     ) -> bool {
         let Some(ThumbnailReply::Offer(reply)) = self.take_thumbnail_reply(id) else {
             return false;
@@ -1475,7 +1463,7 @@ impl<G: Inline> Core<G> {
                         .position(|(_, reply)| reply.op() == op)
                     {
                         let (id, reply) = self.thumbnail_replies.remove(at);
-                        self.thumbnail_asks.retain(|asked| asked.id != id);
+                        self.png_offers.retain(|asked| asked.id != id);
                         self.thumbnail_keeps.retain(|asked| asked.id != id);
                         self.picture_offers.retain(|asked| asked.id != id);
                         reply.fail(&mut self.connection, OpError::Canceled);
@@ -1814,22 +1802,22 @@ impl<G: Inline> Core<G> {
                 self.lock_powers.push(action);
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::OfferThumbnail {
+            host::embed::Call::OfferPng {
                 placer,
                 image,
-                read,
+                png,
                 reply,
             } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
-                self.thumbnail_asks.push(ThumbnailAsk {
+                self.png_offers.push(PngOffer {
                     id,
                     placer,
-                    read,
                     image,
+                    png,
                 });
                 self.thumbnail_replies
-                    .push((id, ThumbnailReply::Show(reply)));
+                    .push((id, ThumbnailReply::Offer(reply)));
             }
             host::embed::Call::KeepPicture {
                 placer,

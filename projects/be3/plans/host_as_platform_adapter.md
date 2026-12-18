@@ -353,10 +353,8 @@ Each step lands on its own.
     - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
       is in its own terms, `StackStart`, which the root turns into the stack's, and what a host
       and the stack both say, notices, lifecycle, in-step, window state and remap runs, is
-      be-wasm-host-types'): `apply-settings`
-      and `settings-writes` as the stack's settings layers, the thumbnail calls
-      (`offer-thumbnail`, `ThumbnailRead` from be-wasm-stack-api, `KeptThumbnail`,
-      `ThumbnailAnswer`), the push asks (`push-asks`, `answer-push`, `sync-push`,
+      be-wasm-host-types', and a kept thumbnail is offered as PNG, `offer-png`): `apply-settings`
+      and `settings-writes` as the stack's settings layers, the push asks (`push-asks`, `answer-push`, `sync-push`,
       `PushAnswer::NoAccounts`), `open-page`'s `sign-in`, and the stack's saving and sync in the
       host's view; be-wasm-root-host depends on be-block and be-block-content. The root works
       these out itself from what the host offers in plain terms: staged modules by name, the

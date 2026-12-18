@@ -23,7 +23,8 @@ use std::{
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_wasm_root_api::host::guest as host;
-use be_wasm_stack_api::{PictureSize, PreviewPicture};
+use be_wasm_host_types::PictureSize;
+use be_wasm_stack_api::PreviewPicture;
 
 /// How far offering a picture to a placer got.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,6 +69,11 @@ thread_local! {
 /// thumbnail or label.
 pub fn set_passes_pictures(passes: bool) {
     PASSES.set(passes);
+}
+
+/// Whether the root's host passes pictures between instances (`set_passes_pictures`).
+pub(crate) fn passes_pictures() -> bool {
+    PASSES.get()
 }
 
 /// The picture `picture` that the child `child` of `placer`'s app shows, presented in `instance`
