@@ -340,19 +340,6 @@ Each step lands on its own.
    `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
-   31e. **Serving's tests.** Step 16 deleted be-host-runtime's own serving with its tests (git
-   9dfcaad4 and 4d488f92), and the ones about what an editor is served of its blocks have no
-   counterpart on be-host-blocks' `Serving`, which the stack's instance serves its editors
-   with: an editor sent its snapshot and then operations, reading and editing a block it
-   watches, a block's head and history watched, members and their names, an author removed or
-   access revoked with a publish, an editor whose access crosses Join opening again as the
-   other kind, a restarted app sent its content, blocks and watched values again, a block named
-   after its content, a tentative gesture written when it commits, an earlier replica resuming
-   from a snapshot, revision history editors that mutate no block. Port each that still holds
-   to be-host-blocks' tests or the stack's instance's (be-host-stack's `in_a_guest`); the ones
-   about views, frames, keys and windows were the own UI's and stay gone. Touches
-   be-host-blocks, be-host-stack.
-
    31c. **The decisions and guides.** Depends on step 31a. Rewrite
    projects/be3/decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
    projects/be3/decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint natively) and
