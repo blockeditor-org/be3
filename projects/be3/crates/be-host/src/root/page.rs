@@ -173,6 +173,10 @@ pub(super) struct Surfaces {
     /// something arrived for it after its frame ended (an app's answer to its `paintings`, a
     /// notice, an answer the host handed it), which only a step in its next frame takes in.
     rung: Rc<Cell<bool>>,
+    /// Whether the host handed the root something (its windows' input) while no frame of its
+    /// was being drawn, which it takes in only once its next frame begins (`handed`): a host
+    /// frame that shows a frame the root answered after the one before begins none.
+    handed: Cell<bool>,
     /// Above the host's canvas, which shows only the background, and passing every input through
     /// to it, which the root routes.
     canvases: Canvases<Key>,
@@ -209,6 +213,7 @@ impl Surfaces {
             loading: Cell::default(),
             answered: Rc::default(),
             rung: Rc::default(),
+            handed: Cell::default(),
             canvases: Canvases::default(),
             fills: super::canvases::Fills::default(),
             apps: RefCell::default(),
@@ -280,6 +285,9 @@ impl Surfaces {
         if self.answered.borrow().is_some() {
             return Some("answered a frame the host has not shown yet");
         }
+        if self.owes_step(root) {
+            return Some("has yet to take in what the host handed it");
+        }
         root.is_some_and(Root::drawing)
             .then_some("draws a frame its children have not answered yet")
     }
@@ -304,7 +312,7 @@ impl Surfaces {
         // the host, or each frame the root answers at once would ask for another.
         let asking = Rc::new(Cell::new(true));
         let inline = Rc::clone(&asking);
-        root.frame(request, deadline, move |done| {
+        let began = root.frame(request, deadline, move |done| {
             *answered.borrow_mut() = Some(done);
             if !inline.get()
                 && let Some(waker) = waker
@@ -313,7 +321,25 @@ impl Surfaces {
             }
         });
         asking.set(false);
+        // A frame that began stepped the root with everything handed to it.
+        if began {
+            self.handed.set(false);
+        }
         self.answered.borrow_mut().take()
+    }
+
+    /// The host handed the root something (`Root::input`, `act`, `drag_files`): taken in with
+    /// the frame being drawn, if one is, or else only once the next begins.
+    pub(super) fn handed(&self, root: &Root) {
+        if !root.drawing() {
+            self.handed.set(true);
+        }
+    }
+
+    /// Whether what the host handed the root waits for its next frame to begin (`handed`),
+    /// which the host asks for at once.
+    pub(super) fn owes_step(&self, root: Option<&Root>) -> bool {
+        self.handed.get() && root.is_some_and(|root| !root.drawing())
     }
 
     /// Whether the root rang since the host last asked it for a frame: the host asks for

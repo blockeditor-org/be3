@@ -873,6 +873,8 @@ impl RootShell {
             if let Err(why) = handed {
                 return self.stopped(&why);
             }
+            #[cfg(target_arch = "wasm32")]
+            self.surfaces.handed(root);
         }
     }
 
@@ -1733,7 +1735,9 @@ impl beui::native::Program for RootShell {
         // On the page what arrived for the root between its frames (an app's answer to drive's
         // `paintings` among them) waits for a step of its next frame.
         #[cfg(target_arch = "wasm32")]
-        if self.root.is_some() && self.surfaces.rung() {
+        if self.root.is_some() && self.surfaces.rung()
+            || self.surfaces.owes_step(self.root.as_ref())
+        {
             context.request_repaint();
         }
         // The frames the screen lock and the displays' question need of their own.

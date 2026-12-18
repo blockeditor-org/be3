@@ -220,6 +220,9 @@ and the host, is awaited and unanswered (named by who it is between and its meth
 `package/interface#method`; a standing op, a watch or a stream that answers when something
 changes, never counts: `#[standing]`, projects/be3/guides/test_host.md, Settled, from the
 executor), and while a sleep of an instance the root granted timers is due on the frame clock.
+On the page, what be-host handed the root (a press) counts until a frame of the root's takes
+it in: a page frame that shows a frame the root answered after the one before steps it with
+nothing, and asks for the next at once.
 What be-host does natively says its own reasons, as below.
 be-host is busy while an app starts, owes a frame or has unanswered input, while an editor on
 screen waits for content (its own block's, or a block it watches beside it, such as the text

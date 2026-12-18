@@ -231,19 +231,7 @@ Each fails a whole `./scripts/verify` when it flakes.
   page's setup (`ready`), while Dev's page was open, before any press. Done when: why the
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
-- **Pressing without settling first under the root on the page**
-  (`a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). With
-  `press` only waiting for its target before the click, the click on `ListBoxOption "Chat"` after
-  `#picker.more` closed the picker without the name dialog; the script settles before each press
-  again. In December 2026, 8 of 25 such clicks on an agent's VM missed: each time the click on
-  `#picker.more` had returned settled before the picker began to open (`drive --no-settle state`
-  right after it said `settled`, with no `Dialog #picker`), and only then did be3.workspace-ui
-  draw (`be3:app/app#draw`, `editor.hear` awaited) and the dialog slide from the menu's place
-  (x 207, then 80, at rest 28), so the click aimed at a dialog still moving. On the page, between
-  the root taking the press and its app hearing it, nothing counts as busy. Done when: be-host
-  under the root on the page is busy from the press until the app the root hands it to has heard
-  it (be-wasm-root-host's web side, be-host's `RootShell::busy_parts`), and the script presses
-  without settling over 20 fresh runs.
+
 ## 61. Ops, awaited and standing
 
 Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
