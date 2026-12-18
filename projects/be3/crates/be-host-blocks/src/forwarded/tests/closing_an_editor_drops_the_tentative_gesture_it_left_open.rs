@@ -4,7 +4,6 @@ use be_block_content::LiveEdit;
 use be_sdk_type_guest::editor::Gesture;
 use be_type_example_counter::{Counter, CounterContent};
 
-
 /// The tentative gestures an editor left open when it goes, two here (two fingers), are each
 /// cancelled, and their held edits are never written (projects/be3/guides/type_modules.md, Tentative gestures).
 #[test]
@@ -30,7 +29,14 @@ fn closing_an_editor_drops_the_tentative_gesture_it_left_open() {
         operation: CounterContent::encode_operation(&Counter::add(amount)),
     };
     for id in [4, 9] {
-        editor.to_replica(watched, CounterContent::CONTENT_TYPE, &FromEditor::Gesture { id, gesture: Gesture::BeginTentative });
+        editor.to_replica(
+            watched,
+            CounterContent::CONTENT_TYPE,
+            &FromEditor::Gesture {
+                id,
+                gesture: Gesture::BeginTentative,
+            },
+        );
     }
     editor.to_replica(watched, CounterContent::CONTENT_TYPE, &add(3, Some(4)));
     editor.to_replica(watched, CounterContent::CONTENT_TYPE, &add(5, Some(9)));

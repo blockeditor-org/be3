@@ -5,7 +5,11 @@ use be_type_example_counter::CounterContent;
 
 /// What the editor was sent of its block since: each of its content's frames, and whether its
 /// listing was told, sorted.
-fn sent(editor: &mut Editor, block: Uuid, listing: &Rc<RefCell<Vec<BlockValue>>>) -> Vec<&'static str> {
+fn sent(
+    editor: &mut Editor,
+    block: Uuid,
+    listing: &Rc<RefCell<Vec<BlockValue>>>,
+) -> Vec<&'static str> {
     // In step with the server too: the block's creation reaching it changes what its watch
     // answers, which would otherwise come after.
     be_host_stack::wait_until("held the block, in step with the server", |shared| {

@@ -55,7 +55,9 @@ fn an_editor_watching_a_blocks_history_is_told_when_it_changes() {
     });
 
     editor.until("the history that can undo", |_| {
-        histories(&told.borrow()).iter().any(|history| history.can_undo)
+        histories(&told.borrow())
+            .iter()
+            .any(|history| history.can_undo)
     });
     assert_eq!(
         histories(&told.take()).last(),

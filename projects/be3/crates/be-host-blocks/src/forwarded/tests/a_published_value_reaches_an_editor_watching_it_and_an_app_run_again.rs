@@ -56,7 +56,11 @@ fn a_published_value_reaches_an_editor_watching_it_and_an_app_run_again() {
     be_host_base::watches::publish::<DisplaysWatch>(&first);
     let mut editor = Editor::open_in(&desktop_app(), Uuid::nil(), Uuid::nil());
     let told = watch_displays(&mut editor);
-    assert_eq!(told.take(), [first], "told what was published before it watched");
+    assert_eq!(
+        told.take(),
+        [first],
+        "told what was published before it watched"
+    );
     editor.step();
     assert!(told.borrow().is_empty(), "a value is told once");
 

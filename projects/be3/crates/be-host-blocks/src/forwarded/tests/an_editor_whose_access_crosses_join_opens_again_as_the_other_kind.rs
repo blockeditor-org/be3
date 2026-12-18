@@ -17,7 +17,11 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
         let entry = &editor.forwarded.serving.blocks[&editor.instance];
         (entry.joined, entry.content.is_some())
     };
-    assert_eq!(served(&editor), (false, true), "an editor holds its content");
+    assert_eq!(
+        served(&editor),
+        (false, true),
+        "an editor holds its content"
+    );
 
     be_host_stack::set_access_seen(block, be_block_graph::Access::Join);
     assert_eq!(

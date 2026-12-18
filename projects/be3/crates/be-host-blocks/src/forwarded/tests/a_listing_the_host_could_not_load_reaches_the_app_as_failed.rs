@@ -53,7 +53,9 @@ fn a_listing_the_host_could_not_load_reaches_the_app_as_failed() {
     );
     let changes = be_host_stack::ChangeWatch::new();
     let mut editor = Editor::open(folder, CounterContent::CONTENT_TYPE);
-    let listing = editor.watch(BlockSubject::Blocks(BlockQuery::Children(folder.into_bytes())));
+    let listing = editor.watch(BlockSubject::Blocks(BlockQuery::Children(
+        folder.into_bytes(),
+    )));
     let children = be_host_stack::Query::Children(folder);
     be_host_stack::wait_until("loaded the listing", |shared| {
         shared.graph.ready(children).then_some(())

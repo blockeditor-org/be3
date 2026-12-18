@@ -6,11 +6,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use be_block_content::BlockContent as _;
 use be_sdk_api::blocks::guest::{BlockWatch, Replica};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
-use be_block_content::BlockContent as _;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 
 use super::*;
@@ -21,8 +21,7 @@ use crate::serving::EditorBlock;
 fn counted(block: Uuid, expected: i64) {
     be_host_stack::wait_until(&format!("counted {expected}"), |shared| {
         let held = shared.blocks.get(&block)?;
-        let counter =
-            be_type_example_counter::CounterContent::decode(held.bytes()).ok()?;
+        let counter = be_type_example_counter::CounterContent::decode(held.bytes()).ok()?;
         (counter.root().value() == expected).then_some(())
     });
 }
@@ -51,8 +50,14 @@ fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
     accounts
 }
 
+mod a_block_is_named_after_its_content_until_someone_names_it;
+mod a_listing_the_host_could_not_load_reaches_the_app_as_failed;
 mod a_publish_after_a_revoke_lands_on_an_open_block;
+mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
+mod a_tentative_gesture_is_written_when_it_commits;
 mod after_the_first_snapshot_an_editor_is_sent_operations;
+mod an_app_run_again_is_sent_its_content_and_blocks_again;
+mod an_earlier_replica_of_a_block_resumes_from_a_snapshot;
 mod an_editor_can_read_and_edit_a_block_it_watches;
 mod an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish;
 mod an_editor_hears_the_author_go_when_they_are_removed_from_the_organization;
@@ -60,15 +65,9 @@ mod an_editor_watching_a_blocks_head_is_sent_its_stored_bytes;
 mod an_editor_watching_a_blocks_history_is_told_when_it_changes;
 mod an_editor_watching_its_blocks_members_is_told_their_names;
 mod an_editor_whose_access_crosses_join_opens_again_as_the_other_kind;
-mod a_block_is_named_after_its_content_until_someone_names_it;
-mod a_tentative_gesture_is_written_when_it_commits;
 mod closing_an_editor_drops_the_tentative_gesture_it_left_open;
 mod closing_an_editor_keeps_the_undo_group_it_left_open;
-mod an_earlier_replica_of_a_block_resumes_from_a_snapshot;
 mod editors_that_go_with_their_app_let_go_of_their_blocks;
-mod a_listing_the_host_could_not_load_reaches_the_app_as_failed;
-mod an_app_run_again_is_sent_its_content_and_blocks_again;
-mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
 
 thread_local! {
     /// The editor last opened: each is numbered afresh, as the stack's instance numbers them.
@@ -296,7 +295,9 @@ impl Editor {
         &mut self,
         told: &Rc<RefCell<Vec<BlockValue>>>,
     ) -> Result<Vec<be_sdk_api::BlockMember>, be_sdk_api::Failure> {
-        self.until("the members the server named", |_| !told.borrow().is_empty());
+        self.until("the members the server named", |_| {
+            !told.borrow().is_empty()
+        });
         match told.borrow_mut().remove(0) {
             BlockValue::Members(members) => members,
             other => panic!("not members: {other:?}"),

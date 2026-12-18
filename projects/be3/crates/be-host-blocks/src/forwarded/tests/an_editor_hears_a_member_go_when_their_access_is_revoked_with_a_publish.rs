@@ -37,7 +37,11 @@ fn an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish() {
     let mut both = vec![me, agent];
     both.sort();
     assert_eq!(
-        accounts(editor.next_members(&told).expect("the server named the members")),
+        accounts(
+            editor
+                .next_members(&told)
+                .expect("the server named the members")
+        ),
         both
     );
 
@@ -79,7 +83,11 @@ fn an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish() {
     }
 
     assert_eq!(
-        accounts(editor.next_members(&told).expect("the server named the members")),
+        accounts(
+            editor
+                .next_members(&told)
+                .expect("the server named the members")
+        ),
         [me]
     );
 }

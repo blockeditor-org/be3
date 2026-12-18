@@ -42,7 +42,11 @@ fn an_editor_hears_the_author_go_when_they_are_removed_from_the_organization() {
     let told = editor.watch(BlockSubject::Members);
     // An administrator is not named: its view comes of its role, not of the block.
     assert_eq!(
-        accounts(editor.next_members(&told).expect("the server named the members")),
+        accounts(
+            editor
+                .next_members(&told)
+                .expect("the server named the members")
+        ),
         [ada.account()]
     );
 
@@ -71,7 +75,11 @@ fn an_editor_hears_the_author_go_when_they_are_removed_from_the_organization() {
 
     // An answer to an ask made before it may still come first; the ask the change makes
     // follows it, and names nobody. Each wait is bounded, so one that never comes fails.
-    while !accounts(editor.next_members(&told).expect("the server named the members"))
-        .is_empty()
+    while !accounts(
+        editor
+            .next_members(&told)
+            .expect("the server named the members"),
+    )
+    .is_empty()
     {}
 }

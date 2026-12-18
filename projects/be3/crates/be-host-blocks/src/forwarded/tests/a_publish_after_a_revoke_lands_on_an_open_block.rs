@@ -5,8 +5,11 @@ use be_type_example_counter::{Counter, CounterContent};
 
 /// Waits until the editor's members are `accounts`, sorted.
 fn members_are(editor: &mut Editor, told: &Rc<RefCell<Vec<BlockValue>>>, accounts: &[Uuid]) {
-    while super::accounts(editor.next_members(told).expect("the server named the members"))
-        != accounts
+    while super::accounts(
+        editor
+            .next_members(told)
+            .expect("the server named the members"),
+    ) != accounts
     {}
 }
 

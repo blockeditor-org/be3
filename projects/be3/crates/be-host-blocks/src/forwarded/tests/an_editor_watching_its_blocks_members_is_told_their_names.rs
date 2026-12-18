@@ -21,7 +21,9 @@ fn an_editor_watching_its_blocks_members_is_told_their_names() {
     be_host_stack::flush_and_send();
     let mut editor = Editor::open(block, CounterContent::CONTENT_TYPE);
     let told = editor.watch(BlockSubject::Members);
-    editor.until("the members the server named", |_| !told.borrow().is_empty());
+    editor.until("the members the server named", |_| {
+        !told.borrow().is_empty()
+    });
     let named = match told.take().pop() {
         Some(BlockValue::Members(members)) => members.expect("the server named the members"),
         other => panic!("not members: {other:?}"),

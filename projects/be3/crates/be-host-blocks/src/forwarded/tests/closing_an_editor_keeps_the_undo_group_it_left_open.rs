@@ -4,7 +4,6 @@ use be_block_content::LiveEdit;
 use be_sdk_type_guest::editor::Gesture;
 use be_type_example_counter::{Counter, CounterContent};
 
-
 /// An undo group an editor left open when it closes is kept: its edits were written as they
 /// were made.
 #[test]
@@ -26,9 +25,30 @@ fn closing_an_editor_keeps_the_undo_group_it_left_open() {
     counted(watched, 0);
 
     let add = |amount| CounterContent::encode_operation(&Counter::add(amount));
-    editor.to_replica(watched, CounterContent::CONTENT_TYPE, &FromEditor::Operate { gesture: None, operation: add(2) });
-    editor.to_replica(watched, CounterContent::CONTENT_TYPE, &FromEditor::Gesture { id: 0, gesture: Gesture::Begin });
-    editor.to_replica(watched, CounterContent::CONTENT_TYPE, &FromEditor::Operate { gesture: Some(0), operation: add(3) });
+    editor.to_replica(
+        watched,
+        CounterContent::CONTENT_TYPE,
+        &FromEditor::Operate {
+            gesture: None,
+            operation: add(2),
+        },
+    );
+    editor.to_replica(
+        watched,
+        CounterContent::CONTENT_TYPE,
+        &FromEditor::Gesture {
+            id: 0,
+            gesture: Gesture::Begin,
+        },
+    );
+    editor.to_replica(
+        watched,
+        CounterContent::CONTENT_TYPE,
+        &FromEditor::Operate {
+            gesture: Some(0),
+            operation: add(3),
+        },
+    );
     counted(watched, 5);
 
     // The group's edits were written as they were made: closing commits it as one step.
