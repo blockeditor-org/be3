@@ -21,8 +21,8 @@ pub struct CanvasPlacement<S> {
 /// Whoever draws into the canvases a set of `Canvases` shows: the root's page (`?root=`), which
 /// draws the root's own surfaces, and its apps' workers.
 pub trait DrawsCanvases {
-    /// What a canvas shows, as its placements name it.
-    type Surface: Copy + PartialEq;
+    /// What a canvas shows, as its placements name it, and as its `data-surface` names it.
+    type Surface: Copy + PartialEq + std::fmt::Debug;
 
     /// Has whoever draws `surface` draw it into `canvas`, the canvas `id`, just made: on the
     /// page, or handed to a worker (`offscreen`).
@@ -208,7 +208,7 @@ impl<S> Default for Canvases<S> {
 /// The style of a canvas kept while its view is hidden.
 const HIDDEN: &str = "display: none";
 
-impl<S: Copy + PartialEq> Canvases<S> {
+impl<S: Copy + PartialEq + std::fmt::Debug> Canvases<S> {
     /// Shows each of `placements` in a canvas, keeping hidden the canvases of the surfaces
     /// `retained` holds that no placement shows. A layer that shows another surface than it did
     /// keeps its canvas, which shows what it did until the new surface is drawn into it (a view
@@ -235,7 +235,18 @@ impl<S: Copy + PartialEq> Canvases<S> {
                             if let Err(error) = retargeted {
                                 failed.push((placement.surface, error));
                             }
+                            trace(
+                                &shown.element,
+                                "retargeted",
+                                &format!(
+                                    "layer {:?} from {:?}; hidden then: {:?}",
+                                    placement.layer,
+                                    shown.surface,
+                                    self.hidden.iter().map(|hidden| hidden.surface).collect::<Vec<_>>()
+                                ),
+                            );
                             shown.surface = placement.surface;
+                            trace(&shown.element, "surface", &format!("{:?}", shown.surface));
                             let key = placement.layer;
                             placed.insert(key, update(shown, placement));
                         }
@@ -258,7 +269,18 @@ impl<S: Copy + PartialEq> Canvases<S> {
             let shown = match reused {
                 Some(shown) => shown,
                 None => match create(drawer, placement.surface) {
-                    Ok(shown) => shown,
+                    Ok(shown) => {
+                        trace(
+                            &shown.element,
+                            "made",
+                            &format!(
+                                "layer {:?}; no canvas showed it, of {:?}",
+                                placement.layer,
+                                left.iter().map(|left| left.surface).collect::<Vec<_>>()
+                            ),
+                        );
+                        shown
+                    }
                     Err(error) => {
                         failed.push((placement.surface, error));
                         continue;
@@ -325,6 +347,7 @@ fn create<D: DrawsCanvases>(drawer: &D, surface: D::Surface) -> Result<Shown<D::
         .dyn_into()
         .map_err(|_| "a canvas could not be made".to_owned())?;
     let _ = element.set_attribute("data-kind", drawer.kind(surface));
+    trace(&element, "surface", &format!("{surface:?}"));
     layer.append_child(&element).map_err(failed)?;
     let id = NEXT.with(|next| {
         let id = next.get();
@@ -344,6 +367,12 @@ fn create<D: DrawsCanvases>(drawer: &D, surface: D::Surface) -> Result<Shown<D::
             Err(error)
         }
     }
+}
+
+/// Notes on `element` as `data-NAME` what happened to the canvas, which a page test that finds
+/// a canvas it did not expect prints (projects/be3/crates/be-host/web-test).
+fn trace(element: &web_sys::HtmlCanvasElement, name: &str, what: &str) {
+    let _ = element.set_attribute(&format!("data-{name}"), what);
 }
 
 fn layer() -> Result<web_sys::HtmlElement, String> {
