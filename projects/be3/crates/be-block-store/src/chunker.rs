@@ -52,12 +52,17 @@ pub fn split(data: &[u8], config: ChunkerConfig) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
     while start < data.len() {
-        let length = cut(&data[start..], config, &mut Scan::default(), true)
-            .expect("the end of the bytes ends a chunk");
+        let length = first_chunk(&data[start..], config);
         ranges.push(start..start + length);
         start += length;
     }
     ranges
+}
+
+/// The length of the first chunk `split` cuts `data` into, the end of `data` being the end of
+/// the bytes: for re-chunking from a chunk's start only as far as an edit reaches.
+pub fn first_chunk(data: &[u8], config: ChunkerConfig) -> usize {
+    cut(data, config, &mut Scan::default(), true).unwrap_or(0)
 }
 
 /// How far a chunk's scan for its end got, and its digest there.
