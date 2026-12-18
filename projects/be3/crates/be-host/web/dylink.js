@@ -23,7 +23,13 @@ function names(entries) {
 
 /** The libraries a module needs, root first; none for a standalone module. */
 export function libraries(shim, module) {
-    return shim.libraries(names(WebAssembly.Module.exports(module)));
+    return shim.libraries(named(shim, WebAssembly.Module.exports(module)));
+}
+
+/** The names of `entries` the planner reads by name (`named_export_prefixes`). */
+function named(shim, entries) {
+    const prefixes = shim.named_export_prefixes();
+    return names(entries).filter((name) => prefixes.some((prefix) => name.startsWith(prefix)));
 }
 
 /**
@@ -65,11 +71,18 @@ async function checkLibrary(shim, bytes, identity) {
     }
 }
 
-function describe(module, name) {
+/**
+ * A module as the planner reads it (be-wasm-dylink's `Described`): of the functions and globals
+ * it exports, only those some module of the closure imports (`wanted`), and of its other
+ * exports only those the planner reads by name. A library exports every symbol it defines,
+ * hundreds of thousands, which the shim's memory would keep room for after.
+ */
+function describe(shim, module, name, wanted) {
     const functions = [];
     const globals = [];
     const exports = WebAssembly.Module.exports(module);
     for (const { name: exported, kind } of exports) {
+        if (!wanted.has(exported)) continue;
         if (kind === "function" || kind === "tag") {
             functions.push(exported);
         } else if (kind === "global") {
@@ -81,7 +94,7 @@ function describe(module, name) {
         imports: WebAssembly.Module.imports(module).map(({ module: from, name: imported }) => [from, imported]),
         functions,
         globals,
-        exports: names(exports),
+        exports: named(shim, exports),
     };
 }
 
@@ -91,9 +104,17 @@ function describe(module, name) {
  * root's own, and a slot for every function an address is taken of.
  */
 export function plan(shim, modules, identities, root, memory) {
+    const wanted = new Set(
+        modules.flatMap((module) => WebAssembly.Module.imports(module).map(({ name }) => name)),
+    );
     const described = JSON.stringify(
         modules.map((module, index) =>
-            describe(module, index === modules.length - 1 ? "the app" : `the library ${identities[index]}`),
+            describe(
+                shim,
+                module,
+                index === modules.length - 1 ? "the app" : `the library ${identities[index]}`,
+                wanted,
+            ),
         ),
     );
     const placed = memory.grow(shim.link_pages(described)) * PAGE_SIZE;

@@ -9,6 +9,17 @@ fn described(modules: &str) -> Result<Vec<Described>, JsValue> {
     serde_json::from_str(modules).map_err(|error| refused(error.to_string()))
 }
 
+/// The prefixes of the exports the planner reads by name (`be_wasm_dylink::NAMED_EXPORT_PREFIXES`):
+/// the page hands it only those, and of the rest only what some module imports, rather than
+/// every name a library exports, which this memory would keep room for after.
+#[wasm_bindgen]
+pub fn named_export_prefixes() -> Vec<String> {
+    be_wasm_dylink::NAMED_EXPORT_PREFIXES
+        .iter()
+        .map(|prefix| (*prefix).to_owned())
+        .collect()
+}
+
 #[wasm_bindgen]
 pub fn libraries(exports: Vec<String>) -> Result<Vec<String>, JsValue> {
     be_wasm_dylink::libraries(exports.iter().map(String::as_str)).map_err(refused)
