@@ -837,13 +837,17 @@ pub mod frames {
         /// in be-wasm-ops' encoding (`be_wasm_ops::encode`), as `host.fonts`
         /// answers its record; the defaults for empty.
         pub preferences: Vec<u8>,
-        /// The host's one window as it is drawn this frame, which the root
-        /// lays its surfaces out in. One window is the case until the
-        /// compositor's own windows come (projects/be3/plans/host_as_platform_adapter.md,
-        /// step 23), when this becomes a list of each window's size by its id, as
-        /// the layer list names windows, so a root can lay out each window's
-        /// layers, its lock screen among them.
-        pub window: WindowSize,
+        /// Each window as it is drawn this frame, which the root lays its
+        /// surfaces out in: the host's own (`window` none) first, then each the
+        /// root opened (`frame-done.window-requests`) that is open, by the id
+        /// it opened it with, as the layer list names windows.
+        pub windows: Vec<ShownWindow>,
+        /// What happened to the windows the root opened since its last frame,
+        /// in order: be-lib-ui-types' `WindowReport`s in their encoding
+        /// (`WindowReport::encode_all`), none as no bytes, as `input.deliver`
+        /// carries input. A window the host closed, or would not open (the
+        /// host's own id, or one open already), is reported `Closed`.
+        pub reports: Vec<u8>,
         /// Whether the host shows the root's accessibility tree this frame, as
         /// a screen reader or a driver (drive's `tree`, `find` and presses by
         /// name) asks it to: the root then answers it (`frame-done`'s
@@ -893,6 +897,16 @@ pub mod frames {
         pub width: f32,
         pub height: f32,
         pub pixels_per_point: f32,
+    }
+
+    /// A window as a frame is drawn in it (`frame-request.windows`).
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownWindow {
+        /// The window, by the id the root opened it with; none for the host's
+        /// own.
+        pub window: Option<u64>,
+        pub size: WindowSize,
     }
 
     /// A drawn frame.
@@ -966,6 +980,13 @@ pub mod frames {
         /// The apps the root runs editors in, by their staged ids, once they changed: the host
         /// keeps them, and hands them back as the apps to start early next time (`warm-apps`).
         pub apps_in_use: Option<Vec<String>>,
+        /// The windows the root asks for in this frame, in order: be-lib-ui-types'
+        /// `WindowRequest`s in their encoding (`WindowRequest::encode_all`),
+        /// none as no bytes. It opens a window with an id of its choosing, not
+        /// the host's own (be-lib-ui-types' `WindowId::MAIN`), names it so in
+        /// its layer list, input and `frame-request.windows`, and hears what
+        /// came of it in `frame-request.reports`.
+        pub window_requests: Vec<u8>,
         /// Whether the frame shows the root's lock screen over everything:
         /// it was shown the session locked (`host.lock`), and drew its lock
         /// screen in this frame. While the session is locked the host shows
@@ -1098,7 +1119,9 @@ pub fn executor<
     }))
 }
 
-pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
+pub use frames::{
+    FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow, WindowSize,
+};
 pub use host::{
     AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,

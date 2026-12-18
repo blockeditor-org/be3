@@ -348,6 +348,7 @@ impl Frames {
             accessibility: None,
             host_input: Vec::new(),
             apps_in_use: None,
+            window_requests: Vec::new(),
             locked: false,
         }
     }

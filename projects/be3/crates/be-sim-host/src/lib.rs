@@ -302,7 +302,11 @@ impl SimHost {
                 wall_clock: nanos(wall),
                 utc_offset: 0,
                 preferences: Default::default(),
-                window: WINDOW,
+                windows: vec![be_wasm_root_api::ShownWindow {
+                    window: None,
+                    size: WINDOW,
+                }],
+                reports: Vec::new(),
                 describe: false,
                 held: None,
                 presents_late: false,

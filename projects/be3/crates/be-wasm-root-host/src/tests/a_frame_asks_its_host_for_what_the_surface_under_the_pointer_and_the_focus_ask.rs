@@ -14,7 +14,11 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
                 wall_clock: 0,
                 utc_offset: 0,
                 preferences: Default::default(),
-                window: window(),
+                windows: vec![be_wasm_root_api::ShownWindow {
+                    window: None,
+                    size: window(),
+                }],
+                reports: Vec::new(),
                 describe: false,
                 held: None,
                 presents_late: false,
