@@ -41,72 +41,6 @@ function stub(module, name) {
     };
 }
 
-// WebAssembly.Module.imports does not report a memory's limits, and a memory
-// has to be created with limits the module accepts, so the import section is
-// read out of the bytes the worker already fetched. A module that imports no
-// memory has null, and is bound to the memory it exports once it is
-// instantiated.
-function importedMemory(bytes) {
-    const view = new DataView(bytes);
-    let at = 8;
-    const byte = () => view.getUint8(at++);
-    const leb = () => {
-        let value = 0;
-        let shift = 0;
-        for (;;) {
-            const part = byte();
-            value += (part & 0x7f) * 2 ** shift;
-            if ((part & 0x80) === 0) {
-                return value;
-            }
-            shift += 7;
-        }
-    };
-    const name = () => {
-        const length = leb();
-        at += length;
-    };
-    while (at < view.byteLength) {
-        const section = byte();
-        const size = leb();
-        const end = at + size;
-        if (section !== 2) {
-            at = end;
-            continue;
-        }
-        const count = leb();
-        for (let index = 0; index < count; index += 1) {
-            name();
-            name();
-            const kind = byte();
-            if (kind === 0) {
-                leb();
-            } else if (kind === 1) {
-                byte();
-                const flags = byte();
-                leb();
-                if (flags & 1) {
-                    leb();
-                }
-            } else if (kind === 2) {
-                const flags = byte();
-                const initial = leb();
-                const maximum = flags & 1 ? leb() : undefined;
-                return { initial, maximum, shared: (flags & 2) !== 0 };
-            } else if (kind === 3) {
-                byte();
-                byte();
-            } else if (kind === 4) {
-                byte();
-                byte();
-                leb();
-            }
-        }
-        at = end;
-    }
-    return null;
-}
-
 function answer(wanted, memory, shim, answering) {
     if (wanted.kind === "memory") return memory();
     if (wanted.module === "wasi_snapshot_preview1") return answering[wanted.name] ?? stub(wanted.module, wanted.name);
@@ -140,7 +74,7 @@ export async function link({ bytes, module: app, guest, imports, initialize, wak
     );
     const modules = [...libraries.map(({ module }) => module), app];
     const first = modules[0];
-    const imported = importedMemory(libraries[0]?.bytes ?? bytes);
+    const imported = libraries.length > 0 ? libraries[0].memory : dylink.importedMemory(bytes);
     if (libraries.length > 0 && imported === null) {
         throw new Error("the root library does not import its memory");
     }

@@ -322,6 +322,9 @@ export function runtime(post) {
             guest.memory = memory ?? guest.exports.memory;
             initialize(guest.exports);
         }
+        // Nothing reads the fetched bytes once the module is linked. Detaching frees them now: an
+        // idle worker allocates nothing, so V8 would not collect them for the worker's life.
+        fetched?.transfer(0);
         guest.exports.app_start();
         for (const changed of regrants) regrant(changed);
         regrants = [];
