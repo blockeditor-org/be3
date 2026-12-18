@@ -114,14 +114,14 @@ impl<P: Pictures> WebGuest<P> {
             set(&message, "grants", &granted.into());
         }
         let mut started = match Self::starting(&message, &transfer, Arc::clone(&wake), waiting) {
-                Ok(started) => started,
-                Err(why) => {
-                    if let Some(files) = &files {
-                        files.terminate();
-                    }
-                    return Err(why);
+            Ok(started) => started,
+            Err(why) => {
+                if let Some(files) = &files {
+                    files.terminate();
                 }
-            };
+                return Err(why);
+            }
+        };
         if let Some(files) = files {
             // A files worker that fails (one that could not load) fails the guest, whose start
             // waits for the channel it never sends.

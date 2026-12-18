@@ -419,16 +419,18 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     } = &config.grants;
     // As natively, a module from bytes is granted nothing. A staged app's worker is handed its
     // grants, none or some, and serves them from the start, so grants given later join them.
-    let granted = (matches!(source, Source::App(_)) || !config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
-        net: net.is_some(),
-        timers: timers.is_some(),
-        audio: *audio,
-        held_clock: timers.as_ref().and_then(|clock| clock.held),
-        files: files
-            .as_ref()
-            .map(|directory| directory.to_string_lossy().into_owned()),
-        sandbox: type_modules.as_ref().map(sandbox_value),
-    });
+    let granted = (matches!(source, Source::App(_)) || !config.grants.is_empty()).then_some(
+        be_wasm_guest_host::web::Grants {
+            net: net.is_some(),
+            timers: timers.is_some(),
+            audio: *audio,
+            held_clock: timers.as_ref().and_then(|clock| clock.held),
+            files: files
+                .as_ref()
+                .map(|directory| directory.to_string_lossy().into_owned()),
+            sandbox: type_modules.as_ref().map(sandbox_value),
+        },
+    );
     if !config.grants.is_empty() && !matches!(source, Source::App(_)) {
         return Err(format!(
             "{} is a pure guest, which is granted nothing",
@@ -561,7 +563,11 @@ impl Instance {
                 }
                 Regrant::Sandbox(type_modules) => {
                     if let Some(type_modules) = &type_modules {
-                        be_wasm_guest_host::web::set(&message, "value", &sandbox_value(type_modules));
+                        be_wasm_guest_host::web::set(
+                            &message,
+                            "value",
+                            &sandbox_value(type_modules),
+                        );
                     }
                     ("sandbox", type_modules.is_some())
                 }

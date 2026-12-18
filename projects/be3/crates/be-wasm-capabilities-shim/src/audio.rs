@@ -78,7 +78,9 @@ pub(crate) struct WebAudio;
 impl Audio for WebAudio {
     fn open(&self, format: Format, events: OutputEvents) -> Box<dyn Output> {
         let opened = PAGE.with_borrow(|page| {
-            let page = page.as_ref().ok_or("this worker was handed no sound output")?;
+            let page = page
+                .as_ref()
+                .ok_or("this worker was handed no sound output")?;
             if format.channels == 0 || format.rate == 0 {
                 return Err("a stream takes at least one channel at a rate above zero");
             }
@@ -106,7 +108,9 @@ impl Audio for WebAudio {
                     Box::new(move |event| {
                         if let Some(events) = &mut events {
                             events(match event {
-                                OutputEvent::Opened(Err(_)) => OutputEvent::Opened(Err(why.to_owned())),
+                                OutputEvent::Opened(Err(_)) => {
+                                    OutputEvent::Opened(Err(why.to_owned()))
+                                }
                                 event => event,
                             });
                         }

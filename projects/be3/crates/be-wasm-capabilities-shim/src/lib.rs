@@ -58,13 +58,10 @@ pub fn start(
     let serving = Serving::new(Grants {
         net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
-        audio: audio
-            .dyn_into::<web_sys::MessagePort>()
-            .ok()
-            .map(|page| {
-                crate::audio::start(page);
-                Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>
-            }),
+        audio: audio.dyn_into::<web_sys::MessagePort>().ok().map(|page| {
+            crate::audio::start(page);
+            Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>
+        }),
         interfaces,
     });
     serving.set_step(Arc::new(|| {

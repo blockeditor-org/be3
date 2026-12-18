@@ -1343,15 +1343,31 @@ async fn a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_
         })
         .await?;
     let wanted = [
-        (before[0] == "failed Denied", "a fetch before the network was given", before[0].clone()),
-        (granted[0] == "fetched 200 hello", "a fetch once it was given", granted[0].clone()),
+        (
+            before[0] == "failed Denied",
+            "a fetch before the network was given",
+            before[0].clone(),
+        ),
+        (
+            granted[0] == "fetched 200 hello",
+            "a fetch once it was given",
+            granted[0].clone(),
+        ),
         (
             listened.starts_with("failed") && listened.contains("Denied"),
             "the socket it waited on as it was taken back",
             listened.clone(),
         ),
-        (refused[0] == "failed Denied", "a fetch once it was taken back", refused[0].clone()),
-        (played[0] == "played 10", "a stream once sound was given", played[0].clone()),
+        (
+            refused[0] == "failed Denied",
+            "a fetch once it was taken back",
+            refused[0].clone(),
+        ),
+        (
+            played[0] == "played 10",
+            "a stream once sound was given",
+            played[0].clone(),
+        ),
         (
             stays.0.is_err() && stays.1.is_err(),
             "timers given or taken back",
@@ -1361,8 +1377,10 @@ async fn a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_
     for (met, what, answered) in wanted {
         check(met, || format!("{what} answered {answered:?}"))?;
     }
-    Ok("a running instance was given the network and sound, and had the network taken back"
-        .to_owned())
+    Ok(
+        "a running instance was given the network and sound, and had the network taken back"
+            .to_owned(),
+    )
 }
 
 /// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
