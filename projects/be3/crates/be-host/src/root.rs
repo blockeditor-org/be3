@@ -885,7 +885,7 @@ impl RootShell {
         let (build, apps) = be_host_staged::staged_for_instance();
         Some(be_wasm_root_api::StackStart {
             dev_workspace: self.dev_workspace.clone(),
-            device: be_host_staged::device_class::to_root(crate::device_class()),
+            device: crate::device_class(),
             desktop: self.core.desktop,
             device_name: be_host_staged::device_class::device_name(crate::device_class())
                 .to_owned(),

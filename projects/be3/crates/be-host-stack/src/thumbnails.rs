@@ -5,6 +5,11 @@
 //! that the block's metadata is then defined to name, later ones as that block's new content.
 //! Drawing the picture is the host's (be-sdk-root's previews); this only keeps it.
 
+/// A kept thumbnail is drawn at most `THUMBNAIL_PIXELS` along a side, which a host offers as a
+/// picture (`MAX_PICTURE_SIDE`).
+#[cfg(all(test, not(target_arch = "wasm32")))]
+const _: () = assert!(be_block::THUMBNAIL_PIXELS == be_wasm_sandbox_host::MAX_PICTURE_SIDE);
+
 use std::sync::{Arc, Mutex, PoisonError};
 
 use be_block::{MAX_THUMBNAIL_BYTES, ThumbnailContent, ThumbnailHeader};

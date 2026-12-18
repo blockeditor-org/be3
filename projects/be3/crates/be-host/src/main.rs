@@ -392,6 +392,10 @@ type DisplayWrites = Vec<(
 
 /// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an
 /// e-paper display's, a phone's, or a computer's.
-fn device_class() -> be_block::DeviceClass {
-    be_block::DeviceClass::detect(display::epaper(), cfg!(target_os = "android"))
+fn device_class() -> be_wasm_root_api::DeviceClass {
+    match (display::epaper(), cfg!(target_os = "android")) {
+        (true, _) => be_wasm_root_api::DeviceClass::EpaperTablet,
+        (false, true) => be_wasm_root_api::DeviceClass::Phone,
+        (false, false) => be_wasm_root_api::DeviceClass::Desktop,
+    }
 }

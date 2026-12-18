@@ -2034,7 +2034,6 @@ dependencies = [
 name = "be-host-staged"
 version = "0.1.0"
 dependencies = [
- "be-block",
  "be-host-base",
  "be-lib-build-id",
  "be-lib-stable-hash",
