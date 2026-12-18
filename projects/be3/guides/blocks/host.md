@@ -15,9 +15,11 @@ tag of its sessions), one instance per app; and the host's own types
 in process as its `BlockTypes`.
 
 A type's name, icon, color, child edits and press come from the declaring
-manifest (or `be_host_staged::host_block_types`), held by discovery
-(be-host-staged's `discovery.rs`), so a type is known before its module starts; an
-app that declares a taken type or edits an undeclared one is refused. The
+manifest (or `be_host_stack::apps::host_block_types`), held by the stack's apps
+(be-host-stack's `apps.rs`, over the manifests be-host-staged's `discovery` reads), so a
+type is known before its module starts; an app that declares a taken type or edits an
+undeclared one is refused there, while be-host, which links no stack, takes every staged
+manifest that parses. The
 registry (`be_block_type_host::modules`, sources listed in
 `be-host-stack/src/types.rs`) starts an app's module only once a block of its
 types needs it, so `be_host_stack::kind_of` is `None` until then and the worker

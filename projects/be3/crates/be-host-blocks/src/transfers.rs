@@ -58,7 +58,7 @@ fn children_of(
     host: &impl TransferHost,
     container: Uuid,
 ) -> Option<be_sdk_manifest::ChildOperations> {
-    Some(be_host_staged::discovery::block_type(host.block_type_of(container)?)?.children)
+    Some(be_host_stack::apps::block_type(host.block_type_of(container)?)?.children)
 }
 
 /// Moves `child` after `after` in `container`, refused at once by a type whose manifest keeps no
@@ -535,7 +535,7 @@ impl Transfers {
         let usable = restorable_into;
         let addable = |parent: Uuid| {
             be_host_stack::node(parent)
-                .and_then(|parent| be_host_staged::discovery::block_type(parent.content_type))
+                .and_then(|parent| be_host_stack::apps::block_type(parent.content_type))
                 .is_some_and(|block_type| block_type.children.add)
         };
         let restoring = Restoring {
@@ -995,7 +995,7 @@ fn refuse_restore(block: Uuid) {
 /// `children.reorder`).
 fn keeps_order(host: &impl TransferHost, block: Uuid) -> bool {
     host.block_type_of(block)
-        .and_then(be_host_staged::discovery::block_type)
+        .and_then(be_host_stack::apps::block_type)
         .is_some_and(|block_type| block_type.children.reorder)
 }
 

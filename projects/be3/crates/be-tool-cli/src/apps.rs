@@ -12,9 +12,9 @@ static NAMES: Mutex<Option<HashMap<Uuid, &'static str>>> = Mutex::new(None);
 /// The apps discovery found; the first call, whichever command needs them first, reports
 /// what discovery could not read (a deployed `be` whose release did not answer, a manifest
 /// that did not parse), once.
-pub fn found() -> Arc<be_host_staged::discovery::Apps> {
+pub fn found() -> Arc<be_host_stack::apps::Apps> {
     static REPORTED: Once = Once::new();
-    let apps = be_host_staged::discovery::apps();
+    let apps = be_host_stack::apps::apps();
     REPORTED.call_once(|| {
         for error in apps.errors() {
             eprintln!("be: {error}");

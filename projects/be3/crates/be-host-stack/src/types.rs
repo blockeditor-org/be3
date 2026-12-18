@@ -11,7 +11,7 @@ pub fn provided(content_type: Uuid) -> bool {
     if let Some(types) = crate::testing::in_process() {
         return be_sdk_type_host::block_types().knows(content_type) || (types.knows)(content_type);
     }
-    be_host_staged::discovery::block_type(content_type).is_some()
+    crate::apps::block_type(content_type).is_some()
 }
 
 #[cfg(test)]
@@ -36,7 +36,7 @@ pub(super) async fn sources() -> Vec<Source> {
     sources
 }
 
-/// The type module of each app discovery found (`be_host_staged::discovery::manifests`), each read
+/// The type module of each app discovery found (`crate::apps::manifests`), each read
 /// through `be_host_staged::discovery::open` when it first starts: from the bundle beside the
 /// executable, or from what `be_host_staged::discovery::use_assets` serves. be-host's stack runs these
 /// beside its own types; `be` runs only these (projects/be3/guides/type_modules.md, "Hosts").
@@ -50,7 +50,7 @@ pub fn app_sources() -> Vec<Source> {
 /// Each found app with a type module: its id, the module's file and the types it declares.
 #[cfg(not(test))]
 fn type_modules() -> impl Iterator<Item = (String, String, Vec<Uuid>)> {
-    be_host_staged::discovery::manifests()
+    crate::apps::manifests()
         .into_iter()
         .filter_map(|manifest| {
             let module = manifest.type_module()?.to_owned();

@@ -19,18 +19,18 @@ fn the_apps_staged_are_read_again_only_once_they_are_others() {
     let text = manifest("text");
     let installed = be_host_staged::discovery::install_for_testing(&[("text.json", &text)]);
     assert!(
-        read.changed(&be_host_staged::discovery::apps()),
+        read.changed(&be_host_stack::apps::apps()),
         "the first read is made"
     );
     assert!(
-        !read.changed(&be_host_staged::discovery::apps()),
+        !read.changed(&be_host_stack::apps::apps()),
         "and the same apps ask for none again"
     );
     drop(installed);
 
     let _installed = be_host_staged::discovery::install_for_testing(&[("text.json", &text)]);
     assert!(
-        read.changed(&be_host_staged::discovery::apps()),
+        read.changed(&be_host_stack::apps::apps()),
         "apps staged anew are read again"
     );
 }

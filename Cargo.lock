@@ -1929,6 +1929,7 @@ dependencies = [
  "be-block-content",
  "be-block-fault-relay",
  "be-block-graph",
+ "be-block-input",
  "be-block-keys",
  "be-block-protocol",
  "be-block-repository",
@@ -2019,14 +2020,9 @@ name = "be-host-staged"
 version = "0.1.0"
 dependencies = [
  "be-block",
- "be-block-content",
- "be-block-input",
- "be-block-repository",
- "be-block-store",
  "be-host-base",
  "be-lib-build-id",
  "be-lib-stable-hash",
- "be-sdk-api",
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-wasm-host",
@@ -2034,7 +2030,6 @@ dependencies = [
  "futures-util",
  "serde",
  "serde_json",
- "uuid",
 ]
 
 [[package]]

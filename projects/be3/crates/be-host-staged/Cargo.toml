@@ -4,27 +4,21 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
-# The apps a host stages, as the host finds them: their manifests, modules, workers and data, the
-# block types the host provides beside theirs, and what the block stack's instance is handed of
-# them as it starts. be-host links this without the block stack (be-host-stack), which links it
-# too.
+# The apps a host stages, as the host finds them: their manifests, modules, workers and data,
+# and what the block stack's instance is handed of them as it starts. be-host links this without
+# the block stack (be-host-stack), which links it too and settles what the manifests say
+# (be-host-stack's `apps`).
 [dependencies]
 be-block = { path = "../be-block" }
-be-block-content = { path = "../be-block-content" }
-be-block-input = { path = "../be-block-input" }
-be-block-repository = { path = "../be-block-repository" }
-be-block-store = { path = "../be-block-store" }
 be-host-base = { path = "../be-host-base" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 futures-util = { workspace = true, features = ["default"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-uuid = { workspace = true, features = ["default", "serde"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-wasm-host = { path = "../be-wasm-host" }

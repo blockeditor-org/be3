@@ -19,7 +19,7 @@ impl<S: ObjectStore> Tracker<S> {
         let blocks = be_block_type_host::transfer::collect(
             self.peer(),
             entry.id,
-            be_host_staged::discovery::exported_whole,
+            be_host_stack::apps::exported_whole,
             &mut *self.types().await,
         )
         .await
