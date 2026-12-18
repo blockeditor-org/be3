@@ -26,7 +26,7 @@ use sleep::{Inhibit, SleepGuard};
 const SHOWN_FRAMES: u32 = 2;
 const SECOND: Duration = Duration::from_secs(1);
 
-pub(crate) fn owns_a_seat(setup: &beui::native::Setup) -> bool {
+pub(crate) fn owns_a_seat(setup: &be_lib_window_system::app::Setup) -> bool {
     setup.get::<beui_platform_drm::DisplayControl>().is_some()
 }
 

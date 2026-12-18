@@ -314,7 +314,7 @@ pub(super) fn start(
 pub(super) fn connect(
     root: &mut Root,
     display: Option<&be_wasm_host::Display>,
-    setup: &beui::native::Setup,
+    setup: &be_lib_window_system::app::Setup,
     simulated: bool,
 ) {
     if let Some(display) = display {

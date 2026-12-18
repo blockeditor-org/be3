@@ -11,7 +11,7 @@ use linux::apply;
 pub(crate) use linux::{run_layout_requests, start};
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn start(_setup: &beui::native::Setup) {}
+pub(crate) fn start(_setup: &be_lib_window_system::app::Setup) {}
 
 #[cfg(not(target_os = "linux"))]
 fn apply(_settings: &InputSettings) {}

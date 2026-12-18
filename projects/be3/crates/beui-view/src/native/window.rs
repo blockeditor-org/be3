@@ -36,6 +36,6 @@ pub(crate) fn set_work_area(window: WindowId, area: Option<Rect>) {
 /// Clears `window` to `color` from now on, as a `Root` in it would.
 pub(crate) fn clear_window(window: WindowId, color: beui_types::Color32) {
     beui_core::current::try_with_document(|document| {
-        document.update_appearance(Some(window), |appearance| appearance.clear_color = color)
+        document.set_clear_color(Some(window), color)
     });
 }

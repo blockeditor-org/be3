@@ -1,4 +1,4 @@
-use beui::native::WindowSize;
+use be_lib_window_system::window::WindowSize;
 use beui::reactive::*;
 use beui::{Vec2, native::Context};
 use beui_host::native::SkrifaFonts;

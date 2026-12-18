@@ -1,8 +1,11 @@
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
 use super::*;
 use crate::native::Document;
 use crate::native::drive::{Drive, Reply, ask};
-use crate::native::{Simulation, WindowSize};
-use beui_core::program::SafeArea;
+use crate::native::Simulation;
+use be_lib_window_system::window::WindowSize;
+use be_lib_window_system::app::SafeArea;
 use beui_runner::renderer::Capture;
 use beui_runner::renderer::{Loaded, Renderer};
 use beui_runner::{Launch, RunOptions, Runner};

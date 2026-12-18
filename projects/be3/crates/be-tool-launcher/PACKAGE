@@ -23,6 +23,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -43,6 +44,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -71,6 +73,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -88,6 +91,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -113,6 +117,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -130,6 +135,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -155,6 +161,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -172,6 +179,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -197,6 +205,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -214,6 +223,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -239,6 +249,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -256,6 +267,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -281,6 +293,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "be-launcher": [
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                     "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                     "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",
@@ -298,6 +311,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-terminal:be-sdk-terminal",
                 "//projects/be3/crates/be-tool-build-helper-protocol:be-tool-build-helper-protocol",
                 "//projects/be3/crates/be-tool-terminal-emulator:be-tool-terminal-emulator",

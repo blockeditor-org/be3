@@ -8,6 +8,7 @@ license.workspace = true
 gpu = ["dep:beui-core", "dep:beui-draw", "dep:bytemuck", "dep:wgpu"]
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-motion = { path = "../be-lib-motion" }
 accesskit.workspace = true
 beui-components-unstyled = { path = "../beui-components-unstyled" }

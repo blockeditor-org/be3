@@ -3,6 +3,7 @@
 //! file, the clipboard or the workspace, where the block it makes is an artifact that the
 //! exporter makes again whenever its source changes.
 
+use be_lib_window_system::clip::Clip;
 use std::cell::RefCell;
 use std::rc::Rc;
 

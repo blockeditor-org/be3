@@ -785,7 +785,7 @@ impl Editor {
             .collect::<Vec<_>>()
             .join("\n");
         copy(
-            beui::Clip::new()
+            be_lib_window_system::clip::Clip::new()
                 .with(beui::clipboard::ClipFormat::encode(&clip))
                 .with(beui::ClipItem::text(text)),
         );

@@ -2,7 +2,8 @@ use super::*;
 use crate::clipboard::formats;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::{ClipItem, ForwardedInput, native::PasteRequest};
+use crate::{ClipItem, ForwardedInput};
+use be_lib_window_system::clipboard::PasteRequest;
 
 #[test]
 fn ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it() {

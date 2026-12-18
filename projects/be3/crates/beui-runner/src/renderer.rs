@@ -6,7 +6,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use beui_core::context::{Context, RendererInfo};
 use beui_core::font::FontBackend;
 use beui_core::frame_output::WindowOutput;
-use beui_core::program::Setup;
+use be_lib_window_system::app::Setup;
 use beui_types::Color32;
 use beui_types::Vec2;
 

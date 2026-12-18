@@ -1,0 +1,13 @@
+[package]
+name = "be-lib-window-system"
+description = "A window system's contract, as SDL or GLFW offer one, knowing nothing of beui: the clipboard, files, windows' state and reports, lifecycle and wakers"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+
+[lints]
+workspace = true

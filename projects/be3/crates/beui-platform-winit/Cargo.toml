@@ -6,6 +6,7 @@ license.workspace = true
 
 [target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
 accesskit.workspace = true
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }
 beui-runner = { path = "../beui-runner" }

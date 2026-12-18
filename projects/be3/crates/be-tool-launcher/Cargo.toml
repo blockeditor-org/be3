@@ -12,6 +12,7 @@ name = "be-launcher"
 path = "src/main.rs"
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 be-block-content = { path = "../be-block-content" }
 be-lib-prompt = { path = "../../../monorepo/crates/be-lib-prompt" }
 be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }

@@ -914,7 +914,7 @@ instances something touched, so an idle instance costs nothing. Work off the
 frame runs in a worker (projects/be3/guides/adding_an_app.md, Workers; the PDF editor
 renders pages in one): its answer wakes the host, which steps the app with it,
 and the app asks for a frame through `request_repaint` or a
-`be_sdk_beui::native::Waker`.
+`be_lib_window_system::app::Waker`.
 
 ## Headless
 

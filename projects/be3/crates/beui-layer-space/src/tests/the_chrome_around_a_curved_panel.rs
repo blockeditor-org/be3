@@ -5,8 +5,8 @@ use beui_core::display::Layer;
 use beui_core::frame_output::WindowOutput;
 use beui_core::icons::{ICON_FOLDER, ICON_SEARCH, ICON_SETTINGS};
 use beui_core::painter::Shape;
-use beui_core::program::{Setup, Waker};
-use beui_core::window::WindowState;
+use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::window::WindowState;
 use beui_font_skrifa::SkrifaFonts;
 use beui_types::Color32;
 use beui_types::Corners;
@@ -82,7 +82,7 @@ pub(super) fn window(context: &Context, id: WindowId, size: Vec2, title: &str) -
         }
     }
     let mut state = WindowState::default();
-    state.appearance.clear_color = Color32::from_rgb(248, 249, 252);
+    state.appearance.clear_color = Color32::from_rgb(248, 249, 252).into();
     WindowOutput {
         id,
         size,

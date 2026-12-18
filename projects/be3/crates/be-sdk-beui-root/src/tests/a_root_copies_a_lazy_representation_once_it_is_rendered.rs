@@ -5,7 +5,7 @@ fn a_root_copies_a_lazy_representation_once_it_is_rendered() {
     // A representation rendered only on request is rendered as the root copies, since the host
     // never asks the root back for one: the copy waits for it, keeps the clip's order, and
     // leaves off one that renders as nothing.
-    let waiting: Rc<RefCell<Option<beui_core::clipboard::RenderAnswer>>> = Rc::default();
+    let waiting: Rc<RefCell<Option<be_lib_window_system::clip::RenderAnswer>>> = Rc::default();
     let held = Rc::clone(&waiting);
     let clip = Clip::text("plain")
         .with_lazy(be_lib_ui_types::clipboard::formats::HTML, move |answer| {

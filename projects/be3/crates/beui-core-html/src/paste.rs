@@ -77,7 +77,7 @@ mod web {
         let text = data
             .get_data("text")
             .ok()
-            .map(beui_types::clip::text_from_system);
+            .map(be_lib_window_system::clip::text_from_system);
         let ours = crate::page::held(text.as_deref()).filter(|clip| {
             clip.formats()
                 .any(|format| taken.iter().any(|t| t == format))
@@ -135,7 +135,7 @@ mod web {
                 }
                 let text = data.get_data(format).ok().filter(|text| !text.is_empty())?;
                 let text = match format.as_str() {
-                    formats::TEXT => beui_types::clip::text_from_system(text),
+                    formats::TEXT => be_lib_window_system::clip::text_from_system(text),
                     _ => text,
                 };
                 Some(Pasted::Now(ClipItem::new(

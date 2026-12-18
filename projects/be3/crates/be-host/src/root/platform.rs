@@ -18,8 +18,7 @@ use be_wasm_host_types::{Notice};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
-use be_wasm_stack_api::{Notice, SettingsKind};
-use beui::Clip;
+use be_lib_window_system::clip::Clip;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::host_platform::Platform;

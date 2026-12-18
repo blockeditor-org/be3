@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use beui::native::Waker;
+use be_lib_window_system::app::Waker;
 
 pub use be_lib_ui_types::{InputDevice, PointerSettings, PointerSpeed};
 

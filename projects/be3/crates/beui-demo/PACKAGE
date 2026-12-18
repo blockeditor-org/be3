@@ -33,6 +33,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -41,6 +42,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -50,6 +52,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -70,6 +73,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -107,6 +111,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -115,6 +120,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -124,6 +130,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -144,6 +151,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -181,6 +189,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -189,6 +198,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -198,6 +208,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -218,6 +229,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -255,6 +267,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -263,6 +276,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -272,6 +286,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -292,6 +307,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -329,6 +345,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -337,6 +354,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -346,6 +364,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -366,6 +385,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -403,6 +423,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
             ],
@@ -416,6 +437,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
             ],
@@ -436,6 +458,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
             ],
@@ -449,6 +472,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -457,6 +481,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -466,6 +491,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -486,6 +512,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -523,6 +550,7 @@ write_package_value("rust.crate", {
                 "demo": [
                     "//projects/be3/crates/be-lib-motion:be-lib-motion",
                     "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                    "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                     "//projects/be3/crates/beui:beui",
@@ -531,6 +559,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -540,6 +569,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -560,6 +590,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-sdk-test:be-sdk-test",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",

@@ -6,8 +6,9 @@ use beui_core::display::Layer;
 use beui_core::drawing::Drawing;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::painter::Shape;
-use beui_core::program::Setup;
-use beui_core::window::{WindowHosting, WindowState};
+use be_lib_window_system::app::Setup;
+use beui_core::window::WindowHosting;
+use be_lib_window_system::window::WindowState;
 use beui_renderer_wgpu::present::GpuSetup;
 use beui_runner::{
     Controller, Frame as RunnerFrame, Hand, Incoming, LayerFrame, LayerView, SCROLL_LINE,
@@ -1780,7 +1781,7 @@ impl Space {
         state.cursor_image = None;
         state.requests.pointer_locked = grabbed;
         state.requests.ime = None;
-        state.appearance.clear_color = SKY;
+        state.appearance.clear_color = SKY.into();
         state
     }
 }

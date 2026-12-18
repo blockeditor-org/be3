@@ -1,3 +1,4 @@
+use be_lib_window_system::clip::Clip;
 use std::ops::Range;
 
 use beui::clipboard::ClipFormat as _;

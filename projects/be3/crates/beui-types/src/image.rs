@@ -190,6 +190,18 @@ pub struct CursorImage {
     pub hotspot: Vec2,
 }
 
+/// The cursor as the window system draws it: beui's image becomes the contract's here alone.
+impl From<&CursorImage> for be_lib_window_system::window::CursorPixels {
+    fn from(image: &CursorImage) -> Self {
+        Self {
+            width: image.image.width(),
+            height: image.image.height(),
+            hotspot: image.hotspot_pixels(),
+            rgba: image.image.pixels().into(),
+        }
+    }
+}
+
 impl CursorImage {
     pub fn hotspot_pixels(&self) -> (u32, u32) {
         let pixel = |at: f32, points: f32, pixels: u32| {

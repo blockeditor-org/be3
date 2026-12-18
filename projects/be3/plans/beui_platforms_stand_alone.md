@@ -38,12 +38,11 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 - **The platform runs beui.** `Platform::run(Launch)` receives beui's `Context`, `Program` and
   layers, builds `beui_runner::Runner` itself, and drives its frame, present, reports, close,
   lifecycle and accessibility calls (`beui-platform-winit/src/lib.rs`).
-- **The contract is typed in beui-core.** It uses:
-  - `beui_core::clipboard`: `Clip`, `PasteAnswer`, `PasteRequest`;
-  - `file_picker` and `file_saver`: their requests and answers;
-  - `window`: `WindowState`, `WindowReports`, `Resize`, `Appearance`;
-  - `program`: `Lifecycle`, `SafeArea`, `Setup`, `Waker`;
-  - `touch_cursor` images.
+- **The contract's types are in `be-lib-window-system`, but platforms still take them through
+  beui.** The clipboard (`clip`, `clipboard`), the file picker and saver, `WindowState`,
+  `WindowReports`, `Resize`, `WindowSize`, `Appearance`, `SystemBars`, `Lifecycle`,
+  `SafeArea`, `Setup`, `Waker` and the touch cursor live there; the platforms still depend on
+  beui-core, beui-types and beui-runner for `Launch` and the runner.
 - **Normalization is the runner's.** It does:
   - unit conversion at frame time (`Units::Physical/Logical/Points`);
   - `SCROLL_LINE` and `SCROLL_PAGE`;
@@ -67,7 +66,7 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 
 ## The shape
 
-- **`be-lib-window-system`**, the API crate. Its name says what it is (a window system's
+- **`be-lib-window-system`**, the API crate (made; it holds the data types so far). Its name says what it is (a window system's
   contract, as SDL or GLFW offer one) without naming beui, and is not confusable with
   `be-sdk-beui-platform-api` (the app SDK's beui platform) or with `be-lib-ui-types` (the
   serde vocabulary it re-exports or absorbs). It holds:
@@ -85,6 +84,10 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
     - AccessKit tree updates;
     - a waker for other threads;
     - each window's raw handle and size for a renderer.
+- **The contract has values of its own where beui's are rich.** A window's clear colour is an
+  `Rgba` and a cursor picture is `CursorPixels` (`be_lib_window_system::window`), not beui's
+  `Color32` and `Image`. They convert only in beui-types' `From` impls, as beui fills the window
+  state and as beui's renderers read it back; no platform converts.
 - **Each platform depends only on that crate and its OS bindings.** It owns windows, the event
   loop, pacing and the quirks of its OS, such as macOS momentum (projects/be3/decisions/beui_winit_drops_macos_scroll_momentum.md) and the touchpad and wheel modules.
 - **`beui-runner` is beui's `App`.** It does the intake into beui's events (units, scroll lines,
@@ -114,14 +117,9 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-1. **The API crate.** Create `be-lib-window-system` and move the data types out of beui-core
-   into it (`Clip`, `PasteAnswer`, `PasteRequest`, the file picker's and saver's requests and
-   answers, `WindowState`, `WindowReports`, `Resize`, `Appearance`, `Lifecycle`, `SafeArea`,
-   `Setup`, `Waker`, the touch cursor images). Platforms switch their imports; behaviour is
-   unchanged.
 2. **The `App` trait and `PlatformHandle`, beside `Launch`.** Define both in the API crate, and
    make `beui-runner` implement `App`, with `Launch` building that `App` so every platform keeps
-   working unchanged. Depends on: step 1.
+   working unchanged.
 3. **winit runs an `App`.** `beui-platform-winit`'s `Platform::run` takes an `App` instead of a
    `Launch` and drops its dependencies on `beui-runner`, `beui-core` and `beui-types`; its pacing and the
    touchpad and wheel modules stay in it. Windows code (including `presents.rs`'s `WM_PAINT`

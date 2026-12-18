@@ -13,6 +13,7 @@ name = "beui-shared-tests"
 path = "src/main.rs"
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
 

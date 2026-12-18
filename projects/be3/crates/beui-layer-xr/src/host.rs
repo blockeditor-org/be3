@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use beui_core::context::Context;
 use beui_core::frame_output::FrameOutput;
-use beui_core::program::Setup;
+use be_lib_window_system::app::Setup;
 use beui_layer_space::head::{Fov, View, Views};
 use beui_layer_space::layers::Allowance;
 use beui_layer_space::notice::Notice;

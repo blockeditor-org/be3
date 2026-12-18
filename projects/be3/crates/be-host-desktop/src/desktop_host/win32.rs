@@ -9,10 +9,9 @@ use be_sdk_api::{HostImage, HostProgram, HostWindow, HostWindowId};
 use beui::native::{Document, draw_gpu};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{
-    NodeId, Pos2, Rect, Vec2, WindowPlacement, WindowReport, WindowRole, native::Context,
-    native::Drawing, native::Setup,
-};
+use beui::{NodeId, Pos2, Rect, Vec2, WindowPlacement, WindowReport, WindowRole};
+use beui::native::{Context, Drawing};
+use be_lib_window_system::app::Setup;
 
 use crate::programs::ProgramSource;
 use crate::window_body::WindowStatus;

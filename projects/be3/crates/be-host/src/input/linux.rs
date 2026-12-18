@@ -21,7 +21,7 @@ struct Layouts {
     seat: Option<InputConfig>,
 }
 
-pub(crate) fn start(setup: &beui::native::Setup) {
+pub(crate) fn start(setup: &be_lib_window_system::app::Setup) {
     let control = setup.get::<InputControl>().cloned();
     if let Some(control) = &control {
         control.on_devices(|devices| {

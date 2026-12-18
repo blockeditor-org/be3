@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 base64.workspace = true
 beui = { path = "../beui" }

@@ -23,6 +23,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -39,6 +40,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -79,6 +81,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -95,6 +98,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -135,6 +139,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -151,6 +156,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -191,6 +197,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -207,6 +214,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -247,6 +255,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -263,6 +272,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -303,6 +313,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -328,6 +339,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -348,6 +360,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -364,6 +377,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -404,6 +418,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
                 "//projects/be3/crates/beui-inspector:beui-inspector",
@@ -420,6 +435,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-devtools:beui-devtools",

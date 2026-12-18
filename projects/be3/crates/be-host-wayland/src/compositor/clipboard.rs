@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use beui::native::Context;
-use beui::{Clip, ClipItem, Event};
+use be_lib_window_system::clip::Clip;
+use beui::{ClipItem, Event};
 
 use super::Compositor;
 

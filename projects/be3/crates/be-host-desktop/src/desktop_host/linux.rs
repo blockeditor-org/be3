@@ -14,7 +14,9 @@ use be_sdk_api::{
 use beui::native::Document;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{NodeId, Rect, native::Context, native::Setup};
+use beui::{NodeId, Rect};
+use beui::native::Context;
+use be_lib_window_system::app::Setup;
 
 struct Running {
     compositor: Compositor,

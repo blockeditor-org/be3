@@ -18,7 +18,7 @@ thread_local! {
     static SCREEN_INPUT: RefCell<Option<ScreenInput>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn start(setup: &beui::native::Setup) {
+pub(crate) fn start(setup: &be_lib_window_system::app::Setup) {
     let control = setup.get::<DisplayControl>().cloned();
     if let Some(control) = &control {
         control.on_monitors(|monitors| {
