@@ -116,21 +116,6 @@ never written. Done when: the bootstrap passes `-M none` to `build` unless the c
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`:root-shown-again-web-host-test`'s idle frames** (projects/be3/crates/be-host web-test). In
-  1 of about 30 fresh runs on the build server in December 2026, past the tab switches and
-  `drive synced`, the idle spell failed with "idle for 6000 ms, the page ran 10 animation
-  frame(s) and its runner 9 frame(s), more than the 8 measuring it takes": the window ran 9
-  frames, the longest 16.4 ms, and the root no pass, so it was the host's own window frames,
-  not the root's, that went on. Done when: what asked for the frames past the measuring ones is
-  found, and the test passes 30 fresh runs.
-
-- **A host held busy under stress** (projects/be3/crates/be-host-tests,
-  `:test-shared-image+infinite-canvas-1`). In December 2026, `be-tool-local stress --group
-  shared-image+infinite-canvas-1 --parallel 3` on an agent VM failed 9 of 12 runs, several of the
-  group's tests each with "the program never answered [\"clock\", \"stop\"] in 600 frames", busy
-  for a reason drive noted itself, which the message then left out (it names every reason now).
-  Later runs on another VM failed 0 of 12. Done when: a failure's message names what kept it busy,
-  that is fixed, and the group passes 12 stressed runs.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
