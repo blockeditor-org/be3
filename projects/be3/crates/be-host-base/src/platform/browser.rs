@@ -6,14 +6,6 @@ enum Unopened {
     Failed(String),
 }
 
-/// Opens the sign-in link, which the account screen also shows with its code.
-pub fn open_browser(url: &str) -> Result<(), String> {
-    opening(url).map_err(|unopened| match unopened {
-        Unopened::Blocked => "The browser blocked the new tab. Use the link and code below.".into(),
-        Unopened::Failed(error) => format!("{error} Use the link and code below."),
-    })
-}
-
 /// Opens a link an app asked for (`network.open-url`); where the browser blocks the tab, it
 /// shows a notice whose own press opens it.
 pub fn open_link(url: &str) -> Result<(), String> {

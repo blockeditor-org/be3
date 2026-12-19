@@ -1,10 +1,9 @@
 //! What the page's push notifications (web/push.js, web/sw.js) call into the host:
 //! subscribing registers an endpoint with the server, the service worker hands a push
-//! to be opened and named, and pressing a notification asks the host to open its block.
+//! to be opened and named, and pressing a notification hands the root what it opens.
 //! Each goes through the root to the stack's instance it reaches (`root::push`).
 //! projects/be3/guides/blocks/server.md, "Notifications", has the design.
 
-use uuid::Uuid;
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::js_sys;
 
@@ -57,9 +56,9 @@ pub async fn push_unregister(address: String) -> Result<(), JsValue> {
     done(asked_root(be_wasm_root_api::PushAskKind::Unregister(address)).await?)
 }
 
-/// Opens a push the service worker received: `{ title, body, block, organization }` for its
-/// notification (the block and organization the push was sealed about), or
-/// null when this device cannot open it (no key yet, another block's, too old).
+/// Opens a push the service worker received: `{ title, body, opens }` for its notification,
+/// `opens` what pressing it hands back (`push_pressed`) in hex, or null when this device cannot
+/// open it (no key yet, another block's, too old).
 #[wasm_bindgen]
 pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
@@ -69,46 +68,22 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
         return Ok(JsValue::NULL);
     };
-    notification(
-        shown.title,
-        shown.body,
-        Uuid::from_bytes(shown.organization),
-        Uuid::from_bytes(shown.block),
-    )
-}
-
-/// The notification the service worker shows: `{ title, body, block, organization }`.
-fn notification(
-    title: String,
-    body: String,
-    organization: Uuid,
-    block: Uuid,
-) -> Result<JsValue, JsValue> {
     let answer = js_sys::Object::new();
-    js_sys::Reflect::set(&answer, &"title".into(), &title.into())?;
-    js_sys::Reflect::set(&answer, &"body".into(), &body.into())?;
-    js_sys::Reflect::set(&answer, &"block".into(), &block.to_string().into())?;
-    js_sys::Reflect::set(
-        &answer,
-        &"organization".into(),
-        &organization.to_string().into(),
-    )?;
+    js_sys::Reflect::set(&answer, &"title".into(), &shown.title.into())?;
+    js_sys::Reflect::set(&answer, &"body".into(), &shown.body.into())?;
+    js_sys::Reflect::set(&answer, &"opens".into(), &crate::notification_opens::hex(&shown.opens).into())?;
     Ok(answer.into())
 }
 
-/// A notification was pressed: the root opens its block.
+/// A notification was pressed: hands the root `opens`, in hex, as `push_open` gave it.
 #[wasm_bindgen]
-pub fn push_open_block(organization: String, block: String) {
+pub fn push_pressed(opens: String) {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    let (Ok(organization), Ok(block)) = (organization.parse::<Uuid>(), block.parse::<Uuid>())
-    else {
+    let Some(opens) = crate::notification_opens::unhex(&opens) else {
         return;
     };
-    let pressed = be_wasm_root_api::PushAskKind::Pressed {
-        organization: organization.into_bytes(),
-        block: block.into_bytes(),
-    };
+    let pressed = be_wasm_root_api::PushAskKind::Pressed(opens);
     wasm_bindgen_futures::spawn_local(async move {
         if let Ok(Err(why)) = asked_root(pressed).await.map(done) {
             web_sys::console::warn_1(&why);

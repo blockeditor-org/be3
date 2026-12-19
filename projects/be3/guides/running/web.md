@@ -212,8 +212,10 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   - *Signing out.* Logging an account out (`web_push::sign_out`) sends the browser's endpoint
     with `logout`, so the server forgets it for that account in every organization, with no
     organization open; the browser's subscription is dropped only when no saved account is left.
-  - *Pressing.* A pressed notification focuses a window and posts the block to it
-    (`push_open_block`), or opens `?open-block=ORGANIZATION/BLOCK`, which any link can do. A block
+  - *Pressing.* A pressed notification focuses a window and posts it what the notification
+    opens (the root's `ShownNotification.opens`, in hex), which the page hands the root
+    (`push_pressed`, `PushAskKind::Pressed`), or opens `?open-pushed=HEX`. The root reads it as
+    the organization and block to open. A block
     of another organization first opens that organization, unless changes are unsaved; the host
     holds it until the organizations, the graph or the unsaved changes change, and drops it
     after 30 s. A worker killed before a loading page says it is ready (30 s) loses a press.

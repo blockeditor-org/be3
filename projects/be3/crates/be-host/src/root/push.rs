@@ -44,12 +44,12 @@ pub(super) fn serve(shell: &mut super::RootShell) {
     }
     for sync in shell.take_push_syncs() {
         match sync {
-            PushSync::Again => {
+            PushSync::Subscribe => {
                 if be_host_base::push_device::state() == be_host_base::push_device::PushDevice::On {
                     crate::web_push::sync();
                 }
             }
-            PushSync::NoAccounts => crate::web_push::unsubscribe(),
+            PushSync::Unsubscribe => crate::web_push::unsubscribe(),
         }
     }
 }

@@ -41,6 +41,18 @@ pub mod types {
         Failed(String),
     }
 
+    /// The notification a push this device opened shows (`open-push`): titled with the block's
+    /// name and naming its sender as this device knows them, never from what the sender wrote;
+    /// pressing it opens `block` of `organization` (`open-pushed`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PushedNotification {
+        pub title: String,
+        pub body: String,
+        pub organization: OrganizationId,
+        pub block: BlockId,
+    }
+
     /// Whether the person's changes are saved: what the root shows while they
     /// are not, and when saving takes long (the slow save's toast). It changes
     /// at the rate the person types, so it is a watch of its own rather than a
@@ -1414,6 +1426,7 @@ pub mod stack {
     use super::types::HeldLayers;
     use super::types::HeldRemap;
     use super::types::OpenableBlock;
+    use super::types::PushedNotification;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
     use super::types::RelayedFrames;
@@ -1430,7 +1443,6 @@ pub mod stack {
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
     use be_wasm_host_types::ShownNotices;
-    use be_wasm_host_types::ShownNotification;
     use be_wasm_host_types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
@@ -1567,7 +1579,7 @@ pub mod stack {
         /// Opens a push this device received, by the stack's own clock: the notification to show,
         /// or none where this device cannot open it (it does not decrypt with this device's keys,
         /// it was shown already, no key yet, another block's, too old, no stack running).
-        async fn open_push(push: ReceivedPush) -> Option<ShownNotification>;
+        async fn open_push(push: ReceivedPush) -> Option<PushedNotification>;
         /// The browser sign-in pages the stack asked to open since this was last answered, oldest
         /// first, which the root opens through its host's `open-page` as sign-in pages: answered
         /// once there are some.

@@ -304,8 +304,8 @@ impl PushRelay {
 /// itself as the stack the root reaches holds them (`apply-settings`), and the input remaps it
 /// holds (`apply-remap`).
 pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
-    for (page, sign_in) in root.take_pages() {
-        core.open_root_page(&page, sign_in);
+    for page in root.take_pages() {
+        core.open_root_page(&page);
     }
     for command in root.take_host_commands() {
         core.ask_host(context, command);
@@ -339,6 +339,10 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         kept_in_browser: cfg!(target_arch = "wasm32"),
         // A browser opens a tab only within a press.
         opens_pages_only_in_a_press: cfg!(target_arch = "wasm32"),
+        #[cfg(not(target_arch = "wasm32"))]
+        login_session: core.login_session_mode,
+        #[cfg(target_arch = "wasm32")]
+        login_session: false,
     }
 }
 

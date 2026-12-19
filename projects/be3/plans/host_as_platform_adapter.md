@@ -307,13 +307,14 @@ Each step lands on its own.
     - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
       is in its own terms, `StackStart`, which the root turns into the stack's, and what a host
       and the stack both say, notices, lifecycle, in-step, window state and remap runs, is
-      be-wasm-host-types', the push asks' endpoints, payloads and notifications included, and a
-      kept thumbnail is offered as PNG, `offer-png`): `apply-settings`
-      and `settings-writes` as the stack's settings layers, the push asks (`push-asks`, `answer-push`, `sync-push`,
-      `PushAnswer::NoAccounts`), `open-page`'s `sign-in`, and the stack's saving and sync in the
-      host's view; be-wasm-root-host depends on be-block and be-block-content. The root works
-      these out itself from what the host offers in plain terms: staged modules by name, the
-      device's facts, pictures by surface, push payloads as bytes, URLs to open.
+      be-wasm-host-types', the push asks' endpoints and payloads included, a shown
+      notification carries only bytes the root chose for a press to hand back, `opens`, a
+      kept thumbnail is offered as PNG, `offer-png`, and `open-page` opens every page one way,
+      the root opening no sign-in page in a login session, `host-view.login-session`):
+      `apply-settings` and `settings-writes` as the stack's settings layers, and the stack's
+      saving and sync in the host's view. The root works these out itself from what the host
+      offers in plain terms: staged modules by name, the device's facts, pictures by surface,
+      push payloads as bytes, URLs to open.
     - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
       layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
       `Document` and be-host-settings' writes, over be-block's `DisplaySettings` and

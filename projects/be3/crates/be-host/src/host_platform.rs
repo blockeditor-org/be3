@@ -200,20 +200,10 @@ impl Platform {
         be_host_base::performance::end_frame();
     }
 
-    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's in the
-    /// person's browser, which a login session's own sign-in shows itself, and any other as an
-    /// app's link, which a notice offers where the browser blocked it. Why it could not open
-    /// one a notice says.
-    pub(crate) fn open_root_page(&mut self, url: &str, sign_in: bool) {
-        #[cfg(not(target_arch = "wasm32"))]
-        if sign_in && self.login_session_mode {
-            return;
-        }
-        let opened = match sign_in {
-            true => be_host_base::platform::open_browser(url),
-            false => be_host_base::platform::open_link(url),
-        };
-        if let Err(error) = opened {
+    /// Opens the page the root asked to open (`host.open-page`) as an app's link, which a notice
+    /// offers where the browser blocked it. Why it could not open one a notice says.
+    pub(crate) fn open_root_page(&mut self, url: &str) {
+        if let Err(error) = be_host_base::platform::open_link(url) {
             be_host_base::notices::report(error);
         }
     }

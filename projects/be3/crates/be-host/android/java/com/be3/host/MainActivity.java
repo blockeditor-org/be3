@@ -23,7 +23,7 @@ public final class MainActivity extends BeuiActivity {
     private String pendingVapid;
     private boolean registerWhenAnswered;
 
-    static native void nativeOpen(String organization, String block);
+    static native void nativePressed(String opens);
 
     static native void nativePushChanged();
 
@@ -65,16 +65,15 @@ public final class MainActivity extends BeuiActivity {
     }
 
     /**
-     * A pressed notification names its block: the host opens it (`pressed_notifications`). Only
+     * A pressed notification hands the root what it opens (`android_push`'s `nativePressed`). Only
      * an intent through the alias, which no other app may start, is a pressed notification.
      */
     private void openPressed(Intent intent) {
         if (intent == null) return;
         ComponentName component = intent.getComponent();
         if (component == null || !Push.OPEN_ALIAS.equals(component.getClassName())) return;
-        String organization = intent.getStringExtra(Push.EXTRA_ORGANIZATION);
-        String block = intent.getStringExtra(Push.EXTRA_BLOCK);
-        if (organization != null && block != null) nativeOpen(organization, block);
+        String opens = intent.getStringExtra(Push.EXTRA_OPENS);
+        if (opens != null) nativePressed(opens);
     }
 
     /** Whether pushes show here, as `Push.state` answers; called by be-host on its thread. */

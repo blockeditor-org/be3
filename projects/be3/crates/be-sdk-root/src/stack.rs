@@ -417,7 +417,7 @@ impl Stack {
                     })
                 }
                 services::Call::OpenLink { url, reply, .. } => {
-                    let opened = host::open_page(url, false).await;
+                    let opened = host::open_page(url).await;
                     Box::new(move |connection: &mut Connection| match opened {
                         Ok(()) => reply.send(connection, &()),
                         Err(error) => reply.fail(connection, error),
@@ -1146,7 +1146,7 @@ pub fn relay_push_sync() {
             Heard::Reached(_) => connected = false,
             Heard::Said(in_step) => {
                 if in_step.connected && !connected {
-                    tell(PushSync::Again);
+                    tell(PushSync::Subscribe);
                 }
                 connected = in_step.connected;
             }
@@ -1163,7 +1163,7 @@ pub fn relay_push_sync() {
             Heard::Said(core) => {
                 let keeps = !core.accounts.is_empty();
                 if accounts == Some(true) && !keeps {
-                    tell(PushSync::NoAccounts);
+                    tell(PushSync::Unsubscribe);
                 }
                 accounts = Some(keeps);
             }
@@ -1171,6 +1171,13 @@ pub fn relay_push_sync() {
         },
     )
     .detach();
+}
+
+/// The organization and block a notification the root showed opens: its `opens`, the two ids
+/// one after the other.
+fn pressed_block(opens: &[u8]) -> Option<([u8; 16], [u8; 16])> {
+    let (organization, block) = opens.split_first_chunk::<16>()?;
+    Some((*organization, block.try_into().ok()?))
 }
 
 /// How the stack's instance `stack` answers a push ask of the host's.
@@ -1194,20 +1201,27 @@ async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
                 .ask(|connection| stack::set_push_address(connection, address))
                 .await,
         )),
-        PushAskKind::Pressed {
-            organization,
-            block,
-        } => PushAnswer::Done(flat(
-            stack
-                .ask(|connection| stack::open_pushed(connection, organization, block))
-                .await,
-        )),
+        PushAskKind::Pressed(opens) => {
+            let Some((organization, block)) = pressed_block(&opens) else {
+                return PushAnswer::Done(Err("not a notification this root showed".to_owned()));
+            };
+            PushAnswer::Done(flat(
+                stack
+                    .ask(|connection| stack::open_pushed(connection, organization, block))
+                    .await,
+            ))
+        }
         PushAskKind::Open(push) => PushAnswer::Shown(
             stack
                 .ask(|connection| stack::open_push(connection, push))
                 .await
                 .ok()
-                .flatten(),
+                .flatten()
+                .map(|shown| be_wasm_root_api::ShownNotification {
+                    title: shown.title,
+                    body: shown.body,
+                    opens: [shown.organization, shown.block].concat(),
+                }),
         ),
     }
 }

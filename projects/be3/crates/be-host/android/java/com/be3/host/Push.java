@@ -32,12 +32,12 @@ final class Push {
     static final String UNREGISTERED = "org.unifiedpush.android.connector.UNREGISTERED";
     static final String REGISTRATION_FAILED = "org.unifiedpush.android.connector.REGISTRATION_FAILED";
 
-    static final String EXTRA_ORGANIZATION = "com.be3.host.organization";
-    static final String EXTRA_BLOCK = "com.be3.host.block";
+    /** What a pressed notification hands back to the root (`ShownNotification.opens`), in hex. */
+    static final String EXTRA_OPENS = "com.be3.host.opens";
     /**
      * The activity-alias a pressed notification starts `MainActivity` through. It is not
-     * exported, so only this app can start it: `MainActivity` honours a block to open only from
-     * an intent naming it, never from one another app sends to the exported activity.
+     * exported, so only this app can start it: `MainActivity` hands on what a notification opens only
+     * from an intent through it, never from one another app sends to the exported activity.
      */
     static final String OPEN_ALIAS = "com.be3.host.OpenNotification";
 
@@ -171,10 +171,10 @@ final class Push {
     }
 
     /**
-     * Shows a notification. `organization` and `block` are empty for one naming nothing; a
-     * later one about the same block replaces the earlier, and pressing one opens its block.
+     * Shows a notification. `opens` is what pressing it hands back to the root, in hex, and empty
+     * for one naming nothing; a later one that opens the same replaces the earlier.
      */
-    static void show(Context context, String title, String body, String organization, String block) {
+    static void show(Context context, String title, String body, String opens) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null || !mayNotify(context)) return;
         Notification.Builder builder;
@@ -189,10 +189,10 @@ final class Push {
                 .setComponent(new ComponentName(context, OPEN_ALIAS))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (!block.isEmpty()) {
-            open.putExtra(EXTRA_ORGANIZATION, organization).putExtra(EXTRA_BLOCK, block);
+        if (!opens.isEmpty()) {
+            open.putExtra(EXTRA_OPENS, opens);
         }
-        String tag = block.isEmpty() ? "new-message" : block;
+        String tag = opens.isEmpty() ? "new-message" : opens;
         PendingIntent pressed = PendingIntent.getActivity(context, tag.hashCode(), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         builder.setSmallIcon(R.drawable.notification)

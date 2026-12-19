@@ -22,7 +22,6 @@ use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::jobjectArray;
 use jni::{EnvUnowned, jni_sig, jni_str};
-use uuid::Uuid;
 
 /// What hears a push ask's answer, from the thread the root runs on.
 type Answering = Box<dyn FnOnce(PushAnswer) + Send>;
@@ -235,8 +234,8 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeUnregistered<'local>
 }
 
 /// Opens a push the distributor handed over, which the instance decrypts with this device's
-/// keys (`ReceivedPush::Sealed`): the notification's title, body, organization and block, or
-/// null for a push to drop.
+/// keys (`ReceivedPush::Sealed`): the notification's title, body and what pressing it opens, in
+/// hex, or null for a push to drop.
 // unsafe(ffi)
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
@@ -253,11 +252,10 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
         else {
             return Ok(std::ptr::null_mut());
         };
-        let organization = Uuid::from_bytes(shown.organization).to_string();
-        let block = Uuid::from_bytes(shown.block).to_string();
+        let opens = crate::notification_opens::hex(&shown.opens);
         let string_class = env.find_class(jni_str!("java/lang/String"))?;
-        let fields = env.new_object_array(4, &string_class, JObject::null())?;
-        for (index, field) in [shown.title, shown.body, organization, block]
+        let fields = env.new_object_array(3, &string_class, JObject::null())?;
+        for (index, field) in [shown.title, shown.body, opens]
             .into_iter()
             .enumerate()
         {
@@ -269,27 +267,19 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
     .resolve::<LogErrorAndDefault>()
 }
 
-/// A notification was pressed (`MainActivity`): the activity's root opens its block.
+/// A notification was pressed (`MainActivity`): hands the activity's root what it opens, in hex,
+/// as `nativeMessage` gave it.
 // unsafe(ffi)
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_be3_host_MainActivity_nativeOpen<'local>(
+pub extern "system" fn Java_com_be3_host_MainActivity_nativePressed<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
-    organization: JString<'local>,
-    block: JString<'local>,
+    opens: JString<'local>,
 ) {
     env.with_env(|env| -> Result<(), JniError> {
-        let organization = organization.try_to_string(env)?;
-        let block = block.try_to_string(env)?;
-        if let (Ok(organization), Ok(block)) = (organization.parse::<Uuid>(), block.parse::<Uuid>())
-        {
-            ask_root(
-                PushAskKind::Pressed {
-                    organization: organization.into_bytes(),
-                    block: block.into_bytes(),
-                },
-                Box::new(|_| {}),
-            );
+        let opens = opens.try_to_string(env)?;
+        if let Some(opens) = crate::notification_opens::unhex(&opens) {
+            ask_root(PushAskKind::Pressed(opens), Box::new(|_| {}));
         }
         Ok(())
     })

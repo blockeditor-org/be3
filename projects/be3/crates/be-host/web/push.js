@@ -1,15 +1,15 @@
 // The page's side of push notifications (projects/be3/plans/notifications.md, sw.js is the
 // worker's): subscribing this browser, answering the worker's pushes and
-// opening the block a notification names.
+// handing on what a pressed notification opens.
 //
 // The page does not know the host's calls: host.js binds them with `bindPush`,
 // since the module that answers them is instantiated there.
 
 // Answers each push the worker posts (a PushMessage's bytes and a port) with
 // what `open(bytes)` resolves to, or null when it cannot open one; hands
-// `openBlock({ organization, block })` the block a pressed notification names, and calls
+// `pressed(opens)` what a pressed notification opens (the `opens` its answer gave), and calls
 // `changed()` when the push service replaced this browser's subscription.
-export function bindPush({ open, openBlock, changed }) {
+export function bindPush({ open, pressed, changed }) {
     if (!navigator.serviceWorker) {
         return;
     }
@@ -21,13 +21,13 @@ export function bindPush({ open, openBlock, changed }) {
                 (answer) => port.postMessage(answer ?? null),
                 () => port.postMessage(null),
             );
-        } else if (named?.block) {
-            openBlock(named);
+        } else if (typeof named === "string") {
+            pressed(named);
         } else if (replaced) {
             changed();
         }
     });
-    // A press may have named a block while this page was loading.
+    // A notification may have been pressed while this page was loading.
     navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ ready: true }));
 }
 

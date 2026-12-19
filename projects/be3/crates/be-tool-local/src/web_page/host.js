@@ -5,7 +5,7 @@ import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
                 be_letter_arrived,
                 beui_start,
                 push_open,
-                push_open_block,
+                push_pressed,
                 push_register,
                 push_server_key,
                 push_unregister,
@@ -130,7 +130,7 @@ import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
                 bindHostFiles(files);
                 bindPush({
                     open: push_open,
-                    openBlock: ({ organization, block }) => push_open_block(organization, block),
+                    pressed: push_pressed,
                     changed: () => globalThis.bePush.sync().catch(() => {}),
                 });
                 // What the host's "Notifications" switch calls (projects/be3/plans/notifications.md):
@@ -173,21 +173,17 @@ import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
                         }
                     },
                 };
-                // A page opened by pressing a notification names its block in the address.
+                // A page opened by pressing a notification names what it opens in the address.
                 try {
                     const url = new URL(location.href);
-                    const opened = url.searchParams.get("open-block");
+                    const opened = url.searchParams.get("open-pushed");
                     if (opened !== null) {
-                        const [organization, block, ...rest] = opened.split("/");
-                        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-                        if (rest.length === 0 && uuid.test(organization) && uuid.test(block)) {
-                            push_open_block(organization, block);
-                        }
-                        url.searchParams.delete("open-block");
+                        push_pressed(opened);
+                        url.searchParams.delete("open-pushed");
                         history.replaceState(history.state, "", url);
                     }
                 } catch (error) {
-                    console.warn("the block a notification named could not be opened", error);
+                    console.warn("what a notification opens could not be opened", error);
                 }
                 started.resolve();
 

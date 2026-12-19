@@ -7,8 +7,8 @@
     // a time to pass: each step resumes from the message that ends it.
     import { bindPush } from "./push.js";
 
-    const ORGANIZATION = "41414141-4141-4141-4141-414141414141";
-    const BLOCK = "42424242-4242-4242-4242-424242424242";
+    // What pressing the notification opens, as the page's answer gives it.
+    const OPENS = "41".repeat(16) + "42".repeat(16);
 
     const calls = [];
     const opened = [];
@@ -19,7 +19,7 @@
             calls.push(bytes);
             return typeof answer === "function" ? answer() : Promise.resolve(answer);
         },
-        openBlock: (named) => opened.push(named),
+        pressed: (opens) => opened.push(opens),
         changed: () => changes++,
     });
 
@@ -69,14 +69,14 @@
             const active = await worker();
 
             // With a window to open it, the notification shows what the window answers.
-            answer = { title: "Roadmap", body: "Alice: lunch?", block: BLOCK, organization: ORGANIZATION };
+            answer = { title: "Roadmap", body: "Alice: lunch?", opens: OPENS };
             await deliverPush(message(ascii, "first"));
             await until(() => shown.length === 1);
             expect(shown[0].title === "Roadmap", `title was ${shown[0].title}`);
             expect(shown[0].body === "Alice: lunch?", `body was ${shown[0].body}`);
-            expect(shown[0].tag === BLOCK, `tag was ${shown[0].tag}`);
+            expect(shown[0].tag === OPENS, `tag was ${shown[0].tag}`);
             expect(shown[0].renotify === true, "a push sounds");
-            expect(shown[0].data.block === BLOCK && shown[0].data.organization === ORGANIZATION, "it names its block");
+            expect(shown[0].data.opens === OPENS, "a press hands back what it opens");
             expect(calls.length === 1, "the window opened the push once");
 
             // The same push again is not opened again. What was shown stays on screen, and
@@ -86,7 +86,7 @@
             await until(() => shown.length === 2);
             expect(calls.length === 1, "the window was asked about a repeat");
             expect(shown[1].title === "New message" && shown[1].body === "", "a repeat names nothing");
-            expect(shown[1].tag === BLOCK && shown[1].renotify === false, "a repeat replaces it silently");
+            expect(shown[1].tag === OPENS && shown[1].renotify === false, "a repeat replaces it silently");
 
             // What was said never rests in the worker's store, only that it was shown.
             const kept = await new Promise((resolve, reject) => {
@@ -98,7 +98,7 @@
                 };
             });
             expect(!kept.includes("Roadmap") && !kept.includes("lunch"), `the store kept the text: ${kept}`);
-            expect(kept.includes(BLOCK), "the store keeps the block it was about");
+            expect(kept.includes(OPENS), "the store keeps what it opens");
 
             // A window that cannot open one (no key): a notification naming nothing.
             answer = null;
@@ -114,7 +114,7 @@
 
             // A push is forgotten once a device would refuse it as too old, so a push the
             // server sends again then is opened afresh.
-            answer = { title: "Roadmap again", body: "", block: BLOCK, organization: ORGANIZATION };
+            answer = { title: "Roadmap again", body: "", opens: OPENS };
             active.postMessage({ advance: 2 * 24 * 60 * 60 * 1000 + 1 });
             await deliverPush(message(ascii, "first"));
             await until(() => shown.length === 5);
@@ -122,7 +122,7 @@
             expect(shown[4].title === "Roadmap again", `title was ${shown[4].title}`);
 
             // Ids that are not ASCII arrive whole.
-            answer = { title: "Letters", body: "", block: BLOCK, organization: ORGANIZATION };
+            answer = { title: "Letters", body: "", opens: OPENS };
             await deliverPush(message(letters, "ünï"));
             await until(() => shown.length === 6);
             const bytes = calls[3];
@@ -138,10 +138,10 @@
             await until(() => shown.length === 7);
             expect(shown[6].title === "New message", `title was ${shown[6].title}`);
 
-            // A press opens the block in the window.
-            active.postMessage({ click: { organization: ORGANIZATION, block: BLOCK } });
+            // A press hands what it opens to the window.
+            active.postMessage({ click: { opens: OPENS } });
             await until(() => opened.length === 1);
-            expect(opened[0].block === BLOCK && opened[0].organization === ORGANIZATION, "the press named its block");
+            expect(opened[0] === OPENS, "the press handed on what it opens");
 
             // The push service replacing the subscription is told to the window.
             active.postMessage({ changed: true });

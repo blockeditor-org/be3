@@ -20,7 +20,6 @@ pub mod host {
     use be_wasm_host_types::ReceivedPush;
     use be_wasm_host_types::RemapRun;
     use be_wasm_host_types::ShownNotices;
-    use be_wasm_host_types::ShownNotification;
     use be_wasm_host_types::WindowState;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::LayerSettings;
@@ -273,6 +272,10 @@ pub mod host {
         /// asked to outside one, such as the stack's sign-in pages, and the
         /// person presses Open browser.
         pub opens_pages_only_in_a_press: bool,
+        /// Whether the host runs a login session, which the person signs in to before
+        /// anything else runs on the device: it has no browser of theirs to open a page in, so
+        /// the root opens no browser sign-in's page and shows its link and code instead.
+        pub login_session: bool,
     }
 
     /// What the person asked of the host itself, beside its block stack
@@ -383,12 +386,9 @@ pub mod host {
         Address(Option<String>),
         /// Opens a push this device received (`open-push`): `PushAnswer::Shown`.
         Open(ReceivedPush),
-        /// Opens the block of a notification the person pressed (`open-pushed`), once its
-        /// organization opened and the stack lists it: `PushAnswer::Done`.
-        Pressed {
-            organization: [u8; 16],
-            block: [u8; 16],
-        },
+        /// The person pressed a notification the root had shown: its `opens`, as the root gave it
+        /// (`ShownNotification`), which the root acts on: `PushAnswer::Done`.
+        Pressed(Vec<u8>),
     }
 
     /// How the stack answered a `PushAsk` (`answer-push`).
@@ -400,17 +400,25 @@ pub mod host {
         Shown(Option<ShownNotification>),
     }
 
-    /// When the host's platform should do something of its pushes, as the root tells it
+    /// The notification a push this device opened shows, as the host shows it: pressing it hands
+    /// `opens` back to the root as it was given (`PushAskKind::Pressed`), which the host never reads.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownNotification {
+        pub title: String,
+        pub body: String,
+        pub opens: Vec<u8>,
+    }
+
+    /// What the host's platform does of its push subscription, as the root tells it
     /// (`sync-push`).
     #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PushSync {
-        /// The stack the root reaches opened an organization, or connected: the platform
-        /// registers its subscription again, while pushes are on.
-        Again,
-        /// No account is signed in on this device any more: the platform drops its
-        /// subscription.
-        NoAccounts,
+        /// Registers the subscription again (the web page's, while pushes are on).
+        Subscribe,
+        /// Drops the subscription.
+        Unsubscribe,
     }
 
     /// The host's writes to a kind of its settings, in order (`settings-writes`).
@@ -615,15 +623,10 @@ pub mod host {
         /// organization (`open-organization`) and then chooses its session
         /// (`choose-session`) has it open first.
         async fn ask_host(command: HostCommand);
-        /// Opens the page at `url` in the person's browser, with the host's own
-        /// capability. A browser sign-in's page (`sign-in`: `signing-in`'s
-        /// `browser`, or one the block stack asks to open) opens in the
-        /// browser but in a login session, whose own sign-in shows it, and
-        /// why it could not as `account-error`. Any other (a notice's `link`)
-        /// the host opens as an app's link: one the browser
-        /// blocked it offers in a notice of its own, and why it could not open
-        /// one it says in a notice. It answers at once.
-        async fn open_page(url: String, sign_in: bool);
+        /// Opens the page at `url` in the person's browser, with the host's own capability: one
+        /// the browser blocked it offers in a notice of its own, and why it could not open one
+        /// it says in a notice. It answers at once.
+        async fn open_page(url: String);
         /// Applies `kind` as the stack's instance holds it (`be3:stack`'s
         /// `held-settings`, which a root that reaches the stack through its
         /// instance watches and hands on): the host layers each layer's
@@ -1100,6 +1103,6 @@ pub use host::{
     AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,
     MemoryPressure, PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind,
-    PushSync, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
+    PushSync, ShownNotification, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

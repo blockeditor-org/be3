@@ -11,7 +11,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
-use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush, ShownNotification};
+use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
@@ -1366,7 +1366,7 @@ impl stack::Guest for Stack {
     /// running) opens from the refs database, or names nothing and opens its own block, as a
     /// device without a browser shows every push it can decrypt; an opened one (the web's)
     /// shows nothing then.
-    fn open_push(&self, push: ReceivedPush) -> LocalFuture<Option<ShownNotification>> {
+    fn open_push(&self, push: ReceivedPush) -> LocalFuture<Option<be_wasm_stack_api::types::PushedNotification>> {
         let (message, sealed) = match push {
             ReceivedPush::Opened(message) => {
                 (be_block_protocol::PushMessage::decode(&message), false)
@@ -1394,7 +1394,7 @@ impl stack::Guest for Stack {
             };
             let (organization, block) =
                 shown.opens.unwrap_or((message.organization, message.block));
-            Some(ShownNotification {
+            Some(be_wasm_stack_api::types::PushedNotification {
                 title: shown.title,
                 body: shown.body,
                 organization: organization.into_bytes(),

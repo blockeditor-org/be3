@@ -203,8 +203,8 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         NOTICE_SHOWN.to_owned(),
         NOTICE_GONE.to_owned(),
     ];
-    let named = |pages: &[(String, bool)]| {
-        pages.iter().any(|(page, _)| {
+    let named = |pages: &[String]| {
+        pages.iter().any(|page| {
             page.strip_prefix(SESSION_NAMED)
                 .is_some_and(|name| !name.is_empty())
         })
@@ -212,7 +212,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     while !markers.iter().all(|marker| {
         pages
             .iter()
-            .any(|(page, _): &(String, bool)| page == marker)
+            .any(|page: &String| page == marker)
     }) || !named(&pages)
     {
         frames += 1;
@@ -227,7 +227,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         // The root opens the page as it draws the frame, and goes on to dismiss the notice
         // once it hears the answer: the host is woken for that answer, else the root waits on
         // it until whatever wakes the host next.
-        let shown = opened.iter().any(|(page, _)| page == NOTICE_SHOWN);
+        let shown = opened.iter().any(|page| page == NOTICE_SHOWN);
         pages.extend(opened);
         if shown {
             assert!(
@@ -252,12 +252,12 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     };
     // The root tells its apps the stack's catalog, which it hears through the instance.
     let told = |page: &str| -> Option<u64> { page.strip_prefix(CATALOG_TOLD)?.parse().ok() };
-    let mut first = pages.iter().find_map(|(page, _)| told(page));
+    let mut first = pages.iter().find_map(|page| told(page));
     until(
         &mut root,
         "the root tells its apps the stack's catalog",
         &mut |root: &mut Root| {
-            first = first.or(root.take_pages().iter().find_map(|(page, _)| told(page)));
+            first = first.or(root.take_pages().iter().find_map(|page| told(page)));
             first.is_some()
         },
     );
@@ -351,7 +351,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         &mut |root: &mut Root| {
             root.take_pages()
                 .iter()
-                .any(|(page, _)| page.starts_with(SETTINGS_REFUSED))
+                .any(|page| page.starts_with(SETTINGS_REFUSED))
         },
     );
     root.write_settings(
@@ -384,8 +384,8 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         "the instance before is dropped, the new one's settings are applied and its catalog told",
         &mut |root: &mut Root| {
             let pages = root.take_pages();
-            dropped |= pages.iter().any(|(page, _)| page == STACK_LET_GO);
-            for generation in pages.iter().filter_map(|(page, _)| told(page)) {
+            dropped |= pages.iter().any(|page| page == STACK_LET_GO);
+            for generation in pages.iter().filter_map(|page| told(page)) {
                 retold |= generation > first;
             }
             reapplied |= root
@@ -418,10 +418,10 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         "the root says a write reached no instance, and drops the instance before",
         &mut |root: &mut Root| {
             let pages = root.take_pages();
-            dropped |= pages.iter().any(|(page, _)| page == STACK_LET_GO);
+            dropped |= pages.iter().any(|page| page == STACK_LET_GO);
             refused |= pages
                 .iter()
-                .any(|(page, _)| page.starts_with(SETTINGS_REFUSED));
+                .any(|page| page.starts_with(SETTINGS_REFUSED));
             dropped && refused
         },
     );

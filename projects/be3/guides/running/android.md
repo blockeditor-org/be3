@@ -145,10 +145,11 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   decrypts but that nothing here can open or name shows "New message", opening its block. It shows on the "Messages" channel, tagged by block, and acknowledges the message
   (`MESSAGE_ACK`).
 - *Pressing* starts `MainActivity` (or brings it back, `onNewIntent`) through the activity-alias
-  `com.be3.host.OpenNotification`, with the organization and block, which `nativeOpen` holds
-  for the host to open (`pressed_notifications`), as on the web. The alias is not exported and
-  `MainActivity` takes a block only from an intent naming it, since `MainActivity` itself is
-  exported for the launcher and any app could send it extras.
+  `com.be3.host.OpenNotification`, with what the notification opens (the root's
+  `ShownNotification.opens`, in hex), which `nativePressed` hands the root
+  (`PushAskKind::Pressed`), as on the web. The alias is not exported and `MainActivity` takes
+  it only from an intent through the alias, since `MainActivity` itself is exported for the
+  launcher and any app could send it extras.
 - *Backups.* `allowBackup="false"`, and `res/xml/data_extraction_rules.xml` excludes every
   domain from cloud backup and device transfer (Android 12+, where `allowBackup` no longer
   covers transfers): `accounts.sqlite3` holds identity secrets and push keys, and the refs

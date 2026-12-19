@@ -169,7 +169,7 @@ pub(super) fn Notices(
                     };
                     match (key.as_str(), notice.report, notice.link) {
                         (COPY_REPORT, Some(report), _) => copy_report(report),
-                        (OPEN_LINK, _, Some(link)) => open_page(link, false),
+                        (OPEN_LINK, _, Some(link)) => open_page(link),
                         _ => return,
                     }
                     notices.update(|notices| notices.retain(|notice| notice.id != id));

@@ -186,7 +186,7 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
     );
     assert_eq!(
         root.take_pages(),
-        vec![(link, false)],
+        vec![link],
         "and opens its link with the host"
     );
 
