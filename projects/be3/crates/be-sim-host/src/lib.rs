@@ -214,7 +214,7 @@ pub struct SimHost {
     root: Root,
     seams: Seams,
     /// What the root said through its host (`be3:root`'s `open-page`), in order.
-    pages: Vec<(String, bool)>,
+    pages: Vec<String>,
     /// The virtual clock's time since the host started.
     now: Duration,
     /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
@@ -378,11 +378,11 @@ impl SimHost {
 
     /// Whether the root said `page` through its host.
     pub fn said(&self, page: &str) -> bool {
-        self.pages.iter().any(|(said, _)| said == page)
+        self.pages.iter().any(|said| said == page)
     }
 
     /// What the root said through its host so far, in order.
-    pub fn pages(&self) -> &[(String, bool)] {
+    pub fn pages(&self) -> &[String] {
         &self.pages
     }
 

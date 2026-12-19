@@ -114,7 +114,7 @@ self.addEventListener("fetch", (event) => {
 // refuses a push older than.
 const ANSWER_WITHIN = 3000;
 const KEEP_SHOWN = 2 * 24 * 60 * 60 * 1000;
-// How long a pressed notification's block waits for a window that is still loading.
+// How long what a pressed notification opens waits for a window that is still loading.
 const OPEN_WITHIN = 30000;
 const GENERIC = { title: "New message", body: "", tag: "new-message" };
 
@@ -148,8 +148,8 @@ function database() {
     });
 }
 
-// What was shown for push `id` within KEEP_SHOWN ({ at, tag, data }), or null. Only the block
-// it was about is kept, never what it said: the text of a sealed message must not rest on this
+// What was shown for push `id` within KEEP_SHOWN ({ at, tag, data }), or null. Only what pressing
+// it opens is kept, never what it said: the text of a sealed message must not rest on this
 // device outside the keys' storage. A store that cannot be read answers null: the push shows,
 // and may show twice.
 async function shownBefore(id) {
@@ -172,7 +172,7 @@ async function shownBefore(id) {
     }
 }
 
-// Keeps that push `id` was shown (about `tag`, the block, or none), and drops what is older
+// Keeps that push `id` was shown (under `tag`, what pressing it opens, or none), and drops what is older
 // than KEEP_SHOWN, so the store never grows. A failure is the same as not keeping it.
 async function recordShown(id, tag, data) {
     try {
@@ -208,8 +208,8 @@ async function windows() {
     return found.sort((a, b) => rank(b) - rank(a));
 }
 
-// What the first window to answer says to `bytes`: { title, body, block, organization }
-// of the notification, or null. Every window is asked at once, since one that is waiting
+// What the first window to answer says to `bytes`: { title, body, opens } of the notification,
+// `opens` what pressing it hands back to the page, or null. Every window is asked at once, since one that is waiting
 // for another tab to close never answers.
 async function asked(bytes) {
     const answers = (await windows()).map(
@@ -221,7 +221,7 @@ async function asked(bytes) {
                     clearTimeout(timer);
                     const answer = event.data;
                     resolve(
-                        answer && typeof answer.title === "string" && typeof answer.block === "string" ? answer : null,
+                        answer && typeof answer.title === "string" && typeof answer.opens === "string" ? answer : null,
                     );
                 };
                 client.postMessage({ push: bytes }, [channel.port2]);
@@ -256,10 +256,10 @@ async function show(data) {
               title: answer.title,
               options: {
                   body: typeof answer.body === "string" ? answer.body : "",
-                  // A later one about the same block replaces the earlier, and sounds.
-                  tag: answer.block,
+                  // A later one that opens the same replaces the earlier, and sounds.
+                  tag: answer.opens,
                   renotify: true,
-                  data: { organization: answer.organization, block: answer.block },
+                  data: { opens: answer.opens },
               },
           }
         : { title: GENERIC.title, options: { body: GENERIC.body, tag: GENERIC.tag, data: {} } };
@@ -284,13 +284,13 @@ self.addEventListener("push", (event) => {
     );
 });
 
-// The block a press named, held until a window that was still loading says it is ready.
+// What a press opens, held until a window that was still loading says it is ready.
 let pending = null;
 
-// A press opens the block in a window, focusing one that is open.
+// A press hands what it opens to a window, focusing one that is open.
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
-    const named = event.notification.data?.block ? event.notification.data : null;
+    const named = typeof event.notification.data?.opens === "string" ? event.notification.data.opens : null;
     event.waitUntil(
         (async () => {
             const [client] = await windows();
@@ -303,15 +303,15 @@ self.addEventListener("notificationclick", (event) => {
                     client.postMessage({ open: named });
                 }
             } else {
-                const query = named ? `?open-block=${named.organization}/${named.block}` : "";
+                const query = named ? `?open-pushed=${encodeURIComponent(named)}` : "";
                 await self.clients.openWindow(new URL(query, self.registration.scope).href);
             }
         })(),
     );
 });
 
-// A page that has bound its listener says so, and hears the block a press named while it
-// was loading.
+// A page that has bound its listener says so, and hears what a press opened while it was
+// loading.
 self.addEventListener("message", (event) => {
     if (event.data?.ready && pending) {
         if (Date.now() - pending.at < OPEN_WITHIN) {

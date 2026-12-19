@@ -356,12 +356,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   person to discard what is not saved, if anything is, and closes the host
   (`host-command.close`), as its menu's Close does. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
-  page in the person's browser with the host's own capability (the browser sign-in's;
-  `Root::take_pages`), and none in a login session, whose own sign-in shows it; the stack's
-  instance hands the pages it asks to open over through `be3:stack`'s `sign-in-pages`, which
-  a root reaching the stack through it opens with `host.open-page` as sign-in pages, but for a
-  host that opens a page only within a press (`opens-pages-only-in-a-press`, the web's page),
-  where the person presses Open browser instead. The
+  page in the person's browser with the host's own capability, as an app's link
+  (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
+  `be3:stack`'s `sign-in-pages`, which a root reaching the stack through it opens with
+  `host.open-page`, but for a host that opens a page only within a press
+  (`opens-pages-only-in-a-press`, the web's page), where the person presses Open browser
+  instead, and a login session's (`host-view.login-session`), which has no browser of the
+  person's: its sign-in shows the link and code. The
   settings the host applies itself (projects/be3/guides/blocks/workspaces.md) go between the host and a
   stack's instance through the root, which holds the layer blocks it names itself:
   `host.apply-settings` hands the host each layer's

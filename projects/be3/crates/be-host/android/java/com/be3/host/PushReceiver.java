@@ -19,7 +19,7 @@ public final class PushReceiver extends BroadcastReceiver {
 
     static native void nativeUnregistered(String files);
 
-    /** The notification's title, body, organization and block, or null to drop the push. */
+    /** The notification's title, body and what pressing it opens (hex), or null to drop the push. */
     static native String[] nativeMessage(String files, byte[] body);
 
     @Override
@@ -57,7 +57,7 @@ public final class PushReceiver extends BroadcastReceiver {
     }
 
     private static void show(Context context, String[] opened) {
-        if (opened == null || opened.length != 4) return;
-        Push.show(context, opened[0], opened[1], opened[2], opened[3]);
+        if (opened == null || opened.length != 3) return;
+        Push.show(context, opened[0], opened[1], opened[2]);
     }
 }

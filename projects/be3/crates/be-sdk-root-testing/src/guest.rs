@@ -895,7 +895,7 @@ thread_local! {
 /// lists it in its accessibility tree, which a host test waits on (drive's `wait`).
 fn say(marker: String) -> impl std::future::Future {
     SAID.with_borrow_mut(|said| said.push(marker.clone()));
-    host::open_page(marker, false)
+    host::open_page(marker)
 }
 
 /// Its tree, a window listing each marker it said as a label, as `frame-done.accessibility`
@@ -1122,7 +1122,7 @@ fn answer(notices: Signal<Vec<Notice>>, id: u64, action: Option<String>) {
         }
         (Some(OPEN_LINK), _, Some(link)) => {
             be_wasm_ops::guest::spawn(async move {
-                let _ = host::open_page(link, false).await;
+                let _ = host::open_page(link).await;
             });
         }
         // An action the notice does not offer changes nothing.

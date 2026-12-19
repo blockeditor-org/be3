@@ -674,12 +674,15 @@ server's key, to register or forget a browser's subscription, to keep a
 distributor's address (Android; the instance makes this device's keys, keeps
 them in its own directory and registers the endpoint), and to open a push
 received, opened by the browser (`ReceivedPush::Opened`) or sealed to the
-instance's keys (`Sealed`), and to open a pressed notification's block
-(`open-pushed`: its organization opened first, the block shown once the stack
-lists it, within `PRESSED_PATIENCE`), each answered as the instance answers
-(`host.answer-push`). The root tells the host when to register its browser
-subscription again (the instance connected) or drop it (no account left,
-`host.sync-push`, `relay_push_sync`). A distributor's address the instance
+instance's keys (`Sealed`), and to open a pressed notification's block, each
+answered as the instance answers (`host.answer-push`). The host knows no block:
+the notification it shows carries `opens`, bytes the root chose (the
+organization's id and the block's), which a press hands back
+(`PushAskKind::Pressed`) and the root asks the instance to open (`open-pushed`:
+its organization opened first, the block shown once the stack lists it, within
+`PRESSED_PATIENCE`). The root tells the host when to register its browser
+subscription again (`PushSync::Subscribe`, as the instance connects) or drop it
+(`Unsubscribe`, once it keeps no account; `host.sync-push`, `relay_push_sync`). A distributor's address the instance
 registers again itself each time its stack connects, since the server keeps an
 endpoint per organization (be-host-core's `register_kept_push`).
 

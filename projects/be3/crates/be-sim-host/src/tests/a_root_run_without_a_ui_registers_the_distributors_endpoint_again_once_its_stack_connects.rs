@@ -7,7 +7,7 @@ const ADDRESS: &str = "https://fcm.googleapis.com/fcm/send/device";
 
 /// The distributor's address given while the server is away is kept but not registered; once the
 /// stack's instance connects again, it registers the address it kept by itself, as it does for each
-/// organization it opens, with no ask of the platform's (`PushSync::Again`, which Android's host
+/// organization it opens, with no ask of the platform's (`PushSync::Subscribe`, which Android's host
 /// ignores).
 #[test]
 fn a_root_run_without_a_ui_registers_the_distributors_endpoint_again_once_its_stack_connects() {

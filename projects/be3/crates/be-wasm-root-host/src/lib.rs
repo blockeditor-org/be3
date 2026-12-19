@@ -267,9 +267,8 @@ struct Core<G> {
     core_watchers: Vec<Reply<be_wasm_root_api::HostView, be_wasm_ops::wire::Schema>>,
     /// What the root asked of the host itself (`host.ask-host`), until the host takes it.
     host_commands: Vec<be_wasm_root_api::HostCommand>,
-    /// The pages the root asked to open (`host.open-page`), each with whether it is a browser
-    /// sign-in's, until the host takes them.
-    pages: Vec<(String, bool)>,
+    /// The pages the root asked to open (`host.open-page`), until the host takes them.
+    pages: Vec<String>,
     /// The settings the root asked the host to apply (`host.apply-settings`), each with its
     /// kind, until the host takes them.
     applied_settings: Vec<(
@@ -890,9 +889,8 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.host_commands)
     }
 
-    /// The pages the root asked to open since the last call, oldest first, each with whether it
-    /// is a browser sign-in's.
-    fn take_pages(&mut self) -> Vec<(String, bool)> {
+    /// The pages the root asked to open since the last call, oldest first.
+    fn take_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }
 
@@ -1614,12 +1612,8 @@ impl<G: Inline> Core<G> {
                 self.host_commands.push(command);
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::OpenPage {
-                url,
-                sign_in,
-                reply,
-            } => {
-                self.pages.push((url, sign_in));
+            host::embed::Call::OpenPage { url, reply } => {
+                self.pages.push(url);
                 reply.send(&mut self.connection, &());
             }
             host::embed::Call::ApplySettings { kind, held, reply } => {

@@ -1100,12 +1100,17 @@ pub(super) fn AddAccountDialog(
                         .named("check-now"),
                     DialogAction::primary(footer_primary, move || match waiting.get_untracked() {
                         true => {
+                            // A login session has no browser of the person's to open it in:
+                            // its link and code show here instead.
                             let page = core.with_untracked(|view| {
+                                if view.host.login_session {
+                                    return None;
+                                }
                                 let signing_in = view.stack.signing_in.as_ref()?;
                                 Some(signing_in.browser.as_ref()?.url.clone())
                             });
                             if let Some(page) = page {
-                                open_page(page, true);
+                                open_page(page);
                             }
                         }
                         false => submit(),

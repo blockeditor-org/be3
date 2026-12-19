@@ -15,6 +15,8 @@ mod input;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod instance;
 mod local_settings;
+#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
+mod notification_opens;
 #[cfg(target_os = "linux")]
 mod login_session;
 #[cfg(target_os = "linux")]
