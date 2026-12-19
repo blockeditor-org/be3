@@ -271,14 +271,35 @@ Each step lands on its own.
     API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.
 
-26. **The editor as a grant.** Write the design note
-    projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
-    editor's frames, rendering and input as a grant the root hands an app, its grants per editor
-    rather than per instance, and whether claiming an app's direct calls from the frames the root
-    forwards comes back with it. It would restore what grants per instance lost: a revision
-    preview's editor in a granted instance makes published calls be-host's runtimes refuse it, and
-    every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
-    shell flag). Done when: the decision records what was decided, and later steps are added here.
+27. **A grant served by a sibling.** The design is projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md
+    (The editor as a grant). Only if its content's path is delegated. `be3:sandbox` grants an
+    instance an interface that another instance of the same spawner serves. The host routes that
+    interface's frames between the two channels, natively, under sim (in the rounds, held and
+    traced as any frame) and on the web (a message port between the two workers). Revoking it ends
+    what it holds open at both ends. Done when: a sandbox test has one instance serve another's
+    calls with the spawner in no frame's path, and revoking it ends a pending call at both ends.
+    Touches be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-capabilities-host, be-sim and the
+    web's workers.
+
+28. **The editor as a grant.** Depends on step 27 if the content's path is delegated. The
+    stack's instance opens an editor by the root granting the app an `editor`, whose content the
+    instance serves: delegated, or relayed by the root as `stack.forward` relays it now. It is the
+    handle projects/be3/plans/a_smaller_app_protocol.md step 1 moves every per-editor call under.
+    If delegated, `stack.open-editor`, `stack.forward`, `stack.forwarded`, be-host-blocks'
+    `Forwarded` and be-wasm-ops' `RELAYED_BIT` go, and
+    projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md is rewritten. Done
+    when: closing an editor revokes its grant and ends what was open under it, with a test.
+    Touches be-wasm-root-host, be-sdk-root, be-root, be-host-stack-instance, be-host-blocks,
+    be-sdk-app-host and be-sdk.
+
+29. **An editor's surface and platform grants, per editor.** Depends on step 28. The root
+    grants an editor its surface (screens, frames, presents, input) under its handle, and none to
+    a headless editor. If grants are per editor, sound and extensions are granted under the editor
+    that needs them, the shell's part under the session's editor alone, and be-sdk-root's
+    `GrantsHeld` and `extension-grant.shell` go. Done when: a preview's calls of sound or of an
+    extension are refused while an editor of the same instance's are answered, and a headless
+    editor holds no surface, with tests. Touches be-wasm-sandbox-api, be-sdk-root,
+    be-sdk-app-host, be-sdk and be-host-grants.
 
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.
