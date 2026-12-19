@@ -83,22 +83,21 @@ pub struct Capabilities {
     /// The staged apps' type modules by the app's id, which the root guest may spawn, and grant
     /// an instance the sandbox to spawn (the block stack, `grant.sandbox`).
     pub type_modules: Option<TypeModules>,
-    /// Makes the interface of the platform's extension an app is granted
-    /// (`grant.extension`), checking its manifest names it and the host offers something of it.
+    /// Makes the interface of the platform's extension an app is granted (`grant.extension`), as
+    /// its guest granted it: the host offering something of it.
     #[cfg(not(target_arch = "wasm32"))]
     pub platform: Option<Platform>,
 }
 
 /// Makes the interface of the extension `extension` for the instance `instance` (its handle, as
-/// the root names it) of the staged app `app`, its shell-only part too while the last argument
-/// says the instance holds the shell (`extension-grant.shell`), or says why it may not have it:
-/// its manifest does not name it. None where the host offers nothing of it, which the instance is
-/// then granted nothing of. Asked again for an instance that holds it, it changes only whether
+/// the root names it), its shell-only part too while the last argument says the instance holds
+/// the shell (`extension-grant.shell`), or says why it may not have it. The guest decided what
+/// the instance is granted, from its app's manifest; the host serves it. None where the host
+/// offers nothing of it, which the instance is then granted nothing of. Asked again for an instance that holds it, it changes only whether
 /// the instance holds the shell, and the interface it holds goes on.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Platform = Arc<
     dyn Fn(
-            &str,
             &str,
             u64,
             bool,
@@ -753,12 +752,12 @@ impl Server {
                 api::Grant::Sandbox => grants.type_modules = Some(self.sandbox_grant()?),
                 api::Grant::Files(name) => grants.files = Some(self.files(&name)?),
                 api::Grant::Extension(extension) => {
-                    let app = app.ok_or("only a staged app's module is granted an extension")?;
+                    app.ok_or("only a staged app's module is granted an extension")?;
                     // One its host offers nothing of is granted as nothing: the app runs without
                     // it, its calls of it refused as not offered.
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(interface) =
-                        self.extension(app, &extension.name, instance, extension.shell)?
+                        self.extension(&extension.name, instance, extension.shell)?
                     {
                         grants
                             .interfaces
@@ -766,7 +765,7 @@ impl Server {
                     }
                     // The web host offers no platform extension yet.
                     #[cfg(target_arch = "wasm32")]
-                    let _ = (app, extension, instance);
+                    let _ = (extension, instance);
                 }
             }
         }
@@ -798,7 +797,6 @@ impl Server {
     #[cfg(not(target_arch = "wasm32"))]
     fn extension(
         &self,
-        app: &str,
         name: &str,
         instance: OpId,
         shell: bool,
@@ -808,7 +806,7 @@ impl Server {
             .platform
             .as_ref()
             .ok_or_else(|| "this host lets its guest grant no extension".to_owned())?;
-        platform(app, name, instance, shell)
+        platform(name, instance, shell)
     }
 
     /// Grants the running instance `op` `grant` (`instance.grant`), or takes it back
@@ -846,13 +844,13 @@ impl Server {
                 Regrant::Interface("sandbox".to_owned(), Some(self.sandbox_grant()?))
             }
             (api::Grant::Extension(extension), true) => {
-                let app = app.ok_or("only a staged app's module is granted an extension")?;
+                app.ok_or("only a staged app's module is granted an extension")?;
                 let name = interface_name(&grant).expect("an extension's interface has a name");
                 let held = self
                     .instances
                     .get(&op)
                     .is_some_and(|served| served.extensions.contains(&extension.name));
-                let made = self.extension(&app, &extension.name, op, extension.shell)?;
+                let made = self.extension(&extension.name, op, extension.shell)?;
                 if held {
                     // Held already: only whether it holds the shell changed, which the host's
                     // interface follows; its watches go on.

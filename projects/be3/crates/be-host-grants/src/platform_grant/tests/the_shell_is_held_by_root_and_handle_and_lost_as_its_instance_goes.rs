@@ -19,21 +19,16 @@ fn the_shell_is_held_by_root_and_handle_and_lost_as_its_instance_goes() {
     naming_the_shell();
     let (first, second) = (fresh_root(), fresh_root());
     assert!(!shell_held());
-    let mut old = Ends::granted_as("be3:desktop", &desktop(), first, 1);
-    grant_shell(&desktop(), first, 1, true);
+    let mut old = Ends::granted_as("be3:desktop", first, 1);
+    grant_shell(first, 1, true);
     assert!(opens_the_shell_s(&mut old), "the first root's shell");
     assert!(shell_held());
 
-    // The root restarts: its instance reuses the handle, for an app that may not be the shell.
-    let mut reused = Ends::granted_as("be3:desktop", &app(&["be3:desktop"]), second, 1);
+    // The root restarts: its instance reuses the handle.
+    let mut reused = Ends::granted_as("be3:desktop", second, 1);
     assert!(
         !opens_the_shell_s(&mut reused),
         "not the old shell's, though the old one runs"
-    );
-    grant_shell(&app(&["be3:desktop"]), second, 1, true);
-    assert!(
-        !opens_the_shell_s(&mut reused),
-        "an app that may not be the shell never is"
     );
     assert!(
         opens_the_shell_s(&mut old),
@@ -41,9 +36,9 @@ fn the_shell_is_held_by_root_and_handle_and_lost_as_its_instance_goes() {
     );
 
     // The new root's shell is granted it, and the old one's taken back: what it held ends.
-    let mut shell = Ends::granted_as("be3:desktop", &desktop(), second, 2);
-    grant_shell(&desktop(), second, 2, true);
-    grant_shell(&desktop(), first, 1, false);
+    let mut shell = Ends::granted_as("be3:desktop", second, 2);
+    grant_shell(second, 2, true);
+    grant_shell(first, 1, false);
     assert!(opens_the_shell_s(&mut shell));
     let completed = old.completed();
     assert!(

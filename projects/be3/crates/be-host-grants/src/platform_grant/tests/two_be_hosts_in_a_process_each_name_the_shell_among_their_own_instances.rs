@@ -29,14 +29,14 @@ fn two_be_hosts_in_a_process_each_name_the_shell_among_their_own_instances() {
         );
         std::thread::spawn(move || {
             naming_the_shell();
-            let mut shell = Ends::granted_as("be3:desktop", &desktop(), root, 1);
-            grant_shell(&desktop(), root, 1, true);
+            let mut shell = Ends::granted_as("be3:desktop", root, 1);
+            grant_shell(root, 1, true);
             // Both named theirs before either looks.
             named.wait();
             let holds = opens_the_shell_s(&mut shell);
             checked.wait();
             if clears {
-                grant_shell(&desktop(), root, 1, false);
+                grant_shell(root, 1, false);
             }
             cleared.wait();
             (holds, opens_the_shell_s(&mut shell))
