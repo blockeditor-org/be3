@@ -61,7 +61,7 @@ fn the_window_is_asked_for_fullscreen_and_says_when_it_is() {
     assert_eq!(log.update(std::mem::take), ["fullscreen true"]);
     assert!(!seen.get_untracked(), "asking is not being fullscreen");
 
-    runner.reports().fullscreen(true);
+    runner.windows()[0].reports.fullscreen(true);
     assert!(runner.has_events(), "the window's answer wakes the runner");
     frame(&mut runner);
     assert!(
@@ -76,7 +76,7 @@ fn the_window_is_asked_for_fullscreen_and_says_when_it_is() {
         "a window already fullscreen is not asked again"
     );
 
-    runner.reports().fullscreen(false);
+    runner.windows()[0].reports.fullscreen(false);
     frame(&mut runner);
     assert!(
         !seen.get_untracked(),

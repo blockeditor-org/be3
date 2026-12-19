@@ -265,7 +265,7 @@ impl ModuleRunner {
         let scale = regions.first().map_or(1.0, |region| region.scale_factor);
         let context = self.runner.context();
         context.set_pixels_per_point(scale);
-        self.runner.reports().scaled(scale);
+        self.runner.windows()[0].reports.scaled(scale);
         scale / context.pixels_per_point()
     }
 
@@ -1092,8 +1092,8 @@ impl Regions for ModuleRunner {
         active: Option<ViewRef>,
         regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {
-        self.runner
-            .reports()
+        self.runner.windows()[0]
+            .reports
             .system_preferences(be_sdk::host_preferences().into());
         let ratio = self.ratio(regions);
         self.ratio = ratio;

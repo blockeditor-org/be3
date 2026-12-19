@@ -61,7 +61,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
         program: Box::new(program),
         layers: Vec::new(),
     });
-    let window_reports = runner.reports().clone();
+    let window_reports = runner.windows()[0].reports.clone();
     runner
         .start(
             Loaded {

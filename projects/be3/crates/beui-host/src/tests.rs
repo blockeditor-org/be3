@@ -705,6 +705,7 @@ mod a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself;
 mod a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while_locked;
 mod a_window_of_its_own_with_no_owner_blocks_its_window_and_no_other;
 mod a_window_opened_beneath_an_overlays_within_holds_it;
+mod a_window_placed_on_a_second_display_opens_there_at_its_size_and_scale;
 mod a_window_released_past_the_edge_of_the_dock_springs_back_and_comes_to_rest;
 mod a_window_shows_as_an_overlay_where_nothing_opens_windows;
 mod a_window_sized_to_its_content_lays_out_once_at_that_size;
@@ -3067,7 +3068,7 @@ impl Intaken {
         pixels_per_point: f32,
         inputs: impl IntoIterator<Item = beui_runner::Incoming>,
     ) -> Vec<Event> {
-        self.runner.reports().scaled(pixels_per_point);
+        self.runner.windows()[0].reports.scaled(pixels_per_point);
         for input in inputs {
             self.runner.push(input);
         }

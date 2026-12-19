@@ -5,5 +5,8 @@
 mod platform;
 mod simulation;
 
-pub use platform::Dummy;
+pub use platform::{Dummy, side_by_side};
 pub use simulation::Simulation;
+
+#[cfg(test)]
+mod tests;

@@ -610,7 +610,7 @@ impl Runner {
         }
         let ratio = window.device_pixel_ratio() as f32;
         let (width, height) = physical_size(&self.platform.surface);
-        let reports = self.app.reports();
+        let reports = &self.app.windows()[0].reports;
         if self.size != (width, height) {
             self.size = (width, height);
             reports.resized(width, height);
@@ -799,7 +799,7 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
         waker: waker(),
     };
     app.resumed(&mut platform)?;
-    let reports = app.reports().clone();
+    let reports = app.windows()[0].reports.clone();
     let runner = Runner {
         app,
         platform,

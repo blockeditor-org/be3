@@ -129,6 +129,7 @@ struct Reported {
     fullscreen: std::cell::Cell<Option<bool>>,
     size: std::cell::Cell<Option<(u32, u32)>>,
     scale: std::cell::Cell<Option<f32>>,
+    origin: std::cell::Cell<Option<be_lib_geometry::Pos2>>,
     keyboard: std::cell::Cell<Option<bool>>,
     touchscreen: std::cell::Cell<Option<bool>>,
     preferences: std::cell::Cell<Option<PreferenceLayer>>,
@@ -149,6 +150,16 @@ impl WindowReports {
 
     pub fn scaled(&self, pixels_per_point: f32) {
         self.0.scale.set(Some(pixels_per_point));
+    }
+
+    /// The window's top left moved to `origin`, in the desktop's logical pixels: where a window
+    /// placed on a display shows.
+    pub fn moved(&self, origin: be_lib_geometry::Pos2) {
+        self.0.origin.set(Some(origin));
+    }
+
+    pub fn take_origin(&self) -> Option<be_lib_geometry::Pos2> {
+        self.0.origin.take()
     }
 
     pub fn refreshes_every(&self, interval: std::time::Duration) {
@@ -187,6 +198,7 @@ impl WindowReports {
         self.0.fullscreen.get().is_some()
             || self.0.size.get().is_some()
             || self.0.scale.get().is_some()
+            || self.0.origin.get().is_some()
             || self.0.keyboard.get().is_some()
             || self.0.touchscreen.get().is_some()
             || self.0.preferences.get().is_some()

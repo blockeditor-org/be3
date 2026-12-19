@@ -58,5 +58,6 @@ real hardware.
 4. **The platform runs an `App`.** `Platform::run` takes an `App`, and the loss signal the program hands over with the device (`OpensDevice`) is a type of the contract's, not beui's `Lost`; input, outputs, pacing, VT
    switching and power report through the contract, and the crate drops `beui`, `beui-core`,
    `beui-host`, `beui-runner` and `beui-types`. Depends on: step 3.
+   Depends on: projects/be3/plans/beui_platforms_stand_alone.md step 5 (each listed window drawn).
 5. **Guides.** `projects/be3/guides/beui/platforms.md` and `projects/be3/guides/desktop/login_session.md`. Depends on:
    step 4.

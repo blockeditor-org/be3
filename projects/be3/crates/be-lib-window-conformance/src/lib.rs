@@ -11,12 +11,9 @@ use std::time::{Duration, Instant};
 
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::{ImeEvent, Input, Key, PointerButton, ScrollDelta, WindowId};
-use be_lib_window_system::app::{
-    AccessibilityRequest, App, Frame, Lifecycle, MainWindow, SafeArea,
-};
+use be_lib_window_system::app::{AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
-use be_lib_window_system::window::{WindowReports, WindowState};
 
 /// The main window's size, in logical pixels, as every case starts.
 pub const WINDOW: Vec2 = Vec2::new(200.0, 150.0);
@@ -330,8 +327,8 @@ impl Record {
 /// agrees to.
 pub struct Recorder {
     record: Record,
-    reports: WindowReports,
-    state: WindowState,
+    /// Its one window, the main window, `WINDOW` across.
+    windows: Vec<AppWindow>,
     scale: f32,
     size: Option<(u32, u32)>,
     /// Where the pointer was last seen, so a move to where it already is is not seen again.
@@ -343,8 +340,11 @@ impl Recorder {
     pub fn new(record: Record) -> Self {
         Self {
             record,
-            reports: WindowReports::default(),
-            state: WindowState::default(),
+            windows: vec![AppWindow::new(
+                WindowId::MAIN,
+                be_lib_ui_types::window::WindowPlacement::AtPointer,
+                WINDOW,
+            )],
             scale: 1.0,
             size: None,
             pointer: None,
@@ -357,10 +357,10 @@ impl Recorder {
     }
 
     fn take_reports(&mut self) {
-        if let Some(scale) = self.reports.take_scale() {
+        if let Some(scale) = self.windows[0].reports.take_scale() {
             self.scale = scale;
         }
-        let Some(size) = self.reports.take_size() else {
+        let Some(size) = self.windows[0].reports.take_size() else {
             return;
         };
         if self.size.replace(size).is_some_and(|before| before != size) {
@@ -386,11 +386,12 @@ fn native(surface: Option<Surface>) -> Option<u64> {
 }
 
 impl App for Recorder {
-    fn main_window(&self) -> MainWindow {
-        MainWindow {
-            size: WINDOW,
-            app_id: Some("be-window-conformance".to_owned()),
-        }
+    fn app_id(&self) -> Option<String> {
+        Some("be-window-conformance".to_owned())
+    }
+
+    fn windows(&self) -> &[AppWindow] {
+        &self.windows
     }
 
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
@@ -424,7 +425,7 @@ impl App for Recorder {
     }
 
     fn has_events(&self) -> bool {
-        self.reports.pending()
+        self.windows[0].reports.pending()
     }
 
     fn frame(&mut self, _platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
@@ -455,14 +456,6 @@ impl App for Recorder {
     }
 
     fn accessibility(&mut self, _request: AccessibilityRequest) {}
-
-    fn window(&self) -> &WindowState {
-        &self.state
-    }
-
-    fn reports(&self) -> &WindowReports {
-        &self.reports
-    }
 
     fn refresh_interval(&self) -> Option<Duration> {
         None

@@ -47,7 +47,7 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
             Setup::new(Waker::new(|| {})),
         )
         .expect("the renderer loads");
-    runner.reports().scaled(1.5);
+    runner.windows()[0].reports.scaled(1.5);
     runner.context().set_zoom_factor(2.0);
     let mut window = Window(Vec::new());
 

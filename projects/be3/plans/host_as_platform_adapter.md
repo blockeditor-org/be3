@@ -263,13 +263,14 @@ Each step lands on its own.
     window's). What a frame asks of each window is the root's per window (`frame-done.windows`);
     while its windows show as overlays in the host's one window, be-host shows the cursor and
     pointer lock of the window the pointer is over and the input method and pastes of the one
-    last pressed in. A cursor and an input method per OS window need a per-window `WindowState`
-    in the window contract (`App::window` is the main window's), which comes with several OS
-    windows (projects/be3/plans/deferred/desktop_multiple_windows.md). Done when: a root test
+    last pressed in. The window contract has a `WindowState` per window (`App::windows`); a
+    cursor and an input method per OS window come with several OS windows
+    (projects/be3/plans/deferred/desktop_multiple_windows.md). Done when: a root test
     shows each of these. The root's window interface is the window contract's
     (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
     API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.
+    Depends on (the window per display): projects/be3/plans/beui_platforms_stand_alone.md step 5.
 
 26. **The editor as a grant.** Write the design note
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an

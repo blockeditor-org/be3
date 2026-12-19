@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 
 use crate::renderer::{Capture, Load, Loaded, Rendering};
 use be_lib_window_system::app::{
-    AccessibilityRequest, App, Frame, Lifecycle, MainWindow, SafeArea, Setup, Waker,
+    AccessibilityRequest, App, AppWindow, Frame, Lifecycle, MainWindow, SafeArea, Setup, Waker,
 };
 use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
+use be_lib_window_system::display::Displays;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
-use be_lib_window_system::window::{WindowReports, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::accessibility_dump::AccessibilityDump;
@@ -26,7 +26,7 @@ use beui_types::FileSave;
 use beui_types::Input;
 use beui_types::Vec2;
 use beui_types::clipboard::formats;
-use beui_types::{WindowId, WindowReport};
+use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 
 pub mod environment;
 mod intake;
@@ -106,8 +106,13 @@ pub struct Runner {
     attaching: Option<renderer::Attaching>,
     /// What the main window draws into, from `resumed` until `suspended`.
     surface: Option<Surface>,
-    /// How the platform opens the main window.
-    main_window: MainWindow,
+    /// The id the system knows the program by, if it has one.
+    app_id: Option<String>,
+    /// The scale each window the program opened beside the main one was last reported at.
+    scales: Vec<(WindowId, f32)>,
+    /// The windows the platform shows: the main window first, then each the program opened at
+    /// a display's placement where the platform has displays (`Displays` in its `Setup`).
+    windows: Vec<AppWindow>,
     program: Box<dyn Program>,
     layers: Vec<Box<dyn Layer>>,
     shown: Option<Shown>,
@@ -135,9 +140,7 @@ pub struct Runner {
     unpresented: bool,
     occluded: bool,
     closing: bool,
-    window: WindowState,
     background: beui_types::Color32,
-    reports: WindowReports,
     native: f32,
     paced: Option<Instant>,
     last_physical: Option<Vec2>,
@@ -186,7 +189,13 @@ impl Runner {
             loading: None,
             attaching: None,
             surface: None,
-            main_window,
+            app_id: main_window.app_id,
+            windows: vec![AppWindow::new(
+                WindowId::MAIN,
+                WindowPlacement::AtPointer,
+                main_window.size,
+            )],
+            scales: Vec::new(),
             waker: None,
             tasks: tasks::Tasks::install(),
             events: Vec::new(),
@@ -204,9 +213,7 @@ impl Runner {
             unpresented: false,
             occluded: false,
             closing: false,
-            window: WindowState::default(),
             background: beui_types::color::Color32::BLACK,
-            reports: WindowReports::default(),
             native: 1.0,
             paced: None,
             last_physical: None,
@@ -234,6 +241,13 @@ impl Runner {
         let rendering = Rendering::new(&self.context, loaded);
         rendering.provide(&mut setup);
         setup.provide(self.context.clone());
+        // A platform with displays opens a window of its own for each the program places on
+        // one, as DRM does: any other is an overlay in its window.
+        if setup.get::<Displays>().is_some() && !self.context.windows().opens_windows() {
+            self.context
+                .windows()
+                .set_window_hosting(beui_core::window::WindowHosting::Placed);
+        }
         self.rendering = Some(rendering);
         self.waker = Some(setup.waker.clone());
         self.context.set_waker(setup.waker.clone());
@@ -262,7 +276,9 @@ impl Runner {
     }
 
     pub fn has_events(&self) -> bool {
-        !self.events.is_empty() || !self.intake.incoming.is_empty() || self.reports.pending()
+        !self.events.is_empty()
+            || !self.intake.incoming.is_empty()
+            || self.windows.iter().any(|window| window.reports.pending())
     }
 
     /// An occluded window still runs every frame (layout, paint, accessibility, a
@@ -272,12 +288,9 @@ impl Runner {
         self.occluded = occluded;
     }
 
-    pub fn reports(&self) -> &WindowReports {
-        &self.reports
-    }
-
-    pub fn window(&self) -> &WindowState {
-        &self.window
+    /// The windows the platform shows: the main window first (`App::windows`).
+    pub fn windows(&self) -> &[AppWindow] {
+        &self.windows
     }
 
     pub fn shown_window(&self, window: WindowId) -> Option<&WindowOutput> {
@@ -458,25 +471,31 @@ impl Runner {
         }
         let share_sheet = services(&mut self.layers, platform).has_share_sheet();
         self.context.requests().set_share_sheet(share_sheet);
-        if let Some(fullscreen) = self.reports.take_fullscreen() {
+        take_window_reports(
+            &self.windows,
+            &mut self.scales,
+            self.native,
+            &mut self.intake.incoming,
+        );
+        if let Some(fullscreen) = self.windows[0].reports.take_fullscreen() {
             self.context.fullscreen_changed(fullscreen);
         }
-        if let Some((width, height)) = self.reports.take_size() {
+        if let Some((width, height)) = self.windows[0].reports.take_size() {
             rendering.resize(width, height);
         }
-        if let Some(scale) = self.reports.take_scale() {
+        if let Some(scale) = self.windows[0].reports.take_scale() {
             self.native = scale;
         }
-        if let Some(interval) = self.reports.take_refresh() {
+        if let Some(interval) = self.windows[0].reports.take_refresh() {
             self.context.pacing().set_refresh_interval(Some(interval));
         }
-        if let Some(attached) = self.reports.take_keyboard() {
+        if let Some(attached) = self.windows[0].reports.take_keyboard() {
             self.platform_keyboard = Some(attached);
         }
-        if let Some(attached) = self.reports.take_touchscreen() {
+        if let Some(attached) = self.windows[0].reports.take_touchscreen() {
             self.context.set_touchscreen_attached(attached);
         }
-        if let Some(preferences) = self.reports.take_system_preferences() {
+        if let Some(preferences) = self.windows[0].reports.take_system_preferences() {
             self.context.set_preference_layer(
                 beui_types::preferences::PreferenceSource::System,
                 preferences,
@@ -720,10 +739,13 @@ impl Runner {
             .unwrap_or_else(|| output.main());
         let window_units = scale / self.context.native_pixels_per_point();
         let window = shown.window.clone().scaled(window_units);
-        if window != self.window {
-            services(&mut self.layers, platform).show_window(&window, &self.window);
-            self.window = window;
+        if window != self.windows[0].state {
+            services(&mut self.layers, platform).show_window(&window, &self.windows[0].state);
+            self.windows[0].state = window;
         }
+        let placed =
+            self.context.windows().window_hosting() == beui_core::window::WindowHosting::Placed;
+        track_windows(&mut self.windows, placed, &output);
         self.background = shown.window.appearance.clear_color.into();
         if let Some(fullscreen) = output.fullscreen
             && fullscreen != self.context.fullscreen()
@@ -749,7 +771,7 @@ impl Runner {
             pending,
             deferred: !self.events.is_empty()
                 || !self.intake.incoming.is_empty()
-                || self.reports.pending(),
+                || self.windows.iter().any(|window| window.reports.pending()),
             repaint: output.repaint,
             repaint_after: output.repaint_after,
             animating: output.animating,
@@ -878,8 +900,12 @@ impl Visit<'_> {
 
 /// beui's runner as the `App` a platform runs.
 impl App for Runner {
-    fn main_window(&self) -> MainWindow {
-        self.main_window.clone()
+    fn app_id(&self) -> Option<String> {
+        self.app_id.clone()
+    }
+
+    fn windows(&self) -> &[AppWindow] {
+        Runner::windows(self)
     }
 
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
@@ -970,14 +996,6 @@ impl App for Runner {
             AccessibilityRequest::Action(action) => self.accessibility_action(action),
             AccessibilityRequest::Deactivated => self.accessibility_deactivated(),
         }
-    }
-
-    fn window(&self) -> &WindowState {
-        Runner::window(self)
-    }
-
-    fn reports(&self) -> &WindowReports {
-        Runner::reports(self)
     }
 
     fn refresh_interval(&self) -> Option<Duration> {
@@ -1080,5 +1098,71 @@ impl Runner {
         rendering
             .attach(window, width, height)
             .map_err(|error| error.to_string())
+    }
+}
+
+/// Keeps the windows the platform shows in step with what the program opened: under placed
+/// hosting, each window it opened at a display's placement, and what it wants of each now.
+fn track_windows(windows: &mut Vec<AppWindow>, placed: bool, output: &FrameOutput) {
+    for request in &output.window_requests {
+        match request {
+            WindowRequest::Open {
+                window,
+                placement: placement @ WindowPlacement::Host(_),
+                size,
+                ..
+            } if placed && !window.is_main() => {
+                windows.retain(|shown| shown.id != *window);
+                windows.push(AppWindow::new(*window, placement.clone(), *size));
+            }
+            WindowRequest::Close(window) if !window.is_main() => {
+                windows.retain(|shown| shown.id != *window);
+            }
+            _ => {}
+        }
+    }
+    for shown in windows.iter_mut().skip(1) {
+        if let Some(window) = output.window(shown.id) {
+            shown.state = window.window.clone();
+        }
+    }
+}
+
+/// What the platform reported of the windows the program opened beside the main one, as
+/// the program's window reports, in logical pixels by each window's own scale.
+fn take_window_reports(
+    windows: &[AppWindow],
+    scales: &mut Vec<(WindowId, f32)>,
+    native: f32,
+    incoming: &mut Vec<Incoming>,
+) {
+    let mut reports = Vec::new();
+    for shown in windows.iter().skip(1) {
+        let window = shown.id;
+        if let Some(scale) = shown.reports.take_scale() {
+            scales.retain(|(held, _)| *held != window);
+            scales.push((window, scale));
+            reports.push(WindowReport::Rastered {
+                window,
+                pixels_per_point: scale,
+            });
+        }
+        let scale = scales
+            .iter()
+            .find(|(held, _)| *held == window)
+            .map_or(native, |(_, scale)| *scale);
+        if let Some((width, height)) = shown.reports.take_size() {
+            reports.push(WindowReport::Resized {
+                window,
+                size: Vec2::new(width as f32 / scale, height as f32 / scale),
+            });
+        }
+        if let Some(origin) = shown.reports.take_origin() {
+            reports.push(WindowReport::Moved { window, origin });
+        }
+    }
+    scales.retain(|(window, _)| windows.iter().any(|shown| shown.id == *window));
+    for report in reports {
+        incoming.push(Incoming::Window(report));
     }
 }

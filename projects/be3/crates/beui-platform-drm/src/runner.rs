@@ -262,14 +262,18 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
         },
         setup,
     )?;
-    runner.reports().fullscreen(true);
-    runner.reports().scaled(forced_scale.unwrap_or(1.0));
+    runner.windows()[0].reports.fullscreen(true);
+    runner.windows()[0]
+        .reports
+        .scaled(forced_scale.unwrap_or(1.0));
     if epaper.is_some() {
-        runner.reports().system_preferences(PreferenceLayer {
-            theme: Some(ThemeKind::EPaper),
-            motion: Some(Motion::Instant),
-            canvas_touch: None,
-        });
+        runner.windows()[0]
+            .reports
+            .system_preferences(PreferenceLayer {
+                theme: Some(ThemeKind::EPaper),
+                motion: Some(Motion::Instant),
+                canvas_touch: None,
+            });
     }
     let input = InputConfig::default();
     let platform = Seat {
@@ -895,10 +899,10 @@ impl Session {
         let refresh = outputs.desktops().map(|output| output.refresh()).min();
         drop(guard);
         if let Some(native) = native {
-            self.runner.reports().scaled(native);
+            self.runner.windows()[0].reports.scaled(native);
         }
         if let Some(refresh) = refresh {
-            self.runner.reports().refreshes_every(refresh);
+            self.runner.windows()[0].reports.refreshes_every(refresh);
         }
         self.displays.set(shown);
         self.report_sizes();
@@ -1271,12 +1275,12 @@ impl Session {
             device.has_capability(DeviceCapability::Keyboard)
                 && device.keyboard_has_key(KEY_A) == Ok(true)
         });
-        self.runner.reports().keyboard_attached(typing);
+        self.runner.windows()[0].reports.keyboard_attached(typing);
         let touch = self
             .devices
             .iter()
             .any(|device| device.has_capability(DeviceCapability::Touch));
-        self.runner.reports().touchscreen_attached(touch);
+        self.runner.windows()[0].reports.touchscreen_attached(touch);
     }
 
     fn input(&mut self, event: InputEvent<LibinputInputBackend>) {

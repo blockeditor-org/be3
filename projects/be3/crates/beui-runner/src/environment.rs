@@ -6,6 +6,9 @@ pub const LAYERS: &str = "BEUI_LAYERS";
 pub const RENDERER: &str = "BEUI_RENDERER";
 pub const HEADLESS_WINDOW: &str = "BEUI_HEADLESS_WINDOW";
 pub const HEADLESS_SCREEN: &str = "BEUI_HEADLESS_SCREEN";
+/// The headless platform's displays, WIDTHxHEIGHT[@SCALE] each, comma-separated, laid left to
+/// right: the main window is the first's, and a window placed on another opens at its size.
+pub const HEADLESS_DISPLAYS: &str = "BEUI_HEADLESS_DISPLAYS";
 pub const HEADLESS_CLOCK: &str = "BEUI_HEADLESS_CLOCK";
 pub const DRIVE_SOCKET: &str = "BEUI_DRIVE_SOCKET";
 pub const DRIVE_LISTENER: &str = "BEUI_DRIVE_LISTENER";
@@ -16,6 +19,7 @@ pub const VARIABLES: &[&str] = &[
     RENDERER,
     HEADLESS_WINDOW,
     HEADLESS_SCREEN,
+    HEADLESS_DISPLAYS,
     HEADLESS_CLOCK,
     DRIVE_SOCKET,
     DRIVE_LISTENER,
@@ -36,6 +40,8 @@ pub enum Base {
     Headless {
         window: WindowSize,
         screen: Option<Vec2>,
+        /// Its displays, left to right: none for a platform with only its window.
+        displays: Vec<WindowSize>,
         pinned_clock: bool,
     },
 }
@@ -146,6 +152,22 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
         let window = var(HEADLESS_WINDOW).unwrap_or_else(|| HEADLESS_WINDOW_SIZE.to_owned());
         let window = WindowSize::parse(&window)
             .ok_or_else(|| format!("{HEADLESS_WINDOW} takes WIDTHxHEIGHT[@SCALE], not {window}"))?;
+        let displays = match var(HEADLESS_DISPLAYS) {
+            Some(displays) => displays
+                .split(',')
+                .map(|display| {
+                    WindowSize::parse(display.trim()).ok_or_else(|| {
+                        format!(
+                            "{HEADLESS_DISPLAYS} takes WIDTHxHEIGHT[@SCALE] for each display, \
+                             not {display}"
+                        )
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            None => Vec::new(),
+        };
+        // The main window is the first display's.
+        let window = displays.first().copied().unwrap_or(window);
         let screen = match var(HEADLESS_SCREEN) {
             Some(screen) => Some(
                 WindowSize::parse(&screen)
@@ -178,10 +200,11 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
         Base::Headless {
             window,
             screen,
+            displays,
             pinned_clock,
         }
     } else {
-        for variable in [HEADLESS_WINDOW, HEADLESS_SCREEN] {
+        for variable in [HEADLESS_WINDOW, HEADLESS_SCREEN, HEADLESS_DISPLAYS] {
             if var(variable).is_some() {
                 return Err(format!("{variable} is for the headless platform only"));
             }
