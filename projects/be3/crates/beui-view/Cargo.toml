@@ -1,0 +1,27 @@
+[package]
+name = "beui-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui-text-layout = { path = "../beui-text-layout" }
+accesskit.workspace = true
+beui-html = { path = "../beui-html" }
+beui-tree = { path = "../beui-tree" }
+beui-types = { path = "../beui-types" }
+beui-reactive = { path = "../beui-reactive" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+
+[target.'cfg(beui_html)'.dependencies]
+beui-core-html = { path = "../beui-core-html" }
+
+[target.'cfg(not(beui_html))'.dependencies]
+beui-core = { path = "../beui-core" }
+
+[dev-dependencies]
+beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+
+[lints]
+workspace = true

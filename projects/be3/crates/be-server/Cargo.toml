@@ -1,0 +1,69 @@
+[package]
+name = "be-server"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+be-server-portal = { path = "../be-server-portal" }
+async-trait.workspace = true
+axum.workspace = true
+be-block = { path = "../be-block" }
+be-block-search-index = { path = "../be-block-search-index" }
+be-block-content = { path = "../be-block-content" }
+be-block-commit = { path = "../be-block-commit" }
+be-block-graph = { path = "../be-block-graph" }
+be-block-keys = { path = "../be-block-keys" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-block-protocol = { path = "../be-block-protocol" }
+be-block-session = { path = "../be-block-session" }
+be-block-store = { path = "../be-block-store" }
+be-lib-build-id = { path = "../be-lib-build-id" }
+bytes.workspace = true
+futures-util = { workspace = true, features = ["default"] }
+http.workspace = true
+hkdf.workspace = true
+zeroize.workspace = true
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, features = ["server-auto", "tokio"] }
+openidconnect = { workspace = true, features = ["ureq"] }
+rand = { workspace = true, features = ["default"] }
+ring.workspace = true
+be-lib-web-push = { path = "../be-lib-web-push" }
+rusqlite = { workspace = true, features = ["bundled"] }
+rusty-s3.workspace = true
+s3s.workspace = true
+s3s-fs.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "signal",
+    "sync",
+    "time",
+] }
+tokio-tungstenite.workspace = true
+tower = { workspace = true, features = ["util"] }
+tower-http = { workspace = true, features = ["limit", "set-header", "timeout"] }
+tracing.workspace = true
+ureq = { workspace = true, features = ["json"] }
+url.workspace = true
+uuid = { workspace = true, features = ["default", "serde", "v4"] }
+webauthn-rs = { workspace = true, features = ["conditional-ui"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+be-lib-test-pause = { path = "../be-lib-test-pause" }
+be-sim = { path = "../be-sim" }
+futures-util = { workspace = true, features = ["default"] }
+jiff.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }
+tokio-tungstenite.workspace = true

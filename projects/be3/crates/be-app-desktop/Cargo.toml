@@ -1,0 +1,25 @@
+[package]
+name = "be-app-desktop"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui = { path = "../beui" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-sdk-shell = { path = "../be-sdk-shell" }
+be-type-database = { path = "../be-type-database" }
+serde = { workspace = true, features = ["derive"] }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-test = { path = "../be-sdk-test" }
+
+[lints]
+workspace = true

@@ -1,0 +1,257 @@
+# Organizations, workspaces, sessions and view state
+
+Part of the block stack (projects/be3/guides/the_new_block_stack.md). How the host lays an
+organization out in blocks. Block, workspace and organization settings,
+resolution and settings access are projects/be3/guides/settings.md; this file covers
+device profiles, the settings the host applies itself, sessions and view
+state.
+
+## Organizations and workspaces
+
+A device's accounts live with the block stack that runs them: natively under a root, the stack's
+instance keeps them in the directory be-host granted it (`granted/stack/accounts.sqlite3` in
+be-host's data directory), and be-host keeps none; the page keeps them in
+be-host's own `accounts.sqlite3` (projects/be3/guides/apps/runtime.md).
+
+The account switcher picks an account, the Organizations screen one of its
+organizations (opening the only one by itself), and everything below happens
+inside that one. A workspace is any root block (`BlockParent::Root`) that is
+not a system block (`be_sdk_beui::sections::is_workspace`); its name is its
+`NAME` and its members are its grants. New ones are of
+`be_block::WORKSPACE_TYPE` (a folder-shaped `workspace_ui_types::Workspace`).
+Only workspaces and an account's own `Settings` are put at the root, though
+the server accepts any block there, so an old one left at the root shows as a
+workspace. Opening an organization ensures the account's "My files"
+(`RootSettings::ensure_my_files`, the `MY_FILES` key) and its Unfiled
+(`ensure_unfiled`): another derived root, `be_block::unfiled(organization,
+account)` of `UNFILED_TYPE`, reserved for that account by the server as My
+files is, and seen by an administrator as My files is. Unfiled has no content;
+it holds every block whose parent names it (projects/be3/guides/blocks/server.md,
+Liveness), so making a block there edits nothing anyone else must be able to
+edit.
+
+The files pane (`projects/be3/crates/be-app-file-tree`) shows a section per visible
+workspace (My files first, never another account's), Unfiled below My files,
+Shared with me (`BlockQuery::Shared`), Recently Deleted, and System (the
+account's own `SYSTEM_TYPES` roots, for debugging). To a guest (`role-watch`) it shows Shared
+with me alone, holding everything the guest reaches there, and no New button: a guest makes
+nothing in the organization but its own settings (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
+A row whose block has
+something unread (`BlockInfo::unread`, a chat's new messages) carries its count
+as a badge at its end, as a messaging app's conversation list does. Pressing a folder,
+workspace or section zooms into it rather than opening it.
+
+A folder or a workspace block is only a container: it has no editor (its type's `press` is
+`Zoom`, be-sdk-manifest's `BlockTypeDocument`). Opened anywhere without an editor asked for
+(quick open, a card, a link's row, a picker's answer), the workspace shell (be-sdk-shell's
+`Workspace::reveal`) opens no tab: it brings the files forward and reports the container as
+the focus until another block's tab is shown, and the files reveal its row, selected, and open
+it. Only an editor asked for by id (the debug editor, `be-app-example-block-debug`, from Open
+with) shows one in a tab. The picker makes a folder itself, empty, where an import would land
+(`made_here`), so making one opens nothing and the files name it in place. The files pane is
+also how a person fills one: blocks carried in from a tab or a card drop into a folder's row
+(moved, or linked with the link modifier, or copied), rows are carried between and among
+folders, and a row's menu renames it in place.
+
+Every block with children lists them the same way there, a folder or a text block alike.
+Its View menu (in the row's menu, and in the tool bar zoomed into it) chooses a tree (the
+default), small icons or large icons (a grid of tiles, each the block's thumbhash or icon,
+shown zoomed into it, whose tiles are dragged and dropped on as rows are), and an order: the block's own (the default, the only one rows are
+dragged among) or a sort by name, kind, newest or size, which leaves the stored order alone
+and marks the container's row. Each container's choice is the files' view state
+(projects/be3/decisions/file_tree_arrangements_live_in_the_view.md).
+
+A picker places a new block where it is asked. A block made without a place
+the person chose goes to Unfiled: a pick with no place (whether it makes the
+block, imports a file or copies a template: `Pick::import_parent` falls back
+to `created_parent`), an editor with no block of its own, "New file here"
+beside a block nothing holds, a new database view beside one in no folder. `be` imports and `be sync` always name their place. So
+My files holds only what the person put there. Apps name it
+`block-location::unfiled` and list it with `block-query::unfiled`; the host
+resolves it to the account's own and reads a block in it back as `unfiled`, so
+no app learns its id. Until the graph has it (it waits for the organization's
+blocks, so offline on a first run it never comes) the host refuses a call
+naming it, and a creation committed there fails with "Your files are still
+loading". Moving a block out files it; moving between workspaces is the host's
+`move_block`.
+
+Unfiled in the files pane is a flat list, newest made first (block ids are
+UUIDv7, the host's imports included), each row saying which app made the block
+(`CREATED_BY`, the app's manifest id, which the host sets on every block an
+app creates, imports or copies and strips from what an app sends) and where it
+is used, from its backrefs other than views (an open tab) and system blocks,
+or "Not used anywhere". Its
+menu offers "Move unused to Recently Deleted"; nothing is deleted
+automatically. Deleting from Unfiled detaches the block with `DELETED_FROM`
+naming Unfiled, and Restore puts it back; a restored block whose place is gone
+goes to Unfiled.
+
+## The account's Settings block and device profiles
+
+Each account keeps what is its own in an organization under one top-level
+`Settings` block it authored, found by author (an administrator sees every
+account's). When two devices each made one before seeing the other's, both are
+read as one (`Settings::merged`, lowest id winning a clash) and written through
+the lowest. The settings editor shows someone else's `Settings` or profile
+with a notice and changes nothing.
+
+A settings profile is a `SettingsProfile` child of `Settings` (listed in its
+`profiles`) with `kinds` of its own and a `class` (`DeviceClass`: Desktop,
+Phone, Tablet, E-paper tablet). Each device uses one (`device_profiles`, keyed
+by client id); whoever runs the block stack (be-host's frame, or the stack's
+instance) makes one named after the class the first time a device opens the
+organization (be-host-core's `StackState::ensure_session`). be-host's
+`device_class` picks E-paper tablet when the session found an e-paper panel,
+Phone on Android, Desktop otherwise, and hands the stack's instance its class as
+`start`'s `device`; Tablet is only picked by hand.
+
+A class's defaults are listed per settings type in one place
+(`DeviceClass::display_defaults`, `display_edits` when the class changes).
+`ensure_profile` writes them into the profile's own blocks, and when there are
+any the host opens the profile's page (`SettingsProfileView`,
+`be-app-settings` `root/setup.rs`), which shows "Set up this device" while the
+profile is this device's and still keeps defaults that differ from every
+device's value. Nothing is stored to say a profile was set up.
+
+## Writing a layered setting
+
+A change syncs by default: it goes to the every-device block. A setting is kept
+on this device exactly when this device's profile block sets it; nothing else
+records that. A screen known only by its connector (no EDID serial) is always
+this device's alone. Each field is described once as a `be_block_content::Setting`
+(`DisplaySettings::theme_setting()`, `mode_setting(id)`), and
+`Setting::layer` is the one rule for which layer a write goes to; every write
+goes through it (`be_sdk_beui::LayeredSettings` in apps, `display::keep` and
+`revert` in be-host). `LayeredSettingsRow` gives every row Keep on this device
+and Reset to default (`<id>.keep`, `<id>.reset`); `ChangesToast` names what
+now applies on every device with Keep on this device only and Undo.
+
+The settings app's pages use beui's `SettingsPage`, `SettingsSection`,
+`SettingsRow` and `SettingsLink`, and show a section only where the host
+offers the matching host value (`Displays`, `Power`, `InputDevices`; only a
+login session publishes `Power` and `InputDevices`). Compare devices
+(`root/devices.rs`) tables what each profile keeps.
+
+## Settings the host applies itself
+
+The stack's instance holds these settings' blocks. be-host-core's
+`HeldSettings<R>` (`held_settings.rs`) holds a kind's layer blocks, layers them and
+keeps the outbox of writes not yet written, and the instance serves them through
+`be3:stack`'s `held-settings` and `write-settings` (be-host-core's
+`instance::InstanceSettings`), holding the layer blocks its own `RootSettings`
+names for this device (`Core::settings_layers`). A write is made of what it lands
+on (be-host-settings' `LayerWrite` and `Landing`). A kind the host applies
+implements be-host's `local_settings::LocalSettings` and is kept by a
+`SettingsSync`, the value last applied: its writes land on it (`written`) and
+its `apply` answers whether the settings may be saved now. A root that reaches the stack through its
+instance relays them (be-sdk-root's `stack::relay_settings`): what the stack
+holds to the host's `apply-settings`, which layers and applies it
+(`SettingsSync::apply_held`), for each instance it reaches; and the host's
+writes (`settings-writes`) to `write-settings` of whichever instance it reaches
+then (`stack::relay_settings_writes`).
+
+- `sync_local_settings` hands the input settings to the login session's seat
+  (`beui_platform_drm::InputControl`) and nested Wayland clients, and the
+  display settings to the host and the seat.
+- `DisplaySettings` holds the theme, motion and scale (`sync_ui_settings`: the
+  host's layer of beui's preferences, so an unset one follows the system,
+  projects/be3/guides/beui/components.md, "Preferences"; scale multiplies into the screen's pixels per point), a
+  screen's mode, rotation, scale and use (a map apiece, keyed by EDID make,
+  model and serial or by connector, so writing one never puts back another, as
+  a map entry is written whole; read together as `DisplaySettings::screen`; applied live through
+  `beui_platform_drm::DisplayControl`; projects/be3/guides/desktop/login_session.md, "Rotation and pointing devices"), bar buttons,
+  and screen-off and lock times.
+- Every setting is an `Option`; unset means the default libinput or the monitor
+  reports, read by editors as the `InputDevices` and `Displays` host values.
+  Seat, settings and host values share types from `be-lib-ui-preferences`, so
+  nothing converts between them.
+- The seat runs before anyone signs in, so the host keeps the last applied
+  settings of each kind in `host_state` and applies them at startup; the block
+  stays the source of truth.
+
+Display settings are not saved until someone keeps them. A mode change that
+moves what a monitor shows (a rotation saves at once), or a monitor at a mode
+this device never kept, opens the host's "Keep these display settings?" prompt
+(be-host `ui/keep_changes.rs`, from `display::guard`); it is the host's because
+it has to work before any shell app runs. Each change is a round
+(`Guard::prompt`) with its own countdown; Revert, Escape or 15 s of frame clock
+put back the earlier modes. The modes each monitor showed once answered are
+device memory (`host_state`'s `tried_display_modes`), not a setting. Writes go
+by the layer rule to each layer's own content, so a screen's maps never pick up
+a rotation they only inherit. A host write is a `LayerWrite`: the content it
+lands on (`SettingsSync::landing`) and the content wanted, whose difference is
+carried into whatever the layer holds when it is applied or sent
+(`Document::merged_toward`), so a setting written there meanwhile stays.
+
+## Sessions
+
+A session is what a person has open, separate from the settings, so a new one
+keeps them. It is a view block of a shell editor: workspace-ui
+(`WORKSPACE_EDITOR`) or the desktop app (`DESKTOP_EDITOR`, for
+`be-host --desktop`). `Settings::sessions` lists them, and
+`Settings::session(shell, client)` is the one this client uses for a shell, so
+the desktop and the workspace shell keep their own. The host opens the shell
+on it (creating one named after the device when missing) and reopens the
+shell when it changes; its sessions screen picks profile and session.
+
+A shell keeps its dock layout and recents in the session's view state. Every
+tab, and the file tree, is a view block child of the session that the layout
+references. Closing a tab keeps its view among the session's closed views
+(`ClosedViews` view state, the 20 most recent, `saved::MAX_CLOSED_VIEWS`), and
+opening that block again in the editor the view names (`VIEW_EDITOR`) takes it
+back, so what the editor kept there (the text app's scroll position and caret)
+survives going back on a phone or a restart; a view pushed off the end is
+detached. A tab on a block that is itself a view block uses it as its view.
+
+## View state
+
+A view block is any block whose defined metadata names the editor that draws
+it in `VIEW_EDITOR` (the editor's manifest `id`, not a block type), set with
+`BlockMetadata::view(editor, name)`. That key is all anyone reads to know a
+block is a view and which editor opens it (the host skips `DELETED_FROM` for
+one, and a block's places leave views out).
+
+The content is `be_block_content::EditorView { content, state }` (`VIEW_TYPE`, served
+by workspace-ui's type module): the block shown, and a `LatestMap<Uuid, ViewState>`
+the editor owns. Each kind of view state is a type implementing `ViewStateKind`
+(`Serialize + DeserializeOwned + PartialEq`, `const ID: Uuid`, beside
+`PresenceKind`), kept as its own entry under its id, so two devices writing
+different kinds (the shell's layout and its recents) merge without overwriting
+each other; don't fold an editor's kinds into one struct. A value names blocks
+through `ViewRef`s, stored as indices into the entry's `refs` (collected while
+it is serialized), and `references()` is `content` plus every entry's refs: a
+deleted child is blanked (`ViewRef::block()` reads `None`) and a replaced one
+repointed in place, without the type knowing the value's type.
+
+An editor learns its view block from `Open { view_block }`
+(`ChildTarget::viewed_by(view)`). `editor.view_state::<K>()` is a `Copy` handle:
+`get()` is tracked and returns `Ready<Option<K>>` (`Loading` until the view
+block is read, `Ok(None)` when nothing is kept or there is no view block,
+`Failed` when what is kept does not decode). Most kinds, and `keep`, start
+afresh on `Failed` and write over it; only the shell's layout and the
+desktop's further-display bars keep an unreadable value until it is reset.
+`set(Option<K>)` writes at once unless the value is the one
+kept, skipping editability since view state is the viewer's own. `keep(restore,
+current)` is the usual pairing: put back once, then write whatever is shown.
+A handle made inside a `Loaded` makes it wait for the view block, while the
+block is one the viewer can see (`Workspace::hold_for_saved_layout` makes one for the
+shells, whose `Workspace` is made outside the boundary). View state is written on every change (each scroll, each caret move) and
+never debounced, delayed or written only as the editor hides (the one
+exception is a cache of data from an outside service, whose unchanged
+readings are not written again until they age;
+projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md): a burst of writes
+to one kind is folded into one put where it is stored
+(`Document::absorb_operation` drops an unsent stamped put a later one to the
+same key replaces), and any further cost of a stream of writes is fixed there,
+not in callers. An editor on no content (the file tree,
+workspace-ui) is opened on its own view block, names no `edits` in its
+manifest, and so is never offered by Open with. `be_block::profile` holds the
+shells' and file tree's ids.
+
+Both shells are built from `projects/be3/crates/be-sdk-shell` (`Workspace`: tabs, views,
+saved layout, block menus, dialogs, host panels). The layout is the session's
+`SavedLayout` view state, its tabs' views `ViewRef`s. One that does not decode
+is kept, not replaced: `Workspace` builds and saves nothing from it
+(`unreadable_layout()`), and `WorkspaceDialogs` shows `workspace.layout` with
+Copy report, Exit (`Workspace::exit`, `close-editor` on the shell's own block)
+and Reset layout, so a build that can read the bytes still finds them.

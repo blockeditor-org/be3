@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-snapshot-accept"
+description = "Accepting the snapshots a test's compare kept: those whose accepted snapshot is still the one it compared with"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-sha256 = { path = "../be-lib-sha256" }
+
+[lints]
+workspace = true

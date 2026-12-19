@@ -1,0 +1,27 @@
+[package]
+name = "beui-web-input"
+description = "Browser input both of beui's web cores read: keys, wheel deltas and the hidden text agent IME goes through"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "HtmlElement",
+    "HtmlTextAreaElement",
+    "KeyboardEvent",
+    "Navigator",
+    "Window",
+] }
+
+[lints]
+workspace = true

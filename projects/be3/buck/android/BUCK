@@ -1,0 +1,25 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_version")
+
+# What an APK is made with (third-party/dependencies.json): a JDK (javac, d8,
+# apksigner for reference tests), the SDK build tools (aapt2, zipalign), and
+# the platform (android.jar). be-tool-local signs APKs locally, in Rust.
+dependency_archive(
+    name = "jdk",
+    dependency_name = "jdk",
+    strip_prefix = "jdk-{}+1".format(dependency_version("jdk")),
+)
+
+dependency_archive(
+    name = "build-tools",
+    dependency_name = "android-build-tools",
+    strip_prefix = "android-15",
+)
+
+dependency_archive(
+    name = "platform",
+    dependency_name = "android-platform",
+    strip_prefix = "android-35",
+)
+
+package_fix()

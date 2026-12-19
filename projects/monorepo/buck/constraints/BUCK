@@ -1,0 +1,30 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+
+# Which of Cargo's profiles a build stands in for: dev without this value, and
+# release with it. A constraint rather than a buckconfig value, so that one
+# build can hold both: CI's asks for the shipped release artifacts and for the
+# dev builds a person's machine asks for, in one command. `-m release` (the
+# modifier the root PACKAGE names) adds it to a command's platform, and every
+# transition keeps it.
+constraint_setting(
+    name = "profile",
+)
+
+constraint_value(
+    name = "release",
+    constraint_setting = ":profile",
+)
+
+# What no platform has: projects/monorepo/buck/rust/defs.bzl makes a workspace crate's targets
+# need it on every platform cargo did not plan the crate for, so building one
+# there is a configuration error that names this.
+constraint_setting(
+    name = "cargo_plan",
+)
+
+constraint_value(
+    name = "planned_by_cargo",
+    constraint_setting = ":cargo_plan",
+)
+
+package_fix()

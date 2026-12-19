@@ -1,0 +1,11 @@
+[package]
+name = "be-lib-motion"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-geometry = { path = "../be-lib-geometry" }
+
+[lints]
+workspace = true

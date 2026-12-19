@@ -1,0 +1,18 @@
+[package]
+name = "be-wasm-guest-paced-gpu"
+description = "A guest that awaits an async pipeline and a buffer map across its steps, which be-wasm-root-host's tests run paced on lavapipe"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+wgpu = { workspace = true, features = ["custom", "std", "web", "wgsl"] }
+
+[lints]
+workspace = true

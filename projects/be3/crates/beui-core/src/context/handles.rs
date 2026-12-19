@@ -1,0 +1,632 @@
+//! The handles `Context` gives on each of its concerns (`Context::windows`, `requests`, ...):
+//! each borrows the context and holds all of its concern's methods, those that ask for a frame
+//! included.
+
+use super::*;
+
+use std::cell::Ref;
+
+use crate::accessibility::Fragment;
+use crate::program::accessibility_dump::AccessibilityDump;
+use crate::screen_simulation::ScreenSimulation;
+use crate::window::WindowHosting;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::file_picker::FilePickId;
+use be_lib_window_system::file_saver::FileSaveId;
+use beui_types::{ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, SavedFile};
+
+/// What the program asks of the platform's clipboard, share sheet and file dialogs, and what the
+/// platform answers (`Context::requests`).
+pub struct Requests<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl<'a> Requests<'a> {
+    /// Puts `clip` on the clipboard at the end of the frame.
+    pub fn copy(&self, clip: Clip) {
+        self.context.inner.services.copy(clip)
+    }
+
+    /// Hands `clip` to the platform's share sheet at the end of the frame, where
+    /// `has_share_sheet` says it has one.
+    pub fn share(&self, clip: Clip) {
+        self.context.inner.services.share(clip)
+    }
+
+    /// Whether the platform has a share sheet, as its runner last said.
+    pub fn has_share_sheet(&self) -> bool {
+        self.context.inner.services.has_share_sheet()
+    }
+
+    /// Says whether the platform has a share sheet, as its runner finds.
+    pub fn set_share_sheet(&self, sheet: bool) {
+        self.context.inner.services.set_share_sheet(sheet)
+    }
+
+    /// Asks the platform to paste, unless a paste is asked already.
+    pub fn request_paste(&self) {
+        self.context.inner.services.request_paste()
+    }
+
+    /// Asks the platform for a paste the person typed (the platform's paste key).
+    pub fn request_typed_paste(&self) {
+        self.context.inner.services.request_typed_paste()
+    }
+
+    /// Ctrl+V, or Ctrl+Shift+V (`plain`), which pastes plain text only.
+    pub fn paste_shortcut(&self, plain: bool) {
+        self.context.inner.services.paste_shortcut(plain)
+    }
+
+    /// Reads the clipboard for the program itself, outside any focus: the first
+    /// of `formats` it holds. Answered at the start of a later frame, `None`
+    /// when it holds none of them.
+    pub fn read_clipboard(
+        &self,
+        formats: Vec<String>,
+        answer: impl FnOnce(Option<ClipItem>) + 'static,
+    ) {
+        self.context.inner.services.read_clipboard(formats, answer)
+    }
+
+    /// Calls `watcher` with each clip the program copies.
+    pub fn watch_copies(&self, watcher: impl Fn(&Clip) + 'static) {
+        self.context.inner.services.watch_copies(watcher)
+    }
+
+    /// A view asks the platform to pick a file matching `filter`; the answer comes as
+    /// `file_picked`.
+    pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
+        self.context.inner.services.pick_file(filter)
+    }
+
+    /// The platform answers the pick `id` asked for.
+    pub fn file_picked(&self, id: FilePickId, pick: FilePick) {
+        self.context.inner.services.file_picked(id, pick)
+    }
+
+    /// The runner takes the answer to the pick `id`, once it has come.
+    pub fn take_file_pick(&self, id: FilePickId) -> Option<FilePick> {
+        self.context.inner.services.take_file_pick(id)
+    }
+
+    /// A view asks the platform to save `file`; the answer comes as `file_saved`.
+    pub fn save_file(&self, file: SavedFile) -> FileSaveId {
+        self.context.inner.services.save_file(file)
+    }
+
+    /// The platform answers the save `id` asked for.
+    pub fn file_saved(&self, id: FileSaveId, save: FileSave) {
+        self.context.inner.services.file_saved(id, save)
+    }
+
+    /// The runner takes the answer to the save `id`, once it has come.
+    pub fn take_file_save(&self, id: FileSaveId) -> Option<FileSave> {
+        self.context.inner.services.take_file_save(id)
+    }
+}
+
+/// A context's accessibility (`Context::accessibility`): the trees its documents publish, the
+/// actions assistive technology asks of them, and the dump a driver keeps.
+pub struct Accessibility<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl<'a> Accessibility<'a> {
+    /// Asks for the accessibility tree from the next frame on, or stops asking; a frame is asked
+    /// for when it changes.
+    pub fn set_requested(&self, requested: bool) {
+        if self
+            .context
+            .inner
+            .accessibility
+            .requested
+            .replace(requested)
+            != requested
+        {
+            self.context.request_repaint();
+        }
+    }
+
+    /// Queues an action assistive technology asked of a node and asks for a frame to run it.
+    pub fn action(&self, request: ActionRequest) {
+        self.context
+            .inner
+            .accessibility
+            .actions
+            .borrow_mut()
+            .push(request);
+        self.context.request_repaint();
+    }
+
+    /// Turns building the accessibility tree on or off; off forgets what was published.
+    pub fn set_active(&self, active: bool) {
+        self.context.inner.accessibility.set_active(active)
+    }
+
+    /// Forgets which documents' trees were published, so each publishes its whole tree again.
+    pub fn reset(&self) {
+        self.context.inner.accessibility.reset()
+    }
+
+    /// Whether `document`'s whole tree was published since the last reset.
+    pub fn known(&self, document: u32) -> bool {
+        self.context.inner.accessibility.known(document)
+    }
+
+    /// Whether the accessibility tree is built.
+    pub fn active(&self) -> bool {
+        self.context.inner.accessibility.active()
+    }
+
+    /// Whether assistive technology asks for the tree, as set with
+    /// `Context::accessibility().set_requested`.
+    pub fn requested(&self) -> bool {
+        self.context.inner.accessibility.requested()
+    }
+
+    /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
+    pub fn keep(&self, keep: bool) {
+        self.context.inner.accessibility.keep(keep)
+    }
+
+    /// Sets the viewport the kept dump places nodes in.
+    pub fn set_viewport(&self, viewport: Vec2) {
+        self.context.inner.accessibility.set_viewport(viewport)
+    }
+
+    /// The accessibility dump kept from the last frame, while `keep` holds. Don't hold the
+    /// `Ref` across a frame or a call to `keep`, which write it.
+    pub fn kept(&self) -> Option<Ref<'a, AccessibilityDump>> {
+        self.context.inner.accessibility.kept()
+    }
+
+    /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
+    /// it, published at most once a frame: published twice, its root would be listed twice, a
+    /// duplicate child AccessKit rejects.
+    pub fn publish(&self, document: u32, fragment: Fragment) {
+        self.context.inner.accessibility.publish(document, fragment)
+    }
+
+    /// Takes the actions assistive technology asked of `document_id`'s nodes.
+    pub fn take_actions(&self, document_id: u32) -> Vec<ActionRequest> {
+        self.context.inner.accessibility.take_actions(document_id)
+    }
+}
+
+/// What a context simulates for development and tests (`Context::simulation`): touch with the
+/// mouse, the inspector's input simulation, and another screen's size and density.
+pub struct Simulation<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl<'a> Simulation<'a> {
+    /// Whether the mouse acts as a finger.
+    pub fn touch_emulation(&self) -> bool {
+        self.context.inner.simulation.touch_emulation()
+    }
+
+    /// Makes the mouse act as a finger, or stops.
+    pub fn set_touch_emulation(&self, enabled: bool) {
+        self.context.inner.simulation.set_touch_emulation(enabled)
+    }
+
+    /// Whether the inspector's input simulation is on.
+    pub fn mouse_enabled(&self) -> bool {
+        self.context.inner.simulation.mouse_enabled()
+    }
+
+    /// Installs the inspector's input simulation, measured for the area it was last given.
+    pub fn set_input(&self, simulation: Box<dyn InputSimulation>) {
+        self.context.inner.simulation.set_input(simulation)
+    }
+
+    /// Changes the installed input simulation, if one is.
+    pub fn input_mut<R>(&self, change: impl FnOnce(&mut dyn InputSimulation) -> R) -> Option<R> {
+        self.context.inner.simulation.input_mut(change)
+    }
+
+    /// Reads the installed input simulation as a `T`, if it is one.
+    pub fn input_as<T: 'static, R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
+        self.context.inner.simulation.input_as(read)
+    }
+
+    /// Asks this frame to paint the input simulation's bars in `viewport`.
+    pub fn show_mouse(&self, viewport: Rect) {
+        self.context.inner.simulation.show_mouse(viewport)
+    }
+
+    /// The density the simulated screen asks for, if it sets one.
+    pub fn pixels_per_point(&self) -> Option<f32> {
+        self.context.inner.simulation.pixels_per_point()
+    }
+
+    /// Sets the density the simulated screen asks for, or none.
+    pub fn set_pixels_per_point(&self, pixels_per_point: Option<f32>) {
+        self.context
+            .inner
+            .simulation
+            .set_pixels_per_point(pixels_per_point)
+    }
+
+    /// The simulated screen documents are shown on, if any.
+    pub fn screen(&self) -> Option<ScreenSimulation> {
+        self.context.inner.simulation.screen()
+    }
+
+    /// Shows documents on `simulation`, or on the window itself.
+    pub fn set_screen(&self, simulation: Option<ScreenSimulation>) {
+        self.context.inner.simulation.set_screen(simulation)
+    }
+
+    /// The simulated screen's scale the inspector set; views read the one their document is
+    /// shown at, `Document::screen_scale`.
+    pub fn screen_scale(&self) -> f32 {
+        self.context.inner.simulation.screen_scale()
+    }
+
+    /// Sets the scale the simulated screen is shown at.
+    pub fn set_screen_scale(&self, scale: f32) {
+        self.context.inner.simulation.set_screen_scale(scale)
+    }
+}
+
+/// How a context's frames are paced (`Context::pacing`): whether its window is seen, the
+/// display's refresh interval, and when the next present and the last prepared frame are.
+pub struct Pacing<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl<'a> Pacing<'a> {
+    /// Says whether the window is seen, so the frame will be drawn.
+    pub fn set_seen(&self, seen: bool) {
+        self.context.inner.pacing.set_seen(seen)
+    }
+
+    /// Whether the window is seen, so the frame will be drawn.
+    pub fn seen(&self) -> bool {
+        self.context.inner.pacing.seen()
+    }
+
+    /// Sets the display's refresh interval, as the platform learns it.
+    pub fn set_refresh_interval(&self, interval: Option<Duration>) {
+        self.context.inner.pacing.set_refresh_interval(interval)
+    }
+
+    /// The display's refresh interval, if the platform knows it.
+    pub fn refresh_interval(&self) -> Option<Duration> {
+        self.context.inner.pacing.refresh_interval()
+    }
+
+    /// Sets when the next frame will be presented, as the platform expects.
+    pub fn set_next_present(&self, at: Option<Instant>) {
+        self.context.inner.pacing.set_next_present(at)
+    }
+
+    /// When the next frame will be presented, if the platform knows.
+    pub fn next_present(&self) -> Option<Instant> {
+        self.context.inner.pacing.next_present()
+    }
+
+    /// Notes when the last frame was prepared.
+    pub fn note_prepared(&self, at: Instant) {
+        self.context.inner.pacing.note_prepared(at)
+    }
+
+    /// When the last frame was prepared.
+    pub fn last_prepared(&self) -> Option<Instant> {
+        self.context.inner.pacing.last_prepared()
+    }
+}
+
+/// A context's windows (`Context::windows`): how its host and platform configure them, the
+/// layer spaces of the host's layers, and what each window reports.
+pub struct Windows<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl<'a> Windows<'a> {
+    /// Sets the layer space a host gives `window` (its area and how it maps to the host's), asking
+    /// for a frame when it changes. It lets the window's escaping overlays out of its rectangle
+    /// (`beui_types::LayerSpace`); in the app protocol it is the view's anchor space.
+    pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
+        let mut spaces = self.context.inner.windows.layer_spaces.borrow_mut();
+        let held = spaces.get(&window).copied();
+        if held == space {
+            return;
+        }
+        match space {
+            Some(space) => spaces.insert(window, space),
+            None => spaces.remove(&window),
+        };
+        drop(spaces);
+        self.context.request_repaint();
+    }
+
+    /// Asks an escaped layer to close as a press outside it does, with its nested layers.
+    /// Heard after the frame's input, and not at all if that input already asked the layer
+    /// to close, so a press on a popover's trigger toggles it closed once.
+    pub fn dismiss_layer(&self, id: u64) {
+        self.context.inner.windows.dismiss(id);
+        self.context.request_repaint();
+    }
+
+    /// Whether a host opens every window the program asks for (a space).
+    pub fn opens_windows(&self) -> bool {
+        self.context.inner.windows.opens_windows()
+    }
+
+    /// How the platform hosts the program's windows.
+    pub fn window_hosting(&self) -> WindowHosting {
+        self.context.inner.windows.window_hosting()
+    }
+
+    /// Sets how the platform hosts the program's windows.
+    pub fn set_window_hosting(&self, hosting: WindowHosting) {
+        self.context.inner.windows.set_window_hosting(hosting)
+    }
+
+    /// Whether the platform shows a main window of its own.
+    pub fn shows_main(&self) -> bool {
+        self.context.inner.windows.shows_main()
+    }
+
+    /// Says whether the platform shows a main window of its own.
+    pub fn set_shows_main(&self, shows: bool) {
+        self.context.inner.windows.set_shows_main(shows)
+    }
+
+    /// Whether the software keyboard shows in a window of its own.
+    pub fn keyboard_in_a_window(&self) -> bool {
+        self.context.inner.windows.keyboard_in_a_window.get()
+    }
+
+    /// Says whether the software keyboard shows in a window of its own.
+    pub fn set_keyboard_in_a_window(&self, own: bool) {
+        self.context.inner.windows.set_keyboard_in_a_window(own)
+    }
+
+    /// Whether the host draws the scrims of the program's modal layers.
+    pub fn hosts_scrims(&self) -> bool {
+        self.context.inner.windows.hosts_scrims()
+    }
+
+    /// Says whether the host draws the scrims of the program's modal layers.
+    pub fn set_hosts_scrims(&self, hosts: bool) {
+        self.context.inner.windows.set_hosts_scrims(hosts)
+    }
+
+    /// The layer space a host gave `window`, if any; views read their document's,
+    /// `Document::layer_space`.
+    pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
+        self.context.inner.windows.layer_space(window)
+    }
+
+    /// The window the keyboard types into.
+    pub fn keyboard_window(&self) -> WindowId {
+        self.context.inner.windows.keyboard_window()
+    }
+
+    /// Notes what the platform reports of a window, and queues the report when it changed
+    /// what is known.
+    pub fn report(&self, report: WindowReport) {
+        self.context.inner.windows.report(report)
+    }
+
+    /// The size `window` last reported.
+    pub fn size(&self, window: WindowId) -> Option<Vec2> {
+        self.context.inner.windows.size(window)
+    }
+
+    /// Where the host last placed `window`.
+    pub fn placement(&self, window: WindowId) -> Option<HostPlacement> {
+        self.context.inner.windows.placement(window)
+    }
+
+    /// Where `window` lies on the screen, as it last reported.
+    pub fn origin(&self, window: WindowId) -> Option<Pos2> {
+        self.context.inner.windows.origin(window)
+    }
+
+    /// The window an escaped layer is shown in, and how its points map to that window's host.
+    pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
+        self.context.inner.windows.layer_target(id)
+    }
+}
+
+/// What a driver asks of a context's program (`Context::drive`). The holds it sets (hurried,
+/// presents late, held) are honoured only while automated.
+pub struct Drive<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl Drive<'_> {
+    /// Says whether the program's input comes from a driver, not a person.
+    pub fn set_automated(&self, automated: bool) {
+        self.context.inner.drive.automated.set(automated);
+    }
+
+    /// Whether the program's input comes from a driver, not a person.
+    pub fn automated(&self) -> bool {
+        self.context.inner.drive.automated.get()
+    }
+
+    /// Says whether each frame keeps the overflows layout finds for a driver to read.
+    pub fn set_overflows_wanted(&self, wanted: bool) {
+        self.context.inner.drive.overflows_wanted.set(wanted);
+    }
+
+    /// Whether each frame keeps the overflows layout finds for a driver to read.
+    pub fn overflows_wanted(&self) -> bool {
+        self.context.inner.drive.overflows_wanted.get()
+    }
+
+    /// Says whether frames come as fast as they settle rather than at the display's pace
+    /// (`drive hurry`).
+    pub fn set_hurried(&self, hurried: bool) {
+        self.context.inner.drive.unhurried.set(!hurried);
+    }
+
+    /// Holds the program's storage, or releases it (`drive store hold`, `store now`): a fault a
+    /// test injects, as a slow disk would hold what the program saves.
+    pub fn set_store_held(&self, held: bool) {
+        self.context.inner.drive.store_held.set(held);
+    }
+
+    /// Whether a driver holds the program's storage (`set_store_held`).
+    pub fn store_held(&self) -> bool {
+        self.context.inner.drive.store_held.get()
+    }
+
+    /// Holds what the program reads of the clipboard, or releases it (`drive pastes hold`,
+    /// `pastes now`): a fault a test injects, as a platform slow to read its clipboard would.
+    pub fn set_pastes_held(&self, held: bool) {
+        self.context.inner.drive.pastes_held.set(held);
+    }
+
+    /// Whether a driver holds what the program reads of the clipboard (`set_pastes_held`).
+    pub fn pastes_held(&self) -> bool {
+        self.context.inner.drive.pastes_held.get()
+    }
+
+    /// Whether frames come as fast as they settle: automated and not asked otherwise.
+    pub fn hurried(&self) -> bool {
+        self.automated() && !self.context.inner.drive.unhurried.get()
+    }
+
+    /// Has the program take in what it hears from programs of its own (be-host's apps) only
+    /// at the start of the next frame, so a frame is drawn between an app's layout and its
+    /// present (`drive present late`).
+    pub fn set_presents_late(&self, late: bool) {
+        self.context.inner.drive.presents_late.set(late);
+    }
+
+    /// Whether the program takes in its own programs' presents a frame late, while automated.
+    pub fn presents_late(&self) -> bool {
+        self.automated() && self.context.inner.drive.presents_late.get()
+    }
+
+    /// Has the program hold back everything one of its own programs sends it (a be-host app,
+    /// by its id) until this is cleared, as though that program were slow to answer
+    /// (`drive hold`): a test's way to make what it sends arrive late.
+    pub fn set_held(&self, held: Option<String>) {
+        *self.context.inner.drive.held.borrow_mut() = held;
+    }
+
+    /// The program of its own whose messages are held back, while automated.
+    pub fn held(&self) -> Option<String> {
+        match self.automated() {
+            true => self.context.inner.drive.held.borrow().clone(),
+            false => None,
+        }
+    }
+
+    /// Asks the next frame for each document's component tree, with internals or without.
+    pub fn request_comps(&self, internals: bool) {
+        self.context.inner.drive.comps_query.set(Some(internals));
+        self.context.inner.drive.comps_answers.borrow_mut().clear();
+        self.context.request_repaint();
+    }
+
+    /// Asks the next frame what `pos` hits.
+    pub fn request_hit(&self, pos: Pos2) {
+        self.context.inner.drive.hit_query.set(Some(pos));
+        self.context.inner.drive.hit_answers.borrow_mut().clear();
+        self.context.request_repaint();
+    }
+}
+
+/// The actions a context publishes to its host and is asked to run (`Context::actions`).
+pub struct Actions<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl Actions<'_> {
+    /// Publishes `group` to the host with this frame.
+    pub fn publish(&self, group: ActionGroup) {
+        self.context
+            .inner
+            .actions
+            .published
+            .borrow_mut()
+            .push(group);
+    }
+
+    /// Keeps `document`'s groups (`Document::actions`) as they changed, from frame to frame.
+    pub(crate) fn set_document(&self, document: u32, groups: &[ActionGroup]) {
+        let state = &self.context.inner.actions;
+        let mut held = state.documents.borrow_mut();
+        match held.iter_mut().find(|(id, _)| *id == document) {
+            Some((_, kept)) => groups.clone_into(kept),
+            None => held.push((document, groups.to_vec())),
+        }
+        state.version.set(state.version.get() + 1);
+    }
+
+    /// Forgets `document`'s groups, as it goes.
+    pub(crate) fn forget_document(&self, document: u32) {
+        let state = &self.context.inner.actions;
+        let mut held = state.documents.borrow_mut();
+        let before = held.len();
+        held.retain(|(id, _)| *id != document);
+        if held.len() != before {
+            state.version.set(state.version.get() + 1);
+            self.context.request_repaint();
+        }
+    }
+
+    /// How often any document's groups changed: a host reads `every_document_action` again
+    /// when this moves.
+    pub fn version(&self) -> u64 {
+        self.context.inner.actions.version.get()
+    }
+
+    /// Every document's groups, as each last published them.
+    pub fn every_document_action(&self) -> Vec<ActionGroup> {
+        self.context
+            .inner
+            .actions
+            .documents
+            .borrow()
+            .iter()
+            .flat_map(|(_, groups)| groups.iter().cloned())
+            .collect()
+    }
+
+    /// Asks the next frame to run the action `id` where the focus is.
+    pub fn request(&self, id: String) {
+        self.context
+            .inner
+            .actions
+            .requests
+            .borrow_mut()
+            .push((None, id));
+        self.context.request_repaint();
+    }
+
+    /// Asks the next frame to run the action `id` in `window`.
+    pub fn request_in(&self, window: WindowId, id: String) {
+        self.context
+            .inner
+            .actions
+            .requests
+            .borrow_mut()
+            .push((Some(window), id));
+        self.context.request_repaint();
+    }
+
+    /// The actions asked to run and not run yet, each with the window it names.
+    pub fn pending(&self) -> Vec<(Option<WindowId>, String)> {
+        self.context.inner.actions.requests.borrow().clone()
+    }
+
+    /// Notes that the action `id` ran, so it is no longer asked for.
+    pub fn ran(&self, id: &str) {
+        self.context
+            .inner
+            .actions
+            .requests
+            .borrow_mut()
+            .retain(|(_, requested)| requested != id);
+    }
+}

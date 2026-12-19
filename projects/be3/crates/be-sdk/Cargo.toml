@@ -1,0 +1,42 @@
+[package]
+name = "be-sdk"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-store = { path = "../be-block-store", default-features = false }
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-block = { path = "../be-block" }
+be-block-content = { path = "../be-block-content" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-sdk-ui = { path = "../be-sdk-ui" }
+be-sdk-worker = { path = "../be-sdk-worker" }
+beui-lucide = { path = "../beui-lucide" }
+be-lib-geometry = { path = "../be-lib-geometry" }
+beui-paint-format = { path = "../beui-paint-format" }
+serde.workspace = true
+serde_bytes.workspace = true
+serde_json.workspace = true
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+uuid = { workspace = true, features = ["default", "v7"] }
+
+# An app is a wasm guest wherever it runs, so it links wgpu with only the
+# custom backend and reaches the host's device through the gpu abi, whether
+# be-host's V8 or the browser is holding it. Everything under here is the guest,
+# which is why a native build of this crate is only the host types an editor's
+# own tests drive it through. The device reaches an app's ui framework through
+# the Instance trait; this crate draws nothing itself.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
+wgpu = { workspace = true, features = ["custom", "std", "web", "wgsl"] }
+
+[dev-dependencies]
+be-sdk-app-host = { path = "../be-sdk-app-host" }
+be-type-checklist = { path = "../be-type-checklist" }
+
+[lints]
+workspace = true

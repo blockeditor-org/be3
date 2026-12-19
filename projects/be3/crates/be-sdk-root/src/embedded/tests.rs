@@ -1,0 +1,25 @@
+use be_sdk_app_host::pacing::{Ask, Asking};
+
+use super::*;
+
+mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
+mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
+mod an_app_owes_its_root_only_what_is_due_now;
+mod presenting_ends_when_its_editor_closes_or_its_app_stops;
+mod two_editors_asking_in_turn_are_shown_their_screens_once;
+mod what_an_app_sends_after_its_frame_was_answered_lands_in_the_next_frame;
+
+const NOW: Duration = Duration::from_secs(5);
+
+/// Asks `pacing` for a frame at `NOW`, as `State::ask` does for an app with a surface.
+fn asked(pacing: &mut Pacing) {
+    let ask = pacing.ask(Asking {
+        drawing: true,
+        seen: true,
+        now: NOW,
+        pass: 1,
+        held: false,
+        holds_input: false,
+    });
+    assert_eq!(ask, Ask::Draw, "a frame needed is asked for");
+}

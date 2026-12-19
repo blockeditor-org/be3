@@ -1,14 +1,14 @@
 name: Broad check
 
 # What ./scripts/verify does not compile, in one buck2 command
-# (buck/dev/broad.bxl): rustc's check pass over every first-party crate on
+# (projects/monorepo/buck/dev/broad.bxl): rustc's check pass over every first-party crate on
 # Windows, macOS, Android, linux arm64, the web's wasm32, host wasi and beui's
 # HTML core, release copies of Linux and the apps' wasm, a link of be-host's
 # Android library, and clippy over Linux and the apps' wasm, which fails on any
 # warning.
-# decisions/verify_compiles_one_configuration_per_target.md says why verify
-# leaves these out. It also builds crates/be-tool-bootstrap with cargo, the
-# recovery route in guides/bootstrap.md, to see that it still works.
+# projects/monorepo/decisions/verify_compiles_one_configuration_per_target.md says why verify
+# leaves these out. It also builds projects/monorepo/crates/be-tool-bootstrap with cargo, the
+# recovery route in projects/monorepo/guides/bootstrap.md, to see that it still works.
 #
 # Manual only for now: it runs on no push or pull request, and a ref can only
 # be dispatched if it has this file, so no older pull request runs it.
@@ -48,4 +48,4 @@ jobs:
 
       - name: Compile every other configuration and run clippy
         if: ${{ !cancelled() }}
-        run: ./scripts/buck bxl --keep-going //buck/dev/broad.bxl:main
+        run: ./scripts/buck bxl --keep-going //projects/monorepo/buck/dev/broad.bxl:main

@@ -1,0 +1,87 @@
+[package]
+name = "be-block-client"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block = { path = "../be-block" }
+be-block-content = { path = "../be-block-content" }
+be-block-commit = { path = "../be-block-commit" }
+be-block-graph = { path = "../be-block-graph" }
+be-block-keys = { path = "../be-block-keys" }
+be-block-model = { path = "../be-block-model" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-block-protocol = { path = "../be-block-protocol" }
+be-block-session = { path = "../be-block-session", default-features = false }
+be-block-store = { path = "../be-block-store" }
+be-lib-build-id = { path = "../be-lib-build-id" }
+be-lib-net = { path = "../be-lib-net" }
+futures-util = { workspace = true, features = ["default"] }
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_bytes.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+# Only the synchronisation primitives are shared with the browser build: they
+# carry no runtime of their own, and the socket and the executor come from
+# transport/ instead.
+tokio = { workspace = true, features = ["sync"] }
+uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+# The refs database, on every platform: the web build's file is in the
+# browser's origin private file system.
+rusqlite = { workspace = true, features = ["bundled"] }
+be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }
+
+# A guest (the block stack's instance): the network is the capability its spawner grants it.
+[target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+
+# The browser's program (wasm32-wasip1-threads, whose target has atomics), on the page's
+# WebSocket and fetch.
+[target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
+futures-channel.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
+    "BinaryType",
+    "CloseEvent",
+    "Event",
+    "Headers",
+    "MessageEvent",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "RequestCredentials",
+    "RequestInit",
+    "RequestMode",
+    "Response",
+    "WebSocket",
+] }
+
+[dev-dependencies]
+be-block-client-guest-testing = { path = "../be-block-client-guest-testing" }
+be-wasm-host = { path = "../be-wasm-host" }
+be-server = { path = "../be-server" }
+be-type-example-counter = { path = "../be-type-example-counter" }
+be-block-fault-relay = { path = "../be-block-fault-relay" }
+be-type-image = { path = "../be-type-image" }
+rusqlite = { workspace = true, features = ["bundled"] }
+be-type-text = { path = "../be-type-text" }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }
+be-type-workspace = { path = "../be-type-workspace" }
+
+[lints]
+workspace = true

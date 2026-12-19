@@ -1,0 +1,1377 @@
+//! The block stack as the person deals with it, apart from how a host shows it
+//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): their accounts, organizations, keys and what they
+//! share. It has no beui of its own, so the block stack's instance links it as be-host does
+//! (built as the instance's wasm it has no wgpu or V8 either); a root guest's `core-view` shows
+//! it.
+
+use std::collections::HashMap;
+
+use be_block_protocol::{Organization, OrganizationRole};
+use be_host_base::{host, notices, platform};
+use be_host_stack::accounts::{self, AccountError, Session};
+use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
+use be_host_stack::invite_link::InviteLink;
+use be_host_stack::keys;
+use uuid::Uuid;
+
+pub mod contacts;
+pub mod core_command;
+pub mod core_view;
+pub mod held_settings;
+#[cfg(be_guest)]
+pub mod instance;
+pub mod invitations;
+pub mod members;
+pub mod remap;
+pub mod root_settings;
+pub mod secrets;
+pub mod share_link;
+pub mod workspaces;
+
+/// What a local account says when asked for contacts or a share link, which need a server.
+pub const NO_SERVER: &str = "This account is kept on this device only, with no server, so it has no contacts and opens \
+     no share links.";
+
+/// An account to add, as the person filled in the form: on this device under a name, or at a
+/// server, with the gateway token its address may need.
+#[derive(Clone)]
+pub struct AccountForm {
+    pub remote: bool,
+    pub remote_url: String,
+    pub authorization: String,
+    pub display_name: String,
+}
+
+/// Leaves out the authorization, so no log ever holds it.
+impl std::fmt::Debug for AccountForm {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AccountForm")
+            .field("remote", &self.remote)
+            .field("remote_url", &self.remote_url)
+            .field("authorization", &"..")
+            .field("display_name", &self.display_name)
+            .finish()
+    }
+}
+
+/// What the block stack's state asks of the host.
+pub enum StackEvent {
+    /// An organization opened: what the host held for the one open before goes.
+    OrganizationOpened,
+    /// Another account is signed in to: what the host held for the one before goes.
+    AccountSwitched,
+    /// A local account was added, whose blocks are kept on this device alone, which the host
+    /// tells the person where its storage may not be kept.
+    LocalAccountAdded,
+    /// Signing in goes on at this page in the person's browser, which the host opens.
+    SignInPage(String),
+    /// An account at the server `url` is forgotten, signed in with `token`: the host signs it
+    /// out there, through the device's push registration where it has one, which it turns off
+    /// with the `last` account kept. `push_address` is the endpoint this device registered, as
+    /// it was before the account went (`AccountStore::push_endpoint`), which the server forgets
+    /// for the account.
+    SignedOut {
+        url: String,
+        token: String,
+        last: bool,
+        push_address: Option<String>,
+    },
+}
+
+/// The block stack as the person deals with it, which a host keeps.
+pub struct StackState {
+    /// What it asked of the host that the host has not done yet.
+    pub events: Vec<StackEvent>,
+    /// The name its host gives this device ("Desktop", "Phone", or "Browser" on the web), which
+    /// its session and a pairing request it sends another device take.
+    pub device_name: String,
+    /// The organizations each saved account last listed.
+    pub workspaces: workspaces::WorkspaceCache,
+    pub dev_workspace: bool,
+    pub resumed: bool,
+    /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
+    /// none while no account is active.
+    marked_clean: Option<bool>,
+    /// The device's accounts, kept apart from the host's own state (`accounts.sqlite3`).
+    pub store: AccountStore,
+    /// The accounts this device keeps, adding one, and why that last failed: what the block
+    /// stack's instance keeps too (be-host-stack's `accounts::Book`).
+    pub book: accounts::Book,
+    pub signed_in: bool,
+    pub add_account_open: bool,
+    pub add_account_generation: u64,
+    pub organization: Option<Organization>,
+    pub organizations: Vec<Organization>,
+    pub joining: Option<Joining>,
+    pub organizations_loaded: bool,
+    pub organizations_load_failed: bool,
+    pub organizations_cached: bool,
+    pub pending_organization_request: Option<host::Mailbox>,
+    pub organization_created: u64,
+    pub organization_error: Option<String>,
+
+    pub reauth: Option<ReauthState>,
+    pub removing_account: Option<Account>,
+    pub invitations: invitations::Invitations,
+    pub agents_open: bool,
+    pub agents: Vec<be_block_protocol::Agent>,
+    /// The agent just made, by its account, with the credentials shown once.
+    pub agent_created: Option<(Uuid, accounts::AgentCredentials)>,
+    pub contacts: contacts::Contacts,
+    pub share_links: share_link::ShareLinks,
+    pub members: members::Members,
+    pub scheduled_organization_list: bool,
+    pub server_url: String,
+    pub account: Account,
+    pub leaving: Option<Uuid>,
+    /// Whether switching organizations waits for the person to discard the changes not saved
+    /// to this device yet (`core-view.switch-discards`).
+    pub switch_discards: bool,
+    /// The answer to leaving `leaving`, while it is on its way, and why it was refused (offline,
+    /// it needs the server), which the leave dialog shows.
+    pub leave_answers: Option<host::Mailbox>,
+    pub leave_refused: Option<String>,
+    /// Answers to approving pairing requests, and the refusals the pairing dialog shows, by
+    /// request.
+    pub pairing_answers: HashMap<u64, host::Mailbox>,
+    pub pairing_refused: HashMap<u64, String>,
+    pub keys: keys::KeyState,
+    pub identity: Option<[u8; 32]>,
+    /// This device's id among its account's devices.
+    pub client: Uuid,
+    /// The account's settings at the root of the organization open: its sessions, device
+    /// profiles and files.
+    pub root_settings: root_settings::RootSettings,
+    /// Whether the person is choosing which session of the organization to open.
+    pub choosing_session: bool,
+    /// The device profile just set up for this device, until the host shows it.
+    pub set_up_profile: Option<Uuid>,
+    /// The block of the session this device shows, while the organization's blocks are open
+    /// and the stack lists it (`ensure_session`, kept by whoever runs the stack each frame).
+    pub showing: Option<Uuid>,
+    /// Whether the block stack was connected to its server at the last `serve_open`, which
+    /// lists the organizations again once it connects.
+    connected: bool,
+    /// The organization a share link opened elsewhere, opened once the organizations listed
+    /// again name it.
+    opening_after_link: Option<Uuid>,
+}
+
+pub type Account = SavedAccount;
+
+/// Where the block stack's state's letters are delivered: its requests' answers and the
+/// replies it waits on, apart from the host's, so its code names nothing of the host.
+pub fn desk() -> host::Desk<StackState> {
+    thread_local! {
+        static STACK_DESK: host::Desk<StackState> = host::Desk::default();
+    }
+    STACK_DESK.with(|desk| *desk)
+}
+
+/// Spawns `work`, whose answer the block stack's state takes as `answered`.
+pub fn request<T: Send + 'static>(
+    work: impl platform::Request<T>,
+    answered: impl Fn(&mut StackState, T) + 'static,
+) -> host::Mailbox {
+    let (mailbox, post) = desk().mailbox(answered);
+    platform::spawn_request(async move { post.send(work.await) });
+    mailbox
+}
+
+pub struct Joining {
+    pub link: InviteLink,
+    /// Read before signing in: whose invitation it is, into what, and where it stands.
+    pub preview: Option<accounts::InvitationPreview>,
+    /// Read by the account signed in, which may accept it.
+    pub invitation: Option<accounts::Invited>,
+    /// Why the account signed in can't take it (already a member, say).
+    pub refused: Option<String>,
+    pub _previewing: host::Mailbox,
+}
+
+pub enum OrganizationOperation {
+    Load,
+    Create(String),
+    LookUp(be_block_keys::InviteCode),
+    Join(be_block_keys::InviteCode),
+    ListAgents,
+    CreateAgent(String),
+    RemoveAgent(Uuid),
+}
+
+pub enum OrganizationResult {
+    /// The organizations listed, the account's keys, and the server and account they were
+    /// listed for, under which they are cached (`workspaces::WorkspaceCache`).
+    Loaded(Vec<Organization>, accounts::Keys, (String, Uuid)),
+    Cached(Vec<Organization>),
+    Created(Organization),
+    Invitation(accounts::Invited),
+    Joined(Uuid),
+    Agents(
+        Option<Vec<be_block_protocol::Agent>>,
+        Option<(Uuid, accounts::AgentCredentials)>,
+    ),
+}
+
+pub type OrganizationRequestError = AccountError;
+
+pub struct ReauthState {
+    pub account: Account,
+    pub error: Option<String>,
+}
+
+impl StackState {
+    /// The block stack's state over the accounts `store` keeps: signed in to the account it
+    /// last had open, if any, with nothing listed or asked yet.
+    ///
+    /// A last run that ended mid-work with the account open (`keep_clean_mark`) starts on the
+    /// account list, whatever ended it: a panic, a kill, the power lost. One that ended while
+    /// settled with nothing unsaved, as a closed browser tab ends, opens it again. The account it
+    /// opens is marked running until this run settles.
+    pub fn open(store: AccountStore) -> Result<Self, String> {
+        let accounts = store.accounts().map_err(|error| error.to_string())?;
+        if store.ran_uncleanly() {
+            store
+                .clear_active_account()
+                .map_err(|error| error.to_string())?;
+        }
+        let active = store.active_account().map_err(|error| error.to_string())?;
+        if active.is_some() {
+            store.mark_running().map_err(|error| error.to_string())?;
+        }
+        let account = active
+            .and_then(|(server, id)| {
+                accounts
+                    .iter()
+                    .find(|account| account.server.key() == server && account.id == id)
+            })
+            .cloned();
+        let signed_in = account.is_some();
+        let client = store.client_id().map_err(|error| error.to_string())?;
+        let identity = match &account {
+            Some(account) => store.identity(account).map_err(|error| error.to_string())?,
+            None => None,
+        };
+        let account = account.unwrap_or_else(|| Account {
+            server: ServerLocation::Local,
+            id: Uuid::nil(),
+            email: String::new(),
+            name: String::new(),
+            token: String::new(),
+            last_organization_id: None,
+            authorization: None,
+        });
+        Ok(Self {
+            events: Vec::new(),
+            device_name: be_block::DeviceClass::Desktop.name().to_owned(),
+            resumed: false,
+            marked_clean: signed_in.then_some(false),
+            dev_workspace: false,
+            workspaces: workspaces::WorkspaceCache::default(),
+            store,
+            book: accounts::Book::new(accounts),
+            signed_in,
+            add_account_open: false,
+            add_account_generation: 0,
+            organization: None,
+            organizations: Vec::new(),
+            joining: None,
+            organizations_loaded: false,
+            organizations_load_failed: false,
+            organizations_cached: false,
+            pending_organization_request: None,
+            organization_created: 0,
+            organization_error: None,
+            reauth: None,
+            removing_account: None,
+            invitations: invitations::Invitations::default(),
+            agents_open: false,
+            agents: Vec::new(),
+            agent_created: None,
+            contacts: contacts::Contacts::default(),
+            share_links: share_link::ShareLinks::default(),
+            members: members::Members::default(),
+            scheduled_organization_list: false,
+            server_url: account.server.url(),
+            account,
+            leaving: None,
+            switch_discards: false,
+            leave_answers: None,
+            leave_refused: None,
+            pairing_answers: HashMap::new(),
+            pairing_refused: HashMap::new(),
+            keys: keys::KeyState::default(),
+            identity,
+            client,
+            root_settings: root_settings::RootSettings::new(be_sdk_manifest::WORKSPACE_EDITOR),
+            choosing_session: false,
+            set_up_profile: None,
+            showing: None,
+            connected: false,
+            opening_after_link: None,
+        })
+    }
+
+    /// Opens the organization `id` once listed, choosing its session.
+    pub fn choose_session_of(&mut self, id: Uuid) {
+        if self.open_listed(id) {
+            self.choosing_session = true;
+        }
+    }
+
+    /// Opens `session`, the session of the organization open the person chose, on this device.
+    pub fn open_session(&mut self, session: Uuid) {
+        self.root_settings.use_session(self.client, session);
+        self.choosing_session = false;
+    }
+
+    /// Opens a new session of the organization open, shown in `editor`, on this device.
+    pub fn open_new_session(&mut self, editor: Uuid) {
+        self.say_guest();
+        self.root_settings.new_session(self.client, editor);
+        self.choosing_session = false;
+    }
+
+    /// Uses the device profile `profile` on this device.
+    pub fn use_profile(&mut self, profile: Uuid) {
+        self.root_settings.use_profile(self.client, profile);
+    }
+
+    /// Makes a device profile, for this device.
+    pub fn new_profile(&mut self) {
+        self.say_guest();
+        self.root_settings.new_profile(self.client);
+    }
+
+    /// The account's settings at the root of the organization open, made where they are not
+    /// yet, as a guest's (its own, owner-only) when the account is one: none until the root is
+    /// read.
+    pub fn ensure_settings(&mut self) -> Option<Uuid> {
+        self.say_guest();
+        self.root_settings.ensure()
+    }
+
+    /// Tells the stack whether the account is a guest of the organization open, which the
+    /// settings it makes at the root read (`RootSettings::create`): said before each that makes
+    /// any, so none uses what was said for an organization open before.
+    fn say_guest(&self) {
+        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+    }
+
+    /// The session this device shows of the organization open, made with the account's files
+    /// and a device profile of `class` first where they are not yet: none until the settings
+    /// at the root are read, each named `name`, as the host names the device
+    /// (be-host-staged's `device_class::device_name`). A profile it set up is kept for the host to show
+    /// (`set_up_profile`).
+    pub fn ensure_session(&mut self, class: be_block::DeviceClass, name: &str) -> Option<Uuid> {
+        let settings = self.ensure_settings();
+        self.root_settings.ensure_my_files();
+        self.root_settings.ensure_unfiled();
+        settings?;
+        self.root_settings
+            .ensure_profile(self.client, class, name)?;
+        if let Some(profile) = self.root_settings.take_set_up() {
+            self.set_up_profile = Some(profile);
+        }
+        self.root_settings.ensure_session(self.client, name)
+    }
+
+    /// Makes an invitation to the organization open, which the Invite member dialog shows.
+    pub fn invite_member(&mut self) {
+        if self.organization.is_some() {
+            self.invitations.invite();
+        }
+    }
+
+    /// Makes an agent called `name` in the organization open (projects/be3/guides/blocks/keys.md).
+    pub fn create_agent(&mut self, name: String) {
+        if self.organization.is_some() && !name.trim().is_empty() {
+            self.begin_organization_request(OrganizationOperation::CreateAgent(name));
+        }
+    }
+
+    /// Removes the agent `account` from the organization open.
+    pub fn remove_agent(&mut self, account: Uuid) {
+        if self.organization.is_some() {
+            self.begin_organization_request(OrganizationOperation::RemoveAgent(account));
+        }
+    }
+
+    /// Asks the server for a code that pairs another device with this account.
+    pub fn start_pairing(&mut self) {
+        self.keys.start_pairing(
+            self.server_url.clone(),
+            self.account.token.clone(),
+            self.account.id,
+            self.device_name.clone(),
+            Self::paired(),
+        );
+    }
+
+    /// Signs in: as a new local account made on this device, or at the form's server with
+    /// `token` when given, and through the browser otherwise.
+    pub fn begin_account_request(&mut self, form: AccountForm, token: Option<String>) {
+        if !form.remote {
+            if let Some(saved) = self.book.add_local(&self.store, form.display_name) {
+                self.server_url = String::new();
+                self.add_account_open = false;
+                self.events.push(StackEvent::LocalAccountAdded);
+                self.switch_account(saved);
+            }
+            return;
+        }
+        self.book.sign_in(
+            &form.remote_url,
+            Some(form.authorization),
+            token,
+            desk().mailbox(StackState::account_answered),
+        );
+    }
+
+    pub fn account_answered(&mut self, event: accounts::LoginEvent) {
+        let (result, request) = match self.book.answered(event) {
+            Some(accounts::Answered::Browser(browser)) => {
+                self.events
+                    .push(StackEvent::SignInPage(browser.url.clone()));
+                return;
+            }
+            Some(accounts::Answered::Finished(result, request)) => (result, request),
+            None => return,
+        };
+        if self.reauth.is_some() {
+            self.add_account_open = false;
+            self.finish_reauth_request(result);
+            return;
+        }
+        match result {
+            Ok(session) => {
+                if let Some(saved) = self.book.keep(&self.store, session, &request) {
+                    self.server_url = request.url;
+                    self.add_account_open = false;
+                    self.switch_account(saved);
+                }
+            }
+            Err(error) => self.book.error = Some(error),
+        }
+    }
+
+    pub fn begin_reauth_request(&mut self) {
+        let Some(reauth) = &self.reauth else {
+            return;
+        };
+        let account = reauth.account.clone();
+        if self.book.signing_in().is_some() {
+            return;
+        }
+        let ServerLocation::Remote(url) = account.server else {
+            self.reauth.as_mut().unwrap().error = Some(
+                "This local account is no longer available. Create a new local account.".into(),
+            );
+            return;
+        };
+        self.add_account_open = true;
+        self.begin_account_request(
+            AccountForm {
+                remote: true,
+                remote_url: url,
+                authorization: account.authorization.unwrap_or_default(),
+                display_name: String::new(),
+            },
+            None,
+        );
+    }
+
+    pub fn finish_reauth_request(&mut self, result: Result<Session, String>) {
+        let Some(mut reauth) = self.reauth.take() else {
+            return;
+        };
+        match result {
+            Ok(session) => {
+                if session.account != reauth.account.id {
+                    let url = self.server_url.clone();
+                    let token = session.token;
+                    platform::spawn_request(async move {
+                        let _ = accounts::logout(url, token, None).await;
+                    });
+                    reauth.error =
+                        Some("Sign in to the same account to restore this session.".into());
+                    self.reauth = Some(reauth);
+                    return;
+                }
+                let mut updated = reauth.account.clone();
+                updated.id = session.account;
+                updated.email = session.email;
+                updated.name = session.display_name;
+                updated.token = session.token;
+                if let Err(error) = self.store.save_account(&updated) {
+                    reauth.error = Some(error.to_string());
+                    self.reauth = Some(reauth);
+                    return;
+                }
+                self.book.update(&updated);
+                if self.account.server == updated.server && self.account.id == updated.id {
+                    self.account.token = updated.token;
+                }
+                self.organization_error = None;
+                self.organizations_loaded = false;
+                self.organizations_load_failed = false;
+                self.begin_organization_request(OrganizationOperation::Load);
+            }
+            Err(error) => {
+                reauth.error = Some(error);
+                self.reauth = Some(reauth);
+            }
+        }
+    }
+    pub fn resume_organization(&mut self) {
+        if !self.signed_in || self.identity.is_none() || self.organization.is_some() {
+            return;
+        }
+        let last = self
+            .store
+            .last_organization(&self.account)
+            .ok()
+            .flatten()
+            .filter(|organization| Some(organization.id) == self.account.last_organization_id);
+        if let Some(organization) = last {
+            self.open_organization(organization);
+            self.resumed = true;
+            // The dev workspace asked for an organization to open, and one has: an account
+            // added later opens on its organizations, as on a host started without it.
+            self.dev_workspace = false;
+        }
+    }
+
+    pub fn refresh_open_organization(&mut self) -> bool {
+        if !std::mem::take(&mut self.resumed) {
+            return false;
+        }
+        let Some(open) = self.organization.clone() else {
+            return false;
+        };
+        match self
+            .organizations
+            .iter()
+            .find(|organization| organization.id == open.id)
+            .cloned()
+        {
+            Some(listed) if listed == open => {}
+            Some(listed) => {
+                let _ = self
+                    .store
+                    .set_last_organization_details(&self.account, &listed);
+                self.organization = Some(listed);
+                self.publish_role();
+            }
+            None => {
+                let mut account = self.account.clone();
+                account.last_organization_id = None;
+                let _ = self.store.set_last_organization(&account, None);
+                self.switch_account(account);
+            }
+        }
+        true
+    }
+
+    pub fn open_any_organization(&mut self) {
+        if !std::mem::take(&mut self.dev_workspace) || self.organization.is_some() {
+            return;
+        }
+        if let Some(organization) = self.organizations.first().cloned() {
+            self.open_organization(organization);
+        }
+    }
+
+    pub fn publish_role(&self) {
+        be_host_base::watches::publish_stack::<be_sdk_api::RoleWatch>(
+            &self.organization.as_ref().map(|_| self.role()),
+        );
+    }
+
+    pub fn begin_organization_request(&mut self, operation: OrganizationOperation) {
+        if self.pending_organization_request.is_some() {
+            return;
+        }
+        let url = self.server_url.clone();
+        let token = self.account.token.clone();
+        let me = self.me();
+        let account = self.account.id;
+        let cached = self.workspaces.workspaces(&url, account);
+        // A local account's one organization, and its key, are on this device: nothing to ask.
+        let local = (self.account.server == ServerLocation::Local).then(|| {
+            let keys = accounts::Keys {
+                account,
+                recovery: self.identity.map(|identity| {
+                    be_block_keys::RecoverySecret::from_bytes(identity)
+                        .identity()
+                        .public
+                }),
+                sealed: Vec::new(),
+                logs: Vec::new(),
+            };
+            let organization = Organization {
+                id: account,
+                name: "Personal".to_owned(),
+                kind: be_block_protocol::OrganizationKind::Personal,
+                role: OrganizationRole::Editor,
+                escrows: Vec::new(),
+            };
+            (organization, keys)
+        });
+        let work = async move {
+            if let Some((organization, keys)) = local {
+                return match operation {
+                    OrganizationOperation::Load => Ok(OrganizationResult::Loaded(
+                        vec![organization],
+                        keys,
+                        (url, account),
+                    )),
+                    _ => Err(AccountError {
+                        message: "A local account has no server to do that with.".to_owned(),
+                        invalid_token: false,
+                    }),
+                };
+            }
+            let me = || {
+                me.clone().ok_or_else(|| AccountError {
+                    message: "Unlock this account with its recovery phrase first.".to_owned(),
+                    invalid_token: false,
+                })
+            };
+            match operation {
+                OrganizationOperation::Load => {
+                    match accounts::organizations(url.clone(), token.clone()).await {
+                        Ok(organizations) => {
+                            let keys = accounts::keys(url.clone(), token.clone()).await?;
+                            // Shown with or without an organization open, so a new account
+                            // sees them too; while one is open, its stack follows changes.
+                            if let Ok(listed) = accounts::account_notices(url.clone(), token).await
+                            {
+                                notices::account_notices(listed);
+                            }
+                            Ok(OrganizationResult::Loaded(
+                                organizations,
+                                keys,
+                                (url, account),
+                            ))
+                        }
+                        Err(error) if !error.invalid_token => match cached.is_empty() {
+                            true => Err(error),
+                            false => Ok(OrganizationResult::Cached(cached)),
+                        },
+                        Err(error) => Err(error),
+                    }
+                }
+                OrganizationOperation::Create(name) => {
+                    accounts::create_organization(url, token, me()?, name)
+                        .await
+                        .map(OrganizationResult::Created)
+                }
+                OrganizationOperation::LookUp(code) => accounts::invitation(url, token, code)
+                    .await
+                    .map(OrganizationResult::Invitation),
+                OrganizationOperation::Join(code) => {
+                    accounts::accept_invitation(url, token, me()?, code)
+                        .await
+                        .map(OrganizationResult::Joined)
+                }
+                OrganizationOperation::ListAgents => be_host_stack::agents()
+                    .await
+                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
+                    .map_err(|message| AccountError {
+                        message,
+                        invalid_token: false,
+                    }),
+                OrganizationOperation::CreateAgent(name) => {
+                    let created = be_host_stack::create_agent(name).await.map_err(|message| {
+                        AccountError {
+                            message,
+                            invalid_token: false,
+                        }
+                    })?;
+                    let agents = be_host_stack::agents().await.ok();
+                    Ok(OrganizationResult::Agents(agents, Some(created)))
+                }
+                OrganizationOperation::RemoveAgent(account) => be_host_stack::remove_agent(account)
+                    .await
+                    .map(|agents| OrganizationResult::Agents(Some(agents), None))
+                    .map_err(|message| AccountError {
+                        message,
+                        invalid_token: false,
+                    }),
+            }
+        };
+        self.organization_error = None;
+        self.pending_organization_request = Some(request(work, StackState::organization_answered));
+    }
+
+    pub fn organization_answered(
+        &mut self,
+        result: Result<OrganizationResult, OrganizationRequestError>,
+    ) {
+        if !self.signed_in {
+            return;
+        }
+        self.pending_organization_request = None;
+        match result {
+            Ok(OrganizationResult::Cached(organizations)) => {
+                self.organizations = organizations;
+                self.organizations_loaded = true;
+                self.organizations_load_failed = false;
+                self.organizations_cached = true;
+                if self.organization.is_some() || self.joining.is_some() {
+                    return;
+                }
+                if let Some(last_organization_id) = self.account.last_organization_id
+                    && let Some(organization) = self
+                        .organizations
+                        .iter()
+                        .find(|organization| organization.id == last_organization_id)
+                        .cloned()
+                {
+                    self.open_organization(organization);
+                }
+                self.open_any_organization();
+            }
+            Ok(OrganizationResult::Loaded(organizations, keys, (url, account))) => {
+                self.workspaces.set(&url, account, organizations.clone());
+                self.organizations = organizations;
+                self.organizations_loaded = true;
+                self.organizations_load_failed = false;
+                self.organizations_cached = false;
+                // A local account's server is this device: nothing it says is a stranger's.
+                let held = match self.account.server {
+                    ServerLocation::Local => None,
+                    _ => self.identity,
+                };
+                self.keys.loaded(keys, held);
+                if let Some(lost) = self.keys.lost() {
+                    self.organization_error = Some(lost.into());
+                    return;
+                }
+                if self.keys.needs_recovery() {
+                    // A local account's key sits in plaintext beside its database, so
+                    // there is nothing to lose and no phrase to make the user save.
+                    if self.dev_workspace || self.account.server == ServerLocation::Local {
+                        self.keys.skip_confirmation(
+                            self.server_url.clone(),
+                            self.account.token.clone(),
+                            self.identity,
+                            StackState::recovery_saved(),
+                        );
+                    }
+                    return;
+                }
+                if self.keys.needs_unlock(self.identity) {
+                    return;
+                }
+                if self.joining.is_some() {
+                    self.look_up_invite();
+                    return;
+                }
+                if self.refresh_open_organization() {
+                    return;
+                }
+                // The organization already open is not opened again: that restarts its stack
+                // under the first start's requests that are still on their way.
+                if let Some(last_organization_id) = self.account.last_organization_id
+                    && self.organization.as_ref().map(|open| open.id) != Some(last_organization_id)
+                    && let Some(organization) = self
+                        .organizations
+                        .iter()
+                        .find(|organization| organization.id == last_organization_id)
+                        .cloned()
+                {
+                    self.open_organization(organization);
+                }
+                self.open_any_organization();
+            }
+            Ok(OrganizationResult::Created(organization)) => {
+                self.organizations.push(organization.clone());
+                self.organization_created += 1;
+                self.open_organization(organization);
+            }
+            Ok(OrganizationResult::Invitation(invitation)) => {
+                if let Some(joining) = &mut self.joining {
+                    joining.invitation = Some(invitation);
+                }
+            }
+            Ok(OrganizationResult::Joined(organization)) => {
+                self.joining = None;
+                self.account.last_organization_id = Some(organization);
+                self.organizations_loaded = false;
+                self.organizations_load_failed = false;
+                self.begin_organization_request(OrganizationOperation::Load);
+            }
+
+            Ok(OrganizationResult::Agents(agents, created)) => {
+                if let Some(agents) = agents {
+                    self.agents = agents;
+                }
+                if created.is_some() {
+                    self.agent_created = created;
+                }
+            }
+            Err(error) if error.invalid_token => self.begin_reauth(),
+            // A preview read is kept: the account signed in can't take the invitation, and is
+            // told whose it is and offered another account.
+            Err(error)
+                if self.joining.as_ref().is_some_and(|joining| {
+                    joining.preview.is_some() && joining.invitation.is_none()
+                }) =>
+            {
+                if let Some(joining) = &mut self.joining {
+                    joining.refused = Some(error.message);
+                }
+            }
+            Err(error) => {
+                self.joining = self
+                    .joining
+                    .take()
+                    .filter(|joining| joining.invitation.is_some());
+                if !self.organizations_loaded {
+                    self.organizations_load_failed = true;
+                }
+                self.organization_error = Some(error.message);
+            }
+        }
+    }
+
+    pub fn look_up_invite(&mut self) {
+        let Some(joining) = &self.joining else {
+            return;
+        };
+        // Looked up once a preview says it is open, and once per account signed in.
+        let open = joining.preview.as_ref().is_some_and(|preview| {
+            matches!(
+                preview.state,
+                be_block_protocol::InvitationState::Waiting
+                    | be_block_protocol::InvitationState::Opened
+            )
+        });
+        if joining.invitation.is_some() || joining.refused.is_some() || !open {
+            return;
+        }
+        if !joining.link.is_for(&accounts::link_base(&self.server_url)) {
+            self.organization_error = Some(format!(
+                "This invite link is for {}. Switch to an account on that server to join.",
+                joining.link.server.clone().unwrap_or_default()
+            ));
+            self.joining = None;
+            return;
+        }
+        let code = joining.link.code.clone();
+        self.begin_organization_request(OrganizationOperation::LookUp(code));
+    }
+
+    pub fn invitation_previewed(
+        &mut self,
+        previewed: Result<accounts::InvitationPreview, AccountError>,
+    ) {
+        match previewed {
+            Ok(preview) => {
+                if let Some(joining) = &mut self.joining {
+                    joining.preview = Some(preview);
+                }
+                if self.signed_in
+                    && self.organizations_loaded
+                    && !self.keys.needs_recovery()
+                    && self.keys.lost().is_none()
+                {
+                    self.look_up_invite();
+                }
+            }
+            Err(error) => {
+                self.joining = None;
+                self.organization_error = Some(error.message);
+            }
+        }
+    }
+
+    /// Opens the link at `address`, the address a host was opened at, by what its fragment names:
+    /// an invitation's at once, a share's or a contact's once the organization open is ready.
+    /// Answers whether it named one.
+    pub fn open_address(&mut self, address: &str) -> bool {
+        let fragment = address.split_once('#').map_or("", |(_, fragment)| fragment);
+        if fragment.starts_with("invite/") {
+            self.open_invite(address);
+        } else if fragment.starts_with("share/") {
+            self.share_links.open_from_address(address);
+        } else if fragment.starts_with("contact/") {
+            self.contacts.open_from_address(address);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub fn open_invite(&mut self, text: &str) {
+        let Some(link) = InviteLink::parse(text) else {
+            self.organization_error = Some(
+                "That is not an invite link. Copy the whole link from the person who invited you."
+                    .to_owned(),
+            );
+            return;
+        };
+        self.organization_error = None;
+        // The person's own link reads nothing: opening it would mark it opened for them.
+        if self.signed_in
+            && be_host_stack::is_own_invitation(&self.server_url, self.account.id, &link.code)
+        {
+            self.organization_error = Some(
+                "This is your own invite link: send it to the person you want to invite."
+                    .to_owned(),
+            );
+            return;
+        }
+        // Read before signing in at the server the link names, so whoever has no account
+        // here yet sees who invited them and to what.
+        let server = link
+            .server
+            .clone()
+            .unwrap_or_else(|| accounts::link_base(&self.server_url));
+        let code = link.code.clone();
+        self.joining = Some(Joining {
+            link,
+            preview: None,
+            invitation: None,
+            refused: None,
+            _previewing: request(
+                accounts::preview_invitation(server, code),
+                StackState::invitation_previewed,
+            ),
+        });
+    }
+
+    /// What the organization open needs each frame while its block stack runs, whoever runs it
+    /// (be-host's frame, the stack's instance): the organizations listed again once the stack
+    /// connects, the contacts and share links polled, an organization a share link opened
+    /// elsewhere opened, and what its editors watch of the account (its contacts, storage and
+    /// mutes, what its settings keep offline, the reads kinds' layers) published, `changes`
+    /// being what the block stack changed since the last call.
+    pub fn serve_open(&mut self, changes: &be_host_stack::Changes) {
+        let status = be_host_stack::status();
+        // The server ended the account's sign-in: the person is asked to sign in again, as an
+        // organization request refused for its token asks.
+        if status.signed_out && self.signed_in {
+            self.begin_reauth();
+        }
+        let connected = status.connected;
+        if connected && !self.connected {
+            self.retry_organizations();
+        }
+        self.connected = connected;
+        let ready = self.organization.as_ref().is_some_and(|organization| {
+            be_host_stack::installed_for(self.account.id, organization.id)
+        });
+        let local = self.account.server == ServerLocation::Local;
+        let base = accounts::link_base(&self.server_url);
+        self.contacts.poll(&base, ready, local);
+        self.share_links.poll(&base, ready, local);
+        let current = self
+            .organization
+            .as_ref()
+            .map(|organization| organization.id);
+        if let Some(elsewhere) = self.share_links.take_elsewhere(current) {
+            // Listed again, so a guest's new organization is among them, then opened.
+            self.opening_after_link = Some(elsewhere);
+            self.organizations_loaded = false;
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+        if self.organizations_loaded
+            && let Some(wanted) = self.opening_after_link
+            && let Some(organization) = self
+                .organizations
+                .iter()
+                .find(|organization| organization.id == wanted)
+                .cloned()
+        {
+            self.opening_after_link = None;
+            self.open_organization(organization);
+        }
+        if changes.contacts {
+            self.contacts.publish();
+        }
+        publish_storage(changes.storage);
+        if changes.mutes {
+            publish_mutes();
+        }
+        if self.root_settings.loaded() {
+            let settings = &self.root_settings;
+            let company = self
+                .organization
+                .as_ref()
+                .filter(|organization| {
+                    organization.kind == be_block_protocol::OrganizationKind::Company
+                })
+                .map(|organization| organization.id);
+            be_host_stack::offline_choice::publish(
+                &settings.offline_settings(self.client, company),
+                settings.workspaces(),
+                company.is_none(),
+            );
+            for (kind, layers) in
+                settings.reads_moved(be_host_stack::unread::kinds, changes, self.client)
+            {
+                be_host_stack::unread::publish(kind, layers);
+            }
+        }
+    }
+
+    pub fn retry_organizations(&mut self) {
+        if self.pending_organization_request.is_some() || self.reauth.is_some() {
+            return;
+        }
+        if self.organizations_load_failed {
+            self.organizations_load_failed = false;
+        } else if self.organizations_cached {
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+    }
+
+    pub fn load_organizations_if_needed(&mut self) {
+        if !self.organizations_loaded
+            && !self.organizations_load_failed
+            && self.pending_organization_request.is_none()
+            && self.reauth.is_none()
+        {
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+    }
+
+    pub fn key_event(&mut self, event: Option<keys::KeyEvent>) {
+        if !self.signed_in {
+            return;
+        }
+        let secret = match event {
+            Some(keys::KeyEvent::RecoverySaved(secret) | keys::KeyEvent::Unlocked(secret)) => {
+                secret
+            }
+            None => return,
+        };
+        if let Err(error) = self.store.set_identity(&self.account, secret) {
+            self.organization_error = Some(error.to_string());
+            return;
+        }
+        self.identity = Some(secret);
+        if self.organization.is_none() {
+            self.organizations_loaded = false;
+            self.organizations_load_failed = false;
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+    }
+
+    pub fn recovery_saved() -> keys::Answer<()> {
+        desk().mailbox(|stack: &mut StackState, saved| {
+            let event = stack.keys.saved(saved);
+            stack.key_event(event);
+        })
+    }
+
+    pub fn paired() -> keys::Answer<[u8; 32]> {
+        desk().mailbox(|stack: &mut StackState, paired| {
+            let event = stack.keys.paired(paired);
+            stack.key_event(event);
+        })
+    }
+    pub fn open_organization(&mut self, organization: Organization) {
+        self.resumed = false;
+        // What the host held for the organization open before goes.
+        self.events.push(StackEvent::OrganizationOpened);
+        self.forget_root_settings();
+        self.keys.cancel_pairing();
+        self.organization = Some(organization.clone());
+        self.account.last_organization_id = Some(organization.id);
+        let account = self.account.clone();
+        self.book.update(&account);
+        if let Err(error) = self
+            .store
+            .set_last_organization(&self.account, Some(organization.id))
+            .and_then(|()| {
+                self.store
+                    .set_last_organization_details(&self.account, &organization)
+            })
+        {
+            self.organization_error = Some(error.to_string());
+        }
+    }
+
+    /// Opens the dev workspace (be-host's `--dev-workspace`): the account of this device on
+    /// `remote_url`'s server, or a local one, named Dev and added if the device keeps none,
+    /// signed in with `token` if given, opens on its first organization. An organization
+    /// resumed already is the one it asks for: one chosen later is the person's to choose.
+    pub fn open_dev_workspace(&mut self, remote_url: Option<String>, token: Option<String>) {
+        self.dev_workspace = self.organization.is_none();
+        if self.signed_in {
+            return;
+        }
+        let server = match &remote_url {
+            Some(url) => ServerLocation::Remote(url.clone()),
+            None => ServerLocation::Local,
+        };
+        if let Some(account) = self
+            .book
+            .accounts()
+            .iter()
+            .find(|account| account.server == server)
+            .cloned()
+        {
+            self.switch_account(account);
+            return;
+        }
+        self.add_account_open = remote_url.is_some() && token.is_none();
+        self.begin_account_request(
+            AccountForm {
+                remote: remote_url.is_some(),
+                remote_url: remote_url.unwrap_or_default(),
+                authorization: String::new(),
+                display_name: "Dev".to_owned(),
+            },
+            token,
+        );
+    }
+
+    /// The block stack to run for the organization open, its data in `data_dir`, unless it runs
+    /// already or none can: no organization is open, or the account's identity is not known.
+    pub fn stack_config(&self, data_dir: std::path::PathBuf) -> Option<be_host_stack::Config> {
+        let organization = self.organization.as_ref()?.id;
+        let identity = self.identity?;
+        if be_host_stack::installed_for(self.account.id, organization) {
+            return None;
+        }
+        Some(be_host_stack::Config {
+            local: self.account.server == ServerLocation::Local,
+            server_url: self.server_url.clone(),
+            token: self.account.token.clone(),
+            account: self.account.id,
+            organization,
+            identity,
+            display_name: self.account.name.clone(),
+            email: self.account.email.clone(),
+            data_dir,
+            clock: be_block_client::Clock::real(),
+        })
+    }
+
+    /// Tells the editors what the organization open says of the account, as its stack starts:
+    /// the base of its links and its role.
+    pub fn publish_open(&self) {
+        let link_base = match self.server_url.is_empty() {
+            true => String::new(),
+            false => accounts::link_base(&self.server_url),
+        };
+        be_host_base::watches::publish_stack::<be_sdk_api::LinkBaseWatch>(&link_base);
+        self.publish_role();
+    }
+
+    /// Lets go of what was read and chosen of the root settings of the organization open
+    /// before, as another opens.
+    fn forget_root_settings(&mut self) {
+        self.root_settings = root_settings::RootSettings::new(self.root_settings.shell());
+        self.choosing_session = false;
+    }
+
+    pub fn switch_account(&mut self, account: Account) {
+        let server_url = account.server.url();
+        // What the host held for the account signed in before goes.
+        self.events.push(StackEvent::AccountSwitched);
+        self.forget_root_settings();
+        self.organization = None;
+        self.organizations.clear();
+        // A held invite link is looked up again for the account signed in now.
+        if let Some(joining) = &mut self.joining {
+            joining.invitation = None;
+            joining.refused = None;
+        }
+        self.resumed = false;
+        self.organizations_loaded = false;
+        self.organizations_load_failed = false;
+        self.organizations_cached = false;
+        self.pending_organization_request = None;
+        self.organization_error = None;
+        self.reauth = None;
+        self.invitations = invitations::Invitations::default();
+        self.agents_open = false;
+        self.agent_created = None;
+        self.contacts.close();
+        self.members.close();
+        self.keys = keys::KeyState::default();
+        self.identity = self.store.identity(&account).unwrap_or_else(|error| {
+            self.organization_error = Some(error.to_string());
+            None
+        });
+        self.account = account;
+        self.server_url = server_url;
+        self.signed_in = true;
+        if let Err(error) = self.store.set_active_account(&self.account) {
+            self.book.error = Some(error.to_string());
+        }
+        // Made active, it is marked running (`AccountStore::set_active_account`).
+        self.marked_clean = Some(false);
+        self.resume_organization();
+    }
+
+    /// Marks the run clean in the account store while the block stack is `settled`
+    /// (`stack_settled`), and running again once it is not, writing only when that changes: a
+    /// run that ends while it is marked running, however it ends, starts the next on the account
+    /// list (`open`). Whoever runs the stack calls it as the stack changes (be-host's frame, the
+    /// instance's steps).
+    pub fn keep_clean_mark(&mut self, settled: bool) {
+        if self.signed_in {
+            self.mark_clean(settled);
+        }
+    }
+
+    /// The run ended having saved what it held (it stopped, closed or restarts), after which the
+    /// stack is not stepped again to say it settled (`keep_clean_mark`).
+    pub fn ended_cleanly(&mut self) {
+        if self.signed_in {
+            self.mark_clean(true);
+        }
+    }
+
+    fn mark_clean(&mut self, clean: bool) {
+        if self.marked_clean == Some(clean) {
+            return;
+        }
+        let marked = match clean {
+            true => self.store.mark_clean(),
+            false => self.store.mark_running(),
+        };
+        match marked {
+            Ok(()) => self.marked_clean = Some(clean),
+            Err(error) => eprintln!("be-host-core: the run's clean mark was not kept: {error}"),
+        }
+    }
+
+    pub fn forget_account(&mut self, account: &Account) {
+        // A local account has no server to sign out of.
+        if account.server != ServerLocation::Local {
+            self.events.push(StackEvent::SignedOut {
+                url: account.server.url(),
+                token: account.token.clone(),
+                last: self.book.accounts().len() <= 1,
+                push_address: self.store.push_endpoint().ok().flatten(),
+            });
+        }
+        if !self.book.forget(&self.store, account) {
+            return;
+        }
+        if self.account.server == account.server && self.account.id == account.id {
+            self.signed_in = false;
+        }
+    }
+
+    pub fn log_out_account(&mut self, account: &Account) {
+        if account.server == ServerLocation::Local {
+            self.removing_account = Some(account.clone());
+            return;
+        }
+        self.forget_account(account);
+    }
+
+    pub fn account_by_key(&self, key: &str) -> Option<Account> {
+        self.book.by_key(key)
+    }
+
+    pub fn me(&self) -> Option<accounts::Me> {
+        Some(accounts::Me {
+            account: self.account.id,
+            identity: self.identity?,
+            display_name: self.account.name.clone(),
+            email: self.account.email.clone(),
+        })
+    }
+
+    /// The account's role in the organization open, a member while none is: an administrator
+    /// only of a company.
+    pub fn role(&self) -> be_sdk_api::AccountRole {
+        match self.organization.as_ref() {
+            Some(organization) if organization.role == OrganizationRole::Guest => {
+                be_sdk_api::AccountRole::Guest
+            }
+            Some(organization)
+                if organization.kind == be_block_protocol::OrganizationKind::Company
+                    && organization.role == OrganizationRole::Administrator =>
+            {
+                be_sdk_api::AccountRole::Administrator
+            }
+            _ => be_sdk_api::AccountRole::Member,
+        }
+    }
+
+    pub fn locked(&self) -> bool {
+        self.identity.is_none() || self.keys.needs_unlock(self.identity)
+    }
+
+    pub fn begin_reauth(&mut self) {
+        if self.reauth.is_some() {
+            return;
+        }
+        self.reauth = Some(ReauthState {
+            account: self.account.clone(),
+            error: None,
+        });
+    }
+
+    /// Leaving answered: done, or refused with why, which the leave dialog shows.
+    pub fn left(&mut self, left: Result<(), String>) {
+        self.leave_answers = None;
+        match left {
+            Ok(()) => {
+                self.leaving = None;
+                self.leave_refused = None;
+            }
+            Err(refused) => self.leave_refused = Some(refused),
+        }
+    }
+
+    /// Approving a pairing request answered: a refusal stays on the request's dialog.
+    pub fn pairing_approved(&mut self, from: u64, approved: Result<(), String>) {
+        self.pairing_answers.remove(&from);
+        match approved {
+            Ok(()) => self.pairing_refused.remove(&from),
+            Err(refused) => self.pairing_refused.insert(from, refused),
+        };
+    }
+}
+
+/// Whether the block stack this process runs is settled with nothing unsaved, as
+/// `StackState::keep_clean_mark` takes it (`be_host_stack::could_end_now`).
+pub fn stack_settled() -> bool {
+    be_host_stack::could_end_now()
+}
+
+#[cfg(test)]
+mod tests;
+
+/// Follows the account's storage while an editor watches it, and publishes each answer.
+fn publish_storage(changed: bool) {
+    be_host_stack::watch_storage(be_host_base::watches::watched::<
+        be_sdk_api::StorageUsageWatch,
+    >());
+    if !changed {
+        return;
+    }
+    let usage = be_host_stack::storage_usage().map(|usage| be_sdk_api::AccountStorage {
+        held: usage.held,
+        pending: usage.pending,
+        quota: usage.quota,
+    });
+    be_host_base::watches::publish_stack::<be_sdk_api::StorageUsageWatch>(&usage);
+}
+
+/// Publishes the account's mutes, which the block stack read anew.
+fn publish_mutes() {
+    let mutes = be_host_stack::mutes().map(|mutes| {
+        mutes
+            .into_iter()
+            .map(|(block, mode)| be_sdk_api::BlockMute {
+                block: block.into_bytes(),
+                mode: be_host_stack::app_graph::mute_to(mode),
+            })
+            .collect::<Vec<_>>()
+    });
+    be_host_base::watches::publish_stack::<be_sdk_api::MutesWatch>(&mutes);
+}

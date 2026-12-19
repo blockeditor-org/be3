@@ -25,7 +25,7 @@
 # It prints the two files to upload and the sha256 and size of each.
 set -euo pipefail
 
-# The `v8` crate version crates/be-wasm-host/Cargo.toml pins, and
+# The `v8` crate version projects/be3/crates/be-wasm-host/Cargo.toml pins, and
 # third-party/v8/BUCK's _VERSION.
 version=152.2.0
 target=aarch64-linux-android

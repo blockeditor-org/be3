@@ -1,0 +1,25 @@
+[package]
+name = "be-host-audio"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# The device's sound output the host serves the apps it grants `audio` (be3:capabilities): PCM
+# the apps decoded themselves, played natively. The web's is still to come
+# (projects/be3/plans/host_as_platform_adapter.md, step 29).
+[dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+
+# rodio (via cpal) reaches ALSA/CoreAudio/WASAPI on desktop and Oboe on Android, and converts each
+# stream's rate and channels to the device's; its decoders stay off, as the apps decode.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rodio.workspace = true
+
+# Oboe links the NDK's shared libc++, which the APK ships (projects/be3/buck/android/defs.bzl), rather than
+# its static one: V8 brings its own libc++, whose std:: exception classes the static one would
+# define again, so be-host would not link (projects/be3/decisions/one_cpp_runtime_beside_v8_on_android.md).
+[target.'cfg(target_os = "android")'.dependencies]
+cpal = { workspace = true, features = ["oboe-shared-stdcxx"] }
+
+[lints]
+workspace = true

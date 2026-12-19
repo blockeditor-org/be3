@@ -1,0 +1,44 @@
+[package]
+name = "beui-demo"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "demo"
+path = "src/main.rs"
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-lib-motion = { path = "../be-lib-motion" }
+beui = { path = "../beui" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+beui-text-editor-core = { path = "../beui-text-editor-core" }
+
+# The window and the browser's entry, src/main.rs, which runs natively and in a browser
+# (web_program in BUCK): cargo plans no binary for the browser, so BUCK adds it there.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+beui-host-window = { path = "../beui-host-window" }
+
+[dev-dependencies]
+beui-core = { path = "../beui-core" }
+beui-devtools = { path = "../beui-devtools" }
+be-tool-bench = { path = "../be-tool-bench" }
+beui-host = { path = "../beui-host" }
+beui-inspector = { path = "../beui-inspector" }
+be-sdk-test = { path = "../be-sdk-test" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+beui-layer-space = { path = "../beui-layer-space" }
+beui-runner = { path = "../beui-runner" }
+beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
+pollster.workspace = true
+
+[lints]
+workspace = true
+
+[[example]]
+name = "open-bench"
+
+[[example]]
+name = "space-bench"

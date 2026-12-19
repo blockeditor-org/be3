@@ -1,0 +1,422 @@
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StepTime {
+    pub step: Duration,
+    pub gpu: Duration,
+    pub submit: Duration,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Deadline {
+    at: Instant,
+}
+
+impl Deadline {
+    pub fn after(budget: Duration) -> Self {
+        Self {
+            at: Instant::now() + budget,
+        }
+    }
+
+    pub fn at(at: Instant) -> Self {
+        Self { at }
+    }
+
+    pub fn remaining(self) -> Option<Duration> {
+        self.at.checked_duration_since(Instant::now())
+    }
+}
+
+pub const STOPPED: &str = "The app worker stopped.";
+pub const NOT_RESPONDING: &str = "The app stopped responding.";
+pub const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub trait Presented {
+    fn surface(&self) -> u32;
+}
+
+impl Presented for std::convert::Infallible {
+    fn surface(&self) -> u32 {
+        match *self {}
+    }
+}
+
+pub struct Produced<P> {
+    pub outbound: Vec<Vec<u8>>,
+    pub presented: Vec<P>,
+    /// The surfaces the guest let go of in the step, before it presented `presented`: a host
+    /// that holds what a surface presented drops it.
+    pub released: Vec<u32>,
+    pub painted: bool,
+    pub took: StepTime,
+}
+
+impl<P> Produced<P> {
+    pub fn sent(outbound: Vec<Vec<u8>>, took: StepTime) -> Self {
+        Self {
+            outbound,
+            presented: Vec::new(),
+            released: Vec::new(),
+            painted: false,
+            took,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.outbound.is_empty() && !self.painted
+    }
+}
+
+pub enum Event<P> {
+    Ready(Produced<P>),
+    /// A step on the frames the host sent, or one the guest woke itself for.
+    Stepped(Produced<P>),
+    /// A step the guest's own host ran on its thread for answers it gave it itself
+    /// (`thread::HostSteps`), which the host never asked for and does not count as in flight.
+    Ran(Produced<P>),
+    Failed(String),
+}
+
+impl<P> Event<P> {
+    pub fn quiet(&self, woken: bool) -> bool {
+        !woken
+            && matches!(self, Self::Stepped(produced) | Self::Ran(produced) if produced.is_empty())
+    }
+}
+
+pub fn wakes(quiet: bool, waiting: &AtomicBool) -> bool {
+    !quiet || waiting.load(Ordering::SeqCst)
+}
+
+pub enum Received<P> {
+    Event(Event<P>),
+    Empty,
+    Stopped,
+}
+
+pub trait Channel {
+    type Presented: Presented;
+
+    fn step(&mut self, frames: Vec<Vec<u8>>) -> bool;
+
+    fn receive(&mut self) -> Received<Self::Presented>;
+
+    fn take_woken(&mut self) -> bool;
+
+    fn wait(&mut self, _timeout: Duration) -> Option<Received<Self::Presented>> {
+        None
+    }
+}
+
+impl<C: Channel + ?Sized> Channel for Box<C> {
+    type Presented = C::Presented;
+
+    fn step(&mut self, frames: Vec<Vec<u8>>) -> bool {
+        (**self).step(frames)
+    }
+
+    fn receive(&mut self) -> Received<Self::Presented> {
+        (**self).receive()
+    }
+
+    fn take_woken(&mut self) -> bool {
+        (**self).take_woken()
+    }
+
+    fn wait(&mut self, timeout: Duration) -> Option<Received<Self::Presented>> {
+        (**self).wait(timeout)
+    }
+}
+
+pub struct Worker<C: Channel> {
+    pub channel: C,
+    pending: Vec<Vec<u8>>,
+    /// Where in `pending` a step must end (`barrier`): frames on either side go in steps of
+    /// their own.
+    barriers: std::collections::VecDeque<usize>,
+    /// How many frames it was handed in all (`queued`).
+    queued: u64,
+    waiting: Arc<AtomicBool>,
+    received: Vec<Vec<u8>>,
+    ready: bool,
+    stepping: bool,
+    /// Whether the step in flight, or the last one, works on frames the host sent: from a step
+    /// that took them through the steps the guest woke itself for straight after.
+    carrying: bool,
+    presented: Vec<C::Presented>,
+    /// The surfaces the guest let go of since `take_released`, and has not presented again.
+    released: Vec<u32>,
+    presents: u64,
+    took: Option<StepTime>,
+    stepped: (u64, Duration),
+    steps: u64,
+    watched: Option<(u64, Duration)>,
+    /// The ops either side started on the channel and has had no answer to, read from the frames
+    /// that pass through: what `awaited` names.
+    ops: be_wasm_ops::open::OpenOps,
+}
+
+impl<C: Channel> Worker<C> {
+    pub fn new(channel: C, waiting: Arc<AtomicBool>) -> Self {
+        Self {
+            channel,
+            pending: Vec::new(),
+            barriers: std::collections::VecDeque::new(),
+            queued: 0,
+            waiting,
+            received: Vec::new(),
+            ready: false,
+            stepping: false,
+            carrying: false,
+            presented: Vec::new(),
+            released: Vec::new(),
+            presents: 0,
+            took: None,
+            stepped: (0, Duration::ZERO),
+            steps: 0,
+            watched: None,
+            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
+        }
+    }
+
+    /// The awaited ops open on the channel (`be_wasm_ops::open`), each by the side that waits
+    /// (the host, or the guest: `Side::Guest`) and its method's name: each holds up settle until
+    /// it is answered, whichever side owes the answer. A frame that is not an op's (a worker's
+    /// own messages) is no op.
+    pub fn awaited(&self) -> Vec<(be_wasm_ops::Side, String)> {
+        self.ops.awaited_names()
+    }
+
+    pub fn ready(&self) -> bool {
+        self.ready
+    }
+
+    /// The channel to the guest, for what the host hands it beside its frames.
+    pub fn channel(&self) -> &C {
+        &self.channel
+    }
+
+    pub fn queue(&mut self, frames: Vec<Vec<u8>>) -> Option<String> {
+        for frame in &frames {
+            let _ = self.ops.relayed(frame);
+        }
+        self.queued += frames.len() as u64;
+        self.pending.extend(frames);
+        if self.pending.is_empty() {
+            return None;
+        }
+        self.waiting.store(true, Ordering::SeqCst);
+        self.poll()
+    }
+
+    /// How many frames it was handed in all: what the guest has taken in once it stepped on as
+    /// many (a regrant given now takes effect after them, `barrier`).
+    pub fn queued(&self) -> u64 {
+        self.queued
+    }
+
+    /// How many of the frames it was handed it has stepped the guest with, or sent to be (the
+    /// rest wait, `queued`).
+    pub fn sent(&self) -> u64 {
+        self.queued - self.pending.len() as u64
+    }
+
+    /// Ends a step after the frames queued so far: those queued after go in a step of their own,
+    /// so what happens between them (a grant changed) falls between two steps.
+    pub fn barrier(&mut self) {
+        let at = self.pending.len();
+        if at > 0 && self.barriers.back() != Some(&at) {
+            self.barriers.push_back(at);
+        }
+    }
+
+    pub fn poll(&mut self) -> Option<String> {
+        loop {
+            match self.channel.receive() {
+                Received::Event(event) => {
+                    if let Some(failure) = self.handle(event) {
+                        return Some(failure);
+                    }
+                }
+                Received::Empty => break,
+                Received::Stopped => return Some(STOPPED.to_owned()),
+            }
+        }
+        if !self.ready || self.stepping {
+            return None;
+        }
+        // Nothing of the host's is in flight once no step is and no frames wait: the steps the
+        // guest's worker runs on its own from here (its timers' and sockets' answers) wake the
+        // host only for what they send, or an idle page would draw a frame for each.
+        if !self.channel.take_woken() && self.pending.is_empty() {
+            self.carrying = false;
+            self.waiting.store(false, Ordering::SeqCst);
+            return None;
+        }
+        // A step the guest woke itself for straight after one that took the host's frames
+        // finishes what those frames started (an answer it takes in one step and acts on in the
+        // next), so it is in flight as theirs was. One it wakes for later, on its own, is not.
+        let carrying = !self.pending.is_empty() || self.carrying;
+        self.waiting.store(carrying, Ordering::SeqCst);
+        let batch = match self.barriers.pop_front() {
+            Some(at) => {
+                let rest = self.pending.split_off(at);
+                for barrier in &mut self.barriers {
+                    *barrier -= at;
+                }
+                std::mem::replace(&mut self.pending, rest)
+            }
+            None => std::mem::take(&mut self.pending),
+        };
+        if !self.channel.step(batch) {
+            return Some(STOPPED.to_owned());
+        }
+        self.stepping = true;
+        self.steps += 1;
+        self.carrying = carrying;
+        None
+    }
+
+    pub fn wait(&mut self, deadline: Deadline) -> Result<bool, String> {
+        let Some(timeout) = deadline.remaining() else {
+            return Ok(false);
+        };
+        match self.channel.wait(timeout) {
+            None | Some(Received::Empty) => Ok(false),
+            Some(Received::Stopped) => Err(STOPPED.to_owned()),
+            Some(Received::Event(event)) => match self.handle(event).or_else(|| self.poll()) {
+                Some(failure) => Err(failure),
+                None => Ok(true),
+            },
+        }
+    }
+
+    pub fn hung(&mut self, now: Duration) -> Result<Option<Duration>, String> {
+        if !self.stepping {
+            self.watched = None;
+            return Ok(None);
+        }
+        let since = match self.watched {
+            Some((step, since)) if step == self.steps => since,
+            _ => {
+                self.watched = Some((self.steps, now));
+                now
+            }
+        };
+        match STEP_TIMEOUT.checked_sub(now.saturating_sub(since)) {
+            Some(left) if !left.is_zero() => Ok(Some(left)),
+            _ => Err(NOT_RESPONDING.to_owned()),
+        }
+    }
+
+    pub fn settled(&self) -> bool {
+        self.unsettled().is_none()
+    }
+
+    /// Whether the guest has no step in flight, not even one it woke itself for, and no frames
+    /// wait for one or for it to start.
+    pub fn idle(&self) -> bool {
+        !self.stepping && self.pending.is_empty()
+    }
+
+    /// Whether frames wait for the guest to start, which `unsettled` leaves to whoever starts
+    /// it to say.
+    pub fn starting_with_frames(&self) -> bool {
+        !self.ready && !self.pending.is_empty()
+    }
+
+    /// Whether the guest sent frames no one took yet (`take_received`).
+    pub fn has_received(&self) -> bool {
+        !self.received.is_empty()
+    }
+
+    /// Why the worker is not settled (`settled`), if it is not.
+    pub fn unsettled(&self) -> Option<&'static str> {
+        if !self.ready {
+            return None;
+        }
+        if !self.pending.is_empty() {
+            return Some(match self.stepping {
+                true => "frames wait for the step in flight to end",
+                false => "frames wait for a step",
+            });
+        }
+        (self.stepping && self.carrying).then_some("a step on the host's frames is in flight")
+    }
+
+    pub fn take_received(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.received)
+    }
+
+    pub fn take_presented(&mut self) -> Option<(Vec<C::Presented>, u64)> {
+        if self.presented.is_empty() {
+            return None;
+        }
+        Some((std::mem::take(&mut self.presented), self.presents))
+    }
+
+    /// The surfaces the guest let go of since the last call, and has not presented again.
+    pub fn take_released(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.released)
+    }
+
+    pub fn take_took(&mut self) -> Option<StepTime> {
+        self.took.take()
+    }
+
+    pub fn take_stepped(&mut self) -> (u64, Duration) {
+        std::mem::replace(&mut self.stepped, (0, Duration::ZERO))
+    }
+
+    fn handle(&mut self, event: Event<C::Presented>) -> Option<String> {
+        match event {
+            Event::Ready(produced) => {
+                self.ready = true;
+                self.absorb(produced);
+            }
+            Event::Stepped(produced) => {
+                self.stepping = false;
+                self.stepped.0 += 1;
+                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.absorb(produced);
+            }
+            Event::Ran(produced) => self.absorb(produced),
+            Event::Failed(error) => return Some(error),
+        }
+        None
+    }
+
+    fn absorb(&mut self, produced: Produced<C::Presented>) {
+        for frame in &produced.outbound {
+            let _ = self.ops.relayed(frame);
+        }
+        self.received.extend(produced.outbound);
+        for surface in produced.released {
+            self.presented.retain(|held| held.surface() != surface);
+            if !self.released.contains(&surface) {
+                self.released.push(surface);
+            }
+        }
+        for presented in produced.presented {
+            self.released
+                .retain(|surface| *surface != presented.surface());
+            self.presented
+                .retain(|held| held.surface() != presented.surface());
+            self.presented.push(presented);
+        }
+        if produced.painted {
+            self.took = Some(produced.took);
+            self.presents += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

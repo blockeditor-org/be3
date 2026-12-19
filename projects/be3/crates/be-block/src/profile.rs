@@ -1,0 +1,46 @@
+use be_block_content::ViewStateKind;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+pub const FILES_EDITOR: Uuid = Uuid::from_u128(0x9026_bab5_b23e_4b81_a693_d3a2_5090_5f9e);
+pub const MAX_RECENT: usize = 20;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RecentBlock {
+    pub block: Uuid,
+    pub block_type: Uuid,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Recents(pub Vec<RecentBlock>);
+
+/// Kept in a workspace's profile view.
+impl ViewStateKind for Recents {
+    const ID: Uuid = Uuid::from_u128(0x7072_6f66_696c_652d_7265_6365_6e74_0001);
+}
+
+impl Recents {
+    pub fn visit(&self, block: Uuid, block_type: Uuid) -> Option<Self> {
+        let entry = RecentBlock { block, block_type };
+        if self.0.first() == Some(&entry) {
+            return None;
+        }
+        let recent = std::iter::once(entry)
+            .chain(self.0.iter().copied().filter(|held| held.block != block))
+            .take(MAX_RECENT)
+            .collect();
+        Some(Self(recent))
+    }
+
+    pub fn forget(&self, block: Uuid) -> Option<Self> {
+        self.0.iter().any(|held| held.block == block).then(|| {
+            Self(
+                self.0
+                    .iter()
+                    .copied()
+                    .filter(|held| held.block != block)
+                    .collect(),
+            )
+        })
+    }
+}

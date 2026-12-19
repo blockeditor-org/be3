@@ -1,0 +1,31 @@
+use be_sdk_api::{
+    AppIdentity, EditorInstanceId, Hello, ScreenId, SurfaceSupport,
+    accesskit::{NodeId, TreeId},
+};
+
+use super::*;
+
+mod what_comes_with_a_frame_asks_for_one_however_it_is_sent;
+mod what_is_sent_asks_for_a_frame_and_waits_for_the_session;
+
+fn running() -> Run<()> {
+    let mut run = Run::new(Session::new("Test", None), true, Preferences::default());
+    connect(&mut run);
+    run
+}
+
+/// Starts the run's session and connects the app.
+fn connect(run: &mut Run<()>) {
+    run.session.start(0);
+    run.session.connect(
+        &Hello {
+            app: AppIdentity {
+                id: "demo".into(),
+                name: "Demo".into(),
+                version: "1".into(),
+            },
+            surface: SurfaceSupport::None,
+        },
+        run.preferences(),
+    );
+}

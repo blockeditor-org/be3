@@ -52,47 +52,47 @@
   "buck2": {
     "files": {
       "buck2-aarch64-apple-darwin.zst": {
-        "sha256": "aacdf7cabe34b9b5dc74866b8dcf7410cdbae3ad2dccef45b7ee9851cb781528",
-        "size": 34806620,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-aarch64-apple-darwin.zst"
+        "sha256": "4bc5ccbb9bb5362391b5009735e6afb30f59b3b22407ddaf5819b566d678f937",
+        "size": 24129455,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/buck2-aarch64-apple-darwin.zst"
       },
       "buck2-aarch64-pc-windows-msvc.exe.zst": {
-        "sha256": "58edb0718e3b89a3f875129cc72640f2f4cb80487ec42057eb88447519dff0cf",
-        "size": 30572186,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-aarch64-pc-windows-msvc.exe.zst"
+        "sha256": "9acbb697495579c1c0dfd4dbc76fbe703c59759bf82f86338b60902689093d6f",
+        "size": 21390613,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/buck2-aarch64-pc-windows-msvc.exe.zst"
       },
       "buck2-aarch64-unknown-linux-gnu.zst": {
-        "sha256": "e35027a8e3f702fd9f080074ac64ebc80e2a0fe8d669d46d85afc31b0ec4a463",
-        "size": 38370160,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-aarch64-unknown-linux-gnu.zst"
+        "sha256": "65aca6adfae6d56642eab59eef1f5cd69f148e8f8bef2eb601a0963674782a1f",
+        "size": 27651205,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/buck2-aarch64-unknown-linux-gnu.zst"
       },
       "buck2-x86_64-apple-darwin.zst": {
-        "sha256": "af1e51f198ecccfc41b9d960a2c79bb16f01e238f7169a86989caed9440fba0d",
-        "size": 36988734,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-apple-darwin.zst"
+        "sha256": "d4c0f2f43d70a71e25107849d0bb7e04fa01a8f051a4c6f84efd69a747610d4a",
+        "size": 25124063,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/buck2-x86_64-apple-darwin.zst"
       },
       "buck2-x86_64-pc-windows-msvc.exe.zst": {
-        "sha256": "1f0619b285ee3cbdc562a38b70f2636f73e8233b2f5156aef93e9e8a00079e2c",
-        "size": 32085035,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-pc-windows-msvc.exe.zst"
+        "sha256": "a7d8010ba158a396cdf76ab7b6cbd4d89ff3bca99f753c9d3760d0129dac1423",
+        "size": 22280945,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/buck2-x86_64-pc-windows-msvc.exe.zst"
       },
       "buck2-x86_64-unknown-linux-gnu.zst": {
-        "sha256": "1268fce33fb61273091dd5dd8c60b65de1521a3caa36b88983813e882b7ffd89",
-        "size": 39587698,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-unknown-linux-gnu.zst"
+        "sha256": "bee8117b790b6bf39f6c94ae2c4e3a1105db940c2fd4ede2e8624b34acb0d8e8",
+        "size": 27616131,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/buck2-x86_64-unknown-linux-gnu.zst"
       },
       "rust-project-x86_64-unknown-linux-gnu.zst": {
-        "sha256": "d3300715308a7c2d686b82549e203db904a4bce351091c11e7bfec6059c6e83b",
-        "size": 1110551,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/rust-project-x86_64-unknown-linux-gnu.zst"
+        "sha256": "e545508bb9d88f614b40784412e9aff98404869703bcbebd5caf7f2f2126e3c1",
+        "size": 940738,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/rust-project-x86_64-unknown-linux-gnu.zst"
       },
       "starlark_fmt-x86_64-unknown-linux-gnu.zst": {
-        "sha256": "7235fa17c2d937da5c509a7576049239a1aca854369863075cebf9ff181033ca",
-        "size": 2512157,
-        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/starlark_fmt-x86_64-unknown-linux-gnu.zst"
+        "sha256": "c2ef3c808b66da72be85b868a68b3d27cfd6d3fd73df7d1410822e3c0df64fb8",
+        "size": 2133644,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-12-01/starlark_fmt-x86_64-unknown-linux-gnu.zst"
       }
     },
-    "version": "2026-09-15"
+    "version": "2026-12-01"
   },
   "caddy": {
     "files": {

@@ -1,0 +1,18 @@
+[package]
+name = "be-sdk-shell"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-lib-quoted-name = { path = "../be-lib-quoted-name" }
+beui = { path = "../beui" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+be-type-settings = { path = "../be-type-settings" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[lints]
+workspace = true

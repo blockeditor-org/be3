@@ -1,0 +1,29 @@
+[package]
+name = "be-sdk-library-beui"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+beui = { path = "../beui" }
+be-sdk-beui-platform = { path = "../be-sdk-beui-platform" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+# Vello's GPU renderer, for beui-renderer-wgpu and for apps that draw with it
+# directly (projects/be3/decisions/beui_draws_with_vello.md). wgpu's `webgl` is not wanted: the browser
+# build runs wgpu over be3:gpu; nor `text`: beui shapes and draws its own glyphs.
+vello_gpu = { workspace = true, features = [
+    "wgpu",
+    "wgpu_external_texture",
+    "gradient_sweep",
+    "blurred_rounded_rect",
+    "full_image_support",
+] }
+# Without `png` (the font stack decodes strikes itself), `pico_svg`, or
+# `multithreading` (projects/be3/decisions/guests_are_single_threaded.md).
+vello_common.workspace = true
+
+[lints]
+workspace = true

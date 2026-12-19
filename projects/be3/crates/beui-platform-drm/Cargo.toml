@@ -1,0 +1,34 @@
+[package]
+name = "beui-platform-drm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-wasm-panic = { path = "../be-wasm-panic" }
+be-lib-dmabuf = { path = "../be-lib-dmabuf" }
+be-lib-texture-readback = { path = "../be-lib-texture-readback" }
+beui = { path = "../beui" }
+beui-host = { path = "../beui-host" }
+beui-core = { path = "../beui-core" }
+beui-types = { path = "../beui-types" }
+beui-runner = { path = "../beui-runner" }
+rustix = { workspace = true, features = ["event"] }
+smithay = { workspace = true, features = [
+    "backend_drm",
+    "backend_gbm",
+    "backend_libinput",
+    "backend_session_libseat",
+    "backend_udev",
+] }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+wgpu = { workspace = true, features = ["vulkan"] }
+
+[dev-dependencies]
+be-lib-layers = { path = "../be-lib-layers" }
+beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+
+[lints]
+workspace = true

@@ -1,0 +1,166 @@
+# Backlog
+
+Depends on: none.
+
+The running to-do list, grouped. Every item says what "done" looks like.
+Fixed items are removed as they land.
+
+## 12. Large folders
+
+- **A folder listed again as each block made in it drains.** The host asks for a shown
+  folder's `Children` listing again after the drain sends each creation in it
+  (`Graph::relist_around` on `Drained::Created`), and each answer is the whole folder: the
+  server's pages, `Refs::listed` and `Graph::listed` are each linear in it, so making N
+  blocks in a shown folder reads O(N²) in all, bounded only by the relists coalescing while
+  one is under way. Measured on debug builds, a re-read of 1000 children took about 17 ms,
+  of which `Refs::listed` was 1.4 ms: the answer, not applying it, is the cost. Parked until
+  measured to hurt (an import of thousands of files into a shown folder, say). Done when: the folder is
+  brought up to date from what changed (the tree pages the graph already follows, or the
+  block's own summary) rather than listed whole, with a test bounding the listings read per
+  block made.
+
+## 22. Headless runtime
+
+- **A deployed `be` running apps.** Reading manifests and type modules from a
+  deployed `be`'s release (checked against the `app-hashes.json` its
+  `build-info.json` pins) and `be BLOCK host` have run only against apps staged
+  beside a `be` built here, never a real deploy: only releases deployed after
+  them name their `apps`. Done when a deployed `be` has read a block type and
+  hosted a block from its release, or a test serves a release as the mirror does.
+
+## 40. The desktop picker by keyboard
+
+The desktop app's picker (be-app-desktop's root/picker.rs, offered on a host that picks which
+windows show, as the Windows host's `--desktop` does) has no test that its rows are reachable
+by keyboard and what they announce. Done when: a be-app-desktop test, with a pickable list published
+as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
+announces in its accessibility tree.
+
+## 48. The network capability's loose ends
+
+Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
+natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities-shim):
+- **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
+  for its origin (the gateway's credential among them), which is fine while plugins are trusted
+  (projects/be3/decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
+  the credential granted to an instance only for the hosts it may reach.
+
+## 49. A build that downloads only what it is asked for
+
+`./scripts/buck build` downloads every target it builds, so a wide check (`//projects/<project>/crates/X:`) costs
+gigabytes unless the caller passes `-M none` (projects/monorepo/guides/buck2.md). `materializations =
+deferred_skip_final_artifacts` in `.buckconfig` was tried and taken out: it also kept what BXL
+scripts ensure off the disk, so verify's autofixes and paintings and buckify's generated facts were
+never written. Done when: the bootstrap passes `-M none` to `build` unless the command names `-M`,
+`--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
+--update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
+
+## 56. Replicas and keys
+
+- **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
+  itself offline for a while after its connection is back. Done when: the flag follows the
+  connection's state as it changes, with a test that reconnects and sees it online in the
+  same settle.
+- **A diverged replica's journaled edits after it closes.** Decided: keep them, give them again,
+  and make them a conflict where they no longer apply. Today a replica that has diverged (or
+  whose seal cannot merge) keeps its journaled, unsealed edits only in the device journal when
+  it closes, and reopening online passes them over because the server has a journal. Done when: on
+  close they go somewhere durable (the device journal or a kept submission); reopening offers
+  them again even online; edits that no longer apply become a conflict record
+  (projects/be3/guides/blocks/version_control.md), with a be-block-type-host test that makes a replica
+  really diverge.
+- **An administrator's new phrase and a member's write.** A member's write that races an
+  administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
+  shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
+
+## 57. Server and test API
+
+- **A mailbox target for a client's own letters.** A client that sends a letter on its own (not
+  answering one) has no mailbox target of its own to send to. Done when: a target for it in the
+  server's mailbox API, used by the callers that work around it today.
+- **Waiting for a take.** Tests that wait for a dragged or carried item to be taken poll the
+  editor by hand. Done when: a `BeuiTest` helper in be-sdk-test that waits on the take as an explicit
+  signal, used by those tests.
+
+## 58. Dependencies and tools
+
+- **The bootstrap pin's leftovers.** `scripts/internal/pins` still holds `buck2_version`,
+  `cargo_version` and the cargo sizes, and mentions the lfs.pfg.pw mirror, though
+  projects/monorepo/crates/be-tool-bootstrap now reads buck2 and cargo from third-party/dependencies.json
+  (`deps::version`, `deps::locked`) and scripts/internal/bootstrap.sh reads only the bootstrap's
+  own lines and `bootstrap_from`. Done when: those lines and their comments go, once the pinned
+  bootstrap release is one that does not read them.
+- **The direct-download lint is easy to miss.** `direct_downloads` (projects/monorepo/crates/be-tool-bootstrap,
+  `deps.rs`) scans only `BUCK` and `*.bzl` under projects/ and third-party/, and only a
+  call on one line. Done when: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and
+  matches a rule named on one line and called on the next.
+- **A key in a cloud session.** `be_lib_prompt::Saved::require` fails in a cloud session where
+  the proxy injects the real key. Done when: its message says to set the variable to any value
+  there (`BE3_DEPS_STORAGE_KEY=proxy-injected`), as projects/monorepo/guides/dependencies.md does.
+- **`~/.config/be3`'s permissions.** `save_private` writes its files 0600 but makes the
+  directory with default permissions. Done when: the directory is made 0700.
+- **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
+  upload, a 404, or another error. Done when: those paths tested against a fake storage zone.
+
+## 59. Audits
+
+- **Crypto as small and simple as it can be.** None of the block stack's cryptography
+  (be-block-keys, sealing, signed access, escrow, pairing) has been reviewed yet; it is made as
+  small and simple as it can be before it is frozen and properly reviewed, so this is ordinary
+  simplification work. Look for parallel ways to do one thing, hand-rolled constructions where a
+  standard one fits, keys used for two purposes and missing domain separation, and fix what is
+  unsafe along the way. Done when: findings fixed or written as backlog items, and
+  projects/be3/guides/blocks/keys.md current.
+
+## 60. Flaky host tests
+
+Each fails a whole `./scripts/verify` when it flakes.
+
+- **`root-push-web-host-test`** (projects/be3/crates/be-host,
+  `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
+  of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
+  page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
+  in 35 fresh runs on the build server (about 2.4 GB resident at most). The suspected cause is
+  memory: two pages' renderers peak near 1.5 GB each while the second boots. Two causes of waste
+  are fixed: the gpu shim held the planner's JSON of every library export (35 MB a drawing
+  worker, now 3 to 9 MB), and app workers kept the bytes of the modules they fetched (327 MB of
+  the renderer's array_buffer partition, freed now once linked). Together they took the
+  browser's peak while Ada boots from 5.04 GB to 4.43 GB, the second renderer's from 1.98 GB to
+  1.50 GB, and both pages settled from 2.63 GB to 2.45 GB. Left unexplained: 490 MB of malloc
+  in the renderer and 516 MB in the gpu process, which the memory-infra dump does not break
+  down. The apps' own modules (be_root 24 MB, file_tree 37 MB, workspace_ui 50 MB) link next
+  to nothing the libraries have (0.2 to 0.5 MB of identical functions each): about half of each
+  is its name section, kept for backtraces (projects/be3/buck/wasm/defs.bzl), and the code is
+  mostly beui's generics instantiated anew at opt-level 0, which an app keeps outside a release
+  build (OPT_LEVELS in projects/monorepo/buck/platforms/profile.bzl). Done when: why the browser's page crashes is found (memory under two pages, or the
+  page itself), and the test passes 20 fresh runs.
+
+## 67. Rounds
+
+Left from rounds and the root under them (projects/be3/guides/test_host.md, Rounds; be-sim,
+be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
+- The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
+  an instance the root spawns from one of them runs unpaced. Done when: every call into the root
+  under `sim` is paced, with a test.
+- A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
+  the completion then lands whenever it finishes. No test reaches that path. Done when: a test
+  reaches it, and under `sim` it fails the step rather than logging.
+- be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
+  Done when: it asserts both.
+- be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
+  to the storage format. Done when: it reads the account through the stack, as the root does.
+
+## 70. Android under the root
+
+Left from projects/be3/plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
+`android_activity.rs`, `MainActivity.java`):
+- `MainActivity` holds the splash screen until the root's first frame shows a layer, with no
+  ceiling: a root that loads but never shows one keeps it up for good. Done when: the hold ends
+  after a bound too, or a test shows the root always shows a layer or stops.
+- `on_activity` reads ndk_context's activity without beui-platform-android's `ACTIVITY` lock (as
+  `android_push` did before it). Done when: the platform hands out a cloned `Global` of the
+  activity under that lock, and `on_activity` takes it.
+- If the activity is recreated before the root's first frame, `rootShown()` invalidates whichever
+  activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
+  for an unrelated redraw. Done when: the release reaches the current activity.
+

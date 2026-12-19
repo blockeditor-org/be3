@@ -1,0 +1,3 @@
+mod a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadline;
+mod a_long_first_pass_that_waited_on_apps_still_allows_a_short_re_pass;
+mod the_root_window_redraws_only_the_layers_a_frame_changed;

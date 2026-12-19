@@ -1,0 +1,17 @@
+[package]
+name = "beui-layer-drive"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-window-system = { path = "../be-lib-window-system" }
+accesskit.workspace = true
+beui-core = { path = "../beui-core" }
+beui-runner = { path = "../beui-runner" }
+beui-types = { path = "../beui-types" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+
+[lints]
+workspace = true

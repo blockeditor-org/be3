@@ -1,0 +1,47 @@
+[package]
+name = "beui-tests"
+description = "Screens built for both of beui's cores and the drive scripts both answer the same way"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "beui-shared-tests"
+path = "src/main.rs"
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui = { path = "../beui" }
+beui-text-editor-core = { path = "../beui-text-editor-core" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+beui-host = { path = "../beui-host" }
+beui-host-window = { path = "../beui-host-window" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+beui-html = { path = "../beui-html" }
+be-wasm-threads = { path = "../be-wasm-threads" }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
+    "Document",
+    "DomRect",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlElement",
+    "HtmlInputElement",
+    "Node",
+    "NodeList",
+    "Window",
+] }
+
+[dev-dependencies]
+be-tool-drive = { path = "../be-tool-drive" }
+beui-layer-drive = { path = "../beui-layer-drive" }
+
+[lints]
+workspace = true

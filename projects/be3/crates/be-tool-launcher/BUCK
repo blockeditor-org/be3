@@ -1,0 +1,50 @@
+load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
+load("@root//projects/be3/buck/program:drive.bzl", "headless")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+# On Android the launcher is this library, loaded by LauncherActivity under
+# cargo's name for it.
+cargo_library(soname = "libbe_launcher.so")
+
+cargo_test()
+
+# `./scripts/buck run //projects/be3/crates/be-tool-launcher:native`
+cargo_binary(name = "native")
+
+# The launcher on Android installs the APKs the build helper builds and signs
+# with CI's keystore: be-host's `:android-dist` (`com.be3.host.ci`), and the
+# launcher's own. As with the app, that APK has an id and label of its own, so
+# that it installs beside a local build rather than colliding with it.
+# `./scripts/buck run //projects/be3/crates/be-tool-launcher:android -- --install` signs the
+# local one here and installs it.
+[
+    android_apk(
+        name = name,
+        activity = "com.be3.launcher.LauncherActivity",
+        application_id = application_id,
+        java = glob(["android/java/**/*.java"]) + ["//projects/be3/crates/beui-platform-android:android-java"],
+        label = label,
+        library = ":be-tool-launcher",
+        manifest = "android/AndroidManifest.xml",
+        min_sdk = 24,
+        package = "com.be3.launcher",
+        resources = "//projects/be3/crates/be-host:android-res",
+        signing = signing,
+        target_sdk = 35,
+        version_code = 1,
+        version_name = "0.1.0",
+    )
+    for name, application_id, label, signing in [
+        ("android", "com.be3.launcher", "be3 launcher", "dev"),
+        ("android-dist", "com.be3.launcher.ci", "be3 launcher (CI)", "ci"),
+    ]
+]
+
+# Headless for an agent to drive: projects/be3/guides/running/drive.md.
+headless(
+    name = "dev",
+    program = "$(location :native)",
+    program_name = "be-launcher",
+)

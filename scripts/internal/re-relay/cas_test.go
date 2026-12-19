@@ -47,7 +47,8 @@ func keysOf(t *testing.T, message []byte, number int) []string {
 	return keys
 }
 
-// A fake server: it holds `held`, answers FindMissingBlobs with the rest, and records every digest it was asked about.
+// A fake server: it holds `held`, answers FindMissingBlobs with the rest (missing_blob_digests, field 2 of REAPI's
+// FindMissingBlobsResponse), and records every digest it was asked about.
 type fakeServer struct {
 	mu    sync.Mutex
 	held  map[string]bool
@@ -64,7 +65,7 @@ func (s *fakeServer) ask(t *testing.T) func([]byte) ([]byte, error) {
 			key, _ := parseDigest(d)
 			s.asked = append(s.asked, string(key))
 			if !s.held[string(key)] {
-				answer = appendBytesField(answer, 1, d)
+				answer = appendBytesField(answer, 2, d)
 			}
 		}
 		return answer, nil
@@ -78,7 +79,7 @@ func TestFindMissingAnswersFromWhatTheServerSaidItHas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := keysOf(t, answer, 1); strings.Join(got, ",") != "c/3" {
+	if got := keysOf(t, answer, 2); strings.Join(got, ",") != "c/3" {
 		t.Fatalf("missing %v, want c/3", got)
 	}
 	// c/3 is uploaded; then nothing about a, b or c reaches the server.
@@ -104,8 +105,8 @@ func TestConcurrentCallersUploadASharedBlobOnce(t *testing.T) {
 	cache := newCASCache()
 	server := &fakeServer{held: map[string]bool{}}
 	first, err := cache.findMissing(nil, findMissingRequest(digest("x", 9)), server.ask(t))
-	if err != nil || strings.Join(keysOf(t, first, 1), ",") != "x/9" {
-		t.Fatalf("first caller: %v %v, want x/9 missing", keysOf(t, first, 1), err)
+	if err != nil || strings.Join(keysOf(t, first, 2), ",") != "x/9" {
+		t.Fatalf("first caller: %v %v, want x/9 missing", keysOf(t, first, 2), err)
 	}
 	// A second caller asks while the first uploads: it waits, and hears nothing is missing once the upload lands.
 	done := make(chan []byte)
@@ -123,7 +124,7 @@ func TestConcurrentCallersUploadASharedBlobOnce(t *testing.T) {
 	}
 	cache.markPresent(digestKey("x", 9))
 	if answer := <-done; len(answer) != 0 {
-		t.Fatalf("second caller heard %v missing", keysOf(t, answer, 1))
+		t.Fatalf("second caller heard %v missing", keysOf(t, answer, 2))
 	}
 	if strings.Join(server.asked, ",") != "x/9" {
 		t.Fatalf("server asked about %v, want x/9 once", server.asked)
@@ -141,7 +142,7 @@ func TestAWaiterAsksItselfWhenTheUploadFails(t *testing.T) {
 	}()
 	time.Sleep(20 * time.Millisecond)
 	cache.release(digestKey("y", 5)) // the first caller's upload failed
-	if got := keysOf(t, <-done, 1); strings.Join(got, ",") != "y/5" {
+	if got := keysOf(t, <-done, 2); strings.Join(got, ",") != "y/5" {
 		t.Fatalf("waiter heard %v missing, want y/5, so that it uploads", got)
 	}
 }
@@ -151,10 +152,65 @@ func TestAPendingUploadIsWaitedForOnlyUntilItsDeadline(t *testing.T) {
 	now := time.Now()
 	cache.now = func() time.Time { return now }
 	cache.claim([]blobKey{"z/1"})
+	cache.uploading("z/1")
 	now = now.Add(pendingFor + time.Second)
 	ask, waits := cache.claim([]blobKey{"z/1"})
 	if len(ask) != 1 || len(waits) != 0 {
 		t.Fatalf("ask %v waits %v: an upload past its deadline should be taken over", ask, waits)
+	}
+}
+
+// buck2 asks about a download's digest to learn whether to download it, hears it is missing, downloads it, and asks
+// again before uploading it: the second question must not wait long on the first, nor hear the blob is held.
+func TestAClaimNobodyStartsUploadingIsTakenOverSoon(t *testing.T) {
+	cache := newCASCache()
+	now := time.Now()
+	cache.now = func() time.Time { return now }
+	server := &fakeServer{held: map[string]bool{}}
+	answer, err := cache.findMissing(nil, findMissingRequest(digest("dl", 17)), server.ask(t))
+	if err != nil || strings.Join(keysOf(t, answer, 2), ",") != "dl/17" {
+		t.Fatalf("first: %v %v, want dl/17 missing", keysOf(t, answer, 2), err)
+	}
+	if _, waits := cache.claim([]blobKey{"dl/17"}); len(waits) != 1 {
+		t.Fatal("a caller asking just after the first did not wait for its upload")
+	}
+	now = now.Add(startFor + time.Second)
+	answer, err = cache.findMissing(nil, findMissingRequest(digest("dl", 17)), server.ask(t))
+	if err != nil || strings.Join(keysOf(t, answer, 2), ",") != "dl/17" {
+		t.Fatalf("second: %v %v, want dl/17 missing, so that it uploads", keysOf(t, answer, 2), err)
+	}
+	if strings.Join(server.asked, ",") != "dl/17,dl/17" {
+		t.Fatalf("server asked about %v, want dl/17 twice", server.asked)
+	}
+}
+
+// Once an upload starts, others wait for it past startFor.
+func TestAnUploadUnderWayIsWaitedForPastTheStartDeadline(t *testing.T) {
+	cache := newCASCache()
+	now := time.Now()
+	cache.now = func() time.Time { return now }
+	cache.claim([]blobKey{"big/9"})
+	now = now.Add(startFor / 2)
+	cache.uploading("big/9")
+	now = now.Add(startFor)
+	if ask, waits := cache.claim([]blobKey{"big/9"}); len(ask) != 0 || len(waits) != 1 {
+		t.Fatalf("ask %v waits %v: want to wait for the upload under way", ask, waits)
+	}
+}
+
+// What the server says it lacks is never remembered as held, by whoever asks next.
+func TestABlobTheServerLacksIsNotRememberedAsHeld(t *testing.T) {
+	cache := newCASCache()
+	server := &fakeServer{held: map[string]bool{"held/1": true}}
+	if _, err := cache.findMissing(nil, findMissingRequest(digest("held", 1), digest("lost", 2)), server.ask(t)); err != nil {
+		t.Fatal(err)
+	}
+	cache.release("lost/2") // the caller told it is missing did not upload it
+	cache.mu.Lock()
+	held, lost := cache.isPresent("held/1"), cache.isPresent("lost/2")
+	cache.mu.Unlock()
+	if !held || lost {
+		t.Fatalf("held/1 remembered %v, lost/2 remembered %v: want only held/1", held, lost)
 	}
 }
 
@@ -213,7 +269,7 @@ func TestHandleAnswersFindMissingBlobsOverGRPC(t *testing.T) {
 	send := func(body []byte) (*http.Response, string) {
 		sent++
 		messages, _ := splitMessages(body)
-		missing := appendBytesField(nil, 1, digest("c", 3))
+		missing := appendBytesField(nil, 2, digest("c", 3))
 		if !bytes.Contains(messages[0], []byte("c")) {
 			missing = nil
 		}
@@ -238,7 +294,7 @@ func TestHandleAnswersFindMissingBlobsOverGRPC(t *testing.T) {
 	}
 	w = request(digest("a", 1), digest("c", 3))
 	messages, _ := splitMessages(w.Body.Bytes())
-	if sent != 1 || len(messages) != 1 || strings.Join(keysOf(t, messages[0], 1), ",") != "c/3" {
+	if sent != 1 || len(messages) != 1 || strings.Join(keysOf(t, messages[0], 2), ",") != "c/3" {
 		t.Fatalf("sent %d, answer %q: want c/3 missing, asked once", sent, w.Body.Bytes())
 	}
 	if cache.handle(httptest.NewRecorder(), httptest.NewRequest("POST", "/build.bazel.remote.execution.v2.Execution/Execute", nil), nil, send) {

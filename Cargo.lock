@@ -862,6 +862,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 name = "be-app-audio"
 version = "0.1.0"
 dependencies = [
+ "be-lib-audio-play",
  "be-sdk-beui",
  "be-sdk-test",
  "be-type-audio",
@@ -881,17 +882,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "uuid",
-]
-
-[[package]]
-name = "be-app-browser-tab"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-browser-tab",
- "beui",
  "uuid",
 ]
 
@@ -937,8 +927,10 @@ dependencies = [
 name = "be-app-desktop"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui",
+ "be-sdk-manifest",
  "be-sdk-shell",
  "be-sdk-test",
  "be-type-database",
@@ -1058,6 +1050,7 @@ name = "be-app-infinite-canvas"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-database",
  "be-sdk-test",
@@ -1076,22 +1069,6 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
-]
-
-[[package]]
-name = "be-app-logic-grid"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-logic-grid",
- "beui",
- "bytemuck",
- "logicgame",
- "serde",
- "serde_json",
- "uuid",
- "wgpu",
 ]
 
 [[package]]
@@ -1168,6 +1145,7 @@ dependencies = [
 name = "be-app-terminal"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-terminal",
  "be-sdk-test",
@@ -1183,6 +1161,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-graphemes",
  "be-lib-search",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-test",
  "be-sdk-text",
@@ -1245,6 +1224,7 @@ dependencies = [
  "be-block-model",
  "be-block-store",
  "be-lib-ui-preferences",
+ "be-sdk-manifest",
  "postcard",
  "serde",
  "uuid",
@@ -1264,9 +1244,10 @@ dependencies = [
  "be-block-model",
  "be-block-protocol",
  "be-block-session",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
+ "be-lib-net",
+ "be-lib-sqlite-schema",
  "be-server",
  "be-type-example-counter",
  "be-type-image",
@@ -1278,23 +1259,18 @@ dependencies = [
  "be-wasm-schema",
  "futures-channel",
  "futures-util",
- "httparse",
  "js-sys",
  "postcard",
  "rusqlite",
- "rustls",
  "serde",
  "serde_bytes",
  "sha2 0.10.9",
  "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
  "tracing",
  "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -1500,13 +1476,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-block-sqlite-schema"
-version = "0.1.0"
-dependencies = [
- "rusqlite",
-]
-
-[[package]]
 name = "be-block-store"
 version = "0.1.0"
 dependencies = [
@@ -1564,14 +1533,15 @@ dependencies = [
  "be-block-keys",
  "be-block-protocol",
  "be-block-session",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
  "be-lib-failure-budget",
+ "be-lib-sqlite-schema",
  "be-sdk-type-api",
  "be-sdk-type-guest",
  "be-sdk-type-testing",
  "be-server",
+ "be-sim",
  "be-type-checklist",
  "be-type-example-counter",
  "be-type-text",
@@ -1605,33 +1575,26 @@ name = "be-host"
 version = "0.1.0"
 dependencies = [
  "be-block",
- "be-block-client",
- "be-block-commit",
  "be-block-content",
- "be-block-graph",
  "be-block-input",
- "be-block-keys",
- "be-block-protocol",
- "be-block-session",
- "be-block-type-host",
+ "be-block-store",
  "be-host-audio",
  "be-host-base",
- "be-host-blocks",
- "be-host-core",
  "be-host-desktop",
- "be-host-runtime",
+ "be-host-grants",
  "be-host-services",
- "be-host-stack",
+ "be-host-settings",
+ "be-host-staged",
  "be-host-testing",
  "be-host-wayland",
  "be-host-win32-capture",
  "be-lib-build-id",
  "be-lib-dmabuf",
  "be-lib-layers",
- "be-lib-qr",
- "be-lib-quoted-name",
+ "be-lib-net",
+ "be-lib-stable-hash",
  "be-lib-ui-types",
- "be-root-accounts-ui",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-manifest",
@@ -1639,20 +1602,27 @@ dependencies = [
  "be-sdk-window-stack",
  "be-type-text",
  "be-type-workspace",
+ "be-wasm-guest-host",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-panic",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-root-host",
+ "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "be-wasm-threads",
  "beui",
+ "beui-font-skrifa",
  "beui-host",
  "beui-host-window",
  "beui-platform-drm",
  "beui-reactive",
  "beui-renderer-wgpu",
+ "beui-root-painting",
  "directories-next",
  "futures-util",
+ "image",
  "jni 0.22.4",
  "libc",
  "ndk-context",
@@ -1681,28 +1651,27 @@ dependencies = [
 name = "be-host-audio"
 version = "0.1.0"
 dependencies = [
- "be-host-runtime",
- "be-sdk-api",
+ "be-wasm-capabilities-api",
  "cpal",
- "js-sys",
  "rodio",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]
 name = "be-host-base"
 version = "0.1.0"
 dependencies = [
- "be-block-protocol",
- "be-block-sqlite-schema",
  "be-host-stack-guest-testing",
  "be-lib-build-id",
+ "be-lib-sqlite-schema",
  "be-lib-ui-types",
  "be-sdk-api",
+ "be-wasm-capabilities-api",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-panic",
+ "be-wasm-root-api",
+ "be-wasm-sandbox-api",
  "be-wasm-threads",
  "jni 0.22.4",
  "js-sys",
@@ -1749,7 +1718,9 @@ dependencies = [
  "be-block-graph",
  "be-block-model",
  "be-host-base",
+ "be-host-grants",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-geometry",
  "be-lib-rank",
@@ -1759,9 +1730,13 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
- "be-wasm-capabilities-host",
+ "be-type-checklist",
+ "be-type-example-counter",
+ "be-type-text",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-stack-api",
+ "pollster",
  "serde_json",
  "uuid",
 ]
@@ -1777,10 +1752,15 @@ dependencies = [
  "be-block-input",
  "be-block-keys",
  "be-block-protocol",
+ "be-block-store",
  "be-host-base",
+ "be-host-settings",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
+ "be-sdk-manifest",
+ "be-wasm-host-types",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-stack-api",
@@ -1794,24 +1774,37 @@ dependencies = [
  "be-block",
  "be-block-content",
  "be-block-input",
- "be-block-type-host",
  "be-host-base",
  "be-host-programs",
  "be-host-remap-host",
- "be-host-stack",
+ "be-host-staged",
  "be-host-wayland",
  "be-host-win32",
  "be-host-win32-capture",
  "be-host-win32-input",
+ "be-lib-layers",
+ "be-lib-window-system",
  "be-sdk-api",
  "beui",
  "beui-host",
  "beui-platform-drm",
  "image",
- "notify",
  "pollster",
  "uuid",
  "wgpu",
+]
+
+[[package]]
+name = "be-host-grants"
+version = "0.1.0"
+dependencies = [
+ "be-host-base",
+ "be-lib-stable-hash",
+ "be-sdk-api",
+ "be-sdk-app-host",
+ "be-sdk-manifest",
+ "be-wasm-capabilities-host",
+ "be-wasm-ops",
 ]
 
 [[package]]
@@ -1839,7 +1832,6 @@ dependencies = [
 name = "be-host-runtime"
 version = "0.1.0"
 dependencies = [
- "be-block",
  "be-block-client",
  "be-block-commit",
  "be-block-content",
@@ -1847,9 +1839,10 @@ dependencies = [
  "be-block-repository",
  "be-host-base",
  "be-host-blocks",
+ "be-host-grants",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
- "be-lib-layers",
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
@@ -1858,7 +1851,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-sdk-worker",
  "be-sdk-worker-echo",
- "be-type-browser-tab",
  "be-type-checklist",
  "be-type-database",
  "be-type-example-counter",
@@ -1872,16 +1864,10 @@ dependencies = [
  "be-wasm-schema",
  "beui-documents",
  "beui-font-skrifa",
- "beui-layer-drive",
- "beui-renderer-wgpu",
- "image",
- "js-sys",
  "pollster",
  "serde",
  "serde_json",
  "uuid",
- "wasm-bindgen",
- "web-sys",
  "wgpu",
 ]
 
@@ -1891,8 +1877,9 @@ version = "0.1.0"
 dependencies = [
  "be-block-commit",
  "be-block-fault-relay",
- "be-block-sqlite-schema",
+ "be-lib-sqlite-schema",
  "be-server",
+ "be-sim",
  "tokio",
  "uuid",
 ]
@@ -1921,6 +1908,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-settings"
+version = "0.1.0"
+dependencies = [
+ "be-block-content",
+ "be-host-base",
+ "be-wasm-stack-api",
+]
+
+[[package]]
 name = "be-host-stack"
 version = "0.1.0"
 dependencies = [
@@ -1935,15 +1931,16 @@ dependencies = [
  "be-block-protocol",
  "be-block-repository",
  "be-block-search-index",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-block-type-host",
  "be-block-vcs",
  "be-host-base",
  "be-host-server",
  "be-host-stack-guest-testing",
+ "be-host-staged",
  "be-lib-build-id",
  "be-lib-search",
+ "be-lib-sqlite-schema",
  "be-lib-stable-hash",
  "be-lib-test-pause",
  "be-lib-web-push",
@@ -1968,13 +1965,14 @@ dependencies = [
  "be-type-workspace",
  "be-wasm-guest-abi",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-sandbox-host",
  "be-wasm-stack-api",
  "futures-util",
  "imbl",
- "js-sys",
  "postcard",
+ "rusqlite",
  "serde",
  "serde_bytes",
  "serde_json",
@@ -1982,9 +1980,6 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
  "zeroize",
 ]
 
@@ -1999,6 +1994,7 @@ dependencies = [
  "be-host-blocks",
  "be-host-core",
  "be-host-stack",
+ "be-host-staged",
  "be-type-example-counter",
  "be-wasm-guest-abi",
  "be-wasm-ops",
@@ -2019,6 +2015,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-staged"
+version = "0.1.0"
+dependencies = [
+ "be-host-base",
+ "be-lib-build-id",
+ "be-lib-stable-hash",
+ "be-sdk-manifest",
+ "be-wasm-host",
+ "be-wasm-root-api",
+ "futures-util",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "be-host-testing"
 version = "0.1.0"
 dependencies = [
@@ -2033,13 +2044,25 @@ name = "be-host-tests"
 version = "0.1.0"
 dependencies = [
  "be-block-client",
- "be-block-fault-relay",
+ "be-block-commit",
  "be-block-keys",
  "be-block-protocol",
  "be-block-store",
+ "be-host",
  "be-host-server",
+ "be-lib-net",
+ "be-sdk-api",
  "be-sdk-root-testing",
+ "be-sdk-type-api",
+ "be-sim-host",
  "be-tool-drive",
+ "be-wasm-guest-host",
+ "be-wasm-host-types",
+ "be-wasm-ops",
+ "be-wasm-root-api",
+ "be-wasm-sandbox-api",
+ "be-wasm-stack-api",
+ "beui",
  "beui-core",
  "beui-layer-drive",
  "beui-paint-format",
@@ -2057,6 +2080,7 @@ dependencies = [
  "be-lib-failure-budget",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui",
  "beui-host",
  "beui-layer-space",
@@ -2092,8 +2116,18 @@ name = "be-host-win32-input"
 version = "0.1.0"
 dependencies = [
  "be-host-win32",
+ "be-lib-ui-types",
  "beui-types",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "be-lib-audio-play"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-api",
+ "be-wasm-ops",
+ "symphonia",
 ]
 
 [[package]]
@@ -2198,10 +2232,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-lib-paint-accept"
+name = "be-lib-motion"
 version = "0.1.0"
 dependencies = [
- "be-lib-sha256",
+ "be-lib-geometry",
+]
+
+[[package]]
+name = "be-lib-net"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-api",
+ "futures-util",
+ "httparse",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -2279,6 +2327,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-snapshot-accept"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+]
+
+[[package]]
+name = "be-lib-sqlite-schema"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+]
+
+[[package]]
 name = "be-lib-stable-hash"
 version = "0.1.0"
 dependencies = [
@@ -2290,6 +2352,13 @@ name = "be-lib-test-pause"
 version = "0.1.0"
 dependencies = [
  "tokio",
+]
+
+[[package]]
+name = "be-lib-texture-readback"
+version = "0.1.0"
+dependencies = [
+ "wgpu",
 ]
 
 [[package]]
@@ -2323,6 +2392,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-wasm-ld"
+version = "0.1.0"
+
+[[package]]
 name = "be-lib-web-push"
 version = "0.1.0"
 dependencies = [
@@ -2330,6 +2403,36 @@ dependencies = [
  "p256 0.13.2",
  "ring",
  "zeroize",
+]
+
+[[package]]
+name = "be-lib-window-conformance"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
+ "raw-window-handle",
+]
+
+[[package]]
+name = "be-lib-window-dummy"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
+]
+
+[[package]]
+name = "be-lib-window-system"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "raw-window-handle",
+ "web-sys",
 ]
 
 [[package]]
@@ -2341,6 +2444,7 @@ dependencies = [
  "be-lib-qr",
  "be-lib-quoted-name",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-root-accounts-ui",
  "be-sdk-api",
  "be-sdk-beui-root",
@@ -2349,10 +2453,12 @@ dependencies = [
  "be-wasm-gpu-guest",
  "be-wasm-guest-abi",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-root-host",
+ "be-wasm-stack-api",
  "beui",
  "beui-fonts",
  "beui-paint-format",
@@ -2364,6 +2470,7 @@ dependencies = [
 name = "be-root-accounts-ui"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui",
  "beui-host",
 ]
@@ -2374,6 +2481,7 @@ version = "0.1.0"
 dependencies = [
  "be-block",
  "be-block-content",
+ "be-block-store",
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-sdk-api",
@@ -2400,6 +2508,7 @@ name = "be-sdk-api"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-block-store",
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-lib-ui-keys",
@@ -2436,7 +2545,9 @@ dependencies = [
  "be-block",
  "be-block-content",
  "be-block-graph",
+ "be-block-store",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
  "be-sdk-beui-platform",
@@ -2454,6 +2565,7 @@ name = "be-sdk-beui-platform"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
  "be-sdk-beui-platform-api",
@@ -2487,6 +2599,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-root",
  "be-wasm-gpu-guest",
  "be-wasm-ops",
@@ -2563,12 +2676,15 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-input-router",
  "be-lib-layers",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-app-host",
+ "be-sdk-manifest",
  "be-sdk-window-stack",
  "be-wasm-gpu-abi",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
@@ -2583,11 +2699,13 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui-root",
  "be-sdk-root",
  "be-wasm-gpu-guest",
  "be-wasm-guest-abi",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-root-api",
@@ -2600,6 +2718,7 @@ name = "be-sdk-shell"
 version = "0.1.0"
 dependencies = [
  "be-lib-quoted-name",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-type-settings",
  "beui",
@@ -2623,6 +2742,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-session",
  "be-block-store",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-beui",
@@ -2633,6 +2753,8 @@ dependencies = [
  "be-sdk-type-host",
  "be-sdk-window-stack",
  "be-type-text",
+ "be-wasm-capabilities-api",
+ "be-wasm-capabilities-host",
  "be-wasm-sandbox-api",
  "be-wasm-schema",
  "beui",
@@ -2785,12 +2907,13 @@ dependencies = [
  "be-block-protocol",
  "be-block-search-index",
  "be-block-session",
- "be-block-sqlite-schema",
  "be-block-store",
  "be-lib-build-id",
+ "be-lib-sqlite-schema",
  "be-lib-test-pause",
  "be-lib-web-push",
  "be-server-portal",
+ "be-sim",
  "be-wasm-ops",
  "bytes",
  "futures-util",
@@ -2857,6 +2980,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-sim"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-guest-host",
+ "be-wasm-ops",
+ "tokio",
+]
+
+[[package]]
+name = "be-sim-host"
+version = "0.1.0"
+dependencies = [
+ "be-block-client",
+ "be-block-protocol",
+ "be-host",
+ "be-host-base",
+ "be-host-server",
+ "be-host-staged",
+ "be-lib-net",
+ "be-lib-ui-types",
+ "be-sdk-root",
+ "be-sdk-root-testing",
+ "be-sdk-type-api",
+ "be-sim",
+ "be-wasm-capabilities-api",
+ "be-wasm-guest-host",
+ "be-wasm-host",
+ "be-wasm-host-types",
+ "be-wasm-ops",
+ "be-wasm-root-api",
+ "be-wasm-root-host",
+ "be-wasm-stack-api",
+ "beui",
+ "uuid",
+ "wgpu",
+]
+
+[[package]]
 name = "be-tool-bench"
 version = "0.1.0"
 
@@ -2868,9 +3029,9 @@ dependencies = [
  "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
- "be-lib-paint-accept",
  "be-lib-prompt",
  "be-lib-sha256",
+ "be-lib-snapshot-accept",
  "flate2",
  "serde_json",
  "zstd",
@@ -2896,6 +3057,7 @@ dependencies = [
  "be-lib-deps",
  "be-lib-sha256",
  "flate2",
+ "serde",
  "serde_json",
  "toml",
  "zip",
@@ -2951,9 +3113,11 @@ dependencies = [
  "be-host-blocks",
  "be-host-runtime",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-lib-build-id",
  "be-lib-datetime",
+ "be-lib-net",
  "be-lib-sha256",
  "be-lib-test-pause",
  "be-sdk-api",
@@ -2993,11 +3157,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-tool-fix-rust"
+version = "0.1.0"
+dependencies = [
+ "ra_ap_syntax",
+]
+
+[[package]]
 name = "be-tool-fix-rust-source"
 version = "0.1.0"
 dependencies = [
+ "be-tool-fix-rust",
  "be-wasm-schema-lock",
  "ra_ap_syntax",
+]
+
+[[package]]
+name = "be-tool-fuzz"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -3007,6 +3186,7 @@ dependencies = [
  "be-block-content",
  "be-lib-prompt",
  "be-lib-sha256",
+ "be-lib-window-system",
  "be-sdk-terminal",
  "be-sdk-test",
  "be-tool-build-helper-protocol",
@@ -3033,7 +3213,7 @@ dependencies = [
  "be-lib-git",
  "be-lib-prompt",
  "be-lib-sha256",
- "be-tool-fix-rust-source",
+ "be-tool-fix-rust",
  "be-tool-paint-compare",
  "be-tool-paint-review-manifest",
  "be-tool-run-test",
@@ -3049,6 +3229,15 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "x509-cert 0.2.5",
+ "zip",
+]
+
+[[package]]
+name = "be-tool-package"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+ "serde_json",
  "zip",
 ]
 
@@ -3081,6 +3270,7 @@ dependencies = [
 name = "be-tool-paint-review-web"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-tool-paint-review",
  "be-tool-paint-review-manifest",
  "be-wasm-threads",
@@ -3109,6 +3299,7 @@ dependencies = [
  "tonic-prost",
  "tracing",
  "tracing-subscriber",
+ "zstd",
 ]
 
 [[package]]
@@ -3142,8 +3333,8 @@ dependencies = [
  "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
- "be-lib-paint-accept",
  "be-lib-sha256",
+ "be-lib-snapshot-accept",
  "serde_json",
 ]
 
@@ -3179,17 +3370,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-type-browser-tab"
-version = "0.1.0"
-dependencies = [
- "be-block-commit",
- "be-block-content",
- "be-block-model",
- "be-sdk-type-guest",
- "uuid",
-]
-
-[[package]]
 name = "be-type-bundle"
 version = "0.1.0"
 dependencies = [
@@ -3197,7 +3377,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-type-audio",
  "be-type-boat",
- "be-type-browser-tab",
  "be-type-chat",
  "be-type-checklist",
  "be-type-database",
@@ -3208,7 +3387,6 @@ dependencies = [
  "be-type-example-triangle",
  "be-type-image",
  "be-type-infinite-canvas",
- "be-type-logic-grid",
  "be-type-map",
  "be-type-pdf",
  "be-type-presentation",
@@ -3355,19 +3533,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-type-logic-grid"
-version = "0.1.0"
-dependencies = [
- "be-block-commit",
- "be-block-content",
- "be-block-model",
- "be-sdk-type-guest",
- "logicgame",
- "serde",
- "uuid",
-]
-
-[[package]]
 name = "be-type-map"
 version = "0.1.0"
 dependencies = [
@@ -3494,6 +3659,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
+ "be-wasm-sandbox-host",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -3602,10 +3768,21 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-guest-abi",
  "be-wasm-guest-echo",
+ "be-wasm-ops",
  "be-wasm-panic",
  "js-sys",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "be-wasm-guest-paced-gpu"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-gpu-guest",
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+ "wgpu",
 ]
 
 [[package]]
@@ -3647,6 +3824,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-host-types"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-ops",
+ "be-wasm-schema",
+]
+
+[[package]]
 name = "be-wasm-interface"
 version = "0.1.0"
 dependencies = [
@@ -3669,6 +3854,7 @@ dependencies = [
 name = "be-wasm-link"
 version = "0.1.0"
 dependencies = [
+ "be-lib-wasm-ld",
  "be-wasm-dylink",
 ]
 
@@ -3726,6 +3912,7 @@ version = "0.1.0"
 name = "be-wasm-root-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
@@ -3738,17 +3925,21 @@ version = "0.1.0"
 dependencies = [
  "be-block",
  "be-block-content",
+ "be-host-base",
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-root",
  "be-sdk-root-testing",
+ "be-sim",
  "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-guest-echo",
  "be-wasm-guest-host",
+ "be-wasm-guest-paced-gpu",
  "be-wasm-host",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-pure-wasi",
@@ -3756,10 +3947,12 @@ dependencies = [
  "be-wasm-root-testing",
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "beui-fonts",
  "beui-paint-format",
  "beui-paint-snapshot",
  "js-sys",
+ "pollster",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wat",
@@ -3821,7 +4014,9 @@ version = "0.1.0"
 dependencies = [
  "be-sdk-worker",
  "be-sdk-worker-echo",
+ "be-sim",
  "be-wasm-capabilities-api",
+ "be-wasm-capabilities-host",
  "be-wasm-capabilities-testing",
  "be-wasm-dylink",
  "be-wasm-guest-asking",
@@ -3872,6 +4067,7 @@ dependencies = [
 name = "be-wasm-stack-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
@@ -3936,7 +4132,9 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-datetime",
+ "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-components-unstyled",
  "beui-core",
  "beui-draw",
@@ -3954,8 +4152,10 @@ dependencies = [
  "accesskit",
  "be-lib-datetime",
  "be-lib-graphemes",
+ "be-lib-motion",
  "be-lib-rank",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-reactive",
  "beui-text-editor-core",
  "beui-view",
@@ -3973,6 +4173,7 @@ dependencies = [
  "be-lib-input-router",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-lucide",
  "beui-paint-format",
  "beui-reactive",
@@ -3992,6 +4193,8 @@ dependencies = [
  "accesskit",
  "base64 0.22.1",
  "be-lib-stable-hash",
+ "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-fonts",
  "beui-html",
  "beui-reactive",
@@ -4010,7 +4213,9 @@ dependencies = [
 name = "beui-demo"
 version = "0.1.0"
 dependencies = [
+ "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk-test",
  "be-tool-bench",
  "beui",
@@ -4052,6 +4257,7 @@ name = "beui-dock-host"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "beui-components-styled",
  "beui-components-unstyled",
@@ -4118,7 +4324,12 @@ name = "beui-host"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
+ "be-lib-ui-types",
+ "be-lib-window-dummy",
+ "be-lib-window-system",
  "be-tool-bench",
  "beui",
  "beui-core",
@@ -4145,6 +4356,8 @@ dependencies = [
 name = "beui-host-window"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-dummy",
+ "be-lib-window-system",
  "be-wasm-threads",
  "beui",
  "beui-core",
@@ -4153,7 +4366,6 @@ dependencies = [
  "beui-layer-space",
  "beui-layer-xr",
  "beui-platform-android",
- "beui-platform-headless",
  "beui-platform-winit",
  "beui-renderer-wgpu",
  "beui-runner",
@@ -4209,6 +4421,8 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-stable-hash",
+ "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4219,6 +4433,9 @@ name = "beui-layer-space"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-ui-types",
+ "be-lib-window-dummy",
+ "be-lib-window-system",
  "beui-components-styled",
  "beui-core",
  "beui-draw",
@@ -4245,6 +4462,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-font-skrifa",
  "beui-layer-space",
@@ -4315,9 +4533,9 @@ dependencies = [
  "accesskit",
  "accesskit_android",
  "base64 0.22.1",
- "beui-core",
- "beui-runner",
- "beui-types",
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
  "jni 0.22.4",
  "libc",
  "ndk 0.9.0",
@@ -4334,7 +4552,9 @@ dependencies = [
  "be-lib-dmabuf",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-wasm-panic",
  "beui",
  "beui-core",
@@ -4351,25 +4571,38 @@ dependencies = [
 name = "beui-platform-headless"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-dummy",
+ "be-lib-window-system",
  "beui-core",
  "beui-layer-drive",
  "beui-paint-snapshot",
- "beui-renderer-wgpu",
  "beui-runner",
  "beui-types",
- "pollster",
 ]
 
 [[package]]
 name = "beui-platform-web"
 version = "0.1.0"
 dependencies = [
- "beui-core",
- "beui-runner",
- "beui-types",
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-web-input",
  "futures-util",
  "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "beui-platform-web-conformance"
+version = "0.1.0"
+dependencies = [
+ "be-lib-window-conformance",
+ "be-lib-window-system",
+ "be-wasm-threads",
+ "beui-platform-web",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -4385,9 +4618,10 @@ dependencies = [
  "accesskit_windows",
  "arboard",
  "ashpd",
- "beui-core",
- "beui-runner",
- "beui-types",
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-conformance",
+ "be-lib-window-system",
  "clipboard-win",
  "futures-util",
  "image",
@@ -4422,7 +4656,10 @@ name = "beui-renderer-wgpu"
 version = "0.1.0"
 dependencies = [
  "be-lib-layers",
+ "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-texture-readback",
+ "be-lib-window-system",
  "be-tool-bench",
  "beui-components-unstyled",
  "beui-core",
@@ -4444,10 +4681,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "beui-root-painting"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-layers",
+ "beui-paint-format",
+ "beui-paint-snapshot",
+]
+
+[[package]]
 name = "beui-runner"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-stable-hash",
+ "be-lib-ui-types",
+ "be-lib-window-system",
  "be-wasm-panic",
  "beui-core",
  "beui-reactive",
@@ -4459,6 +4709,7 @@ dependencies = [
 name = "beui-tests"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-tool-drive",
  "be-wasm-threads",
  "beui",
@@ -4513,6 +4764,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-lucide",
  "beui-tree",
  "thumbhash",
@@ -4531,6 +4783,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-core-html",
  "beui-html",
@@ -4545,7 +4798,9 @@ dependencies = [
 name = "beui-web-input"
 version = "0.1.0"
 dependencies = [
- "beui-types",
+ "be-lib-geometry",
+ "be-lib-ui-types",
+ "be-lib-window-system",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -5052,12 +5307,6 @@ name = "clap_lex"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
-
-[[package]]
-name = "claxon"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bfbf56724aa9eca8afa4fcfadeb479e722935bb2a0900c2d37e0cc477af0688"
 
 [[package]]
 name = "clipboard-win"
@@ -6177,6 +6426,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "extended"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6942,12 +7197,6 @@ checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
 dependencies = [
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "hound"
-version = "3.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "http"
@@ -7774,17 +8023,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09edd9e8b54e49e587e4f6295a7d29c3ea94d469cb40ab8ca70b288248a81db2"
 
 [[package]]
-name = "lewton"
-version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "777b48df9aaab155475a83a7df3070395ea1ac6902f5cd062b8f2b028075c030"
-dependencies = [
- "byteorder",
- "ogg",
- "tinyvec",
-]
-
-[[package]]
 name = "lexical"
 version = "7.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7985,17 +8223,6 @@ name = "log"
 version = "0.4.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "113b30b4cd05f7c06868fdb2854f66a7b9fece9a48425351cd532e810d74024f"
-
-[[package]]
-name = "logicgame"
-version = "0.1.0"
-dependencies = [
- "rand 0.9.4",
- "rand_chacha 0.9.0",
- "serde",
- "serde_json",
- "uuid",
-]
 
 [[package]]
 name = "logos"
@@ -8694,15 +8921,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c8bb09a4a2b1d668170cfe0a7d5bc103f8999fb316c98099b6a9939c9f2e79d"
 dependencies = [
  "cc",
-]
-
-[[package]]
-name = "ogg"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6951b4e8bf21c8193da321bcce9c9dd2e13c858fe078bf9054a288b419ae5d6e"
-dependencies = [
- "byteorder",
 ]
 
 [[package]]
@@ -9982,11 +10200,7 @@ version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7ceb6607dd738c99bc8cb28eff249b7cd5c8ec88b9db96c0608c1480d140fb1"
 dependencies = [
- "claxon",
  "cpal",
- "hound",
- "lewton",
- "symphonia",
 ]
 
 [[package]]
@@ -11121,9 +11335,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5773a4c030a19d9bfaa090f49746ff35c75dfddfa700df7a5939d5e076a57039"
 dependencies = [
  "lazy_static",
+ "symphonia-bundle-flac",
  "symphonia-bundle-mp3",
+ "symphonia-codec-aac",
+ "symphonia-codec-pcm",
+ "symphonia-codec-vorbis",
+ "symphonia-core",
+ "symphonia-format-isomp4",
+ "symphonia-format-ogg",
+ "symphonia-format-riff",
+ "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-bundle-flac"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c91565e180aea25d9b80a910c546802526ffd0072d0b8974e3ebe59b686c9976"
+dependencies = [
+ "log",
  "symphonia-core",
  "symphonia-metadata",
+ "symphonia-utils-xiph",
 ]
 
 [[package]]
@@ -11136,6 +11369,38 @@ dependencies = [
  "log",
  "symphonia-core",
  "symphonia-metadata",
+]
+
+[[package]]
+name = "symphonia-codec-aac"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c263845aa86881416849c1729a54c7f55164f8b96111dba59de46849e73a790"
+dependencies = [
+ "lazy_static",
+ "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-pcm"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e89d716c01541ad3ebe7c91ce4c8d38a7cf266a3f7b2f090b108fb0cb031d95"
+dependencies = [
+ "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-vorbis"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f025837c309cd69ffef572750b4a2257b59552c5399a5e49707cc5b1b85d1c73"
+dependencies = [
+ "log",
+ "symphonia-core",
+ "symphonia-utils-xiph",
 ]
 
 [[package]]
@@ -11152,6 +11417,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "symphonia-format-isomp4"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "243739585d11f81daf8dac8d9f3d18cc7898f6c09a259675fc364b382c30e0a5"
+dependencies = [
+ "encoding_rs",
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-format-ogg"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b4955c67c1ed3aa8ae8428d04ca8397fbef6a19b2b051e73b5da8b1435639cb"
+dependencies = [
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-format-riff"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2d7c3df0e7d94efb68401d81906eae73c02b40d5ec1a141962c592d0f11a96f"
+dependencies = [
+ "extended",
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+]
+
+[[package]]
 name = "symphonia-metadata"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11161,6 +11463,16 @@ dependencies = [
  "lazy_static",
  "log",
  "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-utils-xiph"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee27c85ab799a338446b68eec77abf42e1a6f1bb490656e121c6e27bfbab9f16"
+dependencies = [
+ "symphonia-core",
+ "symphonia-metadata",
 ]
 
 [[package]]

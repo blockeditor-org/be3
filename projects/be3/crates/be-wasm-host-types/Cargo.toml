@@ -1,0 +1,16 @@
+[package]
+name = "be-wasm-host-types"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# What a host and the block stack's instance both say, in the same terms: the notices shown, what
+# happened to the app, what drive waits on, a program window's state, the input remaps run.
+# be3:root (be-wasm-root-api) and be3:stack (be-wasm-stack-api) both carry them, so a host
+# speaks them without a stack crate.
+[dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[lints]
+workspace = true

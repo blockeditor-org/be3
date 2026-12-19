@@ -1,0 +1,36 @@
+use super::*;
+
+/// A request sent on a connection that has silently stopped carrying anything keeps the host
+/// busy, naming it, only until the connection is declared lost (its ping unanswered, about 25 s
+/// on): then the host settles, and once the network is back the request is answered.
+#[test]
+fn a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost() {
+    let server = server();
+    let dev = server.account("Dev");
+    let mut host = HostTest::device(&dev);
+    host.click("Tab \"Settings\"");
+    host.wait("#settings.storage");
+    host.synced();
+
+    host.unreachable();
+    host.run(&["--no-settle", "click", "#settings.storage"]);
+    // The page opens its editor on a timer, which the stopped clock moves past; its watch then
+    // asks the server.
+    host.run(&["pause", "100"]);
+    let held = host.within(std::time::Duration::from_secs(3), &["settle"]);
+    let Err(held) = held else {
+        panic!("the host settled while its request to the server went unanswered");
+    };
+    assert!(
+        held.contains("the block store awaits the server's answer to"),
+        "the host is busy naming the request: {held}"
+    );
+    // A pause moves the stopped clock past a wait on the server: once its ping goes
+    // unanswered, the connection is declared lost and the host settles.
+    host.run(&["pause", "26000"]);
+
+    host.online();
+    host.synced();
+    host.wait("#settings.storage.used");
+    host.close();
+}

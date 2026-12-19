@@ -1,0 +1,448 @@
+//! A guest that uses the capabilities its spawner grants it (be3:capabilities), for be-wasm-sandbox-host's tests. Its spawner
+//! sends it commands as frames of their own (`RUN` and a command's words), which no be-wasm-ops
+//! frame begins with; it runs each as a task and sends back one report frame for it, `failed` and
+//! why if it failed. Every other frame is its executor's, which carries its capability calls; the
+//! host answers those at the instance's end, so its spawner sees only the commands and reports.
+//!
+//! - `socket URL`: opens a WebSocket to URL with the header `be3-test: granted`, sends `hello`
+//!   and reports what it heard back, `heard TEXT`;
+//! - `listen URL`: opens a WebSocket to URL and, without asking whether it opened, reports what
+//!   its next message is, `heard TEXT`, or that it ended, `ended` or `failed` and why;
+//! - `type APP`: spawns APP's type module through the sandbox it was granted, sends it `hello`,
+//!   waits for it to settle and reports `typed TEXT` for the frame it answered with;
+//! - `granting APP`: spawns APP's type module granting it timers, and reports `spawned` once it
+//!   started, or why not;
+//! - `hang APP`: spawns APP's type module, waits for it to start, sends it the echo guest's `hang`
+//!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it (and a
+//!   request `hold-fetch` keeps) and reports `let go`;
+//! - `app APP MODULE` and `compile`: spawn a staged app's module, and compile the bytes `hello`,
+//!   reporting `spawned` and `compiled`, or why not;
+//! - `drain URL`: opens a WebSocket to URL and takes every message it hears until it ends,
+//!   reporting `heard COUNT then ended` or `heard COUNT then failed WHY`;
+//! - `sends COUNT BYTES URL`: opens a WebSocket to URL and, without waiting for it to open, sends
+//!   COUNT messages of BYTES bytes at once, reporting how the last was answered, `sent` or
+//!   `refused WHY`, and keeping the socket and the rest waiting;
+//! - `drop-fetch URL`: starts a GET of URL and drops it in the same step, reporting `dropped`;
+//! - `hold-fetch URL`: starts a GET of URL and keeps it waiting, reporting `fetching`, until
+//!   `let-go` drops it;
+//! - `fetch URL`: GETs URL with the same header and reports `fetched STATUS BODY`;
+//! - `fetch-bad URL`: GETs URL with a header whose value holds a line break, which no request
+//!   may send, and reports what it fetched or `failed` and why;
+//! - `hold URL`: opens a WebSocket to URL, reports `holding` once it opened and keeps it open;
+//! - `panic`: panics, which stops the guest;
+//! - `play FRAMES`: opens a sound stream of mono at 8 kHz, writes FRAMES frames rising from 0
+//!   towards 1, waits for them to play and reports `played FRAMES` as the stream counts them;
+//! - `sleep MILLISECONDS`: sleeps that long on its host's frame clock, which WASI reads to it as
+//!   its monotonic one, and reports `slept` once that clock has passed it;
+//! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
+//! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
+//! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in
+//!   one call, reads them back in one, and reports `wrote BYTES bytes` if they came back intact.
+
+use std::{cell::RefCell, rc::Rc};
+
+use be_wasm_capabilities_api::{
+    audio::{Format, guest as audio},
+    net::{Header, Request, guest as net},
+    timers::guest as timers,
+};
+use be_wasm_guest_abi::{Flow, Guest, Waker};
+use be_wasm_ops::{
+    OpError, Outcome,
+    guest::{Executor, Serve},
+};
+use be_wasm_sandbox_api::{
+    guest::sandbox::{Instance, compile},
+    sandbox::{Config, Grant, Source, StagedModule, TypeModule},
+};
+
+/// The id its manifest gives it.
+pub const APP_ID: &str = "be3.capabilities-testing";
+
+/// Its entry point's name among the staged files.
+pub const ENTRY: &str = "capabilities.wasm";
+
+/// What a command frame begins with.
+pub const RUN: &[u8] = b"run ";
+
+/// The header it sends with its socket and its request, which a test's server echoes.
+pub const HEADER: (&str, &str) = ("be3-test", "granted");
+
+/// A call its spawner may start (`be_wasm_ops::Frame::Start`, no arguments): it sleeps until the
+/// monotonic clock's start, under the spawner's op, and answers with what the sleep answered
+/// (`Ok(())`, or why not), as a postcard string.
+pub const SLEEP_UNDER: be_wasm_ops::MethodId =
+    be_wasm_ops::method_id("be3:capabilities-testing/sleep-under");
+
+/// A command frame: `RUN` and `command`.
+pub fn command(command: &str) -> Vec<u8> {
+    [RUN, command.as_bytes()].concat()
+}
+
+type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
+
+thread_local! {
+    /// The type module `hang` keeps mid-step, until `let-go`.
+    static HANGING: RefCell<Option<Instance>> = const { RefCell::new(None) };
+    /// The request `hold-fetch` keeps waiting, until `let-go`.
+    static FETCHING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
+    /// The socket `hold` keeps open.
+    static HELD: RefCell<Option<net::Socket>> = const { RefCell::new(None) };
+}
+
+/// APP's type module, spawned through the sandbox this guest was granted.
+fn type_module(app: &str) -> Instance {
+    type_module_granted(app, Vec::new())
+}
+
+fn type_module_granted(app: &str, grants: Vec<Grant>) -> Instance {
+    Instance::new(
+        Source::TypeModule(TypeModule {
+            app: app.to_owned(),
+            seed: [0; 32],
+        }),
+        Config {
+            name: format!("{app}'s types"),
+            memory_limit: 16 << 20,
+            grants,
+            between_passes: false,
+        },
+    )
+}
+
+pub struct Capable {
+    executor: Executor,
+    reports: Reports,
+}
+
+impl Guest for Capable {
+    fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
+        let guest = Self {
+            executor: Executor::new(Box::new(|_, started| match started.method {
+                SLEEP_UNDER => {
+                    // Started under the spawner's op, as an editor's calls run under its editor's.
+                    let slept =
+                        be_wasm_ops::guest::with_parent(started.op, || timers::sleep_until(0));
+                    Serve::Later(Box::pin(async move {
+                        Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&format!(
+                            "{:?}",
+                            slept.await
+                        ))
+                    }))
+                }
+                _ => Serve::Done(Outcome::Err(OpError::Unsupported)),
+            })),
+            reports: Reports::default(),
+        };
+        // Work done outside a step (`enter`) asks for one to send its frames.
+        guest.executor.set_waker(move || waker.wake());
+        Ok(guest)
+    }
+
+    fn step(
+        &mut self,
+        inbound: Vec<Vec<u8>>,
+        _: bool,
+        outbound: &mut Vec<Vec<u8>>,
+    ) -> Result<Flow, String> {
+        let (commands, frames): (Vec<_>, Vec<_>) = inbound
+            .into_iter()
+            .partition(|frame| frame.starts_with(RUN));
+        for command in commands {
+            let command = String::from_utf8_lossy(&command[RUN.len()..]).into_owned();
+            let reports = Rc::clone(&self.reports);
+            self.executor.enter(|| {
+                be_wasm_ops::guest::spawn(async move {
+                    let report = run(&command)
+                        .await
+                        .unwrap_or_else(|why| format!("failed {why}"));
+                    reports.borrow_mut().push(report.into_bytes());
+                });
+            });
+        }
+        self.executor.step(frames, outbound)?;
+        outbound.append(&mut self.reports.borrow_mut());
+        Ok(Flow::Running)
+    }
+}
+
+fn header() -> Vec<Header> {
+    vec![Header {
+        name: HEADER.0.to_owned(),
+        value: HEADER.1.to_owned(),
+    }]
+}
+
+async fn run(command: &str) -> Result<String, String> {
+    let words: Vec<&str> = command.splitn(3, ' ').collect();
+    match words.as_slice() {
+        ["socket", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            socket
+                .opened()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            socket
+                .send(b"hello".to_vec())
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            let heard = socket
+                .next()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            let heard = heard.ok_or_else(|| "the socket closed".to_owned())?;
+            Ok(format!("heard {}", String::from_utf8_lossy(&heard)))
+        }
+        ["listen", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            match socket
+                .next()
+                .await
+                .map_err(|error| format!("{error:?}"))??
+            {
+                Some(heard) => Ok(format!("heard {}", String::from_utf8_lossy(&heard))),
+                None => Ok("ended".to_owned()),
+            }
+        }
+        ["drain", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            let mut heard = 0;
+            loop {
+                match socket.next().await.map_err(|error| format!("{error:?}"))? {
+                    Ok(Some(_)) => heard += 1,
+                    Ok(None) => return Ok(format!("heard {heard} then ended")),
+                    Err(why) => return Ok(format!("heard {heard} then failed {why}")),
+                }
+            }
+        }
+        ["sends", count, rest] => {
+            let count: usize = count.parse().map_err(|_| "not a number")?;
+            let (bytes, url) = rest.split_once(' ').ok_or("no URL")?;
+            let bytes: usize = bytes.parse().map_err(|_| "not a number")?;
+            let socket = net::Socket::new(url.to_string(), header());
+            // Each started at once, the last awaited: the ones before it wait on the socket.
+            let mut sends: Vec<_> = (0..count).map(|_| socket.send(vec![0; bytes])).collect();
+            let last = sends.pop().ok_or("no sends")?;
+            let sent = last.await.map_err(|error| format!("{error:?}"))?;
+            std::mem::forget(sends);
+            std::mem::forget(socket);
+            match sent {
+                Ok(()) => Ok("sent".to_owned()),
+                Err(why) => Ok(format!("refused {why}")),
+            }
+        }
+        ["drop-fetch", url] => {
+            drop(net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: header(),
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            }));
+            Ok("dropped".to_owned())
+        }
+        ["hold-fetch", url] => {
+            let fetching = net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: header(),
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            });
+            FETCHING.set(Some(Box::new(fetching)));
+            Ok("fetching".to_owned())
+        }
+        ["type", app] => {
+            let instance = type_module(app);
+            instance
+                .send(vec![b"hello".to_vec()])
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            instance
+                .settled()
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            loop {
+                let frames = instance
+                    .next()
+                    .await
+                    .map_err(|error| format!("{error:?}"))??;
+                if let Some(frame) = frames.iter().find(|frame| frame.as_slice() == b"hello") {
+                    return Ok(format!("typed {}", String::from_utf8_lossy(frame)));
+                }
+            }
+        }
+        ["granting", app] => {
+            type_module_granted(app, vec![Grant::Timers])
+                .started()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            Ok("spawned".to_owned())
+        }
+        ["hang", app] => {
+            let instance = type_module(app);
+            instance
+                .started()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            instance
+                .send(vec![b"hang".to_vec()])
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            HANGING.set(Some(instance));
+            Ok("hanging".to_owned())
+        }
+        ["let-go"] => {
+            HANGING.take();
+            FETCHING.take();
+            Ok("let go".to_owned())
+        }
+        ["app", app, module] => {
+            let instance = Instance::new(
+                Source::App(StagedModule {
+                    app: app.to_string(),
+                    module: module.to_string(),
+                }),
+                Config {
+                    name: "an app".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: Vec::new(),
+                    between_passes: false,
+                },
+            );
+            instance
+                .started()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            Ok("spawned".to_owned())
+        }
+        ["compile"] => {
+            compile(b"hello".to_vec())
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            Ok("compiled".to_owned())
+        }
+        ["fetch", url] => {
+            let response = net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: header(),
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            })
+            .await
+            .map_err(|error| format!("{error:?}"))?
+            .map_err(|failure| format!("{failure:?}"))?;
+            Ok(format!(
+                "fetched {} {}",
+                response.status,
+                String::from_utf8_lossy(&response.body)
+            ))
+        }
+        ["fetch-bad", url] => {
+            let response = net::fetch(Request {
+                method: "GET".to_owned(),
+                url: url.to_string(),
+                headers: vec![Header {
+                    name: HEADER.0.to_owned(),
+                    value: "broken\nline".to_owned(),
+                }],
+                body: Vec::new(),
+                limit: 1024,
+                cookies: false,
+            })
+            .await
+            .map_err(|error| format!("{error:?}"))?
+            .map_err(|failure| format!("{failure:?}"))?;
+            Ok(format!("fetched {}", response.status))
+        }
+        ["hold", url] => {
+            let socket = net::Socket::new(url.to_string(), header());
+            socket
+                .opened()
+                .await
+                .map_err(|error| format!("{error:?}"))??;
+            HELD.set(Some(socket));
+            Ok("holding".to_owned())
+        }
+        ["panic"] => panic!("asked to panic"),
+        ["play", frames] => {
+            let frames: usize = frames.parse().map_err(|_| "not a number")?;
+            let called = |error: be_wasm_ops::OpError| format!("{error:?}");
+            let output = audio::Output::new(Format {
+                rate: 8000,
+                channels: 1,
+            });
+            output.opened().await.map_err(called)??;
+            let samples = (0..frames).map(|at| at as f32 / frames as f32).collect();
+            output.write(samples).await.map_err(called)??;
+            output.drained().await.map_err(called)?;
+            let played = output.played().await.map_err(called)?;
+            Ok(format!("played {played}"))
+        }
+        ["sleep", milliseconds] => {
+            let milliseconds: u64 = milliseconds.parse().map_err(|_| "not a number")?;
+            let until = monotonic() + milliseconds * 1_000_000;
+            timers::sleep_until(until)
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            match monotonic() >= until {
+                true => Ok("slept".to_owned()),
+                false => Err("woke early".to_owned()),
+            }
+        }
+        ["file", name, text] => {
+            let path = format!("/data/{name}");
+            std::fs::write(&path, text).map_err(|error| error.to_string())?;
+            let read = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+            Ok(format!("wrote {read}"))
+        }
+        ["read", name] => {
+            let read = std::fs::read_to_string(format!("/data/{name}"))
+                .map_err(|error| error.to_string())?;
+            Ok(format!("read {read}"))
+        }
+        ["large", name, bytes] => {
+            let length: usize = bytes.parse().map_err(|_| "not a number")?;
+            // A pattern no window's length divides, so a piece moved to the wrong place shows.
+            let written: Vec<u8> = (0..length).map(|at| (at % 251) as u8).collect();
+            let path = format!("/data/{name}");
+            std::fs::write(&path, &written).map_err(|error| error.to_string())?;
+            let mut file = std::fs::File::open(&path).map_err(|error| error.to_string())?;
+            let mut read = vec![0; length];
+            std::io::Read::read_exact(&mut file, &mut read).map_err(|error| error.to_string())?;
+            match read == written {
+                true => Ok(format!("wrote {length} bytes")),
+                false => Err("what was read back differs".to_owned()),
+            }
+        }
+        _ => Err(format!("no command {command:?}")),
+    }
+}
+
+/// The monotonic clock in nanoseconds, as WASI reads it, which `sleep-until` counts on.
+#[cfg(target_os = "wasi")]
+fn monotonic() -> u64 {
+    // unsafe(ffi)
+    #[link(wasm_import_module = "wasi_snapshot_preview1")]
+    unsafe extern "C" {
+        fn clock_time_get(clock: u32, precision: u64, time: *mut u64) -> u16;
+    }
+    const MONOTONIC: u32 = 1;
+    let mut time = 0;
+    // Writes the time into `time`, which outlives the call.
+    // unsafe(ffi)
+    unsafe { clock_time_get(MONOTONIC, 1, &mut time) };
+    time
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn monotonic() -> u64 {
+    0
+}
+
+#[cfg(feature = "module")]
+be_wasm_guest_abi::guest!(Capable);

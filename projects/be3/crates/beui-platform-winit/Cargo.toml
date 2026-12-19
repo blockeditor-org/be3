@@ -1,0 +1,47 @@
+[package]
+name = "beui-platform-winit"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
+accesskit.workspace = true
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-window-system = { path = "../be-lib-window-system" }
+pollster.workspace = true
+winit.workspace = true
+
+[target.'cfg(all(unix, not(any(target_os = "android", target_os = "macos", target_os = "ios"))))'.dependencies]
+accesskit_unix.workspace = true
+x11rb.workspace = true
+
+[target.'cfg(all(unix, not(any(target_os = "android", target_os = "macos", target_os = "ios"))))'.dev-dependencies]
+be-lib-window-conformance = { path = "../be-lib-window-conformance" }
+x11rb = { workspace = true, features = ["xtest"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+accesskit_windows.workspace = true
+clipboard-win.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+accesskit_macos.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["std", "NSPasteboard"] }
+objc2-foundation = { workspace = true, features = ["std", "NSArray", "NSData", "NSString"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))'.dependencies]
+arboard = { workspace = true, features = ["image-data"] }
+image = { workspace = true, features = ["png"] }
+
+# The native file dialog. Linux asks xdg-desktop-portal and then zenity itself,
+# so it can say when neither is there.
+[target.'cfg(all(not(target_os = "android"), not(target_os = "linux"), not(target_arch = "wasm32")))'.dependencies]
+rfd.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { workspace = true, features = ["async-std"] }
+futures-util = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true

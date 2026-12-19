@@ -1,0 +1,5 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# third-party/rust/downloads.bzl, as projects/monorepo/crates/be-tool-bootstrap's lock step pins
+# it, and projects/monorepo/buck/rust/members.bzl, as projects/monorepo/crates/be-tool-buck's generate writes it.
+cargo_crate()

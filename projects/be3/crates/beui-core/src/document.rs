@@ -1,0 +1,1828 @@
+use be_lib_stable_hash::{HashMap, HashSet};
+use beui_reactive::Get;
+use beui_reactive::Set;
+use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use std::time::Instant;
+
+use accesskit::Node;
+
+use crate::accessibility::{self, AccessibilityTree};
+use crate::child_list::{ChildHost, NodeChildren};
+use crate::context::Context;
+use crate::damage::Damage;
+use crate::frame_output::Moved;
+use crate::window::hosted::Painting;
+use be_lib_window_system::window::Appearance;
+use beui_text_layout::Galley;
+use beui_tree::child_list::SlotId;
+use beui_types::WindowId;
+use beui_types::geometry::Region;
+use beui_types::{FileFilter, FilePick};
+use beui_types::{FileSave, SavedFile};
+use beui_types::{FontId, TextLayout};
+use beui_types::{Pos2, Rect, Vec2, pos2};
+
+use crate::display::Display;
+use crate::interact;
+use crate::layout;
+use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, NodeOf, Placed, Rects, SpaceId};
+use crate::paint::{self, PaintCache};
+use crate::painter::{Painter, PainterState, Zoom};
+use crate::performance::{FrameMeasurement, FrameWork, PerformanceTracker};
+use crate::screen_simulation::{self, Placement};
+use crate::sight::Sight;
+use beui_types::NodeId;
+use beui_types::PixelGrid;
+use beui_types::layout::Direction;
+
+pub type FingerTap = dyn Fn(usize) -> bool;
+
+mod arena;
+mod frame;
+mod layout_loop;
+mod paint_check;
+
+pub use layout_loop::{delay_measurement, fail_unsettled_layout};
+
+pub use crate::actions::{ActionsHook, DocumentActions, PublishedActions};
+
+pub trait Tools: Any {
+    fn show(&mut self, document: &mut Document, ctx: &Context, rect: Rect);
+
+    fn as_any(&self) -> &dyn Any;
+
+    fn as_any_mut(&mut self) -> &mut dyn Any;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Acted {
+    #[default]
+    Nothing,
+    Pointer(Pos2),
+    Keys,
+}
+
+pub struct Document {
+    pub arena: Arena,
+    pub(crate) input: crate::document_input::DocumentInput,
+    pub root: Option<NodeId>,
+    appearance: Option<Appearance>,
+    pub rects: Rc<Rects>,
+    tools: Option<Box<dyn Tools>>,
+    keyboard_host: Option<Box<dyn crate::software_keyboard::KeyboardHost>>,
+    inspector_requested: bool,
+    work_areas: HashMap<WindowId, Rect>,
+    placement: Option<(Rect, Option<Placement>)>,
+    pub portal_holders:
+        be_lib_stable_hash::HashMap<NodeId, NodeOf<crate::base::portal::PortalNode>>,
+    pub(crate) layer_state: crate::layer::OpenLayers,
+    pub(crate) focus_scopes: crate::focus_scope::FocusScopes,
+    /// Hears back, and Escape with the focus in no layer (`set_layer_listener`).
+    pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
+    /// Whether the layer listener takes back now (`set_wants_back`).
+    pub(crate) wants_back: bool,
+    /// Whether Tab hands on at the ends of the document's base layer (`set_tab_hands_on`).
+    pub(crate) tab_hands_on: bool,
+    /// The end Tab went past since the frame began, which the window's requests carry.
+    pub(crate) tabbed_past: Option<beui_types::window::TabEnd>,
+    pub(crate) timers: crate::timer::FrameTimers,
+    scale: ::beui_reactive::OwnedSignal<f32>,
+    attached: ::beui_reactive::OwnedTrigger,
+    locked_watched: ::beui_reactive::OwnedSignal<bool>,
+    /// Bumped each time the layers change (`watch_layers`).
+    layers_watched: ::beui_reactive::OwnedSignal<u64>,
+    fullscreen: ::beui_reactive::OwnedSignal<bool>,
+    share_sheet: ::beui_reactive::OwnedSignal<bool>,
+    viewport_size: ::beui_reactive::OwnedSignal<Vec2>,
+    reattached: Cell<bool>,
+    pub(crate) pointer_lockers: RefCell<Vec<NodeOf<crate::base::interactive::InteractiveNode>>>,
+    pub(crate) pointer_locked: Cell<bool>,
+    finger_taps: RefCell<Vec<Weak<FingerTap>>>,
+    pub keys: crate::keys::KeyListeners,
+    pub pastes: crate::paste::PasteListeners,
+    actions: crate::actions::DocumentActions,
+    pub(crate) press_claimants: HashSet<NodeId>,
+    raised: HashSet<NodeId>,
+    pub(crate) drawing_surfaces: HashSet<NodeId>,
+    pub(crate) every_sample_surfaces: HashSet<NodeId>,
+    pub(crate) outside_watchers: HashSet<NodeId>,
+    pub(crate) clear_of: HashMap<NodeId, Vec<Rect>>,
+    pub(crate) above_embeds: HashMap<NodeId, beui_types::AboveEmbeds>,
+    pub forward: crate::interact::forward::Routing,
+    pub pointers: crate::interact::pointer::Pointers,
+    pub drags: Option<Rc<dyn beui_types::drag::Driver>>,
+    requests: crate::requests::DocumentRequests,
+    test_ids: crate::test_ids::NodeTestIds,
+    layout_revision: u64,
+    paint_revision: u64,
+    painted_scrims: Option<bool>,
+    reports: Vec<Box<dyn FnOnce()>>,
+    invalidated: Vec<NodeId>,
+    interaction_done: Option<Rc<dyn Fn()>>,
+    laid_out: Option<Rc<dyn Fn()>>,
+    laid_out_again: bool,
+    measurements: crate::measurements::Measurements,
+    layout_parent: Option<NodeId>,
+    pub interact_bounds: NodeMap<Rect>,
+    pub interact_bounds_version: Option<u64>,
+    pub placed_pass: NodeMap<u64>,
+    pub reached_pass: NodeMap<u64>,
+    layout_pass: u64,
+    layout_frame: u64,
+    culling: crate::culling::Culling,
+    anchor_shift: f32,
+    pinned_to_end: Option<beui_types::Direction>,
+    /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
+    /// whole.
+    pub(crate) reveals: NodeMap<(NodeId, Option<Rect>)>,
+    pub(crate) viewport: Option<(Context, Rect, f32)>,
+    pub(crate) hidden: bool,
+    pub(crate) embeds: Vec<std::rc::Weak<crate::base::embed::EmbedState>>,
+    fonts_generation: u64,
+    painting: Vec<(Rc<Display>, Vec2)>,
+    pub paint_cache: RefCell<PaintCache>,
+    /// The lent node a `Replica` is painting now, which `paint::paint` lets through.
+    pub(crate) replicating: std::cell::Cell<Option<NodeId>>,
+    pub(crate) canvas_moves: Vec<NodeId>,
+    pub(crate) canvas_moves_from: u64,
+    next_paint: Option<Instant>,
+    now: Instant,
+    reactive_scope: ::beui_reactive::Scope,
+    zone: u64,
+    extensions: HashMap<std::any::TypeId, Box<dyn Any>>,
+    node_refs: HashMap<NodeId, Vec<Weak<Cell<Option<NodeId>>>>>,
+    measured: NodeMap<::beui_reactive::OwnedSignal<Option<beui_types::Measured>>>,
+    measured_text: NodeMap<::beui_reactive::OwnedSignal<Option<crate::base::text::TextGeometry>>>,
+    measure_pending: bool,
+    components: crate::component_records::NodeComponents,
+    pub accessibility_id: u32,
+    pub accessibility: NodeMap<Node>,
+    accessibility_ranks: NodeMap<u64>,
+    descriptions: NodeMap<String>,
+    /// For each node `set_description` was called on, the node it described.
+    described_for: NodeMap<NodeId>,
+    pub accessibility_tree: RefCell<AccessibilityTree>,
+    performance: PerformanceTracker,
+    pub work: WorkCounters,
+    flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>,
+    damage: Damage,
+    placements: crate::placements::Placements,
+    preferences: crate::preferences::DocumentPreferences,
+    out_of_bounds: Option<Vec<(WindowId, String)>>,
+    animations: Rc<Cell<usize>>,
+    pub(crate) windows: crate::window::hosted::DocumentWindows,
+    pub(crate) escapes: crate::escape::Escapes,
+}
+
+#[derive(Default)]
+pub struct WorkCounters {
+    measured: Cell<usize>,
+    reused_measurements: Cell<usize>,
+    least_lengths: Cell<usize>,
+    reused_least_lengths: Cell<usize>,
+    placed: Cell<usize>,
+    reused_placements: Cell<usize>,
+    painted_nodes: Cell<usize>,
+    replayed_nodes: Cell<usize>,
+    described_nodes: Cell<usize>,
+    walked_nodes: Cell<usize>,
+}
+
+impl WorkCounters {
+    fn reset(&self) {
+        self.measured.set(0);
+        self.reused_measurements.set(0);
+        self.least_lengths.set(0);
+        self.reused_least_lengths.set(0);
+        self.placed.set(0);
+        self.reused_placements.set(0);
+        self.painted_nodes.set(0);
+        self.replayed_nodes.set(0);
+        self.described_nodes.set(0);
+        self.walked_nodes.set(0);
+    }
+
+    pub(crate) fn note_described(&self, nodes: usize, walked: usize) {
+        self.described_nodes.set(self.described_nodes.get() + nodes);
+        self.walked_nodes.set(self.walked_nodes.get() + walked);
+    }
+
+    fn gathered(&self) -> FrameWork {
+        FrameWork {
+            measured: self.measured.get(),
+            reused_measurements: self.reused_measurements.get(),
+            least_lengths: self.least_lengths.get(),
+            reused_least_lengths: self.reused_least_lengths.get(),
+            placed: self.placed.get(),
+            reused_placements: self.reused_placements.get(),
+            painted_nodes: self.painted_nodes.get(),
+            replayed_nodes: self.replayed_nodes.get(),
+            described_nodes: self.described_nodes.get(),
+            walked_nodes: self.walked_nodes.get(),
+        }
+    }
+}
+
+pub struct LayoutFrame {
+    parent: Option<NodeId>,
+    base: usize,
+}
+
+impl LayoutFrame {
+    pub fn base(&self) -> usize {
+        self.base
+    }
+}
+
+const LAYOUTS_PER_FRAME: usize = 8;
+const LATE_TIMER_ROUNDS: usize = 4;
+const HOOK_RUNS_PER_FRAME: usize = 64;
+
+static NEXT_ZONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+impl Document {
+    pub fn new() -> Self {
+        crate::tree::install_hooks();
+        let rects = Rc::new(Rects::default());
+        let zone = NEXT_ZONE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            arena: Arena::default(),
+            input: crate::document_input::DocumentInput::new(),
+            root: None,
+            appearance: None,
+            drags: None,
+            rects,
+            tools: None,
+            keyboard_host: None,
+            inspector_requested: false,
+            work_areas: HashMap::default(),
+            placement: None,
+            portal_holders: be_lib_stable_hash::HashMap::default(),
+            layer_state: Default::default(),
+            focus_scopes: Default::default(),
+            layer_listener: beui_tree::callback::Callback::empty(),
+            wants_back: false,
+            tab_hands_on: false,
+            tabbed_past: None,
+            timers: crate::timer::FrameTimers::default(),
+            scale: ::beui_reactive::OwnedSignal::new(1.0),
+            attached: ::beui_reactive::OwnedTrigger::new(),
+            locked_watched: ::beui_reactive::OwnedSignal::new(false),
+            layers_watched: ::beui_reactive::OwnedSignal::new(0),
+            fullscreen: ::beui_reactive::OwnedSignal::new(false),
+            share_sheet: ::beui_reactive::OwnedSignal::new(false),
+            viewport_size: ::beui_reactive::OwnedSignal::new(Vec2::ZERO),
+            reattached: Cell::new(false),
+            pointer_lockers: RefCell::default(),
+            pointer_locked: Cell::new(false),
+            finger_taps: RefCell::new(Vec::new()),
+            keys: Default::default(),
+            pastes: Default::default(),
+            actions: crate::actions::DocumentActions::new(),
+            press_claimants: HashSet::default(),
+            raised: HashSet::default(),
+            drawing_surfaces: HashSet::default(),
+            every_sample_surfaces: HashSet::default(),
+            outside_watchers: HashSet::default(),
+            clear_of: HashMap::default(),
+            above_embeds: HashMap::default(),
+            forward: Default::default(),
+            pointers: Default::default(),
+            requests: crate::requests::DocumentRequests::default(),
+            test_ids: crate::test_ids::NodeTestIds::default(),
+            layout_revision: 0,
+            paint_revision: 0,
+            painted_scrims: None,
+            reports: Vec::new(),
+            invalidated: Vec::new(),
+            interaction_done: None,
+            laid_out: None,
+            laid_out_again: false,
+            measurements: Default::default(),
+            layout_parent: None,
+            interact_bounds: NodeMap::default(),
+            interact_bounds_version: None,
+            placed_pass: NodeMap::default(),
+            reached_pass: NodeMap::default(),
+            layout_pass: 0,
+            layout_frame: 0,
+            culling: Default::default(),
+            anchor_shift: 0.0,
+            pinned_to_end: None,
+            reveals: NodeMap::default(),
+            viewport: None,
+            hidden: false,
+            embeds: Vec::new(),
+            fonts_generation: 0,
+            painting: Vec::new(),
+            paint_cache: RefCell::new(PaintCache::default()),
+            replicating: std::cell::Cell::new(None),
+            canvas_moves: Vec::new(),
+            canvas_moves_from: 0,
+            next_paint: None,
+            now: crate::timer::frame_clock(),
+            reactive_scope: ::beui_reactive::Scope::new(),
+            zone,
+            extensions: HashMap::default(),
+            node_refs: HashMap::default(),
+            measured: NodeMap::default(),
+            measured_text: NodeMap::default(),
+            measure_pending: false,
+            components: crate::component_records::NodeComponents::default(),
+            accessibility_id: accessibility::next_document_id(),
+            accessibility: NodeMap::default(),
+            accessibility_ranks: NodeMap::default(),
+            descriptions: NodeMap::default(),
+            described_for: NodeMap::default(),
+            accessibility_tree: RefCell::default(),
+            performance: PerformanceTracker::default(),
+            work: WorkCounters::default(),
+            flashes: None,
+            damage: Damage::default(),
+            placements: Default::default(),
+            preferences: crate::preferences::DocumentPreferences::new(),
+            out_of_bounds: None,
+            animations: Rc::default(),
+            windows: Default::default(),
+            escapes: Default::default(),
+        }
+    }
+
+    pub fn set_root(&mut self, id: NodeId) {
+        if self.root != Some(id) {
+            if let Some(previous) = self.root {
+                self.forget_placement(previous);
+            }
+            self.arena.invalidate();
+            self.root = Some(id);
+        }
+    }
+
+    pub fn root(&self) -> Option<NodeId> {
+        self.root
+    }
+
+    pub fn appearance(&self) -> Option<&Appearance> {
+        self.appearance.as_ref()
+    }
+
+    /// Clears `window` (the main one when `None`) to `color` from now on.
+    pub fn set_clear_color(&mut self, window: Option<WindowId>, color: beui_types::Color32) {
+        let color = color.into();
+        self.update_appearance(window, |appearance| appearance.clear_color = color);
+    }
+
+    pub fn update_appearance(
+        &mut self,
+        window: Option<WindowId>,
+        change: impl FnOnce(&mut Appearance),
+    ) {
+        match window {
+            Some(window) => change(self.windows.appearances.entry(window).or_default()),
+            None => change(self.appearance.get_or_insert_default()),
+        }
+        if let Some((ctx, _, _)) = &self.viewport {
+            ctx.request_repaint();
+        }
+    }
+
+    fn relay_for_viewport(&mut self) {
+        let Some(root) = self.root else {
+            return;
+        };
+        self.arena.invalidate_node(root);
+        for overlay in self.open_overlays() {
+            self.arena.invalidate_node(overlay);
+        }
+    }
+
+    pub fn reactive_scope(&self) -> &::beui_reactive::Scope {
+        &self.reactive_scope
+    }
+
+    pub fn zone(&self) -> u64 {
+        self.zone
+    }
+
+    pub fn dispose(&mut self) {
+        if let Some(ctx) = self.context() {
+            ctx.actions().forget_document(self.accessibility_id);
+        }
+        self.actions.detach();
+        let scope = std::mem::replace(&mut self.reactive_scope, ::beui_reactive::Scope::detached());
+        crate::current::with_reactive_scope(self, || scope.dispose());
+        ::beui_reactive::forget_zone(self.zone);
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drags.as_ref().is_some_and(|drags| drags.carrying())
+    }
+
+    pub fn extension<T: Clone + 'static>(&self) -> Option<T> {
+        self.extensions
+            .get(&std::any::TypeId::of::<T>())
+            .and_then(|held| held.downcast_ref::<T>())
+            .cloned()
+    }
+
+    pub fn insert_extension<T: Clone + 'static>(&mut self, value: T) {
+        self.extensions
+            .insert(std::any::TypeId::of::<T>(), Box::new(value));
+    }
+
+    pub fn open_inspector(&mut self) {
+        self.inspector_requested = true;
+    }
+
+    pub fn take_inspector_request(&mut self) -> bool {
+        std::mem::take(&mut self.inspector_requested)
+    }
+
+    pub(crate) fn context(&self) -> Option<&Context> {
+        self.viewport.as_ref().map(|(context, _, _)| context)
+    }
+
+    /// Where `window` lies on the screen, read through the context the document is shown in:
+    /// none while it is shown nowhere or the window has not reported.
+    pub fn window_origin(&self, window: WindowId) -> Option<Pos2> {
+        self.context()?.windows().origin(window)
+    }
+
+    /// Sets the preference layer `source` to `layer` on the context the document is shown in,
+    /// which every document it shows then follows; nothing while it is shown nowhere.
+    pub fn set_preference_layer(
+        &self,
+        source: beui_types::PreferenceSource,
+        layer: beui_types::PreferenceLayer,
+    ) {
+        if let Some(context) = self.context() {
+            context.set_preference_layer(source, layer);
+        }
+    }
+
+    /// Asks for a frame once `delay` has passed for a timer started now, armed in `armed`,
+    /// unless it is this document's and this frame will still fire it or ask for it. A timer
+    /// of another document on the thread (an inspector's, a keyboard host's) asks as before.
+    pub(crate) fn timer_started(
+        &self,
+        armed: &Rc<RefCell<crate::timer::Timers>>,
+        delay: std::time::Duration,
+    ) {
+        if self.timers.asks_for_repaint(armed) {
+            self.request_repaint_after(delay);
+        }
+    }
+
+    /// Asks the context showing the document for a frame after `delay`: what an editor or view
+    /// that holds a document and no context (be-sdk-beui's editors) asks through, and nothing
+    /// while the document is shown nowhere.
+    pub fn request_repaint_after(&self, delay: std::time::Duration) {
+        if let Some((ctx, _, _)) = &self.viewport {
+            ctx.request_repaint_after(delay);
+        }
+    }
+
+    /// Notified when the document is attached to a context again, as when its fonts change.
+    pub fn watch_context(&self) -> ::beui_reactive::Trigger {
+        self.attached.handle()
+    }
+
+    pub fn watch_pixels_per_point(&self) -> ::beui_reactive::ReadSignal<f32> {
+        self.scale.read_only()
+    }
+
+    pub fn watch_viewport_size(&self) -> ::beui_reactive::ReadSignal<Vec2> {
+        self.viewport_size.read_only()
+    }
+
+    pub fn watch_fullscreen(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.fullscreen.read_only()
+    }
+
+    /// Whether the platform has a share sheet for `share`.
+    pub fn watch_share_sheet(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.share_sheet.read_only()
+    }
+
+    /// Whether a lock layer is open, as `locked`, published as soon as one opens or closes: a
+    /// window of its own, which the lock layer does not paint over, closes while it is.
+    pub fn watch_locked(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.locked_watched.read_only()
+    }
+
+    /// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks:
+    /// what a listener deciding over the layers follows, so it never polls.
+    pub fn watch_layers(&self) -> ::beui_reactive::ReadSignal<u64> {
+        self.layers_watched.read_only()
+    }
+
+    pub(crate) fn publish_layers(&self) {
+        self.layers_watched.update(|revision| *revision += 1);
+    }
+
+    pub(crate) fn publish_locked(&self, locked: bool) {
+        if self.locked_watched.get_untracked() != locked {
+            self.locked_watched.set(locked);
+        }
+    }
+
+    pub(crate) fn set_focused(&mut self, focused: Option<NodeId>) {
+        let entered = focused.filter(|node| self.input.focused != Some(*node));
+        self.input.focused = focused;
+        self.input.focus_watched.set(focused);
+        if let Some(node) = entered
+            && self.focus_takes_text()
+        {
+            self.reveal_in_canvases(node);
+        }
+    }
+
+    pub(crate) fn set_focus_visible(&self, visible: bool) {
+        self.input.focus_visible.set(visible);
+    }
+
+    pub(crate) fn set_touched(&self, touched: bool) {
+        if self.input().touched() != touched {
+            self.input.touched.set(touched);
+        }
+    }
+
+    pub(crate) fn set_keyboard(&self, keyboard: bool) {
+        if self.input().has_keyboard() != keyboard {
+            self.input.keyboard.set(keyboard);
+        }
+    }
+
+    pub fn register_finger_tap(&self, tap: Weak<FingerTap>) {
+        self.finger_taps.borrow_mut().push(tap);
+    }
+
+    pub fn finger_tap(&self, fingers: usize) -> bool {
+        let mut taps = self.finger_taps.borrow_mut();
+        taps.retain(|tap| tap.strong_count() > 0);
+        let live: Vec<Rc<FingerTap>> = taps.iter().filter_map(Weak::upgrade).collect();
+        drop(taps);
+        live.into_iter().any(|tap| tap(fingers))
+    }
+
+    pub fn focus_ancestry(&self) -> Vec<NodeId> {
+        let mut path = Vec::new();
+        let mut next = self.focused_node();
+        while let Some(id) = next {
+            path.push(id);
+            next = self.arena.parent(id);
+        }
+        path
+    }
+
+    /// What the document does with actions: the hooks that run those asked for, the groups it
+    /// publishes, and which window hosts which.
+    pub fn actions(&self) -> &crate::actions::DocumentActions {
+        &self.actions
+    }
+
+    fn run_requested_actions(&self, ctx: &Context) {
+        let live = self.actions.live_hooks();
+        let path = self.focus_ancestry();
+        let hosts = self.window_hosts();
+        for hook in live {
+            hook(ctx, &path, &hosts);
+        }
+    }
+
+    fn hand_over_actions(&mut self, ctx: &Context) {
+        self.actions.attach(self.accessibility_id, ctx);
+        // Windows are layers, so which window hosts which can change only when the layers do.
+        let generation = self.layer_state.generation();
+        if self.actions.hosts_moved_since(generation) {
+            self.actions.set_hosts(self.window_hosts());
+        }
+        if !ctx.actions().pending().is_empty() {
+            crate::current::run_in(self, |document| document.run_requested_actions(ctx));
+        }
+        self.actions.hand_changed_to(self.accessibility_id, ctx);
+    }
+
+    pub fn listen_keys(
+        &self,
+        at: beui_types::KeyAt,
+        phase: beui_types::KeyPhase,
+        reveal: bool,
+        handler: Weak<beui_types::keys::KeyHandler>,
+        window: Option<WindowId>,
+    ) {
+        self.keys.listen(at, phase, reveal, handler, window);
+    }
+
+    /// Counts a frame that carried the person's input (`input_frames`). The document counts what
+    /// it hears itself; a program that takes the platform's input before the document hears it
+    /// (`Program::input`) notes the frames it took some in.
+    pub fn note_input(&mut self) {
+        self.input.input_frames += 1;
+    }
+
+    fn run_timers(&self) {
+        let scale = self.pixels_per_point();
+        self.scale.set(scale);
+        let fullscreen = self
+            .viewport
+            .as_ref()
+            .is_some_and(|(ctx, _, _)| ctx.fullscreen());
+        self.fullscreen.set(fullscreen);
+        let share_sheet = self
+            .viewport
+            .as_ref()
+            .is_some_and(|(ctx, _, _)| ctx.requests().has_share_sheet());
+        self.share_sheet.set(share_sheet);
+        let size = self
+            .viewport
+            .as_ref()
+            .map_or(Vec2::ZERO, |(_, rect, _)| rect.size());
+        self.viewport_size.set(size);
+        let reattached = self.reattached.replace(false);
+        if reattached {
+            self.attached.notify();
+        }
+        self.publish_pointer_lock(reattached);
+        self.timers.open_frame();
+        self.fire_due_timers();
+    }
+
+    /// Fires the timers due by the frame's time that have not fired in this frame, and says
+    /// whether any did.
+    fn fire_due_timers(&self) -> bool {
+        self.timers.fire_due(self.now)
+    }
+
+    pub(crate) fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
+        let refs = self.node_refs.entry(node).or_default();
+        refs.retain(|cell| cell.strong_count() > 0);
+        refs.push(cell);
+    }
+
+    pub fn children(&self, id: NodeId) -> Vec<NodeId> {
+        self.arena.get(id).children()
+    }
+
+    /// Sorts `nodes` into document order, each before what it holds and after what comes
+    /// before it among its ancestors' children; nodes not under the root go last, in the
+    /// order given. Each parent's children are indexed once per call, so sorting costs the
+    /// nodes' depths plus the children of their ancestors, never the square of a long list.
+    pub fn sort_in_document_order(&self, nodes: &mut [NodeId]) {
+        let mut indices = HashMap::default();
+        nodes.sort_by_cached_key(|node| self.document_path(*node, &mut indices));
+    }
+
+    /// Whether `node` is missing from the document, built but not under the root (so it
+    /// sorts last), then the index of each node among its parent's children from the root
+    /// down to it. `indices` keeps each parent's children by node, built on first need.
+    fn document_path(
+        &self,
+        node: NodeId,
+        indices: &mut HashMap<NodeId, HashMap<NodeId, usize>>,
+    ) -> (bool, Vec<usize>) {
+        if !self.arena.contains(node) {
+            return (true, Vec::new());
+        }
+        let mut path = Vec::new();
+        let mut at = node;
+        while let Some(parent) = self.arena.parent(at) {
+            let children = indices.entry(parent).or_insert_with(|| {
+                let children = self.arena.get(parent).children();
+                children
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, child)| (child, index))
+                    .collect()
+            });
+            path.push(children.get(&at).copied().unwrap_or(usize::MAX));
+            at = parent;
+        }
+        if Some(at) != self.root {
+            return (true, Vec::new());
+        }
+        path.reverse();
+        (false, path)
+    }
+
+    pub fn open_child_slot<H: ChildHost>(&mut self, node: NodeOf<H>) -> SlotId {
+        self.arena.get_mut_as::<H>(node).children().open()
+    }
+
+    pub fn fill_child_slot<H: ChildHost>(
+        &mut self,
+        node: NodeOf<H>,
+        slot: SlotId,
+        items: Vec<H::Stored>,
+    ) {
+        let host = self.arena.get_mut_as::<H>(node);
+        host.children().fill_children(slot, items);
+        host.children_changed();
+    }
+
+    pub fn append_child_item<H: ChildHost>(&mut self, node: NodeOf<H>, item: H::Stored) {
+        let host = self.arena.get_mut_as::<H>(node);
+        host.children().push(item);
+        host.children_changed();
+    }
+
+    pub fn node_kind(&self, id: NodeId) -> &'static str {
+        self.arena.get(id).kind()
+    }
+
+    pub fn node_detail(&self, id: NodeId) -> Option<String> {
+        self.arena.get(id).detail()
+    }
+
+    pub fn node_properties(&self, id: NodeId) -> Vec<(&'static str, String)> {
+        self.arena.get(id).properties()
+    }
+
+    pub fn node_test_ids(&self, id: NodeId) -> &[String] {
+        self.test_ids.of(id)
+    }
+
+    pub fn node_rect(&self, id: impl Into<NodeId>) -> Option<Rect> {
+        let id = id.into();
+        self.rects.get(&id)
+    }
+
+    pub fn set_test_id(&mut self, id: NodeId, test_id: impl Into<String>) {
+        let test_id = test_id.into();
+        if test_id.is_empty() {
+            return;
+        }
+        if self.test_ids.set(id, test_id) {
+            self.arena.touch(id);
+        }
+    }
+
+    pub fn clear_test_id(&mut self, id: NodeId, test_id: &str) {
+        self.test_ids.clear(id, test_id);
+        if self.arena.contains(id) {
+            self.arena.touch(id);
+        }
+    }
+
+    fn live_nodes(&self) -> HashSet<NodeId> {
+        let mut live = HashSet::default();
+        let mut pending: Vec<NodeId> = self.root.into_iter().collect();
+        while let Some(id) = pending.pop() {
+            if self.arena.contains(id) && live.insert(id) {
+                pending.extend(self.arena.get(id).live_children());
+            }
+        }
+        live
+    }
+
+    pub fn find_test_ids(&self, test_id: &str) -> Vec<NodeId> {
+        self.test_ids.named_in(test_id, &self.live_nodes())
+    }
+
+    pub fn find_test_id(&self, test_id: &str) -> Option<NodeId> {
+        let named = self.find_test_ids(test_id);
+        if named.len() > 1 {
+            panic!(
+                "test id {test_id:?} names {} nodes in the tree; give each its own id",
+                named.len()
+            );
+        }
+        named.first().copied()
+    }
+
+    pub fn contains(&self, id: impl Into<NodeId>) -> bool {
+        let id = id.into();
+        self.arena.contains(id)
+    }
+
+    /// What the document measured of its recent frames.
+    pub fn performance(&self) -> &PerformanceTracker {
+        &self.performance
+    }
+
+    pub fn performance_mut(&mut self) -> &mut PerformanceTracker {
+        &mut self.performance
+    }
+
+    /// Tells `flashes` what the document's nodes change and what it paints again, or no one.
+    pub fn set_paint_flashes(&mut self, flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>) {
+        self.flashes = flashes;
+    }
+
+    /// The document's input as views read it: where the focus is, whether the keyboard and a
+    /// touch are in play, the modifiers held and the keys intercepted.
+    pub fn input(&self) -> &crate::document_input::DocumentInput {
+        &self.input
+    }
+
+    /// The motion the document's preferences ask for now: the common read, as a component that
+    /// starts an animation reads it, so it stays on `Document`; following it as it changes is
+    /// `preference_state().watch_motion()`. A platform reads the motion of the preferences it
+    /// gives every document on `Context::motion`.
+    pub fn motion(&self) -> beui_types::Motion {
+        self.preferences.motion()
+    }
+
+    /// The document's preferences as they change: the layers they resolve from, and what views
+    /// follow (theme, motion, canvas touch). `preferences` is what they resolve to now.
+    pub fn preference_state(&self) -> &crate::preferences::DocumentPreferences {
+        &self.preferences
+    }
+
+    pub fn animations(&self) -> Rc<Cell<usize>> {
+        Rc::clone(&self.animations)
+    }
+
+    pub fn preferences(&self) -> beui_types::Preferences {
+        self.preferences.preferences()
+    }
+
+    pub fn color_scheme(&self) -> beui_types::ColorScheme {
+        self.preferences.color_scheme()
+    }
+
+    pub fn resolve_color(&self, color: beui_types::Color) -> beui_types::Color32 {
+        self.preferences.resolve_color(color)
+    }
+
+    pub(crate) fn color_definitions(&self) -> std::rc::Rc<beui_types::ColorDefinitions> {
+        self.preferences.colors()
+    }
+
+    pub fn set_color_definitions(&mut self, colors: beui_types::ColorDefinitions) {
+        if self.preferences.set_colors(colors) {
+            self.arena.invalidate();
+        }
+    }
+
+    fn follow_preferences(&mut self, layers: beui_types::PreferenceLayers) {
+        if self.preferences.holds(&layers) {
+            return;
+        }
+        crate::current::run_in(self, |document| {
+            if document.preferences.apply(layers) {
+                document.arena.invalidate();
+            }
+        });
+    }
+
+    pub fn set_accessibility(&mut self, id: NodeId, node: Node, rank: u64) {
+        if self
+            .accessibility_ranks
+            .get(&id)
+            .is_some_and(|held| *held > rank)
+        {
+            return;
+        }
+        self.accessibility_ranks.insert(id, rank);
+        if self.accessibility.get(&id) != Some(&node) {
+            self.accessibility.insert(id, node);
+            self.arena.touch(id);
+        }
+    }
+
+    /// Describes the first node at or within `id` that has accessibility of its own with
+    /// `description`, where that gives no description and another label, as a tooltip describes
+    /// the control it wraps; `None` takes it away.
+    /// The node is found when this is called: one that appears within later is not described.
+    pub fn set_description(&mut self, bound: NodeId, description: Option<String>) {
+        let id = self.described_within(bound).unwrap_or(bound);
+        if let Some(previous) = self.described_for.insert(bound, id)
+            && previous != id
+            && self.descriptions.remove(&previous).is_some()
+        {
+            self.arena.touch(previous);
+        }
+        if self.descriptions.get(&id) == description.as_ref() {
+            return;
+        }
+        match description {
+            Some(description) => self.descriptions.insert(id, description),
+            None => self.descriptions.remove(&id),
+        };
+        self.arena.touch(id);
+    }
+
+    /// The description `set_description` gave `id`.
+    pub(crate) fn description(&self, id: NodeId) -> Option<&str> {
+        self.descriptions.get(&id).map(String::as_str)
+    }
+
+    pub fn copy(&mut self, clip: be_lib_window_system::clip::Clip) {
+        self.requests.copy(clip);
+    }
+
+    /// Hands `clip` to the platform's share sheet at the end of the frame.
+    pub fn share(&mut self, clip: be_lib_window_system::clip::Clip) {
+        self.requests.share(clip);
+    }
+
+    pub fn request_paste(&mut self) {
+        self.requests.request_paste();
+    }
+
+    pub(crate) fn paste_requested(&self) -> bool {
+        self.requests.paste_requested()
+    }
+
+    pub fn pick_file(&mut self, filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
+        self.requests.pick_file(filter, Box::new(picked));
+    }
+
+    pub fn save_file(&mut self, file: SavedFile, saved: impl FnOnce(FileSave) + 'static) {
+        self.requests.save_file(file, Box::new(saved));
+    }
+
+    fn send_file_dialogs(&mut self, ctx: &Context) {
+        self.requests.send_file_dialogs(ctx);
+    }
+
+    fn deliver_file_dialogs(&mut self, ctx: &Context) {
+        let delivered = self.requests.answered_file_dialogs(ctx);
+        if delivered.is_empty() {
+            return;
+        }
+        let context = self.reactive_scope().context();
+        let _guard = crate::current::install(self);
+        context.run(|| {
+            for deliver in delivered {
+                deliver();
+            }
+        });
+    }
+
+    pub(crate) fn drain_removals(&mut self) {
+        while self.arena.removals_pending() {
+            let context = self.reactive_scope().context();
+            let removals = self.arena.take_removals();
+            let guard = crate::current::install(self);
+            let installed = matches!(guard, crate::current::DocumentGuard::Installed(..));
+            match installed {
+                true => {
+                    context.run(|| {
+                        crate::current::with_document(|document| document.remove_nodes(&removals))
+                    });
+                    drop(guard);
+                }
+                false => {
+                    drop(guard);
+                    self.remove_nodes(&removals);
+                }
+            }
+            self.arena.give_back_removals(removals);
+        }
+    }
+
+    pub fn show(&mut self, ctx: &Context, rect: Rect) {
+        self.show_with_tools(ctx, rect);
+        if let Some(appearance) = &self.appearance {
+            ctx.set_appearance(appearance);
+        }
+    }
+
+    fn show_with_tools(&mut self, ctx: &Context, rect: Rect) {
+        if let Some(mut tools) = self.tools.take() {
+            tools.show(self, ctx, rect);
+            if self.tools.is_none() {
+                self.tools = Some(tools);
+            }
+            return;
+        }
+        self.flashes = None;
+        let content = trim_bottom(rect, ctx.measure_mouse_simulation(rect)).0;
+        crate::software_keyboard::show_with_keyboard(self, ctx, content, |document, content| {
+            document.show_screen(ctx, content)
+        });
+        ctx.simulation().show_mouse(rect);
+    }
+
+    /// Runs once the frame's input has been dispatched and before anything is laid
+    /// out, to start work that input caused while the document lays out.
+    pub fn on_interacted(&mut self, interacted: impl Fn() + 'static) {
+        self.interaction_done = Some(Rc::new(interacted));
+    }
+
+    pub fn on_laid_out(&mut self, laid_out: impl Fn() + 'static) {
+        self.laid_out = Some(Rc::new(laid_out));
+    }
+
+    pub fn run_laid_out_again(&mut self) {
+        self.laid_out_again = true;
+    }
+
+    pub fn set_keyboard_host(&mut self, host: Box<dyn crate::software_keyboard::KeyboardHost>) {
+        self.keyboard_host = Some(host);
+    }
+
+    pub(crate) fn take_keyboard_host(
+        &mut self,
+    ) -> Option<Box<dyn crate::software_keyboard::KeyboardHost>> {
+        self.keyboard_host.take()
+    }
+
+    pub fn set_tools(&mut self, tools: Box<dyn Tools>) {
+        self.tools = Some(tools);
+    }
+
+    pub fn tools<T: 'static>(&self) -> Option<&T> {
+        self.tools.as_ref()?.as_any().downcast_ref::<T>()
+    }
+
+    pub fn tools_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        self.tools.as_mut()?.as_any_mut().downcast_mut::<T>()
+    }
+
+    pub fn hide(&mut self) {
+        if !std::mem::replace(&mut self.hidden, true) {
+            self.conceal_embeds(true);
+        }
+    }
+
+    fn conceal_embeds(&mut self, concealed: bool) {
+        self.embeds.retain(|embed| match embed.upgrade() {
+            Some(embed) => {
+                embed.conceal(concealed);
+                true
+            }
+            None => false,
+        });
+    }
+
+    pub fn show_screen(&mut self, ctx: &Context, rect: Rect) {
+        if let Some(pos) = ctx
+            .input(|input| input.pointer.pos)
+            .filter(|pos| rect.contains(*pos))
+        {
+            self.input.screen_pointer = Some(pos);
+        }
+        let placement = ctx.simulation().screen().and_then(|simulation| {
+            simulation.place(rect, self.input.screen_pointer, ctx.pixels_per_point())
+        });
+        let previous = self.placement.replace((rect, placement));
+        if previous != Some((rect, placement)) {
+            ctx.report_damage(rect);
+        }
+        if previous.and_then(|(_, previous)| previous) != placement {
+            ctx.request_repaint();
+        }
+        ctx.simulation()
+            .set_screen_scale(placement.map_or(1.0, |placement| placement.scale));
+        match placement {
+            Some(placement) => {
+                let shown = placement.shown();
+                let painter = ctx.painter();
+                for backdrop in screen_simulation::around(rect, shown)
+                    .into_iter()
+                    .filter(Rect::is_positive)
+                {
+                    painter.rect_filled(backdrop, 0.0, screen_simulation::BACKDROP);
+                }
+                ctx.clipped(shown.intersect(rect), || {
+                    ctx.scaled(placement.scale, || {
+                        self.show_content(ctx, placement.screen);
+                    });
+                });
+            }
+            None => self.show_content(ctx, rect),
+        }
+    }
+
+    /// The scale of the simulated screen the document is shown on, 1 on none: what views read.
+    /// The platform's and the inspector's side, which sets it, is
+    /// `Context::simulation().screen_scale()`.
+    pub fn screen_scale(&self) -> f32 {
+        self.shown_screen().map_or(1.0, |placement| placement.scale)
+    }
+
+    pub fn shown_screen(&self) -> Option<Placement> {
+        self.placement.and_then(|(_, placement)| placement)
+    }
+
+    /// The frame's time as the document sees it. Outside beui-core, views read it with
+    /// `timer::now` and platforms with `Context::now`.
+    pub(crate) fn now(&self) -> Instant {
+        self.context()
+            .map_or(self.now, |context| context.now().max(self.now))
+    }
+
+    pub(crate) fn name_component(
+        &mut self,
+        id: NodeId,
+        name: beui_tree::component::ComponentRecord,
+    ) {
+        self.components.name(id, name);
+    }
+
+    pub fn component_names(&self, id: NodeId) -> Vec<&'static str> {
+        self.components(id)
+            .iter()
+            .map(|component| component.info.name)
+            .collect()
+    }
+
+    pub fn components(&self, id: NodeId) -> &[beui_tree::component::ComponentRecord] {
+        self.components.records(id)
+    }
+
+    pub(crate) fn set_component_state_dyn(&mut self, id: NodeId, state: Box<dyn Any>) {
+        self.components.set_state(id, state);
+    }
+
+    pub fn api<A: Clone + 'static>(&self, id: NodeId) -> A {
+        self.component_state::<A>(id).clone()
+    }
+
+    pub(crate) fn component_state<T: 'static>(&self, id: NodeId) -> &T {
+        self.components
+            .state::<T>(id)
+            .unwrap_or_else(|| panic!("component has no {} state", std::any::type_name::<T>()))
+    }
+
+    pub fn set_raised(&mut self, node: NodeId, raised: bool) {
+        let changed = match raised {
+            true => self.raised.insert(node),
+            false => self.raised.remove(&node),
+        };
+        if !changed || !self.arena.contains(node) {
+            return;
+        }
+        if let Some(parent) = self.arena.parent(node) {
+            self.arena.repaint_node(parent);
+        }
+    }
+
+    pub(crate) fn is_raised(&self, node: NodeId) -> bool {
+        !self.raised.is_empty() && self.raised.contains(&node)
+    }
+
+    /// Runs `report` after the layout walk. Reports run together, and whatever they
+    /// change is laid out again (only the changed nodes and their ancestors) until
+    /// nothing changes, at most eight layouts a frame. Prefer reporting what drives
+    /// paint rather than layout: each extra layout costs the frame.
+    pub fn report_after_layout(&mut self, report: impl FnOnce() + 'static) {
+        self.reports.push(Box::new(report));
+    }
+
+    /// Builds `node`'s own subtree while it is being laid out: lends this
+    /// `&mut Document` to `with_document` calls inside `build`, and keeps what the
+    /// build invalidates from marking `node` or its ancestors, which are mid-layout.
+    /// Flush the build with `ScopeContext::flush_owned`; writes to signals outside the
+    /// subtree wake their effects once the walk ends.
+    pub fn build_within<R>(&mut self, node: NodeId, build: impl FnOnce() -> R) -> R {
+        let outer = self.arena.fence(Some(node));
+        let built = crate::current::lend(self, build);
+        self.arena.fence(outer);
+        built
+    }
+
+    /// For a node whose own size changed while it was laid out (a `VirtualList` whose
+    /// rows measured differently): it is measured again in the next layout of this
+    /// frame.
+    pub(crate) fn invalidate_after_layout(&mut self, id: NodeId) {
+        self.invalidated.push(id);
+    }
+
+    pub(crate) fn invalidated_after_layout(&self) -> usize {
+        self.invalidated.len()
+    }
+
+    pub fn measured(&mut self, id: NodeId, available: Vec2) -> Option<Vec2> {
+        if self.arena.stale(id) {
+            self.measurements.forget(id);
+            return None;
+        }
+        self.measurements.size(id, available)
+    }
+
+    pub(crate) fn note_offer_dependent(&mut self) {
+        self.measurements.note_offer_dependent();
+    }
+
+    pub(crate) fn enter_offer(&mut self) -> bool {
+        self.measurements.enter_offer()
+    }
+
+    pub(crate) fn leave_offer(&mut self, outer: bool) -> bool {
+        self.measurements.leave_offer(outer)
+    }
+
+    pub(crate) fn remember_measurement(
+        &mut self,
+        id: NodeId,
+        available: Vec2,
+        size: Vec2,
+        offer_dependent: bool,
+        watermark: u64,
+    ) {
+        if self.arena.layout_revision != watermark {
+            return;
+        }
+        self.arena.clear_stale(id);
+        self.measurements
+            .keep_size(id, available, size, offer_dependent);
+    }
+
+    pub(crate) fn measured_baseline(&self, id: NodeId, available: Vec2) -> Option<Option<f32>> {
+        if self.arena.stale(id) {
+            return None;
+        }
+        self.measurements.baseline(id, available)
+    }
+
+    pub(crate) fn remember_baseline(
+        &mut self,
+        id: NodeId,
+        available: Vec2,
+        baseline: Option<f32>,
+        watermark: u64,
+    ) {
+        if self.arena.layout_revision != watermark || self.arena.stale(id) {
+            return;
+        }
+        self.measurements.keep_baseline(id, available, baseline);
+    }
+
+    pub(crate) fn measured_min_width(&self, id: NodeId) -> Option<f32> {
+        if self.arena.stale(id) {
+            return None;
+        }
+        self.measurements.min_width(id)
+    }
+
+    pub(crate) fn remember_min_width(&mut self, id: NodeId, width: f32, watermark: u64) {
+        if self.arena.layout_revision != watermark || self.arena.stale(id) {
+            return;
+        }
+        self.measurements.keep_min_width(id, width);
+    }
+
+    pub(crate) fn measured_least_length(
+        &self,
+        id: NodeId,
+        direction: Direction,
+        cross: f32,
+    ) -> Option<f32> {
+        if self.arena.stale(id) {
+            return None;
+        }
+        self.measurements.least_length(id, direction, cross)
+    }
+
+    pub(crate) fn remember_least_length(
+        &mut self,
+        id: NodeId,
+        direction: Direction,
+        cross: f32,
+        least: f32,
+        watermark: u64,
+    ) {
+        if self.arena.layout_revision != watermark || self.arena.stale(id) {
+            return;
+        }
+        self.measurements
+            .keep_least_length(id, direction, cross, least);
+    }
+
+    pub(crate) fn note_least_length(&self, reused: bool) {
+        let counter = match reused {
+            true => &self.work.reused_least_lengths,
+            false => &self.work.least_lengths,
+        };
+        counter.set(counter.get() + 1);
+    }
+
+    pub(crate) fn note_measured(&self, reused: bool) {
+        let counter = match reused {
+            true => &self.work.reused_measurements,
+            false => &self.work.measured,
+        };
+        counter.set(counter.get() + 1);
+    }
+
+    pub(crate) fn note_placed_work(&self, reused: bool) {
+        let counter = match reused {
+            true => &self.work.reused_placements,
+            false => &self.work.placed,
+        };
+        counter.set(counter.get() + 1);
+    }
+
+    pub(crate) fn note_painted(&self, reused: bool) {
+        let counter = match reused {
+            true => &self.work.replayed_nodes,
+            false => &self.work.painted_nodes,
+        };
+        counter.set(counter.get() + 1);
+    }
+
+    pub(crate) fn enter_measure(&mut self, id: NodeId) -> Option<NodeId> {
+        self.layout_parent.replace(id)
+    }
+
+    pub(crate) fn leave_measure(&mut self, parent: Option<NodeId>) {
+        self.layout_parent = parent;
+    }
+
+    pub(crate) fn enter_layout(&mut self, id: NodeId) -> LayoutFrame {
+        let frame = LayoutFrame {
+            parent: self.layout_parent,
+            base: self.placements.base(),
+        };
+        self.layout_parent = Some(id);
+        frame
+    }
+
+    pub(crate) fn leave_layout(&mut self, id: NodeId, frame: LayoutFrame, out: &Rects) {
+        self.layout_parent = frame.parent;
+        let mut dropped = Vec::new();
+        for child in self.placements.dropped_children(id, frame.base) {
+            self.drop_placement(child, out, &mut dropped);
+        }
+        for node in dropped {
+            self.release_placement(node);
+        }
+        self.placements.end(frame.base);
+    }
+
+    fn release_placement(&mut self, id: NodeId) {
+        if !self.arena.contains(id) {
+            return;
+        }
+        let mut element = self.arena.take(id);
+        element.unplaced(self);
+        self.arena.put_back(id, element);
+    }
+
+    fn drop_placement(&mut self, id: NodeId, out: &Rects, dropped: &mut Vec<NodeId>) {
+        if self.reached_pass.get(&id) == Some(&self.layout_pass) {
+            return;
+        }
+        let children = self.placements.drop(id);
+        if out.remove(&id).is_some() {
+            self.accessibility_tree.get_mut().mark(id, &self.arena);
+        }
+        dropped.push(id);
+        for child in children {
+            self.drop_placement(child, out, dropped);
+        }
+    }
+
+    fn release_forgotten(&mut self, id: NodeId) {
+        let rects = Rc::clone(&self.rects);
+        let mut dropped = Vec::new();
+        self.drop_placement(id, &rects, &mut dropped);
+        for node in dropped {
+            self.release_placement(node);
+        }
+    }
+
+    fn forget_placement(&mut self, id: NodeId) {
+        let rects = Rc::clone(&self.rects);
+        self.drop_placement(id, &rects, &mut Vec::new());
+    }
+
+    pub fn layout_pass(&self) -> u64 {
+        self.layout_pass
+    }
+
+    pub fn laying_out(&self) -> Option<NodeId> {
+        self.layout_parent
+    }
+
+    /// Called during layout by content that moved what lies above the scroll's anchor
+    /// (a `VirtualList` whose rows above the view measured other than their estimate).
+    /// The nearest enclosing `Offset` adds it to the anchor's drift and any reveal,
+    /// and moves by the sum in the frame's next layout.
+    pub fn report_anchor_shift(&mut self, shift: f32) {
+        self.anchor_shift += shift;
+    }
+
+    pub(crate) fn replace_pinned_to_end(
+        &mut self,
+        pinned: Option<beui_types::Direction>,
+    ) -> Option<beui_types::Direction> {
+        std::mem::replace(&mut self.pinned_to_end, pinned)
+    }
+
+    pub(crate) fn pinned_to_end(&self) -> Option<beui_types::Direction> {
+        self.pinned_to_end
+    }
+
+    pub(crate) fn take_anchor_shift(&mut self) -> f32 {
+        std::mem::take(&mut self.anchor_shift)
+    }
+
+    pub(crate) fn forget_placing(&mut self) {
+        self.placements.clear();
+    }
+
+    pub(crate) fn note_placed(&mut self, id: NodeId) {
+        self.placements.note_placed(id);
+        self.reached_pass.insert(id, self.layout_pass);
+    }
+
+    pub fn watch_measure(
+        &mut self,
+        id: NodeId,
+    ) -> ::beui_reactive::ReadSignal<Option<beui_types::Measured>> {
+        if let Some(watched) = self.measured.get(&id) {
+            return watched.read_only();
+        }
+        // The first ask is answered at once, as the HTML core answers it: only what changes
+        // after comes a frame late under `delay_measurement`.
+        let initial = self.measure_now(id);
+        let watched = ::beui_reactive::OwnedSignal::new(initial);
+        let read = watched.read_only();
+        self.measured.insert(id, watched);
+        read
+    }
+
+    pub fn watch_measure_text(
+        &mut self,
+        id: NodeId,
+    ) -> ::beui_reactive::ReadSignal<Option<crate::base::text::TextGeometry>> {
+        if let Some(watched) = self.measured_text.get(&id) {
+            return watched.read_only();
+        }
+        // The first ask is answered at once, as the HTML core answers it: only what changes
+        // after comes a frame late under `delay_measurement`.
+        let initial = self.measure_text_now(id);
+        let watched = ::beui_reactive::OwnedSignal::new(initial);
+        let read = watched.read_only();
+        self.measured_text.insert(id, watched);
+        read
+    }
+
+    fn measure_now(&self, id: NodeId) -> Option<beui_types::Measured> {
+        let placed = self.rects.placed(&id)?;
+        Some(beui_types::Measured {
+            rect: self.rects.transform(placed.space).rect(placed.rect),
+            size: placed.rect.size(),
+        })
+    }
+
+    fn measure_text_now(&self, id: NodeId) -> Option<crate::base::text::TextGeometry> {
+        let text = self.arena.kind_of::<crate::base::text::TextNode>(id)?;
+        self.text_geometry(text)
+    }
+
+    fn publish_measurements(&mut self) -> bool {
+        type Boxes = Vec<(
+            ::beui_reactive::Signal<Option<beui_types::Measured>>,
+            Option<beui_types::Measured>,
+        )>;
+        let moved: Boxes = self
+            .measured
+            .iter()
+            .map(|(id, watched)| (self.measure_now(id), watched))
+            .filter(|(rect, watched)| watched.get_untracked() != *rect)
+            .map(|(rect, watched)| (watched.handle(), rect))
+            .collect();
+        type Texts = Vec<(
+            ::beui_reactive::Signal<Option<crate::base::text::TextGeometry>>,
+            Option<crate::base::text::TextGeometry>,
+        )>;
+        let texts: Texts = self
+            .measured_text
+            .iter()
+            .map(|(id, watched)| (self.measure_text_now(id), watched))
+            .filter(|(geometry, watched)| watched.with_untracked(|held| held != geometry))
+            .map(|(geometry, watched)| (watched.handle(), geometry))
+            .collect();
+        if moved.is_empty() && texts.is_empty() {
+            return false;
+        }
+        crate::current::enter(self, || {
+            for (write, rect) in moved {
+                write.set(rect);
+            }
+            for (write, geometry) in texts {
+                write.set(geometry);
+            }
+        });
+        true
+    }
+
+    fn measurements_differ(&self) -> bool {
+        self.measured
+            .iter()
+            .any(|(id, watched)| watched.get_untracked() != self.measure_now(id))
+            || self.measured_text.iter().any(|(id, watched)| {
+                watched.with_untracked(|held| *held != self.measure_text_now(id))
+            })
+    }
+
+    pub(crate) fn reuse_placement(
+        &mut self,
+        id: NodeId,
+        rect: Rect,
+        given: PainterState,
+        own: PainterState,
+        out: &Rects,
+    ) -> bool {
+        let reusable = !self.arena.unplaced(id)
+            && out.placed(&id).is_some_and(|placed| {
+                placed.space == given.space && placed.rect.size() == rect.size()
+            })
+            && self
+                .placements
+                .get(id)
+                .is_some_and(|held| held.own.settles(own) && held.sight.holds(held.own, own))
+            && self.placements.placed_children(id);
+        if !reusable {
+            return false;
+        }
+        if let Some(held) = self.placements.get_mut(id) {
+            held.given = given;
+            held.own = own;
+        }
+        let placed = Placed {
+            rect,
+            space: given.space,
+        };
+        let moved = out.insert(id, placed) != Some(placed);
+        out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
+        if moved {
+            self.accessibility_tree.get_mut().mark(id, &self.arena);
+        }
+        if moved {
+            self.repaint_painter_of(id);
+        }
+        true
+    }
+
+    fn repaint_painter_of(&mut self, id: NodeId) {
+        if let Some(parent) = self.arena.parent(id) {
+            self.arena.note_relaid(parent);
+        }
+    }
+
+    pub(crate) fn record_placement(
+        &mut self,
+        id: NodeId,
+        rect: Rect,
+        given: PainterState,
+        own: PainterState,
+        out: &Rects,
+        culled: bool,
+    ) {
+        let placed = Placed {
+            rect,
+            space: given.space,
+        };
+        let previous = out.insert(id, placed);
+        out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
+        self.arena.clear_unplaced(id);
+        if self.arena.get(id).paints_from_layout() {
+            self.arena.note_relaid(id);
+        }
+        self.placed_pass.insert(id, self.layout_pass);
+        let held = crate::placements::Placing {
+            given,
+            own,
+            sight: match culled {
+                true => Sight::hidden(rect.size(), own),
+                false => Sight::shown(rect.size()),
+            },
+            culled,
+        };
+        let previous_held = self
+            .placements
+            .insert(id, held)
+            .map(|held| (held.given.clip, held.culled));
+        if previous != Some(placed) || previous_held.map(|(_, was)| was) != Some(culled) {
+            let parent = self.layout_parent;
+            self.accessibility_tree
+                .get_mut()
+                .mark_placed(id, parent, &self.arena);
+        }
+        if previous.map(|previous| previous.rect.min) != Some(rect.min)
+            || previous_held.map(|(_, was)| was) != Some(culled)
+        {
+            self.repaint_painter_of(id);
+        }
+        if previous.is_some_and(|previous| previous.rect.size() != rect.size()) {
+            self.arena.note_relaid(id);
+        }
+        if culled {
+            let mut dropped = Vec::new();
+            for child in self.placements.replace_children(id, Vec::new()) {
+                self.drop_placement(child, out, &mut dropped);
+            }
+            if previous_held.is_none_or(|(_, was)| !was) {
+                dropped.push(id);
+            }
+            for node in dropped {
+                self.release_placement(node);
+            }
+        }
+    }
+
+    pub fn is_culled(&self, id: NodeId) -> bool {
+        self.placements.get(id).is_some_and(|held| held.culled)
+    }
+
+    pub(crate) fn culls(&mut self, id: NodeId, size: Vec2, own: PainterState) -> bool {
+        !Sight::shows(size, own)
+            && !self.is_overlay_open(id)
+            && !self.holds_open_overlay(id)
+            && !self.holds_focus(id)
+    }
+
+    /// Whether an open overlay lies within `id`: an overlay shows wherever
+    /// what holds it was scrolled, so what holds it is never culled.
+    fn holds_open_overlay(&mut self, id: NodeId) -> bool {
+        let pass = self.layout_pass;
+        if !self.culling.walked_overlays(pass) {
+            let overlays = self
+                .open_overlays()
+                .iter()
+                .map(|overlay| overlay.id())
+                .collect();
+            self.culling.walk_overlays(&self.arena, pass, overlays);
+        }
+        self.culling.holds_open_overlay(pass, id)
+    }
+
+    fn holds_focus(&mut self, id: NodeId) -> bool {
+        let Some(focused) = self.input.focused else {
+            return false;
+        };
+        self.culling
+            .holds_focus(&self.arena, self.layout_pass, focused, id)
+    }
+
+    pub(crate) fn culled_ancestor(&self, id: NodeId) -> Option<NodeId> {
+        let mut current = Some(id);
+        for _ in 0..ANCESTOR_LIMIT {
+            let node = current?;
+            if self.is_culled(node) {
+                return Some(node);
+            }
+            current = self.arena.parent(node);
+        }
+        None
+    }
+
+    pub(crate) fn note_space_reads(&mut self, id: NodeId, reads: bool, base: usize) {
+        let Some(held) = self.placements.get(id) else {
+            return;
+        };
+        let own = held.own;
+        let mut sight = held.sight.exact(reads);
+        for child in self.placements.placed_since(base) {
+            if let Some(held) = self.placements.get(*child) {
+                sight = sight.and(held.sight.beneath(held.own, own));
+            }
+        }
+        if let Some(held) = self.placements.get_mut(id) {
+            held.sight = sight;
+        }
+    }
+
+    pub fn enter_space(
+        &mut self,
+        host: NodeId,
+        slot: u8,
+        painter: &Painter,
+        translation: Vec2,
+        clip: Rect,
+        out: &Rects,
+    ) -> Painter {
+        self.enter_zoomed_space(host, slot, painter, translation, Zoom::NONE, clip, out)
+    }
+
+    pub(crate) fn enter_zoomed_space(
+        &mut self,
+        host: NodeId,
+        slot: u8,
+        painter: &Painter,
+        translation: Vec2,
+        zoom: Zoom,
+        clip: Rect,
+        out: &Rects,
+    ) -> Painter {
+        let space = SpaceId::inside(host, slot);
+        let entered = painter.zoomed(space, translation, zoom, clip);
+        let state = painter.state();
+        let kept = state.clip.intersect(clip);
+        if out.set_scaled_space(space, state.space, translation, zoom.scale, kept) {
+            self.accessibility_tree.get_mut().move_space(space);
+        }
+        entered
+    }
+
+    pub fn viewport_rect(&self) -> Rect {
+        self.windows
+            .viewport
+            .map(|(_, rect)| rect)
+            .unwrap_or_else(|| {
+                self.viewport
+                    .as_ref()
+                    .map_or(Rect::NOTHING, |(_, rect, _)| *rect)
+            })
+    }
+
+    /// The pixels per point the document was last shown at: what views read. The platform's
+    /// side, with its setter, is `Context::pixels_per_point`.
+    pub fn pixels_per_point(&self) -> f32 {
+        self.viewport.as_ref().map_or(1.0, |(_, _, scale)| *scale)
+    }
+
+    pub fn layout_text(&self, text: &str, font: FontId, layout: TextLayout) -> Option<Galley> {
+        let (ctx, _, _) = self.viewport.as_ref()?;
+        Some(ctx.painter().layout_text(text, font, layout))
+    }
+
+    pub fn rich_layout(
+        &self,
+        pieces: &[beui_types::Piece],
+        options: beui_types::RichOptions,
+    ) -> Option<beui_text_layout::rich::RichLayout> {
+        let (ctx, _, _) = self.viewport.as_ref()?;
+        Some(ctx.painter().rich_layout(pieces, options))
+    }
+
+    pub fn pixel_grid(&self) -> PixelGrid {
+        PixelGrid::new(self.pixels_per_point())
+    }
+
+    pub fn measure_node(&mut self, ctx: &Context, node: NodeId, available: Vec2) -> Option<Vec2> {
+        if !self.arena.contains(node) {
+            return None;
+        }
+        let root = node;
+        let painter = ctx.window_painter(self.window_of(node));
+        let context = self.reactive_scope().context();
+        let mut measured = None;
+        {
+            let _guard = crate::current::install(self);
+            context.run(|| {
+                crate::current::with_document(|document| {
+                    measured = Some(layout::measure(document, &painter, root, available));
+                });
+            });
+        }
+        measured
+    }
+
+    pub fn needs_layout(&self) -> bool {
+        self.layout_revision != self.arena.layout_revision
+            || self.root.is_some_and(|root| self.arena.unplaced(root))
+    }
+
+    pub(crate) fn layout_frame(&self) -> u64 {
+        self.layout_frame
+    }
+}
+
+impl Document {
+    /// The part of `window` its windows should stay in. A root `Docking` whose windows the
+    /// host opens sets it to its area inside its dock-level bands; the app platform reports
+    /// it to the host as the view's `work-area`.
+    pub fn set_work_area(&mut self, window: WindowId, area: Option<Rect>) {
+        match area {
+            Some(area) => self.work_areas.insert(window, area),
+            None => self.work_areas.remove(&window),
+        };
+    }
+
+    pub fn work_area(&self, window: WindowId) -> Option<Rect> {
+        self.work_areas.get(&window).copied()
+    }
+}
+
+pub fn trim_bottom(rect: Rect, height: f32) -> (Rect, Rect) {
+    let height = height.clamp(0.0, rect.height().max(0.0));
+    let edge = rect.bottom() - height;
+    (
+        Rect::from_min_max(rect.min, pos2(rect.right(), edge)),
+        Rect::from_min_max(pos2(rect.left(), edge), rect.max),
+    )
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl crate::program::Program for Document {
+    fn update(&mut self, context: &Context, rect: Rect) {
+        self.show(context, rect);
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+/// One window of a frame whose painting the installed paint tools check.
+struct Check {
+    window: WindowId,
+    viewport: Rect,
+    previous: Vec<(Rc<Display>, Vec2)>,
+    region: Region,
+    moved: Option<Moved>,
+}

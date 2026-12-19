@@ -1,0 +1,29 @@
+[package]
+name = "be-app-text"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui = { path = "../beui" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+be-sdk-text = { path = "../be-sdk-text" }
+be-type-image = { path = "../be-type-image" }
+serde = { workspace = true, features = ["derive"] }
+be-type-text = { path = "../be-type-text" }
+beui-text-editor-core = { path = "../beui-text-editor-core" }
+be-lib-graphemes = { path = "../be-lib-graphemes" }
+be-lib-search = { path = "../be-lib-search" }
+memchr.workspace = true
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-sdk-test = { path = "../be-sdk-test" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

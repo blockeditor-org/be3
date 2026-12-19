@@ -1,6 +1,6 @@
-load("@root//buck/platforms:cross.bzl", "cross_setting")
+load("@root//projects/monorepo/buck/platforms:cross.bzl", "cross_setting")
 
-# What buck/cargo/third_party.bzl is told about a third-party crate that it
+# What projects/monorepo/buck/rust/third_party.bzl is told about a third-party crate that it
 # cannot work out from cargo's plans alone, by crate name. Features and
 # dependencies are cargo's, per platform, so nothing here is about those unless
 # it is a feature cargo would not have turned on. A crate's build script runs,
@@ -42,14 +42,14 @@ FIXUPS = {
     "alsa-sys": _PKG_CONFIG,
     # The build script runs bindgen over the SDK's CoreAudio headers. It asks
     # xcrun where the SDK is unless it is told, and bindgen loads libclang from
-    # the path it is given; both come from buck/tools. libclang does not find
-    # clang's own headers from where buck/tools puts it, so it is told where
+    # the path it is given; both come from projects/monorepo/buck/tools. libclang does not find
+    # clang's own headers from where projects/monorepo/buck/tools puts it, so it is told where
     # they are.
     "coreaudio-sys": {
         "build_script_env": {
-            "BINDGEN_EXTRA_CLANG_ARGS": "-resource-dir=$(location //buck/tools:llvm)/lib/clang/20",
-            "COREAUDIO_SDK_PATH": "$(location //buck/tools:macos-sdk)",
-            "LIBCLANG_PATH": "$(location //buck/tools:llvm)/lib",
+            "BINDGEN_EXTRA_CLANG_ARGS": "-resource-dir=$(location //projects/monorepo/buck/tools:llvm)/lib/clang/20",
+            "COREAUDIO_SDK_PATH": "$(location //projects/monorepo/buck/tools:macos-sdk)",
+            "LIBCLANG_PATH": "$(location //projects/monorepo/buck/tools:llvm)/lib",
         },
     },
     # wasm-bindgen 0.2.123 and later compile every binding away on WASI targets
@@ -82,7 +82,7 @@ FIXUPS = {
     # Objective-C exception on the way to Rust; cc-rs asks xcrun for the SDK
     # unless SDKROOT says.
     "objc2-exception-helper": {
-        "build_script_env": {"SDKROOT": "$(location //buck/tools:macos-sdk)"},
+        "build_script_env": {"SDKROOT": "$(location //projects/monorepo/buck/tools:macos-sdk)"},
     },
     # The build script compiles Oboe against the NDK. PROFILE only names a
     # prebuilt it would otherwise fetch.

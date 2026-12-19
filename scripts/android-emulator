@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # This needs KVM. If /dev/kvm is not readable and writable, give up: do not try
-# to run the Android emulator. See guides/running/android.md.
+# to run the Android emulator. See projects/be3/guides/running/android.md.
 #
 # Boots an Android emulator (if one isn't running), installs be3's APK, launches
 # it, and prints the app's logcat plus a screenshot path.
@@ -11,7 +11,7 @@
 #   ./scripts/android-emulator boot     # just boot the emulator
 #   ./scripts/android-emulator stop     # shut the emulator down cleanly
 #
-# Build the APK first with: ./scripts/buck run //crates/be-host:android
+# Build the APK first with: ./scripts/buck run //projects/be3/crates/be-host:android
 # Output goes to $OUT_DIR (default /tmp/be3-android): logcat.txt, app.log, screen.png.
 set -euo pipefail
 
@@ -146,7 +146,7 @@ boot() {
 }
 
 install_apk() {
-    [ -f "$APK" ] || { log "no APK at $APK; build it with ./scripts/buck run //crates/be-host:android"; exit 1; }
+    [ -f "$APK" ] || { log "no APK at $APK; build it with ./scripts/buck run //projects/be3/crates/be-host:android"; exit 1; }
     local sum installed
     sum="$(sha256sum "$APK" | cut -d' ' -f1)"
     installed="$("$ADB" shell cat /data/local/tmp/be3-apk.sha256 2>/dev/null | tr -d '\r' || true)"
