@@ -86,8 +86,9 @@ HOST_PLATFORM_DENY = [
 ]
 
 # The crates be-host links for the platform that already depend on none of HOST_PLATFORM_DENY.
-# be-host, be-host-desktop, be-host-settings and be-wasm-root-host join once the settings reach
-# the host as the root resolved them (host_as_platform_adapter.md, be-host knows no blocks).
+# be-host, be-host-desktop, be-host-settings, be-wasm-root-api and be-wasm-root-host join once
+# the settings reach the host as the root resolved them (host_as_platform_adapter.md, be-host
+# knows no blocks).
 HOST_PLATFORM = [
     "be-host-audio",
     "be-host-base",
@@ -100,16 +101,28 @@ HOST_PLATFORM = [
     "be-host-win32",
     "be-host-win32-capture",
     "be-host-win32-input",
+    "be-sdk-app-host",
+    "be-wasm-guest-host",
+    "be-wasm-host",
+    "be-wasm-host-types",
+    "be-wasm-panic",
+    "be-wasm-password",
+    "be-wasm-sandbox-host",
+    "be-wasm-threads",
 ]
 
-# Crates that may depend on less than their family: the app protocols stay
-# independent of any GUI framework, and be-host's platform crates of the stack.
-LAYER_DENY = {
+# Crates that may depend on less than their family by their own rule: the app protocols stay
+# independent of any GUI framework.
+_OWN_DENY = {
     "be-sdk-api": ["beui"],
     "be-sdk-app-host": ["beui", "be-block"],
     "be-sdk-root": ["beui", "be-block"],
     "be-sdk-type-api": ["beui"],
-} | {crate: HOST_PLATFORM_DENY for crate in HOST_PLATFORM}
+}
+
+# What each crate may not depend on: its own rule, and for be-host's platform crates the stack
+# besides.
+LAYER_DENY = _OWN_DENY | {crate: _OWN_DENY.get(crate, []) + HOST_PLATFORM_DENY for crate in HOST_PLATFORM}
 
 # One spelling for each of beui's items: a crate outside beui that needs beui without the
 # components depends on beui-documents under the name `beui`, so it writes `beui::Pos` as every
