@@ -7,7 +7,6 @@ use be_sdk_api::{
     ops::{MethodId, Started},
 };
 use be_sdk_app_host::published::interface_of;
-use be_sdk_manifest::AppManifest;
 use be_sdk_manifest::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
@@ -48,31 +47,6 @@ pub fn offered(interface: &str) -> bool {
         return false;
     }
     offers(interface, Platform::current(), desktop())
-}
-
-/// Whether an editor of `app` may make the published call `started` on this host, the session's
-/// shell or not, as a local editor of it may: the app's manifest grants the interface's
-/// extension (`Wire`'s refusal), the host offers the interface (`offered`), and only the shell
-/// makes the shell's calls (`Watched::call`).
-pub fn admits(app: &AppManifest, shell: bool, started: &Started) -> bool {
-    let Some(interface) = interface_of(started) else {
-        return false;
-    };
-    let Some(extension) = extension_of(interface) else {
-        return false;
-    };
-    app.extensions.iter().any(|granted| granted == extension)
-        && offered(interface)
-        && (shell || !shell_only_call(started))
-}
-
-/// Whether an editor of `app` can be the session's shell, which its host may take the block
-/// stack's word that it is: an app declaring one of the editors a session opens in
-/// (`be_sdk_manifest::SESSION_EDITORS`).
-pub fn can_be_shell(app: &AppManifest) -> bool {
-    app.editors
-        .iter()
-        .any(|editor| be_sdk_manifest::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

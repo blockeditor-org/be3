@@ -15,8 +15,9 @@ and every other frame goes to the spawner, which steps it.
   narrower form, such as some interfaces of an extension, or watches only, and the host checks it
   as a subset of what the spawner holds.
 - **A host-served grant is delegated, not relayed.** The root asks for the platform's
-  `extension(name)` grant as it spawns an app whose manifest names that extension. The host
-  checks the manifest itself, and its interface answers the app's calls and watches directly.
+  `extension(name)` grant as it spawns an app whose manifest names that extension. The root
+  decides from the manifest and the host serves what it grants, trusting its root; its interface
+  answers the app's calls and watches directly.
   The root and the block stack's instance are not in the data path.
 - **A guest-served grant** is an interface the spawner answers itself on its child's channel.
   The root serves the block stack's instance the platform's services this way (`be3:stack`'s
@@ -27,8 +28,8 @@ and every other frame goes to the spawner, which steps it.
   second path beside this one. It returns with the editor as a grant, below.
 - **Identity is the channel.** A grant is installed on one child's channel, so its server knows
   the caller, and the editor by the call's parent op, without the child vouching for anything.
-  Whatever the stack says of an editor (that it is the shell) is still its word, checked against
-  the app (`can_be_shell`).
+  Which instance is the shell is the root's to say: it grants the shell only to the instance the
+  session's block opens in one of the session's editors in (be-sdk-root's `session_kind`).
 - **Revocation:**
   - The spawner revokes a grant from a running instance (`instance.revoke`): what it holds open
     (watches, pending calls, sockets, streams) ends with `denied`, and later calls are refused.

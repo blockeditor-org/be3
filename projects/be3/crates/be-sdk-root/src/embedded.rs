@@ -159,6 +159,17 @@ pub(crate) struct GrantsHeld {
     pub(crate) extensions: Option<bool>,
 }
 
+/// How the session's block opens in `editor`: as the session's shell, whose instance is granted
+/// the shell's part of its extensions, only in one of the editors a session opens in
+/// (`SESSION_EDITORS`). The host serves the shell to whichever instance the root grants it, so
+/// another type's editor opened for the session's block is an editor like any other.
+pub(crate) fn session_kind(editor: uuid::Uuid) -> Kind {
+    match be_sdk_manifest::SESSION_EDITORS.contains(&editor) {
+        true => Kind::Shell,
+        false => Kind::Editor,
+    }
+}
+
 impl GrantsHeld {
     /// What editors of `kinds` need, together.
     pub(crate) fn of<'a>(kinds: impl Iterator<Item = &'a Kind>) -> Self {
@@ -226,7 +237,7 @@ struct State {
     instance: Rc<Instance>,
     /// The staged app it runs, by its id.
     app: String,
-    /// The platform's extensions its manifest names, which the host checks again
+    /// The platform's extensions its manifest names, which the root grants it and the host serves
     /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
     extensions: Vec<String>,
     /// What each editor it has open needs granted (`Kind`).
@@ -516,9 +527,8 @@ impl Embedded {
                 now,
             },
         );
-        // The session's editor, whose instance holds its shell.
         let editor = match app
-            .open_editor(Shown::Block(spawn.shown), Kind::Shell)
+            .open_editor(Shown::Block(spawn.shown), session_kind(uuid::Uuid::from_bytes(shows)))
             .await
         {
             Ok(editor) => editor,

@@ -1805,7 +1805,6 @@ dependencies = [
  "be-sdk-manifest",
  "be-wasm-capabilities-host",
  "be-wasm-ops",
- "uuid",
 ]
 
 [[package]]
@@ -2682,6 +2681,7 @@ dependencies = [
  "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-app-host",
+ "be-sdk-manifest",
  "be-sdk-window-stack",
  "be-wasm-gpu-abi",
  "be-wasm-host-types",

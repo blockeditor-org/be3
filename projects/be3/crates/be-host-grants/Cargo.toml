@@ -15,7 +15,6 @@ be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
-uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

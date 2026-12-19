@@ -323,10 +323,10 @@ manifest's extensions.
 An app the root spawns reaches the extension's watches and calls through a
 grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the
 root asks `be3:sandbox` for `grant.extension` for each extension its manifest
-names (`editor-of`'s `EditorApp::extensions`), and the host checks the manifest
-itself and that it offers something of it (be-host-grants'
-`platform_grant::grant`) before the instance starts, refusing the spawn
-otherwise. Its `PlatformInterface` then answers the instance's published calls
+names (`editor-of`'s `EditorApp::extensions`), and the host serves what the
+root grants (be-host-grants' `platform_grant::grant`): the root is what the
+host trusts, and it decides each instance's grants from its app's manifest. One
+the host offers nothing of is granted as nothing, which the app runs without. Its `PlatformInterface` then answers the instance's published calls
 and watch opens at the instance's end of its channel, on its thread: it sets
 each open watch from what the host publishes (be-host-base's `watches`, kept
 by the thread that publishes it and read through the instance's
@@ -338,9 +338,10 @@ frames. The grant is the instance's, not an editor's: a preview's editor in an
 instance granted the extension makes its calls too. The shell's watches and
 calls are refused to every instance but the shell's: the root grants the
 extension with `extension-grant.shell` to the instance its session's editor
-runs in, and changes it while the instance runs (`instance.grant`), which the
-host takes only for an app that `can_be_shell` (`platform_grant::grant`); an
-instance that stops being it has what it held of them ended.
+runs in, and changes it while the instance runs (`instance.grant`). The root
+grants it only where the session's block opens in one of the editors a session
+opens in (be-sdk-root's `session_kind`, `SESSION_EDITORS`), and the host takes
+it as granted; an instance that stops being it has what it held of them ended.
 
 The watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
 contacts, role, link base, storage, mutes) are no grant's: whichever process

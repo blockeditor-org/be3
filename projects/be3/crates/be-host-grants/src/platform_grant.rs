@@ -12,7 +12,7 @@ use std::sync::{
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{Encoded, Watch};
-use be_sdk_manifest::{AppManifest, extension_of};
+use be_sdk_manifest::extension_of;
 use be_wasm_capabilities_host::{Interface, MakeInterface};
 use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
 
@@ -20,13 +20,12 @@ use be_host_base::watches::GrantedPart;
 
 /// Each granted instance's standing as the session's shell, by the root that spawned it (the
 /// host's count of the roots it started: a root's handles start afresh) and its handle as that
-/// root names it: one flag for every extension it holds, the steps and parts that answer its
-/// interfaces, and whether its app may be the shell at all (`published::can_be_shell`).
+/// root names it: one flag for every extension it holds, and the steps and parts that answer its
+/// interfaces.
 struct Shell {
     flag: Arc<AtomicBool>,
     steps: Vec<Arc<dyn Fn() + Send + Sync>>,
     parts: Vec<std::sync::Weak<Mutex<GrantedPart>>>,
-    can_be: bool,
 }
 
 /// A granted instance, by the be-host whose root spawned it (`be_host_base::shell`), the root
@@ -63,11 +62,10 @@ fn hold_shell(key: Granted, held: bool) {
         let Some(shell) = shells.get(&key) else {
             return (Vec::new(), Vec::new());
         };
-        let is = held && shell.can_be;
-        if shell.flag.swap(is, Ordering::SeqCst) == is {
+        if shell.flag.swap(held, Ordering::SeqCst) == held {
             return (Vec::new(), Vec::new());
         }
-        let lost = match is {
+        let lost = match held {
             true => Vec::new(),
             false => shell
                 .parts
@@ -88,14 +86,14 @@ fn hold_shell(key: Granted, held: bool) {
 }
 
 /// Makes the interface of `extension` for the instance `instance` (its handle, as the root
-/// `root` names it) of `app`, its shell-only part too while `holds_shell` (`extension-grant.shell`),
-/// or says why it may not have it: its manifest does not name it. None where this host offers
-/// none of its interfaces, which the instance is granted nothing of: it runs without them, as an
-/// app's calls of an interface its host does not offer are refused. Granted again to an instance
-/// that holds it, it changes only whether the instance holds the shell, and the interface it
-/// holds goes on (its watches stay).
+/// `root` names it), its shell-only part too while `holds_shell` (`extension-grant.shell`), or
+/// says why it may not have it: `extension` is none. The root decides which instance is granted
+/// what, from its app's manifest, and the host serves what it is granted: it is the root the host
+/// trusts. None where this host offers none of its interfaces, which the instance is granted
+/// nothing of: it runs without them, as an app's calls of an interface its host does not offer
+/// are refused. Granted again to an instance that holds it, it changes only whether the instance
+/// holds the shell, and the interface it holds goes on (its watches stay).
 pub fn grant(
-    app: &AppManifest,
     extension: &str,
     root: u64,
     instance: u64,
@@ -104,27 +102,16 @@ pub fn grant(
     let Some(extension) = extension_of(&format!("{extension}/")) else {
         return Err(format!("{extension} is no extension"));
     };
-    if !app.extensions.iter().any(|named| named == extension) {
-        return Err(format!(
-            "{} does not name {extension} among its extensions",
-            app.identity.id
-        ));
-    }
     if !offers_any(extension) {
         return Ok(None);
     }
-    let can_be = crate::published::can_be_shell(app);
     let key = (be_host_base::shell::current(), root, instance);
     let shell = with_shells(|shells| {
         let held = shells.entry(key).or_insert_with(|| Shell {
             flag: Arc::new(AtomicBool::new(false)),
             steps: Vec::new(),
             parts: Vec::new(),
-            can_be,
         });
-        // Every grant of an instance is its one app's: one that says otherwise may not be the
-        // shell.
-        held.can_be &= can_be;
         Arc::clone(&held.flag)
     });
     hold_shell(key, holds_shell);

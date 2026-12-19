@@ -325,8 +325,6 @@ Each step lands on its own.
       be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
       to apply, in types of a crate that is no block crate; the host keeps on the device only what
       it needs before the root runs.
-    - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
-      manifest; the host serves the interfaces granted.
     - **Crates:** besides be-host's settings (above), be-host-desktop depends on be-block,
       be-block-content and be-block-input, be-host-settings on be-block-content and
       be-wasm-stack-api, be-wasm-root-host on
