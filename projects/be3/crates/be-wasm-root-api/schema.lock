@@ -204,7 +204,7 @@ struct HostOfferPngArgs
 
 struct HostOpenPageArgs
   1 url
-  2 sign_in
+  2 retired sign_in
 
 struct HostOpenedLinksArgs
 
@@ -282,6 +282,7 @@ struct HostView
   10 can_close
   11 kept_in_browser
   12 opens_pages_only_in_a_press
+  13 login_session
 
 struct HostWarmAppsArgs
 
@@ -386,13 +387,16 @@ enum PushAskKind
   5 Open
   6 Pressed
 
-struct PushAskKind#Pressed
-  1 organization
-  2 block
-
 enum PushSync
-  1 Again
-  2 NoAccounts
+  1 retired Again
+  2 retired NoAccounts
+  3 Subscribe
+  4 Unsubscribe
+
+struct ShownNotification
+  1 title
+  2 body
+  3 opens
 
 struct ShownWindow
   1 window

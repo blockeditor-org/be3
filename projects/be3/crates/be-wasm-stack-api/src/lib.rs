@@ -1430,9 +1430,9 @@ pub mod stack {
     use super::types::HeldLayers;
     use super::types::HeldRemap;
     use super::types::OpenableBlock;
-    use super::types::PushedNotification;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
+    use super::types::PushedNotification;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;

@@ -1367,7 +1367,10 @@ impl stack::Guest for Stack {
     /// running) opens from the refs database, or names nothing and opens its own block, as a
     /// device without a browser shows every push it can decrypt; an opened one (the web's)
     /// shows nothing then.
-    fn open_push(&self, push: ReceivedPush) -> LocalFuture<Option<be_wasm_stack_api::types::PushedNotification>> {
+    fn open_push(
+        &self,
+        push: ReceivedPush,
+    ) -> LocalFuture<Option<be_wasm_stack_api::types::PushedNotification>> {
         let (message, sealed) = match push {
             ReceivedPush::Opened(message) => {
                 (be_block_protocol::PushMessage::decode(&message), false)

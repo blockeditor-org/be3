@@ -64,12 +64,6 @@ struct ShownNotices
   1 generation
   2 shown
 
-struct ShownNotification
-  1 title
-  2 body
-  3 organization
-  4 block
-
 struct ViewSize
   1 width
   2 height

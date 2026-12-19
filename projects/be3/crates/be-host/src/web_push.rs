@@ -71,7 +71,11 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     let answer = js_sys::Object::new();
     js_sys::Reflect::set(&answer, &"title".into(), &shown.title.into())?;
     js_sys::Reflect::set(&answer, &"body".into(), &shown.body.into())?;
-    js_sys::Reflect::set(&answer, &"opens".into(), &crate::notification_opens::hex(&shown.opens).into())?;
+    js_sys::Reflect::set(
+        &answer,
+        &"opens".into(),
+        &crate::notification_opens::hex(&shown.opens).into(),
+    )?;
     Ok(answer.into())
 }
 

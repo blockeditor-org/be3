@@ -255,10 +255,7 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
         let opens = crate::notification_opens::hex(&shown.opens);
         let string_class = env.find_class(jni_str!("java/lang/String"))?;
         let fields = env.new_object_array(3, &string_class, JObject::null())?;
-        for (index, field) in [shown.title, shown.body, opens]
-            .into_iter()
-            .enumerate()
-        {
+        for (index, field) in [shown.title, shown.body, opens].into_iter().enumerate() {
             let field = env.new_string(field)?;
             fields.set_element(env, index, &field)?;
         }

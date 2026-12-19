@@ -314,6 +314,12 @@ struct ProfileRow
   2 name
   3 current
 
+struct PushedNotification
+  1 title
+  2 body
+  3 organization
+  4 block
+
 struct Reauthenticating
   1 key
   2 name

@@ -210,11 +210,10 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
                 .is_some_and(|name| !name.is_empty())
         })
     };
-    while !markers.iter().all(|marker| {
-        pages
-            .iter()
-            .any(|page: &String| page == marker)
-    }) || !named(&pages)
+    while !markers
+        .iter()
+        .all(|marker| pages.iter().any(|page: &String| page == marker))
+        || !named(&pages)
     {
         frames += 1;
         assert!(
@@ -422,9 +421,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         &mut |root: &mut Root| {
             let pages = root.take_pages();
             dropped |= pages.iter().any(|page| page == STACK_LET_GO);
-            refused |= pages
-                .iter()
-                .any(|page| page.starts_with(SETTINGS_REFUSED));
+            refused |= pages.iter().any(|page| page.starts_with(SETTINGS_REFUSED));
             dropped && refused
         },
     );
