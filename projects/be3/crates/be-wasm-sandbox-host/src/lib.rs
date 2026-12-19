@@ -97,11 +97,7 @@ pub struct Capabilities {
 /// the instance holds the shell, and the interface it holds goes on.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Platform = Arc<
-    dyn Fn(
-            &str,
-            u64,
-            bool,
-        ) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String>
+    dyn Fn(&str, u64, bool) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String>
         + Send
         + Sync,
 >;

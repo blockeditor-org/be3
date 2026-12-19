@@ -9,12 +9,10 @@ fn an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting() {
     let mut pump = Pump::granting(Capabilities {
         platform: Some({
             let asked = Arc::clone(&asked);
-            Arc::new(
-                move |extension: &str, _instance: u64, _shell: bool| {
-                    asked.lock().unwrap().push(extension.to_owned());
-                    Err(format!("{extension} is not served here"))
-                },
-            )
+            Arc::new(move |extension: &str, _instance: u64, _shell: bool| {
+                asked.lock().unwrap().push(extension.to_owned());
+                Err(format!("{extension} is not served here"))
+            })
         }),
         ..Capabilities::default()
     });
@@ -34,10 +32,7 @@ fn an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting() {
         );
         instance.started().await.unwrap()
     });
-    assert_eq!(
-        started,
-        Err("be3:desktop is not served here".to_owned())
-    );
+    assert_eq!(started, Err("be3:desktop is not served here".to_owned()));
     assert_eq!(
         *asked.lock().unwrap(),
         ["be3:desktop".to_owned()],

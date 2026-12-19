@@ -12,8 +12,8 @@ mod a_window_taking_clipboard_keys_hears_ctrl_v_alone_from_a_page;
 mod an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids;
 mod an_ime_area_in_a_screen_lands_where_its_layer_shows_it;
 mod an_instance_holds_the_union_of_its_open_editors_grants;
-mod only_a_session_editor_is_granted_the_shell;
 mod anchored_views_hang_in_chains_from_their_editors_views;
+mod only_a_session_editor_is_granted_the_shell;
 mod the_roots_tree_grafts_each_surface_where_its_layer_shows_it;
 
 /// A screen painted at `raster` pixels per point, shown a point to a point with its top left at
