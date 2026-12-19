@@ -115,13 +115,16 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
     // on Windows each is a WM_INPUT posted for every report of every mouse, a thousand a second
     // for some, which keeps the queue from emptying and the redraw (WM_PAINT) from coming.
     event_loop.listen_device_events(DeviceEvents::Never);
-    let main_window = app.main_window();
+    // The one window it opens is the main window, which the app lists first.
+    let size = app.windows()[0].size;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program_id = app.app_id();
     let outcome = Outcome::default();
     let runner = Runner {
         app,
-        size: main_window.size,
+        size,
         #[cfg(all(unix, not(target_os = "macos")))]
-        program_id: main_window.app_id,
+        program_id,
         surface: None,
         pointer: Pos2::ZERO,
         pressed: 0,
@@ -369,7 +372,7 @@ impl Runner {
     }
 
     fn locked(&self) -> bool {
-        self.app.window().requests.pointer_locked
+        self.app.windows()[0].state.requests.pointer_locked
             && self.surface.as_ref().is_some_and(|surface| surface.focused)
     }
 
@@ -653,8 +656,8 @@ impl ApplicationHandler for Runner {
         }
         let attributes = WindowAttributes::default()
             .with_title(
-                self.app
-                    .window()
+                self.app.windows()[0]
+                    .state
                     .appearance
                     .title
                     .clone()
@@ -686,13 +689,15 @@ impl ApplicationHandler for Runner {
         .ok()
         .and_then(|source| event_loop.create_custom_cursor(source).ok());
         window.set_visible(true);
-        self.app.reports().scaled(window.scale_factor() as f32);
-        report_refresh(self.app.reports(), &*window);
+        self.app.windows()[0]
+            .reports
+            .scaled(window.scale_factor() as f32);
+        report_refresh(&self.app.windows()[0].reports, &*window);
         self.preferences.window_theme(window.theme());
         let proxy = self.proxy.clone();
         self.preferences.watch_desktop(move || proxy.wake_up());
-        self.app
-            .reports()
+        self.app.windows()[0]
+            .reports
             .system_preferences(self.preferences.layer());
         #[cfg(all(
             unix,
@@ -717,8 +722,8 @@ impl ApplicationHandler for Runner {
     }
 
     fn proxy_wake_up(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.app
-            .reports()
+        self.app.windows()[0]
+            .reports
             .system_preferences(self.preferences.layer());
         self.prepared = false;
         self.request_redraw();
@@ -760,7 +765,7 @@ impl ApplicationHandler for Runner {
             WindowEvent::Destroyed => self.exit(event_loop),
             WindowEvent::SurfaceResized(size) => {
                 if let Some(surface) = &mut self.surface {
-                    let reports = self.app.reports();
+                    let reports = &self.app.windows()[0].reports;
                     let fullscreen = surface.window.fullscreen().is_some();
                     if std::mem::replace(&mut surface.fullscreen, fullscreen) != fullscreen {
                         reports.fullscreen(fullscreen);
@@ -775,15 +780,15 @@ impl ApplicationHandler for Runner {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.app.reports().scaled(scale_factor as f32);
+                self.app.windows()[0].reports.scaled(scale_factor as f32);
                 if let Some(surface) = &self.surface {
-                    report_refresh(self.app.reports(), &*surface.window);
+                    report_refresh(&self.app.windows()[0].reports, &*surface.window);
                 }
                 self.request_redraw();
             }
             WindowEvent::Moved(_) => {
                 if let Some(surface) = &self.surface {
-                    report_refresh(self.app.reports(), &*surface.window);
+                    report_refresh(&self.app.windows()[0].reports, &*surface.window);
                 }
             }
             WindowEvent::Focused(focused) => {
@@ -793,7 +798,7 @@ impl ApplicationHandler for Runner {
                 }
                 if let Some(surface) = &mut self.surface {
                     surface.focused = focused;
-                    let state = self.app.window();
+                    let state = &self.app.windows()[0].state;
                     if state.requests.pointer_locked {
                         lock_pointer(&*surface.window, focused);
                         show_cursor(surface, state);
@@ -812,8 +817,8 @@ impl ApplicationHandler for Runner {
             }
             WindowEvent::ThemeChanged(theme) => {
                 self.preferences.window_theme(Some(theme));
-                self.app
-                    .reports()
+                self.app.windows()[0]
+                    .reports
                     .system_preferences(self.preferences.layer());
                 self.request_redraw();
             }

@@ -63,9 +63,20 @@ delivered text, because typing moves the platform's own copy of a field (the
 web's hidden textarea, Android's editable) even when the program rejects it;
 those platforms resync their copy when the program's text changes.
 
-**Reports.** The window reports `resized` (physical pixels), `scaled` and
-`fullscreen` through `Runner::reports()`, a `WindowReports` a platform may
-clone and keep. A window drawn at another raster (a DRM display's, an app
+**Windows.** `App::windows` lists every window the app has, main first (`WindowId::MAIN`) and
+like any other: each an `AppWindow` with its placement, size, `WindowState` and
+`WindowReports`. A platform gives each its surface and physical size by its id
+(`PlatformHandle::surface`, `window_size`) and shows the ones it can at their placement. A
+platform with displays hands the app `Displays` through `Setup`
+(`PlatformHandle::provide`), and the runner then hosts windows `Placed`: each beui `Window`
+opened at `displays.placement(id)` is listed, and its reports reach the program as
+`WindowReport`s. The dummy platform opens such a window offscreen at its display's size,
+scale and place (`Dummy::displays`, `BEUI_HEADLESS_DISPLAYS`, `Stepped::on_displays`). The
+runner draws only the main window so far (projects/be3/plans/beui_platforms_stand_alone.md
+step 5).
+
+**Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
+`fullscreen` through its `WindowReports`, which a platform may clone and keep. A window drawn at another raster (a DRM display's, an app
 region's) reports `WindowReport::Rastered`. The runner applies reports at the
 start of the next frame, resizing renderers and setting the context's pixels
 per point before layout, so platforms never resize a renderer or pass a scale
@@ -448,7 +459,7 @@ off (`uses`), which is first (`main`), where each sits (`places`) and their
 scales (see its doc comment, `plan.rs` and `layout.rs`). `Monitor`s list every
 connected display, including those off or mirroring. Pointer input goes to the
 window of the display under the pointer, in points, and a press focuses that
-window. `Displays::screenshot` reads every desktop display's last drawn picture
+window. `Screenshots::take` reads every desktop display's last drawn picture
 back (`Screen::capture`) and joins them into one (`screenshot.rs`). Tests make a `Displays` of their own with `Displays::new` and change
 it with `set`.
 

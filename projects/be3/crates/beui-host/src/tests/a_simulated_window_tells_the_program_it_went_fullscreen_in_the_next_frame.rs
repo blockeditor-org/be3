@@ -38,7 +38,7 @@ fn a_simulated_window_tells_the_program_it_went_fullscreen_in_the_next_frame() {
             scale: 1.0,
         },
         Some(vec2(400.0, 300.0)),
-        runner.reports().clone(),
+        runner.windows()[0].reports.clone(),
     );
     runner
         .start(

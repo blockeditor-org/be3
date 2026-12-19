@@ -60,7 +60,7 @@ fn a_driver_around_space_clicks_by_name_from_either_side_and_shoots_the_scene() 
             scale: 1.0,
         },
         None,
-        runner.reports().clone(),
+        runner.windows()[0].reports.clone(),
     );
     let surface = pollster::block_on(beui_renderer_wgpu::offscreen::OffscreenSurface::new(
         WIDTH,

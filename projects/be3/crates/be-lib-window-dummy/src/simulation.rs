@@ -1,8 +1,10 @@
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::WindowId;
-use be_lib_window_system::app::Waker;
+use be_lib_ui_types::window::WindowPlacement;
+use be_lib_window_system::app::{AppWindow, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::platform::Surface;
 use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
@@ -22,6 +24,10 @@ pub struct Simulation {
     reports: WindowReports,
     /// What wakes the app from another thread (`Dummy`'s run).
     waker: Option<Waker>,
+    /// The displays it shows windows on, when it has any (`Dummy::displays`).
+    displays: Option<Displays>,
+    /// The windows the app placed on a display, and the display each is on.
+    placed: Vec<(WindowId, Display)>,
 }
 
 impl Simulation {
@@ -35,6 +41,8 @@ impl Simulation {
             shared: Vec::new(),
             reports,
             waker: None,
+            displays: None,
+            placed: Vec::new(),
         };
         simulation.report_size();
         simulation
@@ -48,11 +56,45 @@ impl Simulation {
     }
 
     pub fn physical(&self) -> (u32, u32) {
-        let shown = self.shown() * self.window.scale;
-        (
-            shown.x.round().max(1.0) as u32,
-            shown.y.round().max(1.0) as u32,
-        )
+        pixels(self.shown(), self.window.scale)
+    }
+
+    /// Shows windows on `displays`, which it hands the app through `Setup`.
+    pub fn show_displays(&mut self, displays: Displays) {
+        self.displays = Some(displays);
+    }
+
+    /// Opens each window `windows` places on a display that it has not opened, at that
+    /// display's size, scale and place, reporting them through the window's reports, and
+    /// forgets each the list no longer names. Whether it opened one.
+    pub fn place(&mut self, windows: &[AppWindow]) -> bool {
+        let Some(displays) = &self.displays else {
+            return false;
+        };
+        self.placed
+            .retain(|(placed, _)| windows.iter().any(|window| window.id == *placed));
+        let mut opened = false;
+        for window in windows.iter().skip(1) {
+            if self.placed.iter().any(|(placed, _)| *placed == window.id) {
+                continue;
+            }
+            let WindowPlacement::Host(placement) = &window.placement else {
+                continue;
+            };
+            let Some(display) = displays
+                .placed(placement)
+                .and_then(|id| displays.display(&id))
+            else {
+                continue;
+            };
+            let (width, height) = pixels(display.size, display.scale);
+            window.reports.scaled(display.scale);
+            window.reports.resized(width, height);
+            window.reports.moved(display.position);
+            self.placed.push((window.id, display));
+            opened = true;
+        }
+        opened
     }
 
     /// Has `waker` wake the app from another thread.
@@ -73,12 +115,22 @@ impl PlatformHandle for Simulation {
     }
 
     fn surface(&self, window: WindowId) -> Option<Surface> {
-        let (width, height) = self.physical();
-        (window == WindowId::MAIN).then_some(Surface::Offscreen { width, height })
+        let (width, height) = self.window_size(window)?;
+        Some(Surface::Offscreen { width, height })
     }
 
     fn window_size(&self, window: WindowId) -> Option<(u32, u32)> {
-        (window == WindowId::MAIN).then(|| self.physical())
+        if window == WindowId::MAIN {
+            return Some(self.physical());
+        }
+        let (_, display) = self.placed.iter().find(|(placed, _)| *placed == window)?;
+        Some(pixels(display.size, display.scale))
+    }
+
+    fn provide(&self, setup: &mut Setup) {
+        if let Some(displays) = &self.displays {
+            setup.provide(displays.clone());
+        }
     }
 
     fn copy(&mut self, clip: Clip) {
@@ -128,4 +180,13 @@ impl PlatformHandle for Simulation {
         self.report_size();
         Ok(())
     }
+}
+
+/// `size` logical pixels at `scale`, in whole physical pixels, at least one each way.
+fn pixels(size: Vec2, scale: f32) -> (u32, u32) {
+    let shown = size * scale;
+    (
+        shown.x.round().max(1.0) as u32,
+        shown.y.round().max(1.0) as u32,
+    )
 }

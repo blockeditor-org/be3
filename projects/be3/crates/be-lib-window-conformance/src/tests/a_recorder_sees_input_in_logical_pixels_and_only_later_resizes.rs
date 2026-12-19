@@ -5,8 +5,8 @@ use be_lib_geometry::Pos2;
 fn a_recorder_sees_input_in_logical_pixels_and_only_later_resizes() {
     let record = Record::default();
     let mut recorder = Recorder::new(record.clone());
-    recorder.reports().scaled(2.0);
-    recorder.reports().resized(400, 300);
+    recorder.windows()[0].reports.scaled(2.0);
+    recorder.windows()[0].reports.resized(400, 300);
     assert!(recorder.has_events());
     recorder.take_reports();
     recorder.event(Event::Input {
@@ -27,7 +27,7 @@ fn a_recorder_sees_input_in_logical_pixels_and_only_later_resizes() {
         at: Instant::now(),
         scale: 2.0,
     });
-    recorder.reports().resized(480, 360);
+    recorder.windows()[0].reports.resized(480, 360);
     recorder.take_reports();
     assert_eq!(
         record.state().seen,

@@ -46,7 +46,7 @@ fn touch_emulation_turns_the_mouse_into_a_finger() {
         "only the primary button is a finger, and positions arrive in points"
     );
     assert_eq!(
-        intaken.runner.window().requests.cursor,
+        intaken.runner.windows()[0].state.requests.cursor,
         CursorIcon::Touch,
         "every platform is asked to show the finger as the touch cursor"
     );
@@ -72,5 +72,8 @@ fn touch_emulation_turns_the_mouse_into_a_finger() {
         [Event::PointerMoved(pos2(11.0, 20.0))],
         "after which the mouse is a mouse again"
     );
-    assert_eq!(intaken.runner.window().requests.cursor, CursorIcon::Default);
+    assert_eq!(
+        intaken.runner.windows()[0].state.requests.cursor,
+        CursorIcon::Default
+    );
 }

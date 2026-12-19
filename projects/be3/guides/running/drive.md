@@ -49,6 +49,8 @@ driven without code of its own:
 - `BEUI_LAYERS`: layers between the platform and the program, nearest the platform first:
   `space`, `xr`, `drive`. Each `drive` is a tap of one session under the layer above it.
 - `BEUI_HEADLESS_WINDOW=WxH[@SCALE]` (1100x720) and `BEUI_HEADLESS_SCREEN=WxH`, headless only.
+- `BEUI_HEADLESS_DISPLAYS=WxH[@SCALE],WxH[@SCALE]...`, headless only: displays side by side, the
+  main window the first's (projects/be3/guides/beui/platforms.md, Windows).
 - `BEUI_RENDERER=none`: headless with no GPU. Frames are laid out and painted but not drawn, so
   `drive paint` works and `drive shot` does not; be-host's root and apps then get no device and
   draw nothing either (`be3:root`'s `host.draws`), and only paint.

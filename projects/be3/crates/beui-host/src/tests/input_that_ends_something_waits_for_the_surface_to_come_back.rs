@@ -56,7 +56,7 @@ fn input_that_ends_something_waits_for_the_surface_to_come_back() {
     runner.frame(&mut Nowhere, SafeArea::default());
     heard.borrow_mut().clear();
 
-    runner.reports().resized(0, 0);
+    runner.windows()[0].reports.resized(0, 0);
     runner.push(touch(TouchPhase::Move));
     runner.push(touch(TouchPhase::Cancel));
     runner.push(Input::Focus(false));
@@ -72,7 +72,7 @@ fn input_that_ends_something_waits_for_the_surface_to_come_back() {
         "what is kept does not keep the platform busy while it waits"
     );
 
-    runner.reports().resized(200, 100);
+    runner.windows()[0].reports.resized(200, 100);
     runner.frame(&mut Nowhere, SafeArea::default());
     let heard = heard.take();
     assert!(

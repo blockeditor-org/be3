@@ -133,6 +133,7 @@ fn choose_platform(
         Base::Headless {
             window,
             screen,
+            displays,
             pinned_clock,
         } => {
             if pinned_clock {
@@ -143,7 +144,11 @@ fn choose_platform(
             }
             let render = choice.render;
             Box::new(beui_runner::ThroughApp {
-                platform: Box::new(be_lib_window_dummy::Dummy { window, screen }),
+                platform: Box::new(be_lib_window_dummy::Dummy {
+                    window,
+                    screen,
+                    displays: be_lib_window_dummy::side_by_side(&displays),
+                }),
                 load: Box::new(move |surface: Surface| -> Loading {
                     Box::pin(std::future::ready(offscreen(surface, render, open_device)))
                 }),

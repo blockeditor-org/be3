@@ -687,7 +687,7 @@ impl Runner {
                 platform.ime_serial = 0;
                 platform.sent_ime = None;
                 platform.light_bars = None;
-                let window = self.app.window();
+                let window = &self.app.windows()[0].state;
                 platform.sync_ime(window.requests.ime.as_ref());
                 if window
                     .requests
@@ -724,7 +724,9 @@ impl Runner {
                 self.redraw = true;
             }
             Message::Preferences(preferences) => {
-                self.app.reports().system_preferences(preferences);
+                self.app.windows()[0]
+                    .reports
+                    .system_preferences(preferences);
                 self.redraw = true;
             }
             Message::Focus(focused) => {
@@ -819,8 +821,8 @@ impl Runner {
 
     fn surface(&mut self, window: NativeWindow, lease: u64, width: u32, height: u32, density: f32) {
         self.density = density;
-        self.app.reports().scaled(density);
-        self.app.reports().resized(width, height);
+        self.app.windows()[0].reports.scaled(density);
+        self.app.windows()[0].reports.resized(width, height);
         self.redraw = true;
         if self.window.as_ref() == Some(&(window.clone(), lease)) {
             return;
@@ -859,7 +861,7 @@ impl Runner {
             .wait()
             .and_then(|wait| Instant::now().checked_add(wait));
         self.platform
-            .sync_bars(self.app.window().appearance.system_bars);
+            .sync_bars(self.app.windows()[0].state.appearance.system_bars);
         frame.pending
     }
 }

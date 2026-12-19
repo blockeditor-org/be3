@@ -430,11 +430,11 @@ impl BeuiSurface {
             }),
             layers: Vec::new(),
         });
-        runner.reports().resized(width, height);
-        runner.reports().scaled(raster);
+        runner.windows()[0].reports.resized(width, height);
+        runner.windows()[0].reports.scaled(raster);
         // The host's preferences are the system's, as a platform's are to a program.
-        runner
-            .reports()
+        runner.windows()[0]
+            .reports
             .system_preferences(root.0.preferences.get().into());
         let woken = Arc::new(AtomicBool::new(false));
         let waking = Arc::clone(&woken);
@@ -546,8 +546,8 @@ impl BeuiSurface {
     pub fn resize(&mut self, size: (u32, u32), raster: f32) {
         self.raster = raster;
         self.drawn.surface.borrow_mut().resize(size);
-        self.runner.reports().resized(size.0, size.1);
-        self.runner.reports().scaled(raster);
+        self.runner.windows()[0].reports.resized(size.0, size.1);
+        self.runner.windows()[0].reports.scaled(raster);
         self.due = Some(Duration::ZERO);
     }
 
@@ -590,8 +590,8 @@ impl BeuiSurface {
         self.woken.store(false, Ordering::Release);
         self.root.pin(self.runner.context());
         // The host's preferences are the system's, as a platform's are to a program.
-        self.runner
-            .reports()
+        self.runner.windows()[0]
+            .reports
             .system_preferences(self.root.0.preferences.get().into());
         let mut window = Window {
             paste_shortcut: self.root.0.paste_shortcut.get(),
@@ -599,7 +599,7 @@ impl BeuiSurface {
         };
         let frame = self.runner.frame(&mut window, SafeArea::default());
         self.runner.present();
-        if let Some(past) = self.runner.window().requests.tabbed_past {
+        if let Some(past) = self.runner.windows()[0].state.requests.tabbed_past {
             self.tabbed_past = Some(past);
         }
         if self.describing {
@@ -683,7 +683,7 @@ impl BeuiSurface {
     /// the document's focused field edits, as its last frame asked, which the root hands its
     /// host as `frame-done`'s `ime` while `layer` has the focus. None while no field edits text.
     pub fn ime(&self, layer: &Layer) -> Option<ImeArea> {
-        let area = self.runner.window().requests.ime.clone()?;
+        let area = self.runner.windows()[0].state.requests.ime.clone()?;
         Some(be_sdk_root::ime_in_window(area, self.raster, layer))
     }
 
@@ -725,7 +725,7 @@ impl BeuiSurface {
     /// last frame asked: what the root hands its host as `frame-done`'s `pastes` while the
     /// surface has the focus.
     pub fn pastes(&self) -> Vec<String> {
-        self.runner.window().requests.pastes.clone()
+        self.runner.windows()[0].state.requests.pastes.clone()
     }
 
     /// The layer `id` showing the whole surface with its top left at `origin` in its window's

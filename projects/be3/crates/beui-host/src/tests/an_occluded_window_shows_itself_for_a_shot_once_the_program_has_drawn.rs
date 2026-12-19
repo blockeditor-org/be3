@@ -106,7 +106,7 @@ fn an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn() {
             scale: 1.0,
         },
         None,
-        runner.reports().clone(),
+        runner.windows()[0].reports.clone(),
     );
     runner
         .start(

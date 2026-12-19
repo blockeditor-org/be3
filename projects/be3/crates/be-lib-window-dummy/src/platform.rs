@@ -2,8 +2,9 @@ use std::error::Error;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use be_lib_geometry::Vec2;
+use be_lib_geometry::{Pos2, Vec2};
 use be_lib_window_system::app::{App, SafeArea, Waker};
+use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::platform::{Platform, Running};
 use be_lib_window_system::window::WindowSize;
 
@@ -13,10 +14,33 @@ use crate::Simulation;
 const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
 
 /// A platform with no screen: one window of `window`'s size and scale, drawn offscreen
-/// (`Surface::Offscreen`), that grows to `screen` in fullscreen.
+/// (`Surface::Offscreen`), that grows to `screen` in fullscreen. With `displays`, which it hands
+/// the app through `Setup` (`Displays`), the main window is the first's, and a window the app
+/// places on another opens offscreen at that display's size, scale and place.
 pub struct Dummy {
     pub window: WindowSize,
     pub screen: Option<Vec2>,
+    pub displays: Vec<Display>,
+}
+
+/// Displays of `sizes`, laid left to right from the desktop's origin, named by their places.
+pub fn side_by_side(sizes: &[WindowSize]) -> Vec<Display> {
+    let mut left = 0.0;
+    sizes
+        .iter()
+        .enumerate()
+        .map(|(index, size)| {
+            let display = Display {
+                id: format!("headless-{index}"),
+                name: format!("Headless {}", index + 1),
+                position: Pos2::new(left, 0.0),
+                size: size.size,
+                scale: size.scale,
+            };
+            left += size.size.x;
+            display
+        })
+        .collect()
 }
 
 impl Platform for Dummy {
@@ -30,8 +54,11 @@ impl Platform for Dummy {
 }
 
 fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
-    let mut window = Simulation::new(dummy.window, dummy.screen, app.reports().clone());
-    app.reports().refreshes_every(FRAME_INTERVAL);
+    let mut window = Simulation::new(dummy.window, dummy.screen, app.windows()[0].reports.clone());
+    if !dummy.displays.is_empty() {
+        window.show_displays(Displays::new(dummy.displays));
+    }
+    app.windows()[0].reports.refreshes_every(FRAME_INTERVAL);
     let (sender, receiver) = mpsc::channel();
     window.wake_with(Waker::new(move || {
         let _ = sender.send(());
@@ -51,6 +78,12 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             }
             None if app.exited() => break,
             None => None,
+        };
+        // A window the app placed on a display in that frame opens there at once, and the
+        // next frame takes in what it reported.
+        let next = match window.place(app.windows()) {
+            true => Some(started),
+            false => next,
         };
         let woken = match next {
             Some(at) => match receiver.recv_timeout(at.saturating_duration_since(Instant::now())) {

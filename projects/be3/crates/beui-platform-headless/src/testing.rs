@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::display::Displays;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{Resize, WindowSize};
 use beui_core::context::Context;
@@ -335,7 +336,34 @@ impl<A: Program + 'static> Stepped<A> {
             window.size,
             window.scale,
             Hosting::Alone,
-            |runner| Window::Simulated(Simulation::new(window, screen, runner.reports().clone())),
+            |runner| {
+                Window::Simulated(Simulation::new(
+                    window,
+                    screen,
+                    runner.windows()[0].reports.clone(),
+                ))
+            },
+        )
+    }
+
+    /// On displays of `sizes` laid side by side (`be_lib_window_dummy::side_by_side`), which
+    /// the program is handed through `Setup`: its main window is the first's, and a window it
+    /// places on another opens there at that display's size and scale.
+    pub fn on_displays(context: Context, program: A, sizes: &[WindowSize]) -> Self {
+        let window = sizes[0];
+        let displays = Displays::new(be_lib_window_dummy::side_by_side(sizes));
+        Self::start(
+            context,
+            program,
+            window.size,
+            window.scale,
+            Hosting::Alone,
+            |runner| {
+                let mut simulation =
+                    Simulation::new(window, None, runner.windows()[0].reports.clone());
+                simulation.show_displays(displays);
+                Window::Simulated(simulation)
+            },
         )
     }
 
@@ -347,7 +375,13 @@ impl<A: Program + 'static> Stepped<A> {
             window.size,
             window.scale,
             Hosting::Tested(windows),
-            |runner| Window::Simulated(Simulation::new(window, None, runner.reports().clone())),
+            |runner| {
+                Window::Simulated(Simulation::new(
+                    window,
+                    None,
+                    runner.windows()[0].reports.clone(),
+                ))
+            },
         )
     }
 
@@ -364,7 +398,13 @@ impl<A: Program + 'static> Stepped<A> {
             window.size,
             window.scale,
             Hosting::By(host, setup),
-            |runner| Window::Simulated(Simulation::new(window, None, runner.reports().clone())),
+            |runner| {
+                Window::Simulated(Simulation::new(
+                    window,
+                    None,
+                    runner.windows()[0].reports.clone(),
+                ))
+            },
         )
     }
 
@@ -419,7 +459,12 @@ impl<A: Program + 'static> Stepped<A> {
             program: Box::new(program),
             layers,
         });
-        let window = window(&runner);
+        let mut window = window(&runner);
+        let mut setup = setup;
+        match &mut window {
+            Window::Simulated(simulation) => simulation.provide(&mut setup),
+            Window::Other(platform) => platform.provide(&mut setup),
+        }
         runner
             .start(
                 Loaded {
@@ -654,6 +699,10 @@ impl<A: Program + 'static> Stepped<A> {
             Window::Other(platform) => &mut **platform,
         };
         self.runner.frame(platform, SafeArea::default());
+        // A window the program placed on a display opens there before the next frame.
+        if let Window::Simulated(simulation) = &mut self.window {
+            simulation.place(self.runner.windows());
+        }
         if let Some(output) = self.runner.output() {
             self.seen = Seen {
                 tree: output.tree(),
