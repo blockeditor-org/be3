@@ -991,7 +991,11 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   preview gets none. A block
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
   live too, since its edits would outdate any kept picture (`Settling::live`), until it no
-  longer does (`Thumb::Beside`).
+  longer does (`Thumb::Beside`). While a preview shows its picture, a head of its block other
+  than the one the picture was read at (`be3:stack`'s `previewed-heads`, the graph's heads of the
+  blocks shown as previews) has it read again, the picture staying until the next is drawn, so an
+  edit sealed as its tab closes, or made on another device, shows without the preview being
+  placed again.
 
 ## Artifacts
 

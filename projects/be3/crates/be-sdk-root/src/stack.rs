@@ -20,9 +20,9 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, StackStateShown, StartConfig, services::embed::Call as services_call,
-    stack::embed as stack,
+    OpenedEditor, PreviewedHeads, RelayedFrames, SavingState, SecretCommand, SettingsKind,
+    SettingsWrite, Shown, ShownChild, StackStateShown, StartConfig,
+    services::embed::Call as services_call, stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
@@ -814,23 +814,19 @@ impl Stack {
     ) -> Answer<ThumbnailAnswer> {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
         Box::pin(async move {
-            let kept = match read.await? {
-                be_wasm_stack_api::ThumbnailRead::None(source) => {
-                    return Ok(ThumbnailAnswer::None(source));
-                }
-                be_wasm_stack_api::ThumbnailRead::Kept(kept) => kept,
+            let be_wasm_stack_api::ThumbnailRead { head, source, kept } = read.await?;
+            let kept = match kept {
+                Some(kept) => hosted(host::offer_png(placer, image, kept.picture))
+                    .await?
+                    .map(|size| KeptThumbnail {
+                        width: size.width,
+                        height: size.height,
+                        current: kept.current,
+                        app: kept.app,
+                    }),
+                None => None,
             };
-            let offered = hosted(host::offer_png(placer, image, kept.picture)).await?;
-            Ok(match offered {
-                Some(size) => ThumbnailAnswer::Kept(KeptThumbnail {
-                    width: size.width,
-                    height: size.height,
-                    current: kept.current,
-                    app: kept.app,
-                    source: kept.source,
-                }),
-                None => ThumbnailAnswer::None(kept.source),
-            })
+            Ok(ThumbnailAnswer { head, source, kept })
         })
     }
 
@@ -872,7 +868,6 @@ impl Stack {
                 height,
                 current: true,
                 app: keep.app,
-                source: keep.source,
             }))
         })
     }
@@ -907,6 +902,12 @@ impl Stack {
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
+    }
+
+    /// The heads of the blocks the root shows as previews, once they differ from the generation
+    /// `seen`.
+    pub fn previewed_heads(&self, seen: u64) -> Answer<PreviewedHeads> {
+        self.ask(|connection| stack::previewed_heads(connection, seen))
     }
 
     /// What the editors the stack serves asked to close (`EditorAsks`), once it differs from the
@@ -991,19 +992,19 @@ pub struct KeptThumbnail {
     /// The manifest id of the app whose editor drew it: one drawn by another than the block's
     /// editor now is drawn again.
     pub app: String,
-    /// The content the block's head holds now (a thumbnail's `source`), which a picture drawn
-    /// from here on shows at least.
-    pub source: Vec<u8>,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum ThumbnailAnswer {
-    /// It has no thumbnail this account may read: the content its head holds now (a thumbnail's
-    /// `source`), empty for a block with none.
-    None(Vec<u8>),
-    /// Its thumbnail, offered to the placer's app as the image the root named.
-    Kept(KeptThumbnail),
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ThumbnailAnswer {
+    /// The block's head it was read at (`Stack::previewed_heads`).
+    pub head: Vec<u8>,
+    /// The content that head holds (a thumbnail's `source`), which a picture drawn from here on
+    /// shows at least: empty for a block with none.
+    pub source: Vec<u8>,
+    /// Its thumbnail, if it has one this account may read, offered to the placer's app as the
+    /// image the root named.
+    pub kept: Option<KeptThumbnail>,
 }
 
 /// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its
@@ -1456,6 +1457,23 @@ pub fn follow<T: 'static>(
         .await;
     });
     Following(ending)
+}
+
+/// Follows the heads of the blocks the root shows as previews (`Stack::previewed_heads`), for
+/// its life: `wake` runs once they moved, so the next settle asks again for the thumbnails read
+/// at others (`children::thumbnails`).
+pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
+    follow(
+        |reach, seen| Some(reach.previewed_heads(seen)),
+        |heads| heads.generation,
+        move |heard| {
+            if let Heard::Said(heads) = heard {
+                crate::children::thumbnails::previewed_at(heads.heads);
+                wake();
+            }
+        },
+    )
+    .detach();
 }
 
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for

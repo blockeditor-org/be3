@@ -67,7 +67,7 @@ fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
     laptop.wait(crate::FILE_TREE);
 
     // A new device unlocks with the phrase.
-    let mut phone = HostTest::join(&dev, crate::SHOW_A_CODE);
+    let mut phone = HostTest::device_until(&dev, crate::SHOW_A_CODE);
     phone.wait("Heading \"Unlock Dev\"");
     phone.snapshot("a_new_device_asks_to_be_unlocked");
     phone.click("TextInput \"Recovery phrase\"");
@@ -77,7 +77,7 @@ fn a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair() {
     phone.close();
 
     // A third shows a code, and the laptop asks whether to pair it.
-    let mut tablet = HostTest::join(&dev, crate::SHOW_A_CODE);
+    let mut tablet = HostTest::device_until(&dev, crate::SHOW_A_CODE);
     tablet.click(crate::SHOW_A_CODE);
     tablet.wait("Type this code on the other device:");
     laptop.wait(PAIRING);

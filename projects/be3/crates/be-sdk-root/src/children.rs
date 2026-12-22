@@ -382,6 +382,8 @@ struct Editor {
     /// Where its preview's picture comes from: its editor, or its block's kept thumbnail
     /// (`thumbnails`).
     thumbnail: RefCell<thumbnails::Thumb>,
+    /// The heads its thumbnail was asked for at.
+    heads: RefCell<thumbnails::Heads>,
 }
 
 /// What one place asked of the editor it shows in a settle.
@@ -454,6 +456,7 @@ impl Editor {
             main: RefCell::new(None),
             preview: RefCell::new(None),
             thumbnail: RefCell::new(thumbnails::Thumb::Live),
+            heads: RefCell::default(),
         })
     }
 
@@ -4275,7 +4278,7 @@ impl Future for All {
 }
 
 mod pictures;
-mod thumbnails;
+pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;
 mod windows;

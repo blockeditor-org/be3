@@ -16,9 +16,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
     HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
-    stack::exports as stack,
+    OpenedEditor, PreviewedHead, PreviewedHeads, RelayedFrames, SavingState, SecretCommand,
+    SettingsKind, SettingsWrite, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail,
+    ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -113,6 +113,8 @@ pub trait Editors {
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// What its editors asked of the root (`editor-asks`), with generation 0.
     fn editor_asks(&self) -> EditorAsks;
+    /// The blocks the root shows as previews (`previewed-heads`), each once.
+    fn previewed(&self) -> std::collections::BTreeSet<Uuid>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -278,6 +280,8 @@ struct Served {
     in_step: Watch<InStep>,
     /// What its editors asked of the root (`editor-asks`).
     editor_asks: Watch<EditorAsks>,
+    /// The heads of the blocks shown as previews (`previewed-heads`).
+    previewed_heads: Watch<PreviewedHeads>,
     /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
     /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
@@ -354,6 +358,16 @@ impl Generations for StackStateShown {
 }
 
 impl Generations for EditorAsks {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for PreviewedHeads {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -563,6 +577,7 @@ impl Stack {
             state: Watch::default(),
             in_step: Watch::default(),
             editor_asks: Watch::default(),
+            previewed_heads: Watch::default(),
             hurried: std::cell::Cell::new(false),
             block_types: Watch::default(),
             headless: Watch::default(),
@@ -702,7 +717,12 @@ impl Stack {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
         });
+        let moved = self
+            .0
+            .previewed_heads
+            .count(heads_of(self.0.editors.borrow().previewed()));
         saved
+            || moved
             || stated
             || stepped
             || closed
@@ -1090,19 +1110,22 @@ impl stack::Guest for Stack {
         });
         Box::pin(async move {
             let Ok(read) = read.await else {
-                return ThumbnailRead::None(Vec::new());
+                return ThumbnailRead::default();
             };
-            let source = read.source.unwrap_or_default();
-            match read.kept {
-                Some(kept) => ThumbnailRead::Kept(StoredThumbnail {
+            ThumbnailRead {
+                head: read.head.map(head_bytes).unwrap_or_default(),
+                source: read.source.unwrap_or_default(),
+                kept: read.kept.map(|kept| StoredThumbnail {
                     picture: kept.picture,
                     current: kept.current,
                     app: kept.header.app,
-                    source,
                 }),
-                None => ThumbnailRead::None(source),
             }
         })
+    }
+
+    fn previewed_heads(&self, seen: u64) -> LocalFuture<PreviewedHeads> {
+        self.0.previewed_heads.get(seen, Rc::clone(&self.0))
     }
 
     fn keep_thumbnail(
@@ -1491,6 +1514,29 @@ fn answered<T: Send + 'static>(
         drop(served);
         answer.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
     })
+}
+
+/// The heads of `blocks` the graph holds (`previewed-heads`).
+fn heads_of(blocks: std::collections::BTreeSet<Uuid>) -> PreviewedHeads {
+    let heads = crate::with_seen(|seen| {
+        blocks
+            .into_iter()
+            .filter_map(|block| {
+                Some(PreviewedHead {
+                    block: block.into_bytes(),
+                    head: head_bytes(seen.graph.get(block)?.head?),
+                })
+            })
+            .collect()
+    });
+    PreviewedHeads {
+        generation: 0,
+        heads: heads.unwrap_or_default(),
+    }
+}
+
+fn head_bytes(head: be_block_commit::CommitId) -> Vec<u8> {
+    head.hash().as_bytes().to_vec()
 }
 
 /// The stack's notices as they stand, each with its report and link, which the root offers.

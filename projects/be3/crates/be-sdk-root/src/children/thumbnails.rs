@@ -5,13 +5,16 @@
 //! the thumbnail's size; once a frame of it has nothing left to load the stack's instance keeps it
 //! (`stack.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
 //! drops its editor, and with it its turn in the queue. One whose block the root shows live
-//! elsewhere is drawn live until it no longer does.
+//! elsewhere is drawn live until it no longer does. One whose block's head moves
+//! (`stack.previewed-heads`) is asked for again, its picture showing meanwhile.
 
 use std::{cell::RefCell, collections::VecDeque, rc::Weak, time::Duration};
 
 use crate::stack::ThumbnailAnswer;
+use be_lib_stable_hash::HashMap;
 use be_wasm_stack_api::EditorApp;
 use be_wasm_stack_api::PreviewPicture;
+use be_wasm_stack_api::PreviewedHead;
 use be_wasm_stack_api::Shown;
 
 use crate::stack::Keep;
@@ -92,6 +95,44 @@ struct Renders {
 
 thread_local! {
     static RENDERS: RefCell<Renders> = RefCell::new(Renders::default());
+    /// The heads of the blocks shown as previews, as the stack said them last.
+    static HEADS: RefCell<HashMap<[u8; 16], Vec<u8>>> = RefCell::new(HashMap::default());
+}
+
+/// The heads a preview's thumbnail was asked for at.
+#[derive(Default)]
+pub(super) struct Heads {
+    /// The one the last answer read it at.
+    read: Vec<u8>,
+    /// The one the stack said that it was last asked for again at.
+    heard: Vec<u8>,
+}
+
+/// Takes in where the blocks shown as previews are now, as the stack says.
+pub(crate) fn previewed_at(heads: Vec<PreviewedHead>) {
+    HEADS.set(
+        heads
+            .into_iter()
+            .map(|previewed| (previewed.block, previewed.head))
+            .collect(),
+    );
+}
+
+/// Whether `child`'s block has a head its thumbnail was not asked for at yet: it was edited since,
+/// here or elsewhere. Once for each.
+fn moved(child: &Child) -> bool {
+    let Some(now) = child
+        .block
+        .and_then(|block| HEADS.with_borrow(|heads| heads.get(&block).cloned()))
+    else {
+        return false;
+    };
+    let mut heads = child.editor.heads.borrow_mut();
+    if now == heads.read || now == heads.heard {
+        return false;
+    }
+    heads.heard = now;
+    true
 }
 
 /// A new image id for a kept thumbnail offered to `placer`, within the 48 bits a painting
@@ -218,41 +259,42 @@ pub(super) fn spawn(
         // A host that draws nothing has no picture to keep, nor to offer.
         let answer = match with.surface.render {
             true => crate::stack::reached(|stack| stack.thumbnail(placer, block, image)).await,
-            false => Ok(ThumbnailAnswer::None(Vec::new())),
-        };
+            false => Ok(ThumbnailAnswer::default()),
+        }
+        .unwrap_or_default();
         // The host offered a kept one as it answered: the placer holds it until no child of it
         // names it (`pictures`).
-        if let Ok(ThumbnailAnswer::Kept(kept)) = &answer {
+        if let Some(kept) = &answer.kept {
             super::pictures::kept(placer, image, kept.width, kept.height);
         }
         let Some(held) = asking(&editor) else {
             return;
         };
-        let thumb = match answer {
-            // A block with no content (or whose content could not be read) has nothing a kept
-            // picture could be current for.
-            Ok(ThumbnailAnswer::None(source)) if source.is_empty() => None,
+        let ThumbnailAnswer { head, source, kept } = answer;
+        held.heads.borrow_mut().read = head;
+        let served = kept
+            .as_ref()
+            .is_none_or(|kept| fits(kept.width, kept.height, place));
+        let current = kept
+            .as_ref()
+            .is_some_and(|kept| kept.current && kept.app == app.app);
+        let kept = kept.map(|_| image);
+        let thumb = match kept {
             // Of another shape, or smaller than its place: drawn live there, so one kept for
             // one shape of place is not drawn again for another.
-            Ok(ThumbnailAnswer::Kept(kept)) if !fits(kept.width, kept.height, place) => None,
-            Ok(ThumbnailAnswer::Kept(kept)) if kept.current && kept.app == app.app => {
-                Some(Thumb::Kept { image })
-            }
-            Ok(ThumbnailAnswer::Kept(kept)) if kept.source.is_empty() => None,
+            _ if !served => None,
+            Some(image) if current => Some(Thumb::Kept { image }),
+            // A block with no content (or whose content could not be read) has nothing a kept
+            // picture could be current for.
+            _ if source.is_empty() => None,
             // Drawn from this content already and failed: its stale picture, or its label.
-            Ok(ThumbnailAnswer::Kept(kept)) if failed(block, &kept.source) => {
-                Some(Thumb::Kept { image })
-            }
-            Ok(ThumbnailAnswer::None(source)) if failed(block, &source) => {
+            Some(image) if failed(block, &source) => Some(Thumb::Kept { image }),
+            None if failed(block, &source) => {
                 *held.showing.borrow_mut() = Showing::Label;
                 Some(Thumb::Live)
             }
-            // The picture it had, drawn live, is newer than a stale one kept.
-            Ok(ThumbnailAnswer::Kept(kept)) => {
-                Some(queue(&editor, stale.or(Some(image)), app.clone(), kept.source))
-            }
-            Ok(ThumbnailAnswer::None(source)) => Some(queue(&editor, stale, app.clone(), source)),
-            Err(_) => None,
+            // The picture it had is as new as a stale one kept, or newer.
+            _ => Some(queue(&editor, stale.or(kept), app.clone(), source)),
         };
         let draw_live = thumb.is_none();
         *held.thumbnail.borrow_mut() = thumb.unwrap_or(Thumb::Live);
@@ -446,6 +488,12 @@ pub(super) fn step(
             drop(thumbnail);
             let stale = picture(child).map(|picture| picture.image);
             return go_live(child, stale, spawning, now);
+        }
+        Thumb::Kept { image } if moved(child) => {
+            let stale = Some(*image);
+            drop(thumbnail);
+            *editor.showing.borrow_mut() = Showing::Opening;
+            return self::spawn(child, placer, stale, spawning, now);
         }
         Thumb::Live if beside => {
             *thumbnail = Thumb::Beside { stale: None };

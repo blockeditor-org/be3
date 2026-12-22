@@ -262,6 +262,19 @@ impl Placed {
         view
     }
 
+    /// The blocks shown as previews, each once.
+    pub fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
+        self.shown
+            .values()
+            .flatten()
+            .filter(|child| child.preview == ShownPreview::View)
+            .filter_map(|child| match &child.shows {
+                Some(Shown::Block(shown)) => Some(Uuid::from_bytes(shown.block)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Whether the editor `opened` only draws a preview: a picture in its placer's view, which
     /// closing its block elsewhere leaves.
     pub fn previews(&self, opened: &(u64, u64)) -> bool {

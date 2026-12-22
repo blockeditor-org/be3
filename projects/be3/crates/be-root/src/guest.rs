@@ -790,6 +790,8 @@ impl Root {
                     move || closes.ask_close(),
                     move |instance, editor| lets_go.let_go_of_editor(instance, editor),
                 );
+                let waker = self.waker.clone();
+                be_sdk_root::stack::relay_previewed_heads(move || waker.wake());
                 let guest = self.clone();
                 be_sdk_root::stack::relay_settings_writes(move |why| {
                     guest.toast_failure("Settings were not saved", &why)
