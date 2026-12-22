@@ -63,6 +63,7 @@ mod a_child_moved_into_a_block_is_added_to_its_content;
 mod a_child_reordered_in_a_folder_is_listed_in_its_new_place;
 mod a_collapsed_folder_inside_a_shown_one_knows_it_has_something_to_expand;
 mod a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhile;
+mod a_command_that_asks_the_server_waits_for_an_attach_to_end;
 mod a_command_that_needs_a_running_stack_is_refused_at_once_without_one;
 mod a_commit_in_one_checkout_is_brought_into_another;
 mod a_compaction_let_go_leaves_nothing_once_the_idle_host_collects;
@@ -89,6 +90,7 @@ mod a_file_still_duplicates_and_exports_though_it_saves_in_parts;
 mod a_first_connect_that_fails_is_retried_without_moving_a_manual_clock_by_hand;
 mod a_first_edit_refused_for_a_key_not_yet_sealed_lands_once_it_is;
 mod a_flush_answered_before_the_lease_comes_back_seals_once_it_does;
+mod a_flush_counts_a_command_that_waits_for_an_attach_to_end;
 mod a_flush_counts_an_edit_that_waits_behind_a_command_on_a_silent_server;
 mod a_flush_counts_what_was_unsaved_as_it_answers_not_what_was_sent_after;
 mod a_flush_that_runs_ahead_of_an_edit_waiting_behind_a_revoke_seals_it_once_it_runs;
@@ -533,6 +535,28 @@ impl Harness {
         runtime()
             .block_on(joins.wait_for(|joins| *joins > 0))
             .expect("opening the block asked to join its session");
+    }
+
+    /// Drops the connection and reconnects, up to where the device is signed in and what it asks
+    /// the server as it attaches is held back (`Relay::hold_requests`).
+    fn reconnect_unanswered(&self) {
+        self.relay().offline(true);
+        wait_until("noticed the server was gone", |shared| !shared.connected);
+        let attaches = |method, args: &[u8]| {
+            method == be_block_protocol::server::__args::SERVER_READ
+                && be_wasm_ops::wire::decode::<
+                    be_wasm_ops::wire::Schema,
+                    be_block_protocol::server::__args::ServerReadArgs,
+                >(args)
+                .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::ServerInfo))
+        };
+        let mut attaching = self.relay().count(attaches);
+        self.relay().hold_requests_at(std::sync::Arc::new(attaches));
+        self.relay().offline(false);
+        retry_now();
+        runtime()
+            .block_on(attaching.wait_for(|asked| *asked > 0))
+            .expect("the device asks the server as it attaches");
     }
 
     fn miss_a_ping(&self) {

@@ -695,10 +695,12 @@ it too, having no server that keeps references.
 it a signed-in connection later (after every reconnect), which opens the
 organization and refreshes keys and contacts. While disconnected, `summary`,
 listings and `read_contents` answer from the cache, and `open` reads the local
-head first while it has unpublished commits. The peer is
-attached (`is_attached`) only once that session is open, however long the server
-takes: what the device does meanwhile it does as offline, so a host attaches
-beside its loop (be-host-stack's `Line::Down`) and what is typed is kept.
+head first while it has unpublished commits. The peer goes
+over to it (`is_attached`) only once that is done, however long the server takes:
+what the device does meanwhile it does as offline, asking nothing over the new
+connection, so a host attaches beside its loop (be-host-stack's `Line::Down`) and
+what is typed is kept. A command only the server can answer waits until the
+attach ended.
 
 A summary's head is the server's newest, which this device may never have read
 (another device moved it). Offline, content is read at `Peer::held_head`: the

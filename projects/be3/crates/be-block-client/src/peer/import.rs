@@ -155,7 +155,7 @@ impl<S: ObjectStore> Peer<S> {
                 )),
             );
         }
-        if !self.connected() {
+        if !self.is_attached() {
             for ready in prepared {
                 done(
                     ready.id,

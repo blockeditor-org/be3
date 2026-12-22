@@ -259,7 +259,7 @@ impl<S: ObjectStore> Peer<S> {
                 _ => Ok(Appended::Kept { id }),
             };
         }
-        if !self.connected() || self.refs.creating(block) {
+        if !self.is_attached() || self.refs.creating(block) {
             return Ok(Appended::Kept { id });
         }
         let drained = match self.send_appends(block).await {
@@ -537,7 +537,7 @@ impl<S: ObjectStore> Peer<S> {
         limit: u32,
     ) -> Result<LogRead, ClientError> {
         let kept = self.refs.log_head(block);
-        if self.local || !self.connected() || self.log_held(block) {
+        if self.local || !self.is_attached() || self.log_held(block) {
             let head = kept.map_or_else(
                 || LogHead {
                     size: 0,
@@ -805,7 +805,7 @@ impl<S: ObjectStore> Peer<S> {
                 be_block_store::sealed_key(sealed).is_ok_and(|key| !self.keys.has(key))
             })
         });
-        if missing && self.connected() {
+        if missing && self.is_attached() {
             self.refresh_keys(Some(vec![block])).await?;
         }
         Ok(entries

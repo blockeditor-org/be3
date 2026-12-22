@@ -577,6 +577,42 @@ impl Command {
         )
     }
 
+    /// Whether the command asks the server and is not kept for later, so with no connection it is
+    /// refused (`refuse_offline`).
+    fn needs_connection(&self) -> bool {
+        match self {
+            // Opening a push needs only the keys the device kept.
+            Command::Push(command) => !matches!(command, PushCommand::Open { .. }),
+            Command::Contact(command) => matches!(
+                command,
+                ContactCommand::Link { .. }
+                    | ContactCommand::Open { .. }
+                    | ContactCommand::Accept { .. }
+                    | ContactCommand::PreviewShare { .. }
+                    | ContactCommand::OpenShare { .. }
+                    | ContactCommand::Remove(_)
+            ),
+            command => matches!(
+                command,
+                Command::SetAccess { .. }
+                    | Command::Ban { .. }
+                    | Command::TransferOwnership { .. }
+                    | Command::AcceptOwnership { .. }
+                    | Command::Leave { .. }
+                    | Command::ApprovePairing { .. }
+                    | Command::ListAccess { .. }
+                    | Command::ShareLink { .. }
+                    | Command::ListNames { .. }
+                    | Command::SetMute { .. }
+                    | Command::Members(_)
+                    | Command::Invitations(_)
+                    | Command::CreateAgent { .. }
+                    | Command::CreateBlockAgent { .. }
+                    | Command::BlockAgent { .. }
+            ),
+        }
+    }
+
     /// Whether the command reaches only the blocks it names (`needs`), so it may run while the
     /// lane holds others (`Served`). The rest, which may reach a whole tree (a version command,
     /// an import), wait for the lane to be empty.
@@ -2116,7 +2152,14 @@ impl Session<'_> {
             crate::joining::step(peer, shared, &self.tasks.0, |block| {
                 replicas.is_open(block) || replicas.is_opening(block) || replicas.is_leaving(block)
             });
+            let mut ready = match self.served.held() > 0 && !attaching(peer, shared) {
+                true => self.served.release(),
+                false => Vec::new(),
+            };
             if !after_order.is_empty() && !order_pending(self.replicas) {
+                ready.append(&mut after_order);
+            }
+            if !ready.is_empty() {
                 let mut ran = Ran {
                     peer,
                     replicas: &mut *self.replicas,
@@ -2129,7 +2172,7 @@ impl Session<'_> {
                     calls: &self.calls.0,
                     changed: self.changed,
                 };
-                for command in std::mem::take(&mut after_order) {
+                for command in ready {
                     if let Some(command) = admit(&mut self.uploads, ran.served, command) {
                         step(shared, Some(command.name()));
                         moved |= ran.carry_out(command).await;
@@ -2162,6 +2205,7 @@ impl Session<'_> {
                     let unsaved = undurable.len()
                         + self.uploads.deferred()
                         + self.served.deferred()
+                        + self.served.held()
                         + shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -2213,8 +2257,10 @@ impl Session<'_> {
                 .then(|| self.replicas.modules.held_due())
                 .flatten();
                 held.typing = typing;
-                held.held_for_server =
-                    after_order.len() + self.uploads.deferred() + self.served.deferred();
+                held.held_for_server = after_order.len()
+                    + self.uploads.deferred()
+                    + self.served.deferred()
+                    + self.served.held();
                 (
                     typing_changed,
                     std::mem::replace(&mut held.modules_due, due),
@@ -3247,10 +3293,24 @@ pub const OFFLINE_PAIRING: &str =
 pub(crate) const NEEDS_CONNECTION: &str =
     "This needs a connection to the server. Try again once be-host is back online.";
 
+/// Whether the device is signed in and its peer attaches (`Line::Down`): soon it is online, or
+/// it failed and tries again later.
+fn attaching(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
+    !peer.is_attached()
+        && shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .connection
+            .is_some()
+}
+
+/// Answers a command that asks the server (`Command::needs_connection`) that there is none, and
+/// hands any other back.
 fn refuse_offline(command: Command, shared: &Arc<Mutex<Shared>>) -> Option<Command> {
+    if !command.needs_connection() {
+        return Some(command);
+    }
     match command {
-        // Opening a push needs only the keys the device kept.
-        Command::Push(PushCommand::Open { .. }) => return Some(command),
         Command::Push(PushCommand::Key(reply)) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
         Command::Push(
             PushCommand::Register { reply, .. } | PushCommand::Unregister { reply, .. },
@@ -3354,6 +3414,12 @@ impl Ran<'_> {
         let quiet = command.changes_nothing();
         let command = match self.peer.is_attached() {
             true => Some(command),
+            // Signed in, the server is about to answer: one that asks it waits for that, and is
+            // refused if it fails (`attaching`).
+            false if command.needs_connection() && attaching(self.peer, self.shared) => {
+                self.served.hold(command);
+                return false;
+            }
             false => refuse_offline(command, self.shared),
         };
         let Some(command) = command else {

@@ -236,7 +236,7 @@ impl<S: ObjectStore> Peer<S> {
         if let Some(kept) = self.refs.log_fork(block).filter(|kept| kept.holds) {
             return Ok(LogAgreement::Forked(kept));
         }
-        if self.local || !self.connected() {
+        if self.local || !self.is_attached() {
             return Err(ClientError::Disconnected(
                 "comparing log heads needs the server".to_owned(),
             ));

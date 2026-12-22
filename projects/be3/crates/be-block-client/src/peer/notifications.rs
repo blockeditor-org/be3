@@ -133,7 +133,7 @@ impl<S: ObjectStore> Peer<S> {
     /// it is about now. Nothing is sent while the outbox drains, so a burst it publishes goes as
     /// one: the drain sends at its end.
     pub async fn send_announcements(&self) -> Result<(), ClientError> {
-        if !self.connected()
+        if !self.is_attached()
             || self.draining.load(std::sync::atomic::Ordering::SeqCst) > 0
             || !self.refs.has_held_announcements()
         {

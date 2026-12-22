@@ -31,14 +31,14 @@ struct State {
     counters: Mutex<Vec<Counter>>,
     /// Which requests end the connection they come on (`refuse`).
     refusing: Mutex<Option<Refused>>,
-    stalling_at: Mutex<Option<Refused>>,
+    holding_at: Mutex<Option<Refused>>,
     /// How long each read from the server waits before it goes on to the client
     /// (`delay_answers`).
     answer_delay: Mutex<std::time::Duration>,
 }
 
-/// The requests a test's network refuses or goes silent at, by method and encoded arguments
-/// (`Relay::refuse`, `Relay::stall_at`).
+/// The requests a test's network refuses or holds back, by method and encoded arguments
+/// (`Relay::refuse`, `Relay::hold_requests_at`).
 pub type Refused = std::sync::Arc<dyn Fn(be_wasm_ops::MethodId, &[u8]) -> bool + Send + Sync>;
 
 /// What a counter counts: the calls whose method and encoded arguments it matches.
@@ -93,7 +93,7 @@ impl Relay {
             held: watch::Sender::new(0),
             counters: Mutex::new(Vec::new()),
             refusing: Mutex::new(None),
-            stalling_at: Mutex::new(None),
+            holding_at: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
         });
         runtime.spawn(accept(listener, Arc::clone(&state)));
@@ -126,12 +126,12 @@ impl Relay {
             .unwrap_or_else(PoisonError::into_inner) = true;
     }
 
-    /// Goes silent, as `stall` does, on the first connection a client sends a request `asked`
-    /// matches on: that request does not reach the server, and nothing after it does.
-    pub fn stall_at(&self, asked: Refused) {
+    /// Holds back, as `hold_requests` does, the first request a client sends that `asked`
+    /// matches, with all its connection sends after it, until `hold_requests(false)`.
+    pub fn hold_requests_at(&self, asked: Refused) {
         *self
             .state
-            .stalling_at
+            .holding_at
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(asked);
     }
@@ -442,16 +442,16 @@ async fn pump(
                 return;
             }
             {
-                let mut stalling = state
-                    .stalling_at
+                let mut holding_at = state
+                    .holding_at
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner);
-                if stalling
+                if holding_at
                     .as_ref()
                     .is_some_and(|asked| messages.iter().any(|(method, args)| asked(*method, args)))
                 {
-                    *stalling = None;
-                    link.stalled.send_replace(true);
+                    *holding_at = None;
+                    link.holding_requests.send_replace(true);
                 }
             }
             if !messages.is_empty() {

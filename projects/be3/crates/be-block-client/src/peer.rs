@@ -447,8 +447,6 @@ impl ListedHistories {
 
 pub struct Peer<S: ObjectStore> {
     connection: Arc<Mutex<Arc<Connection>>>,
-    /// Its session on `connection` is being opened (`attach`).
-    attaching: std::sync::atomic::AtomicBool,
     commits: CommitStore<S>,
     token: Mutex<String>,
     account: Uuid,
@@ -617,33 +615,27 @@ struct Anchor {
 /// (`written`): a copy named there is the one a reference means, whatever else is known yet.
 pub type Resolver = Arc<dyn Fn(Uuid, Vec<Uuid>, &[Uuid]) -> Vec<Uuid> + Send + Sync>;
 
-/// An attach on its way (`Peer::attach`): one that ends without the session open leaves the peer
-/// detached.
-struct Attaching<'a, S: ObjectStore> {
-    peer: &'a Peer<S>,
-    attached: bool,
+thread_local! {
+    /// The connection a peer's session is being opened over, while that is polled (`over`).
+    static OPENING: std::cell::RefCell<Option<Arc<Connection>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
-impl<'a, S: ObjectStore> Attaching<'a, S> {
-    fn begin(peer: &'a Peer<S>) -> Self {
-        peer.attaching
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        Self {
-            peer,
-            attached: false,
+/// Runs `opening`, which opens a peer's session, over `connection`: what it asks goes there
+/// (`Peer::connection`), and what else the peer does beside it goes where the peer is still.
+async fn over<T>(connection: &Arc<Connection>, opening: impl Future<Output = T>) -> T {
+    struct Restores(Option<Arc<Connection>>);
+    impl Drop for Restores {
+        fn drop(&mut self) {
+            OPENING.set(self.0.take());
         }
     }
-}
-
-impl<S: ObjectStore> Drop for Attaching<'_, S> {
-    fn drop(&mut self) {
-        if !self.attached {
-            self.peer.detach();
-        }
-        self.peer
-            .attaching
-            .store(false, std::sync::atomic::Ordering::SeqCst);
-    }
+    let mut opening = std::pin::pin!(opening);
+    std::future::poll_fn(|context| {
+        let _restores = Restores(OPENING.replace(Some(Arc::clone(connection))));
+        opening.as_mut().poll(context)
+    })
+    .await
 }
 
 impl<S: ObjectStore> Peer<S> {
@@ -895,7 +887,6 @@ impl<S: ObjectStore> Peer<S> {
         let unnamed = config.refs.unnamed(store.identity())?;
         let peer = Self {
             connection: Arc::new(Mutex::new(connection)),
-            attaching: std::sync::atomic::AtomicBool::new(false),
             commits: CommitStore::new(
                 Vault::new(store, ring)
                     .with_chunker(config.chunker)
@@ -964,21 +955,19 @@ impl<S: ObjectStore> Peer<S> {
         Ok(peer)
     }
 
-    /// Goes on at the server over `connection`: the peer is attached (`is_attached`) once this
-    /// answers, however long the server takes, and detached again if it fails or is let go of.
-    /// What the device does meanwhile it does as offline, so nothing need wait for this.
+    /// Goes on at the server over `connection`, once its session there is open. However long the
+    /// server takes over that, and if it fails, the peer stays as it was: what the device does
+    /// meanwhile it does as offline, and asks nothing of the server that may not answer.
     pub async fn attach(
         &self,
         connection: Arc<Connection>,
         token: String,
     ) -> Result<(), ClientError> {
-        let mut attaching = Attaching::begin(self);
-        *self.connection.lock().unwrap() = connection;
         *self.token.lock().unwrap() = token;
         // Another connection may be another server's, whose cursors name nothing here.
         self.listed_histories.lock().unwrap().blocks.clear();
-        self.open_session().await?;
-        attaching.attached = true;
+        over(&connection, self.open_session()).await?;
+        *self.connection.lock().unwrap() = connection;
         Ok(())
     }
 
@@ -1109,14 +1098,8 @@ impl<S: ObjectStore> Peer<S> {
         self.listed_histories.lock().unwrap().blocks.clear();
     }
 
-    /// Whether the peer goes on at the server: connected, and its session there is open
-    /// (`attach`).
+    /// Whether the peer goes on at the server (`attach`).
     pub fn is_attached(&self) -> bool {
-        self.connected() && !self.attaching.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    /// Whether it has a connection to ask, as opening its session does (`open_session`).
-    fn connected(&self) -> bool {
         !self.connection().is_closed()
     }
 
@@ -1875,7 +1858,7 @@ impl<S: ObjectStore> Peer<S> {
             },
         };
         if !self.usable_key(block, key) {
-            if !self.local && !self.connected() {
+            if !self.local && !self.is_attached() {
                 return Err(ClientError::Disconnected("offline".into()));
             }
             self.refresh_keys(Some(vec![block])).await?;
@@ -2558,7 +2541,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn connection(&self) -> Arc<Connection> {
-        self.connection.lock().unwrap().clone()
+        OPENING
+            .with_borrow(Clone::clone)
+            .unwrap_or_else(|| self.connection.lock().unwrap().clone())
     }
 
     /// Whether `block`'s local edits were discarded and no join has said since that this
@@ -2910,7 +2895,7 @@ impl<S: ObjectStore> Peer<S> {
         // cannot be asked for is not known missing, so the caller waits for a connection
         // rather than find the block locked.
         if !matches!(self.keys.root_pin(above), crate::keys::RootPin::Pinned(_)) && !self.local {
-            if !self.connected() {
+            if !self.is_attached() {
                 return Err(ClientError::Disconnected("offline".into()));
             }
             self.refresh_keys(Some(vec![above])).await?;
@@ -3728,7 +3713,7 @@ impl<S: ObjectStore> Peer<S> {
                 let sealed = self.seal_metadata(block, &next).await?;
                 let references =
                     bounded(deduplicated(self.resolve(block, next.references(), &[])))?;
-                if !self.connected() || self.refs.has_structural(block) {
+                if !self.is_attached() || self.refs.has_structural(block) {
                     return self.define_locally(summary, sealed, references);
                 }
                 let response = crate::ask(be_block_protocol::write::<
@@ -3885,12 +3870,13 @@ impl<S: ObjectStore> Peer<S> {
         parent: BlockParent,
     ) -> Result<(), ClientError> {
         let known = self.refs.summary(block);
-        if known.is_some_and(|summary| summary.content_type == content_type || !self.connected()) {
+        if known.is_some_and(|summary| summary.content_type == content_type || !self.is_attached())
+        {
             return Ok(());
         }
         // A block this device holds no summary of may still be there (shared with this account,
         // or its summary forgotten): the server says so before anything is made for it.
-        if self.connected() && !self.local && !self.uncreated(block) {
+        if self.is_attached() && !self.local && !self.uncreated(block) {
             match self.server_summary(block).await {
                 Ok(_) => return Ok(()),
                 Err(ClientError::Refused(ErrorCode::BlockNotFound, _)) => {}
@@ -4559,7 +4545,7 @@ impl<S: ObjectStore> Peer<S> {
             Sealed::Unchanged(head) => return Ok(Saved::Unchanged(head)),
             Sealed::Sealed(commit) => commit,
         };
-        if !self.connected() && !self.local {
+        if !self.is_attached() && !self.local {
             return Ok(Saved::Kept(commit));
         }
         let saved = match self.publish_sealed(block, commit).await {
@@ -4777,7 +4763,7 @@ impl<S: ObjectStore> Peer<S> {
                 crate::refs::Pushed::OnReplaced => return Err(ClientError::Contended),
             }
         };
-        if !self.connected()
+        if !self.is_attached()
             && let Some(mut summary) = self.refs.summary(block)
         {
             summary.metadata = sealed;
@@ -4834,7 +4820,7 @@ impl<S: ObjectStore> Peer<S> {
         // same head): the drain sends them in order, and the server refuses this one as stale
         // once they moved its head on, to be merged with them (`Drained::Diverged`). Offline,
         // sending fails as any other does.
-        if self.connected()
+        if self.is_attached()
             && (self.refs.has_structural(block)
                 || self.refs.refused(block).is_some()
                 || self.beside(block, sequence, commit)?)
@@ -4992,7 +4978,7 @@ impl<S: ObjectStore> Peer<S> {
         if objects.is_empty() {
             return Ok(());
         }
-        if self.connected() {
+        if self.is_attached() {
             match self.send_hold(block, objects, hold).await {
                 Err(error) if offline::unreachable(&error) => {}
                 sent => return sent,
@@ -5265,7 +5251,7 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         since: Option<Vec<u8>>,
     ) -> Result<be_block_protocol::HistoryPage, ClientError> {
-        if !self.connected() {
+        if !self.is_attached() {
             return Err(ClientError::Disconnected("offline".into()));
         }
         be_block_protocol::read::<be_block_protocol::HistoryPage, _>(
@@ -5424,7 +5410,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub async fn set_parent(&self, block: Uuid, parent: BlockParent) -> Result<(), ClientError> {
-        if !self.connected() || self.refs.has_structural(block) {
+        if !self.is_attached() || self.refs.has_structural(block) {
             return self.move_locally(block, parent);
         }
         let from = match parent {
