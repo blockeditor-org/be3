@@ -18,6 +18,9 @@ struct Artifact
   3 exporter
   4 settings
 
+enum BlobOp
+  1 SetHeader
+
 struct BlockMetadata
   1 defined
   2 derived
@@ -39,6 +42,14 @@ struct ChildChange#Replace
 enum DeletedFrom
   1 Root
   2 Block
+
+struct EditorView
+  1 content
+  2 state
+
+struct Header
+  1 source_name
+  2 media_type
 
 struct KeptEntry
   1 id
@@ -73,11 +84,23 @@ struct RefusedEntry
   2 payload
   3 why
 
+struct Row
+  1 text
+  2 note
+  3 count
+
+struct Rows
+  1 rows
+
 struct SearchDocument
   1 key
   2 source
   3 name
   4 body
+
+struct Set
+  1 cell
+  2 value
 
 enum Signer
   1 Verified
@@ -92,3 +115,7 @@ struct Thumbhash
   1 hash
   2 width
   3 height
+
+struct ViewState
+  1 bytes
+  2 refs

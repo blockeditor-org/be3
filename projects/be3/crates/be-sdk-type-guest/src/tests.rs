@@ -168,6 +168,7 @@ mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_i
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
 mod an_edit_refused_as_this_account_may_not_edit_fails_and_stops_showing;
 mod an_edit_still_unsent_when_its_replicas_reload_went_out_lands_after_a_crash;
+mod an_edit_this_build_does_not_know_locks_the_block_and_stays_in_the_journal;
 mod an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash;
 mod an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent;
 mod an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count;
@@ -223,11 +224,13 @@ mod what_is_typed_while_a_seal_waits_on_the_server_is_journaled_at_once;
 mod what_is_typed_while_a_seal_waits_survives_a_crash_before_the_seal_is_answered;
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Checklist {
     items: List<ChecklistItem>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct ChecklistItem {
     text: String,
     done: bool,
@@ -291,6 +294,7 @@ impl crate::BlobFile for Bytes {
 type FileContent = Blob<Bytes>;
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Counter {
     count: Count,
 }
@@ -308,6 +312,7 @@ impl Root for Counter {
 type CounterContent = Document<Counter>;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Prose {
     body: Text,
 }
@@ -333,11 +338,13 @@ fn prose_of(text: &str) -> ProseContent {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Folder {
     entries: List<FolderEntry>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct FolderEntry {
     block: BlockRef,
 }

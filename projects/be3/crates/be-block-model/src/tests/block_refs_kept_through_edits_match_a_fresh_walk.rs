@@ -3,28 +3,28 @@ use crate::BlockRef;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "links")]
-struct Links {
+#[schema(unfrozen)]
+struct EditedLinks {
     main: Option<BlockRef>,
-    rows: List<Row>,
+    rows: List<NestedRow>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "row")]
-struct Row {
+#[schema(unfrozen)]
+struct NestedRow {
     cells: Map<u32, Vec<BlockRef>>,
-    under: List<Row>,
+    under: List<NestedRow>,
 }
 
-fn fresh(document: &Document<Links>) -> Vec<Uuid> {
-    let mut found = Document::<Links>::from_bytes(&document.to_bytes())
+fn fresh(document: &Document<EditedLinks>) -> Vec<Uuid> {
+    let mut found = Document::<EditedLinks>::from_bytes(&document.to_bytes())
         .expect("the bytes decode")
         .block_refs();
     found.sort();
     found
 }
 
-fn kept(document: &Document<Links>) -> Vec<Uuid> {
+fn kept(document: &Document<EditedLinks>) -> Vec<Uuid> {
     let mut found = document.block_refs();
     found.sort();
     found
@@ -33,13 +33,13 @@ fn kept(document: &Document<Links>) -> Vec<Uuid> {
 #[test]
 fn block_refs_kept_through_edits_match_a_fresh_walk() {
     let [main, first, second, third] = [(); 4].map(|()| Uuid::new_v4());
-    let row = |refs: &[Uuid]| Row {
+    let row = |refs: &[Uuid]| NestedRow {
         cells: [(1, refs.iter().copied().map(BlockRef).collect())]
             .into_iter()
             .collect(),
         under: List::default(),
     };
-    let mut links = Document::new(&Links {
+    let mut links = Document::new(&EditedLinks {
         main: Some(BlockRef(main)),
         rows: [row(&[first, main])].into_iter().collect(),
     });
@@ -47,13 +47,13 @@ fn block_refs_kept_through_edits_match_a_fresh_walk() {
 
     let (outer, inner) = (ObjectId::new(), ObjectId::new());
     links.apply(&Edit(vec![
-        Links::ROWS.insert_as(outer, ObjectId::ROOT, Anchor::End, &row(&[second])),
-        Row::UNDER.insert_as(inner, outer, Anchor::End, &row(&[third, first])),
+        EditedLinks::ROWS.insert_as(outer, ObjectId::ROOT, Anchor::End, &row(&[second])),
+        NestedRow::UNDER.insert_as(inner, outer, Anchor::End, &row(&[third, first])),
     ]));
     assert_eq!(kept(&links), fresh(&links));
     assert_eq!(kept(&links).len(), 4);
 
-    links.apply(&Links::MAIN.set(ObjectId::ROOT, &None).into());
+    links.apply(&EditedLinks::MAIN.set(ObjectId::ROOT, &None).into());
     assert_eq!(kept(&links), fresh(&links));
 
     links.apply(&Change::remove(outer).into());
@@ -63,7 +63,7 @@ fn block_refs_kept_through_edits_match_a_fresh_walk() {
     assert_eq!(kept(&links), left);
 
     let held = links.root().rows[0].id;
-    links.apply(&Row::CELLS.put(held, &1, None).into());
+    links.apply(&NestedRow::CELLS.put(held, &1, None).into());
     assert!(links.block_refs().is_empty());
     assert_eq!(kept(&links), fresh(&links));
 }

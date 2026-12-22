@@ -8,9 +8,7 @@ license.workspace = true
 [dependencies]
 memchr.workspace = true
 serde = { workspace = true, features = ["derive"] }
-
-[dev-dependencies]
-postcard = { workspace = true, features = ["use-std"] }
+be-wasm-schema = { path = "../be-wasm-schema" }
 
 [features]
 fuzzing = []

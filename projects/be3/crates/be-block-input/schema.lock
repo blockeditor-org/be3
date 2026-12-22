@@ -1,0 +1,32 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct InputRemapper
+  1 app
+  2 module
+  3 config
+
+struct InputSettings
+  1 keyboard_layout
+  2 keyboard_variant
+  3 keyboard_options
+  4 repeat_delay
+  5 repeat_rate
+  6 every_pointer_speed
+  7 every_tap_to_click
+  8 every_natural_scroll
+  9 pointer_speeds
+  10 pointer_taps_to_click
+  11 pointer_natural_scrolls
+  12 displays
+  13 middle_click_paste
+  14 remapper
+
+struct RemapperChoice
+  1 block
+  2 editor
+
+newtype RepeatDelay
+
+newtype RepeatRate

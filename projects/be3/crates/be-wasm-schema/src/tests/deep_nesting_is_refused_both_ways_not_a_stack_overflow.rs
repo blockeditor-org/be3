@@ -28,5 +28,5 @@ fn deep_nesting_is_refused_both_ways_not_a_stack_overflow() {
         deeper = tree;
     }
     assert_eq!(kind(decode::<Tree>(&deeper)), ErrorKind::TooDeep);
-    assert!(references(&deeper).is_err());
+    assert!(references(Wire::Message, &deeper).is_err());
 }

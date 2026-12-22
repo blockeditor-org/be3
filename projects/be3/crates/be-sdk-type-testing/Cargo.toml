@@ -5,10 +5,11 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-block-content = { path = "../be-block-content" }
 be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-content = { path = "../be-block-content" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default"] }

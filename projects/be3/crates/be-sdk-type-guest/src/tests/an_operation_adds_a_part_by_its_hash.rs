@@ -2,7 +2,7 @@ use super::*;
 
 use be_block_commit::MergeResult;
 use be_block_content::{ContentError, Merge, Part, PartRef};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// Segments added by an operation that names each by the part it was put as, with the hash of
 /// its bytes and what to rebuild them from, as chat closes a segment. Its first part is the
@@ -22,7 +22,8 @@ struct Segment {
     held: Option<Vec<u8>>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen, closed)]
 enum ShelfOp {
     Add {
         part: PartRef,

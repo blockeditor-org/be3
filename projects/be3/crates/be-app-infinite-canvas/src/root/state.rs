@@ -2567,7 +2567,7 @@ impl CanvasState {
                 blocks.push(std::mem::take(block));
             }
         }
-        let encoded = match serde_json::to_vec(&blank) {
+        let encoded = match be_wasm_schema::encode(&blank) {
             Ok(encoded) => encoded,
             Err(error) => {
                 self.editor
@@ -2638,7 +2638,7 @@ impl CanvasState {
     /// Entities that show blocks wait for the host to say which of those
     /// blocks may be pasted here; the rest are left out.
     fn paste_items(&self, items: CanvasItems) {
-        match serde_json::from_slice::<Vec<CanvasEntity>>(&items.entities) {
+        match be_wasm_schema::decode::<Vec<CanvasEntity>>(&items.entities) {
             Ok(mut entities) if !entities.is_empty() => {
                 let mut named = entities
                     .iter_mut()

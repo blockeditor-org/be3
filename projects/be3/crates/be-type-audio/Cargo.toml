@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 be-block-content = { path = "../be-block-content" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-serde = { workspace = true, features = ["derive"] }
+be-wasm-schema = { path = "../be-wasm-schema" }
 uuid = { workspace = true, features = ["default"] }
 
 [lints]

@@ -1,28 +1,28 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "folder")]
+#[schema(unfrozen)]
 struct Folder {
     name: String,
-    items: List<Item>,
+    items: List<PlainItem>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "item")]
-struct Item {
+#[schema(unfrozen)]
+struct PlainItem {
     name: String,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "item")]
+#[schema(unfrozen)]
 struct ClippedItem {
     name: String,
-    #[critical]
+    #[schema(critical)]
     clip: bool,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "folder")]
+#[schema(unfrozen)]
 struct NewerFolder {
     name: String,
     items: List<ClippedItem>,
@@ -51,12 +51,12 @@ fn an_unknown_critical_property_locks_only_its_object_and_only_when_set() {
     assert!(older.is_locked(ids[1]));
 
     let renamed = Edit(vec![
-        Item::NAME.set(ids[0], &"renamed".to_owned()),
-        Item::NAME.set(ids[1], &"renamed".to_owned()),
+        PlainItem::NAME.set(ids[0], &"renamed".to_owned()),
+        PlainItem::NAME.set(ids[1], &"renamed".to_owned()),
     ]);
     assert!(
         older
-            .step(&Edit(vec![Item::NAME.set(ids[1], &"renamed".to_owned())]))
+            .step(&Edit(vec![PlainItem::NAME.set(ids[1], &"renamed".to_owned())]))
             .is_none()
     );
     older.apply(&renamed);

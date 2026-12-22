@@ -1,6 +1,7 @@
 use std::{borrow::Cow, ops::Deref};
 
 use be_lib_sequence::marks::{Mark, MarkId, Rich, Seed};
+use be_wasm_schema::{Error, Via};
 
 use crate::{
     Change, FieldRef, Object, ObjectId, SeqOp, Sequence, Shape, Tree, Value, field::Field,
@@ -42,6 +43,12 @@ impl Deref for Text {
 }
 
 impl Field for Text {
+    type Stored = String;
+
+    fn from_stored(text: String) -> Self {
+        Self::new(text)
+    }
+
     fn blank() -> Value {
         Value::Text(Sequence::default())
     }
@@ -121,7 +128,24 @@ impl Deref for RichText {
     }
 }
 
+/// `#[schema(with = Rich)]` on a field that holds rich text.
+impl Via<RichText> for Rich {
+    fn to(text: &RichText) -> Result<Self, Error> {
+        Ok(Self::load(text.bytes.clone(), &text.seeds))
+    }
+
+    fn into_value(self) -> Result<RichText, Error> {
+        Ok(RichText::from_stored(self))
+    }
+}
+
 impl Field for RichText {
+    type Stored = Rich;
+
+    fn from_stored(rich: Rich) -> Self {
+        Self::read(&Tree::default(), &Value::Rich(rich))
+    }
+
     fn blank() -> Value {
         Value::Rich(Rich::default())
     }

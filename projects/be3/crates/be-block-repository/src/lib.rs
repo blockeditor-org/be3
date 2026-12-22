@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use be_block_commit::CommitId;
 use be_block_model::{Document, List, Map, Model, ObjectId};
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use be_block_content::{BlockMetadata, Root};
@@ -17,6 +16,7 @@ pub const MAIN_BRANCH: &str = "main";
 pub const OPERATION_LIMIT: usize = 200;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Repository {
     pub branches: Map<String, CommitId>,
     pub upstream: Option<Uuid>,
@@ -24,6 +24,7 @@ pub struct Repository {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Operation {
     pub id: Uuid,
     pub time: i64,
@@ -34,65 +35,59 @@ pub struct Operation {
     pub after: View,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct View {
     pub branches: BTreeMap<String, CommitId>,
     pub working: Option<CommitId>,
     pub branch: String,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Action {
     #[default]
+    #[schema(default)]
     Other,
     StartedVersioning,
     Finished {
-        #[serde(default)]
         description: String,
     },
     BroughtIn {
-        #[serde(default)]
         branch: String,
     },
     Switched {
-        #[serde(default)]
         branch: String,
     },
     MadeBranch {
-        #[serde(default)]
         name: String,
     },
     Merged {
-        #[serde(default)]
         branch: String,
     },
     Resolved {
-        #[serde(default)]
         name: String,
-        #[serde(default)]
         kept: Kept,
     },
     NewCheckout {
-        #[serde(default)]
         branch: String,
     },
     Pulled,
     Pushed,
     Undid {
-        #[serde(default)]
         operation: Uuid,
-        #[serde(default)]
         what: String,
     },
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Kept {
     Base,
     Ours,
     Theirs,
     #[default]
+    #[schema(default)]
     AsItIs,
 }
 
@@ -233,7 +228,7 @@ pub fn kept_beside(repository: &Repository, name: &str) -> String {
 
 pub type RepositoryContent = Document<Repository>;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Schema)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum ConflictKind {
     #[default]
@@ -245,6 +240,7 @@ pub enum ConflictKind {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Checkout {
     pub repository: Option<Uuid>,
     pub branch: String,
@@ -255,6 +251,7 @@ pub struct Checkout {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct CheckoutConflict {
     pub block: Uuid,
     pub content_type: Uuid,

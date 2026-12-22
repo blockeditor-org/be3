@@ -7,6 +7,7 @@ use std::{collections::HashSet, error::Error, fmt};
 
 use be_block_commit::MergeResult;
 pub use be_block_store::{LoadedPart, Part, PartRef, Stored};
+use be_wasm_schema::{Decode, Encode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -259,7 +260,7 @@ pub struct Announcement {
 }
 
 pub trait LiveEdit: BlockContent {
-    type Op: Clone + Serialize + DeserializeOwned + Send + Sync + 'static;
+    type Op: Clone + Encode + for<'a> Decode<'a> + Send + Sync + 'static;
 
     fn apply(&mut self, operation: &Self::Op);
 
@@ -309,11 +310,11 @@ pub trait LiveEdit: BlockContent {
     }
 
     fn encode_operation(operation: &Self::Op) -> Vec<u8> {
-        postcard::to_stdvec(operation).unwrap_or_default()
+        be_wasm_schema::encode(operation).unwrap_or_default()
     }
 
     fn decode_operation(bytes: &[u8]) -> Result<Self::Op, ContentError> {
-        postcard::from_bytes(bytes).map_err(|_| ContentError::Malformed("operation"))
+        be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("operation"))
     }
 
     /// An operation made on `before`, as `client` applies it to `after`: the same visible

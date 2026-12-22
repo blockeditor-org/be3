@@ -100,7 +100,7 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
     sim.type_at(0, 1, 0, "x ");
     sim.settle();
     // From here a state, not an edit, is too large to carry inline.
-    crate::replica::LARGEST_INLINE.with(|largest| largest.set(48));
+    crate::replica::LARGEST_INLINE.with(|largest| largest.set(80));
     // The seal is out while the peer types, so the restart carries what came after it, and the
     // journal keeps the restart.
     sim.stalled = true;

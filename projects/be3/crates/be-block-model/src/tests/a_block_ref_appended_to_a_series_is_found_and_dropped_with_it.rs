@@ -3,7 +3,7 @@ use crate::{BlockRef, Series};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "mentions")]
+#[schema(unfrozen)]
 struct Mentions {
     blocks: Series<Option<BlockRef>>,
 }

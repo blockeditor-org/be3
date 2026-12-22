@@ -22,7 +22,7 @@ fn a_line_inserted_with_text_starts_from_fresh_positions() {
     let mut peer = document.clone();
 
     let undo = step.undo();
-    let sent: Edit = postcard::from_bytes(&postcard::to_stdvec(&undo).expect("the edit encodes"))
+    let sent: Edit = be_wasm_schema::decode(&be_wasm_schema::encode(&undo).expect("the edit encodes"))
         .expect("the edit decodes");
     document.apply(&undo);
     peer.apply(&sent);

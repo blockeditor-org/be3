@@ -1,13 +1,14 @@
 use be_block_content::Root;
 use be_block_content::layered::{KindVisibility, Layered, union};
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 /// The boat.dev keys of the account that made it, one per boat account or organization. An
 /// owner-only kind: no one else reads it, administrators and the server included
 /// (projects/be3/guides/settings.md, Owner only; projects/be3/decisions/an_app_owns_its_credentials_for_outside_services.md).
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct BoatSettings {
     /// Keyed by `Boat::organization`, empty for a key of the person's own account.
     pub keys: Map<String, BoatKey>,
@@ -19,8 +20,8 @@ pub struct BoatSettings {
 
 /// A terminal host's agent in a sandbox (projects/be3/guides/terminal.md): the agent, the credentials
 /// handed to the sandbox (`BlockAgent::credentials`, its token the latest), and where it runs.
-#[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalAgent {
     pub agent: String,
     pub credentials: String,
@@ -42,8 +43,8 @@ impl std::fmt::Debug for TerminalAgent {
 }
 
 /// A boat.dev API key and what the person said about it when they pasted it.
-#[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct BoatKey {
     pub secret: String,
     /// When the key expires, in seconds since the Unix epoch, as the person entered it:

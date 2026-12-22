@@ -8,10 +8,11 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-be-block-content = { path = "../be-block-content" }
 be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-content = { path = "../be-block-content" }
 be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 serde = { workspace = true, features = ["derive"] }
 be-lib-ui-keys = { path = "../be-lib-ui-keys" }
 uuid = { workspace = true, features = ["default"] }

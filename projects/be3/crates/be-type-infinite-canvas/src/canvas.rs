@@ -4,6 +4,7 @@ use be_block_model::{
     Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, List, Map, Model, ObjectId, RichText,
     Series, marks::Rich,
 };
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -17,33 +18,8 @@ use crate::raster::{
 
 pub const BINDING_GAP: f32 = 4.0;
 
-mod rich_text {
-    use be_block_model::RichText;
-    use be_block_model::marks::Seed;
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Deserialize, Serialize)]
-    struct Held {
-        bytes: Vec<u8>,
-        seeds: Vec<Seed>,
-    }
-
-    pub fn serialize<S: Serializer>(text: &RichText, serializer: S) -> Result<S::Ok, S::Error> {
-        Held {
-            bytes: text.bytes().to_vec(),
-            seeds: text.seeds().to_vec(),
-        }
-        .serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RichText, D::Error> {
-        let held = Held::deserialize(deserializer)?;
-        Ok(RichText::new(held.bytes, held.seeds))
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Schema, Serialize)]
+#[schema(unfrozen)]
 pub struct CanvasPoint {
     pub x: f32,
     pub y: f32,
@@ -55,8 +31,8 @@ impl CanvasPoint {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasTransform {
     pub center: CanvasPoint,
     pub size: CanvasPoint,
@@ -93,10 +69,11 @@ fn rotated(point: CanvasPoint, angle: f32) -> CanvasPoint {
     CanvasPoint::new(point.x * cos - point.y * sin, point.x * sin + point.y * cos)
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasShape {
     #[default]
+    #[schema(default)]
     Rectangle,
     Ellipse,
     Diamond,
@@ -156,14 +133,12 @@ impl CanvasShape {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasPathPoint {
     pub x: f32,
     pub y: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub handle_in: Option<CanvasPoint>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub handle_out: Option<CanvasPoint>,
 }
 
@@ -192,52 +167,57 @@ impl CanvasPathPoint {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasBinding {
     pub entity: Uuid,
     pub anchor: CanvasPoint,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasArrowhead {
     #[default]
+    #[schema(default)]
     None,
     Arrow,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasTextWeight {
     #[default]
+    #[schema(default)]
     Regular,
     Bold,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasTextAlign {
     #[default]
+    #[schema(default)]
     Left,
     Center,
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasTextVerticalAlign {
     #[default]
+    #[schema(default)]
     Top,
     Middle,
     Bottom,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasTextSize {
     Small,
     #[default]
+    #[schema(default)]
     Medium,
     Large,
     ExtraLarge,
@@ -265,12 +245,16 @@ impl CanvasTextSize {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasTextStyle {
+    #[schema(default = CanvasTextWeight::Regular)]
     pub weight: CanvasTextWeight,
+    #[schema(default = CanvasTextAlign::Left)]
     pub alignment: CanvasTextAlign,
+    #[schema(default = CanvasTextVerticalAlign::Top)]
     pub vertical_alignment: CanvasTextVerticalAlign,
+    #[schema(default = 1.2)]
     pub line_height: f32,
     pub wrap: bool,
 }
@@ -287,10 +271,11 @@ impl Default for CanvasTextStyle {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasProfile {
     #[default]
+    #[schema(default)]
     Prototyping,
     Vector,
     Raster,
@@ -308,8 +293,8 @@ impl CanvasProfile {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasHue {
     Red,
     Orange,
@@ -319,62 +304,62 @@ pub enum CanvasHue {
     Violet,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasTone {
     Strong,
     Soft,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasColor {
     #[default]
+    #[schema(default)]
     Auto,
     Palette {
         hue: CanvasHue,
         tone: CanvasTone,
     },
     Rgba {
-        #[serde(default)]
         red: u8,
-        #[serde(default)]
         green: u8,
-        #[serde(default)]
         blue: u8,
-        #[serde(default)]
         alpha: u8,
     },
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasFill {
     #[default]
+    #[schema(default)]
     None,
     Hatched,
     Solid,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasStrokeStyle {
     #[default]
+    #[schema(default)]
     Solid,
     Dashed,
     Dotted,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasLook {
     #[default]
+    #[schema(default)]
     Clean,
     HandDrawn,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasStyle {
     pub stroke_color: CanvasColor,
     pub fill_color: CanvasColor,
@@ -417,8 +402,8 @@ impl CanvasStyle {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasPointsFrame {
     pub center: CanvasPoint,
     pub size: CanvasPoint,
@@ -500,13 +485,15 @@ impl CanvasPointsFrame {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasComponent {
     pub schema_id: Uuid,
     pub values: BTreeMap<Uuid, DatabaseValue>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasEntity {
     pub id: Uuid,
     pub transform: CanvasTransform,
@@ -515,10 +502,9 @@ pub struct CanvasEntity {
     pub scale: f32,
     pub points: Vec<CanvasPathPoint>,
     pub pressures: Vec<f32>,
-    #[serde(default)]
     pub points_frame: Option<CanvasPointsFrame>,
     pub bindings: [Option<CanvasBinding>; 2],
-    #[serde(with = "rich_text")]
+    #[schema(with = Rich)]
     pub text: RichText,
     pub placeholder: String,
     pub text_style: CanvasTextStyle,
@@ -529,8 +515,7 @@ pub struct CanvasEntity {
     pub components: Vec<CanvasComponent>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CanvasLayerMove {
     BringToFront,
     ForwardOne,
@@ -591,11 +576,12 @@ pub enum InfiniteCanvasOperation {
     },
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CanvasGridSpacing {
     Small,
     #[default]
+    #[schema(default)]
     Medium,
     Large,
 }
@@ -612,8 +598,8 @@ impl CanvasGridSpacing {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasGrid {
     pub hidden: bool,
     pub spacing: CanvasGridSpacing,
@@ -626,7 +612,7 @@ impl CanvasGrid {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "canvas")]
+#[schema(unfrozen)]
 pub struct Canvas {
     pub entities: List<Entity>,
     pub grid: CanvasGrid,
@@ -635,7 +621,7 @@ pub struct Canvas {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "canvas.entity")]
+#[schema(unfrozen)]
 pub struct Entity {
     pub shape: Option<CanvasShape>,
     pub center: CanvasPoint,
@@ -672,7 +658,7 @@ pub struct Entity {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "canvas.component")]
+#[schema(unfrozen)]
 pub struct Component {
     pub schema: Option<BlockRef>,
     pub values: Map<Uuid, DatabaseValue>,

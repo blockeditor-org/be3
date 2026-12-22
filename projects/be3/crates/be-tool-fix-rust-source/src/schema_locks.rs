@@ -39,11 +39,12 @@ fn plan(root: &Path) -> Result<Vec<Planned>, Box<dyn Error>> {
         for file in &paths {
             texts.push((relative(&directory, file), fs::read_to_string(file)?));
         }
-        if old.is_none()
-            && !texts
+        let numbered = |text: &String| {
+            ["Schema", "Model", "interface"]
                 .iter()
-                .any(|(_, text)| text.contains("Schema") || text.contains("interface"))
-        {
+                .any(|word| text.contains(word))
+        };
+        if old.is_none() && !texts.iter().any(|(_, text)| numbered(text)) {
             continue;
         }
         let sources: Vec<Source> = texts

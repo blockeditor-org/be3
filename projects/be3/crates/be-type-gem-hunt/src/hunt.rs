@@ -15,6 +15,7 @@ pub const GEMS: u16 = 6;
 /// the block (its hosts) know it; players see only what the host tells them of the cells they
 /// dig: a gem, or how many gems lie next to it.
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Hunt {
     /// The cells that hide a gem.
     pub gems: Vec<u16>,

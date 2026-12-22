@@ -4,11 +4,13 @@ use uuid::Uuid;
 use be_block_content::{Root, SearchDocument};
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Checklist {
     pub items: List<ChecklistItem>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct ChecklistItem {
     pub text: String,
     pub done: bool,

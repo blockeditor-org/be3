@@ -4,6 +4,7 @@
 
 use be_block_commit::MergeResult;
 use be_block_content::{BlockContent, ContentError, LiveEdit, Merge};
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -16,11 +17,12 @@ pub struct Tally {
     pub state: usize,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TallyOp {
     Add(i64),
     /// Grows the session state by this many bytes.
-    Grow(usize),
+    Grow(#[schema(with = u64)] usize),
 }
 
 impl BlockContent for Tally {
