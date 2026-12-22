@@ -183,6 +183,13 @@ impl Windows {
         }
     }
 
+    /// Whether `layer` is reached in `window`: none beneath a layer that captures presses is
+    /// (`WindowLayers::keyable`).
+    pub(crate) fn keyable(&self, window: Option<u64>, layer: LayerId) -> bool {
+        self.routing(window)
+            .is_some_and(|routing| routing.layers.keyable(layer))
+    }
+
     /// The window whose layers drawn last hold the layer `layer`.
     pub fn window_of(&self, layer: LayerId) -> Option<Option<u64>> {
         self.windows
