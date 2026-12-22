@@ -61,7 +61,8 @@ compositor of each frame that carries input (`Compositor::used`), which hands ov
 clock's time of the last (`idle_since`), so the root counts to the exact time however far apart
 frames are, from the last use however late it asked (a time changed meanwhile, a root started
 again), and a frame carrying input never locks; it is moved on while a
-shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way.
+shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way. Switching
+back from another terminal counts as a use too, and turns the screens on (`DisplayControl::take_woken`).
 
 The input that wakes the screens reaches nothing: the platform's `WakeGate` (`wake.rs`) drops it,
 everything for `GRACE_USEC` after, and the releases of what it dropped, while releases of presses
@@ -181,13 +182,13 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
   make of it. The release of a key the remapper never saw go down (it was installed, or the session
   came back to its terminal, while the key was held) passes through as it is.
 - **Which runs.** The stack's instance reads the remapper block the input settings it holds
-  name (be-host-core's `remap::Remap`) and answers what it runs, app, module and config, in the
+  name (be-host-core's `remap::Remap`, which takes a module only from an app with an
+  `InputRemapper` editor) and answers what it runs, app, module and config, in the
   input configuration (be-lib-ui-types' `InputConfig::remap`), which the root hands the host
   (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself"). Until the instance
   has read the settings and the block they name, it answers no input configuration and the host
   keeps running what it ran.
-- **In the host.** be-host-desktop's `remap/linux.rs` fetches the module (only from an app with an
-  `InputRemapper` editor), compiles it off the session's thread and installs it in the frame the
+- **In the host.** be-host-desktop's `remap/linux.rs` fetches the module, compiles it off the session's thread and installs it in the frame the
   compile wakes (the loader keeps it on its way until then, so a config or module change meanwhile
   waits for it or drops it), reconfigures it when only the config changes (the next input runs
   the new rules), fetches it again with the next change if it could not be fetched or loaded, and the input

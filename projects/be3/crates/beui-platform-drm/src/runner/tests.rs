@@ -14,6 +14,7 @@ mod a_slow_display_holds_back_no_other;
 mod a_switch_or_an_unplug_with_a_frame_on_its_way_shows_the_next;
 mod an_e_paper_session_rests_while_another_terminal_has_it;
 mod another_terminal_takes_the_displays_and_gives_them_back;
+mod screens_turned_off_before_another_terminal_had_them_come_back_on;
 mod screens_turned_off_go_dark_and_first_show_what_was_last_run;
 
 use be_lib_dmabuf::testing::memfd_dmabuf;

@@ -1758,9 +1758,7 @@ dependencies = [
  "be-sdk-api",
  "be-sdk-manifest",
  "be-wasm-host-types",
- "be-wasm-ops",
  "be-wasm-password",
- "be-wasm-root-api",
  "be-wasm-stack-api",
  "uuid",
 ]

@@ -54,3 +54,6 @@ pub async fn asked() {
         std::process::exit(code);
     });
 }
+
+#[cfg(all(test, unix))]
+mod tests;

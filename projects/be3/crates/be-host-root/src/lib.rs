@@ -1,7 +1,7 @@
 //! Starting a root guest, as every host does (be-host's window and page, `be BLOCK host` with no
-//! UI, the deterministic test host's `SimHost`): its module among the files shipped with the host, loaded as an app's is and
-//! stepped inline, the host's fonts told, and what it holds, which it may grant the instances it
-//! spawns.
+//! UI, the deterministic test host's `SimHost`): its module among the files shipped with the
+//! host, loaded as an app's is and stepped inline, the host's fonts told, and what it holds,
+//! which it may grant the instances it spawns.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;

@@ -30,10 +30,7 @@ impl Device {
             email: account.email,
         });
         harness.connect();
-        Self {
-            server: server,
-            harness,
-        }
+        Self { server, harness }
     }
 
     /// Makes an empty block of `block_type`, which the server has once this answers.

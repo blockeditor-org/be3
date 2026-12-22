@@ -57,10 +57,9 @@ impl Session {
             keyboard.set_layout(self.layout);
             self.keyboard = keyboard;
         }
-        if self.blanked {
-            self.set_blanked(false);
-            self.seat.display.woke();
-        }
+        self.set_blanked(false);
+        // Whoever switched back to this terminal is there.
+        self.seat.display.woke();
         self.pacer.ask();
         self.scan();
     }

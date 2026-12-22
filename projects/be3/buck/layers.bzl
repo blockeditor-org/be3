@@ -79,9 +79,8 @@ LAYER_EXTRAS = {
 
 # What be-host's platform crates never depend on, however far down: the blocks, the block types,
 # the server, the block stack, the apps staged, and the interfaces the stack and the type modules
-# speak. be-host runs wasm and
-# serves the interfaces granted, knowing nothing of be3's types or stack
-# (projects/be3/plans/host_as_platform_adapter.md).
+# speak. be-host runs wasm and serves the interfaces granted, knowing nothing of be3's types or
+# stack (projects/be3/plans/host_as_platform_adapter.md).
 HOST_PLATFORM_DENY = [
     "be-block",
     "be-type",

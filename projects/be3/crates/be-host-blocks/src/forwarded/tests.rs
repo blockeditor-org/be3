@@ -125,6 +125,7 @@ mod a_tentative_gesture_is_written_when_it_commits;
 mod after_the_first_snapshot_an_editor_is_sent_operations;
 mod an_app_grants_or_reveals_access_only_if_its_manifest_allows;
 mod an_app_makes_a_blocks_agent_only_if_its_manifest_allows_and_only_for_its_own_block;
+mod an_app_neither_gives_a_block_a_local_id_nor_takes_its_own;
 mod an_app_opening_a_block_whose_create_the_server_refused_is_denied;
 mod an_app_opens_a_block_it_made_only_once_the_server_took_it;
 mod an_app_run_again_is_sent_its_content_and_blocks_again;
@@ -147,6 +148,7 @@ mod closing_an_editor_drops_the_tentative_gesture_it_left_open;
 mod closing_an_editor_keeps_the_undo_group_it_left_open;
 mod editors_that_go_with_their_app_let_go_of_their_blocks;
 mod only_a_blocks_host_tells_its_members_and_only_a_member_its_host;
+mod only_the_shell_says_how_the_host_lays_out;
 
 thread_local! {
     /// The editor last opened: each is numbered afresh, as the stack's instance numbers them.
