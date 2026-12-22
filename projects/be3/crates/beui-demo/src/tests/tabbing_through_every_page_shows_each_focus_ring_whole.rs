@@ -35,7 +35,7 @@ fn tabbing_through_every_page_shows_each_focus_ring_whole() {
         let mut visited = Vec::new();
         for _ in 0..MOST_STOPS {
             tab(&mut test);
-            let Some(focused) = test.document().focused_node() else {
+            let Some(focused) = test.document().input().focused() else {
                 break;
             };
             if visited.contains(&focused) {

@@ -37,8 +37,6 @@ use beui_types::NodeId;
 use beui_types::PixelGrid;
 use beui_types::layout::Direction;
 
-pub type FingerTap = dyn Fn(usize) -> bool;
-
 mod arena;
 mod frame;
 mod insets;
@@ -74,7 +72,6 @@ pub struct Document {
     tools: Option<Box<dyn Tools>>,
     keyboard_host: Option<Box<dyn crate::software_keyboard::KeyboardHost>>,
     inspector_requested: bool,
-    work_areas: HashMap<WindowId, Rect>,
     placement: Option<(Rect, Option<Placement>)>,
     pub portal_holders:
         be_lib_stable_hash::HashMap<NodeId, NodeOf<crate::base::portal::PortalNode>>,
@@ -84,8 +81,6 @@ pub struct Document {
     pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
     /// Whether the layer listener takes back now (`set_wants_back`).
     pub(crate) wants_back: bool,
-    /// Whether Tab hands on at the ends of the document's base layer (`set_tab_hands_on`).
-    pub(crate) tab_hands_on: bool,
     /// The end Tab went past since the frame began, which the window's requests carry.
     pub(crate) tabbed_past: Option<beui_types::window::TabEnd>,
     pub(crate) timers: crate::timer::FrameTimers,
@@ -94,13 +89,11 @@ pub struct Document {
     attached: ::beui_reactive::OwnedTrigger,
     /// Bumped each time the layers change (`watch_layers`).
     layers_watched: ::beui_reactive::OwnedSignal<u64>,
-    fullscreen: ::beui_reactive::OwnedSignal<bool>,
     share_sheet: ::beui_reactive::OwnedSignal<bool>,
     viewport_size: ::beui_reactive::OwnedSignal<Vec2>,
     reattached: Cell<bool>,
     pub(crate) pointer_lockers: RefCell<Vec<NodeOf<crate::base::interactive::InteractiveNode>>>,
     pub(crate) pointer_locked: Cell<bool>,
-    finger_taps: RefCell<Vec<Weak<FingerTap>>>,
     pub keys: crate::keys::KeyListeners,
     pub pastes: crate::paste::PasteListeners,
     actions: crate::actions::DocumentActions,
@@ -263,27 +256,23 @@ impl Document {
             tools: None,
             keyboard_host: None,
             inspector_requested: false,
-            work_areas: HashMap::default(),
             placement: None,
             portal_holders: be_lib_stable_hash::HashMap::default(),
             layer_state: Default::default(),
             focus_scopes: Default::default(),
             layer_listener: beui_tree::callback::Callback::empty(),
             wants_back: false,
-            tab_hands_on: false,
             tabbed_past: None,
             insets: insets::Insets::default(),
             timers: crate::timer::FrameTimers::default(),
             scale: ::beui_reactive::OwnedSignal::new(1.0),
             attached: ::beui_reactive::OwnedTrigger::new(),
             layers_watched: ::beui_reactive::OwnedSignal::new(0),
-            fullscreen: ::beui_reactive::OwnedSignal::new(false),
             share_sheet: ::beui_reactive::OwnedSignal::new(false),
             viewport_size: ::beui_reactive::OwnedSignal::new(Vec2::ZERO),
             reattached: Cell::new(false),
             pointer_lockers: RefCell::default(),
             pointer_locked: Cell::new(false),
-            finger_taps: RefCell::new(Vec::new()),
             keys: Default::default(),
             pastes: Default::default(),
             actions: crate::actions::DocumentActions::new(),
@@ -503,10 +492,6 @@ impl Document {
         self.viewport_size.read_only()
     }
 
-    pub fn watch_fullscreen(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.fullscreen.read_only()
-    }
-
     /// Whether the platform has a share sheet for `share`.
     pub fn watch_share_sheet(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.share_sheet.read_only()
@@ -549,21 +534,10 @@ impl Document {
         }
     }
 
-    pub fn register_finger_tap(&self, tap: Weak<FingerTap>) {
-        self.finger_taps.borrow_mut().push(tap);
-    }
-
-    pub fn finger_tap(&self, fingers: usize) -> bool {
-        let mut taps = self.finger_taps.borrow_mut();
-        taps.retain(|tap| tap.strong_count() > 0);
-        let live: Vec<Rc<FingerTap>> = taps.iter().filter_map(Weak::upgrade).collect();
-        drop(taps);
-        live.into_iter().any(|tap| tap(fingers))
-    }
-
+    /// The focused node and what it lies in, innermost first.
     pub fn focus_ancestry(&self) -> Vec<NodeId> {
         let mut path = Vec::new();
-        let mut next = self.focused_node();
+        let mut next = self.input.focused;
         while let Some(id) = next {
             path.push(id);
             next = self.arena.parent(id);
@@ -599,17 +573,6 @@ impl Document {
         self.actions.hand_changed_to(self.accessibility_id, ctx);
     }
 
-    pub fn listen_keys(
-        &self,
-        at: beui_types::KeyAt,
-        phase: beui_types::KeyPhase,
-        reveal: bool,
-        handler: Weak<beui_types::keys::KeyHandler>,
-        window: Option<WindowId>,
-    ) {
-        self.keys.listen(at, phase, reveal, handler, window);
-    }
-
     fn run_timers(&self) {
         let scale = self.pixels_per_point();
         self.scale.set(scale);
@@ -617,7 +580,7 @@ impl Document {
             .viewport
             .as_ref()
             .is_some_and(|(ctx, _, _)| ctx.windows().fullscreen());
-        self.fullscreen.set(fullscreen);
+        self.windows.fullscreen.set(fullscreen);
         let share_sheet = self
             .viewport
             .as_ref()
@@ -802,6 +765,13 @@ impl Document {
     /// touch are in play, the modifiers held and the keys intercepted.
     pub fn input(&self) -> &crate::document_input::DocumentInput {
         &self.input
+    }
+
+    /// Its windows as its host shows them: whether the host opens or places them, whether the
+    /// main one fills its screen, and the part of each its windows should stay in. What needs
+    /// the tree (`window_of`, `window_rect`, ...) is the document's own.
+    pub fn windows(&self) -> &crate::window::hosted::DocumentWindows {
+        &self.windows
     }
 
     /// The motion the document's preferences ask for now: the common read, as a component that
@@ -1762,22 +1732,6 @@ impl Document {
 
     pub(crate) fn layout_frame(&self) -> u64 {
         self.layout_frame
-    }
-}
-
-impl Document {
-    /// The part of `window` its windows should stay in. A root `Docking` whose windows the
-    /// host opens sets it to its area inside its dock-level bands; the app platform reports
-    /// it to the host as the view's `work-area`.
-    pub fn set_work_area(&mut self, window: WindowId, area: Option<Rect>) {
-        match area {
-            Some(area) => self.work_areas.insert(window, area),
-            None => self.work_areas.remove(&window),
-        };
-    }
-
-    pub fn work_area(&self, window: WindowId) -> Option<Rect> {
-        self.work_areas.get(&window).copied()
     }
 }
 

@@ -86,7 +86,7 @@ fn a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus() {
         harness.settle();
     }
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(button),
         "carried off its bar, the tab keeps the focus"
     );
@@ -107,7 +107,7 @@ fn a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus() {
     assert_ne!(at(2), at(3), "in a pane of its own");
     let content = harness.find("content.2");
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         harness.document().arena.parent(content),
         "dropped, its row built again in its new bar, the keyboard goes to the tab's content"
     );

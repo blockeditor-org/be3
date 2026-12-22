@@ -21,7 +21,8 @@ fn an_overflowing_scroll_of_plain_text_is_a_tab_stop() {
     harness.key(Key::Tab, Modifiers::NONE);
     let focused = harness
         .document()
-        .focused_node()
+        .input()
+        .focused()
         .expect("the scroll takes the focus");
     assert!(
         harness

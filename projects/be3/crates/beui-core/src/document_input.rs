@@ -4,8 +4,13 @@
 
 use beui_reactive::{Get, Set};
 use beui_types::{Key, KeyChord, Modifiers, NodeId, Pos2};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 use crate::document::Acted;
+
+/// Hears a tap by so many fingers at once, and says whether it took it.
+pub type FingerTap = dyn Fn(usize) -> bool;
 
 /// A document's input state (`Document::input`): views read and follow it through these
 /// methods; its fields are the document's own and private to beui-core.
@@ -36,9 +41,16 @@ pub struct DocumentInput {
     pub(crate) keyboard_window: ::beui_reactive::OwnedSignal<Option<beui_types::WindowId>>,
     pub(crate) modifiers: ::beui_reactive::OwnedSignal<Modifiers>,
     pub(crate) intercepted_keys: ::beui_reactive::OwnedSignal<Vec<KeyChord>>,
+    pub(crate) tab_hands_on: Cell<bool>,
+    finger_taps: RefCell<Vec<Weak<FingerTap>>>,
 }
 
 impl DocumentInput {
+    /// The node that has the focus now.
+    pub fn focused(&self) -> Option<NodeId> {
+        self.focused
+    }
+
     /// The node that has the focus, as it changes.
     pub fn watch_focused(&self) -> ::beui_reactive::ReadSignal<Option<NodeId>> {
         self.focus_watched.read_only()
@@ -97,6 +109,29 @@ impl DocumentInput {
         self.modifiers.set(modifiers);
     }
 
+    /// Makes Tab hand on at the ends of the document's base layer rather than wrap, for a
+    /// document that is one of several its window shows (a root's own surface beside its
+    /// apps'): Tab past its last stop, or Shift+Tab past its first, leaves it with no focus and
+    /// says so in the window's requests (`tabbed_past`), for its host to move the keyboard on.
+    /// A layer that traps the focus (a dialog, a menu) still wraps.
+    pub fn set_tab_hands_on(&self, hands_on: bool) {
+        self.tab_hands_on.set(hands_on);
+    }
+
+    /// Has `tap` hear taps by several fingers for as long as it is held.
+    pub fn register_finger_tap(&self, tap: Weak<FingerTap>) {
+        self.finger_taps.borrow_mut().push(tap);
+    }
+
+    /// Hands a tap by `fingers` to those that hear them, until one takes it: whether one did.
+    pub(crate) fn finger_tap(&self, fingers: usize) -> bool {
+        let mut taps = self.finger_taps.borrow_mut();
+        taps.retain(|tap| tap.strong_count() > 0);
+        let live: Vec<Rc<FingerTap>> = taps.iter().filter_map(Weak::upgrade).collect();
+        drop(taps);
+        live.into_iter().any(|tap| tap(fingers))
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             focused: None,
@@ -121,6 +156,8 @@ impl DocumentInput {
             keyboard_window: ::beui_reactive::OwnedSignal::new(None),
             modifiers: ::beui_reactive::OwnedSignal::new(Modifiers::NONE),
             intercepted_keys: ::beui_reactive::OwnedSignal::new(Vec::new()),
+            tab_hands_on: Cell::new(false),
+            finger_taps: RefCell::default(),
         }
     }
 }

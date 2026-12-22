@@ -35,7 +35,7 @@ fn the_arrow_keys_step_a_focused_sheet_handle_between_its_stops() {
     harness.click(harness.center(handle));
     harness.settle();
     assert_ne!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(handle),
         "a press never focuses the handle, so a drag keeps the field being edited"
     );
@@ -48,7 +48,7 @@ fn the_arrow_keys_step_a_focused_sheet_handle_between_its_stops() {
     harness.key(Key::Tab, Modifiers::NONE);
     harness.settle();
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(handle),
         "Tab reaches it"
     );

@@ -25,7 +25,7 @@ fn a_document_that_hands_tab_on_says_which_end_tab_went_past() {
     let buttons: Vec<NodeId> = buttons.iter().map(NodeRef::get).collect();
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    harness.document_mut().set_tab_hands_on(true);
+    harness.document().input().set_tab_hands_on(true);
     let past = |harness: &Harness| {
         harness
             .output()
@@ -34,12 +34,12 @@ fn a_document_that_hands_tab_on_says_which_end_tab_went_past() {
 
     for button in &buttons {
         harness.key(Key::Tab, Modifiers::NONE);
-        assert_eq!(harness.document().focused_node(), Some(*button));
+        assert_eq!(harness.document().input().focused(), Some(*button));
         assert_eq!(past(&harness), None);
     }
     harness.key(Key::Tab, Modifiers::NONE);
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         None,
         "past its last stop, Tab leaves the document rather than wrap"
     );
@@ -49,17 +49,17 @@ fn a_document_that_hands_tab_on_says_which_end_tab_went_past() {
 
     // Tabbed into from its host, at either end.
     assert!(harness.document_mut().tab_into(TabEnd::Last));
-    assert_eq!(harness.document().focused_node(), Some(buttons[2]));
+    assert_eq!(harness.document().input().focused(), Some(buttons[2]));
     assert!(harness.document_mut().tab_into(TabEnd::First));
-    assert_eq!(harness.document().focused_node(), Some(buttons[0]));
+    assert_eq!(harness.document().input().focused(), Some(buttons[0]));
     harness.key(Key::Tab, Modifiers::SHIFT);
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
     assert_eq!(past(&harness), Some(TabEnd::First));
 
     // A document that does not hand Tab on wraps.
-    harness.document_mut().set_tab_hands_on(false);
+    harness.document().input().set_tab_hands_on(false);
     assert!(harness.document_mut().tab_into(TabEnd::Last));
     harness.key(Key::Tab, Modifiers::NONE);
-    assert_eq!(harness.document().focused_node(), Some(buttons[0]));
+    assert_eq!(harness.document().input().focused(), Some(buttons[0]));
     assert_eq!(past(&harness), None);
 }

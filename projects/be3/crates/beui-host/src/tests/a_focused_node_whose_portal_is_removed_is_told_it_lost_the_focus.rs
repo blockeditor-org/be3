@@ -36,7 +36,7 @@ fn a_focused_node_whose_portal_is_removed_is_told_it_lost_the_focus() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     harness.click(harness.center(control));
-    assert_eq!(harness.document().focused_node(), Some(control));
+    assert_eq!(harness.document().input().focused(), Some(control));
     heard.borrow_mut().clear();
 
     held.set(false);
@@ -45,7 +45,7 @@ fn a_focused_node_whose_portal_is_removed_is_told_it_lost_the_focus() {
         harness.document().contains(control),
         "the node outlives the portal that showed it"
     );
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
     assert_eq!(
         *heard.borrow(),
         [false],

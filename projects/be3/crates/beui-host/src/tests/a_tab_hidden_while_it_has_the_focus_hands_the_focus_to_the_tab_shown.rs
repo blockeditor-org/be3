@@ -48,7 +48,7 @@ fn a_tab_hidden_while_it_has_the_focus_hands_the_focus_to_the_tab_shown() {
     harness.frame(Vec::new());
     let first = harness.find("control.1");
     harness.click(harness.center(first));
-    assert_eq!(harness.document().focused_node(), Some(first));
+    assert_eq!(harness.document().input().focused(), Some(first));
     heard.borrow_mut().clear();
 
     layout.show(&2);
@@ -59,14 +59,14 @@ fn a_tab_hidden_while_it_has_the_focus_hands_the_focus_to_the_tab_shown() {
         [(1, false), (2, true)],
         "the hidden control is told it lost the focus, and the shown one gets it"
     );
-    assert_eq!(harness.document().focused_node(), Some(second));
+    assert_eq!(harness.document().input().focused(), Some(second));
 
     heard.borrow_mut().clear();
     layout.show(&1);
     harness.frame(Vec::new());
     assert_eq!(*heard.borrow(), [(2, false), (1, true)]);
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(first),
         "showing the first tab again brings the focus back to where it was in it"
     );

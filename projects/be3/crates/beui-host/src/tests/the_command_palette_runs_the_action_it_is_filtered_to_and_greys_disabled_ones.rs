@@ -115,7 +115,7 @@ fn the_command_palette_runs_the_action_it_is_filtered_to_and_greys_disabled_ones
 
     assert_eq!(ran.get_untracked(), vec!["zoom-in"]);
     assert_eq!(
-        with_installed(harness.document_mut(), |document| document.focused_node()),
+        harness.document().input().focused(),
         Some(button),
         "closing the palette returns the focus to where it was"
     );

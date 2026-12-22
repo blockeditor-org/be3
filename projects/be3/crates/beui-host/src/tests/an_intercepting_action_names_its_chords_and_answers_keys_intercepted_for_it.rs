@@ -64,7 +64,7 @@ fn an_intercepting_action_names_its_chords_and_answers_keys_intercepted_for_it()
 
     let field = harness.find("field");
     harness.click(harness.center(field));
-    let focused = harness.document().focused_node();
+    let focused = harness.document().input().focused();
     let press = |pressed| Input::InterceptedKey {
         key: Key::Tab,
         pressed,
@@ -82,7 +82,7 @@ fn an_intercepting_action_names_its_chords_and_answers_keys_intercepted_for_it()
         "a key intercepted for the document runs its action"
     );
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         focused,
         "the key never moves the focus from the control that has it"
     );

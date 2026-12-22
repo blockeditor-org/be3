@@ -23,16 +23,12 @@ There is no line-count target.
 
 ## Steps
 
-1. **Document's input and window forwards.** Focus and key listening (`focus_ancestry`,
-   `listen_keys`, the focus methods in other `impl Document` files), the window hosting reads
-   (`window_hosts`, `key_window`, `window_origin`, `work_area`) and the `watch_*` signals move
-   to `document.input()`, `document.actions()` or a windows accessor; callers migrate.
-2. **Document's service and preference forwards.** The clipboard, share and file methods
+1. **Document's service and preference forwards.** The clipboard, share and file methods
    (`copy`, `share`, `request_paste`, `pick_file`, `save_file`), test ids, component records,
    preferences and colours (`preferences`, `motion`, `color_scheme`, `resolve_color`,
    `set_color_definitions`, `set_preference_layer`) are reached through their structs'
    accessors, or kept with a reason. Done when: every public method left in `document.rs` and its
    `impl Document` files is the tree, layout, paint, damage, or a justified forward.
-3. **Guide.** `projects/be3/guides/beui/core.md`'s description of the split says concerns are reached
+2. **Guide.** `projects/be3/guides/beui/core.md`'s description of the split says concerns are reached
    through their handles and accessors, not through `Document`'s and `Context`'s methods.
-   Depends on: step 2.
+   Depends on: step 1.

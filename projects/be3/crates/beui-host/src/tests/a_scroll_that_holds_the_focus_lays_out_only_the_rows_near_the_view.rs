@@ -34,7 +34,7 @@ fn a_scroll_that_holds_the_focus_lays_out_only_the_rows_near_the_view() {
     height.set(ROW_HEIGHT + 1.0);
     harness.frame(Vec::new());
 
-    assert!(harness.document().focused_node().is_some());
+    assert!(harness.document().input().focused().is_some());
     assert!(!harness.document().is_culled(rows[0].get()));
     assert!(harness.document().is_culled(rows[ROWS - 1].get()));
 }

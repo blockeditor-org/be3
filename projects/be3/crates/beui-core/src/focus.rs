@@ -94,17 +94,13 @@ impl Document {
             .expect("the node is focusable")
     }
 
-    pub fn focused_node(&self) -> Option<NodeId> {
-        self.input.focused
-    }
-
-    pub fn text_focused(&mut self, text: &str) {
+    pub(crate) fn text_focused(&mut self, text: &str) {
         if let Some(focused) = self.input.focused {
             self.call_focusable_handler(focused, text.to_owned(), |node| &node.on_text);
         }
     }
 
-    pub fn ime_focused(&mut self, event: ImeEvent) {
+    pub(crate) fn ime_focused(&mut self, event: ImeEvent) {
         let Some(focused) = self.input.focused else {
             return;
         };
@@ -131,7 +127,7 @@ impl Document {
         }
     }
 
-    pub fn motion_focused(&mut self, motion: Vec2) {
+    pub(crate) fn motion_focused(&mut self, motion: Vec2) {
         if let Some(focused) = self.input.focused {
             self.call_focusable_handler(focused, motion, |node| &node.on_motion);
         }
@@ -222,7 +218,7 @@ impl Document {
         })
     }
 
-    pub fn focus_types(&self) -> bool {
+    pub(crate) fn focus_types(&self) -> bool {
         self.input.focused.is_some_and(|focused| {
             focus_of(self.arena.get(focused))
                 .is_some_and(|node| node.ime && !node.on_text.is_empty())
@@ -235,7 +231,7 @@ impl Document {
         })
     }
 
-    pub fn key_focused(&mut self, press: KeyPress) -> bool {
+    pub(crate) fn key_focused(&mut self, press: KeyPress) -> bool {
         let Some(focused) = self.input.focused else {
             return false;
         };
@@ -278,7 +274,7 @@ impl Document {
         }
     }
 
-    pub fn step_focused(&mut self, delta: f32) {
+    pub(crate) fn step_focused(&mut self, delta: f32) {
         if let Some(focused) = self.input.focused {
             self.call_focusable_handler(focused, delta, |node| &node.on_step);
         }
@@ -296,11 +292,11 @@ impl Document {
             && focus_of(self.arena.get(node)).is_some_and(|focus| !focus.on_step.is_empty())
     }
 
-    pub fn step_focusable(&mut self, focusable: NodeId, delta: f32) {
+    pub(crate) fn step_focusable(&mut self, focusable: NodeId, delta: f32) {
         self.call_focusable_handler(focusable, delta, |node| &node.on_step);
     }
 
-    pub fn activate_focusable(&mut self, focusable: NodeId) {
+    pub(crate) fn activate_focusable(&mut self, focusable: NodeId) {
         self.call_focusable_activate(focusable, false, true);
     }
 
@@ -371,17 +367,8 @@ impl Document {
             .is_some_and(|focused| self.is_within(focused, root))
     }
 
-    pub fn focus_next(&mut self) {
+    pub(crate) fn focus_next(&mut self) {
         self.move_focus(1);
-    }
-
-    /// Makes Tab hand on at the ends of the document's base layer rather than wrap, for a
-    /// document that is one of several its window shows (a root's own surface beside its
-    /// apps'): Tab past its last stop, or Shift+Tab past its first, leaves it with no focus and
-    /// says so in the window's requests (`tabbed_past`), for its host to move the keyboard on.
-    /// A layer that traps the focus (a dialog, a menu) still wraps.
-    pub fn set_tab_hands_on(&mut self, hands_on: bool) {
-        self.tab_hands_on = hands_on;
     }
 
     /// Focuses the document's first Tab stop, or its last for `TabEnd::Last`, as Tab or
@@ -396,7 +383,7 @@ impl Document {
         self.input.focused.is_some()
     }
 
-    pub fn focus_previous(&mut self) {
+    pub(crate) fn focus_previous(&mut self) {
         self.move_focus(-1);
     }
 
@@ -407,7 +394,7 @@ impl Document {
         if let Some(start) = layers[layers.keyboard()].content {
             self.collect_tab_stops(start, &mut order, &blocked);
         }
-        let hands_on = self.tab_hands_on && layers.keyboard() == 0;
+        let hands_on = self.input.tab_hands_on.get() && layers.keyboard() == 0;
         let past = match step >= 0 {
             true => beui_types::window::TabEnd::Last,
             false => beui_types::window::TabEnd::First,
@@ -575,7 +562,7 @@ impl Document {
         }
     }
 
-    pub fn validate_focus(&mut self) {
+    pub(crate) fn validate_focus(&mut self) {
         let dirty = std::mem::take(&mut self.input.focus_dirty)
             | self.arena.take_reparented()
             | self.input.focus_into.is_some();
@@ -697,14 +684,14 @@ impl Document {
         }
     }
 
-    pub fn cancel_focus_activation(&mut self) {
+    pub(crate) fn cancel_focus_activation(&mut self) {
         self.input.activation_key = None;
         if let Some(activated) = self.input.activated.take() {
             self.call_focusable_activate(activated, false, false);
         }
     }
 
-    pub fn set_focus_key_pressed(&mut self, key: Key, pressed: bool, repeat: bool) {
+    pub(crate) fn set_focus_key_pressed(&mut self, key: Key, pressed: bool, repeat: bool) {
         if pressed {
             let Some(focused) = self.input.focused else {
                 return;
@@ -759,20 +746,6 @@ impl Document {
         if let Some(handler) = handler {
             handler.call(value);
         }
-    }
-
-    pub fn focus_path(&self, id: NodeId, focused: NodeId, path: &mut Vec<NodeId>) -> bool {
-        path.push(id);
-        if id == focused {
-            return true;
-        }
-        for child in self.children(id) {
-            if self.focus_path(child, focused, path) {
-                return true;
-            }
-        }
-        path.pop();
-        false
     }
 }
 

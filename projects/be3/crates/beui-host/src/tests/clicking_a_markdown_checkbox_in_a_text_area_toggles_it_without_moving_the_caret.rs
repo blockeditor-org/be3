@@ -55,7 +55,7 @@ fn clicking_a_markdown_checkbox_in_a_text_area_toggles_it_without_moving_the_car
     let caret = caret_at(&harness, &state, plain);
     harness.click(pos2(caret.min.x + 0.25, caret.center().y));
     assert_eq!(state.caret_indices(), vec![plain]);
-    let focused = harness.document().focused_node();
+    let focused = harness.document().input().focused();
     assert!(focused.is_some(), "the text area took the focus");
     assert_eq!(checkbox_toggled(&harness), vec![Some(Toggled::False)]);
 
@@ -66,7 +66,7 @@ fn clicking_a_markdown_checkbox_in_a_text_area_toggles_it_without_moving_the_car
     assert_eq!(text(&state), "- [x] buy milk\nplain line");
     assert_eq!(state.caret_indices(), vec![plain], "the caret stays put");
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         focused,
         "the text area keeps the focus"
     );

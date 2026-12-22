@@ -33,7 +33,7 @@ fn a_focused_node_scrolled_far_away_stays_laid_out() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     harness.key(Key::Tab, Modifiers::NONE);
-    assert!(harness.document().focused_node().is_some());
+    assert!(harness.document().input().focused().is_some());
 
     harness
         .document_mut()

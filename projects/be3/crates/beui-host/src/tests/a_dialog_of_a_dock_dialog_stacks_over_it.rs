@@ -17,7 +17,7 @@ fn a_dialog_of_a_dock_dialog_stacks_over_it() {
         "the nested dialog hangs below the header of the dialog it belongs to, pointing at it: {inner:?} below {header:?}"
     );
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(harness.find("dialog.11.field")),
         "the focus goes to the innermost modal dialog"
     );
