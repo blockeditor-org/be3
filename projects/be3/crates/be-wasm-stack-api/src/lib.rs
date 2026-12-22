@@ -708,20 +708,42 @@ pub mod types {
         /// The manifest id of the app whose editor drew it: one drawn by
         /// another than the block's editor now is drawn again.
         pub app: String,
-        /// The content the block's head holds now (a thumbnail's `source`),
-        /// which a picture drawn from here on shows at least.
-        pub source: Vec<u8>,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ThumbnailRead {
+        /// The block's head it was read at (`previewed-head.head`), empty for
+        /// a block with none.
+        pub head: Vec<u8>,
+        /// The content that head holds (a thumbnail's `source`), which a
+        /// picture drawn from here on shows at least: empty for a block with
+        /// none.
+        pub source: Vec<u8>,
+        /// Its kept thumbnail, if it has one this account may read.
+        pub kept: Option<StoredThumbnail>,
+    }
+
+    /// The heads of the blocks the root shows as previews (`show-children`): a
+    /// thumbnail read at another is asked for again.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PreviewedHeads {
+        /// Which change of it this is, which the next `previewed-heads` call
+        /// names as `seen`: never 0.
+        pub generation: u64,
+        /// Each block whose head the stack knows, once.
+        pub heads: Vec<PreviewedHead>,
+    }
+
+    /// The head of one block shown as a preview.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ThumbnailRead {
-        /// It has no thumbnail this account may read: the content its head
-        /// holds now (a thumbnail's `source`), empty for a block with none.
-        None(Vec<u8>),
-        /// Its kept thumbnail.
-        Kept(StoredThumbnail),
+    #[schema(unfrozen)]
+    pub struct PreviewedHead {
+        pub block: BlockId,
+        /// Its newest commit the stack knows.
+        pub head: Vec<u8>,
     }
 
     /// A secret the host hands the person once, as the answer to the command
@@ -1458,6 +1480,7 @@ pub mod stack {
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
+    use super::types::PreviewedHeads;
     use super::types::PushedNotification;
     use super::types::RelayedFrames;
     use super::types::SecretCommand;
@@ -1626,9 +1649,13 @@ pub mod stack {
         /// those open in an editor first, then the search index's hits in content, once the
         /// index answered; every block it holds, by name, for no text.
         async fn find_blocks(text: String) -> Vec<OpenableBlock>;
-        /// The kept thumbnail of `block`, placed as a preview, or why its preview is drawn live
-        /// or drawn anew (projects/be3/guides/blocks/host.md, "Thumbnails").
+        /// The kept thumbnail of `block`, placed as a preview, if it has one
+        /// (projects/be3/guides/blocks/host.md, "Thumbnails").
         async fn thumbnail(block: BlockId) -> ThumbnailRead;
+        /// The heads of the blocks shown as previews, once they differ from the generation
+        /// `seen`: at once for any other generation, such as 0.
+        #[standing]
+        async fn previewed_heads(seen: u64) -> PreviewedHeads;
         /// Keeps `picture` (PNG, `width` by `height` pixels) as `block`'s thumbnail, drawn by
         /// the editor of `app` from `source` (as `thumbnail` answered before the drawing
         /// began): shared with the block's other readers where this account may edit it, else
@@ -1856,10 +1883,10 @@ pub use types::{
     HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow,
     InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
-    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
-    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
-    UnsentEdit,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, PreviewedHead, PreviewedHeads,
+    ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail,
+    SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
 };

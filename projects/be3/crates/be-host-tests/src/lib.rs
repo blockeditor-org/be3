@@ -204,14 +204,19 @@ impl HostTest {
     /// which sets its key. Start its other devices with [`HostTest::another_device`], which
     /// unlocks them with that key.
     pub fn device(account: &Account) -> Self {
-        Self::join(account, FILES)
+        Self::join(account, FILES, false)
+    }
+
+    /// Starts a device of `account` as [`HostTest::device`] does, drawn as [`Options::gpu`] says.
+    pub fn drawn_device(account: &Account) -> Self {
+        Self::join(account, FILES, true)
     }
 
     /// Starts a device of `account` as [`HostTest::device`] does, returning once it shows
     /// `ready` rather than its My files: for a test of what it shows on its way there, such as
     /// a fault of the server's ([`Server::refuse`]) stopping it.
     pub fn device_until(account: &Account, ready: &str) -> Self {
-        Self::join(account, ready)
+        Self::join(account, ready, false)
     }
 
     /// Starts another device of this one's account, as [`HostTest::device`] does, and pairs it
@@ -234,7 +239,7 @@ impl HostTest {
     /// this one is busy.
     pub fn unpaired_device(&mut self) -> (Self, String) {
         let account = self.joined("unpaired_device").account.clone();
-        let mut other = Self::join(&account, SHOW_A_CODE);
+        let mut other = Self::join(&account, SHOW_A_CODE, false);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
         let tree = other.tree();
@@ -351,10 +356,11 @@ impl HostTest {
             .unwrap_or_else(|| self.fail(&format!("{what} is for a device in process")))
     }
 
-    /// Starts a device of `account` in process, in its server's world, and waits for `ready`.
-    fn join(account: &Account, ready: &str) -> Self {
+    /// Starts a device of `account` in process, in its server's world, drawn when
+    /// `gpu`, and waits for `ready`.
+    fn join(account: &Account, ready: &str, gpu: bool) -> Self {
         let started = Instant::now();
-        let host = in_process::InProcess::device(account)
+        let host = in_process::InProcess::device(account, gpu)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         let device = Device {
             account: account.clone(),
