@@ -322,7 +322,7 @@ impl SessionRegistry {
         client: ClientId,
         account: uuid::Uuid,
         may_edit: bool,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
     ) -> (SessionState, Option<SessionHost>, u64) {
         let mut sessions = self.sessions.lock().await;
         sessions.session(block).accounts.insert(client, account);

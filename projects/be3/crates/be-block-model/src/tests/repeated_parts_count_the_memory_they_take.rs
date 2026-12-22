@@ -15,7 +15,7 @@ fn repeated_parts_count_the_memory_they_take() {
     );
 
     let small = to_cbor(&Stored::Array(vec![Stored::Integer(0.into()); 2_000]));
-    let name = Stored::Bytes(be_block_store::Hash::of(&small).as_bytes().to_vec());
+    let name = Stored::Bytes(be_lib_parts::Hash::of(&small).as_bytes().to_vec());
     let stream = |times: usize| {
         let root = to_cbor(&Stored::Tag(
             SPLICE,

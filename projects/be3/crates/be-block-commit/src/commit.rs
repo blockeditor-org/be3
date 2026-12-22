@@ -1,6 +1,7 @@
 use std::fmt;
 
-use be_block_store::{Hash, Manifest};
+use be_block_store::Manifest;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

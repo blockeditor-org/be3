@@ -118,7 +118,7 @@ impl<R: Root> BlockContent for Document<R> {
         self.vault_parts()
     }
 
-    fn saved(&mut self, saved: &[be_block_store::SavedPart]) {
+    fn saved(&mut self, saved: &[be_lib_parts::SavedPart]) {
         Document::saved(self, saved);
     }
 

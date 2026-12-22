@@ -99,7 +99,7 @@ impl Outside {
 
     /// [`Outside::secret_bytes`] in lowercase hex, for tokens, links and cookies.
     pub(crate) fn secret(&self) -> String {
-        be_block_store::Hash::from_bytes(self.secret_bytes()).to_hex()
+        be_lib_parts::Hash::from_bytes(self.secret_bytes()).to_hex()
     }
 
     /// A random (version 4) id.

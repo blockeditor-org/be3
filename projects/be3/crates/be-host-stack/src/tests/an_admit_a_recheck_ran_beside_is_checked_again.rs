@@ -47,11 +47,7 @@ fn an_admit_a_recheck_ran_beside_is_checked_again() {
             .expect("the viewer's keys read");
         let joined = peer
             .connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([3; 32]),
-            )
+            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
             .await
             .expect("the viewer joins");
         let host = joined.host.expect("this device hosts").account;

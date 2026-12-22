@@ -59,11 +59,7 @@ fn a_host_answers_the_newest_of_two_handshakes_sent_while_the_first_was_checked(
             .expect("the viewer's keys read");
         let joined = peer
             .connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([3; 32]),
-            )
+            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
             .await
             .expect("the viewer joins");
         (

@@ -158,7 +158,7 @@ impl SettingsGraph for Stack<'_> {
             block_type,
             parent,
             BlockMetadata::default(),
-            Some(be_block_store::WrittenContent::whole(content)),
+            Some(be_lib_parts::WrittenContent::whole(content)),
             owner_only,
         );
         block

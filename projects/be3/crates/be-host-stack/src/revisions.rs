@@ -272,7 +272,7 @@ async fn perform(
     if !summary.access.can_view() {
         return Err("You do not have permission to view this file.".into());
     }
-    let commit = CommitId::from_hash(be_block_store::Hash::from_bytes(commit));
+    let commit = CommitId::from_hash(be_lib_parts::Hash::from_bytes(commit));
     let conflicted = {
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         super::conflicts::is_side(&held, block, commit)

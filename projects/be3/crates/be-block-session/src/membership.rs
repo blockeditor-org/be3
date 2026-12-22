@@ -5,7 +5,7 @@
 use be_block_protocol::{
     ClientId, JoinedParticipant, MembershipChange, MembershipEntry, Participant, SessionState,
 };
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 /// What a session's membership answers, over the `SessionState` the server and replicas hold.
 pub trait Membership {

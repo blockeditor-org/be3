@@ -76,13 +76,13 @@ async fn an_append_told_after_a_page_from_the_start_moved_the_head_past_it_is_st
         previous: 100,
         head: be_block_protocol::LogHead {
             size: 101,
-            root: be_block_store::Hash::from_bytes(tree.root()),
+            root: be_lib_parts::Hash::from_bytes(tree.root()),
         },
         entries: vec![made_up.clone()],
         proof: tree
             .range_proof(101, 100, 101)
             .into_iter()
-            .map(be_block_store::Hash::from_bytes)
+            .map(be_lib_parts::Hash::from_bytes)
             .collect(),
         consistency: Vec::new(),
     };

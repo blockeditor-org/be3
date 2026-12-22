@@ -147,8 +147,8 @@ pub const MAX_TOLD_KEYS: usize = 256;
 
 /// What `notify` names of an announcement's `key` about `block`: a digest, so the server
 /// keeps opaque bytes of a fixed size rather than anything a type wrote.
-pub fn told_key(block: Uuid, key: &str) -> be_block_store::Hash {
-    be_block_store::Hash::of_parts(&[block.as_bytes(), key.as_bytes()])
+pub fn told_key(block: Uuid, key: &str) -> be_lib_parts::Hash {
+    be_lib_parts::Hash::of_parts(&[block.as_bytes(), key.as_bytes()])
 }
 
 /// What one push carries to a device, encrypted to it (RFC 8291): the block's organization and
@@ -188,7 +188,7 @@ impl PushMessage {
 
 impl ObjectChange {
     /// What turns the objects `before` holds into those `after` holds.
-    pub fn between(before: &[be_block_store::Hash], after: &[be_block_store::Hash]) -> Self {
+    pub fn between(before: &[be_lib_parts::Hash], after: &[be_lib_parts::Hash]) -> Self {
         let had: std::collections::HashSet<_> = before.iter().collect();
         let has: std::collections::HashSet<_> = after.iter().collect();
         let mut seen = std::collections::HashSet::new();
@@ -208,7 +208,7 @@ impl ObjectChange {
 
     /// `before` without what was removed, then what was added, each object once. Removing an
     /// object `before` lacks or adding one it has changes nothing.
-    pub fn apply(&self, before: &[be_block_store::Hash]) -> Vec<be_block_store::Hash> {
+    pub fn apply(&self, before: &[be_lib_parts::Hash]) -> Vec<be_lib_parts::Hash> {
         let removed: std::collections::HashSet<_> = self.removed.iter().collect();
         let mut seen = std::collections::HashSet::new();
         before
@@ -584,7 +584,7 @@ pub const MAX_LOG_REDACTIONS_ASKED: usize = 256;
 /// payload to anyone without the block's key, the server included, before or after the entry
 /// is redacted. The leaf commits to the sealed bytes, so who wrote a redacted entry is still the
 /// log's word.
-pub fn log_signed(id: Uuid, said: be_block_store::Hash) -> Vec<u8> {
+pub fn log_signed(id: Uuid, said: be_lib_parts::Hash) -> Vec<u8> {
     let mut signed = Vec::with_capacity(LOG_SIGNED_DOMAIN.len() + 16 + 32);
     signed.extend_from_slice(LOG_SIGNED_DOMAIN);
     signed.extend_from_slice(id.as_bytes());
@@ -608,7 +608,7 @@ impl LogEntry {
         data.extend_from_slice(&self.signature);
         // RFC 6962's leaf hash, `be_block_keys::merkle::leaf_hash`, which this crate does not
         // depend on so that apps' wasm need not build the key crate.
-        *be_block_store::Hash::of_parts(&[&[0], &data]).as_bytes()
+        *be_lib_parts::Hash::of_parts(&[&[0], &data]).as_bytes()
     }
 }
 

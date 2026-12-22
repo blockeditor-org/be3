@@ -11,6 +11,7 @@ be-lib-cbor = { path = "../be-lib-cbor" }
 be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-model-derive = { path = "../be-block-model-derive" }
 be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
 ciborium.workspace = true
 postcard = { workspace = true, features = ["use-std"] }
 be-lib-sequence = { path = "../be-lib-sequence" }

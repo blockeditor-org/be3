@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
-use be_block_store::{ObjectStore, Part, StoreError, Vault};
+use be_block_store::{ObjectStore, StoreError, Vault};
+use be_lib_parts::Part;
 use uuid::Uuid;
 
 use crate::{Commit, CommitId, CommitKind, Ordered, SealedThrough};

@@ -9,7 +9,7 @@ fn a_seal_on_a_base_this_device_numbered_counts_its_own_order() {
     with_test_types_on(be_block_client::Clock::manual(), |peer, _, _| async move {
         use be_block_protocol::JournalBase;
         let block = block(&peer).await;
-        let tag = be_block_store::Hash::from_bytes([1; 32]);
+        let tag = be_lib_parts::Hash::from_bytes([1; 32]);
         let base = |sequence| JournalBase {
             commit: peer.local_head(block),
             sequence,

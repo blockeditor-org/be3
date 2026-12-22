@@ -18,7 +18,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use be_block_store::{FileStore, Hash, ObjectStore, StoreError};
+use be_block_store::{FileStore, ObjectStore, StoreError};
+use be_lib_parts::Hash;
 use rusty_s3::{S3Action, UrlStyle};
 
 /// The bytes the cache in front of a bucket keeps when the server is not told otherwise

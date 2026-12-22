@@ -87,11 +87,7 @@ fn a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned() {
             .expect("the viewer's keys read");
         let joined = peer
             .connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([3; 32]),
-            )
+            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
             .await
             .expect("the viewer joins");
         (

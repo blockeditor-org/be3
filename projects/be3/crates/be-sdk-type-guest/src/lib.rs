@@ -60,7 +60,7 @@ use effect::{Answer, Effect, HeadEvent, RequestId};
 use replica::{AnyReplica, Input, Opened, Replica};
 
 type FromFileFn = fn(Option<&[u8]>, &str, Vec<u8>, u64) -> Option<Vec<u8>>;
-type OfStoredFn = fn(&str, PartRef) -> Option<be_block_store::WrittenContent>;
+type OfStoredFn = fn(&str, PartRef) -> Option<be_lib_parts::WrittenContent>;
 
 type MergeFn = fn(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) -> Result<(Vec<u8>, usize), String>;
 
@@ -382,7 +382,7 @@ fn count_unread<C: Unread>(
 /// Content as a commit writes it: its parts, unchanged ones by their refs, and what it
 /// references and derives.
 pub(crate) fn written<C: BlockContent>(content: &C, organization: Uuid) -> Written {
-    let (bytes, parts) = be_block_store::written_shape(&content.parts())
+    let (bytes, parts) = be_lib_parts::written_shape(&content.parts())
         .unwrap_or_else(|| (content.encode(), Vec::new()));
     Written {
         bytes,
@@ -1288,7 +1288,7 @@ impl replicas::Guest for Module {
         content_type: Uuid,
         name: String,
         part: PartRef,
-    ) -> LocalFuture<Result<Option<be_block_store::WrittenContent>, Failure>> {
+    ) -> LocalFuture<Result<Option<be_lib_parts::WrittenContent>, Failure>> {
         Box::pin(ready(
             match self.with_kind(content_type, |kind| kind.of_stored) {
                 None => Err(Failure::UnknownType),

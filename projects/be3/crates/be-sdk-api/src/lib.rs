@@ -4098,7 +4098,7 @@ pub mod blocks {
             block_type: BlockTypeId,
             parent: BlockLocation,
             defined: MetadataEntries,
-            content: Option<be_block_store::WrittenContent>,
+            content: Option<be_lib_parts::WrittenContent>,
             owner_only: bool,
         );
         /// Makes a block, named after it, of a file named `name` the host stored for
@@ -4119,7 +4119,7 @@ pub mod blocks {
         async fn write_content(
             block: BlockId,
             content_type: ContentTypeId,
-            content: be_block_store::WrittenContent,
+            content: be_lib_parts::WrittenContent,
             replace: bool,
         );
     }
@@ -6463,8 +6463,6 @@ pub mod editor_app {
 
 pub use accessibility::DescribedAction;
 pub use app::ShellDialog;
-/// Content an editor hands the host in its written form (`blocks.create-block`, `write-content`).
-pub use be_block_store::WrittenContent;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
@@ -7416,7 +7414,7 @@ fn strings<'a>(values: impl IntoIterator<Item = &'a String>) -> Result<(), Decod
     Ok(())
 }
 
-fn written(content: &WrittenContent) -> Result<(), DecodeError> {
+fn written(content: &be_lib_parts::WrittenContent) -> Result<(), DecodeError> {
     blob(&content.bytes)?;
     collection(content.parts.len())
 }

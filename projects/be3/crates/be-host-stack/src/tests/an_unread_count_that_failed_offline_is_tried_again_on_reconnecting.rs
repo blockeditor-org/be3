@@ -31,7 +31,7 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
     wait_until("noticed the server was gone", |shared| !shared.connected);
 
     let (parent, chat) = (Uuid::new_v4(), Uuid::new_v4());
-    let lacked = be_block_commit::CommitId::from_hash(be_block_store::Hash::of(b"elsewhere"));
+    let lacked = be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"elsewhere"));
     with_shared_mut(|shared| {
         shared
             .graph

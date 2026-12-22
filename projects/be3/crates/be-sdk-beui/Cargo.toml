@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-window-system = { path = "../be-lib-window-system" }
-be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }

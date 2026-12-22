@@ -17,7 +17,7 @@ fn edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_rep
             let (block, _, connection, token, _) =
                 text_typed_offline(&peer, &shared, &mut replicas, "base").await;
             another
-                .join_session(block, be_block_store::Hash::of(b"another build"))
+                .join_session(block, be_lib_parts::Hash::of(b"another build"))
                 .await
                 .expect("the other device joins first");
 

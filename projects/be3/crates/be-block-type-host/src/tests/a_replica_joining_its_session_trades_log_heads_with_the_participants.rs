@@ -41,7 +41,7 @@ fn a_replica_joining_its_session_trades_log_heads_with_the_participants() {
             .join_session(
                 phone.organization(),
                 block,
-                be_block_store::Hash::of(b"a phone build"),
+                be_lib_parts::Hash::of(b"a phone build"),
             )
             .await
             .expect("the phone joins the session");

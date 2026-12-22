@@ -17,6 +17,7 @@ be-block-graph = { path = "../be-block-graph" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-block-vcs = { path = "../be-block-vcs" }
 be-host-base = { path = "../be-host-base" }

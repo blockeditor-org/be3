@@ -8,7 +8,7 @@ use be_block_content::{
 use be_block_protocol::{ClientId, Journal, JournalBase, SessionState};
 use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Resume, SessionMessage, SessionOp, Submission};
-use be_block_store::{Hash, PartRef};
+use be_lib_parts::{Hash, PartRef};
 use be_sdk_type_api::{
     Change, EditorId, Endpoint, FileChange, KeptSubmission, Merging, Recipients, ReplicaId,
     SessionTag, Status, UndoState, Unjournaled, Written,
@@ -869,7 +869,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The hash of the snapshot each editor was told last, encoded, while nothing told it
     /// since changed what it shows: a replica opened again in this one's place (`carry`) does
     /// not tell an editor a snapshot it holds already.
-    snapshots_shown: BTreeMap<EditorId, be_block_store::Hash>,
+    snapshots_shown: BTreeMap<EditorId, be_lib_parts::Hash>,
     /// How many reloads (a merge's, a head's, a restart's; not a replacement's) landed with
     /// editors attached since the replica opened: each editor's snapshot names it, and each
     /// says once it was shown one (`FromEditor::Shown`).
@@ -5481,7 +5481,7 @@ where
         // session joined once its creation was sent), it shows it already.
         let snapshot = ToEditor::Snapshot(self.snapshot_for(editor));
         let bytes = snapshot.encode();
-        if self.snapshots_shown.get(&editor) != Some(&be_block_store::Hash::of(&bytes)) {
+        if self.snapshots_shown.get(&editor) != Some(&be_lib_parts::Hash::of(&bytes)) {
             self.send_editor(editor, &snapshot, bytes);
         }
     }
@@ -5542,7 +5542,7 @@ where
         match message {
             ToEditor::Snapshot(_) => {
                 self.snapshots_shown
-                    .insert(editor, be_block_store::Hash::of(&bytes));
+                    .insert(editor, be_lib_parts::Hash::of(&bytes));
             }
             ToEditor::Operations(_) => {
                 self.snapshots_shown.remove(&editor);

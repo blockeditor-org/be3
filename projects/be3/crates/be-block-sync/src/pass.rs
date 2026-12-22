@@ -7,9 +7,10 @@ use be_block_client::{BlockRead, ClientError, Peer, Saved as Published, Write};
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, EXECUTABLE, Entries, NAME};
 use be_block_graph::BlockParent;
-use be_block_store::{ChunkRef, Hash, Manifest, ObjectStore, PartRef};
+use be_block_store::{Manifest, ObjectStore};
 use be_block_type_host::{Modules, Plain, plain_of};
 use be_block_vcs::{ConflictKind, Entry, Tree};
+use be_lib_parts::{ChunkRef, Hash, PartRef};
 use be_sdk_type_api::{Change as Edit, FileChange};
 use futures_util::StreamExt;
 use uuid::Uuid;
@@ -844,7 +845,7 @@ impl<S: ObjectStore> Pass<'_, S> {
         let mut at = 0;
         for part in &written.parts {
             match part {
-                be_block_store::WrittenPart::Bytes(length) => {
+                be_lib_parts::WrittenPart::Bytes(length) => {
                     let end = at + *length as usize;
                     bytes.extend_from_slice(
                         written
@@ -854,7 +855,7 @@ impl<S: ObjectStore> Pass<'_, S> {
                     );
                     at = end;
                 }
-                be_block_store::WrittenPart::Reused(part) => {
+                be_lib_parts::WrittenPart::Reused(part) => {
                     let part = *part;
                     let read = peer
                         .read_part(part, 0, part.length())
@@ -862,7 +863,7 @@ impl<S: ObjectStore> Pass<'_, S> {
                         .map_err(explain)?;
                     bytes.extend_from_slice(&read);
                 }
-                be_block_store::WrittenPart::Node(_) => {}
+                be_lib_parts::WrittenPart::Node(_) => {}
             }
         }
         if written.parts.is_empty() {

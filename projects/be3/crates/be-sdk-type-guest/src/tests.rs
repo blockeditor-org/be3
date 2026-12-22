@@ -9,7 +9,7 @@ use be_block_model::{
 use be_block_protocol::ClientId;
 use be_block_protocol::{JoinedParticipant, Journal, JournalBase, MembershipChange, SessionState};
 use be_block_session::{Membership, Resume, Sequencer};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
@@ -1662,7 +1662,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     });
                 }
                 self.largest_written = self.largest_written.max(content.bytes.len());
-                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
+                let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 // What the content was saved as, as the host reads it from the commit.
                 let saved = self
@@ -1670,7 +1670,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .outline(&manifest)
                     .unwrap()
                     .and_then(|outline| {
-                        be_block_store::written_parts(&content.bytes, &content.parts)
+                        be_lib_parts::written_parts(&content.bytes, &content.parts)
                             .saved_as(&outline)
                     })
                     .unwrap_or_default();
@@ -1742,7 +1742,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 sealed_through,
                 restarts,
             } => {
-                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
+                let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 let commit = self.commit(manifest, parent.into_iter().collect());
                 let offline = sealed_through.is_some_and(|through| through > self.reach());

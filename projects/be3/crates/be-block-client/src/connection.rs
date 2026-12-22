@@ -12,7 +12,7 @@ use be_block_protocol::{
     PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, hello,
     read_hello, server,
 };
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_ops::{
     Method, MethodId, OpId, Side,
     net::{Arrival, Caller, Peer},

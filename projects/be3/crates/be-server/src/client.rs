@@ -460,7 +460,7 @@ struct Following {
     events: Option<OpId>,
     topics: HashSet<Followed>,
     /// The live sessions the connection is in, with the build it runs in each.
-    sessions: BTreeMap<Place, be_block_store::Hash>,
+    sessions: BTreeMap<Place, be_lib_parts::Hash>,
 }
 
 /// Who a call was let through as: its account, and who it is in the organization it names.
@@ -1385,7 +1385,7 @@ impl Client {
         &mut self,
         identity: Identity,
         block: Uuid,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
     ) -> Result<Page, ServerError> {
         let place = Place {
             organization: identity.organization,
@@ -3247,7 +3247,7 @@ impl Connection {
         block: Uuid,
         sealed: Vec<u8>,
         mentions: Vec<Uuid>,
-        keys: Vec<be_block_store::Hash>,
+        keys: Vec<be_lib_parts::Hash>,
     ) -> Result<(), ServerError> {
         crate::limits::at_most(
             "a notification",

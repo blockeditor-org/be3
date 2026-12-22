@@ -1,6 +1,6 @@
 use be_block_commit::CommitId;
 use be_block_protocol::JournalBase;
-use be_block_store::PartRef;
+use be_lib_parts::PartRef;
 use be_sdk_type_api::{Description, Merging, Recipients, ReplicaId, Status, Written};
 
 pub(crate) type Token = u64;
@@ -151,7 +151,7 @@ pub(crate) enum HeadEvent {
         /// False for a commit kept on this device, which the server lacks until `drained`.
         held: bool,
         /// What the content was saved as (`Publication::saved`).
-        saved: Vec<be_block_store::SavedPart>,
+        saved: Vec<be_lib_parts::SavedPart>,
     },
     Rejected {
         token: Token,

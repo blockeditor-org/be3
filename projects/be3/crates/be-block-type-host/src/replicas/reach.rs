@@ -11,7 +11,8 @@ use std::sync::PoisonError;
 use std::sync::Mutex;
 
 use be_block_client::{ClientError, Peer};
-use be_block_store::{ObjectStore, PartRef, Written};
+use be_block_store::{ObjectStore, Written};
+use be_lib_parts::PartRef;
 use uuid::Uuid;
 
 /// What a module that names a part outside its replica's reach is told.
@@ -70,9 +71,9 @@ impl Reach {
 }
 
 /// The parts `parts` reuse by their refs: what a commit written of them names.
-pub fn reused(parts: &[be_block_store::WrittenPart]) -> impl Iterator<Item = PartRef> + '_ {
+pub fn reused(parts: &[be_lib_parts::WrittenPart]) -> impl Iterator<Item = PartRef> + '_ {
     parts.iter().filter_map(|part| match part {
-        be_block_store::WrittenPart::Reused(part) => Some(PartRef::from(*part)),
+        be_lib_parts::WrittenPart::Reused(part) => Some(PartRef::from(*part)),
         _ => None,
     })
 }
@@ -141,10 +142,10 @@ pub async fn reaches_all<S: ObjectStore>(
     reach: &Mutex<Reach>,
     peer: &Peer<S>,
     block: Uuid,
-    parts: &[be_block_store::WrittenPart],
+    parts: &[be_lib_parts::WrittenPart],
 ) -> Result<bool, ClientError> {
     for part in parts {
-        if let be_block_store::WrittenPart::Reused(part) = part
+        if let be_lib_parts::WrittenPart::Reused(part) = part
             && !reaches(reach, peer, block, (*part).into()).await?
         {
             return Ok(false);

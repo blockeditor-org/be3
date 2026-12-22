@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_parts::Part;
 
 #[test]
 fn a_first_part_loads_without_the_rest() {

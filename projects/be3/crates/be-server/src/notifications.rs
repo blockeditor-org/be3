@@ -91,7 +91,7 @@ impl ServerStore {
         &self,
         identity: Identity,
         block: Uuid,
-        keys: Vec<be_block_store::Hash>,
+        keys: Vec<be_lib_parts::Hash>,
     ) -> Result<bool, ServerError> {
         self.with_database(move |_, database| {
             let (organization, block, account) = (

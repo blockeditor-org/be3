@@ -11,7 +11,8 @@
 use std::{sync::Arc, time::Duration};
 
 use base64::Engine;
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use bytes::Bytes;
 use futures_util::StreamExt;
 use s3s::{
