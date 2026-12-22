@@ -283,7 +283,9 @@ takes only wasm values.
   (be-wasm-host's tests and its `:webgpu-web-test`).
 
 A result that holds lists or strings is written through the guest's `cabi_realloc` once the
-call into the `Gpu` is over (`be_wasm_canonical::Owed`), since the guest runs then.
+call into the `Gpu` is over (`be_wasm_canonical::Owed`), since the guest runs then. A V8
+fast-API call may not run the guest, so natively a small wasm function around each such import
+calls the host again when something is owed (be-wasm-host's `owing.rs`).
 
 `Gpu` answers both in `src/webgpu.rs`. wasi:webgpu's WIT is not in
 the repository: buck2 fetches it pinned by its hash (`:webgpu.wit` in

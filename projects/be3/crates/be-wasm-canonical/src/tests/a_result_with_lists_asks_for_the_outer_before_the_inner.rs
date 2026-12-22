@@ -4,7 +4,8 @@ use super::*;
 fn a_result_with_lists_asks_for_the_outer_before_the_inner() {
     // list<string> of "ab" and "", as { pointer, length } at 0.
     let mut guest = Fake::new(256);
-    let mut result = Lowering::new(8, 4);
+    let mut head = [0; 8];
+    let mut result = Lowering::new(&mut head, 4);
     let strings = result.list(0, 0, 2, 8, 4).unwrap();
     result.bytes(strings, 0, b"ab".to_vec()).unwrap();
     result.bytes(strings, 8, Vec::new()).unwrap();

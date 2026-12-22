@@ -28,14 +28,30 @@ impl Guest {
         self.realloc = realloc.dyn_into().ok();
     }
 
-    fn bytes(&mut self) -> &js_sys::Uint8Array {
-        if self.bytes.as_ref().is_some_and(|bytes| bytes.length() == 0) {
-            self.bytes = None;
+    /// How many bytes the guest's memory has, once `bytes` are those it has now. It asks the page
+    /// once, since a call made for every draw asks it.
+    fn size(&mut self) -> u32 {
+        if let Some(length) = self.bytes.as_ref().map(js_sys::Uint8Array::length)
+            && length > 0
+        {
+            return length;
         }
-        self.bytes.get_or_insert_with(|| match &self.memory {
+        let bytes = match &self.memory {
             Some(memory) => js_sys::Uint8Array::new(&memory.buffer()),
             None => js_sys::Uint8Array::new_with_length(0),
-        })
+        };
+        self.bytes.insert(bytes).length()
+    }
+
+    /// The bytes `size` found.
+    fn bytes(&self) -> &js_sys::Uint8Array {
+        self.bytes.as_ref().expect("the memory's size was asked")
+    }
+
+    /// The memory's bytes as they are now.
+    fn current(&mut self) -> js_sys::Uint8Array {
+        self.size();
+        self.bytes().clone()
     }
 }
 
@@ -44,12 +60,16 @@ fn read(bytes: &js_sys::Uint8Array, at: u32, into: &mut [u8]) {
 }
 
 fn write(into: &js_sys::Uint8Array, at: u32, bytes: &[u8]) {
+    // A result that is only its case, as a call made for every draw answers, needs no view made.
+    if let [byte] = bytes {
+        return into.set_index(at, *byte);
+    }
     into.subarray(at, at + bytes.len() as u32).copy_from(bytes);
 }
 
 impl Memory for Shim {
     fn size(&mut self) -> u64 {
-        u64::from(self.guest.bytes().length())
+        u64::from(self.guest.size())
     }
 
     fn read(&mut self, at: u32, into: &mut [u8]) {
@@ -133,7 +153,7 @@ impl Realloc for Owing<'_> {
         let place = realloc.apply(&JsValue::UNDEFINED, &arguments);
         self.bytes = guest(|shim| {
             shim.guest.reallocating = false;
-            Ok(shim.guest.bytes().clone())
+            Ok(shim.guest.current())
         })?;
         match place {
             // An i32 that JavaScript reads as signed.
@@ -155,7 +175,7 @@ fn answered<R>(call: impl FnOnce(&mut Shim) -> Result<R, String>) -> Result<R, J
         }
         let result = call(shim)?;
         let owed = shim.guest.owed.take();
-        Ok((result, owed.map(|owed| (owed, shim.guest.bytes().clone()))))
+        Ok((result, owed.map(|owed| (owed, shim.guest.current()))))
     });
     let mut thrown = None;
     let paid = answer.and_then(|(result, owed)| {

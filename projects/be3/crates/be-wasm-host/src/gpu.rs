@@ -1,7 +1,9 @@
 //! The gpu and transport imports, one host function each, generated from the ABI's own lists
 //! (`gpu_imports!`, `transport_functions!`) as the browser's are. The gpu's lift and lower the
-//! canonical ABI (be-wasm-canonical), and an import whose result may hold lists is always made the
-//! ordinary way: writing one calls the guest (`pay`), which a fast-API function may not.
+//! canonical ABI (be-wasm-canonical). An import whose result may hold lists cannot write one
+//! itself, since that calls the guest, which a fast-API function may not: it answers whether it
+//! owes the guest one, and the guest is given a wasm function around it that calls `pay`, an
+//! ordinary function, when it does (owing.rs).
 //!
 //! Where memories stay put (`engine::memories_stay_put`, `Memory::Fixed`), each is a fast-API
 //! function that V8 calls straight from the guest's code with the import's own arguments and its
@@ -11,17 +13,17 @@
 //! (`State::view_in`).
 //!
 //! A host call that must stop the guest (a trap of the canonical ABI's, or a gpu that could not be
-//! opened) leaves why in
-//! `State::fatal`: an ordinary function throws, and a fast one, which may not throw, terminates its
-//! isolate, which stops the guest at its next call or loop.
+//! opened) leaves why in `State::fatal`: an ordinary function throws, and a fast one, which may not
+//! throw, terminates its isolate, which stops the guest at its next call or loop.
 
 use std::ffi::c_void;
 
-use be_wasm_canonical::Realloc;
 use be_wasm_gpu_host::transport;
 use v8::fast_api::{CFunction, CFunctionInfo, FastApiCallbackOptions, Int64Representation, Type};
+use wasm_encoder::ValType;
 
 use crate::engine::Defined;
+use crate::owing::{self, Owing};
 use crate::state::{Guest, State, View, state_of};
 
 /// A wasm value as a fast-API call and an ordinary call each carry it.
@@ -97,11 +99,31 @@ impl Wasm for f64 {
     }
 }
 
+/// A wasm value an import takes, by its type in wasm.
+trait Argument: Wasm {
+    const VALUE: ValType;
+}
+
+macro_rules! arguments {
+    ($($kind:ty: $value:ident,)*) => {
+        $(impl Argument for $kind {
+            const VALUE: ValType = ValType::$value;
+        })*
+    };
+}
+
+arguments! { i32: I32, u32: I32, i64: I64, u64: I64, f32: F32, f64: F64, }
+
+/// What an import's function returns: its result, or for one that may owe lists, which has none,
+/// whether it does.
 macro_rules! returns {
-    () => {
+    (true) => {
+        i32
+    };
+    (false) => {
         ()
     };
-    ($result:ty) => {
+    (false $result:ty) => {
         $result
     };
 }
@@ -135,110 +157,56 @@ fn answered<R: Default>(
     })
 }
 
-/// The guest while a result's lists are written into it, which its `cabi_realloc` finds room for.
-struct Owing<'a, 's, 'i> {
-    scope: &'a mut v8::PinScope<'s, 'i>,
-    /// The State, held only between calls into the guest.
-    data: v8::Local<'s, v8::Value>,
+/// As `answered`, whether the guest is owed the result's lists.
+fn owed(
+    state: &mut State,
     view: View,
-    /// Whether the guest stopped in `cabi_realloc`, which V8 passes on to its caller.
-    stopped: bool,
+    call: impl FnOnce(&mut Guest<'_>) -> Result<(), String>,
+) -> i32 {
+    answered(state, view, call);
+    i32::from(state.fatal.is_none() && state.owed.is_some())
 }
 
-impl be_wasm_canonical::Memory for Owing<'_, '_, '_> {
-    fn size(&mut self) -> u64 {
-        self.view.size() as u64
-    }
-
-    fn read(&mut self, at: u32, into: &mut [u8]) {
-        self.view.read_into(at, into);
-    }
-
-    fn write(&mut self, at: u32, bytes: &[u8]) {
-        self.view.write_from(at, bytes);
-    }
+macro_rules! answers {
+    (true) => {
+        owed
+    };
+    (false) => {
+        answered
+    };
 }
 
-impl Realloc for Owing<'_, '_, '_> {
-    fn realloc(&mut self, align: u32, size: u32) -> Result<u32, String> {
-        // the function's data is its State (state_of), let go of before the guest runs.
-        let state = unsafe { state_of(self.data) };
-        let realloc = state
-            .realloc
-            .as_ref()
-            .ok_or("the app exports no cabi_realloc")?;
-        let realloc = v8::Local::new(self.scope, realloc);
-        state.reallocating = true;
-        let receiver = v8::undefined(self.scope).into();
-        let arguments = [0, 0, align, size]
-            .map(|argument| v8::Integer::new_from_unsigned(self.scope, argument).into());
-        let place = realloc.call(self.scope, receiver, &arguments);
-        // as above.
-        let state = unsafe { state_of(self.data) };
-        state.reallocating = false;
-        self.stopped = place.is_none();
-        self.view = state.view_in(self.scope);
-        place
-            .and_then(|place| place.int32_value(self.scope))
-            .map(|place| place as u32)
-            .ok_or_else(|| "the app stopped in cabi_realloc".to_owned())
-    }
-}
-
-/// After an ordinary host call: writes what it owes the guest, and throws where it must stop.
-fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, data: v8::Local<'s, v8::Value>, view: View) {
-    // as in Owing.
-    let state = unsafe { state_of(data) };
-    if state.fatal.is_none()
-        && let Some(owed) = state.owed.take()
-    {
-        let mut guest = Owing {
-            scope: &mut *scope,
-            data,
-            view,
-            stopped: false,
-        };
-        let paid = contained(|| owed.pay(&mut guest)).flatten();
-        if guest.stopped {
-            return;
-        }
-        if let Err(trap) = paid {
-            // as above.
-            unsafe { state_of(data) }.fatal.get_or_insert(trap);
-        }
-    }
-    // as above.
+/// Throws, after an ordinary host call, where the guest must stop.
+pub(crate) fn stop<'s>(scope: &mut v8::PinScope<'s, '_>, data: v8::Local<'s, v8::Value>) {
+    // the function's data is its State (state_of).
+    // unsafe(memory)
     if let Some(fatal) = &unsafe { state_of(data) }.fatal {
         throw(scope, &fatal.clone());
     }
 }
 
-/// Makes `defined[module][name]` a host function: fast-API when `fast`, else ordinary.
-fn define<'s>(
+/// A host function: fast-API when `fast`, else ordinary.
+fn function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    defined: &mut Defined<'s>,
-    module: &str,
     name: &str,
     data: v8::Local<'s, v8::Value>,
     slow: impl v8::MapFnTo<v8::FunctionCallback>,
     fast: Option<&'static [CFunction]>,
-) -> Result<(), String> {
+) -> Result<v8::Local<'s, v8::Function>, String> {
     let template = v8::FunctionTemplate::builder(slow).data(data);
     let template = match fast {
         Some(fast) => template.build_fast(scope, fast),
         None => template.build(scope),
     };
-    let function = template
+    template
         .get_function(scope)
-        .ok_or_else(|| format!("{module}.{name} could not be made"))?;
-    defined.define(module, name, function.into());
-    Ok(())
+        .ok_or_else(|| format!("{name} could not be made"))
 }
 
 /// A function making a host function of each `call`, which takes the guest and the import's own
-/// arguments: fast-API when asked, except where one `owes` lists.
+/// arguments, fast-API when asked.
 macro_rules! bind {
-    ($define:ident: $($call:path, $module:expr, $name:expr, $owes:literal,
+    ($define:ident: $($call:path, $module:expr, $name:expr, $owes:tt,
         ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
         pub(crate) fn $define<'s>(
             scope: &mut v8::PinScope<'s, '_>,
@@ -246,17 +214,18 @@ macro_rules! bind {
             data: v8::Local<'s, v8::Value>,
             fast: bool,
         ) -> Result<(), String> {
+            let mut owing: Vec<Owing<'s>> = Vec::new();
             $({
                 extern "C" fn fast_call(
                     _receiver: v8::Local<v8::Value>,
                     $($argument: $kind,)*
                     options: &FastApiCallbackOptions,
-                ) -> returns!($($result)?) {
+                ) -> returns!($owes $($result)?) {
                     // V8 hands a fast call the options of the function it calls, whose
                     // data is its State (state_of).
                     let state = unsafe { state_of(options.data) };
                     let view = state.view();
-                    let result = answered(state, view, |guest| $call(guest, $($argument),*));
+                    let result = answers!($owes)(state, view, |guest| $call(guest, $($argument),*));
                     if state.fatal.is_some() {
                         state.isolate.terminate_execution();
                     }
@@ -277,12 +246,12 @@ macro_rules! bind {
                         index += 1;
                     )*
                     let view = state.view_in(scope);
-                    let result = answered(state, view, |guest| $call(guest, $($argument),*));
-                    finish(scope, arguments.data(), view);
+                    let result = answers!($owes)(state, view, |guest| $call(guest, $($argument),*));
+                    stop(scope, arguments.data());
                     result.give(scope, &mut returned);
                 }
                 const INFO: CFunctionInfo = CFunctionInfo::new(
-                    <returns!($($result)?) as Wasm>::TYPE.as_info(),
+                    <returns!($owes $($result)?) as Wasm>::TYPE.as_info(),
                     &[
                         Type::V8Value.as_info(),
                         $(<$kind as Wasm>::TYPE.as_info(),)*
@@ -291,16 +260,25 @@ macro_rules! bind {
                     Int64Representation::BigInt,
                 );
                 const FAST: [CFunction; 1] = [CFunction::new(fast_call as *const c_void, &INFO)];
-                let fast = (fast && !$owes).then_some(&FAST[..]);
-                define(scope, defined, $module, $name, data, slow_call, fast)?;
+                let fast = fast.then_some(&FAST[..]);
+                let made = function(scope, $name, data, slow_call, fast)?;
+                match $owes {
+                    true => owing.push(Owing {
+                        module: $module,
+                        name: $name,
+                        parameters: vec![$(<$kind as Argument>::VALUE),*],
+                        function: made,
+                    }),
+                    false => defined.define($module, $name, made.into()),
+                }
             })*
-            Ok(())
+            owing::define(scope, defined, data, owing)
         }
     };
 }
 
 macro_rules! bind_gpu {
-    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal,
+    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:tt,
         ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
         bind! { define_gpu: $($glue, $module, $name, $owes, ($($argument: $kind),*) $(-> $result)?;)* }
     };

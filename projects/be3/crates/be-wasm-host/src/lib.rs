@@ -15,6 +15,7 @@ mod gpu;
 mod harness;
 mod instance;
 mod interrupt;
+mod owing;
 mod panic;
 pub mod sandbox;
 mod state;

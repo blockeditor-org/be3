@@ -669,7 +669,7 @@ impl<'a> Generator<'a> {
             #[allow(dead_code, unused_variables)]
             pub(super) fn #function(
                 handles: &mut ::be_wasm_canonical::Handles,
-                lowering: &mut ::be_wasm_canonical::Lowering,
+                lowering: &mut ::be_wasm_canonical::Lowering<'_>,
                 part: usize,
                 offset: usize,
                 value: #ty,
@@ -882,7 +882,8 @@ impl<'a> Generator<'a> {
                 let store = self.lower(ty, 0)?;
                 let last = signature.params.len() - 1;
                 let lower = quote! {
-                    let mut lowered = ::be_wasm_canonical::Lowering::new(#size, #align);
+                    let mut head = [0u8; #size];
+                    let mut lowered = ::be_wasm_canonical::Lowering::new(&mut head, #align);
                     {
                         let handles = ::be_wasm_canonical::Guest::handles(guest);
                         let (lowering, part, offset) = (&mut lowered, 0usize, 0usize);
