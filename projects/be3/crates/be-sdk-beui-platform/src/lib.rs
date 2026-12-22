@@ -14,8 +14,8 @@ use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 use be_sdk::driver::Damage;
 use be_sdk::driver::{Driver, HostServices, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, DescribedAction, Description, EditorHost, Frame, HostView, Input, ShownView, Stopped,
-    TimedInput, ViewHandler, ViewId, ViewPlacement, ViewRef,
+    Claim, Description, EditorHost, Frame, HostView, Input, ShownView, Stopped, TimedInput,
+    ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
@@ -153,7 +153,7 @@ struct ModuleRunner {
     actions: Vec<ActionGroup>,
     actions_version: u64,
     /// What each view last sent of them, at which change.
-    sent_actions: HashMap<ViewRef, (SentActions, Vec<DescribedAction>)>,
+    sent_actions: HashMap<ViewRef, (SentActions, Vec<be_sdk::Action>)>,
     /// Each described view's accessibility nodes as its host holds them: a description sends
     /// only the nodes that changed since (`changed_nodes`), as the host grafts each update onto
     /// what it holds (`be_sdk_app_host::accessibility::Graft`).
@@ -721,8 +721,10 @@ impl ModuleRunner {
     }
 
     /// The view's actions when they changed since it last sent them: those registered in its
-    /// window, and for the main view those registered outside any window too.
-    fn changed_actions(&mut self, id: ViewRef) -> Option<Vec<DescribedAction>> {
+    /// window, and for the main view every other of the group with no window too, which names each
+    /// action of the app once, whichever view it is of: where the view has one of that name, it
+    /// is the view's (two canvases each have an Undo).
+    fn changed_actions(&mut self, id: ViewRef) -> Option<Vec<be_sdk::Action>> {
         let window = self.windows.get(&id).copied();
         let changed = (self.actions_version, window);
         if self
@@ -733,25 +735,39 @@ impl ModuleRunner {
             return None;
         }
         let main = id.view.is_main();
+        let mut own: Vec<_> = self
+            .actions
+            .iter()
+            .filter(|group| window.is_some() && group.window == window)
+            .flat_map(|group| &group.actions)
+            .collect();
+        // Of several of one name, as a "Move" for each tab, the one where the focus is.
+        own.sort_by_key(|action| !action.live);
+        // In that group's order, where what answers innermost to the focus comes first.
+        let named = self
+            .actions
+            .iter()
+            .filter(|group| main && group.window.is_none())
+            .flat_map(|group| &group.actions)
+            .map(|action| {
+                let mine = own.iter().copied().find(|mine| mine.id == action.id);
+                mine.unwrap_or(action)
+            });
         let mut listed = HashSet::default();
-        let mut actions: Vec<DescribedAction> = Vec::new();
-        for group in self.actions.iter().filter(|group| {
-            (window.is_some() && group.window == window) || (main && group.window.is_none())
-        }) {
-            for action in &group.actions {
-                if !listed.insert(action.id.as_str()) {
-                    continue;
-                }
-                actions.push(DescribedAction {
-                    id: action.id.clone(),
-                    label: action.label.clone(),
-                    glyph: action.glyph.clone(),
-                    shortcut: action.shortcut,
-                    enabled: action.enabled,
-                    checked: action.checked,
-                    live: action.live,
-                });
+        let mut actions: Vec<be_sdk::Action> = Vec::new();
+        for action in named.chain(own.iter().copied()) {
+            if !listed.insert(action.id.as_str()) {
+                continue;
             }
+            actions.push(be_sdk::Action {
+                id: action.id.clone(),
+                label: action.label.clone(),
+                glyph: action.glyph.clone().unwrap_or_default(),
+                shortcut: action.shortcut,
+                enabled: action.enabled,
+                checked: action.checked,
+                live: action.live,
+            });
         }
         let sent = self
             .sent_actions
