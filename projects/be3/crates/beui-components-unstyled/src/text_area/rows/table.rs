@@ -1,15 +1,13 @@
 use std::ops::Range;
 
 use beui_text_editor_core::{SynHlColorScope, SynHlStyle, TableLine, TableRow};
-use beui_view::types::Color;
 use beui_view::types::FontId;
 use beui_view::types::GapWidth;
-use beui_view::types::SpanStyle;
 use beui_view::types::TextLayout;
 
 use beui_view::measure::lay_out_text;
 
-use super::{Builder, RowInputs, SpanKind, next_character, style_font};
+use super::{Builder, LeafStyle, RowInputs, SpanKind, TextTone, next_character, style_font};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CellAlign {
@@ -121,7 +119,7 @@ pub(super) fn unseen_width(text: &str, font: FontId) -> f32 {
 }
 
 fn delimiter_font(inputs: &RowInputs) -> FontId {
-    let size = inputs.options.geometry.blocks.delimiter_size * inputs.options.scale();
+    let size = inputs.options.geometry.delimiter_size * inputs.options.scale();
     FontId::monospace(size.max(1.0))
 }
 
@@ -216,16 +214,19 @@ pub fn table_columns(inputs: &RowInputs, start: usize) -> TableColumns {
 }
 
 impl Builder<'_> {
-    fn table_text(&mut self, range: Range<usize>, row: TableRow, color: Option<Color>) -> f32 {
+    fn table_text(&mut self, range: Range<usize>, row: TableRow, unseen: bool) -> f32 {
         let inputs = self.inputs;
         let bytes = &inputs.snapshot.bytes;
         let mut width = 0.0;
         for (range, style) in runs(inputs, range) {
             let text = String::from_utf8_lossy(&bytes[range.clone()]).into_owned();
             let base = self.span_style(style);
-            let shown = SpanStyle {
+            let shown = LeafStyle {
                 font: font_of(inputs, row, style),
-                color: color.unwrap_or(base.color),
+                tone: match unseen {
+                    true => TextTone::Unseen,
+                    false => base.tone,
+                },
                 ..base
             };
             width += text_width(&text, shown.font);
@@ -235,7 +236,7 @@ impl Builder<'_> {
         width
     }
 
-    fn table_gap(&mut self, width: f32, style: SpanStyle) {
+    fn table_gap(&mut self, width: f32, style: LeafStyle) {
         if width > 0.0 {
             self.gap(GapWidth::px(width), style);
         }
@@ -243,7 +244,7 @@ impl Builder<'_> {
 
     /// Lays out the spaces a table row has before its first pipe (past a quote's prefix) as
     /// text, giving where the row's cells start and how wide the spaces were.
-    pub(super) fn table_lead(&mut self, content: Range<usize>, body: SpanStyle) -> (usize, f32) {
+    pub(super) fn table_lead(&mut self, content: Range<usize>, body: LeafStyle) -> (usize, f32) {
         let bytes = &self.inputs.snapshot.bytes;
         let lead = bytes[content.clone()]
             .iter()
@@ -266,11 +267,11 @@ impl Builder<'_> {
         content: Range<usize>,
         columns: &TableColumns,
         origin: f32,
-        body: SpanStyle,
+        body: LeafStyle,
     ) {
         let inputs = self.inputs;
         let bytes = &inputs.snapshot.bytes;
-        let padding = inputs.options.geometry.blocks.cell_padding * inputs.options.scale();
+        let padding = inputs.options.geometry.cell_padding * inputs.options.scale();
         let symbol = SynHlStyle::plain(SynHlColorScope::MarkdownSymbol);
         let pipe = text_width("|", font_of(inputs, table.row, symbol));
         let body_pipe = text_width("|", font_of(inputs, TableRow::Body, symbol));
@@ -287,11 +288,10 @@ impl Builder<'_> {
         // the next cell's content after it, so a caret before a pipe stands beside the content
         // on its left and one after it beside the content on its right; the grid lines are
         // drawn at `edges`, apart from the pipes.
-        let hidden = Some(Color::TRANSPARENT);
         let mut x = origin;
         for (index, cell) in parsed.cells.iter().enumerate() {
             if let Some(pipe_at) = cell.pipe {
-                x += self.table_text(pipe_at..pipe_at + 1, table.row, hidden);
+                x += self.table_text(pipe_at..pipe_at + 1, table.row, true);
             }
             let shown = trimmed(bytes, &cell.range);
             let width = width_of(inputs, table.row, shown.clone());
@@ -305,9 +305,9 @@ impl Builder<'_> {
             let lead_width = width_of(inputs, table.row, lead.clone());
             self.table_gap(edges[index] + padding + offset - lead_width - x, body);
             x = x.max(edges[index] + padding + offset - lead_width);
-            x += self.table_text(lead, table.row, None);
-            x += self.table_text(shown.clone(), table.row, None);
-            x += self.table_text(shown.end..cell.range.end, table.row, None);
+            x += self.table_text(lead, table.row, false);
+            x += self.table_text(shown.clone(), table.row, false);
+            x += self.table_text(shown.end..cell.range.end, table.row, false);
         }
         let mut tail = parsed
             .cells
@@ -316,11 +316,11 @@ impl Builder<'_> {
         // A row that closes before the table's last column closes after its own last cell.
         let closes = parsed.cells.len();
         if let Some(closing) = parsed.closing {
-            x += self.table_text(closing..closing + 1, table.row, hidden);
+            x += self.table_text(closing..closing + 1, table.row, true);
             self.table_gap(edges[closes] + pipe / 2.0 - x, body);
             tail = closing + 1;
         }
-        self.table_text(tail..content.end, table.row, None);
+        self.table_text(tail..content.end, table.row, false);
         self.row.table = Some(RowTable {
             row: table.row,
             last: table.last,

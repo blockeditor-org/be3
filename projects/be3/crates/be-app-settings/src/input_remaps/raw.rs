@@ -77,7 +77,6 @@ pub(super) fn TomlTab(shared: Shared) -> NodeId {
                         state={state}
                         placeholder={EXAMPLE.to_owned()}
                         read_only={shared.read_only}
-                        emoji=false
                     />
                 </ListItem>
                 <Show value={error}>|problem: ReadSignal<String>|
