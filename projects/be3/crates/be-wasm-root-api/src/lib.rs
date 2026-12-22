@@ -482,12 +482,6 @@ pub mod host {
         /// protocol's `surface-spec.render`). The same every call: a root asks
         /// once.
         async fn draws() -> bool;
-        /// Whether the host passes pictures between the instances the root
-        /// spawns (`offer-picture`), which it does natively on its device: the
-        /// web's workers each draw on a device of their own, and pass none. A
-        /// root that hears false asks for no picture. The same every call: a
-        /// root asks once.
-        async fn passes_pictures() -> bool;
         /// Whether the host runs the root without a UI (Android's push receiver, background
         /// sync): the root starts the block stack's instance and relays what the host asks of it
         /// (`push-asks`, `lifecycle`), and makes no surface, answering its frames with no layer.
@@ -685,7 +679,7 @@ pub mod host {
         /// Offers the root's `placer` instance, as `image`, a copy of what the
         /// surface `surface` of the root's `instance` shows (a live preview's
         /// editor's), which it imports by that id: its size, or none where it
-        /// could not be (no picture passes between instances on the web).
+        /// could not be.
         /// Answered once the host's next frame offered it.
         async fn offer_picture(
             instance: u64,

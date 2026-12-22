@@ -17,6 +17,7 @@ wasm-bindgen-futures.workspace = true
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 web-sys = { workspace = true, features = [
     "ImageBitmap",
+    "MessagePort",
     "OffscreenCanvas",
     "OffscreenCanvasRenderingContext2d",
     "Performance",

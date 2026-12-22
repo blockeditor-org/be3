@@ -977,7 +977,7 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
 - **Drawing.** Under a root a preview reads its thumbnail of the stack's instance first
   (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`) and asks its host to
   offer the picture kept (`host.offer-png`, be-host's `serve_thumbnails`), or draws it live
-  where no picture passes between instances (the web): a current one of
+  on a host that draws nothing (`surface.render` false): a current one of
   its place's shape is offered to the placer's app as its picture; otherwise its editor draws
   it for its preview view at the thumbnail's size, `RENDERS_AT_ONCE` at a time in the order
   asked (a place that goes takes its queued render with it), giving up after `RENDER_TIMEOUT`
@@ -988,8 +988,7 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   placed live while it draws keeps its editor. A render that fails (its editor does not open,
   it times out, or its picture is not kept) is remembered per block and `source`
   (`MOST_FAILED` at most) and not run again for that content. A block whose editor draws no
-  preview gets none, and on the web, where no picture passes between apps yet, every preview is
-  drawn live (projects/be3/plans/file_tree_thumbnails.md). A block
+  preview gets none. A block
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
   live too, since its edits would outdate any kept picture (`Settling::live`).
 

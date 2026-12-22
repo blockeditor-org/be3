@@ -129,6 +129,13 @@ export async function boot(options) {
                 shimModule.export_surfaces(Uint32Array.from(data.surfaces));
             } else if (data.kind === "import") {
                 shimModule.import_image(BigInt(data.image), data.bitmap);
+            } else if (data.kind === "import-pixels") {
+                shimModule.import_pixels(BigInt(data.image), data.rgba, data.width, data.height);
+            } else if (data.kind === "picture") {
+                const bitmap = shimModule.take_picture(data.surface);
+                data.port.postMessage(bitmap ?? null, bitmap ? [bitmap] : []);
+            } else if (data.kind === "read") {
+                shimModule.read_picture(data.surface, data.width, data.height, data.port);
             } else if (data.kind === "unimport") {
                 shimModule.forget_image(BigInt(data.image));
             }

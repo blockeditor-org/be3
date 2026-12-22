@@ -333,12 +333,9 @@ struct Core<G> {
     /// last stepped: what it has yet to take in.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     unstepped: bool,
-    /// The pictures the root withdrew (`host.withdraw-picture`): by its placer instance and the
-    /// image.
+    /// The pictures the root withdrew (`host.withdraw-picture`), until its host takes them to
+    /// forget what it holds of them: by its placer instance and the image.
     withdrawn_pictures: Vec<(u64, u64)>,
-    /// The pictures the root asked to offer (`host.offer-picture`), until the host takes them,
-    /// each answered by its id (`thumbnail_replies`).
-    picture_offers: Vec<PictureOffer>,
 }
 
 /// A PNG picture the root asked the host to offer (`host.offer-png`), a block's kept thumbnail,
@@ -352,16 +349,6 @@ pub struct PngOffer {
     /// The image the placer imports it as.
     pub image: u64,
     pub png: Vec<u8>,
-}
-
-/// A picture the root asked the host to offer (`host.offer-picture`): a copy of what the surface
-/// `surface` of its `instance` shows, offered to its `placer` instance as `image`.
-pub struct PictureOffer {
-    pub id: u64,
-    pub instance: u64,
-    pub surface: u32,
-    pub placer: u64,
-    pub image: u64,
 }
 
 /// A picture the root asked to read back and offer for it to keep through the stack's instance
@@ -531,7 +518,6 @@ impl<G: Inline> Core<G> {
             pictures: Vec::new(),
             unstepped: false,
             withdrawn_pictures: Vec::new(),
-            picture_offers: Vec::new(),
         };
         core.received()?;
         Ok(core)
@@ -1039,9 +1025,17 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.png_offers)
     }
 
-    /// The pictures the root asked to keep since the last call.
-    fn take_thumbnail_keeps(&mut self) -> Vec<ThumbnailKeep> {
-        std::mem::take(&mut self.thumbnail_keeps)
+    /// The pictures the root asked to keep that were read back since the last call, each with its
+    /// pixels, or none if they could not be.
+    fn take_thumbnail_keeps(&mut self) -> Vec<(ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
+        let mut read = Vec::new();
+        for (id, pixels) in self.sandbox.take_read() {
+            // One the root canceled meanwhile is kept no more.
+            if let Some(at) = self.thumbnail_keeps.iter().position(|keep| keep.id == id) {
+                read.push((self.thumbnail_keeps.remove(at), pixels));
+            }
+        }
+        read
     }
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
@@ -1072,14 +1066,8 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.withdrawn_pictures)
     }
 
-    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
-    /// answered by its id with `answer_picture_offer`.
-    fn take_picture_offers(&mut self) -> Vec<PictureOffer> {
-        std::mem::take(&mut self.picture_offers)
-    }
-
-    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none. Answers
-    /// whether the root waited for it.
+    /// Answers the root's `host.offer-picture` or `host.offer-png` of `id` with the picture's
+    /// size, or none. Answers whether the root waited for it.
     fn answer_picture_offer(
         &mut self,
         id: u64,
@@ -1414,7 +1402,6 @@ impl<G: Inline> Core<G> {
                         let (id, reply) = self.thumbnail_replies.remove(at);
                         self.png_offers.retain(|asked| asked.id != id);
                         self.thumbnail_keeps.retain(|asked| asked.id != id);
-                        self.picture_offers.retain(|asked| asked.id != id);
                         reply.fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
                         .display_watchers
@@ -1504,6 +1491,10 @@ impl<G: Inline> Core<G> {
             }
         }
         self.unstepped |= self.sandbox.poll(&mut self.connection);
+        for (id, offered) in self.sandbox.take_offered() {
+            let size = |[width, height]: [u32; 2]| be_wasm_host_types::PictureSize { width, height };
+            self.answer_picture_offer(id, offered.map(size));
+        }
     }
 
     fn drawing_op(&self) -> Option<OpId> {
@@ -1753,6 +1744,8 @@ impl<G: Inline> Core<G> {
             } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
+                self.sandbox
+                    .read_surface(id, instance, surface, width, height);
                 self.thumbnail_keeps.push(ThumbnailKeep {
                     id,
                     placer,
@@ -1770,6 +1763,7 @@ impl<G: Inline> Core<G> {
                 image,
                 reply,
             } => {
+                self.sandbox.withdraw(placer, image);
                 self.withdrawn_pictures.push((placer, image));
                 reply.send(&mut self.connection, &());
             }
@@ -1782,13 +1776,8 @@ impl<G: Inline> Core<G> {
             } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
-                self.picture_offers.push(PictureOffer {
-                    id,
-                    instance,
-                    surface,
-                    placer,
-                    image,
-                });
+                self.sandbox
+                    .offer_surface(id, instance, surface, placer, image);
                 self.thumbnail_replies
                     .push((id, ThumbnailReply::Offer(reply)));
             }
@@ -1804,14 +1793,6 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::Draws { reply } => {
                 reply.send(&mut self.connection, &self.draws);
-            }
-            host::embed::Call::PassesPictures { reply } => {
-                // Natively the host copies a picture between instances on its device; the
-                // page's workers each draw on one of their own.
-                reply.send(
-                    &mut self.connection,
-                    &(cfg!(not(target_arch = "wasm32")) && self.draws),
-                );
             }
             host::embed::Call::Background { reply } => {
                 reply.send(&mut self.connection, &self.background);

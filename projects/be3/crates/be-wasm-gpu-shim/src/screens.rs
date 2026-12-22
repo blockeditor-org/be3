@@ -30,6 +30,9 @@ pub(crate) struct Screens {
     /// they present again or not: a canvas made for a surface shows what it last presented.
     due: Vec<u32>,
     exported: Vec<(u32, ImageBitmap)>,
+    /// What the pictures asked for one at a time are drawn on (`picture`): one for them all, since
+    /// each leaves as a bitmap of its own.
+    pictures: Option<Target>,
 }
 
 struct Shown {
@@ -146,6 +149,7 @@ impl Screens {
             exports: HashMap::new(),
             due: Vec::new(),
             exported: Vec::new(),
+            pictures: None,
         };
         Ok((screens, device, queue))
     }
@@ -268,6 +272,14 @@ impl Screens {
             .map_err(|error| format!("a preview could not be taken from its canvas: {error:?}"))
     }
 
+    /// A picture of what `texture` shows now, for another worker's app to import.
+    pub(crate) fn picture(&mut self, texture: &wgpu::Texture) -> Result<ImageBitmap, String> {
+        let mut target = self.pictures.take();
+        let picture = self.export_texture(texture, &mut target);
+        self.pictures = target;
+        picture
+    }
+
     pub(crate) fn import(&self, bitmap: &ImageBitmap) -> wgpu::Texture {
         let size = wgpu::Extent3d {
             width: bitmap.width().max(1),
@@ -299,10 +311,14 @@ impl Screens {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
                 color_space: wgpu::PredefinedColorSpace::Srgb,
-                premultiplied_alpha: true,
+                // WebGL takes a bitmap's pixels as they are, premultiplied as a canvas's bitmap
+                // is, and refuses to be asked for it.
+                premultiplied_alpha: self.atlas.is_none(),
             },
             size,
         );
+        // WebGL copies as it is submitted, by when the bitmap may be closed.
+        self.queue.submit([]);
         texture
     }
 

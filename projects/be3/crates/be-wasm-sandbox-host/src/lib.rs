@@ -231,6 +231,13 @@ pub struct Server {
     /// Whether what the instances serving between passes send waits for the guest's next pass
     /// (`pass_starts`).
     holding: bool,
+    /// What came of the pictures the guest had offered between its instances and read back, until
+    /// they are taken (`take_offered`, `take_read`).
+    offered: Vec<(u64, Option<[u32; 2]>)>,
+    read: Vec<(u64, Option<be_wasm_gpu_host::Pixels>)>,
+    /// The pictures its instances' workers have yet to answer.
+    #[cfg(target_arch = "wasm32")]
+    asked: Vec<web::Asked>,
 }
 
 struct Served {
@@ -311,6 +318,10 @@ impl Server {
             compiling: Vec::new(),
             instances: BTreeMap::new(),
             holding: false,
+            offered: Vec::new(),
+            read: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
+            asked: Vec::new(),
         }
     }
 
@@ -451,44 +462,41 @@ impl Server {
             .surface(surface)
     }
 
+    /// The instance with the op `op`, while it runs, if it was granted a display: one without has
+    /// no pictures to give or take, and a web worker without never answers for one.
+    fn drawing(&self, op: OpId) -> Option<&Instance> {
+        let served = self.instances.get(&op)?;
+        let instance = served.instance.as_ref().ok()?;
+        served.holds.display.is_some().then_some(instance)
+    }
+
     /// Offers the instance with the op `to` a copy of what the surface `surface` of the instance
     /// with the op `from` shows now, as the image `image`, which `to`'s gpu imports by that id
     /// until it is withdrawn (`withdraw`): a picture of a preview the guest shows its placer
-    /// (projects/be3/guides/apps/children.md, Under a root). Answers the picture's size in pixels, or None
-    /// when there is nothing to copy: no display, no such surface, or no such instance to take it.
+    /// (projects/be3/guides/apps/children.md, Under a root). `take_offered` answers it by `id`,
+    /// with the picture's size in pixels, or None when there is nothing to copy: no display, no
+    /// such surface, or no such instance to take it.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn offer_surface(
-        &self,
-        from: OpId,
-        surface: u32,
-        to: OpId,
-        image: u64,
-    ) -> Option<[u32; 2]> {
-        let (device, queue) = &self.holds.display.as_ref()?.device()?;
-        let shown = self.surface(from, surface)?;
-        let target = self.instances.get(&to)?.instance.as_ref().ok()?;
-        // What the surface painted, at its texture's top left: the texture may be larger.
-        let copy = be_wasm_host::copy_texture(device, queue, &shown.texture, shown.size);
-        let size = copy.size();
-        target.offer(image, copy);
-        Some([size.width, size.height])
+    pub fn offer_surface(&mut self, id: u64, from: OpId, surface: u32, to: OpId, image: u64) {
+        let offered = (|| {
+            let (device, queue) = &self.holds.display.as_ref()?.device()?;
+            let shown = self.drawing(from)?.surface(surface)?;
+            let target = self.drawing(to)?;
+            // What the surface painted, at its texture's top left: the texture may be larger.
+            let copy = be_wasm_gpu_host::copy_texture(device, queue, &shown.texture, shown.size);
+            let size = copy.size();
+            target.offer(image, copy);
+            Some([size.width, size.height])
+        })();
+        self.offered.push((id, offered));
     }
 
     /// Offers the instance with the op `to` a picture of `width` by `height` pixels, `rgba` in
     /// rows of RGBA, sRGB, as the image `image` (a block's kept thumbnail). Answers whether it
     /// was offered: not without a display or such an instance, nor for a picture more than
     /// `MAX_PICTURE_SIDE` pixels along a side.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-        let Some((device, queue)) = self
-            .holds
-            .display
-            .as_ref()
-            .and_then(be_wasm_host::Display::device)
-        else {
-            return false;
-        };
-        let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) else {
+        let Some(target) = self.drawing(to) else {
             return false;
         };
         if width == 0
@@ -498,124 +506,149 @@ impl Server {
         {
             return false;
         }
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("thumbnail"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            texture.as_image_copy(),
-            rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: Some(height),
-            },
-            size,
-        );
-        target.offer(image, texture);
-        true
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some((device, queue)) = self
+                .holds
+                .display
+                .as_ref()
+                .and_then(be_wasm_host::Display::device)
+            else {
+                return false;
+            };
+            let picture = be_wasm_gpu_host::picture_of(&device, &queue, rgba, (width, height));
+            target.offer(image, picture);
+            true
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            target.offer_pixels(image, rgba, width, height)
+        }
     }
 
-    /// What the surface `surface` of the instance with the op `from` shows now in the `width` by
-    /// `height` pixels at its top left (what was painted on it, which may be smaller than the
-    /// surface), read back from the GPU as rows of RGBA, with its width and height: the one
-    /// place a picture leaves the GPU, to be kept (a block's thumbnail). It waits for the copy,
-    /// a few hundred pixels across. None without a display, such a surface, or a format it
-    /// reads, or for a painting over `MAX_PICTURE_SIDE` along a side.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_surface(
-        &self,
-        from: OpId,
-        surface: u32,
-        width: u32,
-        height: u32,
-    ) -> Option<(Vec<u8>, u32, u32)> {
-        let (device, queue) = &self.holds.display.as_ref()?.device()?;
-        let shown = &self.surface(from, surface)?.texture;
-        let swapped = match shown.format() {
-            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => false,
-            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => true,
-            _ => return None,
+    /// Reads what the surface `surface` of the instance with the op `from` shows now in the
+    /// `width` by `height` pixels at its top left (what was painted on it, which may be smaller
+    /// than the surface) back from the GPU: the one place a picture leaves it, to be kept (a
+    /// block's thumbnail). `take_read` answers it by `id`. It waits for the copy, a few hundred
+    /// pixels across. None without a display, such a surface, or a format it reads, or for a
+    /// painting over `MAX_PICTURE_SIDE` along a side, which is refused, not cut down.
+    pub fn read_surface(&mut self, id: u64, from: OpId, surface: u32, width: u32, height: u32) {
+        let drawing = match width.max(height) <= MAX_PICTURE_SIDE {
+            true => self.drawing(from),
+            false => None,
         };
-        // What was painted at its top left, within the surface, which may be larger than its
-        // painting. A painting larger than a thumbnail is refused, not cut down.
-        if width.max(height) > MAX_PICTURE_SIDE {
-            return None;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let read = drawing.and_then(|instance| {
+                let (device, queue) = &self.holds.display.as_ref()?.device()?;
+                let shown = &instance.surface(surface)?.texture;
+                let (sender, receiver) = std::sync::mpsc::channel();
+                be_wasm_gpu_host::read_picture(device, queue, shown, (width, height), move |read| {
+                    let _ = sender.send(read);
+                });
+                device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+                receiver.recv().ok()?
+            });
+            self.read.push((id, read));
         }
-        let size = wgpu::Extent3d {
-            width: width.min(shown.width()),
-            height: height.min(shown.height()),
-            depth_or_array_layers: 1,
-        };
-        let (width, height) = (size.width, size.height);
-        if width == 0 || height == 0 {
-            return None;
+        // The page never waits for the worker that reads it.
+        #[cfg(target_arch = "wasm32")]
+        match drawing.and_then(|instance| {
+            instance.read_picture(surface, width, height, Arc::clone(&self.wake))
+        }) {
+            Some(answer) => self.asked.push(web::Asked {
+                from,
+                answer,
+                asks: web::Asks::Read { id },
+            }),
+            None => self.read.push((id, None)),
         }
-        let row = (width * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("thumbnail readback"),
-            size: u64::from(row * height),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("thumbnail readback"),
-        });
-        encoder.copy_texture_to_buffer(
-            shown.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(height),
-                },
-            },
-            size,
-        );
-        queue.submit([encoder.finish()]);
-        let slice = buffer.slice(..);
-        let (sender, receiver) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |mapped| {
-            let _ = sender.send(mapped);
-        });
-        device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-        receiver.recv().ok()?.ok()?;
-        let mapped = slice.get_mapped_range().ok()?;
-        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-        for line in mapped.chunks(row as usize).take(height as usize) {
-            for pixel in line[..(width * 4) as usize].chunks_exact(4) {
-                match swapped {
-                    true => rgba.extend([pixel[2], pixel[1], pixel[0], pixel[3]]),
-                    false => rgba.extend_from_slice(pixel),
-                }
-            }
-        }
-        drop(mapped);
-        buffer.unmap();
-        Some((rgba, width, height))
     }
 
     /// Withdraws the image `image` offered to the instance with the op `to` (`offer_surface`).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn withdraw(&self, to: OpId, image: u64) {
+    pub fn withdraw(&mut self, to: OpId, image: u64) {
         if let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) {
             target.withdraw(image);
         }
+    }
+
+    /// As natively, but the instance's worker takes the picture, a bitmap on the GPU, which the
+    /// page hands `to`'s worker once it comes.
+    #[cfg(target_arch = "wasm32")]
+    pub fn offer_surface(&mut self, id: u64, from: OpId, surface: u32, to: OpId, image: u64) {
+        let asked = self
+            .drawing(to)
+            .and_then(|_| self.drawing(from))
+            .and_then(|instance| instance.take_picture(surface, Arc::clone(&self.wake)));
+        match asked {
+            Some(answer) => self.asked.push(web::Asked {
+                from,
+                answer,
+                asks: web::Asks::Offer { id, to, image },
+            }),
+            None => self.offered.push((id, None)),
+        }
+    }
+
+    /// Withdraws the image `image` offered to the instance with the op `to`, or being offered
+    /// (`offer_surface`).
+    #[cfg(target_arch = "wasm32")]
+    pub fn withdraw(&mut self, to: OpId, image: u64) {
+        let offered = &mut self.offered;
+        self.asked.retain(|asked| match asked.asks {
+            web::Asks::Offer {
+                id,
+                to: placer,
+                image: offering,
+            } if (placer, offering) == (to, image) => {
+                offered.push((id, None));
+                false
+            }
+            _ => true,
+        });
+        if let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) {
+            target.withdraw(image);
+        }
+    }
+
+    /// Takes the pictures the instances' workers answered since: hands each offered on to the
+    /// instance it is for, and says none of those whose instance stopped before it answered.
+    #[cfg(target_arch = "wasm32")]
+    fn settle_pictures(&mut self) {
+        for asked in std::mem::take(&mut self.asked) {
+            let instance = |op| match self.instances.get(&op).map(|served| &served.instance) {
+                Some(Ok(instance)) => Some(instance),
+                _ => None,
+            };
+            let answer = asked.answer.take();
+            if answer.is_none() && instance(asked.from).is_some() {
+                self.asked.push(asked);
+                continue;
+            }
+            match asked.asks {
+                web::Asks::Offer { id, to, image } => {
+                    let offered = answer
+                        .and_then(|bitmap| instance(to)?.offer_bitmap(image, &bitmap));
+                    self.offered.push((id, offered));
+                }
+                web::Asks::Read { id } => {
+                    self.read.push((id, answer.as_ref().and_then(web::pixels)));
+                }
+            }
+        }
+    }
+
+    /// What came of the pictures it was asked to offer (`offer_surface`) since the last call, by
+    /// their ids.
+    pub fn take_offered(&mut self) -> Vec<(u64, Option<[u32; 2]>)> {
+        std::mem::take(&mut self.offered)
+    }
+
+    /// The pictures it was asked to read back (`read_surface`) that came since the last call, by
+    /// their ids, each as rows of RGBA with its width and height.
+    pub fn take_read(&mut self) -> Vec<(u64, Option<be_wasm_gpu_host::Pixels>)> {
+        std::mem::take(&mut self.read)
     }
 
     /// Keeps the textures of the surfaces the instances the guest spawned let go of that
@@ -1190,6 +1223,10 @@ impl Server {
         if !self.compiling.is_empty() {
             return Some("a compile is under way");
         }
+        #[cfg(target_arch = "wasm32")]
+        if !self.asked.is_empty() {
+            return Some("an app has yet to answer a picture of it");
+        }
         self.instances.values().find_map(|served| {
             if served.next.is_some() && !served.received.is_empty() {
                 return Some("an instance's frames wait for the guest that asked for them");
@@ -1265,6 +1302,8 @@ impl Server {
     /// Answers whatever finished since: compiles, and the frames instances sent or why they
     /// stopped. Whether it answered anything, which the guest takes in only once stepped.
     pub fn poll(&mut self, connection: &mut Connection) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        self.settle_pictures();
         let mut answered = false;
         let mut compiling = Vec::with_capacity(self.compiling.len());
         for (compile, answer) in std::mem::take(&mut self.compiling) {

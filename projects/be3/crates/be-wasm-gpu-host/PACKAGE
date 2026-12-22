@@ -109,6 +109,22 @@ write_package_value("rust.crate", {
             ],
             "test_features": [],
         },
+        "wasi": {
+            "binaries": {},
+            "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
+                "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
+                "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
+                "//projects/be3/crates/be-wasm-panic:be-wasm-panic",
+                "//third-party/rust:foldhash-0.2.0",
+                "//third-party/rust:wgpu-30.0.2",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "wasm32-bindgen": {
             "binaries": {},
             "deps": [
