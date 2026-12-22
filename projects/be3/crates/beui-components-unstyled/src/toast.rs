@@ -1,10 +1,11 @@
 use crate::layer_policy::LayerPolicy;
-use be_lib_motion::{Spring, SpringMotion};
+use be_lib_motion::SpringMotion;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use crate::layer_stack::Overlay;
+use crate::settle::{Settle, use_settle};
 use accesskit::{Live, Node, Role};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -113,7 +114,7 @@ pub struct ToastHandle {
 /// is `sticky` or `danger` stays until dismissed.
 ///
 /// A toast comes in from the side of the stack's `edge` (the right but for a
-/// `*Start` edge) and goes back out that way on `spring`, and a drag across it
+/// `*Start` edge) and goes back out that way as `provide_settle` says, and a drag across it
 /// carries it: let go past `TOAST_SWIPE_SHARE` of its width or faster than
 /// `TOAST_SWIPE_SPEED` away from its rest, it flies off the way it was going at
 /// the speed it was let go at, and `on_dismiss` hears it once it is off;
@@ -129,7 +130,6 @@ pub fn Toasts(
     edge: Prop<Edge>,
     /// How far a toast moves to be off the stack.
     travel: Prop<f32>,
-    spring: Spring,
     #[prop(default = String::from("Notifications"))] label: Prop<String>,
     #[prop(default = TOAST_LIMIT)] limit: Prop<usize>,
     on_dismiss: Callback<u64>,
@@ -175,7 +175,7 @@ pub fn Toasts(
         off,
         duration,
         swipe: Swipe {
-            spring,
+            settle: use_settle(),
             side,
             travel,
         },
@@ -242,7 +242,7 @@ pub fn ToastLog(children: Child) -> NodeId {
 
 #[derive(Clone, Copy)]
 struct Swipe {
-    spring: Spring,
+    settle: Settle,
     /// The side a toast comes in from and is sent off to: 1 the right, -1 the left.
     side: Memo<f32>,
     /// How far a toast moves to be off its stack.
@@ -449,7 +449,10 @@ impl Motion {
         };
         let target = self.target(heading);
         motion.displacement = self.offset.get_untracked() - target;
-        let moving = motion.advance(self.swipe.spring, frame.delta.as_secs_f32());
+        let moving = self
+            .swipe
+            .settle
+            .advance(&mut motion, frame.delta.as_secs_f32());
         self.held.borrow_mut().motion = motion;
         let offset = target + motion.displacement;
         let off = match heading {

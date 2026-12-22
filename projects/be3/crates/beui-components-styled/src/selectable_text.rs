@@ -1,12 +1,12 @@
 use crate::context_menu::TextMenuParts;
-use crate::text_area::CARET_WIDTH;
 use crate::theme::use_theme;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_components_unstyled::actions::Chord;
 use beui_components_unstyled::{
-    COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection,
+    COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, SelectionMark, copy_selection,
 };
+use beui_view::nodes::TreeNode;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Rect;
@@ -31,8 +31,23 @@ pub fn SelectableText(
     let theme = use_theme();
     let state = SelectableState::default();
     api.fill(state);
-    let color = create_memo(move || theme.accent_soft.get());
-    let handle_color = create_memo(move || theme.accent.get());
+    let on_mark = move |mark: SelectionMark| {
+        untrack(|| match mark {
+            SelectionMark::Text { text, range } => {
+                text.set_text_selection(range.map(|range| (range, theme.accent_soft.get())));
+            }
+            SelectionMark::Handles { text, handles } => {
+                let color = theme.accent.get();
+                let handles = handles.into_iter().map(|(at, handle)| (at, handle, color));
+                text.set_text_selection_handles(handles.collect());
+            }
+        });
+    };
+    create_effect(move || {
+        theme.accent_soft.track();
+        theme.accent.track();
+        untrack(|| state.mark());
+    });
     let toolbar_at = create_signal(None::<Rect>);
     let copy_label = create_memo(move || copy_key.get().map(Chord::label).unwrap_or_default());
     let select_all_label =
@@ -54,15 +69,7 @@ pub fn SelectableText(
             }}
         >||
             <TextMenuParts grow={child_grow}>
-                <Selectable
-                    state
-                    color
-                    handle_color
-                    caret_width={CARET_WIDTH}
-                    copy_key
-                    select_all_key
-                    on_toolbar={toolbar_at}
-                >
+                <Selectable state on_mark copy_key select_all_key on_toolbar={toolbar_at}>
                     {children}
                 </Selectable>
             </TextMenuParts>

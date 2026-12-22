@@ -2,10 +2,8 @@ use accesskit::{Node, Role};
 
 use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
 use be_lib_datetime::{Date, Weekday};
-use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Direction;
 use beui_view::types::{CursorIcon, Key, KeyPress};
 
 const WEEKS: usize = 6;
@@ -24,7 +22,30 @@ pub enum CalendarMode {
     Years,
 }
 
-pub struct CalendarHeaderHandle {
+impl CalendarMode {
+    /// How many rows of cells its grid has.
+    pub const fn rows(self) -> usize {
+        match self {
+            Self::Days => WEEKS,
+            Self::Months => MONTH_ROWS,
+            Self::Years => YEAR_ROWS,
+        }
+    }
+
+    /// How many cells a row of its grid has.
+    pub const fn columns(self) -> usize {
+        match self {
+            Self::Days => DAYS_PER_WEEK,
+            Self::Months => MONTH_COLUMNS,
+            Self::Years => YEAR_COLUMNS,
+        }
+    }
+}
+
+/// What a [`Calendar`] tells its face.
+pub struct CalendarHandle {
+    /// The days of a week, from its first.
+    pub weekdays: [Weekday; DAYS_PER_WEEK],
     pub month: Memo<Date>,
     pub label: Memo<String>,
     pub month_label: Memo<String>,
@@ -75,9 +96,18 @@ struct State {
     max: Memo<Option<Date>>,
     today: Date,
     first_weekday: Weekday,
+    label: Memo<String>,
 }
 
-/// A month of days, with grids of months and of twenty years behind the title.
+impl State {
+    fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Calendar`"))
+    }
+}
+
+/// A month of days, with grids of months and of twenty years behind the title. Its face places
+/// the [`CalendarGrid`] of the `mode` shown, holding a [`CalendarRow`] for each of the mode's
+/// rows with a [`CalendarCell`] in each column.
 ///
 /// Each cell is a `CompositeItem` on its grid's `Roving`, keyed by its place in the
 /// grid, so a page of another month keeps its cells. Each grid is one Tab stop, at
@@ -99,10 +129,7 @@ pub fn Calendar(
     #[prop(default = Weekday::Monday)] first_weekday: Weekday,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = None)] show: Prop<Option<Date>>,
-    #[prop(default = 0.0)] spacing: f32,
-    header: Render<CalendarHeaderHandle, NodeId>,
-    weekday: RenderFn<Weekday, NodeId>,
-    cell: RenderFn<CalendarCellHandle, NodeId>,
+    #[prop(children)] face: Render<CalendarHandle, NodeId>,
 ) -> NodeId {
     let today = today.get_untracked().unwrap_or_else(crate::today);
     let min = create_memo(move || min.get());
@@ -152,6 +179,12 @@ pub fn Calendar(
         },
     );
     let mode = create_signal(CalendarMode::Days);
+    let shown_month = create_memo(move || active.get().first_of_month());
+    let label = create_memo(move || match mode.get() {
+        CalendarMode::Days => shown_month.get().month_label(),
+        CalendarMode::Months => shown_month.get().year.to_string(),
+        CalendarMode::Years => years_label(first_year.get()),
+    });
     let state = State {
         selected,
         active,
@@ -165,8 +198,10 @@ pub fn Calendar(
         max,
         today,
         first_weekday,
+        label,
     };
     api.fill(CalendarApi(state));
+    provide_context(state);
 
     create_effect(move || {
         if let Some(date) = selected.get() {
@@ -199,12 +234,6 @@ pub fn Calendar(
         }
     });
 
-    let shown_month = create_memo(move || active.get().first_of_month());
-    let label = create_memo(move || match mode.get() {
-        CalendarMode::Days => shown_month.get().month_label(),
-        CalendarMode::Months => shown_month.get().year.to_string(),
-        CalendarMode::Years => years_label(first_year.get()),
-    });
     let month_label = create_memo(move || shown_month.get().month_name().to_owned());
     let year_label = create_memo(move || match mode.get() {
         CalendarMode::Years => years_label(first_year.get()),
@@ -237,7 +266,8 @@ pub fn Calendar(
     let years_open = create_memo(move || mode.get() == CalendarMode::Years);
     let month_toggle_name = toggle_name(month_label, "choose a month", months_open);
     let year_toggle_name = toggle_name(year_label, "choose a year", years_open);
-    let header_node = header.call(CalendarHeaderHandle {
+    face.call(CalendarHandle {
+        weekdays: std::array::from_fn(|at| first_weekday.offset(at as u32)),
         month: shown_month,
         label,
         month_label,
@@ -255,73 +285,64 @@ pub fn Calendar(
         years_open,
         month_toggle_name,
         year_toggle_name,
-    });
+    })
+}
 
-    view! {
-        <List spacing>
-            {header_node}
-            <Match value={mode}>
-                <Case is={CalendarMode::Days}>
-                    <CalendarGrid label=label spacing>
-                        <List direction=Direction::Horizontal spacing>
-                            <ForEach value={(0..DAYS_PER_WEEK).collect::<Vec<_>>()}>|column: usize|
-                                <ListItem grow=1.0>
-                                    <CalendarWeekday
-                                        weekday={first_weekday.offset(column as u32)}
-                                        face={weekday}
-                                    />
-                                </ListItem>
-                            </ForEach>
-                        </List>
-                        <ForEach value={(0..WEEKS).collect::<Vec<_>>()}>|week: usize|
-                            <CalendarWeek state={state} week spacing day={cell} />
-                        </ForEach>
-                    </CalendarGrid>
-                </Case>
-                <Case is={CalendarMode::Months}>
-                    <CalendarGrid label=label spacing>
-                        <ForEach value={(0..MONTH_ROWS).collect::<Vec<_>>()}>|row: usize|
-                            <CalendarMonthRow state={state} row spacing month={cell} />
-                        </ForEach>
-                    </CalendarGrid>
-                </Case>
-                <Case is={CalendarMode::Years}>
-                    <CalendarGrid label spacing>
-                        <ForEach value={(0..YEAR_ROWS).collect::<Vec<_>>()}>|row: usize|
-                            <CalendarYearRow state={state} row spacing year={cell} />
-                        </ForEach>
-                    </CalendarGrid>
-                </Case>
-            </Match>
-        </List>
-    }
+/// The grid of `mode`'s cells in the [`Calendar`] it is placed in.
+#[component]
+pub fn CalendarGrid(mode: CalendarMode, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    let state = State::of("CalendarGrid");
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::Grid);
+        node.set_label(state.label.get());
+        node
+    }));
+    provide_context(Shown(mode));
+    content.call()
+}
+
+#[derive(Clone, Copy)]
+struct Shown(CalendarMode);
+
+/// The column of `weekday` in a grid of days.
+#[component]
+pub fn CalendarWeekday(weekday: Weekday, children: NodeId) -> NodeId {
+    let mut node = Node::new(Role::ColumnHeader);
+    node.set_label(weekday.name());
+    component_accessibility(node);
+    children
 }
 
 #[component]
-fn CalendarYearRow(
-    state: State,
-    row: usize,
-    spacing: f32,
-    year: RenderFn<CalendarCellHandle, NodeId>,
-) -> NodeId {
+pub fn CalendarRow(children: NodeId) -> NodeId {
     component_accessibility(Node::new(Role::Row));
-    view! {
-        <List direction=Direction::Horizontal spacing>
-            <ForEach value={(0..YEAR_COLUMNS).collect::<Vec<_>>()}>|column: usize|
-                <ListItem grow=1.0>
-                    <CalendarYear
-                        state={state}
-                        offset={(row * YEAR_COLUMNS + column) as i32}
-                        face={year}
-                    />
-                </ListItem>
-            </ForEach>
-        </List>
+    children
+}
+
+/// The cell at `at`, counted along the rows, in the [`CalendarGrid`] it is placed in: a day, a
+/// month or a year, by the grid's mode.
+#[component]
+pub fn CalendarCell(
+    at: usize,
+    #[prop(children)] face: Render<CalendarCellHandle, NodeId>,
+) -> NodeId {
+    let Shown(mode) = use_context().expect("a `CalendarCell` is placed in a `CalendarGrid`");
+    let state = State::of("CalendarCell");
+    match mode {
+        CalendarMode::Days => view! {
+            <CalendarDay state offset={at as i64} face />
+        },
+        CalendarMode::Months => view! {
+            <CalendarMonth state number={at as u8 + 1} face />
+        },
+        CalendarMode::Years => view! {
+            <CalendarYear state offset={at as i32} face />
+        },
     }
 }
 
 #[component]
-fn CalendarYear(state: State, offset: i32, face: RenderFn<CalendarCellHandle, NodeId>) -> NodeId {
+fn CalendarYear(state: State, offset: i32, face: Render<CalendarCellHandle, NodeId>) -> NodeId {
     let year = create_memo(move || state.first_year.get() + offset);
     let selected = create_memo(move || {
         state
@@ -357,56 +378,7 @@ fn CalendarYear(state: State, offset: i32, face: RenderFn<CalendarCellHandle, No
 }
 
 #[component]
-fn CalendarGrid(
-    label: Memo<String>,
-    spacing: f32,
-    children: beui_view::reactive::Children<beui_view::reactive::ListItem>,
-) -> NodeId {
-    component_accessibility(create_memo(move || {
-        let mut node = Node::new(Role::Grid);
-        node.set_label(label.get());
-        node
-    }));
-    view! {
-        <List spacing children />
-    }
-}
-
-#[component]
-fn CalendarWeekday(weekday: Weekday, face: RenderFn<Weekday, NodeId>) -> NodeId {
-    let mut node = Node::new(Role::ColumnHeader);
-    node.set_label(weekday.name());
-    component_accessibility(node);
-    view! {
-        <List spacing=0.0>{face.call(weekday)}</List>
-    }
-}
-
-#[component]
-fn CalendarWeek(
-    state: State,
-    week: usize,
-    spacing: f32,
-    day: RenderFn<CalendarCellHandle, NodeId>,
-) -> NodeId {
-    component_accessibility(Node::new(Role::Row));
-    view! {
-        <List direction=Direction::Horizontal spacing>
-            <ForEach value={(0..DAYS_PER_WEEK).collect::<Vec<_>>()}>|column: usize|
-                <ListItem grow=1.0>
-                    <CalendarDay
-                        state={state}
-                        offset={(week * DAYS_PER_WEEK + column) as i64}
-                        face={day}
-                    />
-                </ListItem>
-            </ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn CalendarDay(state: State, offset: i64, face: RenderFn<CalendarCellHandle, NodeId>) -> NodeId {
+fn CalendarDay(state: State, offset: i64, face: Render<CalendarCellHandle, NodeId>) -> NodeId {
     let date = create_memo(move || state.grid_start.get().add_days(offset));
     let selected = create_memo(move || state.selected.get() == Some(date.get()));
     let today = create_memo(move || date.get() == state.today);
@@ -444,30 +416,7 @@ fn CalendarDay(state: State, offset: i64, face: RenderFn<CalendarCellHandle, Nod
 }
 
 #[component]
-fn CalendarMonthRow(
-    state: State,
-    row: usize,
-    spacing: f32,
-    month: RenderFn<CalendarCellHandle, NodeId>,
-) -> NodeId {
-    component_accessibility(Node::new(Role::Row));
-    view! {
-        <List direction=Direction::Horizontal spacing>
-            <ForEach value={(0..MONTH_COLUMNS).collect::<Vec<_>>()}>|column: usize|
-                <ListItem grow=1.0>
-                    <CalendarMonth
-                        state={state}
-                        number={(row * MONTH_COLUMNS + column + 1) as u8}
-                        face={month}
-                    />
-                </ListItem>
-            </ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn CalendarMonth(state: State, number: u8, face: RenderFn<CalendarCellHandle, NodeId>) -> NodeId {
+fn CalendarMonth(state: State, number: u8, face: Render<CalendarCellHandle, NodeId>) -> NodeId {
     let month = create_memo(move || Date::new(state.active.get().year, number, 1));
     let selected = create_memo(move || {
         state

@@ -96,21 +96,12 @@ fn TimeFace(option: TimeOptionHandle) -> NodeId {
 
 #[component]
 pub fn BackSlideFixture() -> NodeId {
-    let open = create_signal(true);
-    let gone = create_signal(0_u32);
-    let report = create_memo(move || format!("Open {} gone {}", open.get(), gone.get()));
+    let backs = create_signal(0_u32);
+    let report = create_memo(move || format!("Back {}", backs.get()));
     view! {
         <List spacing=Space::Md>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button label="Close" on_click={move || open.set(false)} />
-                <Button label="Reopen" on_click={move || open.set(true)} />
-            </List>
             <Frame width=Size::Custom(300.0) height=Size::Custom(120.0)>
-                <BackSlide
-                    open={open}
-                    enters=false
-                    on_gone={move || gone.update(|gone| *gone += 1)}
-                >
+                <BackSlide on_back={move || backs.update(|backs| *backs += 1)}>
                     <Card @test_id="back_slide.page">
                         <Text>"A folder"</Text>
                     </Card>

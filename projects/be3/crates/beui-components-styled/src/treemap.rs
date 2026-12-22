@@ -13,7 +13,8 @@ use crate::text::{Text, TextColor, TextSize};
 use crate::tokens::{Length, Size, Space, Stroke};
 
 const SPACING: Space = Space::Sm;
-const GAP: Space = Space::Xs2;
+/// Around each tile, so neighbours stand twice this apart.
+const TILE_MARGIN: Space = Space::Custom(1.0);
 const TILE_PADDING: Space = Space::Xs;
 const LABEL_WIDTH: Size = Size::Xl;
 const LABEL_HEIGHT: Size = Size::Md;
@@ -38,14 +39,12 @@ pub fn Treemap<K>(
 where
     K: Clone + Eq + Hash + std::fmt::Display + 'static,
 {
-    let gap = GAP.px();
     let top = label.clone();
     view! {
         <unstyled::Treemap
             items
             path
             describe=format
-            gap
             label
             tile_test_id
             tile={move |handle: TreemapTileHandle<K>| view! {
@@ -123,8 +122,9 @@ where
             },
         );
     let border = Some(Border::new(ColorRole::Border).width(Stroke::Hairline));
-    let (label_width, label_height, detail_height) =
-        (LABEL_WIDTH.px(), LABEL_HEIGHT.px(), DETAIL_HEIGHT.px());
+    let (label_width, label_height, detail_height) = [LABEL_WIDTH, LABEL_HEIGHT, DETAIL_HEIGHT]
+        .map(|least| least.px() + 2.0 * TILE_MARGIN.px())
+        .into();
     let labelled = create_memo(move || {
         size.get()
             .is_some_and(|size| size.x >= label_width && size.y >= label_height)
@@ -135,25 +135,27 @@ where
     let label = create_memo(move || tile.with(|tile| tile.label.clone()));
     let detail = create_memo(move || format.call(tile.with(|tile| tile.size)));
     view! {
-        <Frame
-            width=Length::FILL
-            height=Length::FILL
-            fill
-            border
-            focus={focused}
-            radius=Radius::Sm
-            padding=TILE_PADDING
-        >
-            <List spacing=Space::None>
-                <Show value={labelled}>
-                    <Text size=TextSize::Xs overflow=Overflow::Ellipsis>{label}</Text>
-                </Show>
-                <Show value={detailed}>
-                    <Text size=TextSize::Xs color=TextColor::Muted overflow=Overflow::Ellipsis>
-                        {detail}
-                    </Text>
-                </Show>
-            </List>
+        <Frame width=Length::FILL height=Length::FILL padding=TILE_MARGIN>
+            <Frame
+                width=Length::FILL
+                height=Length::FILL
+                fill
+                border
+                focus={focused}
+                radius=Radius::Sm
+                padding=TILE_PADDING
+            >
+                <List spacing=Space::None>
+                    <Show value={labelled}>
+                        <Text size=TextSize::Xs overflow=Overflow::Ellipsis>{label}</Text>
+                    </Show>
+                    <Show value={detailed}>
+                        <Text size=TextSize::Xs color=TextColor::Muted overflow=Overflow::Ellipsis>
+                            {detail}
+                        </Text>
+                    </Show>
+                </List>
+            </Frame>
         </Frame>
     }
 }
