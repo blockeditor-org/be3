@@ -14,7 +14,7 @@ fn shown_in(child: u64, instance: u64, editor: u64) -> ShownChild {
         error: None,
         preview: be_wasm_stack_api::ShownPreview::None,
         picture: None,
-        intrinsic: None,
-        menu: Vec::new(),
+        room: None,
+        frame: Vec::new(),
     }
 }

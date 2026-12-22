@@ -806,7 +806,6 @@ impl Serving {
                 let answering = self.answering(instance, reply);
                 match self.is_shell(instance) {
                     true => {
-                        host.ask_phone_layout(&self.app_id, instance, on);
                         self.phone_layout = on;
                         answering.send(Ok(()));
                     }
