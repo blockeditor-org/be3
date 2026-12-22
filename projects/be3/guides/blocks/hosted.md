@@ -155,6 +155,9 @@ guarantees:
   other kind, so a participant that falls to Join handshakes again as a member.
   The app may show which account hosts, since it is checked as one
   (projects/be3/decisions/share_links_are_an_out_of_band_start.md).
+- **A Join editor that falls behind loses the channel, not a message.** One that
+  leaves `EVENTS_KEPT` events untaken hears `closed` after them, and its device
+  joins again once it took them (`projects/be3/crates/be-host-stack/src/joining.rs`).
 
 ### Who hosts
 
