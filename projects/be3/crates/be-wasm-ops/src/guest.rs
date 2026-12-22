@@ -10,11 +10,10 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-use serde::Serialize;
+use be_wasm_schema::{Decode, Encode};
 
 use crate::{
-    Connection, Incoming, Method, OpError, OpId, Outcome, Side, Started, encode, scrub,
-    wire::{Decode, Plain},
+    Connection, Incoming, Method, OpError, OpId, Outcome, Side, Started, decode, encode, scrub,
 };
 
 pub type LocalFuture<T> = Pin<Box<dyn Future<Output = T>>>;
@@ -594,7 +593,7 @@ pub fn end(resource: OpId) {
 /// Starts a call of `method` with `args` at once: its `Start` frame is queued as this is called,
 /// before the answer is first awaited, so calls go out in the order they were made, whenever
 /// each is awaited or spawned.
-pub fn call<T, S: Decode<T>, A: Serialize>(method: Method, args: &A) -> Pending<T, S> {
+pub fn call<T, A: Encode>(method: Method, args: &A) -> Pending<T> {
     let inner = current();
     let op = inner.start(method, encode(args));
     Pending {
@@ -608,7 +607,7 @@ pub fn call<T, S: Decode<T>, A: Serialize>(method: Method, args: &A) -> Pending<
 /// Starts a stream of `method` with `args` at once: its `Start` frame is queued as this is
 /// called, before its first item is awaited, so it goes out in order with the calls made around
 /// it.
-pub fn stream<T, S: Decode<T>, A: Serialize>(method: Method, args: &A) -> Stream<T, S> {
+pub fn stream<T, A: Encode>(method: Method, args: &A) -> Stream<T> {
     let inner = current();
     let op = inner.start(method, encode(args));
     Stream {
@@ -622,7 +621,7 @@ pub fn stream<T, S: Decode<T>, A: Serialize>(method: Method, args: &A) -> Stream
 
 /// Opens a resource with `method` and `args` at once: its `Start` frame is queued as this is
 /// called, so it goes out in order with the calls made around it.
-pub fn open<A: Serialize>(method: Method, args: &A) -> Resource {
+pub fn open<A: Encode>(method: Method, args: &A) -> Resource {
     let inner = current();
     let op = inner.start(method, encode(args));
     Resource { op, inner }
@@ -654,14 +653,14 @@ impl Drop for Resource {
 }
 
 #[must_use = "dropping a call asks the other side to cancel it; `.detach()` says nobody waits for its answer"]
-pub struct Pending<T, S = Plain> {
+pub struct Pending<T> {
     op: OpId,
     inner: Rc<Inner>,
     finished: bool,
-    value: PhantomData<fn() -> (T, S)>,
+    value: PhantomData<fn() -> T>,
 }
 
-impl<T, S> Pending<T, S> {
+impl<T> Pending<T> {
     pub fn op(&self) -> OpId {
         self.op
     }
@@ -672,9 +671,9 @@ impl<T, S> Pending<T, S> {
     }
 }
 
-impl<T, S> Unpin for Pending<T, S> {}
+impl<T> Unpin for Pending<T> {}
 
-impl<T, S: Decode<T>> Future for Pending<T, S> {
+impl<T: for<'any> Decode<'any>> Future for Pending<T> {
     type Output = Result<T, OpError>;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
@@ -692,7 +691,7 @@ impl<T, S: Decode<T>> Future for Pending<T, S> {
                 calls.remove(&self.op);
                 drop(calls);
                 self.finished = true;
-                Poll::Ready(outcome.decode_as::<S, T>())
+                Poll::Ready(outcome.decode())
             }
             None => {
                 call.waker = Some(context.waker().clone());
@@ -702,7 +701,7 @@ impl<T, S: Decode<T>> Future for Pending<T, S> {
     }
 }
 
-impl<T, S> Drop for Pending<T, S> {
+impl<T> Drop for Pending<T> {
     fn drop(&mut self) {
         if !self.finished {
             self.inner.forget(self.op);
@@ -710,20 +709,20 @@ impl<T, S> Drop for Pending<T, S> {
     }
 }
 
-pub struct Stream<T, S = Plain> {
+pub struct Stream<T> {
     op: OpId,
     inner: Rc<Inner>,
     finished: bool,
     failed: Option<OpError>,
-    item: PhantomData<fn() -> (T, S)>,
+    item: PhantomData<fn() -> T>,
 }
 
-impl<T, S: Decode<T>> Stream<T, S> {
+impl<T: for<'any> Decode<'any>> Stream<T> {
     pub fn op(&self) -> OpId {
         self.op
     }
 
-    pub fn recv(&mut self) -> Next<'_, T, S> {
+    pub fn recv(&mut self) -> Next<'_, T> {
         Next { stream: self }
     }
 
@@ -761,7 +760,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
                 .connection
                 .borrow_mut()
                 .credit(self.op, granted.0, granted.1);
-            let decoded = crate::wire::decode::<S, T>(&item);
+            let decoded = decode(&item);
             // The item lives on only in what it was decoded into: it may hold a secret.
             scrub(&mut item);
             return Poll::Ready(decoded);
@@ -780,7 +779,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
     }
 }
 
-impl<T, S> Drop for Stream<T, S> {
+impl<T> Drop for Stream<T> {
     fn drop(&mut self) {
         if !self.finished {
             self.inner.forget(self.op);
@@ -788,11 +787,11 @@ impl<T, S> Drop for Stream<T, S> {
     }
 }
 
-pub struct Next<'a, T, S = Plain> {
-    stream: &'a mut Stream<T, S>,
+pub struct Next<'a, T> {
+    stream: &'a mut Stream<T>,
 }
 
-impl<T, S: Decode<T>> Future for Next<'_, T, S> {
+impl<T: for<'any> Decode<'any>> Future for Next<'_, T> {
     type Output = Option<T>;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {

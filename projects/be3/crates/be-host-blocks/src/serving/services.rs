@@ -16,7 +16,6 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::wire;
 use uuid::Uuid;
 
 use super::{InstanceRole, Serving, ServingHost, can_view, editable};
@@ -88,15 +87,15 @@ fn made_state(block: Uuid, created_by: &Option<String>) -> Made {
     }
 }
 
-struct Answering<T, E = wire::Schema> {
+struct Answering<T> {
     sender: host::Post<Delivered>,
     epoch: u64,
     instance: EditorInstanceId,
-    reply: Reply<T, E>,
+    reply: Reply<T>,
     aborted: AbortFlag,
 }
 
-impl<T, E> Answering<T, E> {
+impl<T> Answering<T> {
     fn withdrawn(&self) -> bool {
         self.aborted.aborted()
     }
@@ -111,16 +110,16 @@ impl<T, E> Answering<T, E> {
     }
 }
 
-impl<T, E: wire::Encode<T>> Answering<T, E> {
+impl<T: be_wasm_schema::Encode> Answering<T> {
     fn send(self, answer: T) {
         if !self.withdrawn() {
-            let outcome = Outcome::Ok(wire::encode::<E, T>(&answer).into());
+            let outcome = Outcome::returned(&answer);
             self.deliver(Answer::Done(outcome));
         }
     }
 }
 
-impl<T, E: wire::Encode<Result<T, Failure>>> Answering<Result<T, Failure>, E> {
+impl<T: be_wasm_schema::Encode> Answering<Result<T, Failure>> {
     fn send_or_fail(self, answer: Result<T, String>) {
         self.send(answer.map_err(Failure::Failed));
     }
@@ -197,7 +196,7 @@ impl ListedRevisions {
 #[derive(Default)]
 pub struct RevisionPreview {
     opened: Option<Result<Uuid, Failure>>,
-    asked: Option<Reply<Result<[u8; 16], Failure>, be_sdk_api::ops::wire::Schema>>,
+    asked: Option<Reply<Result<[u8; 16], Failure>>>,
 }
 
 impl RevisionPreview {
@@ -259,11 +258,7 @@ impl Serving {
         aborted
     }
 
-    fn answering<T, E: wire::Encode<T>>(
-        &mut self,
-        instance: EditorInstanceId,
-        reply: Reply<T, E>,
-    ) -> Answering<T, E> {
+    fn answering<T>(&mut self, instance: EditorInstanceId, reply: Reply<T>) -> Answering<T> {
         let aborted = self.work(instance, reply.op()).flag();
         Answering {
             sender: self.mail.answers.1.clone(),
@@ -274,7 +269,7 @@ impl Serving {
         }
     }
 
-    fn answer_now<T, E: wire::Encode<T>>(&mut self, reply: Reply<T, E>, answer: T) {
+    fn answer_now<T: be_wasm_schema::Encode>(&mut self, reply: Reply<T>, answer: T) {
         self.services.answers.push(reply.answer(&answer));
     }
 
@@ -1053,14 +1048,14 @@ impl Serving {
                         ..imported
                     })
                 });
-                Outcome::returned_as::<wire::Schema, _>(&imported)
+                Outcome::returned(&imported)
             }
             Answer::Listed(listed) => {
                 let listed = listed.map(|mut listed| {
                     listed.visit_block_ids(&mut |_, id| *id = self.local(instance, *id));
                     listed
                 });
-                Outcome::returned_as::<wire::Schema, _>(&listed)
+                Outcome::returned(&listed)
             }
         };
         if live {

@@ -42,14 +42,13 @@ use be_sdk_api::ops::Side;
 use be_sdk_api::ops::Started;
 use be_sdk_api::ops::Ticket;
 use be_sdk_api::ops::is_relayed;
-use be_sdk_api::ops::wire;
 use be_sdk_api::shell::embed::Call as ShellCall;
 
 #[derive(Default)]
 struct Held {
     owners: HashMap<OpId, EditorInstanceId>,
     watches: BTreeMap<OpId, Watch<Encoded>>,
-    producers: HashMap<OpId, Producer<Vec<u8>, wire::Schema>>,
+    producers: HashMap<OpId, Producer<Vec<u8>>>,
     sends: HashMap<OpId, OpId>,
 }
 
@@ -61,11 +60,11 @@ pub struct Service {
 
 pub struct Wire {
     connection: Connection,
-    connecting: Option<Reply<be_sdk_api::HelloAccepted, wire::Schema>>,
+    connecting: Option<Reply<be_sdk_api::HelloAccepted>>,
     editors: HashMap<EditorInstanceId, Editor>,
     draws: BTreeMap<OpId, Awaited>,
     answering: BTreeMap<OpId, (EditorInstanceId, Answering)>,
-    painting: HashMap<OpId, Ticket<Vec<u8>, wire::Schema>>,
+    painting: HashMap<OpId, Ticket<Vec<u8>>>,
     published: HashMap<OpId, PublishedWatch>,
     extensions: Vec<String>,
     preferences: Watch<Preferences>,
@@ -83,7 +82,7 @@ pub struct Wire {
     /// thing sent to the app rather than alone, since an answer alone would step
     /// the app for nothing: each frame it draws sends `laid-out`. Every other call
     /// the host answers as soon as it can.
-    acks: Vec<Reply<(), wire::Schema>>,
+    acks: Vec<Reply<()>>,
     hearing: Vec<(EditorInstanceId, EditorEvent)>,
     /// Whether the host offers a published interface of an extension the app is granted
     /// (`offering`); none unless it says so.
@@ -109,12 +108,9 @@ struct Forwarding {
 type PublishedWatch = (EditorInstanceId, MethodId, Watch<Encoded>);
 
 enum Answering {
-    Created(Ticket<Result<[u8; 16], Failure>, wire::Schema>),
-    Regenerated(Ticket<Result<(), Failure>, wire::Schema>),
-    Rendered(
-        u64,
-        Ticket<Option<be_sdk_api::clipboard::ClipBody>, wire::Schema>,
-    ),
+    Created(Ticket<Result<[u8; 16], Failure>>),
+    Regenerated(Ticket<Result<(), Failure>>),
+    Rendered(u64, Ticket<Option<be_sdk_api::clipboard::ClipBody>>),
 }
 
 impl Answering {
@@ -583,10 +579,7 @@ impl Wire {
 
     pub fn accepted(&mut self, send: OpId) {
         if self.held.sends.remove(&send).is_some() {
-            self.connection.complete(
-                send,
-                Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
-            );
+            self.connection.complete(send, Outcome::returned(&()));
         }
     }
 
@@ -743,7 +736,7 @@ impl Wire {
             let head = FrameHead::of(&frame).map_err(|error| {
                 format!("the host relayed a frame that did not decode: {error}")
             })?;
-            if let FrameHead::Complete { op } = head {
+            if let FrameHead::Complete { op, .. } = head {
                 self.forwarding.ops.remove(&op);
             }
             self.forwarding.relayed = true;
@@ -780,9 +773,9 @@ impl Wire {
             }
             FrameHead::Start { .. } => false,
             FrameHead::Yield { op }
-            | FrameHead::Complete { op }
+            | FrameHead::Complete { op, .. }
             | FrameHead::Cancel { op }
-            | FrameHead::Credit { op } => is_relayed(op) || ops.contains(&op),
+            | FrameHead::Credit { op, .. } => is_relayed(op) || ops.contains(&op),
         };
         if forwarded {
             self.forwarding.frames.push(frame.to_vec());
@@ -891,11 +884,8 @@ impl Wire {
                 }
                 match (self.draws.remove(&op), outcome) {
                     (Some(Awaited::Draw), Outcome::Ok(bytes)) => {
-                        let commit: be_sdk_api::PresentCommit = be_sdk_api::ops::wire::decode::<
-                            be_sdk_api::ops::wire::Schema,
-                            _,
-                        >(&bytes)
-                        .ok_or("the app answered a draw with a present that did not decode")?;
+                        let commit: be_sdk_api::PresentCommit = be_sdk_api::ops::decode(&bytes)
+                            .ok_or("the app answered a draw with a present that did not decode")?;
                         heard.push(Heard::Presented(commit));
                     }
                     (Some(Awaited::Shutdown), Outcome::Ok(_)) => heard.push(Heard::ShutDown),

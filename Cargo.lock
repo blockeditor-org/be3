@@ -1541,6 +1541,7 @@ dependencies = [
  "be-wasm-host",
  "be-wasm-ops",
  "be-wasm-sandbox-api",
+ "be-wasm-schema",
  "futures-util",
  "pollster",
  "serde",
@@ -1728,6 +1729,7 @@ dependencies = [
  "be-type-text",
  "be-wasm-host-types",
  "be-wasm-ops",
+ "be-wasm-schema",
  "be-wasm-stack-api",
  "pollster",
  "serde_json",
@@ -2537,6 +2539,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-manifest",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -2695,6 +2698,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
+ "be-wasm-schema",
  "be-wasm-stack-api",
  "uuid",
 ]
@@ -3884,9 +3888,7 @@ dependencies = [
  "be-wasm-interface",
  "be-wasm-schema",
  "futures-core",
- "postcard",
  "serde",
- "serde_bytes",
 ]
 
 [[package]]

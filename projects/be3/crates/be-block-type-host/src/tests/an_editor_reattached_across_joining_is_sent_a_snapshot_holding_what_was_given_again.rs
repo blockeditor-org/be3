@@ -11,13 +11,7 @@ fn sent_to(shared: &Arc<Mutex<Quiet>>, editor: u64) -> Vec<ToEditor> {
     frames
         .into_iter()
         .filter(|(to, _)| *to == editor)
-        .filter_map(|(_, frame)| {
-            frame
-                .split_first_chunk::<4>()
-                .filter(|(length, payload)| u32::from_be_bytes(**length) as usize == payload.len())
-                .and_then(|(_, payload)| ToEditor::decode(payload))
-                .or_else(|| ToEditor::decode(&frame))
-        })
+        .filter_map(|(_, frame)| ToEditor::decode(&frame))
         .collect()
 }
 

@@ -26,13 +26,13 @@ struct Caller(pub(crate) be_wasm_ops::OpId);
 impl Caller {
     fn call(&mut self) -> Produced<Infallible> {
         self.0 += 1;
-        let frame = be_wasm_ops::encode_frame(&be_wasm_ops::Frame::Start {
+        let frame = be_wasm_ops::FrameHead::Start {
             op: self.0,
             parent: None,
             method: METHOD,
             standing: false,
-            args: Vec::new(),
-        });
+        }
+        .frame(&[]);
         Produced::sent(vec![frame], StepTime::default())
     }
 }

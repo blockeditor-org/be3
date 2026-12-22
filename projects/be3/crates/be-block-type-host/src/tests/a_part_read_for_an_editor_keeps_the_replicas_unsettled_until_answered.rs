@@ -63,10 +63,7 @@ fn a_part_read_for_an_editor_keeps_the_replicas_unsettled_until_answered() {
         while read.is_none() {
             replicas.pump((&peer, &shared)).await;
             for (to, frame) in std::mem::take(&mut shared.lock().unwrap().frames) {
-                let message = frame
-                    .split_first_chunk::<4>()
-                    .and_then(|(_, payload)| ToEditor::decode(payload))
-                    .or_else(|| ToEditor::decode(&frame));
+                let message = ToEditor::decode(&frame);
                 if to == editor
                     && let Some(ToEditor::Range { result, .. }) = message
                 {

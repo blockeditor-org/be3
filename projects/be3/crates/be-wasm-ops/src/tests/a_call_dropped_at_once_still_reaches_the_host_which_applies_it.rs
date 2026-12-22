@@ -5,7 +5,7 @@ fn a_call_dropped_at_once_still_reaches_the_host_which_applies_it() {
     let executor = guest::Executor::new(Box::new(|_, _| {
         guest::Serve::Done(Outcome::Err(OpError::Unsupported))
     }));
-    executor.enter(|| drop(guest::call::<(), wire::Plain, _>(method("test#note"), &())));
+    executor.enter(|| drop(guest::call::<(), _>(method("test#note"), &())));
     let mut host = Connection::new(Side::Host);
     let mut outbound = Vec::new();
     executor.step(Vec::new(), &mut outbound).unwrap();
@@ -21,7 +21,7 @@ fn a_call_dropped_at_once_still_reaches_the_host_which_applies_it() {
         host.is_serving(noted.op),
         "the call took effect when it was made, so the host still answers it"
     );
-    host.complete(noted.op, Outcome::returned_as::<wire::Plain, _>(&()));
+    host.complete(noted.op, Outcome::returned(&()));
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     assert!(outbound.is_empty(), "the guest ignores the late answer");
 }

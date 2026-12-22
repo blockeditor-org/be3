@@ -556,11 +556,8 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         }
         // The replica answers a resend with a snapshot, as it does an editor that lacks its
         // content, and a link not attached yet is attached, which sends one.
-        self.serving.replica_frame(
-            instance,
-            block,
-            be_sdk_type_api::encode_frame(&super::FromEditor::Resend),
-        );
+        self.serving
+            .replica_frame(instance, block, super::FromEditor::Resend.encode());
     }
 
     fn replica_ended(&mut self, instance: EditorInstanceId, block: Uuid) {

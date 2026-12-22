@@ -34,11 +34,9 @@ fn a_granted_instance_hears_what_is_published_and_its_calls_are_taken() {
         "told each change: {completed:?}"
     );
 
-    let args = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
-        &be_sdk_api::desktop::power::__args::PowerRequestArgs {
-            action: PowerAction::Lock,
-        },
-    );
+    let args = be_sdk_api::ops::encode(&be_sdk_api::desktop::power::__args::PowerRequestArgs {
+        action: PowerAction::Lock,
+    });
     let (call, accepted) = ends.start(
         None,
         be_sdk_api::desktop::power::__args::POWER_REQUEST,

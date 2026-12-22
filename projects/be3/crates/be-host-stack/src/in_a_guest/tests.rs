@@ -219,9 +219,9 @@ impl Served {
     }
 
     /// What the guest answered `ticket`, waiting for it.
-    fn answer<T, S: be_wasm_ops::wire::Decode<T>>(
+    fn answer<T: for<'any> be_wasm_schema::Decode<'any>>(
         &mut self,
-        ticket: be_wasm_ops::Ticket<T, S>,
+        ticket: be_wasm_ops::Ticket<T>,
     ) -> T {
         loop {
             if let Some(outcome) = self.completed.remove(&ticket.op()) {

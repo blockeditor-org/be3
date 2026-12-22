@@ -53,11 +53,11 @@ calls return into their caller synchronously, which only a host on the guest's o
 `Yield`, `Complete`, `Cancel`, `Credit`). Every op ends with exactly one
 `Complete`, also after a `Cancel`, which is only a request: the callee answers
 `Canceled` or the real result. An op started under a parent is canceled when
-the parent ends. A frame is a postcard envelope with a length prefix, stable only within one
-source tree; what it carries (arguments, an answer, a stream's items) is in be-wasm-schema's
-format. Every site names that encoding (`Reply<T, S>`, `Ticket<T, S>`, `Outcome::decode_as`): be-sdk-type-api exports
-`Wire` and its `Reply`, `Ticket` and `Outlets` with it. A stream or a resource that ends well
-ends with `Outcome::ended()`, no bytes in any protocol, as nothing decodes an end.
+the parent ends. A frame is its head (`FrameHead`: which frame, its op, a start's parent and
+method) behind a byte of its length, then what it carries (arguments, an answer, a stream's
+items) as its sender encoded it, so a hop that only relays reads the head alone. All of it is in
+be-wasm-schema's format, stable only within one source tree. A stream or a resource that ends
+well ends with `Outcome::ended()`, no bytes, as nothing decodes an end.
 
 Streams are back-pressured by a window of items and bytes; out of credit the
 producer's send answers `WouldBlock` and the producer keeps the item. A host

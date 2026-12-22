@@ -9,9 +9,7 @@ fn wifi(request: WifiRequest) -> Started {
         0,
         None,
         be_sdk_api::desktop::wifi::__args::WIFI_REQUEST,
-        be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
-            &be_sdk_api::desktop::wifi::__args::WifiRequestArgs { request },
-        ),
+        be_sdk_api::ops::encode(&be_sdk_api::desktop::wifi::__args::WifiRequestArgs { request }),
     )
 }
 

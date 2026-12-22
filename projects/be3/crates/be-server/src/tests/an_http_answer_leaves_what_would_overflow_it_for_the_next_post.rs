@@ -65,8 +65,8 @@ fn answered(frames: &[Vec<u8>]) -> usize {
         .iter()
         .filter(|frame| {
             matches!(
-                be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame),
-                Ok(be_wasm_ops::Frame::Complete { .. })
+                be_wasm_ops::FrameHead::of(frame),
+                Ok(be_wasm_ops::FrameHead::Complete { .. })
             )
         })
         .count()

@@ -8,11 +8,10 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::wire;
+use be_sdk_api::ops::encode;
 use be_sdk_app_host::wire::Wire;
 
 type BodyItem = Result<Vec<u8>, Failure>;
-type BodyEncoding = wire::Schema;
 
 /// A request the editor sent with `EditorHost::fetch`, whole as it asked, which the test
 /// answers with `BeuiTest::respond` or `BeuiTest::fail_fetch`.
@@ -30,7 +29,7 @@ impl Fetch {
 
 struct Held {
     head: Option<Result<ResponseHead, Failure>>,
-    asked: Option<Reply<Result<ResponseHead, Failure>, be_sdk_api::ops::wire::Schema>>,
+    asked: Option<Reply<Result<ResponseHead, Failure>>>,
     /// The body's stream, by its op, once the editor asked for it.
     body: Option<OpId>,
     /// The body's items, each encoded as the stream yields it.
@@ -103,7 +102,7 @@ impl Fetches {
         held.items.extend(
             chunks
                 .into_iter()
-                .map(|chunk| wire::encode::<BodyEncoding, BodyItem>(&Ok(chunk))),
+                .map(|chunk| encode::<BodyItem>(&Ok(chunk))),
         );
         held.ended = true;
     }
@@ -114,8 +113,7 @@ impl Fetches {
             .get_mut(&fetch.op())
             .expect("the editor still holds the fetch the test fails");
         held.head.get_or_insert(Err(failure.clone()));
-        held.items
-            .push_back(wire::encode::<BodyEncoding, BodyItem>(&Err(failure)));
+        held.items.push_back(encode::<BodyItem>(&Err(failure)));
         held.ended = true;
     }
 

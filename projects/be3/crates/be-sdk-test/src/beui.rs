@@ -79,7 +79,7 @@ const SCREEN: ScreenId = ScreenId(1);
 pub struct AskedPreview {
     pub block: [u8; 16],
     pub commit: [u8; 32],
-    pub reply: Reply<Result<[u8; 16], be_sdk_api::Failure>, be_sdk_api::ops::wire::Schema>,
+    pub reply: Reply<Result<[u8; 16], be_sdk_api::Failure>>,
 }
 
 /// Runs an editor headless through the app's own session (`be_sdk::headless`), acting as
@@ -153,10 +153,7 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// Each preview's `opened` the test has not answered yet.
     // Each preview's `opened` with its reply, by op, as the comment above says.
     #[allow(clippy::type_complexity)]
-    preview_asks: Vec<(
-        OpId,
-        Reply<Result<[u8; 16], be_sdk_api::Failure>, be_sdk_api::ops::wire::Schema>,
-    )>,
+    preview_asks: Vec<(OpId, Reply<Result<[u8; 16], be_sdk_api::Failure>>)>,
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
     fetches: crate::fetches::Fetches,
@@ -930,9 +927,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 .map(|(name, data)| be_sdk_api::clipboard::StoredFile {
                     name: (*name).to_owned(),
                     size: data.len() as u64,
-                    stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
-                        &self.store.store_dropped(data),
-                    ),
+                    stored: be_sdk_api::ops::encode(&self.store.store_dropped(data)),
                 })
                 .collect(),
         };
@@ -1187,7 +1182,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn set_watched<W: be_sdk_api::Watched>(&mut self, value: &W::Value) {
-        let value = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+        let value = be_sdk_api::ops::encode(value);
         self.wire.call(
             INSTANCE,
             EditorCall::Watched {
@@ -1203,7 +1198,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.wire.watching_published(W::OPEN)
     }
 
-    pub fn answer<T, E: crate::wire::Encode<T>>(&mut self, reply: Reply<T, E>, answer: T) {
+    pub fn answer<T: be_wasm_schema::Encode>(&mut self, reply: Reply<T>, answer: T) {
         let (op, outcome) = reply.answer(&answer);
         self.wire.answer(op, outcome);
         self.send();
@@ -1485,10 +1480,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Heard::Published(_, started) => {
                 // Taken whatever it asks: the test hosts no previews or shell, which are all
                 // be-host denies a published call to.
-                self.wire.answer(
-                    started.op,
-                    Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
-                );
+                self.wire.answer(started.op, Outcome::returned(&()));
                 self.extension_calls.push(started);
                 return;
             }

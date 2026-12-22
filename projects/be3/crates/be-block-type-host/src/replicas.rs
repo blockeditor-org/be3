@@ -31,12 +31,12 @@ use be_sdk_type_api::ops::Connection;
 use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
-use be_sdk_type_api::ops::wire::Decode;
 use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::replicas::embed::Replica;
 use be_sdk_type_api::{Reply, Ticket};
 use be_sdk_type_guest::editor::FromEditor;
 use be_sdk_type_guest::holds::{Holds, This, Took};
+use be_wasm_schema::Decode;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use uuid::Uuid;
 
@@ -2425,13 +2425,11 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    // Generic over the ticket's encoding (`E`), as the generated calls name it, so spelled
-    // `ops::Ticket<T, E>`: be-sdk-type-api's `Ticket` fixes the encoding to its `Wire`.
-    pub async fn ask<T, E: Decode<T>>(
+    pub async fn ask<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
         module: usize,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Result<T, OpError> {
         let Some((ticket, answered)) = self.ask_later(module, call) else {
             return Err(OpError::Canceled);
@@ -2443,12 +2441,12 @@ impl<H: Host> Replicas<H> {
     /// Answers the scope back, holding what was read and the first read that failed. A scope
     /// left behind by a wait that was dropped goes when its request completes or its module
     /// restarts.
-    pub async fn ask_reading<T, E: Decode<T>>(
+    pub async fn ask_reading<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
         module: usize,
         scope: types::Scope,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> (Result<T, OpError>, types::Scope) {
         let Some((ticket, answered)) = self.ask_later(module, call) else {
             return (Err(OpError::Canceled), scope);
@@ -2459,10 +2457,10 @@ impl<H: Host> Replicas<H> {
         (answer, self.scopes.remove(&key).unwrap_or_default())
     }
 
-    async fn wait<T, E: Decode<T>>(
+    async fn wait<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
-        ticket: be_sdk_type_api::ops::Ticket<T, E>,
+        ticket: be_sdk_type_api::Ticket<T>,
         answered: tokio::sync::oneshot::Receiver<Outcome>,
     ) -> Result<T, OpError> {
         self.wait_for(ctx, answered)
@@ -2506,12 +2504,12 @@ impl<H: Host> Replicas<H> {
             .collect()
     }
 
-    fn ask_later<T, E: Decode<T>>(
+    fn ask_later<T: for<'any> Decode<'any>>(
         &mut self,
         module: usize,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Option<(
-        be_sdk_type_api::ops::Ticket<T, E>,
+        be_sdk_type_api::Ticket<T>,
         tokio::sync::oneshot::Receiver<Outcome>,
     )> {
         let ticket = self.modules.call(module, call)?;
@@ -4217,19 +4215,19 @@ impl<H: Host> Replicas<H> {
         self.replay(replica, Replayed::Moved { head });
     }
 
-    async fn on_replica<T, E: Decode<T>>(
+    async fn on_replica<T: for<'any> Decode<'any>>(
         &mut self,
         ctx: Ctx<'_, H>,
         block: Uuid,
         asked: Asked,
-        _: impl FnOnce(Replica, &mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        _: impl FnOnce(Replica, &mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Result<T, OpError> {
         let Some((replica, open)) = self.replica_of(block) else {
             return Err(OpError::Canceled);
         };
         let (module, handle) = (open.module, open.handle);
         let Some((ticket, answered)) = self.ask_later(module, |connection| {
-            be_sdk_type_api::ops::Ticket::<T, E>::new(asked.send(handle, connection))
+            be_sdk_type_api::Ticket::<T>::new(asked.send(handle, connection))
         }) else {
             return Err(OpError::Canceled);
         };
@@ -4339,7 +4337,7 @@ impl<H: Host> Replicas<H> {
             answered
                 .await
                 .ok()
-                .and_then(|outcome| outcome.decode_as::<be_sdk_type_api::Wire, bool>().ok())
+                .and_then(|outcome| outcome.decode::<bool>().ok())
                 .unwrap_or(false)
         })
     }
@@ -4364,7 +4362,7 @@ impl<H: Host> Replicas<H> {
                     .insert(serial, answer);
             }
             ChangeSent::Spent => {
-                let _ = answer.send(Outcome::returned_as::<be_sdk_type_api::Wire, _>(&true));
+                let _ = answer.send(Outcome::returned(&true));
             }
         }
         Some(answered)
@@ -4412,7 +4410,7 @@ impl<H: Host> Replicas<H> {
         };
         self.wait_for(ctx, answered)
             .await
-            .and_then(Outcome::decode_as::<be_sdk_type_api::Wire, bool>)
+            .and_then(Outcome::decode::<bool>)
             .unwrap_or(false)
     }
 

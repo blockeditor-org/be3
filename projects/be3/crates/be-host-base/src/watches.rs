@@ -106,7 +106,7 @@ pub fn publish<W: Watched>(value: &W::Value) {
         return;
     }
     // As the watch's `next` answers it (`be_sdk_api::Watch`).
-    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+    let bytes = be_sdk_api::ops::encode(value);
     publish_encoded(W::OPEN, bytes);
 }
 
@@ -131,7 +131,7 @@ pub fn publish_stack<W: Watched>(value: &W::Value) {
         "{} is published by the stack, so it belongs in STACK_OWNED",
         W::INTERFACE
     );
-    let bytes = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
+    let bytes = be_sdk_api::ops::encode(value);
     publish_encoded(W::OPEN, bytes);
 }
 

@@ -6149,7 +6149,6 @@ third_party = {
             "wasi": {},
             "wasi-guest": {},
             "wasi-html": {},
-            "wasm32-bindgen": {},
             "windows-arm64": {
                 "features": [
                     "default",
@@ -8524,11 +8523,6 @@ third_party = {
                 ],
             },
             "wasi-html": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "wasm32-bindgen": {
                 "deps": [
                     ":thiserror-2.0.18",
                 ],
@@ -21595,11 +21589,6 @@ third_party = {
                     ":byteorder-1.5.0",
                 ],
             },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
             "windows-arm64": {
                 "deps": [
                     ":byteorder-1.5.0",
@@ -22173,18 +22162,6 @@ third_party = {
                 ],
             },
             "wasi-html": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "wasm32-bindgen": {
                 "deps": [
                     ":hash32-0.2.1",
                     ":serde-1.0.228",
@@ -40398,20 +40375,6 @@ third_party = {
                     "use-std",
                 ],
             },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
             "windows-arm64": {
                 "deps": [
                     ":cobs-0.3.0",
@@ -49983,24 +49946,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi-html": {
-                "deps": [
-                    ":serde_core-1.0.228",
-                ],
-                "features": [
-                    "default",
-                    "std",
-                ],
-            },
-            "wasm32-bindgen": {
-                "deps": [
-                    ":serde_core-1.0.228",
-                ],
-                "features": [
-                    "default",
-                    "std",
-                ],
-            },
             "windows-arm64": {
                 "deps": [
                     ":serde_core-1.0.228",
@@ -54361,7 +54306,6 @@ third_party = {
             "wasi": {},
             "wasi-guest": {},
             "wasi-html": {},
-            "wasm32-bindgen": {},
             "windows-arm64": {
                 "features": [
                     "alloc",

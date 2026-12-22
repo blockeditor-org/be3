@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }

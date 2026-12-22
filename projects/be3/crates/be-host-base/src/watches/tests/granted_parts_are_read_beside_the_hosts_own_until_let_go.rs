@@ -9,9 +9,7 @@ fn power(action: PowerAction) -> Started {
         0,
         None,
         be_sdk_api::desktop::power::__args::POWER_REQUEST,
-        be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
-            &be_sdk_api::desktop::power::__args::PowerRequestArgs { action },
-        ),
+        be_sdk_api::ops::encode(&be_sdk_api::desktop::power::__args::PowerRequestArgs { action }),
     )
 }
 

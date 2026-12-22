@@ -1,14 +1,18 @@
 use super::*;
 
+/// A frame that ends inside its head is refused, as is one whose head carries nothing yet has
+/// something after it.
 #[test]
 fn a_frame_cut_short_is_refused() {
-    let frame = encode_frame(&Frame::Cancel { op: 1 });
-    assert!(matches!(
-        decode_frame::<Frame>(&frame[..frame.len() - 1]),
-        Err(FrameError::Truncated { .. })
-    ));
-    assert!(matches!(
-        decode_frame::<Frame>(&frame[..2]),
-        Err(FrameError::Truncated { .. })
-    ));
+    let frame = FrameHead::Cancel { op: 1 }.frame(&[]);
+    assert!(FrameHead::of(&frame).is_ok());
+    for end in 0..frame.len() {
+        assert!(FrameHead::of(&frame[..end]).is_err(), "{end} bytes of it");
+    }
+    let mut host = Connection::new(Side::Host);
+    assert!(host.receive(&frame).is_ok());
+    assert!(
+        host.receive(&FrameHead::Cancel { op: 1 }.frame(b"more"))
+            .is_err()
+    );
 }

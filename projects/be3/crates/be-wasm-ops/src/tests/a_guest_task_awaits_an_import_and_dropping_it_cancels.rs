@@ -10,11 +10,11 @@ fn a_guest_task_awaits_an_import_and_dropping_it_cancels() {
         let heard = Rc::clone(&kept);
         assert_eq!(started.method, method_id("test#run"));
         guest::spawn(async move {
-            let answer = guest::call::<u32, wire::Plain, _>(method("test#ask"), &()).await;
+            let answer = guest::call::<u32, _>(method("test#ask"), &()).await;
             heard.borrow_mut().push(answer);
-            drop(guest::call::<u32, wire::Plain, _>(method("test#ask"), &()));
+            drop(guest::call::<u32, _>(method("test#ask"), &()));
         });
-        guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
+        guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
     let run = host.start(None, method("test#run"), encode(&()));
@@ -29,7 +29,7 @@ fn a_guest_task_awaits_an_import_and_dropping_it_cancels() {
         panic!("the guest asked the host, got {received:?}");
     };
     assert!(matches!(received[0], Incoming::Completed { op, .. } if op == run));
-    host.complete(asked.op, Outcome::returned_as::<wire::Plain, _>(&5u32));
+    host.complete(asked.op, Outcome::returned(&5u32));
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     assert_eq!(*heard.borrow(), vec![Ok(5)]);
     for frame in outbound.drain(..) {

@@ -1479,14 +1479,11 @@ pub fn tell_member(block: Uuid, member: u64, payload: Vec<u8>) {
 
 /// What `app`'s editor sends its block's replica.
 pub fn from_editor(block: Uuid, editor: u64, app: &str, frame: &[u8]) {
-    let Some(bytes) = replicas::unframe(frame) else {
-        return;
-    };
     send(Command::FromEditor {
         block,
         editor,
         app: app.to_owned(),
-        bytes,
+        bytes: frame.to_vec(),
         at: held_clock().unwrap_or_else(be_host_base::host::clock),
     });
 }
@@ -1516,8 +1513,6 @@ pub fn hold_clock(at: Option<std::time::Instant>) {
 pub fn pin_wall_clock(at: Option<std::time::Duration>) {
     be_block_commit::pin_now(at.map(|at| i64::try_from(at.as_millis()).unwrap_or(i64::MAX)));
 }
-
-pub use replicas::unframe;
 
 /// What the worker has for `editor` since the last take, after what the host kept back
 /// (`keep_editor_frames`). The worker forgets them once it hears they were taken
@@ -3439,8 +3434,7 @@ pub fn export(block: Uuid, reply: impl FnOnce(Exported) + Send + 'static) {
 /// Reads a file stored for an editor (a file picked to import, `store_dropped`), whole, by its
 /// part as `stored` names it (be-sdk-api's `StoredFile`): `reply` hears its bytes.
 pub fn read_stored(stored: &[u8], reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
-    else {
+    let Some(part) = be_sdk_api::ops::decode(stored) else {
         return reply(Err("the stored file names no part".to_owned()));
     };
     send(Command::ReadStored {
@@ -3567,8 +3561,7 @@ pub fn import_stored(
     if account().is_none() {
         return reply(Err("Sign in to import files.".to_owned()));
     }
-    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
-    else {
+    let Some(part) = be_sdk_api::ops::decode(stored) else {
         return reply(Err("the stored file names no part".to_owned()));
     };
     let mut metadata = be_block_content::BlockMetadata::named(&name);

@@ -30,11 +30,11 @@ use be_sdk_type_api::ops::OpError;
 use be_sdk_type_api::ops::OpId;
 use be_sdk_type_api::ops::Outcome;
 use be_sdk_type_api::ops::Side;
-use be_sdk_type_api::ops::wire::Decode;
 use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::{Reply, Ticket};
 use be_wasm_guest_abi::Guest;
 use be_wasm_guest_host::{Channel, InProcess, Wake, Worker};
+use be_wasm_schema::Decode;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -1000,24 +1000,21 @@ impl Modules {
         self.collect()
     }
 
-    // Generic over the ticket's encoding (`E`), as the generated calls name it, so spelled
-    // `ops::Ticket<T, E>`: be-sdk-type-api's `Ticket` fixes the encoding to its `Wire`.
-    pub async fn ask_all<T, E: Decode<T>>(
+    pub async fn ask_all<T: for<'any> Decode<'any>>(
         &mut self,
         module: usize,
-        calls: Vec<impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>>,
+        calls: Vec<impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>>,
     ) -> Vec<Result<T, OpError>> {
         let generation = self.modules[module].generation;
-        let tickets: Vec<be_sdk_type_api::ops::Ticket<T, E>> =
-            match self.call(module, |connection| {
-                calls
-                    .into_iter()
-                    .map(|call| call(connection))
-                    .collect::<Vec<_>>()
-            }) {
-                Some(tickets) => tickets,
-                None => return Vec::new(),
-            };
+        let tickets: Vec<be_sdk_type_api::Ticket<T>> = match self.call(module, |connection| {
+            calls
+                .into_iter()
+                .map(|call| call(connection))
+                .collect::<Vec<_>>()
+        }) {
+            Some(tickets) => tickets,
+            None => return Vec::new(),
+        };
         let mut answers: HashMap<OpId, Outcome> = HashMap::new();
         while answers.len() < tickets.len() {
             let held = &self.modules[module];
@@ -1049,10 +1046,10 @@ impl Modules {
             .collect()
     }
 
-    pub async fn ask<T, E: Decode<T>>(
+    pub async fn ask<T: for<'any> Decode<'any>>(
         &mut self,
         module: usize,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Result<T, OpError> {
         self.ask_all(module, vec![call])
             .await
@@ -1062,12 +1059,12 @@ impl Modules {
 
     /// `ask`, serving the `read-part`s the module makes under the request from `peer`, of the
     /// parts `scope` allows; `scope` then holds what was read and the first read that failed.
-    pub async fn ask_reading<S: ObjectStore, T, E: Decode<T>>(
+    pub async fn ask_reading<S: ObjectStore, T: for<'any> Decode<'any>>(
         &mut self,
         module: usize,
         peer: &Peer<S>,
         scope: &mut Scope,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::Ticket<T>,
     ) -> Result<T, OpError> {
         let generation = self.modules[module].generation;
         let Some(ticket) = self.call(module, call) else {
@@ -1147,10 +1144,10 @@ impl Modules {
         }
     }
 
-    async fn ask_type<T, E: Decode<Result<T, Failure>>>(
+    async fn ask_type<T: for<'any> Decode<'any>>(
         &mut self,
         content_type: Uuid,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_api::ops::Ticket<Result<T, Failure>, E>,
+        call: impl FnOnce(&mut Connection) -> Ticket<Result<T, Failure>>,
     ) -> Result<T, String> {
         let Some(module) = self.module_of(content_type) else {
             return Err(unknown(content_type));

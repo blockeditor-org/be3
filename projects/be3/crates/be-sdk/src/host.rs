@@ -306,9 +306,7 @@ impl StoredFile {
     /// not decode, which is no file the host stored.
     pub(crate) fn of(file: be_sdk_api::StoredFile) -> Option<Self> {
         Some(Self {
-            stored: be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(
-                &file.stored,
-            )?,
+            stored: be_sdk_api::ops::decode(&file.stored)?,
             name: file.name,
             size: file.size,
         })

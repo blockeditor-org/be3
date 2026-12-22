@@ -1152,11 +1152,7 @@ impl stack::Guest for Stack {
                 chunk,
                 last,
                 move |stored| {
-                    reply(stored.map(|part| {
-                        part.map(|part| {
-                            be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(&part)
-                        })
-                    }));
+                    reply(stored.map(|part| part.map(|part| be_wasm_ops::encode(&part))));
                 },
             );
         })

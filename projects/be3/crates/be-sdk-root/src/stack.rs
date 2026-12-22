@@ -14,7 +14,7 @@ use std::{
 };
 
 use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
-use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
+use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
 use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
@@ -118,7 +118,10 @@ struct Waiting {
 
 impl Waiting {
     /// The answer to the call `ticket` started, once it comes.
-    async fn answer<T, S: Decode<T>>(self, ticket: Ticket<T, S>) -> Result<T, String> {
+    async fn answer<T: for<'any> be_wasm_schema::Decode<'any>>(
+        self,
+        ticket: Ticket<T>,
+    ) -> Result<T, String> {
         let spoken = &self.stack.0;
         let outcome = poll_fn(|context| {
             if let Some(failure) = &*spoken.failure.borrow() {
@@ -251,9 +254,9 @@ impl Stack {
     /// Starts the call `make` makes of it now, sent at once, so calls go out in the order they
     /// are made and an answer that comes before it is awaited is kept: its answer once awaited.
     /// Dropped unanswered, awaited or not, it is cancelled.
-    fn ask<T: 'static, S: Decode<T> + 'static>(
+    fn ask<T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
         &self,
-        make: impl FnOnce(&mut Connection) -> Ticket<T, S>,
+        make: impl FnOnce(&mut Connection) -> Ticket<T>,
     ) -> Answer<T> {
         let ticket = make(&mut self.0.connection.borrow_mut());
         self.0
@@ -269,7 +272,7 @@ impl Stack {
     }
 
     /// Starts the call `make` makes of it, its answer not waited for.
-    fn tell<T, S>(&self, make: impl FnOnce(&mut Connection) -> Ticket<T, S>) {
+    fn tell<T>(&self, make: impl FnOnce(&mut Connection) -> Ticket<T>) {
         make(&mut self.0.connection.borrow_mut());
         self.send();
     }

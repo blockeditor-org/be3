@@ -1,4 +1,4 @@
-use crate::ops::{Connection, OpError, OpId, Outcome, Reply, wire};
+use crate::ops::{Connection, OpError, OpId, Outcome, Reply, encode};
 
 pub struct Watch<T> {
     open: Option<OpId>,
@@ -72,16 +72,12 @@ impl<T> Watch<T> {
 impl<T: be_wasm_schema::Encode> Watch<T> {
     pub fn change(&mut self, connection: &mut Connection, change: impl FnOnce(Option<T>) -> T) {
         self.held = Some(change(self.held.take()));
-        self.answer(connection, |value| {
-            Outcome::Ok(wire::encode::<wire::Schema, T>(&value).into())
-        });
+        self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
     }
 
-    pub fn next(&mut self, connection: &mut Connection, reply: Reply<T, wire::Schema>) {
+    pub fn next(&mut self, connection: &mut Connection, reply: Reply<T>) {
         self.wait(connection, reply.into_op());
-        self.answer(connection, |value| {
-            Outcome::Ok(wire::encode::<wire::Schema, T>(&value).into())
-        });
+        self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
     }
 }
 

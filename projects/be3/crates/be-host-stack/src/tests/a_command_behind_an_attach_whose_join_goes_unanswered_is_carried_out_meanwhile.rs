@@ -25,11 +25,10 @@ fn a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhil
 
     let mut joins = harness.relay().count(|method, args| {
         method == be_block_protocol::server::__args::SERVER_READ
-            && be_wasm_ops::wire::decode::<
-                be_wasm_ops::wire::Schema,
-                be_block_protocol::server::__args::ServerReadArgs,
-            >(args)
-            .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Session { .. }))
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
+                .is_some_and(|asked| {
+                    matches!(asked.query, be_block_protocol::Query::Session { .. })
+                })
     });
     harness.relay().stall_at_next_request();
     let mut editor = Editor::<CounterContent>::attach(saved);

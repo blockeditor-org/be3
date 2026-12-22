@@ -3,7 +3,7 @@ use be_sdk_api::{ScreenInput, requested};
 use super::*;
 
 fn set_screen_input() -> Vec<u8> {
-    be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
+    be_sdk_api::ops::encode(
         &be_sdk_api::desktop::displays::__args::DisplaysSetScreenInputArgs {
             input: ScreenInput {
                 walls: Vec::new(),

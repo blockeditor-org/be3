@@ -454,7 +454,7 @@ struct State {
     epochs: BTreeMap<ReplicaId, u64>,
     now: u64,
     wake: Option<u64>,
-    sleep: Option<Pending<(), be_sdk_type_api::Wire>>,
+    sleep: Option<Pending<()>>,
     /// The soonest of the replicas' timers that keep a block in step, as last told the host.
     in_step: Option<u64>,
     waiting: BTreeMap<RequestId, (ReplicaId, Sender<Answer>)>,
@@ -754,10 +754,10 @@ impl Module {
             .unwrap_or_default()
     }
 
-    fn answer_later<T: 'static, E: be_wasm_ops::wire::Decode<T> + 'static>(
+    fn answer_later<T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
         &self,
         replica: ReplicaId,
-        pending: Pending<T, E>,
+        pending: Pending<T>,
         input: impl FnOnce(Result<T, String>) -> Input + 'static,
     ) {
         let module = self.clone();

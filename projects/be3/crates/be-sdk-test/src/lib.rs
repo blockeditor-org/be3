@@ -9,10 +9,10 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use be_sdk_api::{PickedBlock, ops::wire, requested};
+pub use be_sdk_api::{PickedBlock, requested};
 
 /// A reply to the app's call, in the app protocol's format.
-pub type Reply<T> = be_sdk_api::ops::Reply<T, wire::Schema>;
+pub type Reply<T> = be_sdk_api::ops::Reply<T>;
 pub use beui::{AskedPreview, BeuiTest, HostCall};
 pub use sound::{Recorded, Sound};
 

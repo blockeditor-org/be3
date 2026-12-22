@@ -153,7 +153,7 @@ fn answered_until(
     }
 }
 
-fn reply<T, S>(op: OpId) -> be_sdk_api::ops::Reply<T, S> {
+fn reply<T>(op: OpId) -> be_sdk_api::ops::Reply<T> {
     HOST.with(|host| be_sdk_api::ops::Reply::new(host, op))
 }
 
@@ -195,7 +195,7 @@ fn to_replica(instances: &mut Instances, block: Uuid, message: &FromEditor) -> b
         instances,
         Call::ReplicaSend {
             this: wire::Replica(replica),
-            frame: be_sdk_type_api::encode_frame(message),
+            frame: message.encode(),
             reply: reply(next_op()),
         },
     )
@@ -210,7 +210,7 @@ fn from_replica(instances: &mut Instances, block: Uuid) -> Vec<ToEditor> {
     let mut frames = Vec::new();
     instances.relay(|op, frame| {
         if Some(op) == replica {
-            frames.extend(be_host_stack::unframe(frame).and_then(|bytes| ToEditor::decode(&bytes)));
+            frames.extend(ToEditor::decode(frame));
         }
         true
     });

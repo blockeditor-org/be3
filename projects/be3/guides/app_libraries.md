@@ -171,7 +171,7 @@ finds room. During that call the guest may call its host only to `panic`. It may
 only if used:
 
 - `be3:guest/host@0.1.0`: `send` and `receive` (the frames of its world,
-  postcard, projects/be3/guides/type_modules.md), `wake` and `panic`;
+  projects/be3/guides/type_modules.md), `wake` and `panic`;
 - the gpu's imports;
 - one memory, not shared (a guest is single-threaded,
   projects/be3/decisions/guests_are_single_threaded.md), and `wasi_snapshot_preview1`.

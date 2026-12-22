@@ -29,7 +29,7 @@ fn editors_that_go_with_their_app_let_go_of_their_blocks() {
     // The other editor holds the block too, through a replica of its own.
     let (held, sent) = editor.replica_again(block, CounterContent::CONTENT_TYPE);
     editor.app.enter(|| {
-        let resend = held.send(be_sdk_type_api::encode_frame(&FromEditor::Resend));
+        let resend = held.send(FromEditor::Resend.encode());
         spawn(async move {
             let _ = resend.await;
         });

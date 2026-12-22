@@ -184,8 +184,8 @@ impl Inbox {
 
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
 
-/// How much of a frame's start `Serving::claims` needs: its length, its kind, and up to two op
-/// ids and a method, each a varint of at most ten bytes.
+/// How much of a frame's start `Serving::claims` needs: its head, of at most two op ids,
+/// a method and a flag.
 pub const CLAIM_HEAD: usize = 64;
 
 /// A socket as its instance holds it.
@@ -522,13 +522,13 @@ impl Serving {
     }
 
     /// Whether `frame`, which the guest sent, is one of its capability calls or about one. Only
-    /// the frame's kind, op and method are read (`FrameHead::of_start`), never its arguments, so a
+    /// the frame's kind, op and method are read (`FrameHead::of`), never its arguments, so a
     /// large frame the spawner gets (an editor's snapshot) is not copied to be told apart, and
     /// `frame` may be only its start (`claims`).
     /// Whether `frame` is one of its calls' frames: a call it accepts, or a cancel or credit of
     /// one it serves, `starting` in this batch, or `claimed` ahead of it.
     fn ours(&self, frame: &[u8], starting: &[OpId]) -> bool {
-        let Ok(head) = FrameHead::of_start(frame) else {
+        let Ok(head) = FrameHead::of(frame) else {
             return false;
         };
         match head {
@@ -544,7 +544,7 @@ impl Serving {
                         .iter()
                         .any(|(_, interface)| interface.accepts(&started))
             }
-            FrameHead::Cancel { op } | FrameHead::Credit { op } => {
+            FrameHead::Cancel { op } | FrameHead::Credit { op, .. } => {
                 self.serves(op)
                     || starting.contains(&op)
                     || self.claimed.contains(&op)
@@ -618,7 +618,7 @@ impl Serving {
     /// them (a call the guest cancels in the step that started it).
     pub fn claims(&mut self, head: &[u8]) -> bool {
         let ours = self.ours(head, &[]);
-        if ours && let Ok(FrameHead::Start { op, .. }) = FrameHead::of_start(head) {
+        if ours && let Ok(FrameHead::Start { op, .. }) = FrameHead::of(head) {
             self.claimed.insert(op);
         }
         ours
@@ -678,7 +678,7 @@ impl Serving {
         self.ready.iter().any(|frame| {
             !matches!(
                 FrameHead::of(frame),
-                Ok(FrameHead::Complete { op }) if self.forgotten.contains(&op)
+                Ok(FrameHead::Complete { op, .. }) if self.forgotten.contains(&op)
             )
         })
     }

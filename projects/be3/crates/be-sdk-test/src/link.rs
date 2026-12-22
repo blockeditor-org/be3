@@ -141,7 +141,7 @@ impl BlockStore for Linked<'_> {
     }
 
     fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        let Some(message) = FromEditor::from_frame(&frame) else {
+        let Some(message) = FromEditor::decode(&frame) else {
             return false;
         };
         self.store.editor_sent(block, instance, message.clone());

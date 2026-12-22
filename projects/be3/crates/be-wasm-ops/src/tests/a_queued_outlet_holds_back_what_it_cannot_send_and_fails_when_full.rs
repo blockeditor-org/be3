@@ -8,11 +8,7 @@ fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
     deliver(&mut guest, &mut host);
     events(&mut host);
     let mut numbers = Outlets::default();
-    numbers.insert(
-        Producer::<u32, wire::Plain>::new(op),
-        "numbers",
-        Backlog::Queue(2),
-    );
+    numbers.insert(Producer::<u32>::new(op), "numbers", Backlog::Queue(2));
     for number in 0..STREAM_WINDOW + 2 {
         numbers.send(&mut host, &number, |_| true).unwrap();
     }
@@ -40,7 +36,7 @@ fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
             },
             Incoming::Completed {
                 op,
-                outcome: Outcome::returned_as::<wire::Plain, _>(&())
+                outcome: Outcome::returned(&())
             },
         ],
         "ending flushes what was held back, in order, before it finishes"

@@ -1,5 +1,5 @@
 use be_wasm_guest_asking::{GREET, GREETING, NAME_OF};
-use be_wasm_ops::{Outcome, Ticket, wire::Plain};
+use be_wasm_ops::{Outcome, Ticket};
 
 use super::*;
 
@@ -28,15 +28,10 @@ fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
                 match event {
                     Incoming::Started(started) if started.method == NAME_OF.id => {
                         asked = be_wasm_ops::decode::<String>(started.args());
-                        spoken.complete(
-                            started.op,
-                            Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(
-                                &"Ada Lovelace".to_owned(),
-                            ),
-                        );
+                        spoken.complete(started.op, Outcome::returned(&"Ada Lovelace".to_owned()));
                     }
                     Incoming::Completed { op, outcome } if op == greet => {
-                        let greeting = Ticket::<String, Plain>::new(greet).decode(outcome);
+                        let greeting = Ticket::<String>::new(greet).decode(outcome);
                         return (asked, greeting);
                     }
                     _ => {}

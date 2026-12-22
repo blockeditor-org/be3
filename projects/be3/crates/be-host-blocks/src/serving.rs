@@ -494,12 +494,7 @@ impl ContentLink {
             });
         }
         for goodbye in goodbyes {
-            be_host_stack::from_editor(
-                block,
-                instance.0,
-                app,
-                &be_sdk_type_api::encode_frame(&goodbye),
-            );
+            be_host_stack::from_editor(block, instance.0, app, &goodbye.encode());
         }
         be_host_stack::detach(block, instance.0);
     }
@@ -850,7 +845,7 @@ impl InstanceBlocks {
         let Some(link) = self.link_mut(block) else {
             return true;
         };
-        let message = be_host_stack::unframe(frame).and_then(|bytes| ToEditor::decode(&bytes));
+        let message = ToEditor::decode(frame);
         let snapshot = matches!(message, Some(ToEditor::Snapshot(_)));
         if link.resuming && !snapshot {
             return true;
@@ -951,7 +946,7 @@ impl Serving {
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
-        let message = be_host_stack::unframe(&frame).and_then(|bytes| FromEditor::decode(&bytes));
+        let message = FromEditor::decode(&frame);
         if let Some(FromEditor::ShowPresence { kind, value }) = &message {
             match value.is_some() {
                 true => entry.shown.insert((block, *kind)),

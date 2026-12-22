@@ -1,4 +1,4 @@
-use be_wasm_ops::Frame;
+use be_wasm_ops::FrameHead;
 
 use super::*;
 
@@ -17,33 +17,35 @@ fn a_capability_call_under_its_spawners_op_is_answered() {
         // under it, an op its host's connection never saw.
         let op = 7;
         instance
-            .send(vec![be_wasm_ops::encode_frame(&Frame::Start {
-                op,
-                parent: None,
-                method: be_wasm_capabilities_testing::SLEEP_UNDER,
-                standing: false,
-                args: Vec::new(),
-            })])
+            .send(vec![
+                FrameHead::Start {
+                    op,
+                    parent: None,
+                    method: be_wasm_capabilities_testing::SLEEP_UNDER,
+                    standing: false,
+                }
+                .frame(&[]),
+            ])
             .await
             .unwrap();
         loop {
             let frames = instance.next().await.unwrap().expect("the guest runs");
             for frame in frames {
-                if let Ok(Frame::Complete { op: done, outcome }) =
-                    be_wasm_ops::decode_frame::<Frame>(&frame)
+                if let Ok((FrameHead::Complete { op: done, error }, answer)) =
+                    FrameHead::split(&frame)
                     && done == op
                 {
-                    return outcome;
+                    return match error {
+                        None => Ok(be_wasm_ops::decode::<String>(answer)),
+                        Some(error) => Err(error),
+                    };
                 }
             }
         }
     });
-    let be_wasm_ops::Outcome::Ok(bytes) = answered else {
-        panic!("the spawner's call failed: {answered:?}");
-    };
     assert_eq!(
-        postcard::from_bytes::<String>(&bytes).unwrap(),
-        "Ok(())",
+        answered,
+        Ok(Some("Ok(())".to_owned())),
         "the sleep was answered, not ended at once for a parent its host never saw"
     );
 }

@@ -883,8 +883,8 @@ async fn next_binary(
 fn is_ping(frame: &[u8]) -> bool {
     frame.len() <= PING_FRAME_BYTES
         && matches!(
-            be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame),
-            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
+            be_wasm_ops::FrameHead::of(frame),
+            Ok(be_wasm_ops::FrameHead::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
         )
 }
 
@@ -958,7 +958,7 @@ async fn carry(
     }: Carried,
 ) {
     let mut running: FuturesUnordered<Pump> = FuturesUnordered::new();
-    let mut ping: Option<be_wasm_ops::net::Pending<(), be_wasm_ops::wire::Schema>> = None;
+    let mut ping: Option<be_wasm_ops::net::Pending<()>> = None;
     let mut writer = Some(writer);
     let mut sending: Option<(Sending, Duration)> = None;
     let mut queued: VecDeque<(Out, bool)> = VecDeque::new();
@@ -1102,7 +1102,7 @@ async fn carry(
     }
 }
 
-fn answered(ping: &mut be_wasm_ops::net::Pending<(), be_wasm_ops::wire::Schema>) -> bool {
+fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
     let mut context = Context::from_waker(std::task::Waker::noop());
     Pin::new(ping).poll(&mut context).is_ready()
 }

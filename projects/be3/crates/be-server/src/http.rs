@@ -1013,8 +1013,8 @@ async fn one_shot(
     if greeting.is_none() {
         return Ok(framed_answer(&[ours]));
     }
-    let method = match be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(call) {
-        Ok(be_wasm_ops::Frame::Start { method, .. }) => method,
+    let method = match be_wasm_ops::FrameHead::of(call) {
+        Ok(be_wasm_ops::FrameHead::Start { method, .. }) => method,
         _ => return refused(),
     };
     // Signing in through the browser, and reading an invitation (`Query::Invitation`), which

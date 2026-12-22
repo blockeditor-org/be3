@@ -71,10 +71,7 @@ fn an_editor_reads_no_part_of_another_block_its_replica_was_not_handed() {
             replicas.woken().await;
             replicas.pump((&peer, &shared)).await;
             for (to, frame) in std::mem::take(&mut shared.lock().unwrap().frames) {
-                let message = frame
-                    .split_first_chunk::<4>()
-                    .and_then(|(_, payload)| ToEditor::decode(payload))
-                    .or_else(|| ToEditor::decode(&frame));
+                let message = ToEditor::decode(&frame);
                 if to == editor
                     && let Some(ToEditor::Range { token, result }) = message
                 {
