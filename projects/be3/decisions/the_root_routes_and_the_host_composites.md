@@ -17,8 +17,8 @@ A new input rule is added as data on the layer where it can be.
   or wasm: only the browser can deliver its events. It cannot be drawn into a WebXR texture
   either, so it never meets Space's routing.
 - On the web each app worker has its own GPU device, so no guest can sample another's surface
-  without a copy each frame. Space gets the panels it shows as offscreen windows the host
-  composites into textures (projects/be3/plans/host_as_platform_adapter.md, the layer list).
+  without a copy each frame. Space gets the panels it shows as pictures the host
+  composites the compositor's windows into (projects/be3/plans/space_in_a_guest.md).
 
 ## Rejected
 

@@ -388,13 +388,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `HostPlacement` that opens a window filling it. be-root opens one on each display but the first
   and lays all of them out as one space
   (projects/be3/decisions/the_displays_are_one_space_with_one_router.md); files dragged from
-  outside name the window they are over. A window opened
-  `WindowPlacement::Offscreen` is shown nowhere: be-host draws its layers into a texture on the
-  window's device (`Offscreen`, again only when they changed what it shows, or its size did),
-  which a layer of another of the root's windows shows by naming it (be-lib-layers'
-  `Surface::Offscreen`), at its size in pixels at its pixels per point. Without a GPU renderer it
-  shows nothing. Input on a layer showing it is the root's to route on in it, as be-sdk-root
-  does (`Embedding::show_offscreen`).
+  outside name the window they are over.
   A root, single-threaded as every guest is, starts no threads, and nothing
   it runs waits: it runs on the host's frame thread. The root's
   `paintings` export answers what its surfaces painted, in
