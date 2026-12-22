@@ -430,7 +430,7 @@ taken unproven.
 
 - **Appending.** `Peer::append(block, app, payload)` seals a random
   32-byte salt and the payload under the block's key, signs the entry's id
-  and the hash of the salt and the app's bytes framed by its id
+  and the hash of `SAID`, the salt and the app's bytes framed by its id
   (`be_block_protocol::log_signed` over `Said::hash`, under `sign_authored`,
   so the signature binds the block and the app, verifies wherever the
   plaintext and salt go, and confirms no guessed payload to whoever lacks the

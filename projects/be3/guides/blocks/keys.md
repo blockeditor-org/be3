@@ -1140,7 +1140,9 @@ so nobody with Edit can write as someone else.
   changes and invitations use other keys or domains). The host signs what a
   type module appends as the module's app, its manifest id framed ahead of the
   app's bytes (`by_app`), and only that app's editors may append, so an entry
-  one app wrote never verifies as another's. What it signs commits to a random
+  one app wrote never verifies as another's. What it signs of a log's entry
+  starts with whether the account said it or imported it (`SAID`, `IMPORTED`),
+  so an import's signature is never a message's; and it commits to a random
   salt sealed with the payload (`Said::hash`), so neither the server nor anyone
   else without the block's key can confirm a guessed entry against its
   signature, before or after a redaction.
