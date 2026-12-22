@@ -63,6 +63,7 @@ use be_wasm_ops::{
 use be_wasm_sandbox_api::sandbox::{Config, ExtensionGrant, Grant, Module, guest::Instance};
 
 pub mod checks;
+pub mod unruly;
 
 /// Its module's name among the shipped files.
 pub const ENTRY: &str = "capabilities.wasm";
