@@ -266,6 +266,7 @@ fn CanvasHint(
         let busy = state.gesture.with(Option::is_some);
         (empty && !busy).then(|| Hint {
             color: beui::reactive::resolve_color(theme.text_muted.get()),
+            backing: beui::reactive::resolve_color(theme.background.get()),
         })
     });
     let visible = create_memo(move || {

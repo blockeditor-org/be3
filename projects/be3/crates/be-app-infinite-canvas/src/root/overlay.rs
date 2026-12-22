@@ -14,6 +14,7 @@ use super::state::{Gesture, RemoteCursor, RemoteSelection, Tool};
 
 const HINT: &str = "Scroll or use two fingers to move around  ·  Pick a tool to draw\nDrop or paste images, or use Block to add content";
 const HINT_MARGIN: f32 = 16.0;
+const HINT_PADDING: f32 = 8.0;
 const SELECT_BOX_FILL: Color32 = Color32::from_rgba_unmultiplied(66, 153, 225, 28);
 const BADGE_SIDE: f32 = 22.0;
 const BADGE_BELOW: f32 = 20.0;
@@ -68,6 +69,8 @@ impl FrameBackdrop {
 #[derive(Clone, PartialEq)]
 pub(crate) struct Hint {
     pub(crate) color: Color32,
+    /// The canvas's own background, behind the words so the grid's dots do not run through them.
+    pub(crate) backing: Color32,
 }
 
 impl Hint {
@@ -80,15 +83,9 @@ impl Hint {
                 ..TextLayout::wrapped((stage.width() - HINT_MARGIN * 2.0).max(1.0))
             },
         );
-        let size = hint.size();
-        painter.draw_text(
-            pos2(
-                stage.center().x - size.x / 2.0,
-                stage.center().y - size.y / 2.0,
-            ),
-            &hint,
-            self.color,
-        );
+        let words = Rect::from_center_size(stage.center(), hint.size());
+        painter.rect_filled(words.expand(HINT_PADDING), HINT_PADDING, self.backing);
+        painter.draw_text(words.min, &hint, self.color);
     }
 }
 
