@@ -1,5 +1,4 @@
 use be_lib_window_system::clip::Clip;
-use be_sdk_beui::be_block::DisplaySettings;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::icons::Glyph;
@@ -597,10 +596,9 @@ pub(crate) struct CanvasState {
     /// The tool the person chose, None until they do and once one is put down that was chosen
     /// with nothing before it.
     chosen: Signal<Option<Tool>>,
+    /// The tool a finger or a mouse uses: Select while none is chosen, when a pen draws
+    /// (`tool_for`).
     pub(crate) tool: Memo<Tool>,
-    /// Whether a pen draws, as no tool is chosen and the device's settings have it
-    /// (`DisplaySettings::canvas_pen`).
-    pub(crate) pen_draws: Memo<bool>,
     pub(crate) tool_locked: Signal<bool>,
     pub(crate) binds: Signal<bool>,
     snap_choices: Signal<HashMap<CanvasProfile, bool>>,
@@ -641,10 +639,6 @@ impl CanvasState {
         });
         let chosen = create_signal(None::<Tool>);
         let tool = create_memo(move || chosen.get().unwrap_or(Tool::Select));
-        let display = editor.effective_settings::<DisplaySettings>();
-        let pen_draws = create_memo(move || {
-            chosen.get().is_none() && display.with(DisplaySettings::canvas_pen)
-        });
         let styles = create_signal(HashMap::new());
         let snap_choices = create_signal(HashMap::new());
         let snaps = create_memo(move || {
@@ -783,7 +777,6 @@ impl CanvasState {
             entities,
             chosen,
             tool,
-            pen_draws,
             tool_locked: create_signal(false),
             binds: create_signal(true),
             snap_choices,
@@ -1598,6 +1591,11 @@ impl CanvasState {
             ..self.default_style()
         };
         entity
+    }
+
+    /// Whether a pen draws because no tool is chosen, unless the canvas is only to be read.
+    pub(crate) fn pen_draws(&self) -> bool {
+        self.chosen.with(Option::is_none) && !self.editor.read_only().get()
     }
 
     pub(crate) fn set_tool(&self, tool: Tool) {

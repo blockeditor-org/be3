@@ -186,9 +186,9 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
         let inks = |tool: Tool| matches!(tool, Tool::Pen | Tool::Pixel(PixelTool::Pencil));
         state.gesture.with(|gesture| match gesture {
             Some(Gesture::Pen { .. }) => true,
-            Some(Gesture::Raster { .. }) => state.pen_draws.get() || inks(state.tool.get()),
+            Some(Gesture::Raster { .. }) => state.pen_draws() || inks(state.tool.get()),
             Some(_) => false,
-            None => state.pen_draws.get() || inks(state.tool.get()),
+            None => state.pen_draws() || inks(state.tool.get()),
         })
     });
     // Move in the palette only while the keyboard could lift a selection (`lift_move`): the

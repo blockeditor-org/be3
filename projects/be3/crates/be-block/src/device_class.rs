@@ -50,9 +50,6 @@ impl DeviceClass {
                     Motion::Instant,
                     |motion| motion.name().to_owned(),
                 ),
-                ClassDefault::new(DisplaySettings::canvas_pen_setting(), true, |draws| {
-                    on_off(*draws)
-                }),
             ]
             .into_iter()
             .chain(bar_tools())

@@ -103,7 +103,6 @@ pub struct DisplaySettings {
     pub lock_after: Option<LockAfter>,
     pub motion: Option<Motion>,
     pub canvas_touch: Option<CanvasTouch>,
-    pub canvas_pen: Option<bool>,
     pub keyboard_percent: Option<u32>,
     pub docks: Map<String, String>,
     pub keyboard_in_bar: Option<bool>,
@@ -223,12 +222,6 @@ impl DisplaySettings {
         Self::KEYBOARD_IN_BAR.set(ObjectId::ROOT, &shown).into()
     }
 
-    /// Whether a pen draws on a canvas while no tool is chosen in it, where a finger or a mouse
-    /// selects.
-    pub fn canvas_pen(&self) -> bool {
-        self.canvas_pen.unwrap_or(false)
-    }
-
     pub fn screen_off(&self) -> ScreenOff {
         self.screen_off.unwrap_or(ScreenOff::DEFAULT)
     }
@@ -319,16 +312,6 @@ impl DisplaySettings {
         )
         .with_default(Some(CanvasTouch::default()))
         .only_on_this_device(true)
-    }
-
-    pub fn canvas_pen_setting() -> Setting<Self, bool> {
-        Setting::field(
-            "canvas-pen",
-            "Drawing with a pen",
-            Self::CANVAS_PEN,
-            |settings| settings.canvas_pen,
-        )
-        .with_default(Some(false))
     }
 
     pub fn scale_setting() -> Setting<Self, u32> {
@@ -456,7 +439,6 @@ impl Layered for DisplaySettings {
             lock_after: self.lock_after.or(lower.lock_after),
             motion: self.motion.or(lower.motion),
             canvas_touch: self.canvas_touch.or(lower.canvas_touch),
-            canvas_pen: self.canvas_pen.or(lower.canvas_pen),
             keyboard_percent: self.keyboard_percent.or(lower.keyboard_percent),
             docks: union(&self.docks, &lower.docks),
             keyboard_in_bar: self.keyboard_in_bar.or(lower.keyboard_in_bar),

@@ -5,6 +5,7 @@ fn a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped() {
     let mut shape = card();
     shape.text = "Plan".into();
     let mut mover = editor(std::slice::from_ref(&shape));
+    mover.click("infinite-canvas.dock.tool.Select");
     let mut watcher = editor(std::slice::from_ref(&shape));
     join_session(&mut mover, &mut watcher);
     mover.presence_visible(true);
