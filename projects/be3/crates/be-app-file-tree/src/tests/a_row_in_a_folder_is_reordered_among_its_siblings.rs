@@ -27,7 +27,7 @@ fn a_row_in_a_folder_is_reordered_among_its_siblings() {
 
     fixture.lift(third.id);
     let above_first = across(fixture.row(first.id), 0.1);
-    assert_eq!(fixture.carry(third.id, PLAIN, above_first), Some(true));
+    assert!(fixture.carry(third.id, PLAIN, above_first));
     fixture.put_down(third.id, PLAIN, above_first);
     assert_eq!(
         fixture.test.take_block_commands(),

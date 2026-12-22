@@ -25,7 +25,7 @@ the instance and the replica.
   in, or none (projects/be3/guides/blocks/host.md, Undo).
   An instance asks for content by sending `Resend` when it first follows a
   block; the host attaches it then, with `editable` from `be_host_stack::access`
-  (attached again when that changes, and the app is sent `SetEditable`): the
+  (attached again when that changes, and its `EditorContext::editable` changes): the
   account's access, read-only too while a discard's mark holds
   (projects/be3/guides/blocks/host.md).
 - Host to app: `Snapshot { content_type, bytes, length, session, unsettled,

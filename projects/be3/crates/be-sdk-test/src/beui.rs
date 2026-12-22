@@ -6,12 +6,12 @@ use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::shell::embed::Call as ShellCall;
-use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, MenuSet, ShellMessage};
+use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, ShellMessage};
 use be_sdk_api::{
-    BlockTypeDescriptor, Catalog, ChildId, FitArea, FrameChrome, FrameReport, HelloAccepted,
-    InputBatch, LayoutCommit, MenuCommand, MenuEntry, OpenArtifact, OpenBlock, OpenCreation,
-    ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, View, ViewId,
-    ViewportMetrics,
+    BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea, FrameChrome,
+    FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuCommand, MenuEntry, OpenArtifact,
+    OpenBlock, OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput,
+    TopBar, View, ViewId, ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
@@ -144,7 +144,10 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     report: Option<FrameReport>,
     actions: Vec<be_sdk_api::DescribedAction>,
     window: be_sdk_api::WindowRequests,
-    intrinsic: Option<Vec2>,
+    /// What the editor last said of itself (`layout-commit.editors`).
+    said: EditorState,
+    /// What the host says of the editor.
+    context: EditorContext,
     exited: bool,
     draft: Vec<u8>,
     requests: Vec<(Option<OpId>, Call)>,
@@ -386,7 +389,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     block_id: block.into_bytes(),
                     block_type: block_type.into_bytes(),
                     view_block: host.view_block().map(Uuid::into_bytes),
-                    editable: host.editable(),
                     page_origin: host.page_origin(),
                     host_palette: host.host_palette(),
                 })
@@ -402,7 +404,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 OpeningKind::Host(be_sdk_api::OpenHost {
                     block_id: block.into_bytes(),
                     block_type: block_type.into_bytes(),
-                    editable: host.editable(),
                 })
             }
             Kind::Creation => OpeningKind::Creation(OpenCreation {
@@ -429,7 +430,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     block_type: block_type.into_bytes(),
                     source: source.into_bytes(),
                     exporter,
-                    data: data.clone(),
                 })
             }
             Kind::Export => {
@@ -446,6 +446,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 })
             }
         };
+        let context = EditorContext {
+            editable: host.editable()
+                || !matches!(
+                    kind,
+                    Kind::Frame(_) | Kind::Preview(_) | Kind::Host(_) | Kind::Join(_)
+                ),
+            artifact: data.clone(),
+            ..EditorContext::default()
+        };
         let open = Opening {
             instance: INSTANCE,
             editor: ADOPTED_EDITOR,
@@ -454,6 +463,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             client_id,
             offers_share: true,
             kind: opening_kind,
+            context: context.clone(),
         };
         let frame = match &kind {
             Kind::Frame(_) | Kind::Join(_) => Some(be_sdk_api::FrameSpec {
@@ -535,7 +545,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             report: None,
             actions: Vec::new(),
             window: be_sdk_api::WindowRequests::default(),
-            intrinsic: None,
+            said: EditorState::default(),
+            context,
             exited: false,
             draft: data,
             requests: Vec::new(),
@@ -713,7 +724,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn set_draft(&mut self, data: Vec<u8>) {
         self.draft.clone_from(&data);
-        self.tell(vec![EditorEvent::ArtifactSettings(data)]);
+        self.change_context(|context| context.artifact = data);
     }
 
     pub fn with_top_bar(self, closable: bool) -> Self {
@@ -813,11 +824,19 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
-    pub fn handles_dismiss(&self) -> Option<bool> {
-        self.calls.iter().rev().find_map(|call| match call {
-            ShellMessage::HandlesDismiss(handles) => Some(*handles),
-            _ => None,
-        })
+    /// What the editor last said of itself.
+    pub fn said(&self) -> &EditorState {
+        &self.said
+    }
+
+    /// Changes what the host says of the editor, as be-host does.
+    fn change_context(&mut self, change: impl FnOnce(&mut EditorContext)) {
+        change(&mut self.context);
+        self.wire.call(
+            INSTANCE,
+            EditorCall::Context(Box::new(self.context.clone())),
+        );
+        self.send();
     }
 
     pub fn take_dialog_closes(&mut self) -> Vec<be_sdk_api::DialogAnswer> {
@@ -1078,14 +1097,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
-        self.tell(vec![EditorEvent::Presence(visible)]);
+        self.change_context(|context| context.presence = visible);
         self.run();
     }
 
     /// Tells the editor whether this device hosts its block, as be-host does
-    /// (`editor-event.hosting`).
+    /// (`editor-context.hosting`).
     pub fn set_hosting(&mut self, hosting: be_sdk_api::blocks::HostingHere) {
-        self.tell(vec![EditorEvent::Hosting(hosting)]);
+        self.change_context(|context| context.hosting = hosting);
         self.run();
     }
 
@@ -1111,7 +1130,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             x: size.x,
             y: size.y,
         };
-        self.tell(vec![EditorEvent::Resized(size)]);
+        self.change_context(|context| context.size = Some(size));
         self.run();
     }
 
@@ -1209,14 +1228,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.send();
     }
 
-    pub fn report_children(&mut self, report: impl Fn(&ChildPlacement) -> ChildStatus) {
-        let statuses: Vec<ChildStatus> = self
+    /// Tells the editor of each child of its view, as `report` leaves what an available one is
+    /// told of.
+    pub fn report_children(&mut self, report: impl Fn(&ChildPlacement, &mut ChildStatus)) {
+        let view = self.view().id;
+        let statuses = self
             .children
             .iter()
-            .map(report)
-            .map(|status| ChildStatus {
-                instance: INSTANCE,
-                ..status
+            .map(|placement| {
+                let mut status = available_status(view, placement);
+                report(placement, &mut status);
+                status
             })
             .collect();
         self.wire
@@ -1225,8 +1247,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn available_children(&mut self) {
-        let view = self.view().id;
-        self.report_children(|placement| available_status(view, placement));
+        self.report_children(|_, _| {});
     }
 
     pub fn every_child(&self) -> Vec<ChildPlacement> {
@@ -1265,7 +1286,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         }
         let rect = self.rect();
         let band = self.band(rect);
-        let intrinsic = self.intrinsic;
+        let intrinsic = self.intrinsic_size();
         if let Some((view, scale)) = self
             .viewport
             .as_mut()
@@ -1340,7 +1361,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             self.committed(roundtrip(commit, "the app's frame"));
         }
         self.hear();
-        let intrinsic = self.intrinsic;
+        let intrinsic = self.intrinsic_size();
         let band = self.band(rect);
         let drawn = self
             .frame
@@ -1357,6 +1378,20 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     fn committed(&mut self, commit: LayoutCommit) {
         self.docks.extend(commit.docks);
+        for report in commit.editors {
+            self.said = report.state;
+            if let Some(draft) = &self.said.artifact_draft {
+                self.draft.clone_from(draft);
+            }
+        }
+        for report in commit
+            .views
+            .into_iter()
+            .filter(|report| report.view.is_main())
+        {
+            self.menu = MenuEntry::nest(report.state.menu)
+                .unwrap_or_else(|error| panic!("the app sent a menu it may not: {error}"));
+        }
         let view = self.view().id;
         let asked = commit.window_requests;
         let reports = commit.reports.clone();
@@ -1596,29 +1631,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// What the editor told its host (`shell.tell`).
     fn told_host(&mut self, messages: Vec<ShellMessage>) {
         for message in messages {
-            match &message {
-                ShellMessage::Menu(MenuSet { view, items }) if view.is_main() => {
-                    self.menu = MenuEntry::nest(items.clone())
-                        .unwrap_or_else(|error| panic!("the app sent a menu it may not: {error}"));
-                }
-                ShellMessage::LeaveFrame => self.exited = true,
-                ShellMessage::ArtifactEdited(data) => self.draft.clone_from(data),
-                ShellMessage::IntrinsicSize(size) => {
-                    self.intrinsic = *size;
-                }
-                _ => {}
+            if message == ShellMessage::LeaveFrame {
+                self.exited = true;
             }
             self.calls.push(message);
         }
-    }
-
-    /// What the artifact instance said, each time it changed, of why it could not make its
-    /// artifact again (none once it could).
-    pub fn take_artifact_failures(&mut self) -> Vec<Option<String>> {
-        self.take_shell_messages(|message| match message {
-            ShellMessage::ArtifactFailed(failure) => Some(failure.clone()),
-            _ => None,
-        })
     }
 
     /// Takes the shell messages `pick` accepts, in the order the editor told them; the rest wait.
@@ -1683,78 +1700,25 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn answer_picker(&mut self, pick: be_sdk_beui::BlockPick) {
-        let view = self.view().id;
-        let picker = self
-            .placed_picker()
-            .expect("the editor placed a picker to answer")
-            .child;
-        self.report_children(|placement| ChildStatus {
-            instance: INSTANCE,
-            view,
-            child: placement.child,
-            available: true,
-            intrinsic: None,
-            active: false,
-            interaction: be_sdk_beui::InteractionMode::Live,
-            capabilities: be_sdk_beui::EditorCapabilities::default(),
-            resize: be_sdk_beui::ResizeMode::None,
-            error: None,
-            menu: Vec::new(),
-            creation: None,
-            preview: Default::default(),
-            dialog: Default::default(),
-            picked: (placement.child == picker).then(|| pick.clone()),
-            card: false,
-            title: None,
-            icon: None,
-            group: None,
-            raised: 0,
-            rung: 0,
-            minimized: 0,
-            fullscreen: false,
-            notice: None,
-            menu_asked: None,
-        });
-        self.run();
+        self.report_picker(|status| status.picked = Some(pick.clone()));
     }
 
     pub fn show_picker(&mut self, intrinsic: Vec2, card: bool) {
-        let view = self.view().id;
+        self.report_picker(|status| {
+            status.state.intrinsic = Some(intrinsic);
+            status.state.card = card;
+        });
+    }
+
+    fn report_picker(&mut self, report: impl Fn(&mut ChildStatus)) {
         let picker = self
             .placed_picker()
-            .expect("the editor placed a picker to show")
+            .expect("the editor placed a picker to report on")
             .child;
-        self.report_children(|placement| {
-            let shown = placement.child == picker;
-            ChildStatus {
-                instance: INSTANCE,
-                view,
-                child: placement.child,
-                available: true,
-                intrinsic: shown.then_some(be_sdk_api::Vec2 {
-                    x: intrinsic.x,
-                    y: intrinsic.y,
-                }),
-                active: false,
-                interaction: be_sdk_beui::InteractionMode::Live,
-                capabilities: be_sdk_beui::EditorCapabilities::default(),
-                resize: be_sdk_beui::ResizeMode::None,
-                error: None,
-                menu: Vec::new(),
-                creation: None,
-                preview: Default::default(),
-                dialog: Default::default(),
-                picked: None,
-                card: shown && card,
-                title: None,
-                icon: None,
-                group: None,
-                raised: 0,
-                rung: 0,
-                minimized: 0,
-                fullscreen: false,
-                notice: None,
-                menu_asked: None,
+        self.report_children(|placement, status| {
+            status.interaction = be_sdk_beui::InteractionMode::Live;
+            if placement.child == picker {
+                report(status);
             }
         });
         self.run();
@@ -1788,13 +1752,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn take_palette_opens(&mut self) -> Vec<be_sdk_api::PaletteMode> {
         self.take_shell_messages(|call| match call {
             ShellMessage::OpenPalette(mode) => Some(*mode),
-            _ => None,
-        })
-    }
-
-    pub fn take_cards(&mut self) -> Vec<bool> {
-        self.take_shell_messages(|call| match call {
-            ShellMessage::ShowCard(card) => Some(*card),
             _ => None,
         })
     }
@@ -2112,20 +2069,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
-    pub fn take_drag_accepted(&mut self) -> Option<bool> {
-        self.take_shell_messages(|call| match call {
-            ShellMessage::DragAccepted(accepted) => Some(*accepted),
-            _ => None,
-        })
-        .pop()
-    }
-
     pub fn pointer_locked(&self) -> bool {
         self.window.pointer_locked
     }
 
     pub fn intrinsic_size(&self) -> Option<Vec2> {
-        self.intrinsic
+        self.said.intrinsic
     }
 
     fn view(&self) -> View {
@@ -2673,26 +2622,24 @@ fn available_status(view: ViewId, placement: &ChildPlacement) -> ChildStatus {
         instance: INSTANCE,
         view,
         child: placement.child,
+        state: EditorState::default(),
+        frame: Default::default(),
+        answer: None,
         available: true,
-        intrinsic: None,
         active: false,
         interaction: be_sdk_beui::InteractionMode::Preview,
         capabilities: be_sdk_beui::EditorCapabilities::default(),
         resize: be_sdk_beui::ResizeMode::None,
         error: None,
-        menu: Vec::new(),
         creation: None,
         preview: Default::default(),
-        dialog: Default::default(),
         picked: None,
-        card: false,
         title: None,
         icon: None,
         group: None,
         raised: 0,
         rung: 0,
         minimized: 0,
-        fullscreen: false,
         notice: None,
         menu_asked: None,
     }

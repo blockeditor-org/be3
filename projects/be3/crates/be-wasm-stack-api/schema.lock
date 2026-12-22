@@ -480,8 +480,10 @@ struct ShownChild
   6 error
   7 preview
   8 picture
-  9 intrinsic
-  10 menu
+  9 retired intrinsic
+  10 retired menu
+  11 room
+  12 frame
 
 struct ShownDialog
   1 content
@@ -604,6 +606,11 @@ struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
   1 endpoint
+
+struct StackReportEditorArgs
+  1 instance
+  2 editor
+  3 state
 
 struct StackSavingArgs
   1 seen
@@ -782,3 +789,4 @@ interface stack
   53 device_settings
   54 change_displays
   55 set_theme
+  56 report_editor

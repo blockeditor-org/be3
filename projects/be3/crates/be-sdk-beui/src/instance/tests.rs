@@ -148,6 +148,8 @@ fn dock_messages(session: &mut EditorSession) -> Vec<be_sdk_api::DockMessage> {
         children: Vec::new(),
         window_requests: Vec::new(),
         docks: Vec::new(),
+        editors: Vec::new(),
+        views: Vec::new(),
     };
     session.commit(&mut commit);
     commit.docks

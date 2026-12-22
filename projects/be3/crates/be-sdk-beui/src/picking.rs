@@ -146,7 +146,8 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     let shown = create_memo(move || size.get());
     let on_state = Callback::new(move |state: ChildState| {
         let wanted = state
-            .intrinsic_size
+            .said
+            .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0);
         if let Some(wanted) = wanted
             && size.get_untracked() != wanted
@@ -157,7 +158,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
         if wanted.is_some() && !sized.get_untracked() {
             sized.set(true);
         }
-        let carded = state.card && !sheet;
+        let carded = state.said.card && !sheet;
         card.set(carded);
         if let Some(error) = state.error.clone() {
             return editor.finish_pick(serial, Err(Failure::Failed(error)));

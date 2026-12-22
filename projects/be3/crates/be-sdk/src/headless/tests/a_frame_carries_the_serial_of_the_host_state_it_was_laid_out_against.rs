@@ -104,11 +104,14 @@ fn a_frame_carries_the_serial_of_the_host_state_it_was_laid_out_against() {
         organization_id: [4; 16],
         client_id: [5; 16],
         offers_share: true,
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..Default::default()
+        },
         kind: OpeningKind::Block(OpenBlock {
             block_id: [1; 16],
             block_type: [2; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),
