@@ -3813,9 +3813,10 @@ impl<S: ObjectStore> Peer<S> {
     /// device holds it, else from the block's summary when that names `head` and nothing sealed
     /// here since has revised it (its sealed metadata is then the head's own, as its publisher
     /// sealed it), else fetched. A device that knows a block's head only from its summary can
-    /// seal on it offline. Of a head that is not to be had (heard of as the connection went, or
-    /// pruned by the server since), the summary's whichever head that names: it holds what this
-    /// device changed too, and a merge takes the server's for the rest.
+    /// seal on it offline. Of a head the server has let go, those the server names now: a later
+    /// head replaced it, so a merge takes the seal on it. Of one it cannot be asked for, none:
+    /// what this device last heard may be older than `head`, and the server would take it for
+    /// a change when `head` is still the newest.
     async fn base_metadata(
         &self,
         block: Uuid,
@@ -3833,12 +3834,10 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(metadata);
         }
         match self.metadata_of(block, head).await {
-            Err(error)
-                if offline::unreachable(&error)
-                    || matches!(error, ClientError::MissingObject(_)) =>
-            {
-                let summary = self.refs.summary(block).ok_or(error)?;
-                self.open_metadata(&summary)
+            Err(ClientError::MissingObject(_)) => {
+                let summary = self.asked_summary(block).await?;
+                self.metadata_of_summary(&self.summary_with_outbox(summary))
+                    .await
             }
             read => read,
         }
@@ -3936,10 +3935,13 @@ impl<S: ObjectStore> Peer<S> {
         self.server_summary(block).await
     }
 
-    /// What the server says of a block, or offline what this device last heard.
-    pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+    /// What the server says of a block, asked now.
+    async fn asked_summary(
+        &self,
+        block: Uuid,
+    ) -> Result<be_block_protocol::BlockSummary, ClientError> {
         // A block the caller may not know of reads as none, as one that is not there does.
-        let response = crate::ask(be_block_protocol::read::<
+        crate::ask(be_block_protocol::read::<
             Vec<Option<be_block_protocol::BlockSummary>>,
             _,
         >(
@@ -3959,7 +3961,12 @@ impl<S: ObjectStore> Peer<S> {
                 format!("block {block} is not there for this account"),
             )),
             _ => Err(ClientError::Unexpected),
-        });
+        })
+    }
+
+    /// What the server says of a block, or offline what this device last heard.
+    pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+        let response = self.asked_summary(block).await;
         match response {
             Ok(block) => {
                 self.note(&block);
