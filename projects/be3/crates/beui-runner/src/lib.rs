@@ -583,6 +583,7 @@ impl Runner {
                         .or((window == WindowId::MAIN).then_some(physical / scale))
                 },
                 layer_target: &|layer| self.context.windows().layer_target(layer),
+                route: &|window, input| self.context.software_keyboard().route(window, input),
                 take: &mut |taken| match taken {
                     intake::Taken::Input(window, input, scale, time) => {
                         self.program.input(window, input, scale, time)

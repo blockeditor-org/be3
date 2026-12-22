@@ -3,7 +3,7 @@ use std::any::Any;
 use crate::context::Context;
 use crate::document::{Document, trim_bottom};
 use crate::input::InputState;
-use beui_types::{Event, PointerId, PointerPhase};
+use beui_types::{Event, Input, PenPhase, PointerId, PointerPhase, TouchPhase};
 use beui_types::{ImeArea, Keyboard};
 use beui_types::{Pos2, Rect, pos2};
 use beui_types::{WindowId, WindowRequest};
@@ -42,6 +42,22 @@ pub(crate) struct KeyboardState {
     typed: Vec<beui_types::Input>,
     own: Option<WindowId>,
     shown_in: Option<WindowId>,
+    /// Whose each pressed pointer of the platform's is, once per button held, and which pointers
+    /// hover the keyboard (`route`).
+    presses: Vec<(PointerId, bool)>,
+    hovering: Vec<PointerId>,
+}
+
+/// Who hears an input of the platform's while the keyboard shows over a program that takes its
+/// windows' input itself (`Program::input`), which would otherwise take the keyboard's too.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Route {
+    Program,
+    Keyboard,
+    /// The keyboard hears it, and the program that the pointer left.
+    Entered,
+    /// The program hears it, and the keyboard too, as what ends its hover or press.
+    Both,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -78,6 +94,8 @@ impl Default for KeyboardState {
             typed: Vec::new(),
             own: None,
             shown_in: None,
+            presses: Vec::new(),
+            hovering: Vec::new(),
         }
     }
 }
@@ -85,6 +103,74 @@ impl Default for KeyboardState {
 impl KeyboardState {
     pub(crate) fn enable(&mut self) {
         self.enabled = true;
+    }
+
+    /// Who hears `input`, in `window`'s points: a pointer pressed on the keyboard is its until let
+    /// go, one pressed elsewhere is the program's, and one held nowhere is who it is over's.
+    pub(crate) fn route(&mut self, window: WindowId, input: &Input) -> Route {
+        let (pointer, pos, press) = match *input {
+            Input::PointerMoved(pos) | Input::PointerRested(pos) | Input::Predicted(pos) => {
+                (PointerId::Mouse, Some(pos), None)
+            }
+            Input::PointerButton { pos, pressed, .. } => {
+                (PointerId::Mouse, Some(pos), Some(pressed))
+            }
+            Input::PointerLeft => (PointerId::Mouse, None, None),
+            Input::Touch { id, phase, pos, .. } => (
+                PointerId::Touch(id),
+                Some(pos),
+                match phase {
+                    TouchPhase::Start => Some(true),
+                    TouchPhase::Move => None,
+                    TouchPhase::End | TouchPhase::Cancel => Some(false),
+                },
+            ),
+            Input::Pen { phase, pos, .. } => match phase {
+                PenPhase::Move => (PointerId::Pen, Some(pos), None),
+                PenPhase::Down(_) => (PointerId::Pen, Some(pos), Some(true)),
+                PenPhase::Up(_) => (PointerId::Pen, Some(pos), Some(false)),
+                PenPhase::Gone => (PointerId::Pen, None, None),
+            },
+            Input::PointersCancelled => {
+                self.hovering.clear();
+                let presses = std::mem::take(&mut self.presses);
+                return match presses.iter().any(|(_, keyboard)| *keyboard) {
+                    true => Route::Both,
+                    false => Route::Program,
+                };
+            }
+            _ => return Route::Program,
+        };
+        let held = self.presses.iter().position(|(held, _)| *held == pointer);
+        let over = pos.is_some_and(|pos| {
+            self.shown_in == Some(window)
+                || self.window == window && self.rect.is_some_and(|rect| rect.contains(pos))
+        });
+        let keyboard = held.map_or(over, |held| self.presses[held].1);
+        match (press, held) {
+            (Some(true), _) => self.presses.push((pointer, keyboard)),
+            (Some(false), Some(held)) => {
+                self.presses.remove(held);
+            }
+            _ => {}
+        }
+        if let PointerId::Touch(_) = pointer {
+            return match keyboard {
+                true => Route::Keyboard,
+                false => Route::Program,
+            };
+        }
+        let hovered = self.hovering.contains(&pointer);
+        self.hovering.retain(|known| *known != pointer);
+        if keyboard {
+            self.hovering.push(pointer);
+        }
+        match (hovered, keyboard) {
+            (false, false) => Route::Program,
+            (true, true) => Route::Keyboard,
+            (false, true) => Route::Entered,
+            (true, false) => Route::Both,
+        }
     }
 
     pub(crate) fn enabled(&self) -> bool {
