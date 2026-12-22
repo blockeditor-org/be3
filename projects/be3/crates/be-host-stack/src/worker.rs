@@ -1394,7 +1394,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
                     called,
                 )
             },
-            line: Line::down(&config, 0, Duration::ZERO),
+            line: Line::down(&config, &peer, &shared, 0, Duration::ZERO),
             tasks,
             drained_at: Duration::ZERO,
             versions_due: None,
@@ -1567,7 +1567,7 @@ async fn unless_stopped<T>(
 
 type Opened = tokio::sync::OwnedMutexGuard<()>;
 
-type Reaching = std::pin::Pin<Box<dyn Future<Output = Result<crate::link::Link, ClientError>>>>;
+type Reaching = std::pin::Pin<Box<dyn Future<Output = Result<Opened, ClientError>>>>;
 
 enum Line {
     Up {
@@ -1582,6 +1582,8 @@ enum Line {
         /// When it tries again, on the config's clock.
         #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
         at: Duration,
+        /// Signs in and attaches the peer beside the loop, which goes on as offline meanwhile:
+        /// what is typed is kept however long the server takes to answer.
         reaching: Reaching,
     },
 }
@@ -1599,20 +1601,36 @@ impl Line {
     /// Down for `delay` more on the config's clock. The moment it tries again is fixed here, not
     /// when the future first runs: a clock moved on between the two (a test's wait moving it to
     /// the moment `Shared::reconnect` says) would put the sleep's end past the moment it moved to.
-    fn down(config: &Config, failures: u32, delay: Duration) -> Self {
+    fn down(
+        config: &Config,
+        peer: &Arc<Peer<Store>>,
+        shared: &Arc<Mutex<Shared>>,
+        failures: u32,
+        delay: Duration,
+    ) -> Self {
         if config.is_local() {
             return Self::Local;
         }
         let clock = config.clock.clone();
         let url = config.server_url.clone();
         let token = config.token.clone();
+        let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         let at = clock.now() + delay;
         Self::Down {
             failures,
             at,
             reaching: Box::pin(async move {
                 clock.sleep_until(at).await;
-                crate::link::signed_in(&url, &token, &clock).await
+                let link = crate::link::signed_in(&url, &token, &clock).await?;
+                #[cfg(not(target_arch = "wasm32"))]
+                reconnecting_at(&shared, None);
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .connection = Some(Arc::clone(&link.connection));
+                let open = link.open_organization().await;
+                peer.attach(link.connection, token).await?;
+                Ok(open)
             }),
         }
     }
@@ -1807,7 +1825,7 @@ impl Session<'_> {
                 }
                 Woken::Nudged => {
                     if let Line::Down { failures, .. } = self.line {
-                        self.line = Line::down(self.config, failures, Duration::ZERO);
+                        self.line = Line::down(self.config, peer, shared, failures, Duration::ZERO);
                         #[cfg(not(target_arch = "wasm32"))]
                         reconnecting_at(shared, None);
                     }
@@ -1817,30 +1835,9 @@ impl Session<'_> {
                     self.depart(0);
                     true
                 }
-                Woken::Reached(Ok(link)) => {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    reconnecting_at(shared, None);
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .connection = Some(Arc::clone(&link.connection));
-                    let open = link.open_organization().await;
-                    match peer
-                        .attach(link.connection, self.config.token.clone())
-                        .await
-                    {
-                        Ok(()) => {
-                            self.nudged.mark_unchanged();
-                            self.arrive(open).await;
-                        }
-                        Err(error) => {
-                            peer.detach();
-                            let failures = self.failures();
-                            note_signed_out(shared, &error);
-                            fail(shared, error.to_string());
-                            self.depart(failures + 1);
-                        }
-                    }
+                Woken::Reached(Ok(open)) => {
+                    self.nudged.mark_unchanged();
+                    self.arrive(open).await;
                     true
                 }
                 Woken::Reached(Err(error)) => {
@@ -2363,7 +2360,7 @@ impl Session<'_> {
             0 => Duration::ZERO,
             failures => reconnect_delay(failures - 1, jitter()),
         };
-        self.line = Line::down(self.config, failures, delay);
+        self.line = Line::down(self.config, self.peer, self.shared, failures, delay);
         #[cfg(not(target_arch = "wasm32"))]
         if let Line::Down { at, .. } = &self.line {
             reconnecting_at(
@@ -3053,7 +3050,7 @@ enum Woken {
     Module,
     Deadline,
     Disconnected,
-    Reached(Result<crate::link::Link, ClientError>),
+    Reached(Result<Opened, ClientError>),
     Nudged,
     Stopped,
 }

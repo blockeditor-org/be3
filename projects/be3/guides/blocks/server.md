@@ -1394,7 +1394,7 @@ the web build.
   counter where two sources compete, as pushes and a client's frames do, `in_turn`), and an
   index of clients whose order decides a fan-out ordered.
 - `projects/be3/crates/be-block-fault-relay` sits between a client and a server and can
-  `stall`, `stall_at_next_request`, `cut`, `hold_new` or `jam_at_next_request`
+  `stall`, `stall_at_next_request`, `stall_at`, `cut`, `hold_new` or `jam_at_next_request`
   connections, go `offline` (cut them and refuse new ones until it is back), and `count` the calls the client starts (method ids are
   `be_block_protocol::__args::<INTERFACE>_<FUNCTION>`), so a test waits for a
   ping to be sent.

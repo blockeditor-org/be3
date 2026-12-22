@@ -31,12 +31,14 @@ struct State {
     counters: Mutex<Vec<Counter>>,
     /// Which requests end the connection they come on (`refuse`).
     refusing: Mutex<Option<Refused>>,
+    stalling_at: Mutex<Option<Refused>>,
     /// How long each read from the server waits before it goes on to the client
     /// (`delay_answers`).
     answer_delay: Mutex<std::time::Duration>,
 }
 
-/// The requests a test's network refuses, by method and encoded arguments (`Relay::refuse`).
+/// The requests a test's network refuses or goes silent at, by method and encoded arguments
+/// (`Relay::refuse`, `Relay::stall_at`).
 pub type Refused = std::sync::Arc<dyn Fn(be_wasm_ops::MethodId, &[u8]) -> bool + Send + Sync>;
 
 /// What a counter counts: the calls whose method and encoded arguments it matches.
@@ -91,6 +93,7 @@ impl Relay {
             held: watch::Sender::new(0),
             counters: Mutex::new(Vec::new()),
             refusing: Mutex::new(None),
+            stalling_at: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
         });
         runtime.spawn(accept(listener, Arc::clone(&state)));
@@ -121,6 +124,16 @@ impl Relay {
             .stalling
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = true;
+    }
+
+    /// Goes silent, as `stall` does, on the first connection a client sends a request `asked`
+    /// matches on: that request does not reach the server, and nothing after it does.
+    pub fn stall_at(&self, asked: Refused) {
+        *self
+            .state
+            .stalling_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(asked);
     }
 
     pub fn jam_at_next_request(&self) {
@@ -427,6 +440,19 @@ async fn pump(
             {
                 link.cut.send_replace(true);
                 return;
+            }
+            {
+                let mut stalling = state
+                    .stalling_at
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if stalling
+                    .as_ref()
+                    .is_some_and(|asked| messages.iter().any(|(method, args)| asked(*method, args)))
+                {
+                    *stalling = None;
+                    link.stalled.send_replace(true);
+                }
             }
             if !messages.is_empty() {
                 let counters = state

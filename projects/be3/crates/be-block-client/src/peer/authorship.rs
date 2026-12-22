@@ -143,7 +143,7 @@ impl<S: ObjectStore> Peer<S> {
         if self.forged.lock().unwrap().holds(&connection, &asked) {
             return Ok(Signer::Bad);
         }
-        if !self.is_attached() {
+        if !self.connected() {
             return Err(ClientError::Disconnected(
                 "who signed this is known once the server is reachable".to_owned(),
             ));
