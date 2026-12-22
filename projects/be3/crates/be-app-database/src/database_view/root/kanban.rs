@@ -321,7 +321,7 @@ fn CardLines(data: Data, row: Prop<ObjectId>) -> NodeId {
     let code = create_memo(move || short_id(&data.prefix.get(), row.get().as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();
-        entry.with(|entry| row_title(entry.as_ref(), field))
+        entry.with(|entry| row_title(entry.as_deref(), field))
     });
     let parts = create_memo(move || {
         let title = data.title_field.get();

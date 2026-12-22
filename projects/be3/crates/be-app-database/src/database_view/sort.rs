@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 use be_sdk_ui_database::block_reference_text;
 use be_type_database::database::{DatabaseRow, DatabaseValue};
@@ -10,12 +11,6 @@ pub type BlockLabels = be_sdk_ui_database::ValueLabels;
 
 pub const ROW_HEADER_WIDTH: f32 = 44.0;
 pub const ROW_HEIGHT: f32 = 28.0;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct DisplayRow {
-    pub index: usize,
-    pub row: DatabaseRow,
-}
 
 pub fn next_sort(current: Option<DatabaseViewSort>, field_id: Uuid) -> Option<DatabaseViewSort> {
     match current {
@@ -33,32 +28,27 @@ pub fn next_sort(current: Option<DatabaseViewSort>, field_id: Uuid) -> Option<Da
     }
 }
 
+/// The rows a view shows, in order, each by its place among `rows`: those past the end are the
+/// blank rows a new one is started in.
 pub fn display_rows(
-    rows: &[DatabaseRow],
+    rows: &[Rc<DatabaseRow>],
     selected: Option<usize>,
     sort: Option<DatabaseViewSort>,
     filters: &[ViewFilter],
     fields: &[DatabaseField],
     labels: &BlockLabels,
-) -> Vec<DisplayRow> {
-    let mut display: Vec<DisplayRow> = rows
+) -> Vec<usize> {
+    let mut display: Vec<usize> = rows
         .iter()
-        .cloned()
         .enumerate()
         .filter(|(_, row)| filters.iter().all(|filter| filter.matches(row, fields)))
-        .map(|(index, row)| DisplayRow { index, row })
+        .map(|(index, _)| index)
         .collect();
     if let Some(sorted) = sorted_by(sort, fields) {
-        display.sort_by(|a, b| {
-            display_order((&a.row, a.index), (&b.row, b.index), Some(sorted), labels)
-        });
+        display
+            .sort_by(|a, b| display_order((&rows[*a], *a), (&rows[*b], *b), Some(sorted), labels));
     }
-    for offset in 0..extra_row_count(rows.len(), selected) {
-        display.push(DisplayRow {
-            index: rows.len() + offset,
-            row: DatabaseRow::default(),
-        });
-    }
+    display.extend((0..extra_row_count(rows.len(), selected)).map(|offset| rows.len() + offset));
     display
 }
 

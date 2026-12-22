@@ -45,7 +45,8 @@ pub struct ViewData {
     pub schema_id: Memo<Option<Uuid>>,
     pub database_id: Memo<Option<Uuid>>,
     pub inverses: Memo<Vec<Inverse>>,
-    pub rows: Memo<Vec<DatabaseRow>>,
+    /// Each row as the database's content holds it, shared: a change to one shares the rest.
+    pub rows: Memo<Vec<Rc<DatabaseRow>>>,
     pub row_ids: Memo<Vec<ObjectId>>,
     pub row_index: Memo<HashMap<ObjectId, usize>>,
     pub prefix: Memo<String>,
@@ -104,13 +105,16 @@ impl ViewData {
                 stored.with(|rows| {
                     rows.iter()
                         .map(|(id, row)| {
-                            let mut row = row.as_ref().clone();
-                            for inverse in inverses {
-                                inverse.show_on(&mut row, id.as_uuid());
+                            let mut row = Rc::clone(row);
+                            let id = id.as_uuid();
+                            for inverse in
+                                inverses.iter().filter(|held| held.rows.contains_key(&id))
+                            {
+                                inverse.show_on(Rc::make_mut(&mut row), id);
                             }
                             row
                         })
-                        .collect::<Vec<DatabaseRow>>()
+                        .collect::<Vec<Rc<DatabaseRow>>>()
                 })
             })
         });
@@ -201,14 +205,10 @@ impl ViewData {
                                 rows, None, sort, filters, fields, labels,
                             )
                             .into_iter()
-                            .map(|row| row.index)
                             .filter(|index| *index < rows.len())
                             .filter(|index| {
-                                let code = ids
-                                    .get(*index)
-                                    .map(|id| short_id(&prefix, id.as_uuid()))
-                                    .unwrap_or_default();
-                                matches_search(&rows[*index], title, &code, &search)
+                                let code = || short_id(&prefix, ids[*index].as_uuid());
+                                matches_search(&rows[*index], title, code, &search)
                             })
                             .collect();
                             let field = group_by.and_then(|id| fields.iter().find(|f| f.id == id));
@@ -294,10 +294,10 @@ impl ViewData {
         }
         let position = display
             .iter()
-            .position(|row| row.index == selection.row)
+            .position(|row| *row == selection.row)
             .unwrap_or(0);
         let next = position.saturating_add_signed(rows).min(display.len() - 1);
-        self.select(display[next].index, selection.field);
+        self.select(display[next], selection.field);
     }
 
     pub fn deselect(&self) {
@@ -492,7 +492,7 @@ impl ViewData {
         self.row_index.with_untracked(|indices| {
             let index = *indices.get(&row)?;
             self.rows.with_untracked(|rows| {
-                let mut moved = rows.get(index)?.clone();
+                let mut moved = rows.get(index)?.as_ref().clone();
                 moved.values = moved
                     .values
                     .iter()
@@ -744,7 +744,7 @@ fn watch_database_blocks<T: Clone + PartialEq + Default + 'static>(
 fn watch_labels(
     editor: Editor,
     database_id: Memo<Option<Uuid>>,
-    rows: Memo<Vec<DatabaseRow>>,
+    rows: Memo<Vec<Rc<DatabaseRow>>>,
     row_labels: be_sdk_database::RowLabels,
 ) -> Memo<BlockLabels> {
     let labels = watch_database_blocks(
@@ -868,7 +868,7 @@ fn keep_registered(
     })
 }
 
-fn row_references(rows: &[DatabaseRow]) -> Vec<Uuid> {
+fn row_references(rows: &[Rc<DatabaseRow>]) -> Vec<Uuid> {
     rows.iter()
         .flat_map(|row| row.values().values())
         .filter_map(|value| match value {
