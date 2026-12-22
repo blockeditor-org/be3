@@ -74,6 +74,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
             after: 1,
             rect: band,
         }],
+        after: None,
     };
     assert_eq!(occluders_of(&placements, 0), vec![band]);
     assert!(occluders_of(&placements, 1).is_empty());

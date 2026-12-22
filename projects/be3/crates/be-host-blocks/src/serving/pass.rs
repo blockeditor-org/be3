@@ -4,7 +4,7 @@
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::EditorInstanceId;
-use be_sdk_app_host::calls::{AppCall, Outbound};
+use be_sdk_app_host::calls::Outbound;
 use uuid::Uuid;
 
 use super::{ContentLink, InstanceRole, Serving, ServingHost, Telling, own_content_type};
@@ -35,14 +35,6 @@ impl Serving {
             HashMap::default();
         let mut opened = Vec::new();
         self.relaying.clear();
-        if let Some(block_types) = &self.block_types
-            && std::mem::take(&mut self.block_types_due)
-        {
-            let debug_templates = block_types.debug_templates.clone();
-            let block_types = block_types.catalog.clone();
-            opened.push(Outbound::App(AppCall::BlockTypes(block_types)));
-            opened.push(Outbound::App(AppCall::DebugTemplates(debug_templates)));
-        }
         // An editor whose block's access crossed between Join and View opens again as the
         // other kind: closed at the app first, once, before anything else is sent it.
         for instance in &instances {
@@ -123,7 +115,7 @@ impl Serving {
         let was_open = served.state.opened;
         let mut closed = Vec::new();
         if was_open {
-            closed.push(Outbound::Close(instance));
+            closed.push(Outbound::Anew(instance));
             self.withdraw_all(instance);
             self.early_shows.remove(&instance);
             self.owners.retain(|_, owner| *owner != instance);

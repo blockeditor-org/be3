@@ -39,7 +39,7 @@ fn an_app_opens_a_block_it_made_only_once_the_server_took_it() {
     assert!(opened.borrow().is_none(), "the opening waits");
 
     open(&mut closing);
-    let waiting = |editor: &Editor| editor.forwarded.serving.services.openings.len();
+    let waiting = |editor: &Editor| editor.served.serving.services.openings.len();
     assert_eq!(waiting(&closing), 1);
     closing.close();
     assert_eq!(waiting(&closing), 0, "a closed editor's opening waits on");

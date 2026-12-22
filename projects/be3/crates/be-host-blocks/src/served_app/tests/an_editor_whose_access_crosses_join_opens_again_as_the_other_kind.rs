@@ -14,7 +14,7 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
     let mut editor = Editor::open(block, CounterContent::CONTENT_TYPE);
     assert_eq!(editor.lifecycle(), ["open"]);
     let served = |editor: &Editor| {
-        let entry = &editor.forwarded.serving.blocks[&editor.instance];
+        let entry = &editor.served.serving.blocks[&editor.instance];
         (entry.joined, entry.content.is_some())
     };
     assert_eq!(
@@ -27,8 +27,8 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
         presents: true,
         ..Default::default()
     };
-    let held = |editor: &Editor| editor.forwarded.said(editor.instance).cloned();
-    editor.forwarded.report(editor.instance, said.clone());
+    let held = |editor: &Editor| editor.served.said(editor.instance).cloned();
+    editor.served.report(editor.instance, said.clone());
     assert_eq!(held(&editor), Some(said));
 
     be_host_stack::set_access_seen(block, be_block_graph::Access::Join);

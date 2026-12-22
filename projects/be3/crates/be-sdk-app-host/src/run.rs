@@ -4,7 +4,7 @@
 use be_sdk_api::{Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest};
 
 use crate::{
-    calls::{AppCall, Outbound},
+    calls::AppCall,
     holds::{Holds, Shown},
     pacing::Pacing,
     session::Session,
@@ -14,7 +14,7 @@ use crate::{
 pub struct Run<A> {
     pub session: Session,
     /// What the host has to send the app once its session runs.
-    queued: Vec<Outbound>,
+    queued: Vec<AppCall>,
     pub holds: Holds<A>,
     pub shown: Shown,
     pub pacing: Pacing,
@@ -111,26 +111,26 @@ impl<A> Run<A> {
     /// Sends the app `messages` it answers with a frame (input, an action, a change it shows):
     /// asks it for one if there are any (`Pacing::need_if`). Answers what to send now
     /// (`queue`).
-    pub fn send_for_frame(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
+    pub fn send_for_frame(&mut self, messages: Vec<AppCall>) -> Vec<AppCall> {
         self.pacing.need_if(!messages.is_empty());
         self.queue(messages)
     }
 
     /// Queues `messages` for the app, asking it for a frame if any comes with one
-    /// (`Outbound::comes_with_frame`). Answers what to send now: everything queued, once its
+    /// (`AppCall::comes_with_frame`). Answers what to send now: everything queued, once its
     /// session runs (`deliverable`).
-    pub fn queue(&mut self, messages: impl IntoIterator<Item = Outbound>) -> Vec<Outbound> {
+    pub fn queue(&mut self, messages: impl IntoIterator<Item = AppCall>) -> Vec<AppCall> {
         let before = self.queued.len();
         self.queued.extend(messages);
-        // What comes with a frame asks for one however it is sent (`Outbound::comes_with_frame`),
+        // What comes with a frame asks for one however it is sent (`AppCall::comes_with_frame`),
         // so the app, which asks none of its own for it, is drawn after it.
         self.pacing
-            .need_if(self.queued[before..].iter().any(Outbound::comes_with_frame));
+            .need_if(self.queued[before..].iter().any(AppCall::comes_with_frame));
         self.deliverable()
     }
 
     /// What is queued, taken once the session runs: until then it waits.
-    pub fn deliverable(&mut self) -> Vec<Outbound> {
+    pub fn deliverable(&mut self) -> Vec<AppCall> {
         match self.session.running() {
             true => std::mem::take(&mut self.queued),
             false => Vec::new(),

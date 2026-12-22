@@ -102,11 +102,13 @@ impl HeadlessApp {
     }
 
     pub fn open(&mut self, opening: Opening) -> Result<(), String> {
+        self.receive(Delivery::New(opening.instance))?;
         self.receive(Delivery::Open(opening))
     }
 
     pub fn close(&mut self, instance: EditorInstanceId) -> Result<(), String> {
-        self.receive(Delivery::Close(instance))
+        let (closed, _) = be_sdk_api::ops::guest::oneshot();
+        self.receive(Delivery::Close(instance, closed))
     }
 
     fn receive(&mut self, delivery: Delivery) -> Result<(), String> {
@@ -143,9 +145,13 @@ impl HeadlessApp {
     }
 
     pub fn outbound(&mut self) -> Option<LayoutCommit> {
-        let commit = std::mem::take(&mut self.drawn).then(|| self.screens.commit());
+        let drawn = std::mem::take(&mut self.drawn);
         let screens = &mut self.screens;
-        self.executor.enter(|| screens.outbound());
+        let commit = self.executor.enter(|| {
+            let commit = drawn.then(|| screens.commit());
+            screens.outbound();
+            commit
+        });
         if let Err(error) = self.executor.step(Vec::new(), &mut self.frames) {
             panic!("the headless app's executor failed: {error}");
         }

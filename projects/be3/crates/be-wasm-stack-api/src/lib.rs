@@ -1312,25 +1312,31 @@ pub mod types {
         /// Its instance, as the app protocol names it (`editor-instance-id`):
         /// what the root's screens of it name.
         pub editor: u64,
-        /// The frames that open it, which the root sends the app before
-        /// anything that names it.
-        pub frames: Vec<Vec<u8>>,
         /// The name of the app it opened in, as its manifest says: the
         /// label of the pane each screen of the app shows in, as be-host
         /// labels its own.
         pub name: String,
     }
 
-    /// Frames for one app the root spawned.
+    /// An app the root spawned that broke the app protocol.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct RelayedFrames {
+    pub struct BrokenApp {
+        /// The op of the app's sandbox `instance` resource.
         pub instance: u64,
-        pub frames: Vec<Vec<u8>>,
-        /// Why the editors in the app broke the app protocol, after the frames: they are served
-        /// no more, and the root stops the app, as be-host stops an app of its own that breaks
-        /// it.
-        pub broke: Option<String>,
+        pub why: String,
+    }
+
+    /// The call of an editor's a child's block may be made by: the last it made before it placed
+    /// the child (the app protocol's `child-placements.after`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PlacedAfter {
+        /// The op of the placer's app's sandbox `instance` resource.
+        pub instance: u64,
+        /// The placer's instance, as `opened-editor` named it.
+        pub editor: u64,
+        pub op: u64,
     }
 
     /// An editor the host opened in an app the root spawned.
@@ -1359,9 +1365,11 @@ pub mod types {
         /// the host each time it counts one more.
         pub session_closes: u64,
         /// The editors the shell or a placer closed, which the root lets go of
-        /// the places of; each goes from here once the root closed it
-        /// (`close-editor`).
+        /// the places of; each goes from here once it closed.
         pub editors: Vec<OpenedIn>,
+        /// The apps that broke the app protocol, whose editors are served no more: the root stops
+        /// each.
+        pub broken: Vec<BrokenApp>,
         /// Whether the session's editor, the shell, said it lays out as on a
         /// phone (`set-phone-layout`): the root tells every app it embeds
         /// with its frame (`frame-spec.phone`), as be-host tells its own.
@@ -1481,8 +1489,8 @@ pub mod stack {
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
     use super::types::PreviewedHeads;
+    use super::types::PlacedAfter;
     use super::types::PushedNotification;
-    use super::types::RelayedFrames;
     use super::types::SecretCommand;
     use super::types::Shown;
     use super::types::ShownChild;
@@ -1704,27 +1712,35 @@ pub mod stack {
         /// writes a setting.
         async fn set_theme(theme: Option<ThemeKind>);
         /// The editor that shows `shown`, or why none does: no app edits its
-        /// block's type, or the person may not view it.
-        async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
+        /// block's type, or the person may not view it. For a child an editor placed it is
+        /// answered once the stack took the call `after`, or serves that editor no more.
+        async fn editor_of(shown: Shown, after: Option<PlacedAfter>) -> Result<EditorApp, String>;
         /// Opens `shown`'s editor in the app the root spawned as `instance` (the
         /// op of its sandbox `instance` resource), which must run the app that
         /// `editor-of` names for it, and may run others the stack opened there.
-        /// The stack serves what the editor asks of it from then on (blocks, host services, the
-        /// network, debug and the published interfaces), as be-host serves an app of its own, until
-        /// the app stops: everything the app sends on the editor's ops and on those it starts under
-        /// them the root forwards (`forward`), and what the stack answers (`forwarded`) it sends the
-        /// app unread. The stack's ops carry be-wasm-ops' `RELAYED_BIT`, so they never meet the
-        /// root's.
-        async fn open_editor(instance: u64, shown: Shown) -> Result<OpenedEditor, String>;
+        /// The stack serves what the editor asks of it (blocks, host services, the network, debug
+        /// and the published interfaces) over the grant `grant`, which the root gave the app
+        /// before this call (`be3:sandbox`'s `sibling`, served by the stack's instance) and names
+        /// to it as it opens the editor (the app protocol's `editor`), until the root takes the
+        /// grant back or the app stops: then the stack drops what it held for the editor.
+        async fn open_editor(
+            instance: u64,
+            shown: Shown,
+            grant: String,
+        ) -> Result<OpenedEditor, String>;
         /// The editors the stack wants run with no view, once they differ from the generation
         /// `seen`: at once for any other generation, such as 0. The root spawns each one's app,
         /// opens it (`open-headless`), and lets go of it once it is listed no more.
         #[standing]
         async fn headless(seen: u64) -> HeadlessEditors;
         /// Opens the headless editor `key` (`headless`) in the app the root spawned as
-        /// `instance`, which runs its app, as `open-editor` opens one with a view: the root runs
-        /// it with no screens, forwarding and relaying its frames as an editor's.
-        async fn open_headless(instance: u64, key: u64) -> Result<OpenedEditor, String>;
+        /// `instance`, which runs its app, over the grant `grant`, as `open-editor` opens one
+        /// with a view: the root runs it with no screens.
+        async fn open_headless(
+            instance: u64,
+            key: u64,
+            grant: String,
+        ) -> Result<OpenedEditor, String>;
         /// Tells the stack the headless editor `key` failed, for `why`: its app's open was
         /// refused or it stopped. The stack stops wanting it (`headless`) and starts it again
         /// only once its block stops being one this device hosts and becomes one again.
@@ -1744,29 +1760,11 @@ pub mod stack {
         /// stack works out from it where the focus is and which editors show
         /// within one that presents.
         async fn report_editor(instance: u64, editor: u64, state: Vec<u8>);
-        /// Closes the editor `editor` the stack opened in the root's `instance`:
-        /// the stack stops serving it, drops what it held for it, and closes it in
-        /// the app (the app protocol's `close`), which keeps running its other
-        /// editors. The root calls it once no place shows the editor.
-        async fn close_editor(instance: u64, editor: u64);
-        /// What the editors it serves asked to close (`EditorAsks`), once it differs
-        /// from the generation `seen`: at once for any other generation, such as 0.
+        /// What the editors it serves asked to close, and the apps that broke the app
+        /// protocol (`EditorAsks`), once it differs from the generation `seen`: at once
+        /// for any other generation, such as 0.
         #[standing]
         async fn editor_asks(seen: u64) -> EditorAsks;
-        /// Lets go of every editor the stack opened in the root's `instance`, which stopped or which
-        /// the root let go of: the stack stops serving them and drops what it held for them (their
-        /// replicas and the blocks it listed for them). The root calls it once the instance is gone.
-        async fn let_go(instance: u64);
-        /// The frames for the stack of the app the root spawned as `instance`, in
-        /// the order it sent them: be-wasm-ops frames, each as it encoded it.
-        /// The stack ignores those for an instance it opened no editor in, or
-        /// that the root let go of (`let-go`).
-        async fn forward(instance: u64, frames: Vec<Vec<u8>>);
-        /// What the stack sent the apps the root spawned since the last call,
-        /// each app's in order: be-wasm-ops frames, each as the stack encoded it.
-        /// Answered once there are some.
-        #[standing]
-        async fn forwarded() -> Vec<RelayedFrames>;
         /// The children the editor `editor`, opened in the root's `instance`,
         /// placed in its view `view` (a `view-id`), as the root shows them now:
         /// every one, each time any changed. The stack tells the editor each
@@ -1877,16 +1875,16 @@ pub mod services {
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
     CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp, HeadlessEditor,
     HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow,
     InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, PreviewedHead, PreviewedHeads,
-    ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
+    PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHead,
+    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
     SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
     ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail,
-    SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail, SyncState,
+    ThumbnailRead, UnlockArea, UnsentEdit,
 };

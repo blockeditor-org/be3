@@ -92,6 +92,7 @@ fn child_placements_round_trip() {
             after: 1,
             rect: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(64.0, 480.0)),
         }],
+        after: Some(7),
     });
     round_trips(&message);
 

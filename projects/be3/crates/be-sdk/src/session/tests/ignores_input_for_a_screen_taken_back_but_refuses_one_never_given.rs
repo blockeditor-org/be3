@@ -5,7 +5,7 @@ fn ignores_input_for_a_screen_taken_back_but_refuses_one_never_given() {
     let mut session = ClientSession::default();
     accept(&mut session);
     let instance = EditorInstanceId(1);
-    session.receive(&opening(instance)).unwrap();
+    session.receive(&Delivery::New(instance)).unwrap();
     session
         .receive(&Delivery::Screens(vec![screen(ScreenId(3), instance)]))
         .unwrap();

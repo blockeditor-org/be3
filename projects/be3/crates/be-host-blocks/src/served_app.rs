@@ -1,35 +1,32 @@
-//! The stack's instance's end of an app a root guest embeds
-//! (projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): the
-//! editors the stack's instance opens in it and serves as it serves an app of its own, over frames the root
-//! forwards (`be3:stack`'s `forward`) and relays back (`stack.forwarded`) unread. The root
-//! runs the app itself (its hello, pacing, screens, input and presents); this end hears only what
-//! the app sends on the editors' ops and those under them, so it serves block calls, host
-//! services, the network, debug and the published interfaces with the app's manifest's rules,
-//! as `Runtime` does.
+//! An app a root guest embeds, as the block stack's instance serves its editors
+//! (projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): each
+//! over a connection of its own with the app (`EditorWire`), with the app's manifest's rules. The
+//! root runs the app itself (its hello, pacing, screens, input and presents); this serves block
+//! calls, host services, the network, debug and the published interfaces.
 
-use std::sync::Arc;
-
+use be_lib_stable_hash::HashMap;
 use be_sdk_api::ChildStatus;
 use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::EditorState;
 use be_sdk_api::ViewId;
-use be_sdk_api::ops::OpError;
-use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::ops::{OpId, Outcome};
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_manifest::AppManifest;
 use uuid::Uuid;
 
-use be_sdk_app_host::calls::{EditorCall, Heard, Outbound};
-use be_sdk_app_host::wire::Wire;
+use be_sdk_app_host::calls::{EditorCall, EditorHeard, Outbound};
+use be_sdk_app_host::editor_wire::EditorWire;
 
-use crate::serving::{AppCatalog, InstanceRole, Serving, ServingHost};
+use crate::serving::{InstanceRole, Serving, ServingHost};
 
 /// One app a root guest embeds, as its host serves it, reaching the host that runs it through
 /// `H`.
-pub struct Forwarded<H: ServingHost> {
-    wire: Wire,
+pub struct ServedApp<H: ServingHost> {
+    /// The extensions its manifest asks for, which each editor's wire grants.
+    extensions: Vec<String>,
+    wires: HashMap<EditorInstanceId, EditorWire>,
     /// What it serves the editors of their blocks, with no screen of the host's.
     pub(crate) serving: Serving,
     outside: H,
@@ -39,7 +36,7 @@ pub struct Forwarded<H: ServingHost> {
     published: Option<u64>,
 }
 
-impl<H: ServingHost + Default> Forwarded<H> {
+impl<H: ServingHost + Default> ServedApp<H> {
     /// Serves the app `app` with its manifest's grants: its extensions, its network, its block
     /// agents and sharing.
     pub fn new(app: &AppManifest) -> Self {
@@ -54,11 +51,10 @@ impl<H: ServingHost + Default> Forwarded<H> {
         serving.sharing = app.sharing;
         serving.app_id = app.identity.id.clone();
         // Its editors hear what the host publishes each step: a change wakes the host for it.
-        be_host_base::watches::serve_forwarded();
+        be_host_base::watches::serve_editors();
         Self {
-            wire: Wire::granting(app.extensions.clone())
-                .offering(be_host_grants::published::offered)
-                .relayed(),
+            extensions: app.extensions.clone(),
+            wires: HashMap::default(),
             serving,
             outside,
             shell: None,
@@ -71,21 +67,21 @@ impl<H: ServingHost + Default> Forwarded<H> {
         &self.serving.app_id
     }
 
-    /// Opens an editor of `role` as `instance`, for the account's device `client_id`, telling
-    /// it the app's block types: the frames that open it, for the root to send the app.
-    pub fn open(
-        &mut self,
-        instance: EditorInstanceId,
-        role: InstanceRole,
-        client_id: Uuid,
-        block_types: &Arc<AppCatalog>,
-    ) -> Vec<Vec<u8>> {
-        self.serving.connect(client_id, block_types);
+    /// Serves an editor of `role` as `instance`, for the account's device `client_id`: the next
+    /// `step` says what it opens as.
+    pub fn open(&mut self, instance: EditorInstanceId, role: InstanceRole, client_id: Uuid) {
+        self.serving.connect(client_id);
         self.serving.take_in(instance, role);
-        self.step()
+        self.wires.insert(
+            instance,
+            EditorWire::new(
+                self.extensions.clone(),
+                be_host_grants::published::offered,
+            ),
+        );
     }
 
-    /// Opens an editor of an artifact (`InstanceRole::Artifact`) as `instance`, as `open` does,
+    /// Serves an editor of an artifact (`InstanceRole::Artifact`) as `instance`, as `open` does,
     /// made by the source's exporter `exporter` with the settings `data`, which it opens with:
     /// its settings view shows them, and what it changes is its draft
     /// (`EditorState::artifact_draft`).
@@ -96,12 +92,57 @@ impl<H: ServingHost + Default> Forwarded<H> {
         exporter: &str,
         data: &[u8],
         client_id: Uuid,
-        block_types: &Arc<AppCatalog>,
-    ) -> Vec<Vec<u8>> {
-        self.serving.connect(client_id, block_types);
-        self.serving.take_in(instance, role);
+    ) {
+        self.open(instance, role, client_id);
         self.serving.seed_artifact(instance, exporter, data);
-        self.step()
+    }
+
+    /// Whether it serves the editor `instance`, whether or not it opened in its app.
+    pub fn serves(&self, instance: EditorInstanceId) -> bool {
+        self.wires.contains_key(&instance)
+    }
+
+    /// Whether it serves no editor.
+    pub fn is_idle(&self) -> bool {
+        self.wires.is_empty()
+    }
+
+    /// Whether the call `op` of the editor `instance` reached it, as one of an editor it serves
+    /// no more did if it ever will.
+    pub fn took(&self, instance: EditorInstanceId, op: OpId) -> bool {
+        self.wires
+            .get(&instance)
+            .is_none_or(|wire| wire.took(op))
+    }
+
+    fn send(&mut self, messages: Vec<Outbound>) {
+        for message in messages {
+            let Some(wire) = self.wires.get_mut(&message.instance()) else {
+                continue;
+            };
+            match message {
+                Outbound::Open(opening) => wire.open(*opening),
+                Outbound::Anew(instance) => {
+                    for heard in wire.end() {
+                        self.heard(instance, heard);
+                    }
+                }
+                Outbound::Event(_, event) => wire.event(event),
+                Outbound::Editor(_, call) => wire.call(call),
+            }
+        }
+    }
+
+    /// The wire whose app waits on `op`, one of all its editors' ops, which the app numbers
+    /// apart.
+    fn wire_of(&mut self, op: OpId) -> Option<&mut EditorWire> {
+        self.wires.values_mut().find(|wire| wire.serves(op))
+    }
+
+    fn answer_op(&mut self, op: OpId, outcome: Outcome) {
+        if let Some(wire) = self.wire_of(op) {
+            wire.answer(op, outcome);
+        }
     }
 
     /// Hands the artifact editor `instance` the settings `data` it makes the artifact with, which
@@ -113,7 +154,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// Asks the artifact editor `instance` to make the artifact again with the settings `data`.
     pub fn regenerate_artifact(&mut self, instance: EditorInstanceId, data: &[u8]) {
         let messages = self.serving.regenerate_artifact(instance, data);
-        self.wire.send(messages);
+        self.send(messages);
     }
 
     /// Takes what the editor `instance` says of itself now, as its root relays it
@@ -137,7 +178,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
         statuses: Vec<ChildStatus>,
     ) {
         let told = self.serving.set_statuses(instance, view, statuses);
-        self.wire.send(told);
+        self.send(told);
     }
 
     /// Tells the editor `instance` what its root saw that the app protocol says as an event,
@@ -155,7 +196,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
                 | EditorEvent::Dismiss
                 | EditorEvent::StopPresenting
         ) {
-            self.wire.send(vec![Outbound::Event(instance, event)]);
+            self.send(vec![Outbound::Event(instance, event)]);
         }
     }
 
@@ -186,7 +227,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// `InstanceEvent::Created`.
     pub fn commit_creation(&mut self, instance: EditorInstanceId) {
         let messages = self.serving.commit_creation(instance);
-        self.wire.send(messages);
+        self.send(messages);
     }
 
     /// Makes the editor `instance` the shell, the session's own editor: it alone hears what only
@@ -207,7 +248,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             return false;
         };
         let messages = self.serving.show_dialog(shell, block, dialog);
-        self.wire.send(messages);
+        self.send(messages);
         true
     }
 
@@ -223,7 +264,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             return false;
         }
         let messages = self.serving.show_dialog(instance, block, dialog);
-        self.wire.send(messages);
+        self.send(messages);
         true
     }
 
@@ -269,24 +310,21 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.serving.is_open(instance)
     }
 
-    /// Closes the editor `instance`: it is served no more, and the app hears it closed with the
-    /// next `step`.
+    /// Closes the editor `instance`: it is served no more, and lets go of its blocks.
     pub fn close(&mut self, instance: EditorInstanceId) {
         if self.shell == Some(instance) {
             self.shell = None;
             self.serving.set_shell(None);
         }
-        if self.serving.close(instance) {
-            self.wire.send(vec![Outbound::Close(instance)]);
-        }
+        self.wires.remove(&instance);
+        self.serving.close(instance);
     }
 
-    /// Closes every editor it serves, before it is let go of (the root let go of its instance,
-    /// or it broke the protocol): each lets go of its blocks as `close` has it, and the app is
-    /// told nothing more.
+    /// Closes every editor it serves, as `close` does each.
     pub fn close_all(&mut self) {
         self.shell = None;
         self.serving.set_shell(None);
+        self.wires.clear();
         self.serving.close_all();
     }
 
@@ -306,7 +344,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
         }
         let told = self.serving.reveal(instance, at);
         let telling = !told.is_empty();
-        self.wire.send(told);
+        self.send(told);
         telling
     }
 
@@ -323,7 +361,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// Hands the editor `instance` the dock updates its root's docks made for it
     /// (`be3:stack`'s `dock`), which answer its `dock-watch` with the next `step`.
     pub fn dock(&mut self, instance: EditorInstanceId, updates: Vec<DockUpdate>) {
-        self.wire.send(
+        self.send(
             updates
                 .into_iter()
                 .map(|update| Outbound::Editor(instance, EditorCall::Dock(update)))
@@ -331,23 +369,30 @@ impl<H: ServingHost + Default> Forwarded<H> {
         );
     }
 
-    /// Takes the frames the root forwarded, in order, and serves what they ask: the frames that
-    /// answer, for the root to relay. Why the app is to stop, if its frames broke the protocol.
-    pub fn receive(&mut self, frames: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, String> {
+    /// Takes the frames the app sent for the editor `instance`, in order, whose answers the next
+    /// `step` sends. Why the app is to stop, if they broke the protocol.
+    pub fn receive(
+        &mut self,
+        instance: EditorInstanceId,
+        frames: Vec<Vec<u8>>,
+    ) -> Result<(), String> {
+        let Some(wire) = self.wires.get_mut(&instance) else {
+            return Ok(());
+        };
         let mut heard = Vec::new();
         for frame in frames {
-            self.wire.receive(&frame, &mut heard)?;
+            wire.receive(&frame, &mut heard)?;
         }
         for heard in heard {
-            self.heard(heard);
+            self.heard(instance, heard);
         }
-        Ok(self.step())
+        Ok(())
     }
 
     /// Sends the app what changed for its editors since: their blocks, searches and versions,
-    /// what the services it asked for answered, and what it watches. The frames that say it,
-    /// for the root to relay.
-    pub fn step(&mut self) -> Vec<Vec<u8>> {
+    /// what the services it asked for answered, and what it watches: the frames that say it, by the
+    /// editor each is for.
+    pub fn step(&mut self) -> Vec<(EditorInstanceId, Vec<Vec<u8>>)> {
         // The focus the shell reported, which a root's editors hear.
         self.serving.set_focus(self.outside.focus());
         // What the host publishes (be-host-base's watches: be3:desktop's windows, the desktop's
@@ -361,75 +406,78 @@ impl<H: ServingHost + Default> Forwarded<H> {
         }
         let mut messages = self
             .serving
-            .pass(&self.outside, &|instance| self.wire.listens(instance));
+            .pass(&self.outside, &|instance| self.wires.get(&instance).is_some_and(EditorWire::listens));
         for message in &mut messages {
             self.serving.translate(message, false);
         }
-        self.wire.send(messages);
+        self.send(messages);
         self.serving.deliver();
         for (op, outcome) in self.serving.take_answers() {
-            self.wire.answer(op, outcome);
+            self.answer_op(op, outcome);
         }
-        let waiting = self.wire.waiting();
+        let waiting: Vec<OpId> = self.wires.values().flat_map(EditorWire::waiting).collect();
         let answers = self.serving.answers(&mut self.outside, &waiting);
         let accepted = self.serving.take_accepted();
-        let wire = &mut self.wire;
-        self.serving
-            .relay(|replica, frame| wire.relay(replica, frame));
-        for (op, outcome) in self
-            .serving
-            .stream_fetches(|body, item| wire.stream_item(body, item))
-        {
-            wire.answer(op, outcome);
+        let wires = &mut self.wires;
+        self.serving.relay(|replica, frame| {
+            wires
+                .values_mut()
+                .find(|wire| wire.serves(replica))
+                .is_none_or(|wire| wire.relay(replica, frame))
+        });
+        let finished = self.serving.stream_fetches(|body, item| {
+            wires
+                .values_mut()
+                .find(|wire| wire.serves(body))
+                .is_some_and(|wire| wire.stream_item(body, item))
+        });
+        for (op, outcome) in finished {
+            self.answer_op(op, outcome);
         }
         for (watch, value) in answers {
-            self.wire.answer_watch(watch, value);
+            if let Some(wire) = self.wire_of(watch) {
+                wire.answer_watch(watch, value);
+            }
         }
         for send in accepted {
-            self.wire.accepted(send);
+            if let Some(wire) = self.wire_of(send) {
+                wire.accepted(send);
+            }
         }
-        self.wire.take_outbound()
+        self.wires
+            .iter_mut()
+            .map(|(instance, wire)| (*instance, wire.take_outbound()))
+            .filter(|(_, frames)| !frames.is_empty())
+            .collect()
     }
 
-    fn heard(&mut self, heard: Heard) {
+    fn heard(&mut self, instance: EditorInstanceId, heard: EditorHeard) {
         let serving = &mut self.serving;
         let outside = &mut self.outside;
         match heard {
-            Heard::Blocks(instance, call) => {
+            EditorHeard::Blocks(call) => {
                 serving.blocks_call(outside, instance, call);
             }
-            Heard::Watch(instance, open, _) => {
+            EditorHeard::Watch(open, _) => {
                 serving.watch_published(instance, open);
             }
-            Heard::Unwatch(instance, open) => serving.unwatch_published(instance, open),
-            Heard::Published(instance, started) => {
+            EditorHeard::Unwatch(open) => serving.unwatch_published(instance, open),
+            EditorHeard::Published(started) => {
                 serving.published_call(instance, started);
             }
-            Heard::Debug(instance, call) => {
+            EditorHeard::Debug(call) => {
                 let mut asked = (instance, call);
                 serving.translate(&mut asked, true);
                 serving.debug_call(asked.0, asked.1);
             }
-            Heard::Ended(op) => serving.ended(outside, op),
-            Heard::Service(service) => serving.serve(outside, service),
-            Heard::Network(instance, call) => serving.network(outside, instance, call),
-            Heard::Withdrawn(op) => serving.withdraw(op),
-            Heard::Shell(call) => self.shell(call),
-            // The root runs the app: nothing else of it reaches here, since the root forwards only
-            // the editors' ops and those under them.
-            Heard::Hello(_)
-            | Heard::Layout(_)
-            | Heard::FrameNeeded
-            | Heard::MissingCharacters(_)
-            | Heard::LaidOut(_)
-            | Heard::Presented(_)
-            | Heard::ShutDown
-            | Heard::Unanswered(_)
-            | Heard::Paintings(_) => {}
+            EditorHeard::Ended(op) => serving.ended(outside, op),
+            EditorHeard::Service(call) => serving.serve(outside, instance, call),
+            EditorHeard::Network(call) => serving.network(outside, instance, call),
+            EditorHeard::Withdrawn(op) => serving.withdraw(op),
             // What an editor answers the host asked it (the block its creation made, an
             // artifact's outcome), which its listeners hear as an event
-            // (`InstanceEvent::Created`), as `Runtime` answers it.
-            Heard::Answer(instance, answer) => {
+            // (`InstanceEvent::Created`).
+            EditorHeard::Answer(answer) => {
                 let mut answered = (instance, answer);
                 serving.translate(&mut answered, true);
                 serving.answered(outside, answered.0, answered.1);
@@ -438,7 +486,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     }
 }
 
-impl<H: ServingHost> Forwarded<H> {
+impl<H: ServingHost> ServedApp<H> {
     /// The published calls its editors made since, each with whether its editor is the shell.
     pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
         self.serving.take_published_calls()
@@ -450,7 +498,7 @@ impl<H: ServingHost> Forwarded<H> {
     }
 }
 
-/// What the editors a process serves for a root (`Forwarded`, by the root's instance each runs
+/// What the editors a process serves for a root (`ServedApp`, by the root's instance each runs
 /// in) watch and call of the published interfaces that reach their host rather than the
 /// platform's grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): those the
 /// process's own block stack publishes (`watches::STACK_OWNED`, an account's storage), which it
@@ -464,7 +512,7 @@ impl ServedWatching {
     /// Takes in what the editors of `served` watch now, and the calls they made since.
     pub fn gather<'a, H: ServingHost + 'a>(
         &mut self,
-        served: impl IntoIterator<Item = (&'a u64, &'a mut Forwarded<H>)>,
+        served: impl IntoIterator<Item = (&'a u64, &'a mut ServedApp<H>)>,
     ) {
         let part = self.part.get_or_insert_with(|| {
             be_host_base::watches::granted_part(be_host_base::watches::publishing_scope())
@@ -472,30 +520,15 @@ impl ServedWatching {
         let mut served: Vec<_> = served.into_iter().collect();
         served.sort_unstable_by_key(|(instance, _)| **instance);
         let mut opens = Vec::new();
-        for (_, forwarded) in served {
-            for (_, started) in forwarded.take_published_calls() {
+        for (_, app) in served {
+            for (_, started) in app.take_published_calls() {
                 be_host_base::watches::call_granted(part, started);
             }
-            opens.extend(forwarded.published_opens());
+            opens.extend(app.published_opens());
         }
         part.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .watching(opens);
-    }
-}
-
-impl<H: ServingHost + Default> Forwarded<H> {
-    /// Answers what an editor tells the shell around it, and refuses what else it asks: the root's
-    /// views take none of it yet, so what is told is dropped. Where its children take the keyboard rides on their
-    /// placements (`keyboard-ask`), which the root reads itself.
-    fn shell(&mut self, call: ShellCall) {
-        let ShellCall::Tell { reply, .. } = call else {
-            let (op, outcome) = call.refuse(OpError::Unsupported);
-            self.wire.answer(op, outcome);
-            return;
-        };
-        let (op, outcome) = reply.answer(&());
-        self.wire.answer(op, outcome);
     }
 }
 

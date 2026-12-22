@@ -1,10 +1,11 @@
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::host_services::embed::Call;
+use be_sdk_api::ops::FrameHead;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::ops::Started;
 use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
 use be_sdk_api::shell_types::{DialogRequest, EditorEvent};
 use be_sdk_api::{
@@ -15,8 +16,9 @@ use be_sdk_api::{
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
-    calls::{AppCall, EditorAnswer, EditorCall, Heard},
-    wire::{Service, Wire},
+    calls::{AppCall, EditorAnswer, EditorCall, EditorHeard, Heard},
+    editor_wire::EditorWire,
+    wire::Wire,
 };
 use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{LiveEdit, Merge};
@@ -26,6 +28,7 @@ use be_sdk_beui::{
     EditorInstanceId, Occluder, OwnedEditor, PeerPresence, SeededContent, ShownPresence,
     ViewChange,
 };
+use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;
 use beui::{Input, Key, KeyChord, Modifiers, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2};
 use beui_host::native::testing::{FRAME_INTERVAL, Gui, Recording, Snapshots, Target, Wakes};
@@ -64,6 +67,18 @@ const MINIMUM_ZOOM: f32 = 1.0 / 64.0;
 /// The deepest the host zooms an editor whose manifest names no `max_zoom`, as be-host does.
 const MAXIMUM_ZOOM: f32 = 32.0;
 
+/// The grant the app holds the editor by.
+const GRANT: &str = "editor";
+
+/// Whether `frame` is an app's hold of an editor's grant.
+fn holds(frame: &[u8]) -> bool {
+    matches!(
+        FrameHead::of(frame),
+        Ok(FrameHead::Start { op, method, .. })
+            if HeldCall::accepts(&Started::new(op, None, method, Vec::new()))
+    )
+}
+
 thread_local! {
     static PICKER: std::cell::RefCell<Option<be_sdk_beui::PickerRequest>> =
         const { std::cell::RefCell::new(None) };
@@ -83,8 +98,8 @@ pub struct AskedPreview {
 
 /// Runs an editor headless through the app's own session (`be_sdk::headless`), acting as
 /// its host: there is no server or block store, and every call goes over a be-wasm-ops
-/// wire encoded as be-host's runtime speaks it (be-sdk-app-host's `Wire`), so a call the app
-/// refuses fails the test.
+/// wire encoded as a root and the block stack speak it (be-sdk-app-host's `Wire` and
+/// `EditorWire`), so a call the app refuses fails the test.
 ///
 /// It is a `Gui` (beui's `testing::Gui`): gestures (`click`, `drag`, `type_text`, `tap`, ...)
 /// are drive's and paint the frames that take them before they return. A click reveals an
@@ -112,8 +127,10 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// Whether input is being gathered for `in_one_frame`, so it waits to be painted.
     one_frame: bool,
     inbox: Vec<Inbound>,
-    /// The editor's wire, as be-host's runtime holds an app's (be-sdk-app-host).
+    /// The app's wire, as a root holds it.
     wire: Wire,
+    /// The editor's wire, as the block stack holds it: the app's calls under its grant.
+    editor_wire: EditorWire,
     link: crate::link::Link,
     calls: Vec<ShellMessage>,
     extension_calls: Vec<be_sdk_api::ops::Started>,
@@ -518,13 +535,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             frames: Vec::new(),
             one_frame: false,
             inbox: Vec::new(),
-            wire: Wire::granting(
+            wire: Wire::default(),
+            editor_wire: EditorWire::new(
                 be_sdk_descriptors::EXTENSIONS
                     .iter()
                     .map(|extension| (*extension).to_owned())
                     .collect(),
-            )
-            .offering(|_| true),
+                |_| true,
+            ),
             link: crate::link::Link::new(instance),
             calls: Vec::new(),
             extension_calls: Vec::new(),
@@ -583,9 +601,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             "the host's acceptance",
         );
         test.deliver(Inbound::pushed(move |app| app.accept(accepted)));
-        test.wire.open(open);
-        let frames = test.wire.take_outbound();
+        test.editor_wire.open(open);
+        test.wire.open(test.instance, GRANT.to_owned());
+        let frames = test.outbound();
         test.deliver(Inbound::Frames(frames));
+        // It holds the editor, and is told what it opens as before its first frame.
+        test.hear();
         if matches!(kind, Kind::Host(_)) {
             // A host component is never given a screen.
             test.run();
@@ -612,7 +633,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     fn place(&mut self) {
         let screens = self.screens();
-        self.wire.app_call(AppCall::Screens(screens));
+        self.wire.send([AppCall::Screens(screens)]);
         self.send();
     }
 
@@ -655,8 +676,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     fn reframed(&mut self, view: Rect, scale: f32) -> Inbound {
         self.view_frame = Some(be_sdk_api::ViewFrame { view, scale });
         let screens = self.screens();
-        self.wire.app_call(AppCall::Screens(screens));
-        Inbound::Frames(self.wire.take_outbound())
+        self.wire.send([AppCall::Screens(screens)]);
+        Inbound::Frames(self.outbound())
     }
 
     pub fn block_id(&self) -> Option<Uuid> {
@@ -859,9 +880,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Changes what the host says of the editor, as be-host does.
     fn change_context(&mut self, change: impl FnOnce(&mut EditorContext)) {
         change(&mut self.context);
-        self.wire.call(
-            self.instance,
-            EditorCall::Context(Box::new(self.context.clone())),
+        self.editor_wire.call(EditorCall::Context(Box::new(self.context.clone())),
         );
         self.send();
     }
@@ -1057,8 +1076,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn catalog(&mut self, catalog: Catalog) {
         self.shown_catalog = Some(catalog.clone());
-        self.wire.app_call(AppCall::BlockTypes(catalog));
-        let frames = self.wire.take_outbound();
+        self.wire.send([AppCall::BlockTypes(catalog)]);
+        let frames = self.outbound();
         self.inbox.push(Inbound::Frames(frames));
         self.run();
     }
@@ -1232,9 +1251,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn set_watched<W: be_sdk_api::Watched>(&mut self, value: &W::Value) {
         let value = be_sdk_api::ops::encode(value);
-        self.wire.call(
-            self.instance,
-            EditorCall::Watched {
+        self.editor_wire.call(EditorCall::Watched {
                 open: W::OPEN,
                 value: Arc::new(value.clone()),
             },
@@ -1244,12 +1261,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn watches<W: be_sdk_api::Watched>(&self) -> bool {
-        self.wire.watching_published(W::OPEN)
+        self.editor_wire.watching_published(W::OPEN)
     }
 
     pub fn answer<T: be_wasm_schema::Encode>(&mut self, reply: Reply<T>, answer: T) {
         let (op, outcome) = reply.answer(&answer);
-        self.wire.answer(op, outcome);
+        self.editor_wire.answer(op, outcome);
         self.send();
     }
 
@@ -1266,8 +1283,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 status
             })
             .collect();
-        self.wire
-            .call(self.instance, EditorCall::ChildStatuses(statuses));
+        self.editor_wire
+            .call(EditorCall::ChildStatuses(statuses));
         self.send();
     }
 
@@ -1295,8 +1312,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .expect("the editor placed the child to report on");
         let mut status = available_status(self.instance, view, placement);
         change(&mut status);
-        self.wire
-            .call(self.instance, EditorCall::ChildStatuses(vec![status]));
+        self.editor_wire
+            .call(EditorCall::ChildStatuses(vec![status]));
         self.send();
     }
 
@@ -1305,7 +1322,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.store.tick(self.clock.as_millis() as u64);
         let mut inbox = std::mem::take(&mut self.inbox);
         self.answer_wire();
-        let frames = self.wire.take_outbound();
+        let frames = self.outbound();
         if !frames.is_empty() {
             inbox.push(Inbound::Frames(frames));
         }
@@ -1474,36 +1491,66 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// What tells the editor `events` (`editor-events-watch`).
     fn told(&mut self, events: Vec<EditorEvent>) -> Inbound {
         for event in events {
-            self.wire.event(self.instance, event);
+            self.editor_wire.event(event);
         }
-        Inbound::Frames(self.wire.take_outbound())
+        Inbound::Frames(self.outbound())
     }
 
     /// Sends what the wire holds for the editor with the next frame.
     fn send(&mut self) {
-        let frames = self.wire.take_outbound();
+        let frames = self.outbound();
         self.inbox.push(Inbound::Frames(frames));
     }
 
     /// Takes what the editor sent: the wire answers what is its own, and hands the rest here.
     fn hear(&mut self) {
         let mut heard = Vec::new();
-        // Its capability calls are the host's own to answer, at the app's end.
-        let frames = self.serving.route(self.app.take_frames());
-        for frame in frames {
-            self.wire
-                .receive(&frame, &mut heard)
-                .unwrap_or_else(|error| panic!("{error}"));
+        let mut told = Vec::new();
+        // The test grants the editor itself. The app's other calls of what a host answers at the
+        // app's end (its capabilities) are answered there, those under the editor among them.
+        let (held, frames): (Vec<_>, Vec<_>) =
+            (self.app.take_frames().into_iter()).partition(|frame| holds(frame));
+        for frame in held.into_iter().chain(self.serving.route(frames)) {
+            match self.is_of_editor(&frame) {
+                true => self.editor_wire.receive(&frame, &mut heard),
+                false => self.wire.receive(&frame, &mut told),
+            }
+            .unwrap_or_else(|error| panic!("{error}"));
         }
         for heard in heard {
             self.heard(heard);
         }
+        for told in told {
+            // The app's session runs in process (`HeadlessApp`), which takes its hello, frames
+            // and the rest without the wire: what else it says there is of its own.
+            if let Heard::Told(_, messages) = told {
+                self.told_host(messages);
+            }
+        }
         self.answer_wire();
-        let mut frames = self.wire.take_outbound();
+        let mut frames = self.outbound();
         frames.extend(self.serving.take_answers());
         if !frames.is_empty() {
             self.inbox.push(Inbound::Frames(frames));
         }
+    }
+
+    /// Whether `frame` holds the editor's grant or is of a call under it, which goes to the block
+    /// stack rather than the root.
+    fn is_of_editor(&self, frame: &[u8]) -> bool {
+        let of = match FrameHead::of(frame).expect("the app's frame has a head") {
+            FrameHead::Start { parent, .. } => parent,
+            FrameHead::Cancel { op } | FrameHead::Credit { op } => Some(op),
+            FrameHead::Yield { .. } | FrameHead::Complete { .. } => None,
+        };
+        of.is_some_and(|op| self.editor_wire.serves(op)) || holds(frame)
+    }
+
+    /// What both wires hold for the app.
+    fn outbound(&mut self) -> Vec<Vec<u8>> {
+        let mut frames = self.wire.take_outbound();
+        frames.extend(self.editor_wire.take_outbound());
+        frames
     }
 
     /// The sound output the app plays on: what it played, and how it behaves.
@@ -1514,8 +1561,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Answers what the store and the fetches have for the editor since.
     fn answer_wire(&mut self) {
         self.store.sign_in(self.host.account_id());
-        self.link.answer(&self.store, &mut self.wire);
-        self.fetches.answer(&mut self.wire);
+        self.link.answer(&self.store, &mut self.editor_wire);
+        self.fetches.answer(&mut self.editor_wire);
     }
 
     /// Sends what the fetches have for the editor.
@@ -1524,43 +1571,41 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.send();
     }
 
-    fn heard(&mut self, heard: Heard) {
-        let shell = match heard {
-            Heard::Watch(_, open, watch) => {
+    fn heard(&mut self, heard: EditorHeard) {
+        match heard {
+            EditorHeard::Watch(open, watch) => {
                 if let Some(value) = self.published.get(&open)
                     && !be_sdk_api::starts_anew(open)
                 {
-                    self.wire.set_published(watch, value.clone());
+                    self.editor_wire.set_published(watch, value.clone());
                 }
-                return;
             }
-            Heard::Published(_, started) => {
+            EditorHeard::Published(started) => {
                 // Taken whatever it asks: the test hosts no previews or shell, which are all
                 // be-host denies a published call to.
-                self.wire.answer(started.op, Outcome::returned(&()));
+                self.editor_wire.answer(
+                    started.op,
+                    Outcome::returned(&()),
+                );
                 self.extension_calls.push(started);
-                return;
             }
-            Heard::Ended(op) => {
+            EditorHeard::Ended(op) => {
                 self.link.ended(op, &self.store);
                 if let Some((_, commit)) = self.revision_previews.remove(&op) {
                     self.closed_previews.push(commit);
                 }
                 self.preview_asks.retain(|(preview, _)| *preview != op);
-                self.fetches.ended(op, &mut self.wire);
-                return;
+                self.fetches.ended(op, &mut self.editor_wire);
             }
-            Heard::Withdrawn(op) => {
-                self.fetches.withdrawn(op, &mut self.wire);
+            EditorHeard::Withdrawn(op) => {
+                self.fetches.withdrawn(op, &mut self.editor_wire);
                 self.requests.retain(|(asked, _)| *asked != Some(op));
-                return;
             }
-            Heard::Blocks(_, call) => {
+            EditorHeard::Blocks(call) => {
                 let author = self.host.account_id();
-                self.link.call(call, &self.store, &mut self.wire, author);
-                return;
+                self.link.call(call, &self.store, &mut self.editor_wire, author);
             }
-            Heard::Service(Service { call, .. }) => {
+            EditorHeard::Service(call) => {
                 match call {
                     HostCall::RevisionPreviewNew {
                         resource,
@@ -1584,64 +1629,33 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                             .store
                             .file_of(Uuid::from_bytes(block_type), content, &name);
                         let (op, outcome) = reply.answer(&file);
-                        self.wire.answer(op, outcome);
+                        self.editor_wire.answer(op, outcome);
                     }
                     call => {
                         let op = call.op();
                         self.requests.push((Some(op), call));
                     }
                 }
-                return;
             }
-            Heard::Network(_, call) => {
-                self.fetches.call(call, &mut self.wire);
-                return;
+            EditorHeard::Network(call) => {
+                self.fetches.call(call, &mut self.editor_wire);
             }
-            Heard::Debug(_, call) => {
+            EditorHeard::Debug(call) => {
                 // The host keeps no performance report and simulates no access in a test.
                 match call {
                     DebugCall::Performance { reply, .. }
                     | DebugCall::SimulateAccess { reply, .. } => {
                         let (op, outcome) = reply.answer(&());
-                        self.wire.answer(op, outcome);
+                        self.editor_wire.answer(op, outcome);
                     }
                     call => {
                         let (op, outcome) = call.refuse(OpError::Unsupported);
-                        self.wire.answer(op, outcome);
+                        self.editor_wire.answer(op, outcome);
                     }
                 }
-                return;
             }
-            Heard::Shell(call) => call,
-            Heard::Answer(_, answer) => {
-                self.answers.push(answer);
-                return;
-            }
-            // The app's session runs in process (`HeadlessApp`), which takes its hello, frames and
-            // the rest without the wire; nothing else reaches the test.
-            Heard::Hello(_)
-            | Heard::Layout(_)
-            | Heard::FrameNeeded
-            | Heard::MissingCharacters(_)
-            | Heard::LaidOut(_)
-            | Heard::Presented(_)
-            | Heard::ShutDown
-            | Heard::Unanswered(_)
-            | Heard::Paintings(_)
-            | Heard::Unwatch(..) => return,
-        };
-        match shell {
-            ShellCall::Tell {
-                reply, messages, ..
-            } => {
-                let (op, outcome) = reply.answer(&());
-                self.wire.answer(op, outcome);
-                self.told_host(messages);
-            }
-            call => {
-                let (op, outcome) = call.refuse(OpError::Unsupported);
-                self.wire.answer(op, outcome);
-            }
+            EditorHeard::Answer(answer) => self.answers.push(answer),
+            EditorHeard::Unwatch(_) => {}
         }
     }
 
@@ -1757,14 +1771,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Runs an action of the editor's view by id, as the host's palette and its menus do
     /// (`app.run-action`).
     pub fn run_action(&mut self, id: &str) {
-        self.wire.app_call(AppCall::RunAction {
+        self.wire.send([AppCall::RunAction {
             view: be_sdk_api::ViewRef {
                 instance: self.instance,
                 view: self.view().id,
             },
             id: id.to_owned(),
             anchor: None,
-        });
+        }]);
         self.send();
         self.run();
     }

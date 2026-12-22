@@ -32,8 +32,8 @@ change that replaces a decision there.
 
 ### 1. One handle per editor
 
-Depends on: projects/be3/plans/host_as_platform_adapter.md step 42, whose editor grant is the
-handle.
+The handle is the editor's grant, which the app holds
+(projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content).
 
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
 `ChildStatusesWatch::new`, `DockWatch::new`,

@@ -1,11 +1,10 @@
-use std::{cell::Cell, cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
-use be_block_content::BlockContent as _;
+use be_block_content::{BlockContent as _, LiveEdit as _};
 use be_sdk_api::blocks::guest::Replica;
-use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
-use be_sdk_app_host::wire::Wire;
+use be_sdk_api::ops::guest::spawn;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
-use be_type_example_counter::CounterContent;
+use be_type_example_counter::{Counter, CounterContent};
 use be_wasm_stack_api::Shown;
 use be_wasm_stack_api::ShownBlock;
 use be_wasm_stack_api::StagedApp;
@@ -14,12 +13,12 @@ use be_wasm_stack_api::stack::embed as stack;
 
 use super::*;
 
-/// The stack's instance opens a counter block's editor in an app the root spawned
-/// (`editor-of`, `open-editor`) and serves it through the root: the replica the editor makes
-/// is sent the block's snapshot, as be-host serves an editor a root embeds; once the root lets
-/// go of the instance (`let-go`), what the stack held for the editor goes.
+/// The stack's instance opens a counter block's editor in an app the root spawned (`editor-of`,
+/// `open-editor`) and serves it over the grant the root named: the replica the editor makes is
+/// sent the block's snapshot. Once the grant is taken back, what the app sent before it is still
+/// taken in, then what the stack held for the editor goes.
 #[test]
-fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root() {
+fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant() {
     let directory = std::env::temp_dir().join(format!(
         "be-host-stack-instance-editors-{}",
         std::process::id()
@@ -50,7 +49,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
         editor: None,
         view_block: None,
     });
-    let asked = stack::editor_of(&mut served.connection, shown.clone());
+    let asked = stack::editor_of(&mut served.connection, shown, None);
     let editor = served.answer(asked).expect("the counter's app edits it");
     assert_eq!(
         (editor.app.as_str(), editor.editor),
@@ -63,6 +62,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
             editor: None,
             view_block: None,
         }),
+        None,
     );
     assert_eq!(
         served.answer(asked).map(|editor| editor.app),
@@ -70,70 +70,49 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
         "a block the stack does not have opens nothing"
     );
 
-    let opening = stack::open_editor(&mut served.connection, INSTANCE, shown);
-    let opened = served.answer(opening).expect("the editor opens");
+    let (opened, mut app) = served.open(block);
     assert_eq!(opened.name, "Counter");
-
-    let editor = Rc::new(Cell::new(None));
-    let started = Rc::clone(&editor);
-    let mut root = Root {
-        wire: Wire::default(),
-        // The app: the editor, which the stack opens under nothing.
-        app: Executor::new(Box::new(move |_, op| {
-            if op.parent.is_none() {
-                started.set(Some(op.op));
-            }
-            Serve::Resource {
-                instance: Rc::new(()),
-                on_drop: Box::new(|| Box::pin(async {})),
-            }
-        })),
-    };
-    root.exchange(&mut served, opened.frames);
-    while root.exchange(&mut served, Vec::new()) {}
-    let editor = editor
-        .get()
-        .expect("the app was sent the editor the stack opened");
 
     let sent = Rc::new(RefCell::new(Vec::new()));
     let into = Rc::clone(&sent);
-    root.app.enter(|| {
-        let replica = with_parent(editor, || {
-            Replica::new(
-                block.into_bytes(),
-                CounterContent::CONTENT_TYPE.into_bytes(),
-            )
-        });
+    let replica = app.under(|| {
+        let replica = Rc::new(Replica::new(
+            block.into_bytes(),
+            CounterContent::CONTENT_TYPE.into_bytes(),
+        ));
         let mut frames = replica.frames();
         let resend = replica.send(FromEditor::Resend.encode());
         spawn(async move {
-            let _held = replica;
             let _ = resend.await;
             while let Some(frame) = frames.recv().await {
                 into.borrow_mut().extend(ToEditor::decode(&frame));
             }
         });
+        replica
     });
     let snapshot = || {
         sent.borrow()
             .iter()
             .any(|message| matches!(message, ToEditor::Snapshot(_)))
     };
-    while root.exchange(&mut served, Vec::new()) {}
-    while !snapshot() {
-        let relayed = root.take_relayed(&mut served);
-        root.exchange(&mut served, relayed);
-        while root.exchange(&mut served, Vec::new()) {}
-    }
+    app.until(snapshot);
 
-    // The root lets go of its instance (it stopped): the stack drops what it held for the
-    // editor, the blocks it listed for it and for the root.
     assert_ne!(served.report("wanted root"), "wanted 0");
     let wanted_by_editor = format!("wanted editor {}", opened.editor);
     assert_ne!(served.report(&wanted_by_editor), "wanted 0");
-    let let_go = stack::let_go(&mut served.connection, INSTANCE);
-    served.answer(let_go);
-    assert_eq!(served.report("wanted root"), "wanted 0");
+    app.under(|| {
+        let add = CounterContent::encode_operation(&Counter::add(4));
+        replica
+            .send(be_sdk_type_api::encode_frame(&FromEditor::Operate {
+                gesture: None,
+                operation: add,
+            }))
+            .detach();
+    });
+    app.until(|| true);
+    served.take_back("editor", &app);
+    assert_eq!(served.report(&format!("count {block} 1 6")), "counted 6");
+    while served.report("wanted root") != "wanted 0" {}
     assert_eq!(served.report(&wanted_by_editor), "wanted 0");
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);

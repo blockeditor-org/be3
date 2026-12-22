@@ -26,7 +26,6 @@ fn an_artifact_settings_child_round_trips() {
             fullscreen: false,
             keyboard_ask: 0,
         }],
-        occluders: Vec::new(),
-    });
+        occluders: Vec::new(), after: None, });
     round_trips(&message);
 }

@@ -12,8 +12,7 @@ fn commit(serial: u64, children: &[u64]) -> LayoutCommit {
                 instance: EditorInstanceId(1),
                 view: ViewId(*view),
                 children: Vec::new(),
-                occluders: Vec::new(),
-            })
+                occluders: Vec::new(), after: None, })
             .collect(),
         window_requests: Vec::new(),
         docks: Vec::new(),

@@ -31,8 +31,7 @@ fn rename_and_host_menu_children_round_trip() {
             child(1, ChildContent::Rename([1; 16])),
             child(2, ChildContent::Host(HostPanel::Menu)),
         ],
-        occluders: Vec::new(),
-    });
+        occluders: Vec::new(), after: None, });
     round_trips(&message);
 
     message.visit_block_ids(&mut |instance, role, block_id| {

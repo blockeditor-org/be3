@@ -29,17 +29,6 @@ pub type MethodId = u32;
 
 pub const GUEST_BIT: OpId = 1 << 63;
 
-/// The bit every op a host's relayed connection (`Connection::relayed`) starts carries, so its
-/// ops never meet those of the host's connection that forwards it their frames.
-pub const RELAYED_BIT: OpId = 1 << 62;
-
-/// Whether `op` was started by a host's relayed connection (`Connection::relayed`): it carries
-/// `RELAYED_BIT` and is the host's side's, so an op the guest started with that bit set in its
-/// own id is not taken for one.
-pub fn is_relayed(op: OpId) -> bool {
-    op & (RELAYED_BIT | GUEST_BIT) == RELAYED_BIT
-}
-
 pub const STREAM_WINDOW: u32 = 16;
 
 pub const STREAM_WINDOW_BYTES: u64 = 1 << 20;
@@ -122,8 +111,8 @@ pub enum FrameHead {
         op: OpId,
         parent: Option<OpId>,
         method: MethodId,
-        /// Its method's kind (`OpKind::Standing`), which a host relaying it reads to tell
-        /// whether it holds up settle, with no table of the interfaces it relays.
+        /// Its method's kind (`OpKind::Standing`), which a host passing it on reads to tell
+        /// whether it holds up settle, with no table of the interfaces it passes on.
         standing: bool,
     },
     Yield {
@@ -446,25 +435,8 @@ impl Connection {
         }
     }
 
-    /// A host's connection to a guest another host's connection already talks to, which
-    /// forwards this one the frames of the ops it starts and of those the guest starts under
-    /// them, and relays the frames it sends unread: the ops it starts carry `RELAYED_BIT`, so
-    /// the forwarder tells them by their ids alone (`is_relayed`).
-    pub fn relayed() -> Self {
-        Self {
-            next: RELAYED_BIT,
-            ..Self::new(Side::Host)
-        }
-    }
-
     pub fn side(&self) -> Side {
         self.side
-    }
-
-    /// Sends `frame`, which another connection to the same peer encoded, as it is: one a
-    /// relayed connection sent, which its forwarder passes on.
-    pub fn relay(&mut self, frame: Vec<u8>) {
-        self.outbound.push(frame);
     }
 
     fn live(&self, op: OpId) -> bool {

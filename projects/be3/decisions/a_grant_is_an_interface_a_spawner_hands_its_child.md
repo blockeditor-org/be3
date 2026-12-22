@@ -114,9 +114,9 @@ answered as before it.
 
 ## The editor as a grant
 
-Decided, not built yet but for the first interface below (An interface a sibling serves), and that
-for one the spawner spawned rather than one it holds itself:
-projects/be3/plans/host_as_platform_adapter.md, steps 42 and 43.
+Its content is built. Its surface, a region narrowed (below), and handing on an interface the
+spawner holds itself rather than one another instance serves are not:
+projects/be3/plans/host_as_platform_adapter.md, step 43.
 
 An editor is a grant. When the block stack's instance opens an editor in an app, the root grants
 the app an `editor`: one resource per editor, the handle every per-editor call is made under
@@ -185,8 +185,8 @@ editor's frames is left for the root to claim.
 - **A broker that reads calls' arguments** to decide what to forward: routing reads only a frame's
   head (kind, op, method), as `Serving::ours` does. A broker that decodes arguments copies every
   large frame and puts policy in the transport.
-- **Relaying an editor's content through the root** (`stack.forward`, `stack.forwarded`, as built
-  until step 42): every block call takes one hop more through the root's one thread, and it is an
+- **Relaying an editor's content through the root** (`stack.forward`, `stack.forwarded`, as once
+  built): every block call takes one hop more through the root's one thread, and it is an
   exception to "delegated, not relayed".
 - **An editor's surface as part of the spawner's protocol**: headless stays a mode both the root
   and the app know, and an instance an app spawned has no way to draw but through the app.

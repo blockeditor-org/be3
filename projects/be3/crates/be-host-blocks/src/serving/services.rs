@@ -24,7 +24,6 @@ use be_host_base::{
     platform::http::{AbortFlag, Aborted},
 };
 use be_host_stack::revisions;
-use be_sdk_app_host::wire::Service;
 
 type Visit<'a> = dyn FnMut(&mut [u8; 16]) + 'a;
 
@@ -388,8 +387,7 @@ impl Serving {
         }
     }
 
-    pub fn serve(&mut self, host: &mut impl ServingHost, service: Service) {
-        let Service { instance, mut call } = service;
+    pub fn serve(&mut self, host: &mut impl ServingHost, instance: EditorInstanceId, mut call: Call) {
         self.scoped(instance, true, &mut |visit| {
             call.visit_block_ids(&mut |id| visit(id))
         });

@@ -56,17 +56,16 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
 
     let poll = |session: &mut InstanceArtifact,
                 headless: &Headless,
-                served: &be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>| {
+                served: &be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>| {
         session.poll(&ArtifactCx { headless, served }, b"wide")
     };
     assert!(matches!(
         poll(&mut session, &headless, &served),
         ArtifactStatus::Starting
     ));
-    let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
     let opened = headless
-        .open(&mut served, 9, 7, Uuid::nil(), &catalog, |app| {
-            Forwarded::with_host(
+        .open(&mut served, 9, 7, Uuid::nil(), |app| {
+            ServedApp::with_host(
                 app,
                 InstanceHost::new(
                     0,

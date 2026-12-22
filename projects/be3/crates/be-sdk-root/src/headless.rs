@@ -209,8 +209,7 @@ pub fn frame(now: Duration) -> impl Future<Output = ()> + use<> {
 }
 
 /// Has the app of every headless editor end and stop (`Embedded::shut_down`), answering once each
-/// did and what each made is with the stack's instance: what a root that ends asks before it
-/// stops the stack.
+/// did: what a root that ends asks before it stops the stack.
 pub async fn shut_down() {
     let ended: Vec<Pin<Box<dyn Future<Output = ()>>>> = apps()
         .into_iter()

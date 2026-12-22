@@ -13,7 +13,7 @@ const TYPE: Uuid = Uuid::from_u128(1);
 fn the_focus_and_presenting_reach_through_what_an_editor_places() {
     let mut editors = StackEditors::default();
     let app: Arc<AppManifest> = Arc::new(app());
-    let mut forwarded = Forwarded::with_host(
+    let mut served = ServedApp::with_host(
         &app,
         InstanceHost::new(
             APP,
@@ -31,11 +31,10 @@ fn the_focus_and_presenting_reach_through_what_an_editor_places() {
             block_type: TYPE,
             view_block: None,
         };
-        forwarded.open(
+        served.open(
             EditorInstanceId(editor),
             InstanceRole::Editor(Uuid::nil(), shown),
             Uuid::nil(),
-            &Arc::new(AppCatalog::default()),
         );
         editors.opened.insert(
             (APP, editor),
@@ -46,8 +45,9 @@ fn the_focus_and_presenting_reach_through_what_an_editor_places() {
             },
         );
     }
-    forwarded.set_shell(EditorInstanceId(shell));
-    editors.served.insert(APP, forwarded);
+    served.set_shell(EditorInstanceId(shell));
+    served.step();
+    editors.served.insert(APP, served);
     let places = |editors: &mut StackEditors, placer, child: Option<u64>| {
         let children = child.map(|child| ShownChild {
             child: 1,

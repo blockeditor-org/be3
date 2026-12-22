@@ -1,4 +1,4 @@
-//! An editor the stack's instance serves (`Forwarded` over `InstanceHost`), driven from the
+//! An editor the stack's instance serves (`ServedApp` over `InstanceHost`), driven from the
 //! app's side of its ops as an app's own calls drive it, on a block stack and server running in
 //! the test (be-host-testing's `Harness`).
 
@@ -11,9 +11,11 @@ use be_sdk_api::BlockLocation;
 use be_sdk_api::blocks::guest::{self as blocks, BlockWatch, Replica};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::host_services::guest as services;
-use be_sdk_api::ops::OpId;
-use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
+use be_sdk_api::ops::guest::{Executor, spawn, with_parent};
+use be_sdk_api::ops::{FrameHead, OpError, OpId};
+use be_sdk_api::shell::guest as shell;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
+use be_wasm_sandbox_api::held::guest::Held;
 
 use super::*;
 use crate::instance_host::{Hosting, InstanceHost, Raised};
@@ -156,19 +158,24 @@ thread_local! {
     static LAST: Cell<u64> = const { Cell::new(0) };
 }
 
+/// One of the app's editors, as the app holds it.
+#[derive(Default)]
+struct Holds {
+    held: RefCell<Option<Held>>,
+    /// Each time the app read what it opens as ("open") and it ended ("close"), in order.
+    lifecycle: RefCell<Vec<&'static str>>,
+}
+
 /// An app with one editor open, which the stack's instance serves: what the app sends on the
-/// editor's ops reaches `forwarded`, and what that answers reaches the app.
+/// editor's ops reaches `served`, and what that answers reaches the app.
 struct Editor {
     /// The editor, as the host numbers it.
     instance: EditorInstanceId,
     /// What its editors asked the platform for.
     services: crate::instance_services::Services,
-    forwarded: Forwarded<InstanceHost>,
+    served: ServedApp<InstanceHost>,
     app: Executor,
-    /// The op the editor was last opened as, which what it asks is made under.
-    opened: Rc<Cell<Option<OpId>>>,
-    /// Each time the host opened the editor ("open") and closed it ("close"), in order.
-    lifecycle: Rc<RefCell<Vec<&'static str>>>,
+    holds: BTreeMap<EditorInstanceId, Rc<Holds>>,
     /// The replicas the editor made, by block, with what each was sent.
     replicas: BTreeMap<Uuid, (Rc<Replica>, Rc<RefCell<Vec<ToEditor>>>)>,
 }
@@ -193,7 +200,7 @@ impl Editor {
     /// Opens an editor in `role` in the app `app`.
     fn open_as(app: &AppManifest, role: InstanceRole) -> Self {
         let services = crate::instance_services::Services::default();
-        let mut forwarded = Forwarded::with_host(
+        let served = ServedApp::with_host(
             app,
             InstanceHost::new(
                 0,
@@ -203,107 +210,101 @@ impl Editor {
                 Default::default(),
             ),
         );
-        let opened = Rc::new(Cell::new(None));
-        let lifecycle = Rc::new(RefCell::new(Vec::new()));
-        let (started, told) = (Rc::clone(&opened), Rc::clone(&lifecycle));
-        // The app: the editor, which the host opens under nothing.
-        let app = Executor::new(Box::new(move |_, op| {
-            let closed = Rc::clone(&told);
-            if op.parent.is_none() {
-                started.set(Some(op.op));
-                told.borrow_mut().push("open");
-            }
-            Serve::Resource {
-                instance: Rc::new(()),
-                on_drop: Box::new(move || {
-                    if op.parent.is_none() {
-                        closed.borrow_mut().push("close");
-                    }
-                    Box::pin(async {})
-                }),
-            }
-        }));
-        let instance = EditorInstanceId(LAST.with(|last| {
-            last.set(last.get() + 1);
-            last.get()
-        }));
-        let frames = forwarded.open(
-            instance,
-            role,
-            Uuid::nil(),
-            &Arc::new(AppCatalog::default()),
-        );
         let mut editor = Self {
-            instance,
+            instance: EditorInstanceId(0),
             services,
-            forwarded,
-            app,
-            opened,
-            lifecycle,
+            served,
+            app: Executor::new(Box::new(|_, _| panic!("the stack asks its editors nothing"))),
+            holds: BTreeMap::new(),
             replicas: BTreeMap::new(),
         };
-        editor.exchange(frames);
+        editor.instance = editor.open_more(role);
         editor.editor();
         editor
     }
 
     /// Opens another editor of `block` beside it, in the same app: its instance.
     fn open_another(&mut self, block: Uuid, block_type: Uuid) -> EditorInstanceId {
+        let block = EditorBlock {
+            id: block,
+            block_type,
+            view_block: None,
+        };
+        self.open_more(InstanceRole::Editor(Uuid::nil(), block))
+    }
+
+    fn open_more(&mut self, role: InstanceRole) -> EditorInstanceId {
         let instance = EditorInstanceId(LAST.with(|last| {
             last.set(last.get() + 1);
             last.get()
         }));
-        let frames = self.forwarded.open(
-            instance,
-            InstanceRole::Editor(
-                Uuid::nil(),
-                EditorBlock {
-                    id: block,
-                    block_type,
-                    view_block: None,
-                },
-            ),
-            Uuid::nil(),
-            &Arc::new(AppCatalog::default()),
-        );
-        self.exchange(frames);
+        self.served.open(instance, role, Uuid::nil());
+        let holds = Rc::new(Holds::default());
+        self.holds.insert(instance, Rc::clone(&holds));
+        self.app.enter(|| spawn(hold(holds)));
+        self.step();
         instance
     }
 
-    /// The op the editor was last opened as.
+    /// The op the app holds the editor by now, which what it asks is made under.
     fn editor(&self) -> OpId {
-        self.opened.get().expect("the app was sent the editor")
+        self.held(self.instance)
     }
 
-    /// Each time the host opened and closed the editor since this was last asked.
+    fn held(&self, editor: EditorInstanceId) -> OpId {
+        let held = self.holds[&editor].held.borrow();
+        held.as_ref().expect("the app holds the editor").op()
+    }
+
+    /// Each time the editor opened and ended since this was last asked.
     fn lifecycle(&mut self) -> Vec<&'static str> {
         self.step();
-        std::mem::take(&mut *self.lifecycle.borrow_mut())
+        self.holds[&self.instance].lifecycle.take()
     }
 
-    /// Passes frames between the app and the host until none moves, starting with `frames` for
-    /// the app.
-    fn exchange(&mut self, mut frames: Vec<Vec<u8>>) {
+    /// Passes what the stack has for the app's editors and what they ask between the two until
+    /// none moves, as the stack's own steps do.
+    fn step(&mut self) {
         loop {
+            let frames = self.served.step();
+            let answered = !frames.is_empty();
             let mut sent = Vec::new();
             self.app
-                .step(frames, &mut sent)
+                .step(frames.into_iter().flat_map(|(_, frames)| frames).collect(), &mut sent)
                 .expect("the host's frames decode");
-            let moved = !sent.is_empty();
-            frames = self
-                .forwarded
-                .receive(sent)
-                .expect("the app keeps the protocol");
-            if !moved && frames.is_empty() {
+            if !answered && sent.is_empty() {
                 return;
+            }
+            for frame in sent {
+                // One about an editor closed goes nowhere, as its grant does.
+                if let Some(editor) = self.editor_of(&frame) {
+                    self.served
+                        .receive(editor, vec![frame])
+                        .expect("the app keeps the protocol");
+                }
             }
         }
     }
 
-    /// Has the host send the app what changed for its editor since, and passes it on.
-    fn step(&mut self) {
-        let frames = self.forwarded.step();
-        self.exchange(frames);
+    /// The editor `frame` is of, as the sandbox tells whose grant a call is under.
+    fn editor_of(&self, frame: &[u8]) -> Option<EditorInstanceId> {
+        let (op, starts) = match FrameHead::of(frame).expect("the app's frame has a head") {
+            FrameHead::Start { op, parent, .. } => (parent.unwrap_or(op), parent.is_none()),
+            FrameHead::Cancel { op }
+            | FrameHead::Credit { op }
+            | FrameHead::Yield { op }
+            | FrameHead::Complete { op } => (op, false),
+        };
+        match starts {
+            true => self.holds.iter().find_map(|(editor, holds)| {
+                let held = holds.held.borrow();
+                (held.as_ref()?.op() == op).then_some(*editor)
+            }),
+            false => {
+                let mut wires = self.served.wires.iter();
+                wires.find_map(|(editor, wire)| wire.serves(op).then_some(*editor))
+            }
+        }
     }
 
     /// The editor's replica of `block`, made the first time it is asked for.
@@ -328,7 +329,7 @@ impl Editor {
         });
         self.replicas
             .insert(block, (Rc::clone(&replica), Rc::clone(&sent)));
-        self.exchange(Vec::new());
+        self.step();
         replica
     }
 
@@ -341,7 +342,7 @@ impl Editor {
                 let _ = sending.await;
             });
         });
-        self.exchange(Vec::new());
+        self.step();
     }
 
     /// The values the editor's watch of `subject` is told, from now on, as it is told them.
@@ -357,7 +358,7 @@ impl Editor {
                 }
             });
         });
-        self.exchange(Vec::new());
+        self.step();
         told
     }
 
@@ -376,7 +377,7 @@ impl Editor {
                 into.replace(Some(told));
             });
         });
-        self.exchange(Vec::new());
+        self.step();
         answer
     }
 
@@ -416,7 +417,7 @@ impl Editor {
                 services::RevisionPreview::new(block.into_bytes(), commit)
             })
         });
-        self.exchange(Vec::new());
+        self.step();
         preview
     }
 
@@ -431,7 +432,7 @@ impl Editor {
     /// The editor lets go of `held`, a resource of its host's.
     fn let_go<T>(&mut self, held: T) {
         self.app.enter(|| drop(held));
-        self.exchange(Vec::new());
+        self.step();
     }
 
     /// Steps until `done` holds, waiting between tries for the stack to post the host
@@ -480,9 +481,13 @@ impl Editor {
         (later, sent.expect("the later replica is made"))
     }
 
-    /// The host closes the editor, as the root does once it no longer shows it.
+    /// The root closes the editor, which it no longer shows: the app lets go of it, then the
+    /// grant is taken back.
     fn close(&mut self) {
-        self.forwarded.close(self.instance);
+        let held = self.holds[&self.instance].held.take();
+        self.app.enter(|| drop(held));
+        self.step();
+        self.served.close(self.instance);
         self.step();
     }
 
@@ -490,7 +495,7 @@ impl Editor {
     fn drop_replica(&mut self, block: Uuid) {
         if let Some((replica, _)) = self.replicas.remove(&block) {
             self.app.enter(|| drop(replica));
-            self.exchange(Vec::new());
+            self.step();
         }
     }
 
@@ -517,6 +522,25 @@ impl Editor {
                 return sent;
             }
             be_host_stack::wait_for_frames("another frame for the editor", self.instance.0);
+        }
+    }
+}
+
+/// Holds an editor as an app does (projects/be3/crates/be-sdk-api/PROTOCOL.md): it reads what the
+/// editor opens as, and once what it holds ends under it, holds it anew, until it lets go of it.
+async fn hold(holds: Rc<Holds>) {
+    loop {
+        let held = Held::new("editor".to_owned());
+        let op = held.op();
+        *holds.held.borrow_mut() = Some(held);
+        if with_parent(op, shell::opening).await.is_ok() {
+            holds.lifecycle.borrow_mut().push("open");
+            let context = with_parent(op, shell::EditorContextWatch::new);
+            while context.next().await.is_ok() {}
+            holds.lifecycle.borrow_mut().push("close");
+        }
+        if holds.held.take().is_none() {
+            return;
         }
     }
 }
