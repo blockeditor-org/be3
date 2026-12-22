@@ -345,38 +345,33 @@ impl<S: ObjectStore> Peer<S> {
         Ok(())
     }
 
-    pub(super) fn settle(
-        &self,
-        sequence: u64,
-        published: &Pending,
-        head: CommitId,
-    ) -> Result<(), ClientError> {
-        let block = published.block;
-        let waiting: Vec<(u64, Pending)> = self
-            .refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(other, op)| match op {
-                Op::Publish(pending) if other != sequence => Some((other, pending)),
-                _ => None,
-            })
-            .collect();
-        let mut settled = vec![sequence];
-        let mut commits = HashSet::from([published.commit, head]);
-        if !waiting.is_empty() {
-            let targets: HashSet<CommitId> =
-                waiting.iter().map(|(_, pending)| pending.commit).collect();
-            let reached = self.ancestors_among(head, &targets)?;
-            for (other, pending) in &waiting {
-                if reached.contains(&pending.commit) {
-                    settled.push(*other);
-                    commits.insert(pending.commit);
-                }
+    /// The server holds `head` of `block`: drops from the outbox every commit `head` is or
+    /// descends from.
+    pub(super) fn settle(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
+        let mut waiting = Vec::new();
+        // A commit built on `head` is not below it. Leaving those out, the walk below finds the
+        // rest at once where it would otherwise read the whole history for one it never meets.
+        // The outbox alone can not tell the others: a commit the server took unanswered waits
+        // below a head another device published on it.
+        let mut above = HashSet::from([head]);
+        for (sequence, op) in self.refs.pending_for(block) {
+            let Op::Publish(pending) = op else { continue };
+            if pending.parents.iter().any(|parent| above.contains(parent)) {
+                above.insert(pending.commit);
+            } else {
+                waiting.push((sequence, pending.commit));
             }
         }
+        let targets = waiting.iter().map(|(_, commit)| *commit).collect();
+        let reached = self.ancestors_among(head, &targets)?;
+        let settled: Vec<u64> = waiting
+            .iter()
+            .filter(|(_, commit)| reached.contains(commit))
+            .map(|(sequence, _)| *sequence)
+            .collect();
         self.refs
             .settle(block, &settled, head, self.behind(), |local| {
-                local.is_none_or(|local| commits.contains(&local))
+                local.is_none_or(|local| local == head || reached.contains(&local))
             })?;
         Ok(())
     }
@@ -412,15 +407,17 @@ impl<S: ObjectStore> Peer<S> {
         let mut reached = HashSet::new();
         let mut seen = HashSet::new();
         let mut frontier = vec![head];
-        while let Some(id) = frontier.pop() {
-            if reached.len() == targets.len() {
-                break;
-            }
+        while reached.len() < targets.len()
+            && let Some(id) = frontier.pop()
+        {
             if !seen.insert(id) {
                 continue;
             }
             if targets.contains(&id) {
                 reached.insert(id);
+                if reached.len() == targets.len() {
+                    break;
+                }
             }
             if let Some(commit) = self.commits.try_get(id)? {
                 frontier.extend(commit.parents);
@@ -506,7 +503,7 @@ impl<S: ObjectStore> Peer<S> {
             let outcome = match op {
                 Op::Publish(pending) => match self.publish_locally(&pending)? {
                     PublishOutcome::Published(head) => {
-                        self.settle(sequence, &pending, head)?;
+                        self.settle(block, head)?;
                         let mut objects = pending.chunks.clone();
                         objects.push(pending.commit.hash());
                         self.grow_locally(block, &objects)?;
@@ -845,22 +842,22 @@ impl<S: ObjectStore> Peer<S> {
         for _ in 0..4 {
             if let Some(theirs) = remote {
                 self.fetch_history(theirs).await?;
-                self.settle_reached(block, theirs)?;
+                self.settle(block, theirs)?;
             }
-            let waiting: Vec<(u64, Pending)> = self
+            let waiting: Vec<Pending> = self
                 .refs
                 .pending_for(block)
                 .into_iter()
-                .filter_map(|(sequence, op)| match op {
-                    Op::Publish(pending) => Some((sequence, pending)),
+                .filter_map(|(_, op)| match op {
+                    Op::Publish(pending) => Some(pending),
                     _ => None,
                 })
                 .collect();
-            let Some((_, newest)) = waiting.last() else {
+            let Some(newest) = waiting.last() else {
                 return Ok(Reconciled::Done);
             };
             let ours = match self.local_head(block) {
-                Some(local) if waiting.iter().any(|(_, pending)| pending.commit == local) => local,
+                Some(local) if waiting.iter().any(|pending| pending.commit == local) => local,
                 _ => newest.commit,
             };
             if let Some(theirs) = remote
@@ -879,10 +876,7 @@ impl<S: ObjectStore> Peer<S> {
                 };
                 return Ok(Reconciled::Merge { base, ours, theirs });
             }
-            let Some((sequence, pending)) = waiting
-                .iter()
-                .find(|(_, pending)| pending.expected == remote)
-            else {
+            let Some(pending) = waiting.iter().find(|pending| pending.expected == remote) else {
                 return Ok(match remote {
                     Some(theirs) => Reconciled::Merge {
                         base: Some(theirs),
@@ -894,7 +888,7 @@ impl<S: ObjectStore> Peer<S> {
             };
             match self.send_pending(pending).await? {
                 PublishOutcome::Published(head) => {
-                    self.settle(*sequence, pending, head)?;
+                    self.settle(block, head)?;
                     remote = Some(head);
                 }
                 PublishOutcome::Rejected(head) => remote = head,
@@ -907,12 +901,12 @@ impl<S: ObjectStore> Peer<S> {
     /// their merge when the server pruned the history between it and the new head, so no common
     /// ancestor can be walked to or the one walked to does not load. With none that loads, the
     /// merge has no base.
-    async fn left_from(&self, waiting: &[(u64, Pending)]) -> Result<Option<CommitId>, ClientError> {
-        for (_, pending) in waiting.iter().rev() {
+    async fn left_from(&self, waiting: &[Pending]) -> Result<Option<CommitId>, ClientError> {
+        for pending in waiting.iter().rev() {
             let Some(expected) = pending.expected else {
                 continue;
             };
-            if waiting.iter().any(|(_, other)| other.commit == expected) {
+            if waiting.iter().any(|other| other.commit == expected) {
                 continue;
             }
             if self.try_hold(expected).await? {
@@ -920,30 +914,6 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         Ok(None)
-    }
-
-    fn settle_reached(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
-        let waiting: Vec<(u64, CommitId)> = self
-            .refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(sequence, op)| match op {
-                Op::Publish(pending) => Some((sequence, pending.commit)),
-                _ => None,
-            })
-            .collect();
-        let targets: HashSet<CommitId> = waiting.iter().map(|(_, commit)| *commit).collect();
-        let reached = self.ancestors_among(head, &targets)?;
-        let settled: Vec<u64> = waiting
-            .iter()
-            .filter(|(_, commit)| reached.contains(commit))
-            .map(|(sequence, _)| *sequence)
-            .collect();
-        self.refs
-            .settle(block, &settled, head, self.behind(), |local| {
-                local.is_none_or(|local| local == head || reached.contains(&local))
-            })?;
-        Ok(())
     }
 
     /// Whether `creation`, made offline under the scope its kept summary named
@@ -1199,13 +1169,13 @@ impl<S: ObjectStore> Peer<S> {
         let block = pending.block;
         match self.send_pending(&pending).await {
             Ok(PublishOutcome::Published(head)) => {
-                self.settle(sequence, &pending, head)?;
+                self.settle(block, head)?;
                 Ok(Drained::Published { block, head })
             }
             Ok(PublishOutcome::Rejected(Some(head)))
                 if self.contains(head, pending.commit).await? =>
             {
-                self.settle(sequence, &pending, head)?;
+                self.settle(block, head)?;
                 Ok(Drained::Published { block, head })
             }
             Ok(PublishOutcome::Rejected(head)) => Ok(Drained::Diverged {
