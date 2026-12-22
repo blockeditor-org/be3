@@ -9,7 +9,7 @@ fn a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts
     let organization = uuid::Uuid::new_v4();
     let block = uuid::Uuid::new_v4();
 
-    let (mut guest, woken) = spawn(directory.clone());
+    let (mut guest, woken) = spawn(directory.clone(), None);
     assert_eq!(
         report(&mut guest, &woken, &format!("apps {COUNTER_APP}")),
         "adopted"
@@ -54,7 +54,7 @@ fn a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts
     );
     drop(guest);
 
-    let (mut again, woken) = spawn(directory.clone());
+    let (mut again, woken) = spawn(directory.clone(), None);
     report(&mut again, &woken, &format!("apps {COUNTER_APP}"));
     report(&mut again, &woken, &format!("start {organization}"));
     assert_eq!(

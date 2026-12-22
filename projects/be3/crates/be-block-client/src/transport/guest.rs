@@ -36,6 +36,13 @@ fn headers(headers: &[(String, String)]) -> Vec<Header> {
         .collect()
 }
 
+/// What a request to `url` carries for its server's gateway (`gateway_header`).
+fn gateway(url: &str) -> Vec<Header> {
+    crate::gateway_header(url)
+        .map(|header| headers(&[header]))
+        .unwrap_or_default()
+}
+
 /// Whatever the host answers, a request either answered or failed.
 async fn fetch(request: Request) -> Result<be_wasm_capabilities_api::net::Response, Failure> {
     net::fetch(request)
@@ -43,13 +50,16 @@ async fn fetch(request: Request) -> Result<be_wasm_capabilities_api::net::Respon
         .unwrap_or_else(|error| Err(Failure::Failed(format!("the host answered {error:?}"))))
 }
 
-/// Posts `body` to `url`, sending the cookies a browser keeps for the server's origin (the
-/// gateway's; projects/be3/guides/hosting.md), and answers the frames of the answer.
+/// Posts `body` to `url`, past the server's gateway with the token this device holds for it and
+/// the cookie a browser keeps (projects/be3/guides/hosting.md), and answers the frames of the
+/// answer.
 pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, String> {
+    let headers = gateway(url);
+    let token = !headers.is_empty();
     let answered = fetch(Request {
         method: "POST".to_owned(),
         url: url.to_owned(),
-        headers: Vec::new(),
+        headers,
         body: body.to_vec(),
         limit: u64::MAX,
         cookies: true,
@@ -57,11 +67,7 @@ pub(crate) async fn post_once(url: &str, body: &[u8]) -> Result<Vec<Vec<u8>>, St
     .await
     .map_err(|failure| describe(&failure))?;
     if answered.status != 200 {
-        return Err(format!(
-            "the server answered {}: {}",
-            answered.status,
-            String::from_utf8_lossy(&answered.body)
-        ));
+        return Err(super::refused(answered.status, &answered.body, token));
     }
     super::frames(&answered.body)
 }
@@ -111,14 +117,7 @@ pub(crate) async fn connect(url: &str) -> Result<(Writer, Reader), String> {
     if !url.starts_with("ws://") && !url.starts_with("wss://") {
         return Err(format!("a guest speaks only websockets, not {url}"));
     }
-    let mut sent = Vec::new();
-    if let Some(header) = crate::authorization(url) {
-        sent.push(Header {
-            name: "be3-gateway-authorization".to_owned(),
-            value: header,
-        });
-    }
-    let socket = Rc::new(net::Socket::new(url.to_owned(), sent));
+    let socket = Rc::new(net::Socket::new(url.to_owned(), gateway(url)));
     socket
         .opened()
         .await

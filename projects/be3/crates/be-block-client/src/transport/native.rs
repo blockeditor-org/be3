@@ -108,10 +108,7 @@ pub(crate) async fn socket(
     url: &str,
     dial: Option<&be_lib_net::Dial>,
 ) -> Result<(Writer, Reader), String> {
-    let gateway: Vec<_> = crate::authorization(url)
-        .map(|header| ("be3-gateway-authorization".to_owned(), header))
-        .into_iter()
-        .collect();
+    let gateway: Vec<_> = crate::gateway_header(url).into_iter().collect();
     let (writer, reader) = be_lib_net::socket(url, &[], &gateway, dial, MAX_FRAME_BYTES).await?;
     Ok((Writer::Socket(writer), Reader::Socket(reader)))
 }
