@@ -1,8 +1,9 @@
 //! The root guest be-wasm-root-host's tests run, and be-host's host tests where one checks what
-//! be-host owes any root (projects/be3/plans/host_as_platform_adapter.md, The root guest): it settles one child as the compositor settles its apps. On its first frame it spawns
-//! the echo guest as a staged app (`CHILD`); each frame it asks the child to echo the frame's
-//! time, and races that whole exchange against the frame's deadline. Its layer list shows its own
-//! surface, and over it the child's screen only when the child echoed in time.
+//! be-host owes any root (projects/be3/plans/host_as_platform_adapter.md, The root guest): it
+//! settles one child as the compositor settles its apps. On its first frame it spawns the echo
+//! guest as a staged app (`CHILD`); each frame it asks the child to echo the frame's time, and
+//! races that whole exchange against the frame's deadline. Its layer list shows its own surface,
+//! and over it the child's screen only when the child echoed in time.
 //!
 //! It routes the window's input (`input.deliver`) as the compositor will, with be-sdk-root's
 //! `Windows` (a `Router` per window over the layers it drew last), and answers once it has: what

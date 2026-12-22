@@ -1,4 +1,4 @@
-//! The canvases a root's frame shows in on the web (`?root=APP`, `page`): one for each layer of
+//! The canvases a root's frame shows in on the web (`page`): one for each layer of
 //! the frame's layer list, in `#layers` above the host's canvas, placed by CSS
 //! (`canvas_style`).
 
@@ -18,7 +18,7 @@ pub struct CanvasPlacement<S> {
     pub style: String,
 }
 
-/// Whoever draws into the canvases a set of `Canvases` shows: the root's page (`?root=`), which
+/// Whoever draws into the canvases a set of `Canvases` shows: the root's page, which
 /// draws the root's own surfaces, and its apps' workers.
 pub trait DrawsCanvases {
     /// What a canvas shows, as its placements name it, and as its `data-surface` names it.
@@ -184,7 +184,7 @@ struct Shown<S> {
     style: String,
 }
 
-/// The canvases the root's frame shows in, on the root's page (`?root=`). A canvas keeps
+/// The canvases the root's frame shows in, on the root's page. A canvas keeps
 /// what was last drawn into it, so a canvas whose layer leaves the list moves to a new layer
 /// showing the same surface (a view mounted anew), and one whose surface is still retained (a
 /// surface its app has not let go of) stays on the page, hidden, until a layer shows that surface
