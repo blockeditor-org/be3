@@ -8,7 +8,7 @@
 
 use std::{
     cell::RefCell,
-    path::{Path, PathBuf},
+    path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex, PoisonError, Weak, mpsc},
     time::Duration,
@@ -122,7 +122,6 @@ pub(crate) struct InProcess {
     // The worker goes first, then the world, which others may share.
     worker: Arc<Worker>,
     world: Rc<World>,
-    data_dir: PathBuf,
     /// Its own network to the server, for a device (`Server::link`).
     link: Option<Arc<be_host_server::testing::Link>>,
     /// How many frames a command may run before it is given up (`set_timeout`).
@@ -172,9 +171,8 @@ impl InProcess {
         workspace: Option<be_wasm_root_api::DevWorkspace>,
         gpu: bool,
     ) -> Result<Self, String> {
-        let data_dir = world.directory();
         let opening = Opening {
-            data_dir: data_dir.clone(),
+            data_dir: world.directory(),
             net,
             pacer: world.seams.pacer(),
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
@@ -192,14 +190,9 @@ impl InProcess {
         Ok(Self {
             worker,
             world,
-            data_dir,
             link,
             frames: frames(be_tool_drive::TIMEOUT),
         })
-    }
-
-    pub(crate) fn data_dir(&self) -> &Path {
-        &self.data_dir
     }
 
     /// Its own network to the server: none for a host started on no test server.
@@ -259,7 +252,6 @@ impl InProcess {
         self.done(Job::Close(self.frames))
     }
 
-    /// Waits for it to exit on its own, as it does once its root stopped.
     /// Waits for it to exit on its own, and answers why its root stopped, as a process's log
     /// says it, or nothing.
     pub(crate) fn exits(self) -> Result<String, String> {

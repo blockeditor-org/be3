@@ -5,7 +5,8 @@ use super::*;
 
 #[test]
 fn a_root_names_what_its_child_presented_only_by_handle() {
-    let mut root = root();
+    let rounds = rounds();
+    let mut root = root_unpaced().paced(Arc::clone(&rounds) as _);
     step(&mut root, 1);
     press_key(&mut root, PAINTS, Modifiers::NONE);
     let done = step(&mut root, 2);
@@ -13,6 +14,10 @@ fn a_root_names_what_its_child_presented_only_by_handle() {
         shown(&done),
         vec![ROOT_LAYER, PAINTER_LAYER],
         "the frame waited for the painter, so it shows the painter's surface over the root"
+    );
+    assert!(
+        rounds.sent().keys().any(|(guest, _)| guest == "painter"),
+        "the painter the root spawned for a key it was handed between frames steps in the rounds"
     );
     let list = LayerList::decode(
         done.layers
