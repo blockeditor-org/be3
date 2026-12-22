@@ -7,7 +7,7 @@ its exports (`executor`). Its names below are the protocol's own, in kebab case,
 description of the protocols for other languages gives them; in Rust they are snake or camel
 case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The world imports:
 
-- wasi:webgpu and `be3:gpu/host` (projects/be3/crates/be-wasm-gpu-abi/wit, still WIT: the canonical ABI), the gpu the app
+- wasi:webgpu and `be3:gpu` (projects/be3/crates/be-wasm-gpu-abi/wit, WIT in the canonical ABI), the gpu the app
   draws with and the surfaces it draws into, answered inside the app's own
   worker or thread;
 - `host` (`host`): the handshake (`connect`, the app's first call), what a
@@ -51,7 +51,7 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   tests. A host without these tools answers and asks none of it.
 
 Ids and access levels come from be-wasm-ops (`ids`, `access`; `be3:shared` for the protocols
-still in WIT), which the type-module world and `be3:gpu` use too, so an id has one shape everywhere: a
+still in WIT), which the type-module world uses too, so an id has one shape everywhere: a
 uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).

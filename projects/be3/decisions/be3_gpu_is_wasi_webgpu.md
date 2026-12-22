@@ -45,12 +45,15 @@ different directories, so the two did not match and nothing linked.
   component-model host would ship, and an app bound by wit-bindgen in the canonical ABI is a
   component's core module, so moving to the component model wraps apps rather than rebinding
   them, and an app built by anyone's tools runs here.
-- **Its shape costs no more per draw.** Per-draw calls (`draw`, `set-vertex-buffer`,
+- **Its shape costs little more per draw.** Per-draw calls (`draw`, `set-vertex-buffer`,
   `set-pipeline`) take scalars, borrows and options of them, which the canonical ABI passes as
   flat wasm values, natively as V8 fast-API calls. `set-bind-group`'s `option<list<u32>>`
   flattens to a tag, a pointer and a length, and its `result` returns through a pointer. Its
-  error holds a string, which only the guest's `cabi_realloc` has room for, so natively it is an
-  ordinary V8 call. What is
+  error holds a string, which only the guest's `cabi_realloc` has room for and a fast call may not
+  call, so natively such an import is a small wasm function that makes the fast call and an
+  ordinary one only when a string or list is owed (be-wasm-host's `owing.rs`). It costs
+  about 100 ns, where an ordinary call every time cost 260, and the ABI before this one, which
+  returned 0 or the length of an error to fetch, 60; the other calls cost what they did. What is
   shaped differently (limits and features as resources with a getter each, pipeline
   constants as a resource) runs only when an app starts or creates a pipeline.
 
