@@ -4,11 +4,11 @@
 
 The build stages every `be-app-*` crate beside be-host: its module built for
 `wasm32-wasip1`, single-threaded (projects/be3/decisions/guests_are_single_threaded.md), with the app profile (apps link wgpu with only its `custom`
-backend, and a pure guest links no wgpu), its manifest as
-`<app id>.app.json`, its type module, its worker modules under
+backend, and a pure guest links no wgpu), its type module, its worker modules under
 `workers/<app id>/` (projects/be3/guides/adding_an_app.md, Workers) and the shared libraries
 (projects/be3/guides/app_libraries.md), only as `.wasm`: the host compiles each module as
-it loads. `apps.json` lists the manifests, and `library-imports.txt` the names the staged modules
+it loads. `apps.json` lists the apps, each with its
+manifest's text and its type module's SHA-256, and `library-imports.txt` the names the staged modules
 import from libraries. They sit beside the executable natively, in the APK's assets on Android and
 at the bundle root in the browser. The host reads the native ones by path (be-host-shipped) and
 knows nothing of what they are: be-root finds the apps among them (be-sdk-root's `staged`), as
@@ -177,20 +177,20 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   shares `be3:stack`'s `types`. The input remapper runs on
   `be_wasm_host::sandbox` (projects/be3/guides/desktop/login_session.md, Input remaps). In
   the browser the same `Server` runs on be-wasm-sandbox-host's `web`
-  half: each instance is a web worker of its own (`WebGuest`). An app's worker is
-  started from the URL it is staged at and linked by be-host's `web/worker.js`, which
-  links it as `app.js` links an app but opens no gpu device. A module from
+  half: each instance is a web worker of its own (`WebGuest`). A shipped module is
+  fetched, compiled and linked in that worker, from its URL, by be-host's `web/app.js`, or
+  `web/worker.js`, which opens no gpu device, for one that does not draw. A module from
   bytes is compiled where its spawner's sandbox is served, on the page for the root's
   and in its worker for any other's, with `WebAssembly.compile` (once per thread for
   the same bytes, by the SHA-256 `crypto.subtle` takes, while anything holds
   the `Module`), with its memory imported as natively
-  (`be_wasm_dylink::importing_memory`, which both share), and refused if it
-  imports anything else but its transport. The rewrite runs there too,
+  (`be_wasm_dylink::importing_memory`, which both share); a pure guest that
+  imports anything else but its transport is refused. The rewrite runs there too,
   synchronously, in one pass over the bytes. Each instance of it is a worker its
-  spawner's thread posts the compiled `WebAssembly.Module` to (`WebGuest::start_module`),
+  spawner's thread posts the compiled `WebAssembly.Module` to (`Code::Compiled`),
   with the pages of a memory capped at the instance's `memory_limit`, which the
-  worker makes and instantiates it with. The browser cannot cap a staged app's
-  worker's memory.
+  worker makes and instantiates it with. A shipped module's memory is its own, so the
+  worker stops the instance once a step leaves it past its limit (`guest.js`'s `checkMemory`).
 - **The root guest.** `projects/be3/crates/be-wasm-root-host`'s `Root` runs a root guest
   (projects/be3/plans/host_as_platform_adapter.md, The root guest) on the calling thread,
   stepping a `be_wasm_host::App` inline rather than on a thread of its own.
@@ -961,24 +961,24 @@ the account and organization on the machine is refused before it starts
 `be_hosts_a_block_while_no_other_device_does`, `a_second_be_host_of_an_organization_is_refused`.
 
 `be` finds its apps as be-host does (`be_tool_cli::release`), through
-`be_host_staged::discovery` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through
+`be_host_staged::apps` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through
 (`be_host_stack::types::app_sources`, projects/be3/guides/type_modules.md, "Hosts") and the apps whose
 host components it runs. No app's wasm, manifest, type module, list or hash is compiled
 into it, so an app changing never relinks `be`. A build that was
 not deployed reads the apps staged beside it: `//projects/be3/crates/be-tool-cli:dev` stages every
 app's manifest and type module, and the modules and data of the apps with a host component
 (`HOST_APPS` in its BUCK) and those `-c be3.apps=NAME,...` names, as be-host's `:dev` takes
-them (a program's `modules` entry may be `None`, which stages the manifest alone);
+them (a program's `modules` entry may be `None`, which stages its type module alone);
 `:terminal-host`, what a development build uploads as a terminal host (projects/be3/guides/terminal.md),
 stages every manifest and type module and no module. The tests stage the counter through
 `BE_BUNDLE` and install every editor's manifest. `:native`, `be` alone as a deploy ships it,
 finds none built here. A deployed `be` ships alone, so it reads its release's apps: the
 web bundle a deploy publishes at `data/BUILD/web/` on the mirror (projects/be3/guides/hosting.md,
-Deploying), staged as be-host stages them, served to be-host-staged's discovery
-through `use_assets` (a reader in place of the bundle beside the executable, as
+Deploying), staged as be-host stages them, served through
+be-host-shipped's `use_assets` (a reader in place of the bundle beside the executable, as
 Android's assets are). Serving it downloads nothing (`be` reads its own `build-info.json`,
 never the release's), so a command that needs no block type fetches nothing; the first that
-names a type reads `apps.json` and the manifests, and the first that reads a block's content
+names a type reads `apps.json`, and the first that reads a block's content
 starts the type modules (`Tracker::types`, every one, since `be sync` asks each type for its
 plain form), then a host component's module and libraries only when one runs.
 

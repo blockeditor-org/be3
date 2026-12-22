@@ -28,7 +28,6 @@ const LIGHTDM_CONFIG: &str = "etc/lightdm/lightdm.conf";
 const GREETD_ENVIRONMENTS: &str = "/etc/greetd/environments";
 const LIST: &str = "program-files.txt";
 const APPS: &str = "apps.json";
-const MANIFEST: &str = ".app.json";
 const RECEIPT: &str = "installed.json";
 
 pub(crate) struct Layout {
@@ -284,21 +283,6 @@ pub(crate) fn program_files(source: &Path) -> Result<Vec<PathBuf>, String> {
         if !listed(required) {
             return Err(format!(
                 "{} has no {required}, so it is not be-host built with its apps (//projects/be3/crates/be-host:native)",
-                source.display()
-            ));
-        }
-    }
-    let apps: Vec<String> = std::fs::read_to_string(source.join(APPS))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| format!("{} in {} is not a list of apps", APPS, source.display()))?;
-    if apps.is_empty() {
-        return Err(format!("{} has no apps", source.display()));
-    }
-    for app in apps {
-        if !app.ends_with(MANIFEST) || !listed(&app) {
-            return Err(format!(
-                "{} lists the app {app}, which is not there",
                 source.display()
             ));
         }

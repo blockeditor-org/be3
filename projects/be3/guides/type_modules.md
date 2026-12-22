@@ -920,7 +920,7 @@ and in process in tests:
   projects/be3/guides/blocks/host.md (The peer and its registry) for any host.
 
 be-host stages each app's type module beside the app, and `be` reads them as
-be-host does, through be-host-staged's discovery (`be_host_stack::types::app_sources`):
+be-host does, through be-host-staged (`be_host_stack::types::app_sources`):
 from the apps staged beside it, or downloaded from its release by hash
 (projects/be3/guides/apps/runtime.md, "Headless"), so no type module is compiled into it. V8
 compiles each as it loads. A module's session tag is its SHA-256, so a `be` and a

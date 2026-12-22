@@ -9,14 +9,14 @@ handed content and graph answers and hands back operations and graph commands
 
 The host's peer names no content type. Every type runs in a type module
 (projects/be3/guides/type_modules.md): an app's own, named by its manifest's `block_types`,
-staged beside the app as `NAME.wasm` with `NAME.sha256` (the
-tag of its sessions), one instance per app; and the host's own types
+staged beside the app as `NAME.wasm` (its SHA-256, the tag of its
+sessions, is in `apps.json`), one instance per app; and the host's own types
 (`be_sdk_type_host`'s `be_block_types!`: settings, repository, checkout), run
 in process as its `BlockTypes`.
 
 A type's name, icon, color, child edits and press come from the declaring
 manifest (or `be_host_stack::apps::host_block_types`), held by the stack's apps
-(be-host-stack's `apps.rs`, over the manifests be-host-staged's `discovery` reads), so a
+(be-host-stack's `apps.rs`, over the apps the root found, or be-host-staged for `be`), so a
 type is known before its module starts; an app that declares a taken type or edits an
 undeclared one is refused there, while be-host, which links no stack, takes every staged
 manifest that parses. The

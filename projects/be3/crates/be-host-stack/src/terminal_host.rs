@@ -99,7 +99,7 @@ pub fn answer(
 }
 
 /// The files of a `:terminal-host` build in `directory`: `be`, `apps.json` and each app's
-/// manifest and type module, which the app puts beside `be`. `build-info.json` goes up as the
+/// type module, which the app puts beside `be`. `build-info.json` goes up as the
 /// answer's own, and the stage's list of files is not needed there.
 fn built_files(directory: &Path, build: &str) -> Result<Vec<TerminalHostFile>, String> {
     if !directory.join("apps.json").is_file() {
