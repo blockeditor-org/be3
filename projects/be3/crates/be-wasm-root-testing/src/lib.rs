@@ -80,7 +80,7 @@ pub const WATCHES_WINDOWS: u64 = u64::MAX - 4;
 
 /// Fills the root's own surface with `ROOT_COLOR` and asks the painter for a frame, spawning it
 /// first if need be: the next frame waits for it, and shows the surface it presented as
-/// `PAINTER_LAYER` from then on, in its offscreen window too. With Shift, shows it no longer.
+/// `PAINTER_LAYER` from then on. With Shift, shows it no longer.
 pub const PAINTS: Key = Key::F8;
 
 /// The painter's surface, as the root shows it, at `PAINTER_ORIGIN` in each window.
@@ -110,7 +110,7 @@ pub const WINDOWS_LAYER: LayerId = LayerId(5);
 
 /// Opens its second window where the pointer is, or closes it while it is open: `SECOND_WINDOW`,
 /// `SECOND_SIZE` points filled with `SECOND_COLOR`, which asks for `SECOND_CURSOR` and says where
-/// each press in it landed (`SECOND_PRESSED`). With Shift, its offscreen window instead.
+/// each press in it landed (`SECOND_PRESSED`).
 pub const OPENS_WINDOW: Key = Key::F11;
 
 /// Opens a window by the id of its host's own (`WindowId::MAIN`), which its host refuses.
@@ -144,9 +144,8 @@ async fn share_text() {
 }
 
 /// The keys it takes ahead of its layers, wherever the focus is.
-const KEYS: [(Key, Modifiers); 11] = [
+const KEYS: [(Key, Modifiers); 10] = [
     (OPENS_WINDOW, Modifiers::NONE),
-    (OPENS_WINDOW, Modifiers::SHIFT),
     (OPENS_MAIN_WINDOW, Modifiers::NONE),
     (PASTES, Modifiers::NONE),
     (PAINTS, Modifiers::NONE),
@@ -171,15 +170,6 @@ pub const SECOND_CURSOR: CursorIcon = CursorIcon::Crosshair;
 /// What it says of a press in its second window, before the point it landed at as `X,Y`, in that
 /// window's points.
 pub const SECOND_PRESSED: &str = "second-pressed:";
-
-/// Its offscreen window, filled with `OFFSCREEN_COLOR`, whose texture `OFFSCREEN_SHOWN` shows in
-/// its own window at `OFFSCREEN_ORIGIN`.
-pub const OFFSCREEN_WINDOW: u64 = 9;
-pub const OFFSCREEN_LAYER: LayerId = LayerId(7);
-pub const OFFSCREEN_SHOWN: LayerId = LayerId(8);
-pub const OFFSCREEN_SIZE: (u32, u32) = (320, 200);
-pub const OFFSCREEN_ORIGIN: (f32, f32) = (480.0, 300.0);
-pub const OFFSCREEN_COLOR: [u8; 4] = [220, 130, 30, 255];
 
 /// What it says of a window its host closed, or would not open, before the window's id.
 pub const WINDOW_CLOSED: &str = "window-closed:";
@@ -425,13 +415,8 @@ impl Frames {
         let size = |(width, height): (u32, u32)| vec2(width as f32, height as f32);
         let mut opened = self.opened.borrow_mut();
         let second = WindowId::from_raw(SECOND_WINDOW);
-        let offscreen = WindowId::from_raw(OFFSCREEN_WINDOW);
         // What it asks of its host its tests see on the host's side: it needs no answer.
         match key {
-            OPENS_WINDOW if modifiers.shift => match opened.is_open(offscreen) {
-                true => opened.close(offscreen),
-                false => opened.open(offscreen, WindowPlacement::Offscreen, size(OFFSCREEN_SIZE)),
-            },
             OPENS_WINDOW => match opened.is_open(second) {
                 true => opened.close(second),
                 false => opened.open(second, WindowPlacement::AtPointer, size(SECOND_SIZE)),
@@ -550,16 +535,7 @@ impl Frames {
     fn drew(&self, request: &FrameRequest, mut list: LayerList) -> FrameDone {
         let mut opened = self.opened.borrow_mut();
         let painted = self.shows_painter.get().map(painter_layer);
-        list.windows[0].layers.extend(painted.clone());
-        if let Some(size) = opened.size(WindowId::from_raw(OFFSCREEN_WINDOW)) {
-            list.windows[0].layers.push(offscreen_shown(size));
-            list.windows.push(WindowLayers {
-                window: Some(WindowId::from_raw(OFFSCREEN_WINDOW)),
-                layers: std::iter::once(filled(OFFSCREEN_LAYER, OFFSCREEN_SIZE, OFFSCREEN_COLOR))
-                    .chain(painted)
-                    .collect(),
-            });
-        }
+        list.windows[0].layers.extend(painted);
         let second = opened.is_open(WindowId::from_raw(SECOND_WINDOW));
         if second {
             list.windows.push(WindowLayers {
@@ -726,24 +702,6 @@ fn filled(id: LayerId, size: (u32, u32), color: [u8; 4]) -> Layer {
         fill: Some(color),
         ..layer(id, Surface::Fill, size)
     }
-}
-
-/// The layer of its own window showing its offscreen window, shown at `size`: the texture its
-/// host draws it into, in pixels at its pixels per point, at `OFFSCREEN_ORIGIN`.
-fn offscreen_shown(size: be_wasm_root_api::WindowSize) -> Layer {
-    let pixels = |points: f32| (points * size.pixels_per_point).ceil().max(1.0) as u32;
-    let mut shown = layer(
-        OFFSCREEN_SHOWN,
-        Surface::Offscreen(OFFSCREEN_WINDOW),
-        (pixels(size.width), pixels(size.height)),
-    );
-    let scale = 1.0 / size.pixels_per_point;
-    shown.transform = Affine::from_axes(
-        vec2(scale, 0.0),
-        vec2(0.0, scale),
-        pos2(OFFSCREEN_ORIGIN.0, OFFSCREEN_ORIGIN.1),
-    );
-    shown
 }
 
 /// A window whose node lists `children`, and `nodes` under it, encoded as

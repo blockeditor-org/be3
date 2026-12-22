@@ -153,8 +153,6 @@ pub struct Embedding {
     /// The windows showing parts of the one space the root lays out as its host's own window's
     /// (`show_in`).
     desktop: desktop::Desktop,
-    /// The offscreen windows the root has open, with their pixels per point (`show_offscreen`).
-    offscreen: Vec<(u64, f32)>,
     /// The block an app's editor drags out of itself, carried over the screens under the
     /// pointer until it is dropped (`Embedding::carry`).
     carried: Option<Carried>,
@@ -295,7 +293,6 @@ impl Embedding {
             handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
             desktop: desktop::Desktop::default(),
-            offscreen: Vec::new(),
             carried: None,
             files: None,
             dropped: Vec::new(),
@@ -605,30 +602,6 @@ impl Embedding {
         self.carry();
         self.follow_files(window, &routed);
         self.forward(routed)
-    }
-
-    /// Routes `delivery`, to a layer showing an offscreen window, in that window: its position
-    /// in the window's pixels, as its layer names them.
-    fn into_offscreen(&mut self, delivery: Delivery) -> Routed {
-        let Surface::Offscreen(window) = delivery.surface else {
-            return Routed::default();
-        };
-        // One the root did not say it shows has no points to route in.
-        let Some((_, scale)) = self.offscreen.iter().find(|(shown, _)| *shown == window) else {
-            return Routed::default();
-        };
-        let event = input::Timed {
-            input: delivery.input.scaled(1.0 / scale),
-            time: delivery.time,
-        };
-        self.route(Some(window), vec![event])
-    }
-
-    /// The offscreen windows the root has open (`Surface::Offscreen`), each with the pixels its
-    /// host draws a point of it at: what lands on a layer showing one is routed over the layers
-    /// the root draws in it.
-    pub fn show_offscreen(&mut self, windows: Vec<(u64, f32)>) {
-        self.offscreen = windows;
     }
 
     /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
@@ -1524,7 +1497,7 @@ impl Embedding {
                         .find(|app| app.instance() == instance)
                         .and_then(|app| app.grafted(surface, placing, left_out))
                 }
-                Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
+                Surface::Host(_) | Surface::Fill => None,
             };
             let Some(grafted) = grafted else {
                 continue;
@@ -1619,7 +1592,7 @@ impl Embedding {
                     app.node_action(screen, mapped);
                     return Acted::App(told);
                 }
-                Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => {}
+                Surface::Host(_) | Surface::Fill => {}
             }
         }
         Acted::Nothing
@@ -1809,12 +1782,6 @@ impl Embedding {
                 self.host_input.push(delivery);
                 continue;
             }
-            if let Surface::Offscreen(_) = delivery.surface {
-                let within = self.into_offscreen(delivery);
-                own.extend(within.own);
-                pressed.extend(within.pressed);
-                continue;
-            }
             let Some((instance, surface)) = app_surface(delivery.surface) else {
                 own.push(delivery);
                 continue;
@@ -1956,7 +1923,7 @@ fn app_surface(surface: Surface) -> Option<(u64, u32)> {
         Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
             Some((instance, surface))
         }
-        Surface::Root(_) | Surface::Host(_) | Surface::Offscreen(_) | Surface::Fill => None,
+        Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
     }
 }
 

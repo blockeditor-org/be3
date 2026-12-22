@@ -21,9 +21,7 @@ pub struct OpenedWindows {
 
 impl OpenedWindows {
     /// Asks its host to open `window`, `size` points across, at `placement`: one on a display
-    /// (`frame-request.displays`), or an offscreen one (`WindowPlacement::Offscreen`), which its
-    /// host draws into a texture that a layer of another of its windows shows (be-lib-layers'
-    /// `Surface::Offscreen`). An id the root holds open already, or the host's own, the host
+    /// (`frame-request.displays`). An id the root holds open already, or the host's own, the host
     /// closes again.
     pub fn open(&mut self, window: WindowId, placement: WindowPlacement, size: Vec2) {
         self.open.insert(window, None);
