@@ -38,7 +38,11 @@ fn a_grant_taken_back_is_taken_from_the_instances_below_too() {
         let play = "below audio play 8";
         let instance = spawner(Some(api::Grant::Audio));
         assert_eq!(reports(&instance, &[play]).await, [no_output]);
-        instance.revoke(api::Grant::Audio).await.unwrap().unwrap();
+        instance
+            .revoke(api::GrantName::Audio)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(reports(&instance, &[play]).await, [refused]);
 
         let instance = spawner(Some(extension()));
@@ -47,7 +51,7 @@ fn a_grant_taken_back_is_taken_from_the_instances_below_too() {
             ["failed Denied"],
             "it runs, granted no timers"
         );
-        instance.revoke(extension()).await.unwrap().unwrap();
+        instance.revoke(extension().name()).await.unwrap().unwrap();
         instance
     });
     let mut from: Vec<u64> = (0..2)

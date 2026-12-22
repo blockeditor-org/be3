@@ -780,7 +780,10 @@ async fn a_running_instance_is_granted_sound_and_has_it_taken_back() -> Result<S
             let mut reports = ran(&instance, ["play 10"]).await?;
             instance.grant(Grant::Audio).await.map_err(called)??;
             reports.extend(ran(&instance, ["play 10"]).await?);
-            instance.revoke(Grant::Audio).await.map_err(called)??;
+            instance
+                .revoke(Grant::Audio.name())
+                .await
+                .map_err(called)??;
             reports.extend(ran(&instance, ["play 10"]).await?);
             Ok::<_, String>(reports)
         })

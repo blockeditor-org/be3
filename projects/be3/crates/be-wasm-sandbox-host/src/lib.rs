@@ -188,18 +188,27 @@ impl Holds {
         }
     }
 
-    /// Whether it holds the grant of `grant`'s kind (and name, for an extension).
-    fn has(&self, grant: &api::Grant) -> bool {
-        match grant {
-            api::Grant::Net => self.net.is_some(),
-            api::Grant::Timers => self.timers,
-            api::Grant::Audio => self.audio.is_some(),
-            api::Grant::Display => self.display.is_some(),
-            api::Grant::Files(_) => self.files.is_some(),
-            api::Grant::Sandbox(_) => self.instances > 0,
-            api::Grant::Extension(extension) => self.extensions.held(&extension.name).is_some(),
-            api::Grant::Sibling(_) => false,
-        }
+    /// Lets go of the grant `grant` names, and says how the instance hears of it: nothing if it
+    /// held none, or why one cannot be taken back while it runs.
+    fn let_go(&mut self, grant: &api::GrantName) -> Result<Option<Regrant>, String> {
+        Ok(match grant {
+            api::GrantName::Net => self.net.take().map(|_| Regrant::Net(None)),
+            api::GrantName::Audio => self.audio.take().map(|_| Regrant::Audio(None)),
+            api::GrantName::Extension(name) => self.extensions.held(name).map(|_| {
+                self.extensions.set(name, None);
+                Regrant::Extension(name.clone(), None)
+            }),
+            api::GrantName::Sandbox => (self.instances > 0).then(|| {
+                self.modules = Modules::Handed(BTreeMap::new());
+                (self.instances, self.memory) = (0, 0);
+                Regrant::Sandbox(None)
+            }),
+            api::GrantName::Timers | api::GrantName::Files | api::GrantName::Display => {
+                return Err(GRANTED_AS_IT_STARTS.to_owned());
+            }
+            // Kept by the spawner's `Server`, not here.
+            api::GrantName::Sibling(_) => None,
+        })
     }
 }
 
@@ -775,18 +784,11 @@ impl Server {
         Ok(())
     }
 
-    /// Grants the running instance `op` `grant` (`instance.grant`), or takes it back
-    /// (`instance.revoke`), if this guest may: what it may grant at spawn, but what an instance is
-    /// given only as it starts.
-    fn regrant(&mut self, op: OpId, grant: &api::Grant, given: bool) -> Result<(), String> {
+    /// Grants the running instance `op` `grant` (`instance.grant`), if this guest may: what it may
+    /// grant at spawn, but what an instance is given only as it starts.
+    fn grant(&mut self, op: OpId, grant: &api::Grant) -> Result<(), String> {
         if let api::Grant::Sibling(sibling) = grant {
-            return match given {
-                true => self.connect(op, sibling),
-                false => {
-                    self.part(|held| held.holder == op && held.name == sibling.name);
-                    Ok(())
-                }
-            };
+            return self.connect(op, sibling);
         }
         if matches!(
             grant,
@@ -794,47 +796,56 @@ impl Server {
         ) {
             return Err(GRANTED_AS_IT_STARTS.to_owned());
         }
-        let served = self.instances.get(&op).ok_or("no such instance")?;
-        if let Err(failure) = &served.instance {
-            return Err(failure.clone());
-        }
-        if given && served.pure {
+        let served = self.runs(op)?;
+        if served.pure {
             return Err(PURE_IS_GRANTED_NOTHING.to_owned());
         }
-        if !given && !served.holds.has(grant) {
-            return Ok(());
-        }
         let mut holds = served.holds.clone();
-        if given {
-            self.hand(grant, &mut holds)?;
-        } else {
-            match grant {
-                api::Grant::Net => holds.net = None,
-                api::Grant::Audio => holds.audio = None,
-                api::Grant::Extension(extension) => holds.extensions.set(&extension.name, None),
-                _ => {
-                    holds.modules = Modules::Handed(BTreeMap::new());
-                    (holds.instances, holds.memory) = (0, 0);
-                }
-            }
-        }
+        self.hand(grant, &mut holds)?;
         self.room(takes(served.memory, &holds), Some(op))?;
         let regrant = match grant {
             api::Grant::Net => Regrant::Net(holds.net.clone()),
             api::Grant::Audio => Regrant::Audio(holds.audio.clone()),
-            api::Grant::Extension(extension) => Regrant::Extension(
-                extension.name.clone(),
-                given.then(|| self.give(served, extension)),
-            ),
-            _ => Regrant::Sandbox(given.then(|| hand_on(&holds))),
+            api::Grant::Extension(extension) => {
+                Regrant::Extension(extension.name.clone(), Some(self.give(served, extension)))
+            }
+            _ => Regrant::Sandbox(Some(hand_on(&holds))),
         };
+        self.regrant(op, holds, regrant);
+        Ok(())
+    }
+
+    /// Takes back from the running instance `op` the grant `grant` names (`instance.revoke`), if
+    /// it holds it.
+    fn revoke(&mut self, op: OpId, grant: &api::GrantName) -> Result<(), String> {
+        if let api::GrantName::Sibling(name) = grant {
+            self.part(|held| held.holder == op && held.name == *name);
+            return Ok(());
+        }
+        let mut holds = self.runs(op)?.holds.clone();
+        if let Some(regrant) = holds.let_go(grant)? {
+            self.regrant(op, holds, regrant);
+        }
+        Ok(())
+    }
+
+    /// The instance `op`, if it runs, or why it does not.
+    fn runs(&self, op: OpId) -> Result<&Served, String> {
+        let served = self.instances.get(&op).ok_or("no such instance")?;
+        match &served.instance {
+            Ok(_) => Ok(served),
+            Err(failure) => Err(failure.clone()),
+        }
+    }
+
+    /// The instance `op` holds `holds` from now on, and hears of `regrant`.
+    fn regrant(&mut self, op: OpId, holds: Holds, regrant: Regrant) {
         if let Some(served) = self.instances.get_mut(&op) {
             served.holds = holds;
             if let Ok(instance) = &mut served.instance {
                 instance.regrant(regrant);
             }
         }
-        Ok(())
     }
 
     /// Has the instance `holder` hold what another serves it, as `sibling` names the two.
@@ -844,10 +855,7 @@ impl Server {
             return Err("an instance serves another, not itself".to_owned());
         }
         for op in [holder, server] {
-            let served = self.instances.get(&op).ok_or("no such instance")?;
-            if let Err(failure) = &served.instance {
-                return Err(failure.clone());
-            }
+            let served = self.runs(op)?;
             if served.pure {
                 return Err(PURE_IS_GRANTED_NOTHING.to_owned());
             }
@@ -941,23 +949,23 @@ impl Server {
     /// it in turn.
     fn regranted(&mut self, change: &be_wasm_capabilities_host::Regrant) {
         use be_wasm_capabilities_host::Regrant;
-        let take = |server: &mut Self, grant: api::Grant| {
+        let take = |server: &mut Self, grant: api::GrantName| {
             let ops: Vec<OpId> = server.instances.keys().copied().collect();
             for op in ops {
-                let _ = server.regrant(op, &grant, false);
+                let _ = server.revoke(op, &grant);
             }
         };
         match change {
             Regrant::Net(net) => {
                 self.holds.net = net.as_ref().map(offered::net);
                 if net.is_none() {
-                    take(self, api::Grant::Net);
+                    take(self, api::GrantName::Net);
                 }
             }
             Regrant::Audio(audio) => {
                 self.holds.audio = audio.as_ref().map(offered::audio);
                 if audio.is_none() {
-                    take(self, api::Grant::Audio);
+                    take(self, api::GrantName::Audio);
                 }
             }
             // The guest's own sandbox, which is this one: made anew, or gone. What another
@@ -966,14 +974,14 @@ impl Server {
             Regrant::Extension(name, given) => {
                 let shell = given.as_ref().map(|given| given.shell);
                 self.holds.extensions.set(name, shell);
-                let without_shell = api::Grant::Extension(api::ExtensionGrant {
-                    name: name.clone(),
-                    shell: false,
-                });
                 match shell {
-                    None => take(self, without_shell),
+                    None => take(self, api::GrantName::Extension(name.clone())),
                     Some(true) => {}
                     Some(false) => {
+                        let without_shell = api::Grant::Extension(api::ExtensionGrant {
+                            name: name.clone(),
+                            shell: false,
+                        });
                         let shells: Vec<OpId> = self
                             .instances
                             .iter()
@@ -981,7 +989,7 @@ impl Server {
                             .map(|(op, _)| *op)
                             .collect();
                         for op in shells {
-                            let _ = self.regrant(op, &without_shell, true);
+                            let _ = self.grant(op, &without_shell);
                         }
                     }
                 }
@@ -1081,11 +1089,11 @@ impl Server {
                 None => reply.fail(connection, OpError::Canceled),
             },
             Call::InstanceGrant { this, reply, grant } => {
-                let granted = self.regrant(this.op(), &grant, true);
+                let granted = self.grant(this.op(), &grant);
                 reply.send(connection, &granted);
             }
             Call::InstanceRevoke { this, reply, grant } => {
-                let revoked = self.regrant(this.op(), &grant, false);
+                let revoked = self.revoke(this.op(), &grant);
                 reply.send(connection, &revoked);
             }
             Call::InstanceSettled { this, reply } => match self.instances.get_mut(&this.op()) {

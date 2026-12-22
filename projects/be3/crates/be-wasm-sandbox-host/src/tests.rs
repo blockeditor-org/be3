@@ -17,6 +17,7 @@ use be_wasm_sandbox_api::sandbox::{Config, Module, embed, guest};
 
 use super::*;
 
+mod a_call_that_ended_as_its_server_let_go_is_awaited_no_more;
 mod a_capability_call_under_its_spawners_op_is_answered;
 mod a_compile_under_way_is_work_in_flight;
 mod a_files_grant_names_one_directory_directly_under_the_hosts;
