@@ -1492,7 +1492,8 @@ impl<G: Inline> Core<G> {
         }
         self.unstepped |= self.sandbox.poll(&mut self.connection);
         for (id, offered) in self.sandbox.take_offered() {
-            let size = |[width, height]: [u32; 2]| be_wasm_host_types::PictureSize { width, height };
+            let size =
+                |[width, height]: [u32; 2]| be_wasm_host_types::PictureSize { width, height };
             self.unstepped |= self.answer_picture_offer(id, offered.map(size));
         }
     }

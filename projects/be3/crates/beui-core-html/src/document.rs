@@ -409,7 +409,8 @@ fn restyle(node: NodeId, change: impl FnOnce(&mut Shared) -> bool) {
             Some(slot) => {
                 let display = ("display", if shared.collapsed() { "none" } else { "grid" });
                 let grid = ("grid-template", "minmax(0, 1fr) / minmax(0, 1fr)");
-                let mut own = Vec::from([display, grid].map(|(name, value)| (name, value.to_owned())));
+                let mut own =
+                    Vec::from([display, grid].map(|(name, value)| (name, value.to_owned())));
                 own.extend(slot.style.iter().cloned());
                 vec![
                     (slot.element.clone(), serialize(&own, &shared.placed)),

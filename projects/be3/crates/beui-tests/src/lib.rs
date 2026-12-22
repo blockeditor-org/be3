@@ -28,9 +28,9 @@ use beui::styled;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::on_back;
 use beui::{
-    Align, Align2, CanvasView, Color, Color32, Corners, Direction, Dismiss, Extent, FontId, InertBelow, InsetSides,
-    Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides,
-    TextCaret, TextGlyph, TextMark, Track, Vec2, vec2,
+    Align, Align2, CanvasView, Color, Color32, Corners, Direction, Dismiss, Extent, FontId,
+    InertBelow, InsetSides, Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage,
+    Rect, ScrollPosition, Sides, TextCaret, TextGlyph, TextMark, Track, Vec2, vec2,
 };
 
 mod collections;

@@ -556,9 +556,15 @@ impl Server {
                 let (device, queue) = &self.holds.display.as_ref()?.device()?;
                 let shown = &instance.surface(surface)?.texture;
                 let (sender, receiver) = std::sync::mpsc::channel();
-                be_wasm_gpu_host::read_picture(device, queue, shown, (width, height), move |read| {
-                    let _ = sender.send(read);
-                });
+                be_wasm_gpu_host::read_picture(
+                    device,
+                    queue,
+                    shown,
+                    (width, height),
+                    move |read| {
+                        let _ = sender.send(read);
+                    },
+                );
                 device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
                 receiver.recv().ok()?
             });

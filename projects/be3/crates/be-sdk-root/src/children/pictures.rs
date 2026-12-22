@@ -15,10 +15,7 @@
 //! The pictures of every tree the root shows settle once per root frame (`settle_pictures`), so
 //! one named by no child any more, as those of a session that ended, is withdrawn then.
 
-use std::{
-    cell::RefCell,
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_wasm_host_types::PictureSize;
@@ -92,7 +89,10 @@ pub(super) fn named(
                 }
                 Some(Offer::Offered(size)) => {
                     let offered = Some(*size);
-                    let told = PreviewPicture { offered, ..offering };
+                    let told = PreviewPicture {
+                        offered,
+                        ..offering
+                    };
                     pictures.shown.insert(child, told);
                     pictures.offering.remove(&child);
                 }
@@ -105,7 +105,9 @@ pub(super) fn named(
         match pictures.offered.get(&key).copied() {
             Some(Offer::Offered(size)) => {
                 let offered = Some(size);
-                pictures.shown.insert(child, PreviewPicture { offered, ..picture });
+                pictures
+                    .shown
+                    .insert(child, PreviewPicture { offered, ..picture });
             }
             Some(Offer::Failed) => {
                 pictures.named.insert(key);
@@ -182,7 +184,9 @@ fn settled() -> (Vec<Wanted>, Vec<(u64, u64)>) {
         let named = std::mem::take(&mut pictures.named);
         let children = std::mem::take(&mut pictures.children);
         pictures.shown.retain(|child, _| children.contains(child));
-        pictures.offering.retain(|child, _| children.contains(child));
+        pictures
+            .offering
+            .retain(|child, _| children.contains(child));
         let gone: Vec<(u64, u64)> = pictures
             .offered
             .keys()

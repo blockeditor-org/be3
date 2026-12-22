@@ -125,12 +125,11 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     });
     let frozen_test = match frozen {
         true => {
-            let recorded = match beside(FROZEN_FILE)?
-                .and_then(|text| frozen_record(&text, &type_name))
-            {
-                Some(record) => quote!(Some(#record)),
-                None => quote!(None),
-            };
+            let recorded =
+                match beside(FROZEN_FILE)?.and_then(|text| frozen_record(&text, &type_name)) {
+                    Some(record) => quote!(Some(#record)),
+                    None => quote!(None),
+                };
             let test = format_ident!("schema_frozen_{}", name);
             Some(quote! {
                 #[cfg(test)]

@@ -709,11 +709,12 @@ impl Instance {
         let channel = web_sys::MessageChannel::new().ok()?;
         let answer = Rc::new(RefCell::new(None));
         let held = Rc::clone(&answer);
-        let heard =
-            Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
+        let heard = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(
+            move |event: web_sys::MessageEvent| {
                 *held.borrow_mut() = Some(event.data());
                 wake();
-            });
+            },
+        );
         let port = channel.port1();
         port.set_onmessage(Some(heard.as_ref().unchecked_ref()));
         be_wasm_guest_host::web::set(message, "port", &channel.port2());

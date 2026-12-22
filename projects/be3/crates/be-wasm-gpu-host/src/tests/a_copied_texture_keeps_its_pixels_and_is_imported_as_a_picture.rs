@@ -31,7 +31,10 @@ fn read(gpu: &Gpu, texture: &wgpu::Texture) -> Vec<u8> {
     gpu.device
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copy finishes");
-    let (rgba, ..) = receiver.recv().expect("it is read").expect("it is a picture");
+    let (rgba, ..) = receiver
+        .recv()
+        .expect("it is read")
+        .expect("it is a picture");
     rgba
 }
 
@@ -73,7 +76,11 @@ fn a_copied_texture_keeps_its_pixels_and_is_imported_as_a_picture() {
 
     let kept: Vec<u8> = (0..64).collect();
     let made = picture_of(&gpu.device, &gpu.queue, &kept, (4, 4));
-    assert_eq!(read(&gpu, &made), kept, "a picture kept comes back as it was");
+    assert_eq!(
+        read(&gpu, &made),
+        kept,
+        "a picture kept comes back as it was"
+    );
 
     gpu.imports().lock().unwrap().insert(7, picture);
     let imported =

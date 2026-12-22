@@ -562,7 +562,9 @@ impl Root {
 
     /// The pictures the root asked to keep (`host.keep-picture`) that were read back since the last
     /// call, each with its pixels, or none if they could not be, answered by its id with `answer_keep`.
-    pub fn take_thumbnail_keeps(&mut self) -> Vec<(crate::ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
+    pub fn take_thumbnail_keeps(
+        &mut self,
+    ) -> Vec<(crate::ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
         self.core.take_thumbnail_keeps()
     }
 

@@ -3,9 +3,8 @@ use std::rc::Weak;
 use std::sync::OnceLock;
 
 use beui_tree::reactive::{
-    ChildSegment, ChildValue, Children, ComponentContext, ComponentOutput,
-    CountOne, Counted, IntoChild, IntoSegment, LazyChild, OneOf, ScopeContext,
-    SlotChild, Stored, store,
+    ChildSegment, ChildValue, Children, ComponentContext, ComponentOutput, CountOne, Counted,
+    IntoChild, IntoSegment, LazyChild, OneOf, ScopeContext, SlotChild, Stored, store,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

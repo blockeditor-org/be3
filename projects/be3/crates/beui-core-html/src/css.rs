@@ -119,9 +119,7 @@ pub fn extent(extent: Extent, taken: f32) -> Length {
     let less = |length: f32| px((length - taken).max(0.0));
     let size = match (extent.exact, extent.fraction, extent.max) {
         (Some(exact), _, _) => Some(less(exact)),
-        (None, Some(fraction), _) if taken == 0.0 => {
-            Some(format!("{}%", number(fraction * 100.0)))
-        }
+        (None, Some(fraction), _) if taken == 0.0 => Some(format!("{}%", number(fraction * 100.0))),
         (None, Some(fraction), _) => Some(format!(
             "calc({}% - {})",
             number(fraction * 100.0),

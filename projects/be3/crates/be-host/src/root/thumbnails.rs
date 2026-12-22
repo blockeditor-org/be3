@@ -8,10 +8,10 @@ mod pictures;
 
 pub(super) use pictures::pixels_of;
 
+use be_wasm_gpu_host::Pixels;
 use be_wasm_host_types::PictureSize;
 use be_wasm_root_api::KeptPicture;
 use be_wasm_root_host::{Root, ThumbnailKeep};
-use be_wasm_gpu_host::Pixels;
 
 /// Answers the root's thumbnail calls: `host.offer-png`, offering a kept thumbnail's picture to
 /// the placer's app, and `host.keep-picture`, encoding what was read back of the surface for the

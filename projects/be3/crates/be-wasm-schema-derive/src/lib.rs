@@ -13,8 +13,7 @@
 
 use be_wasm_schema_lock::{
     Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, read_beside,
-    schema_default,
-    schema_with,
+    schema_default, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -433,13 +432,13 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         }
     };
     let frozen_test = if frozen && !generics.generic {
-        let recorded =
-            match read_beside(FROZEN_FILE)
-                .map_err(|error| vec![error])?
-                .and_then(|text| frozen_record(&text, &type_name)) {
-                Some(record) => quote!(Some(#record)),
-                None => quote!(None),
-            };
+        let recorded = match read_beside(FROZEN_FILE)
+            .map_err(|error| vec![error])?
+            .and_then(|text| frozen_record(&text, &type_name))
+        {
+            Some(record) => quote!(Some(#record)),
+            None => quote!(None),
+        };
         let test = format_ident!("schema_frozen_{}", name);
         quote! {
             #[cfg(test)]

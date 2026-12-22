@@ -478,10 +478,7 @@ impl Element for FrameNode {
                 self.aspect_ratio
                     .map_or_else(|| "none".to_owned(), |ratio| ratio.to_string()),
             ),
-            (
-                "padding",
-                sides_label(padding),
-            ),
+            ("padding", sides_label(padding)),
             (
                 "align",
                 format!("{:?} {:?}", self.align.horizontal, self.align.vertical),
@@ -516,10 +513,7 @@ impl Element for FrameNode {
             ),
             ("rotate", self.rotate.to_string()),
             ("opacity", self.opacity.to_string()),
-            (
-                "fade edges",
-                sides_label(self.fade_edges),
-            ),
+            ("fade edges", sides_label(self.fade_edges)),
         ]
     }
 

@@ -529,17 +529,15 @@ pub fn derives_schema(attributes: &[syn::Attribute]) -> bool {
     let mut found = false;
     for attribute in attributes {
         if attribute.path().is_ident("derive") {
-            let _ = attribute.parse_nested_meta(|meta| {
-                if meta
-                    .path
-                    .segments
-                    .last()
-                    .is_some_and(|segment| segment.ident == "Schema" || segment.ident == "Model")
-                {
-                    found = true;
-                }
-                Ok(())
-            });
+            let _ =
+                attribute.parse_nested_meta(|meta| {
+                    if meta.path.segments.last().is_some_and(|segment| {
+                        segment.ident == "Schema" || segment.ident == "Model"
+                    }) {
+                        found = true;
+                    }
+                    Ok(())
+                });
         }
     }
     found
