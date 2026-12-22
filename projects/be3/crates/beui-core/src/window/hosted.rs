@@ -24,6 +24,13 @@ use beui_types::{WindowId, WindowReport, WindowRequest};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 
+/// What Tab and the keys nothing focused takes stay within (`WindowSpec::group`).
+#[derive(PartialEq)]
+enum KeyView {
+    Group(u64),
+    Window(WindowId),
+}
+
 pub(crate) struct DocumentWindows {
     nodes: Vec<(WindowId, NodeOf<OverlayNode>)>,
     opens: ::beui_reactive::OwnedSignal<bool>,
@@ -244,6 +251,39 @@ impl Document {
             .focused
             .map(|focused| self.window_of(focused))
             .or(self.windows.host_focused)
+    }
+
+    /// The view `node` is in for the keyboard: the outermost window around it, or that window's
+    /// group; `None` in the main window.
+    fn view_of(&self, node: NodeId) -> Option<KeyView> {
+        std::iter::successors(Some(node), |id| self.arena.parent(*id))
+            .take(ANCESTOR_LIMIT)
+            .filter_map(|id| self.arena.kind_of::<OverlayNode>(id))
+            .filter(|overlay| self.real_window(*overlay).is_some())
+            .last()
+            .and_then(|overlay| self.arena.get_as::<OverlayNode>(overlay).window.as_ref())
+            .map(|window| match window.group {
+                Some(group) => KeyView::Group(group),
+                None => KeyView::Window(window.id),
+            })
+    }
+
+    /// Whether `node` is in the view that has the keyboard.
+    pub(crate) fn in_key_view(&self, node: NodeId) -> bool {
+        self.key_window().is_none_or(|window| {
+            let key = self
+                .window_node(window)
+                .and_then(|root| self.view_of(root.into()));
+            self.view_of(node) == key
+        })
+    }
+
+    /// Whether `node` is around the window keys go to, as an editor's scope is around the window
+    /// of its view.
+    pub(crate) fn around_key_window(&self, node: NodeId) -> bool {
+        self.key_window()
+            .and_then(|window| self.window_node(window))
+            .is_some_and(|window| self.is_within(window.into(), node))
     }
 
     /// One window's layers, its own at index 0. Hit testing, press claims and forwarding
@@ -530,32 +570,39 @@ impl Document {
             if self.contains(root)
                 && !self.focus_is_within(root)
                 && !self.focus_pending_within(root)
-                && !self.first_leaves_focus(root)
+                && let Some(nth) = self.first_pressed(root)
             {
-                crate::current::run_in(self, |document| document.focus_into(root));
+                crate::current::run_in(self, |document| document.focus_into_nth(root, nth));
             }
         }
     }
 
-    /// Whether the first focusable within `root` is in a node with `press_focus` off, as in a
-    /// window that holds only a bar of tools: a press gives that window the keyboard, and nothing
-    /// in it the focus.
-    fn first_leaves_focus(&self, root: NodeId) -> bool {
-        let first = self.focusables_within(root).first().copied();
-        std::iter::successors(first, |node| self.arena.parent(*node))
-            .take(ANCESTOR_LIMIT)
-            .take_while(|node| *node != root)
-            .any(|node| {
-                crate::interact::hit::interactive(self, node).is_some_and(|node| !node.press_focus)
-            })
+    /// Which focusable within `root` its window's keyboard goes to when none had it: the first a
+    /// press would focus, so not one in a node with `press_focus` off (a bar of tools). None in a
+    /// window that holds only such a bar: it has the keyboard, and nothing in it the focus. This
+    /// is for windows a host gives the keyboard; the browser gives a page no such report.
+    fn first_pressed(&self, root: NodeId) -> Option<usize> {
+        let focusables = self.focusables_within(root);
+        let leaves = |node: NodeId| {
+            crate::interact::hit::interactive(self, node).is_some_and(|node| !node.press_focus)
+        };
+        match focusables.is_empty() {
+            true => Some(0),
+            false => focusables.iter().position(|first| {
+                !std::iter::successors(Some(*first), |node| self.arena.parent(*node))
+                    .take(ANCESTOR_LIMIT)
+                    .take_while(|node| *node != root)
+                    .any(leaves)
+            }),
+        }
     }
 
     /// A host's `Focused { focused: false }` takes the focus from a node in that window and
     /// remembers it; `true` gives it back if nothing took the focus since. Returns false
     /// when there was nothing to give back: after `on_report` has heard the report (a dock
     /// window then hands the keyboard to its shown tab), the caller focuses the window's
-    /// first focusable unless the focus is inside it or a press there would leave it alone
-    /// (`first_leaves_focus`). Where the platform opens only the
+    /// first focusable a press would focus (`first_pressed`) unless the focus is inside it.
+    /// Where the platform opens only the
     /// windows it placed, focusing a window moves the focus into it instead and unfocusing
     /// leaves it where it is, remembered for the window: a dock tab whose window loses the
     /// keyboard before another takes it, and whose node goes as its tab is hidden, still has
