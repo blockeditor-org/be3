@@ -255,7 +255,8 @@ pub struct LayerInput {
     /// Where its placer's camera takes wheel, pinch and pan-drag first.
     pub gestures: Area,
     /// Whether it captures presses, as a scrim or a popup does: a press anywhere outside it goes
-    /// to its placer, to dismiss it, and to nothing under it.
+    /// to its placer, to dismiss it, and to nothing under it. Nothing under it has the keyboard
+    /// either, while it shows (`WindowLayers::keyable`).
     pub captures: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
@@ -381,6 +382,27 @@ impl WindowLayers {
             }
         }
         None
+    }
+
+    /// The topmost shown layer that captures presses (a dialog, the lock screen), which holds the
+    /// keyboard too: only it, what it placed and what is over it may have it (`keyable`).
+    pub fn capturing(&self) -> Option<&Layer> {
+        let mut layers = self.layers.iter().rev();
+        layers.find(|layer| layer.shown && layer.input.captures)
+    }
+
+    /// Whether the layer `id` may have the keyboard: it is drawn, and not beneath the layer that
+    /// captures presses (`capturing`).
+    pub fn keyable(&self, id: LayerId) -> bool {
+        let Some(capturing) = self.capturing().map(|layer| layer.id) else {
+            return self.layer(id).is_some();
+        };
+        let mut above = self.layers.iter().rev();
+        above
+            .by_ref()
+            .take_while(|layer| layer.id != capturing)
+            .any(|layer| layer.id == id)
+            || self.placers(id).any(|placer| placer.id == capturing)
     }
 
     /// `id`'s layer, then each layer that placed it, innermost first. A placer met twice ends

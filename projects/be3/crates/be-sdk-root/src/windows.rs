@@ -45,6 +45,43 @@ struct Window {
     /// or the focus moved), which is not granted it again until it stops asking for it, so a
     /// lock the user let go of is not taken back at once from a request not yet withdrawn.
     unlocked: Option<LayerId>,
+    /// The layers beneath the one capturing presses that had the keyboard as it came, or were to
+    /// be given it since, the latest last: the last one drawn gets it once it may
+    /// (`Windows::settle_focus`).
+    behind: Vec<LayerId>,
+}
+
+impl Window {
+    /// Keeps the keyboard out of the layers beneath the one that captures presses, which takes
+    /// it, and gives it to the last of those once nothing captures over it.
+    fn settle_focus(&mut self) -> Vec<Routed<LayerId>> {
+        let focused = self.router.focused();
+        let capturing = self.layers.capturing().map(|layer| layer.id);
+        if focused.is_some_and(|focused| self.layers.keyable(focused)) {
+            if capturing.is_none() {
+                self.behind.clear();
+            }
+            return Vec::new();
+        }
+        if let Some(focused) = focused {
+            self.keep_behind(focused);
+        }
+        let back = self
+            .behind
+            .iter()
+            .rposition(|layer| self.layers.keyable(*layer));
+        let next = back.map(|at| self.behind.remove(at)).or(capturing);
+        if capturing.is_none() {
+            self.behind.clear();
+        }
+        self.router.focus(next)
+    }
+
+    /// Has `layer` get the keyboard once it may.
+    fn keep_behind(&mut self, layer: LayerId) {
+        self.behind.retain(|held| *held != layer);
+        self.behind.push(layer);
+    }
 }
 
 /// A router per window over the layers drawn last.
@@ -88,21 +125,62 @@ impl Windows {
         self.intercepted = chords;
     }
 
-    /// Moves the keyboard in `window` to `target`, or takes it from every layer there: a dialog
-    /// that opens takes it, and gives it back to the layer that had it once it closes. Answers
+    /// Moves the keyboard in `window` to `target`, or takes it from every layer there. Answers
     /// what that tells the layer that had it and the one that gets it. A layer the window was not
-    /// drawn with last cannot take it, so the keyboard goes to no layer: a layer is focused
-    /// once it has been drawn, and the focus given back to one that went meanwhile is lost.
+    /// drawn with last cannot take it, so the keyboard goes to no layer. While a layer captures
+    /// presses (a dialog, the lock screen), one beneath it gets the keyboard only once that layer
+    /// goes, and none takes it from it.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
         let at = self.at(window);
         let routing = &mut self.windows[at];
         // A layer that went while the focus was elsewhere cannot take it: it goes nowhere.
         let target = target.filter(|target| routing.layers.layer(*target).is_some());
-        let routed = routing.router.focus(target);
+        let routed = match target {
+            Some(target) if !routing.layers.keyable(target) => {
+                routing.keep_behind(target);
+                routing.settle_focus()
+            }
+            None if routing.layers.capturing().is_some() => routing.settle_focus(),
+            target => routing.router.focus(target),
+        };
         let modifiers = routing.router.modifiers();
         let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
         self.dragged.extend(dragged);
         deliveries
+    }
+
+    /// Has the layer that captures presses in each window hold the keyboard, and gives it back to
+    /// the layer beneath that had it, or was to be given it meanwhile, once it no longer does:
+    /// after the layers drawn last changed (`drew`), and what follows of that has moved it.
+    /// Answers what that tells the layers it moved between.
+    pub(crate) fn settle_focus(&mut self) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let routed = routing.settle_focus();
+            let modifiers = routing.router.modifiers();
+            let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            deliveries.extend(told);
+            self.dragged.extend(dragged);
+        }
+        deliveries
+    }
+
+    /// The layer that has the keyboard in `window` as `layer` would take it: the focused one, or
+    /// while `layer` is beneath one that captures presses, the one that gets the keyboard once
+    /// it goes.
+    pub(crate) fn keyed_with(&self, window: Option<u64>, layer: LayerId) -> Option<LayerId> {
+        let routing = self.routing(window)?;
+        let drawn = |id: &LayerId| routing.layers.layer(*id).is_some();
+        match routing.layers.keyable(layer) || routing.layers.capturing().is_none() {
+            true => routing.router.focused(),
+            false => {
+                let focused = routing
+                    .router
+                    .focused()
+                    .filter(|focused| !routing.layers.keyable(*focused));
+                focused.or_else(|| routing.behind.iter().rev().copied().find(drawn))
+            }
+        }
     }
 
     /// The window whose layers drawn last hold the layer `layer`.
@@ -298,6 +376,7 @@ impl Windows {
                     layers,
                     gone: false,
                     unlocked: None,
+                    behind: Vec::new(),
                 }),
             }
         }
@@ -318,7 +397,8 @@ impl Windows {
                 .into_iter()
                 .filter_map(|pointer| routing.router.held(pointer))
                 .collect();
-            let routed = routing.router.route(&routing.layers, input);
+            let mut routed = routing.router.route(&routing.layers, input);
+            routed.extend(routing.settle_focus());
             if locked.is_some() && routing.router.locked().is_none() {
                 routing.unlocked = locked;
             }
@@ -357,6 +437,7 @@ impl Windows {
             },
             gone: true,
             unlocked: None,
+            behind: Vec::new(),
         });
         self.windows.len() - 1
     }
