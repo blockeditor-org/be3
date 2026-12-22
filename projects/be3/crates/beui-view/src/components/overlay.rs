@@ -16,6 +16,7 @@ use crate::types::LayerLevel;
 use crate::types::Placement;
 use crate::types::Rect;
 use crate::types::WindowId;
+use crate::types::WindowReport;
 use crate::types::WindowSpec;
 
 /// A layer over the document: placed against `anchor`, shown while `open`, making inert beneath
@@ -68,6 +69,7 @@ pub fn Overlay(
         pointer,
         beak,
         window: Prop::Static(None),
+        on_report: Callback::empty(),
         open,
         on_escape,
         on_press_outside,
@@ -91,6 +93,8 @@ pub fn WindowLayer(
     #[prop(default = 0.0)] beak: Prop<f32>,
     /// The window of its own a host shows it as, `None` while it is an overlay in its window.
     window: Prop<Option<WindowSpec>>,
+    /// Hears what the host reports of that window.
+    on_report: Callback<WindowReport>,
     open: Prop<bool>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
@@ -110,6 +114,7 @@ pub fn WindowLayer(
         pointer,
         beak,
         window,
+        on_report,
         open,
         on_escape,
         on_press_outside,
@@ -131,6 +136,7 @@ struct Layer {
     pointer: Option<NodeRef>,
     beak: Prop<f32>,
     window: Prop<Option<WindowSpec>>,
+    on_report: Callback<WindowReport>,
     open: Prop<bool>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
@@ -152,6 +158,7 @@ fn layer(layer: Layer) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         open,
         on_escape,
         on_press_outside,
@@ -179,6 +186,7 @@ fn layer(layer: Layer) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         on_escape,
         on_press_outside,
         on_closed_with_parent,
@@ -207,6 +215,7 @@ pub(crate) struct OverlayProps {
     pub(crate) pointer: Option<NodeRef>,
     pub(crate) beak: Prop<f32>,
     pub(crate) window: Prop<Option<WindowSpec>>,
+    pub(crate) on_report: Callback<WindowReport>,
     pub(crate) on_escape: Callback<(), bool>,
     pub(crate) on_press_outside: Callback<bool>,
     pub(crate) on_closed_with_parent: Callback<()>,
