@@ -154,7 +154,7 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     session.heard(Ok(()));
     let _ = session.take_outcome();
 
-    headless.failed(7);
+    headless.failed(7, "it broke".to_owned());
     assert!(matches!(
         poll(&mut session, &headless, &served),
         ArtifactStatus::Failed(_)

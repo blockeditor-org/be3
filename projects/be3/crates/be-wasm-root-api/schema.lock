@@ -278,6 +278,8 @@ struct HostSyncPushArgs
 
 struct HostTaskArgs
 
+struct HostTaskEndsArgs
+
 struct HostTaskSaidArgs
   1 said
 
@@ -437,6 +439,12 @@ struct StatisticRow
 struct StatusInStepArgs
   1 seen
 
+enum TaskSaid
+  1 Stands
+  2 Told
+  3 Failed
+  4 Ended
+
 struct ViewRect
   1 min_x
   2 min_y
@@ -549,6 +557,7 @@ interface host
   90 displays_off
   91 kept
   92 keep
+  93 task_ends
 
 interface input
   1 deliver

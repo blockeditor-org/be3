@@ -8,9 +8,8 @@
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use be_wasm_host_types::InStep;
 use be_wasm_password::Password;
-use be_wasm_root_api::{FrameRequest, ShownWindow, WindowSize};
+use be_wasm_root_api::{FrameRequest, ShownWindow, TaskSaid, WindowSize};
 use be_wasm_root_host::Root;
 use be_wasm_stack_api::HostTask;
 use uuid::Uuid;
@@ -18,8 +17,9 @@ use uuid::Uuid;
 /// How long a frame of the root waits for the apps it frames.
 const FRAME: Duration = Duration::from_millis(16);
 
-/// How long a host asked to stop waits for what its component wrote to be saved.
-const SAVES_WITHIN: Duration = Duration::from_secs(10);
+/// How long a host that stops waits for its component to end and what it wrote to be saved:
+/// longer than the root waits for the one and the stack for the other.
+const SAVES_WITHIN: Duration = Duration::from_secs(15);
 
 /// How long it waits for the root's instances to end once it let go of the root.
 const ENDS_WITHIN: Duration = Duration::from_secs(2);
@@ -46,8 +46,7 @@ pub struct Hosting {
     root: Root,
     woken: mpsc::Receiver<Woken>,
     wake: mpsc::Sender<Woken>,
-    /// How the root last said what it runs stands.
-    in_step: Option<InStep>,
+    data_reads: be_host_root::DataReads,
 }
 
 impl Hosting {
@@ -95,7 +94,7 @@ impl Hosting {
             root,
             woken,
             wake,
-            in_step: None,
+            data_reads: Default::default(),
         })
     }
 
@@ -103,8 +102,9 @@ impl Hosting {
         Stopper(self.wake.clone())
     }
 
-    /// Hosts the block until its `Stopper` stops it, or the root says why it cannot. `told`
-    /// hears how it stands, each time that changes.
+    /// Hosts the block until its `Stopper` stops it, or the root says why it does so no more,
+    /// answering that. Either way it has the root end first, and answers too what of the
+    /// component's changes is not kept. `told` hears how it stands and what happens meanwhile.
     pub fn run(mut self, told: impl FnMut(&str)) -> Result<(), String> {
         let hosted = self.host(told);
         drop(self);
@@ -114,39 +114,73 @@ impl Hosting {
     }
 
     fn host(&mut self, mut told: impl FnMut(&str)) -> Result<(), String> {
-        // Once asked to stop, when it stops though something is not saved yet.
-        let mut stops_at: Option<Instant> = None;
-        loop {
-            let next = self.frame()?;
-            for said in self.root.take_task_said() {
-                told(&said?);
-            }
-            let unsaved = self.in_step.as_ref().is_some_and(|said| said.unsaved);
-            if stops_at.is_some_and(|at| !unsaved || Instant::now() >= at) {
-                return Ok(());
-            }
-            let until = [next, stops_at].into_iter().flatten().min();
-            let woken = match until {
-                Some(until) => self
-                    .woken
-                    .recv_timeout(until.saturating_duration_since(Instant::now())),
-                // It holds a sender itself, so the channel stays open.
-                None => self.woken.recv().map_err(Into::into),
+        let mut failed: Option<String> = None;
+        // Once it stops, when it waits for the root to end no longer.
+        let mut ends_by: Option<Instant> = None;
+        let unkept = loop {
+            let next = match self.frame(Instant::now()) {
+                Ok(next) => next,
+                Err(why) => {
+                    break Some(format!(
+                        "the last changes may be lost, as be-root stopped: {why}"
+                    ));
+                }
             };
-            for woken in woken.into_iter().chain(self.woken.try_iter()) {
-                if matches!(woken, Woken::Stop) {
-                    stops_at.get_or_insert_with(|| Instant::now() + SAVES_WITHIN);
+            let mut stops = false;
+            let mut ended = None;
+            for said in self.root.take_task_said() {
+                match said {
+                    TaskSaid::Stands(said) | TaskSaid::Told(said) => told(&said),
+                    TaskSaid::Failed(why) => {
+                        failed.get_or_insert(why);
+                        stops = true;
+                    }
+                    TaskSaid::Ended(kept) => ended = Some(kept),
                 }
             }
+            if let Some(kept) = ended {
+                break kept.err();
+            }
+            if ends_by.is_some_and(|by| Instant::now() >= by) {
+                break Some(format!(
+                    "the last changes may be lost: they were not saved within {} seconds",
+                    SAVES_WITHIN.as_secs()
+                ));
+            }
+            if !stops {
+                let until = [next, ends_by].into_iter().flatten().min();
+                let woken = match until {
+                    Some(until) => self
+                        .woken
+                        .recv_timeout(until.saturating_duration_since(Instant::now())),
+                    // It holds a sender itself, so the channel stays open.
+                    None => self.woken.recv().map_err(Into::into),
+                };
+                stops = woken
+                    .into_iter()
+                    .chain(self.woken.try_iter())
+                    .filter(|woken| matches!(woken, Woken::Stop))
+                    .count()
+                    > 0;
+            }
+            if stops && ends_by.is_none() {
+                ends_by = Some(Instant::now() + SAVES_WITHIN);
+                self.root.end_task();
+            }
+        };
+        match [failed, unkept].into_iter().flatten().collect::<Vec<_>>() {
+            why if why.is_empty() => Ok(()),
+            why => Err(why.join("; ")),
         }
     }
 
-    /// Steps the root through a frame, answering when it wants the next.
-    fn frame(&mut self) -> Result<Option<Instant>, String> {
-        let seen = self.in_step.as_ref().map_or(0, |said| said.generation);
-        self.root.ask_in_step(seen)?;
+    /// Steps the root through the frame of `now`, answering when it wants the next.
+    fn frame(&mut self, now: Instant) -> Result<Option<Instant>, String> {
+        let wake = self.wake.clone();
+        self.data_reads.relay(&mut self.root, move || {
+            let _ = wake.send(Woken::Root);
+        });
         let origin = be_wasm_host::Clock::origin();
-        let now = Instant::now();
         let nanos = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
         let done = self.root.frame(
             FrameRequest {
@@ -176,9 +210,6 @@ impl Hosting {
             },
             now + FRAME,
         )?;
-        if let Some(said) = self.root.take_in_step() {
-            self.in_step = Some(said?);
-        }
         Ok(done.next.map(|at| origin + Duration::from_nanos(at)))
     }
 }
@@ -199,3 +230,6 @@ fn hosted_by_an_app(block_type: Uuid) -> Result<(), String> {
         )),
     }
 }
+
+#[cfg(test)]
+mod tests;

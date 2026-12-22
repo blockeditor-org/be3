@@ -70,16 +70,13 @@ async fn run_signed_in(
             directory,
             every,
         } => {
-            let stop = async {
-                let _ = tokio::signal::ctrl_c().await;
-            };
             be_block_sync::watch::watch(
                 tracker.peer(),
                 &mut *tracker.types().await,
                 &directory,
                 &be_block_sync::Target { root },
                 every,
-                stop,
+                be_tool_cli::stopping::asked(),
                 |passed| match passed {
                     Ok(report) if report.changed() || report.retry => println!("{report}"),
                     Ok(_) => {}
@@ -143,7 +140,7 @@ fn private_directory() -> Result<std::path::PathBuf, String> {
 }
 
 /// `be BLOCK host` (projects/be3/guides/apps/runtime.md, "Headless"): the block hosted as this
-/// account by be-root, run without a UI, until Ctrl-C.
+/// account by be-root, run without a UI, until it is asked to stop.
 async fn host_block(settings: &Settings, target: &str) -> Result<String, String> {
     let tracker = Tracker::new(connect_live(settings).await?, sources());
     let entry = tracker.resolve(target).await?;
@@ -158,19 +155,10 @@ async fn host_block(settings: &Settings, target: &str) -> Result<String, String>
         let _ = started.send(hosting.stopper());
         hosting.run(|said| eprintln!("be: {label}: {said}"))
     });
-    // The first Ctrl-C stops hosting once what the component wrote is saved; a second exits at
-    // once.
     if let Ok(stopper) = starting.await {
         tokio::spawn(async move {
-            let mut stopping = false;
-            while tokio::signal::ctrl_c().await.is_ok() {
-                if std::mem::replace(&mut stopping, true) {
-                    eprintln!("be: stopped without waiting for the host component");
-                    std::process::exit(130);
-                }
-                eprintln!("be: stopping; press Ctrl-C again to exit at once");
-                stopper.stop();
-            }
+            be_tool_cli::stopping::asked().await;
+            stopper.stop();
         });
     }
     hosted
@@ -194,11 +182,8 @@ async fn host_terminal(
         }
         Ok((tracker.shared_peer(), entry.id))
     };
-    let stopped = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
     tokio::task::LocalSet::new()
-        .run_until(host.run(connect, &sources(), stopped))
+        .run_until(host.run(connect, &sources(), be_tool_cli::stopping::asked()))
         .await?;
     Ok(String::new())
 }

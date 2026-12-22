@@ -126,7 +126,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
         Opening::Starting
     ));
     drop(runner);
-    headless.failed(again.0);
+    headless.failed(again.0, "it broke".to_owned());
     let mut runner = Runner {
         editing: Vec::new(),
         headless: &mut headless,

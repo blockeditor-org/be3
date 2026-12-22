@@ -79,6 +79,17 @@ pub mod types {
         pub sync: SyncState,
     }
 
+    /// What a stack that stopped left (`stop`).
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StackStopped {
+        /// How many changes it could not keep on this device, which are lost.
+        pub lost: u32,
+        /// Whether some change it kept had not reached the server, which the next stack of this
+        /// device sends.
+        pub unsent: bool,
+    }
+
     /// What the Block Stack State panel shows of the stack beside its saving (`SavingState`):
     /// whose it is, whether its peer runs, its graph, and what waits or conflicts.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -938,11 +949,27 @@ pub mod types {
     pub struct HostedBlock {
         pub block: BlockId,
         pub name: String,
-        /// Whether it hosts it now: its component runs and the server names
-        /// this device host, rather than standing by while another hosts it.
-        pub now: bool,
-        /// Whether its component failed here, and does not run again while it is kept.
-        pub failed: bool,
+        pub stands: HostingStands,
+    }
+
+    /// Whether this device hosts a block kept hosting now, or why not (`HostedBlock`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum HostingStands {
+        /// Its component runs and the server names this device host.
+        Now,
+        /// It is opened, or its component started.
+        Starting,
+        /// Another device hosts it, and this one stands by.
+        Elsewhere,
+        /// The device is not connected to its server, for this reason if it knows one.
+        Offline(Option<String>),
+        /// The server refuses the account's sign-in, which no try again mends.
+        SignedOut,
+        /// The server lists it to the account no more.
+        NoAccess,
+        /// Its component failed here for this reason, and does not run again while it is kept.
+        Failed(String),
     }
 
     /// A block a stack hosts with no person at it (`be BLOCK host`), as a device of the account
@@ -1431,13 +1458,13 @@ pub mod stack {
     use super::types::OpenedIn;
     use super::types::PushedNotification;
     use super::types::RelayedFrames;
-    use super::types::SavingState;
     use super::types::SecretCommand;
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
     use be_lib_ui_types::ThemeKind;
+    use super::types::{SavingState, StackStopped};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1521,9 +1548,10 @@ pub mod stack {
         async fn start(config: StartConfig);
         /// Stops the stack, starting none for an organization opened after until `start`: what
         /// its open blocks hold is kept on this device, and it answers once
-        /// its worker ended, so the spawner may let the instance go without losing an edit. Answers
-        /// at once when no stack runs.
-        async fn stop();
+        /// its worker ended, so the spawner may let the instance go without losing an edit. First
+        /// it gives the server a few seconds to take the edits on their way to it. Answers at
+        /// once when no stack runs.
+        async fn stop() -> StackStopped;
         /// Whether the person's changes are saved, once it differs from the
         /// generation `seen`: at once for any other generation, such as 0.
         #[standing]
@@ -1820,12 +1848,13 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
     CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp, HeadlessEditor,
-    HeadlessEditors, HeadlessRole, HostTask, HostedBlock, Invitation, InvitationRow,
+    HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow,
     InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
     SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea,
     SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
-    StackStateShown, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
+    UnsentEdit,
 };

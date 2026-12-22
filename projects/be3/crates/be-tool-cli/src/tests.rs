@@ -54,7 +54,6 @@ mod an_agent_reads_and_writes_the_rows_shared_with_it;
 mod an_edited_page_keeps_what_someone_else_changed_meanwhile;
 mod an_import_links_rows_to_each_other_by_their_old_ids;
 mod arguments_parse_into_commands;
-mod be_hosts_a_block_while_no_other_device_does;
 mod be_reads_a_block_type_from_the_type_module_staged_beside_it;
 mod be_signs_in_with_only_an_injected_authorization_header;
 mod blocks_are_listed_and_found_by_short_id_or_name;
@@ -68,7 +67,7 @@ mod two_terminal_hosts_take_turns_and_the_second_stands_by;
 /// Every editor's manifest in place of the apps discovery found, for the whole process, as a
 /// `be` with every app beside it would find them, with the roots BE_BUNDLE stages: the tests run
 /// the types in process (`be_type_bundle`), and a module discovery opens is read from BE_BUNDLE.
-fn manifests() {
+pub(crate) fn manifests() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
         let editors = std::env::var_os("EDITOR_MANIFESTS")

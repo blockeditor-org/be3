@@ -199,8 +199,18 @@ struct HostTask
 struct HostedBlock
   1 block
   2 name
-  3 now
-  4 failed
+  3 retired now
+  4 retired failed
+  5 stands
+
+enum HostingStands
+  1 Now
+  2 Starting
+  3 Elsewhere
+  4 Offline
+  5 SignedOut
+  6 NoAccess
+  7 Failed
 
 struct Invitation
   1 organization
@@ -633,6 +643,10 @@ struct StackStateShown
   9 error
 
 struct StackStopArgs
+
+struct StackStopped
+  1 lost
+  2 unsent
 
 struct StackStoreDroppedArgs
   1 block
