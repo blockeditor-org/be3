@@ -466,8 +466,8 @@ is, and tells the display where it changed since its last flip. A mirror shows t
 scaled to fit.
 
 `DisplayConfig` arranges the displays: which are on the desktop, mirroring or
-off (`uses`), which is first (`main`), where each sits (`places`) and their
-scales (see its doc comment, `plan.rs` and `layout.rs`). `Monitor`s list every
+off (`DisplaySetup::used`), which is first (`main`), where each sits (`position`)
+and their scales (see its doc comment, `plan.rs` and `layout.rs`). `Monitor`s list every
 connected display, including those off or mirroring. Pointer input goes to the
 window of the display under the pointer, in points, and a press focuses that
 window. `Screenshots::take` reads every desktop display's last drawn picture

@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use be_lib_ui_types::KeyboardConfig;
 use be_lib_window_system::app::Waker;
 use beui::native::Context;
 use beui::native::Document;
@@ -19,7 +20,7 @@ use smithay::wayland::compositor::with_states;
 use crate::presentation::{Place, Presented};
 use crate::render::{Gpu, Textures, WindowDraw, WindowPicture};
 use crate::server::{Server, Watch};
-use crate::state::{KeyboardConfig, ServerEvent, WindowId};
+use crate::state::{ServerEvent, WindowId};
 use crate::windows::{Command, Drawn, Launch, Popups, WindowInfo, Windows};
 
 /// The desktop's name in `XDG_CURRENT_DESKTOP`, as the login session's entry
@@ -135,18 +136,6 @@ impl Compositor {
         self.server.state.set_layout(index);
     }
 
-    pub fn set_blank_after(&mut self, after: Option<Duration>) {
-        self.server.state.idle.set_blank_after(after);
-    }
-
-    pub fn set_lock_after(&mut self, after: Option<Duration>) {
-        self.server.state.idle.set_lock_after(after);
-    }
-
-    pub fn lock_due(&self) -> bool {
-        self.server.state.idle.lock_due()
-    }
-
     pub fn set_locked(&mut self, locked: bool) {
         if self.locked == locked {
             return;
@@ -175,8 +164,9 @@ impl Compositor {
         self.server.state.idle.woke();
     }
 
-    pub fn idle(&self) -> bool {
-        self.server.state.idle.blanked()
+    /// Since when no one has used the session and no program shown has kept it awake.
+    pub fn idle_since(&self) -> Option<Instant> {
+        self.server.state.idle.since()
     }
 
     pub fn set_monitors(&mut self, monitors: Vec<Monitor>) {
@@ -1239,11 +1229,6 @@ impl Compositor {
                 .any(|id| self.shown(id));
         if let Some(due) = self.server.state.idle.tick(now, active, inhibited) {
             context.request_repaint_after(due.saturating_duration_since(now));
-        }
-        let idle = self.server.state.idle.blanked();
-        if self.windows.idle().get_untracked() != idle {
-            let windows = self.windows;
-            windows.set_idle(idle);
         }
     }
 

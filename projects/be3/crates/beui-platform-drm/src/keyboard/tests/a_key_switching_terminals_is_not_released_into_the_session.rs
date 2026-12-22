@@ -2,7 +2,8 @@ use super::*;
 
 #[test]
 fn a_key_switching_terminals_is_not_released_into_the_session() {
-    let mut keyboard = Keyboard::new(&InputConfig::default()).expect("the default keymap compiles");
+    let mut keyboard =
+        Keyboard::new(&KeyboardConfig::default()).expect("the default keymap compiles");
     keyboard.key(CONTROL, true);
     keyboard.key(ALT, true);
     let switched = keyboard.key(KEY_F2, true);

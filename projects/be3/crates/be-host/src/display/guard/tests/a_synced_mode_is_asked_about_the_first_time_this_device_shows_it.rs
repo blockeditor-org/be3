@@ -10,7 +10,7 @@ fn a_synced_mode_is_asked_about_the_first_time_this_device_shows_it() {
         "a mode another device chose for this monitor asks to be kept here"
     );
 
-    assert_eq!(guard.keep(), Vec::new(), "the mode is already saved");
+    assert_eq!(guard.keep(), None, "the mode is already saved");
     assert!(!guard.asking());
     assert_eq!(guard.tried().get(MONITOR), Some(&small()));
 }

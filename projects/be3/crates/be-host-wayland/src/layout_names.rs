@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use smithay::input::keyboard::xkb;
 
-use crate::state::KeyboardConfig;
+use be_lib_ui_types::KeyboardConfig;
 
 const DEFAULT_LAYOUT: &str = "us";
 

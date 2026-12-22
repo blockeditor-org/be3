@@ -10,7 +10,7 @@ use super::screen::{Damage, Frame, Screen};
 use be_lib_dmabuf::Usage;
 
 use crate::density::natural_scale;
-use crate::display::{DisplayConfig, DisplayMode, DisplayUse, Monitor};
+use crate::display::{DisplayConfig, DisplayMode, DisplayUse, Monitor, chosen_scale};
 use crate::gpu::{Gpu, Submitted};
 use crate::hardware::{Hardware, Lit, Plugged};
 use crate::modes::{choose, default_mode, listed, monitor_id, monitor_name, preferred_mode};
@@ -99,12 +99,12 @@ impl Output {
         generation: u64,
     ) -> Result<Self, String> {
         let id = monitor_id(plugged.identity.as_ref(), &plugged.name);
-        let chosen =
-            choose(&plugged.modes, config.mode(&id)).ok_or("the connector has no modes")?;
+        let setup = config.display(&id);
+        let chosen = choose(&plugged.modes, setup.mode).ok_or("the connector has no modes")?;
         let lit = hardware.light(&plugged, chosen, taken, gpu)?;
         let name = monitor_name(plugged.identity.as_ref(), &plugged.name);
         let mut output = Self {
-            screen: Screen::new(size_of(&plugged, chosen), config.rotation(&id)),
+            screen: Screen::new(size_of(&plugged, chosen), setup.rotation),
             plugged,
             lit,
             used: DisplayUse::Desktop,
@@ -124,9 +124,7 @@ impl Output {
             darken_failed: false,
             fresh: false,
         };
-        output.screen.scale = config
-            .scale(&output.id)
-            .unwrap_or_else(|| output.default_scale(chosen));
+        output.screen.scale = chosen_scale(&setup).unwrap_or_else(|| output.default_scale(chosen));
         Ok(output)
     }
 

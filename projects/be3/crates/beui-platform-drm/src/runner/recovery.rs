@@ -53,13 +53,13 @@ impl Session {
         for input in self.keyboard.release_all() {
             self.typed(input);
         }
-        if let Some(keyboard) = Keyboard::new(&self.input) {
+        if let Some(mut keyboard) = Keyboard::new(&self.input.keyboard) {
+            keyboard.set_layout(self.layout);
             self.keyboard = keyboard;
         }
-        if self.blanked {
-            self.set_blanked(false);
-            self.seat.display.woke();
-        }
+        self.set_blanked(false);
+        // Whoever switched back to this terminal is there.
+        self.seat.display.woke();
         self.pacer.ask();
         self.scan();
     }

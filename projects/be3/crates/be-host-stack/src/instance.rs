@@ -3,22 +3,22 @@
 //! (`/data`) and its type modules spawned through the sandbox it was granted. The editors it opens
 //! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, and
 //! the block stack as the person deals with it (`core`, `ask-core`, `make-secret`) through
-//! `Core`, and the settings the host applies itself through `Settings`, whose layers' blocks
+//! `Core`, and the settings for the device itself through `Settings`, whose layers' blocks
 //! its core names (`Core::settings_layers`), both of which
 //! be-host-core implements, so projects/be3/crates/be-host-stack-instance, its module, builds `Stack` with
 //! all three.
 
 use std::{cell::RefCell, rc::Rc};
 
+use be_wasm_host_types::DisplayChange;
 use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
 use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
-    HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
-    stack::exports as stack,
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
+    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
+    RelayedFrames, SavingState, SecretCommand, Shown, ShownChild, StackStateShown, StartConfig,
+    StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -177,10 +177,10 @@ pub trait Core {
     /// Asks the person whether to leave `block`, which an editor asked to (`core-view`'s
     /// `leaving`), unless it asks about another already.
     fn ask_to_leave(&mut self, block: Uuid);
-    /// The blocks of `kind`'s layers that the account's settings at the root name for this
-    /// device, which `Settings` holds: none until they are read, and none of either once the
-    /// stack stopped.
-    fn settings_layers(&self, kind: SettingsKind) -> Option<be_block_content::Layers>;
+    /// The blocks of the settings' layers that the account's settings at the root name for this
+    /// device, which `Settings` holds: none until they are read, and once the stack stopped,
+    /// which leaves the settings as they were.
+    fn settings_layers(&self) -> Option<SettingsLayers>;
     /// The message a push sealed to this device's keys holds, or none for one to drop
     /// (`device_push::unseal`): the keys and the pushes shown are the core's account store's.
     fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage>;
@@ -202,25 +202,28 @@ pub trait Core {
     fn note_push_address(&mut self, address: Option<String>);
 }
 
-/// The settings the host applies itself, as the stack holds them (`held-settings`,
-/// `write-settings`): be-host-core's `HeldSettings` of each kind, which this crate cannot link.
+/// The blocks of each kind of settings the device itself takes, a layer apiece.
+#[derive(Clone, Copy, Default)]
+pub struct SettingsLayers {
+    pub display: be_block_content::Layers,
+    pub input: be_block_content::Layers,
+}
+
+/// What the account's settings have this device do (`device-settings`), and what the device
+/// writes to them: be-host-core's `InstanceSettings`, which this crate cannot link.
 pub trait Settings {
-    /// Holds the blocks of `kind`'s layers, as its core names them (`Core::settings_layers`):
-    /// read as they change, and the writes on their way to a layer whose block changed let go
-    /// of.
-    fn hold(&mut self, kind: SettingsKind, layers: be_block_content::Layers);
-    /// Writes `writes` to `kind`'s layers (`write-settings`), or none, saying why, if any
-    /// does not decode.
-    fn write(&mut self, kind: SettingsKind, writes: Vec<SettingsWrite>) -> Result<(), String>;
+    /// Holds the blocks of `layers`, as its core names them (`Core::settings_layers`): read as
+    /// they change, and the writes on their way to a layer whose block changed let go of.
+    fn hold(&mut self, layers: SettingsLayers);
+    /// Writes `change` to the layers it is kept in (`change-displays`), or nothing, saying why.
+    fn change_displays(&mut self, change: DisplayChange) -> Result<(), String>;
+    /// Writes the person's theme (`set-theme`), or nothing, saying why.
+    fn set_theme(&mut self, theme: Option<Vec<u8>>) -> Result<(), String>;
     /// Takes in what the stack changed: reads the layers' blocks again where they changed, and
     /// sends each the writes it does not hold yet.
     fn step(&mut self);
-    /// `kind` as the stack holds it now (`held-settings`), its generation for the instance to
-    /// count: the same bytes for the same settings, so the instance sees only a change.
-    fn held(&self, kind: SettingsKind) -> HeldLayers;
-    /// The input remaps as the stack holds them now (`remap-run`), its generation for the
-    /// instance to count.
-    fn remap(&self) -> HeldRemap;
+    /// What they have this device do now, its generation for the instance to count.
+    fn resolved(&self) -> DeviceSettings;
 }
 
 /// A pressed notification's block waiting to open (`open-pushed`).
@@ -293,12 +296,10 @@ struct Served {
     notices: Watch<ShownNotices>,
     /// The generation of be-host-base's notices `notices` last counted.
     notices_seen: std::cell::Cell<Option<u64>>,
-    /// The settings the host applies itself, as the stack holds them.
+    /// The settings the device itself takes.
     settings: RefCell<Box<dyn Settings>>,
-    /// Each kind of them (`held-settings`), by `kind_slot`.
-    held: [Watch<HeldLayers>; 2],
-    /// The input remaps (`remap-run`).
-    remap: Watch<HeldRemap>,
+    /// What they have it do (`device-settings`).
+    device_settings: Watch<DeviceSettings>,
     /// Opens the core.
     open_core: OpenCore,
     /// The core, once a call needed it.
@@ -403,7 +404,7 @@ impl Generations for ShownNotices {
     }
 }
 
-impl Generations for HeldRemap {
+impl Generations for DeviceSettings {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -412,26 +413,6 @@ impl Generations for HeldRemap {
         Self { generation, ..self }
     }
 }
-
-impl Generations for HeldLayers {
-    fn generation(&self) -> u64 {
-        self.generation
-    }
-
-    fn at(self, generation: u64) -> Self {
-        Self { generation, ..self }
-    }
-}
-
-/// Where each kind of settings is kept among `Served::held`.
-fn kind_slot(kind: SettingsKind) -> usize {
-    match kind {
-        SettingsKind::Display => 0,
-        SettingsKind::Input => 1,
-    }
-}
-
-const KINDS: [SettingsKind; 2] = [SettingsKind::Display, SettingsKind::Input];
 
 /// What the stack shows the person (`core`), answered as what changed of it: a field that did
 /// not change is not sent again.
@@ -551,8 +532,7 @@ impl Stack {
         Self(Rc::new(Served {
             editors: RefCell::new(Box::new(editors)),
             settings: RefCell::new(Box::new(settings)),
-            held: [Watch::default(), Watch::default()],
-            remap: Watch::default(),
+            device_settings: Watch::default(),
             asks: RefCell::default(),
             pressed: RefCell::default(),
             relayed: RefCell::default(),
@@ -718,24 +698,16 @@ impl Stack {
             || paged
     }
 
-    /// Steps the settings the host applies, counting each kind in its watch. Whether it answered
-    /// any.
+    /// Steps the settings the device itself takes. Whether it answered any.
     fn hold(&self) -> bool {
         let mut settings = self.0.settings.borrow_mut();
-        if let Some(core) = &*self.0.core_state.borrow() {
-            for kind in KINDS {
-                if let Some(layers) = core.settings_layers(kind) {
-                    settings.hold(kind, layers);
-                }
-            }
+        if let Some(core) = &*self.0.core_state.borrow()
+            && let Some(layers) = core.settings_layers()
+        {
+            settings.hold(layers);
         }
         settings.step();
-        let mut answered = false;
-        for kind in KINDS {
-            answered |= self.0.held[kind_slot(kind)].count(settings.held(kind));
-        }
-        answered |= self.0.remap.count(settings.remap());
-        answered
+        self.0.device_settings.count(settings.resolved())
     }
 
     /// Opens the pressed notifications' blocks that wait (`open-pushed`): their organization
@@ -1287,20 +1259,17 @@ impl stack::Guest for Stack {
         self.0.in_step.get(seen, Rc::clone(&self.0))
     }
 
-    fn held_settings(&self, kind: SettingsKind, seen: u64) -> LocalFuture<HeldLayers> {
-        self.0.held[kind_slot(kind)].get(seen, Rc::clone(&self.0))
+    fn device_settings(&self, seen: u64) -> LocalFuture<DeviceSettings> {
+        self.0.device_settings.get(seen, Rc::clone(&self.0))
     }
 
-    fn remap_run(&self, seen: u64) -> LocalFuture<HeldRemap> {
-        self.0.remap.get(seen, Rc::clone(&self.0))
+    fn change_displays(&self, change: DisplayChange) -> LocalFuture<Result<(), String>> {
+        let written = self.0.settings.borrow_mut().change_displays(change);
+        Box::pin(async move { written })
     }
 
-    fn write_settings(
-        &self,
-        kind: SettingsKind,
-        writes: Vec<SettingsWrite>,
-    ) -> LocalFuture<Result<(), String>> {
-        let written = self.0.settings.borrow_mut().write(kind, writes);
+    fn set_theme(&self, theme: Option<Vec<u8>>) -> LocalFuture<Result<(), String>> {
+        let written = self.0.settings.borrow_mut().set_theme(theme);
         Box::pin(async move { written })
     }
 

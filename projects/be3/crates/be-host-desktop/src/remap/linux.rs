@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use be_host_remap_host::be_lib_remap::Wheel;
-use be_host_remap_host::be_lib_remap::protocol::{decode, encode};
 use be_host_remap_host::be_lib_remap::rules::exe_name;
 use be_host_remap_host::be_lib_remap::{Input, Output, Source, Window};
 use be_host_remap_host::capture::{Capture, Caught};
@@ -15,8 +14,8 @@ use be_sdk_api::{
 };
 use beui_platform_drm::{InputControl, InputFilter, RawInput};
 
-use be_host_base::host_state::HostStateStore;
-use loader::{Loader, Step, Wanted};
+use be_lib_ui_types::InputRemap;
+use loader::{Loader, Step};
 
 mod loader;
 
@@ -33,8 +32,6 @@ struct State {
     fetched: Option<Fetched>,
     window: Option<Window>,
     locked: bool,
-    save: Option<Option<Vec<u8>>>,
-    module: Vec<u8>,
     /// A module compiling in the sandbox, installed once it is done (`take_compiled`). Dropping
     /// it (the remaps stopped, or another module replaced it) is fine: its compile finishes on
     /// its own thread and wakes the host for nothing.
@@ -44,8 +41,7 @@ struct State {
 }
 
 struct Pending {
-    wanted: Wanted,
-    module: Vec<u8>,
+    wanted: InputRemap,
     compiling: Compiling,
 }
 
@@ -131,36 +127,6 @@ pub fn start(control: Option<InputControl>) {
     });
 }
 
-pub fn load_cached(cached: Option<Vec<u8>>) {
-    let Some((wanted, module)) = cached
-        .and_then(|cached| decode::<(String, String, Vec<u8>, Vec<u8>)>(&cached).ok())
-        .map(|(app, module_path, module, config)| {
-            (
-                Wanted {
-                    app,
-                    module: module_path,
-                    config,
-                },
-                module,
-            )
-        })
-    else {
-        return;
-    };
-    STATE.with_borrow_mut(|state| state.loader.compiling(wanted.clone()));
-    install(wanted, module);
-}
-
-/// Runs the remaps the stack's instance holds (`be3:stack`'s `remap-run`, which the root hands
-/// on): the staged app's worker module with its configuration, or none.
-pub fn apply(run: Option<(String, String, Vec<u8>)>) {
-    want(run.map(|(app, module, config)| Wanted {
-        app,
-        module,
-        config,
-    }));
-}
-
 pub fn focus(window: Option<be_host_wayland::WindowInfo>) {
     let window = window.map(|window| Window {
         exe: exe_name(&window.command),
@@ -189,16 +155,11 @@ pub fn set_locked(locked: bool) {
     with_remapper(|remapper, _| remapper.set_locked(locked));
 }
 
-pub fn frame(store: &HostStateStore) {
+pub fn frame() {
     take_fetched();
     take_compiled();
     // Starts the remaps, or takes their answer to starting, without waiting.
     with_remapper(|remapper, now| remapper.poll(now));
-    if let Some(save) = STATE.with_borrow_mut(|state| state.save.take())
-        && let Err(error) = store.set_remapper(save.as_deref())
-    {
-        eprintln!("be-host: the input remapper was not kept for the next session: {error}");
-    }
     let shown = STATE.with_borrow(|state| {
         let filter = state.filter.as_ref()?.borrow();
         let value = match filter.remapper.as_ref().map(Remapper::stopped) {
@@ -251,8 +212,9 @@ fn capture() {
     }
 }
 
-fn want(wanted: Option<Wanted>) {
-    let step = STATE.with_borrow_mut(|state| state.loader.want(wanted.clone()));
+/// Runs `wanted`, a staged app's worker module with its configuration, or none.
+pub fn apply(wanted: Option<InputRemap>) {
+    let step = STATE.with_borrow_mut(|state| state.loader.want(wanted));
     match step {
         Step::Nothing => {}
         Step::Stop => {
@@ -265,14 +227,10 @@ fn want(wanted: Option<Wanted>) {
                 filter.remapper = None;
                 outputs
             });
-            STATE.with_borrow_mut(|state| {
-                state.compiling = None;
-                state.save = Some(None);
-            });
+            STATE.with_borrow_mut(|state| state.compiling = None);
         }
         Step::Configure(config) => {
             with_remapper(|remapper, _| remapper.configure(Some(config)));
-            remember();
         }
         Step::Fetch { app, module } => fetch(app, module),
     }
@@ -310,30 +268,12 @@ fn take_fetched() {
     install(wanted, bytes);
 }
 
-fn remember() {
-    STATE.with_borrow_mut(|state| {
-        let Some(wanted) = state.loader.wanted().cloned() else {
-            return;
-        };
-        state.save = Some(Some(encode(&(
-            wanted.app,
-            wanted.module,
-            state.module.clone(),
-            wanted.config,
-        ))));
-    });
-}
-
 /// Starts compiling `module` in the sandbox, off this thread; `take_compiled` installs it once
 /// the compile wakes the host. A later install replaces one still compiling.
-fn install(wanted: Wanted, module: Vec<u8>) {
-    let compiling = Remapper::compile(module.clone(), Arc::new(be_host_base::host::wake));
+fn install(wanted: InputRemap, module: Vec<u8>) {
+    let compiling = Remapper::compile(module, Arc::new(be_host_base::host::wake));
     STATE.with_borrow_mut(|state| {
-        state.compiling = Some(Pending {
-            wanted,
-            module,
-            compiling,
-        });
+        state.compiling = Some(Pending { wanted, compiling });
     });
 }
 
@@ -369,7 +309,6 @@ fn take_compiled() {
     };
     let mut remapper = Remapper::new(module, Arc::new(be_host_base::host::wake));
     let (window, locked) = STATE.with_borrow_mut(|state| {
-        state.module = pending.module;
         state.loader.installed(wanted.clone());
         (state.window.clone(), state.locked)
     });
@@ -386,7 +325,6 @@ fn take_compiled() {
         filter.remapper = Some(remapper);
         outputs
     });
-    remember();
 }
 
 fn with_remapper(change: impl FnOnce(&mut Remapper, u64) -> Vec<Output>) {

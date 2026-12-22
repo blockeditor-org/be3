@@ -24,6 +24,18 @@ pub mod types {
         Clockwise270,
     }
 
+    /// What a display is used for: a part of the desktop, showing what the display it names
+    /// shows, or dark.
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DisplayUse {
+        #[default]
+        #[schema(default)]
+        Desktop,
+        Mirror(String),
+        Off,
+    }
+
     #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct InputDevice {
@@ -140,7 +152,7 @@ pub mod display;
 pub mod pointer;
 pub mod preferences;
 
-pub use display::{DisplayMode, Rotation};
+pub use display::{DisplayMode, DisplayUse, Rotation};
 pub use pointer::{
     InputDevice, MAX_POINTER_SPEED, MIN_POINTER_SPEED, PointerSetting, PointerSettings,
     PointerSpeed,

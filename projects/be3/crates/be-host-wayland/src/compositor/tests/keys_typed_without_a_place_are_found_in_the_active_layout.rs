@@ -3,7 +3,7 @@ use super::*;
 use beui::Modifiers;
 use beui::input::typing::{press_chord, typed};
 
-use crate::state::KeyboardConfig;
+use be_lib_ui_types::KeyboardConfig;
 
 const SHIFT: u32 = 1;
 const CTRL: u32 = 4;

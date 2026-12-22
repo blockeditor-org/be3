@@ -1,6 +1,5 @@
 use super::*;
-use crate::local_settings::LayerContents;
-use be_block::display_settings::Rotation;
+use be_lib_ui_types::{DisplayUse, Rotation};
 
 mod a_change_no_one_answers_expires_once_the_time_to_answer_is_up;
 mod a_change_to_a_monitor_that_is_not_connected_is_not_asked_about;
@@ -13,11 +12,10 @@ mod a_turned_screen_is_not_asked_about;
 mod an_untried_fastest_default_falls_back_to_the_preferred_mode;
 mod another_change_while_asking_asks_again_with_the_full_time;
 mod changing_the_main_display_waits_to_be_kept;
-mod keeping_a_mode_leaves_a_lower_layers_rotation_alone;
 mod reverting_a_change_leaves_monitors_that_are_not_connected_alone;
 mod reverting_a_change_restores_the_mode_before_it;
 mod reverting_a_display_turned_off_turns_it_back_on;
-mod reverting_a_synced_mode_keeps_the_fallback_on_this_device;
+mod reverting_a_mode_set_elsewhere_says_it_fell_back;
 
 const MONITOR: &str = "DEL|U2723QE|1234";
 
@@ -59,20 +57,34 @@ fn office_monitor() -> Screen {
     }
 }
 
-fn saved(mode: Option<DisplayMode>) -> DisplaySettings {
-    edited(
-        &DisplaySettings::default(),
-        &[DisplaySettings::default().set_mode(MONITOR, mode)],
-    )
+fn saved(mode: Option<DisplayMode>) -> DisplayConfig {
+    with(DisplayConfig::default(), MONITOR, |display| {
+        display.mode = mode;
+    })
 }
 
-fn change(mode: Option<DisplayMode>) -> Change {
-    Change::Mode(ModeChange::new(MONITOR, mode))
+/// `config` with the display `id` changed.
+fn with(
+    mut config: DisplayConfig,
+    id: &str,
+    change: impl FnOnce(&mut be_lib_ui_types::DisplaySetup),
+) -> DisplayConfig {
+    config.change(id, change);
+    config
 }
 
-fn showing(screen: Screen, settings: DisplaySettings) -> Guard {
+/// The change from `from` to `to`, none of its modes fallen back to.
+fn change(from: &DisplayConfig, to: &DisplayConfig) -> Option<DisplayChange> {
+    Some(DisplayChange {
+        from: from.encode(),
+        to: to.encode(),
+        fallen_back: Vec::new(),
+    })
+}
+
+fn showing(screen: Screen, config: DisplayConfig) -> Guard {
     let mut guard = Guard::default();
-    guard.take(settings);
+    guard.take(config);
     guard.set_screens(vec![screen]);
     guard
 }

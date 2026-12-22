@@ -17,11 +17,9 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/beui-host:beui-host",
@@ -42,15 +40,13 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-programs:be-host-programs",
                 "//projects/be3/crates/be-host-remap-host:be-host-remap-host",
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
                 "//projects/be3/crates/be-host-wayland:be-host-wayland",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -73,15 +69,13 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-programs:be-host-programs",
                 "//projects/be3/crates/be-host-remap-host:be-host-remap-host",
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
                 "//projects/be3/crates/be-host-wayland:be-host-wayland",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -104,11 +98,9 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/beui-host:beui-host",
@@ -129,11 +121,9 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/beui-host:beui-host",
@@ -154,11 +144,9 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/beui-host:beui-host",
@@ -175,14 +163,12 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-win32-capture:be-host-win32-capture",
                 "//projects/be3/crates/be-host-win32-input:be-host-win32-input",
                 "//projects/be3/crates/be-host-win32:be-host-win32",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/beui-host:beui-host",
@@ -202,14 +188,12 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-input:be-block-input",
-                "//projects/be3/crates/be-block:be-block",
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-win32-capture:be-host-win32-capture",
                 "//projects/be3/crates/be-host-win32-input:be-host-win32-input",
                 "//projects/be3/crates/be-host-win32:be-host-win32",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/beui-host:beui-host",

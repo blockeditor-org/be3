@@ -17,7 +17,7 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
-    use be_wasm_host_types::{PictureSize, RemapRun, ViewSize, WindowState};
+    use be_wasm_host_types::{PictureSize, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
@@ -584,79 +584,39 @@ pub mod types {
         pub code: Password,
     }
 
-    /// A kind of settings the host applies itself, which the stack holds a
-    /// block of in each layer (projects/be3/guides/blocks/workspaces.md, "Settings the host
-    /// applies itself").
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum SettingsKind {
-        /// be-block's `DisplaySettings`: the theme, motion, scale and screens.
-        Display,
-        /// be-block-input's `InputSettings`: pointers and keyboards.
-        Input,
-    }
-
-    /// A layer of settings: what every device of the account shares, or what
-    /// this device keeps over it.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum SettingsLayer {
-        EveryDevice,
-        ThisDevice,
-    }
-
-    /// Each layer's settings as the stack holds them: its block's content
-    /// with the host's writes it does not hold yet over it, each as a
-    /// document's encoding (be-block-model's `Document`) of the kind's type,
-    /// none for a layer with no block. The host layers them itself. The
-    /// object ids in an encoding are made anew each time and mean nothing
-    /// across the protocol: only the settings they hold do.
+    /// What the account's settings have this device do, their layers resolved
+    /// (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself").
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct LayerSettings {
-        pub every_device: Option<Vec<u8>>,
-        pub this_device: Option<Vec<u8>>,
-    }
-
-    /// A kind of settings as the stack holds it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct HeldLayers {
-        /// Which change of them it is, which the next `held-settings` call
+    pub struct DeviceSettings {
+        /// Which change of them it is, which the next `device-settings` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// Each layer's settings, none until every layer's block is read.
-        pub read: Option<LayerSettings>,
+        /// The display settings, none until every layer of them is read.
+        pub display: Option<SessionSettings>,
+        /// How the platform reads its input devices, be-lib-ui-types'
+        /// `InputConfig` in its encoding (`InputConfig::encode`): none until
+        /// every layer of the input settings, and the remapper block they name,
+        /// is read.
+        pub input: Option<Vec<u8>>,
     }
 
-    /// The remaps as the stack holds them.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    /// What the display settings have a session do.
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen)]
-    pub struct HeldRemap {
-        /// Which change of them it is, which the next `remap-run` call names as
-        /// `seen`: never 0.
-        pub generation: u64,
-        /// Whether the stack read the input settings and the remapper block
-        /// they name: until it has, `run` is none and the host keeps running
-        /// what it ran.
-        pub read: bool,
-        /// What the host runs: none while the input settings name no
-        /// remapper, or its block names nothing to run.
-        pub run: Option<RemapRun>,
-    }
-
-    /// A write the host makes to a layer: the settings it lands on (`base`)
-    /// and those it wants (`wanted`), each a document's encoding of the
-    /// kind's type. What changed from the one to the other is carried into
-    /// whatever the layer holds when it is written, so a setting written there
-    /// meanwhile stays.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SettingsWrite {
-        /// The layer it lands on.
-        pub layer: SettingsLayer,
-        pub base: Vec<u8>,
-        pub wanted: Vec<u8>,
+    pub struct SessionSettings {
+        /// How the platform's displays are set up, be-lib-ui-types'
+        /// `DisplayConfig` in its encoding (`DisplayConfig::encode`).
+        pub displays: Vec<u8>,
+        /// The person's preferences over the system's, be-sdk-api's
+        /// `PreferenceLayer` in be-wasm-ops' encoding.
+        pub preferences: Vec<u8>,
+        /// How long nobody uses the session before its displays turn off, and
+        /// before it locks, in seconds; none for never.
+        pub displays_off_after: Option<u64>,
+        pub lock_after: Option<u64>,
     }
 
     /// The block types, templates and editors of the apps staged on this
@@ -1424,11 +1384,10 @@ pub mod stack {
     use super::types::CoreChanges;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
+    use super::types::DeviceSettings;
     use super::types::EditorApp;
     use super::types::EditorAsks;
     use super::types::HeadlessEditors;
-    use super::types::HeldLayers;
-    use super::types::HeldRemap;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1436,12 +1395,11 @@ pub mod stack {
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
-    use super::types::SettingsKind;
-    use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
+    use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PushEndpoint;
@@ -1636,25 +1594,20 @@ pub mod stack {
         /// lists it. Answered once it opened, or why not: no such organization of the account's,
         /// or not listed within `PRESSED_PATIENCE` on the stack's clock.
         async fn open_pushed(organization: OrganizationId, block: BlockId) -> Result<(), String>;
-        /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
-        /// any other generation, such as 0. The stack holds the blocks of `kind`'s layers that the
-        /// account's settings at the root name for this device (the profile's and every
-        /// device's), read again as they change.
+        /// What the account's settings have this device do, once it differs from the generation
+        /// `seen`: at once for any other generation, such as 0. The stack holds the blocks of the
+        /// layers the account's settings at the root name for this device (the profile's and
+        /// every device's), read again as they change.
         #[standing]
-        async fn held_settings(kind: SettingsKind, seen: u64) -> HeldLayers;
-        /// The remaps the host runs, once they differ from the generation `seen`: at once for any
-        /// other generation, such as 0. The stack holds the remapper block the input settings it
-        /// holds name (`held-settings`), read again as it changes.
-        #[standing]
-        async fn remap_run(seen: u64) -> HeldRemap;
-        /// Writes `writes` in order, each to the layer it names, or to the other while only that
-        /// has a block: kept until the layer's block holds them, and sent again over what it
-        /// holds as the stack restarts. Refused whole, writing none, if any write's settings do
-        /// not decode as `kind`'s.
-        async fn write_settings(
-            kind: SettingsKind,
-            writes: Vec<SettingsWrite>,
-        ) -> Result<(), String>;
+        async fn device_settings(seen: u64) -> DeviceSettings;
+        /// Writes a change the host's platform made to its displays (`be3:root`'s
+        /// `display-changes`), each setting of a display to the layer it is kept in: kept until
+        /// the layer's block holds it, and sent again over what it holds as the stack restarts.
+        /// Refused, writing nothing, if either setup does not decode.
+        async fn change_displays(change: DisplayChange) -> Result<(), String>;
+        /// Writes the theme the person chose, be-sdk-api's `ThemeKind` in be-wasm-ops' encoding
+        /// or none for the system's, as `change-displays` writes a setting.
+        async fn set_theme(theme: Option<Vec<u8>>) -> Result<(), String>;
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
@@ -1827,14 +1780,13 @@ pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp, HeadlessEditor,
+    HeadlessEditors, HeadlessRole, HostedBlock, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock,
+    OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StoredThumbnail, SyncState,
-    ThumbnailRead, UnlockArea, UnsentEdit,
+    SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea,
+    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
+    StackStateShown, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
 };

@@ -4908,27 +4908,9 @@ pub mod desktop {
     /// The pointing devices and the input remaps of the session.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod input {
-        pub use be_lib_ui_preferences::types::InputDevice;
-        pub use be_lib_ui_preferences::types::PointerSettings;
+        pub use be_lib_ui_types::types::PointerDevice;
+        pub use be_lib_ui_types::types::Pointing;
         use be_wasm_schema::Schema;
-
-        #[derive(Clone, Debug, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct HostInputDevice {
-            pub device: InputDevice,
-            /// What the device does before the user changes it.
-            pub defaults: PointerSettings,
-            /// Set for a touchscreen or a pen, whose touches land on a display.
-            pub pointing: Option<Pointing>,
-        }
-
-        #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct Pointing {
-            /// The id of the display the device lands on until the user chooses one;
-            /// none while it spans every display, as a tablet with no screen does.
-            pub automatic: Option<String>,
-        }
 
         /// Whether the session remaps input, and whether the remapping stopped.
         #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -4944,7 +4926,7 @@ pub mod desktop {
         pub trait InputDevicesWatch {
             #[constructor]
             fn new();
-            async fn next(&self) -> Vec<HostInputDevice>;
+            async fn next(&self) -> Vec<PointerDevice>;
         }
 
         /// Answered only where the session filters input before programs see it: the Linux login
@@ -5968,8 +5950,8 @@ pub use desktop::{
         ScreenWall, ScreenWallState,
     },
     input::{
-        CapturedChord, CapturedTrigger, HostInputDevice, InputCapture, InputReach, KeyboardLayout,
-        KeyboardLayouts, Pointing, RemapState, WheelTurn,
+        CapturedChord, CapturedTrigger, InputCapture, InputReach, KeyboardLayout, KeyboardLayouts,
+        PointerDevice, Pointing, RemapState, WheelTurn,
     },
     media::{AudioOutput, MediaLevel, MediaLevels, MediaRequest, PlayerCommand},
     notifications::{

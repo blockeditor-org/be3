@@ -1,12 +1,9 @@
 use std::cell::RefCell;
 
-use be_block::DisplaySettings;
-use be_block::display_settings::ScreenUse;
+use be_lib_ui_types::DisplayConfig;
 use be_lib_window_system::display::{Display, Displays};
 use be_sdk_api::{HostDisplay, ScreenInputState, ScreenRegionState, ScreenSide, ScreenWallState};
-use beui_platform_drm::{
-    DisplayConfig, DisplayControl, DisplayUse, Epaper, Monitor, Region, ScreenInput, Side, Wall,
-};
+use beui_platform_drm::{DisplayControl, Epaper, Monitor, Region, ScreenInput, Side, Wall};
 
 use super::Screen;
 
@@ -149,56 +146,15 @@ pub(crate) fn run_epaper() {
     });
 }
 
-pub(crate) fn apply(settings: &DisplaySettings) {
+/// Sets the platform's displays up as `config` says, if it is the host that does.
+pub(super) fn apply(config: &DisplayConfig) -> bool {
     CONTROL.with(|control| {
-        if let Some(control) = control.borrow().as_ref() {
-            control.set(config(settings));
+        let control = control.borrow();
+        if let Some(control) = control.as_ref() {
+            control.set(config.clone());
         }
-    });
-    be_host_desktop::desktop_host::configure(|desktop| {
-        desktop.blank_after = settings.screen_off().after();
-        desktop.lock_after = settings.lock_time();
-    });
-}
-
-fn config(settings: &DisplaySettings) -> DisplayConfig {
-    DisplayConfig {
-        modes: settings
-            .screen_modes
-            .iter()
-            .map(|(id, mode)| (id.clone(), *mode))
-            .collect(),
-        rotations: settings
-            .screen_rotations
-            .iter()
-            .map(|(id, rotation)| (id.clone(), *rotation))
-            .collect(),
-        scales: settings
-            .screen_scale_percents
-            .iter()
-            .filter_map(|(id, _)| Some((id.clone(), settings.screen_scale(id)?)))
-            .collect(),
-        uses: settings
-            .screen_uses
-            .iter()
-            .map(|(id, used)| (id.clone(), display_use(used.clone())))
-            .collect(),
-        main: settings.main_screen(),
-        places: settings
-            .arrangement()
-            .places
-            .iter()
-            .map(|place| (place.id.clone(), beui::pos2(place.x as f32, place.y as f32)))
-            .collect(),
-    }
-}
-
-fn display_use(used: ScreenUse) -> DisplayUse {
-    match used {
-        ScreenUse::Desktop => DisplayUse::Desktop,
-        ScreenUse::Mirror { of } => DisplayUse::Mirror(of),
-        ScreenUse::Off => DisplayUse::Off,
-    }
+        control.is_some()
+    })
 }
 
 fn screen(monitor: &Monitor) -> Screen {
@@ -243,6 +199,3 @@ fn host_display(monitor: &Monitor, shown: Option<&Display>) -> HostDisplay {
         default_scale: monitor.default_scale,
     }
 }
-
-#[cfg(test)]
-mod tests;
