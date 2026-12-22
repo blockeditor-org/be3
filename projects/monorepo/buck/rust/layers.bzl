@@ -104,12 +104,7 @@ def _reaches_none(name, denied, layers):
         for family in list(reached):
             if family not in allows:
                 return False
-            named = allows[family] + [
-                entry
-                for crate, entries in layers.get("extras", {}).items()
-                if _matches(crate, family)
-                for entry in entries
-            ]
+            named = allows[family] + [entry for crate, entries in layers.get("extras", {}).items() if _matches(crate, family) for entry in entries]
             for entry in named:
                 if _names_denied(entry, family, denied, layers.get("users", {})):
                     return False

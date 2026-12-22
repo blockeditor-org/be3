@@ -25,23 +25,15 @@ async fn an_offline_edit_on_a_merge_whose_stash_the_server_pruned_reaches_it() {
     let side = phone
         .stash(
             note,
-            Write::encoded(
-                TextContent::CONTENT_TYPE,
-                side_text.as_slice(),
-                Some(base),
-            ),
+            Write::encoded(TextContent::CONTENT_TYPE, side_text.as_slice(), Some(base)),
         )
         .await
         .unwrap();
     let merge = phone
         .write(
             note,
-            Write::encoded(
-                TextContent::CONTENT_TYPE,
-                side_text.as_slice(),
-                Some(base),
-            )
-            .merging(Some(base), side),
+            Write::encoded(TextContent::CONTENT_TYPE, side_text.as_slice(), Some(base))
+                .merging(Some(base), side),
         )
         .await
         .unwrap()
