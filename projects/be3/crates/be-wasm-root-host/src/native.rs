@@ -32,7 +32,9 @@ pub struct Root {
     own: BTreeMap<u32, PresentedTexture>,
     /// How long the last frame waited on what the root waits on (`frame`).
     waited: Duration,
-    /// The rounds the instances it spawns step in, under `sim` (`paced`); none natively.
+    /// The rounds the instances it spawns step in, under `sim` (`paced`); none natively. The
+    /// root steps, and so spawns, only in `prepare` and `frame`, which run paced by it: every
+    /// other call only leaves the root something to take in with its next frame.
     pacer: Option<Arc<dyn be_wasm_guest_host::thread::Pacer>>,
 }
 
@@ -527,8 +529,6 @@ impl Root {
         self.core.take_dropped_let_go()
     }
 
-    /// The switches of the device's notifications the root asked for since the last call
-    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
     /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the
     /// host's platform asks: answered by the id this answers with (`take_push_answers`). If the
     /// root waits on it, it is stepped for it.
@@ -552,6 +552,8 @@ impl Root {
         self.core.take_push_syncs()
     }
 
+    /// The switches of the device's notifications the root asked for since the last call
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
     /// (`answer_push_device`).
     pub fn take_push_device_asks(&mut self) -> Vec<(u64, bool)> {
         self.core.take_push_device_asks()

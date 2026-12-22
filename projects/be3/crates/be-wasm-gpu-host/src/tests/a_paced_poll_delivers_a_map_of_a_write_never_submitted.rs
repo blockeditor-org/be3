@@ -3,8 +3,7 @@ use super::*;
 
 /// A map of a buffer written but never submitted does not leave a paced poll waiting for a
 /// submit that is not coming: the device takes the write with the map, and the next poll,
-/// though it does not wait, delivers it. (A paced poll that waited and saw nothing finish
-/// would leave what is owed for a later poll rather than spin.)
+/// though it does not wait, delivers it.
 #[test]
 fn a_paced_poll_delivers_a_map_of_a_write_never_submitted() {
     let mut gpu = gpu();

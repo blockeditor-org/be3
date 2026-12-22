@@ -152,13 +152,6 @@ impl Host {
         }
     }
 
-    fn data_dir(&self) -> std::path::PathBuf {
-        match self {
-            Self::Process(driven) => driven.data_dir(),
-            Self::InProcess(host) => host.data_dir().to_owned(),
-        }
-    }
-
     /// Its own network to the test's server, for a device in process.
     fn link(&self) -> Option<&be_host_server::testing::Link> {
         match self {
@@ -805,22 +798,6 @@ impl HostTest {
             Err(error) => Err(error),
         };
         painted.unwrap_or_else(|error| self.fail(&error))
-    }
-
-    /// The file `name` in be-host's data directory (its `XDG_DATA_HOME`'s directory for the
-    /// program), which a test reads what the host kept from.
-    pub fn data_file(&self, name: &str) -> Option<std::path::PathBuf> {
-        let data = self.driven().data_dir();
-        // In process the directory is the program's own; a process keeps one in it per program.
-        let own = data.join(name);
-        if own.exists() {
-            return Some(own);
-        }
-        std::fs::read_dir(&data)
-            .ok()?
-            .filter_map(Result::ok)
-            .map(|program| program.path().join(name))
-            .find(|path| path.exists())
     }
 
     fn driven(&self) -> &Host {

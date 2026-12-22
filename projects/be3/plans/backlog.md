@@ -68,9 +68,6 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
 - **A mailbox target for a client's own letters.** A client that sends a letter on its own (not
   answering one) has no mailbox target of its own to send to. Done when: a target for it in the
   server's mailbox API, used by the callers that work around it today.
-- **Waiting for a take.** Tests that wait for a dragged or carried item to be taken poll the
-  editor by hand. Done when: a `BeuiTest` helper in be-sdk-test that waits on the take as an explicit
-  signal, used by those tests.
 
 ## 59. Audits
 
@@ -104,21 +101,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
-
-## 67. Rounds
-
-Left from rounds and the root under them (projects/be3/guides/test_host.md, Rounds; be-sim,
-be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
-- The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
-  an instance the root spawns from one of them runs unpaced. Done when: every call into the root
-  under `sim` is paced, with a test.
-- A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
-  the completion then lands whenever it finishes. No test reaches that path. Done when: a test
-  reaches it, and under `sim` it fails the step rather than logging.
-- be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
-  Done when: it asserts both.
-- be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
-  to the storage format. Done when: it reads the account through the stack, as the root does.
 
 ## 70. Android under the root
 
