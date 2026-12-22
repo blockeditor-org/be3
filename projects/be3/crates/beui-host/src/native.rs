@@ -15,12 +15,8 @@ pub mod testing;
 pub use beui_platform_web::{accessibility_tree, let_go_kept, read_kept};
 #[cfg(not(target_arch = "wasm32"))]
 pub use beui_renderer_wgpu::present::read_texture;
-pub use beui_renderer_wgpu::present::{
-    GpuSetup, OpenDevice, OpenGpu, browser_features, open_vulkan_device,
-};
-pub use beui_renderer_wgpu::{
-    Lost, Renderer, Repaint, Repainting, Resources, renderer_info, wgpu_color,
-};
+pub use beui_renderer_wgpu::present::{GpuSetup, OpenDevice, OpenGpu, open_vulkan_device};
+pub use beui_renderer_wgpu::{Lost, Renderer, Repaint, Repainting, Resources, renderer_info};
 pub use beui_runner::environment;
 pub use beui_runner::{Incoming, Launch, Layer, LayerFrame, LayerView, Platform, Shown};
 #[cfg(not(target_arch = "wasm32"))]

@@ -33,26 +33,45 @@ pub use input::{
     InputConfig, InputControl, InputDevice, InputFilter, PointerDevice, PointerSettings,
     PointerSpeed, Pointing, RawInput, SharedFilter,
 };
+pub use outputs::Drawn;
 pub use problems::Problems;
 pub use rotation::Rotation;
 pub use runner::{Loop, Session, run};
 pub use screen_input::{Region, RegionState, ScreenInput, ScreenInputState, Side, Wall, WallState};
 pub use screenshot::Screenshots;
 
+use std::rc::Rc;
+
+use beui_runner::renderer::Renderer;
 use beui_runner::{Launch, Platform};
 
-/// What opens the GPU device the displays are scanned out from: the program's renderer side,
-/// which makes the device it draws on (be-host's, through OpenXR when a headset is on), not the
-/// platform.
+/// What opens the GPU device the displays are scanned out from and draws the program's windows on
+/// it: the program's renderer side, which makes the device it draws on (be-host's, through OpenXR
+/// when a headset is on), not the platform.
 pub trait OpensDevice {
     /// Opens a device on `adapter`, the one driving the displays, with `extensions` enabled
-    /// where it has them, for scanout: the device, its queue, and what says it was lost.
+    /// where it has them, for scanout, and a renderer that draws each window into a picture in
+    /// `format`, which it hands to `pictures` each time it drew.
     fn open(
         &self,
-        adapter: &wgpu::Adapter,
+        adapter: (wgpu::Instance, wgpu::Adapter),
         extensions: &'static [&'static std::ffi::CStr],
-    ) -> Result<(wgpu::Device, wgpu::Queue, beui_host::native::Lost), String>;
+        format: wgpu::TextureFormat,
+        pictures: Pictures,
+    ) -> Result<Opened, String>;
 }
+
+/// What `OpensDevice` opened: the device, its queue, what says it was lost, and what draws the
+/// program's windows on it.
+pub struct Opened {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub lost: beui_host::native::Lost,
+    pub renderer: Box<dyn Renderer>,
+}
+
+/// Takes the pictures the program drew of its windows, for the displays to show.
+pub type Pictures = Rc<dyn Fn(Drawn)>;
 
 /// The login session's displays and input, on the device `opens` opens (`OpensDevice`).
 pub struct Drm {

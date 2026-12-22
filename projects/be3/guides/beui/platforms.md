@@ -445,16 +445,22 @@ projects/be3/plans/deferred/window_conformance.md.
 
 `Drm` (offered through `RunOptions::platforms`, picked with
 `BEUI_PLATFORM=drm`) drives the displays and input devices itself; the Linux
-login session runs on it (projects/be3/guides/desktop/login_session.md). It shows no main window
-and opens only windows it placed (`WindowHosting::Placed`), one per display.
+login session runs on it (projects/be3/guides/desktop/login_session.md). The main window is the
+first display's (the main display), and each other shows the window the program opened there
+(`WindowHosting::Placed`), at the display's size and scale; one with none is black.
 The program gets the contract's `be_lib_window_system::display::Displays` handle through
-`Setup` (and `beui_platform_drm::Screenshots`, the whole desktop as one picture), opens
-a `Window` at `displays.placement(id)` and the display's size for each
-display, and the platform matches it to the display in the same frame, so it
-lays out at the right size in the frame that first shows it. It reports each
-window's `Resized`, `Moved` and `Scaled`, but no placement, so a dock never
-reopens one; any other `Window` is an overlay. A display with no window shows
-the clear colour. The main window is the first display's size and scale.
+`Setup` (and `beui_platform_drm::Screenshots`, the whole desktop as one picture) and opens
+a `Window` at `displays.placement(id)` for each display past the first. The runner lists it in
+`App::windows`, where the platform finds it, and hears its size, scale and place through its
+`WindowReports`, but no placement, so a dock never reopens one; any other `Window` is an overlay.
+
+The program's renderer draws each window, on the device it opens for the displays
+(`OpensDevice`; be-host's `DisplayDevice`), into a picture of its own (`Surface::Pictured`,
+beui-renderer-wgpu's `OffscreenSurface::pictured`), and hands it over with where it changed each
+time it drew. The platform draws nothing but that picture and the cursor over it: each output
+free to flip copies its window's picture to its next buffer (`screen.rs`), turned if the display
+is, and tells the display where it changed since its last flip. A mirror shows the same picture
+scaled to fit.
 
 `DisplayConfig` arranges the displays: which are on the desktop, mirroring or
 off (`uses`), which is first (`main`), where each sits (`places`) and their

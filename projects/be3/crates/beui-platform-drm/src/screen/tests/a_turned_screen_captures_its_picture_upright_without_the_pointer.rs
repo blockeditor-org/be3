@@ -3,30 +3,17 @@ use super::*;
 #[test]
 fn a_turned_screen_captures_its_picture_upright_without_the_pointer() {
     let (device, queue) = vulkan_device();
-    let gpu = Gpu::new(device, queue, FORMAT, &Default::default());
+    let gpu = Gpu::new(device, queue, FORMAT);
     let pointer = gpu.rgba(4, 12, &[255; 4 * 12 * 4]);
-    let context = beui_host::native::context();
-    let mut screen = Screen::new(&gpu, (WIDTH, HEIGHT), Rotation::Clockwise90);
-    screen.rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(24.0, 32.0));
-    let output = context
-        .run(|context| {
-            let painter = context.painter();
-            painter.rect_filled(
-                Rect::from_min_size(pos2(0.0, 0.0), vec2(24.0, 32.0)),
-                0.0,
-                Color32::from_rgb(255, 0, 0),
-            );
-            painter.rect_filled(
-                Rect::from_min_size(pos2(0.0, 0.0), vec2(4.0, 4.0)),
-                0.0,
-                Color32::from_rgb(0, 0, 255),
-            );
-        })
-        .main()
-        .clone();
-    screen.prepare(&gpu, &output);
+    let mut screen = Screen::new((WIDTH, HEIGHT), Rotation::Clockwise90);
+    assert!(
+        screen.capture(&gpu).is_none(),
+        "a screen no window drew has no picture"
+    );
+    let shown = picture(&gpu, screen.picture(), RED);
+    fill(&gpu, &shown, [0, 0, 4, 4], BLUE);
+    screen.show(&gpu, &shown, None);
     let frame = Frame {
-        clear: Color32::BLACK,
         pointer: pos2(12.0, 20.0),
         sprite: Pointer::Sprite {
             sprite: &pointer,

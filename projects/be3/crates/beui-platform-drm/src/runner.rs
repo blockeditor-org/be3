@@ -10,19 +10,18 @@ use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::WindowState;
 use beui::{
     Keystroke, Pen, PenPhase, PointerButton, Pos2, ScrollDelta, TouchId, TouchPhase,
     TouchpadGesture, vec2,
 };
-use beui_core::window::WindowHosting;
 use beui_runner::Incoming;
 use beui_runner::Launch;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 use beui_types::{Motion, PreferenceLayer, ThemeKind};
-use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
+use beui_types::{WindowId, WindowPlacement, WindowReport};
 use smithay::backend::allocator::gbm::GbmDevice;
 use smithay::backend::drm::{
     DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode, NodeType,
@@ -67,7 +66,7 @@ use crate::input::{
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
 use crate::output::{Buffers, Output, connected, wait_for};
-use crate::outputs::{DisplayRenderer, Outputs};
+use crate::outputs::{Drawn, Outputs};
 use crate::pacing::{Lane, Pacer, Wait};
 use crate::plan::plan;
 use crate::pointing::{self, Kind, Pointer, Target};
@@ -114,7 +113,12 @@ pub struct Session {
     outputs: Rc<RefCell<Outputs>>,
     displays: Displays,
     screen_input: ScreenInput,
-    windows: Windows,
+    /// The window with the keyboard, once a display shows.
+    focused: Option<WindowId>,
+    /// The pictures the program handed over that the displays do not show yet.
+    drawn: Rc<RefCell<Vec<Drawn>>>,
+    /// Whether the program's last frame has something to draw.
+    unpresented: bool,
     forced_scale: Option<f32>,
     zoom: f32,
     pacer: Pacer,
@@ -142,22 +146,8 @@ struct Pointed {
     target: Target,
 }
 
-#[derive(Default)]
-struct Windows {
-    hosted: bool,
-    shown: be_lib_stable_hash::HashMap<String, WindowId>,
-    sized: be_lib_stable_hash::HashMap<WindowId, beui::Rect>,
-    scaled: be_lib_stable_hash::HashMap<WindowId, f32>,
-    focused: Option<WindowId>,
-}
-
-impl Windows {
-    fn of(&self, display: &str) -> Option<WindowId> {
-        self.shown.get(display).copied()
-    }
-}
-
 struct Seat {
+    outputs: Rc<RefCell<Outputs>>,
     clipboard: Option<Clip>,
     locked: bool,
 }
@@ -176,6 +166,20 @@ impl PlatformHandle for Seat {
 
     fn has_system_cursors(&self) -> bool {
         false
+    }
+
+    fn surface(&self, window: WindowId) -> Option<Surface> {
+        let (width, height) = self.window_size(window)?;
+        Some(Surface::Pictured {
+            window,
+            width,
+            height,
+        })
+    }
+
+    fn window_size(&self, window: WindowId) -> Option<(u32, u32)> {
+        let outputs = self.outputs.borrow();
+        Some(outputs.showing(window)?.screen.picture())
     }
 
     fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
@@ -218,21 +222,17 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     let display_control = DisplayControl::new(waker.clone());
 
     let adapter = adapter_for(node).ok_or("no Vulkan device was found")?;
-    let (device, queue, lost) = opens.open(&adapter, &DEVICE_EXTENSIONS)?;
-    let gpu = Rc::new(Gpu::new(device, queue, FORMAT, &lost));
+    let drawn = Rc::<RefCell<Vec<Drawn>>>::default();
+    let handed = Rc::clone(&drawn);
+    let pictures = Rc::new(move |picture| handed.borrow_mut().push(picture));
+    let opened = opens.open(adapter, &DEVICE_EXTENSIONS, FORMAT, pictures)?;
+    let lost = opened.lost;
+    let gpu = Rc::new(Gpu::new(opened.device, opened.queue, FORMAT));
     let buffers = buffers(fd, node, &gpu)?;
     let forced_scale = scale();
-    let outputs = Rc::new(RefCell::new(Outputs::new(gpu, SoftwareCursor::default())));
+    let cursor = SoftwareCursor::default();
+    let outputs = Rc::new(RefCell::new(Outputs::new(gpu, cursor.clone())));
     let mut runner = Runner::new(launch);
-    let hosted = runner.context().windows().opens_windows();
-    outputs.borrow_mut().hosted = hosted;
-    if !hosted {
-        runner
-            .context()
-            .windows()
-            .set_window_hosting(WindowHosting::Placed);
-        runner.context().windows().set_shows_main(false);
-    }
     let displays = Displays::default();
     let screenshots = crate::Screenshots::default();
     let pictured = Rc::downgrade(&outputs);
@@ -240,6 +240,10 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     let mut setup = Setup::new(waker.clone());
     setup.provide(displays.clone());
     setup.provide(screenshots);
+    // A layer that shows the program's windows itself (Space) draws their cursor too.
+    if !runner.context().windows().opens_windows() {
+        setup.provide(cursor);
+    }
     let screen_input = ScreenInput::default();
     setup.provide(screen_input.clone());
     setup.provide(Loop(handle.clone()));
@@ -257,7 +261,7 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     setup.provide(flips.clone());
     runner.start(
         Loaded {
-            renderer: Box::new(DisplayRenderer(Rc::clone(&outputs))),
+            renderer: opened.renderer,
             fonts: None,
         },
         setup,
@@ -277,6 +281,7 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     }
     let input = InputConfig::default();
     let platform = Seat {
+        outputs: Rc::clone(&outputs),
         clipboard: None,
         locked: false,
     };
@@ -309,10 +314,9 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
         outputs,
         displays,
         screen_input,
-        windows: Windows {
-            hosted,
-            ..Windows::default()
-        },
+        focused: None,
+        drawn,
+        unpresented: false,
         forced_scale,
         zoom: 1.0,
         pacer: Pacer::default(),
@@ -510,11 +514,22 @@ impl Session {
         if let Some(blanked) = self.display_control.take_blanked() {
             self.set_blanked(blanked);
         }
-        self.runner.present();
+        self.present();
         self.darken();
         self.watch_fences();
         self.check_failures();
         self.schedule();
+    }
+
+    /// Draws what the program's last frame changed of its windows, and shows their pictures on
+    /// the displays free to show one.
+    fn present(&mut self) {
+        if std::mem::take(&mut self.unpresented) {
+            self.runner.present();
+        }
+        let mut outputs = self.outputs.borrow_mut();
+        outputs.show(&self.drawn.take());
+        outputs.present();
     }
 
     fn now(&self) -> Duration {
@@ -583,7 +598,7 @@ impl Session {
                 let wanted = self.display_config.mode(output.id());
                 let rotation = self.display_config.rotation(output.id());
                 let scale = self.display_config.scale(output.id()).or(self.forced_scale);
-                changed |= output.configure(&outputs.gpu, wanted, rotation, scale);
+                changed |= output.configure(wanted, rotation, scale);
             }
         }
         self.config_pending = waiting;
@@ -697,7 +712,8 @@ impl Session {
         };
         self.match_windows();
         self.follow_zoom();
-        let pending = self.prepare_outputs();
+        self.unpresented |= frame.pending;
+        let pending = self.follow_cursor() || frame.pending;
         if let Some((panel, _)) = &mut self.epaper {
             panel.pace.animating(frame.animating);
             if pending {
@@ -895,17 +911,23 @@ impl Session {
                 scale: output.screen.scale * zoom,
             })
             .collect();
-        let native = outputs.outputs.first().map(|first| first.screen.scale);
+        let main = outputs
+            .desktops()
+            .next()
+            .map(|first| (first.screen.scale, first.screen.picture()));
         let refresh = outputs.desktops().map(|output| output.refresh()).min();
         drop(guard);
-        if let Some(native) = native {
-            self.runner.windows()[0].reports.scaled(native);
+        let reports = &self.runner.windows()[0].reports;
+        if let Some((scale, (width, height))) = main {
+            reports.scaled(scale);
+            reports.resized(width, height);
         }
         if let Some(refresh) = refresh {
-            self.runner.windows()[0].reports.refreshes_every(refresh);
+            reports.refreshes_every(refresh);
         }
         self.displays.set(shown);
-        self.report_sizes();
+        self.match_windows();
+        self.report_places();
         self.pacer.ask();
         self.report_monitors();
         self.retarget();
@@ -920,93 +942,53 @@ impl Session {
         }
     }
 
-    fn report_sizes(&mut self) {
+    /// Tells each window on a display further than the first how big it is, at which scale and
+    /// where: the display's.
+    fn report_places(&self) {
+        let outputs = self.outputs.borrow();
         let displays = self.displays.displays();
-        let mut reports = Vec::new();
-        for (id, window) in &self.windows.shown {
-            let Some(display) = displays.iter().find(|display| display.id == *id) else {
+        for window in self.runner.windows().iter().skip(1) {
+            let Some(output) = outputs.showing(window.id) else {
                 continue;
             };
-            let rect = display.rect();
-            if self.windows.sized.insert(*window, rect) != Some(rect) {
-                reports.push(WindowReport::Resized {
-                    window: *window,
-                    size: display.size,
-                });
-                reports.push(WindowReport::Moved {
-                    window: *window,
-                    origin: display.position,
-                });
-            }
-            if self.windows.scaled.insert(*window, display.scale) != Some(display.scale) {
-                reports.push(WindowReport::Rastered {
-                    window: *window,
-                    pixels_per_point: display.scale,
-                });
-            }
-        }
-        for report in reports {
-            self.runner.push(Incoming::Window(report));
+            let Some(display) = displays.iter().find(|display| display.id == output.id()) else {
+                continue;
+            };
+            let (width, height) = output.screen.picture();
+            window.reports.scaled(display.scale);
+            window.reports.resized(width, height);
+            window.reports.moved(display.position);
         }
     }
 
+    /// Shows each window the program has open at a display's place on that display.
     fn match_windows(&mut self) {
-        if self.windows.hosted {
-            return;
+        let placed = self.runner.windows().iter().skip(1).filter_map(|window| {
+            let WindowPlacement::Host(placement) = &window.placement else {
+                return None;
+            };
+            Some((self.displays.placed(placement)?, window.id))
+        });
+        let windows = placed.collect();
+        let mut outputs = self.outputs.borrow_mut();
+        let changed = outputs.windows != windows;
+        outputs.windows = windows;
+        let focused = self
+            .focused
+            .filter(|window| outputs.showing(*window).is_some());
+        drop(outputs);
+        self.focus_window(focused.unwrap_or(WindowId::MAIN));
+        if changed {
+            self.report_places();
+            self.pacer.ask();
         }
-        let Some(output) = self.runner.output() else {
-            return;
-        };
-        let mut opened = Vec::new();
-        for request in &output.window_requests {
-            match request {
-                WindowRequest::Open {
-                    window,
-                    placement: WindowPlacement::Host(placement),
-                    ..
-                } => {
-                    if let Some(id) = self.displays.placed(placement) {
-                        opened.push(*window);
-                        if let Some(old) = self.windows.shown.insert(id, *window) {
-                            self.windows.sized.remove(&old);
-                            self.windows.scaled.remove(&old);
-                        }
-                    }
-                }
-                WindowRequest::Close(window) => {
-                    self.windows.shown.retain(|_, held| held != window);
-                    self.windows.sized.remove(window);
-                    self.windows.scaled.remove(window);
-                    if self.windows.focused == Some(*window) {
-                        self.windows.focused = None;
-                    }
-                }
-                _ => {}
-            }
-        }
-        if opened.is_empty() {
-            return;
-        }
-        self.report_sizes();
-        let first = self
-            .outputs
-            .borrow()
-            .outputs
-            .first()
-            .and_then(|output| self.windows.of(output.id()));
-        if self.windows.focused.is_none()
-            && let Some(first) = first
-        {
-            self.focus_window(first);
-        }
-        self.pacer.ask();
     }
 
     fn focus_window(&mut self, window: WindowId) {
-        if self.windows.focused == Some(window) {
+        if self.focused == Some(window) {
             return;
         }
-        if let Some(old) = self.windows.focused.replace(window) {
+        if let Some(old) = self.focused.replace(window) {
             self.runner.push(Incoming::Window(WindowReport::Focused {
                 window: old,
                 focused: false,
@@ -1018,50 +1000,36 @@ impl Session {
         }));
     }
 
-    fn prepare_outputs(&mut self) -> bool {
-        let Some(output) = self.runner.output() else {
-            return false;
-        };
-        let windows = &self.windows;
+    /// Shows the cursor of the window the pointer is over, and says whether a display has
+    /// something to show.
+    fn follow_cursor(&mut self) -> bool {
         let mut outputs = self.outputs.borrow_mut();
-        let first = outputs.outputs.first().map(|first| first.id().to_owned());
-        let runner = &self.runner;
-        // The cursor of the window the pointer is over: the one window a hosted program has.
-        let pointed = match windows.hosted {
-            true => runner.shown_window(WindowId::MAIN),
-            false => outputs
-                .under(outputs.pointer)
-                .and_then(|under| windows.of(under.id()))
-                .and_then(|window| output.window(window)),
-        };
+        let pointed = outputs
+            .under(outputs.pointer)
+            .and_then(|under| outputs.window_on(under.id()))
+            .and_then(|window| self.runner.shown_window(window));
         if let Some(window) = pointed {
             outputs.image = window.window.cursor_image.clone().map(|pixels| Handed {
                 pixels,
                 scale: window.pixels_per_point,
             });
         }
-        outputs.prepare(|id| match windows.hosted {
-            true => (first.as_deref() == Some(id))
-                .then(|| runner.shown_window(WindowId::MAIN))
-                .flatten(),
-            false => output.window(windows.of(id)?),
-        })
+        outputs.follow_cursor();
+        outputs.wants_frame()
     }
 
     fn at(&self, position: Pos2) -> (WindowId, Pos2) {
-        let unzoomed = beui::pos2(position.x / self.zoom, position.y / self.zoom);
-        if self.windows.hosted {
-            return (WindowId::MAIN, unzoomed);
-        }
         let outputs = self.outputs.borrow();
+        let on = |output: &Output, window: WindowId| {
+            let local = (position - output.screen.rect.min) / self.zoom;
+            (window, beui::pos2(local.x, local.y))
+        };
+        // Over a display with no window yet, it is the main window's, beyond its edge.
         outputs
             .under(position)
-            .and_then(|output| {
-                let window = self.windows.of(output.id())?;
-                let local = (position - output.screen.rect.min) / self.zoom;
-                Some((window, beui::pos2(local.x, local.y)))
-            })
-            .unwrap_or((WindowId::MAIN, unzoomed))
+            .and_then(|output| Some(on(output, outputs.window_on(output.id())?)))
+            .or_else(|| Some(on(outputs.desktops().next()?, WindowId::MAIN)))
+            .unwrap_or((WindowId::MAIN, position))
     }
 
     fn pointed(&mut self, position: Pos2, input: impl FnOnce(Pos2) -> beui::Input) {
@@ -1085,9 +1053,7 @@ impl Session {
 
     fn pressed_at(&mut self, position: Pos2) {
         let (window, _) = self.at(position);
-        if !window.is_main() {
-            self.focus_window(window);
-        }
+        self.focus_window(window);
     }
 
     fn recover(&mut self) {

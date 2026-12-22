@@ -1,25 +1,11 @@
 use super::*;
 
-const RED: [u8; 4] = [0, 0, 255, 255];
-const BLUE: [u8; 4] = [255, 0, 0, 255];
 const WHITE: [u8; 4] = [255, 255, 255, 255];
-
-fn filled(size: Vec2, color: Color32) -> beui::native::WindowOutput {
-    let context = beui_host::native::context();
-    let output = context.run(|context| {
-        context.painter().rect_filled(
-            Rect::from_min_size(pos2(0.0, 0.0), vec2(size.x / 2.0, size.y)),
-            0.0,
-            color,
-        );
-    });
-    output.main().clone()
-}
 
 #[test]
 fn each_screen_shows_its_own_window_at_its_own_scale() {
     let (device, queue) = vulkan_device();
-    let gpu = Gpu::new(device.clone(), queue.clone(), FORMAT, &Default::default());
+    let gpu = Gpu::new(device.clone(), queue.clone(), FORMAT);
     // White but for a clear first column, so the pointer starts a point past where it is.
     let pixels: Vec<u8> = (0..4 * 12)
         .flat_map(|at| match at % 4 {
@@ -28,20 +14,14 @@ fn each_screen_shows_its_own_window_at_its_own_scale() {
         })
         .collect();
     let pointer = gpu.rgba(4, 12, &pixels);
-    let mut left = Screen::new(&gpu, (WIDTH, HEIGHT), Rotation::Normal);
+    let mut left = Screen::new((WIDTH, HEIGHT), Rotation::Normal);
     left.rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(32.0, 24.0));
-    let mut right = Screen::new(&gpu, (WIDTH, HEIGHT), Rotation::Normal);
+    let mut right = Screen::new((WIDTH, HEIGHT), Rotation::Normal);
     right.scale = 2.0;
-    right.rect = Rect::from_min_size(pos2(32.0, 0.0), right.size());
-    assert_eq!(
-        right.size(),
-        vec2(16.0, 12.0),
-        "a doubled screen is half as many points"
-    );
-    left.prepare(&gpu, &filled(left.size(), Color32::from_rgb(255, 0, 0)));
-    right.prepare(&gpu, &filled(right.size(), Color32::from_rgb(0, 0, 255)));
+    right.rect = Rect::from_min_size(pos2(32.0, 0.0), vec2(16.0, 12.0));
+    left.show(&gpu, &picture(&gpu, (WIDTH, HEIGHT), RED), None);
+    right.show(&gpu, &picture(&gpu, (WIDTH, HEIGHT), BLUE), None);
     let frame = Frame {
-        clear: Color32::BLACK,
         pointer: pos2(42.0, 1.0),
         sprite: Pointer::Sprite {
             sprite: &pointer,
@@ -62,17 +42,7 @@ fn each_screen_shows_its_own_window_at_its_own_scale() {
     );
 
     assert_eq!(pixel(&left_pixels, 10, 20), RED);
-    assert_eq!(
-        pixel(&left_pixels, 20, 20),
-        [0, 0, 0, 255],
-        "its window's right half is empty"
-    );
-    assert_eq!(
-        pixel(&right_pixels, 12, 20),
-        BLUE,
-        "the doubled window's left half covers half the panel"
-    );
-    assert_eq!(pixel(&right_pixels, 20, 20), [0, 0, 0, 255]);
+    assert_eq!(pixel(&right_pixels, 12, 20), BLUE);
     assert_eq!(
         pixel(&right_pixels, 24, 18),
         WHITE,
@@ -80,4 +50,14 @@ fn each_screen_shows_its_own_window_at_its_own_scale() {
     );
     assert_eq!(pixel(&left_pixels, 10, 3), RED, "and nowhere else");
     assert!(!left.dirty() && !right.dirty());
+
+    left.clear();
+    let (commands, damage) = left.draw(&gpu, &frame, &left_target);
+    gpu.queue().submit([commands]);
+    assert_eq!(damage, None);
+    assert_eq!(
+        pixel(&read(&device, &queue, &left_target), 10, 20),
+        BLACK,
+        "a screen whose window went shows nothing"
+    );
 }

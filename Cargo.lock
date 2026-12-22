@@ -4522,7 +4522,6 @@ name = "beui-platform-drm"
 version = "0.1.0"
 dependencies = [
  "be-lib-dmabuf",
- "be-lib-layers",
  "be-lib-stable-hash",
  "be-lib-texture-readback",
  "be-lib-ui-types",

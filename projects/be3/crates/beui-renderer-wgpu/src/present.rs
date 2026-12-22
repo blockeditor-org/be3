@@ -189,6 +189,16 @@ pub async fn create_offscreen(
     Ok(Gpu::assemble(instance, opened, format, open_device))
 }
 
+/// A device on `adapter` to draw pictures on in `format` (`OffscreenSurface::pictured`).
+pub async fn create_pictured(
+    (instance, adapter): (wgpu::Instance, wgpu::Adapter),
+    format: wgpu::TextureFormat,
+    open_device: OpenDevice,
+) -> Result<Gpu, Box<dyn Error>> {
+    let opened = open(&instance, Some(adapter), None, &open_device).await?;
+    Ok(Gpu::assemble(instance, opened, format, open_device))
+}
+
 pub async fn create_gpu(
     instance: wgpu::Instance,
     adapter: Option<wgpu::Adapter>,
@@ -342,6 +352,15 @@ pub struct Target {
     presented_size: Option<(u32, u32)>,
     presented: bool,
     offscreen: bool,
+    /// What the last frame presented drew on the retained copy, until it is taken.
+    drawn: Option<Drew>,
+}
+
+/// Where a frame changed a retained picture.
+pub enum Drew {
+    Everything,
+    /// These parts of its pixels, `[x, y, width, height]` each.
+    Parts(Vec<[u32; 4]>),
 }
 
 struct Unpainted {
@@ -379,6 +398,7 @@ impl Target {
             presented_size: None,
             presented: false,
             offscreen: false,
+            drawn: None,
         }
     }
 
@@ -395,6 +415,13 @@ impl Target {
     pub fn capture(&self, gpu: &Gpu) -> Option<beui_runner::renderer::Capture> {
         let retained = self.retained.as_ref().filter(|_| self.presented)?;
         read_texture(&gpu.device, &gpu.queue, &retained.texture)
+    }
+
+    /// The picture as last presented, and where that changed it since this was last asked: none
+    /// where nothing did.
+    pub fn take_drawn(&mut self) -> Option<(&wgpu::Texture, Drew)> {
+        let drew = self.drawn.take()?;
+        Some((&self.retained.as_ref()?.texture, drew))
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -509,7 +536,8 @@ impl Target {
                 format: self.config.format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::COPY_DST,
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: crate::view_formats(self.config.format),
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -642,12 +670,21 @@ impl Target {
         };
         let size = (self.config.width, self.config.height);
         let retained = self.retained.as_ref();
+        let mut landed = None;
         if let (Some((moved, scale)), Some(retained), Some(Repaint::Region { .. })) =
             (moved, retained, pending)
         {
-            gpu.renderer
+            landed = gpu
+                .renderer
                 .shift(&gpu.device, &mut encoder, &retained.texture, moved, scale);
         }
+        self.drawn = pending.map(|pending| match (pending, gpu.renderer.scissors()) {
+            // What the copy moved changed where it landed too.
+            (Repaint::Region { .. }, Some(parts)) => {
+                Drew::Parts(parts.iter().copied().chain(landed).collect())
+            }
+            _ => Drew::Everything,
+        });
         let (target, load) = match retained {
             Some(retained) => (
                 &retained.view,

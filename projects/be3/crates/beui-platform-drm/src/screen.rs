@@ -1,6 +1,4 @@
-use beui::{Rect, Vec2, native::WindowOutput, vec2};
-use beui_core::frame_output::Moved;
-use beui_host::{native::Renderer, native::Repaint, native::Repainting};
+use beui::{Rect, Vec2, vec2};
 use smithay::utils::{Physical, Rectangle};
 
 use crate::gpu::{Gpu, Sprite};
@@ -58,9 +56,14 @@ impl Drawn {
 }
 
 pub struct Frame<'a> {
-    pub clear: beui::Color32,
     pub pointer: beui::Pos2,
     pub sprite: Pointer<'a>,
+}
+
+/// The picture of the window a screen shows, as the program drew it last.
+struct Picture {
+    texture: wgpu::Texture,
+    sprite: Sprite,
 }
 
 pub struct Screen {
@@ -70,14 +73,9 @@ pub struct Screen {
     pub rect: Rect,
     pub scale: f32,
     pub zoom: f32,
-    renderer: Renderer,
-    retained: wgpu::Texture,
-    turned: Option<Sprite>,
-    pending: Option<Repaint>,
-    /// What the pending frame moved (a scroll), which `draw` copies on the retained picture
-    /// before it repaints the rest: only while that frame is all that is pending.
-    moved: Option<Moved>,
-    prepared: Option<Repaint>,
+    shown: Option<Picture>,
+    /// Where the picture changed since it was last drawn on the panel, in the panel's pixels.
+    changed: Damage,
     pub cursor: bool,
     drawn_cursor: Option<Rectangle<i32, Physical>>,
     last: Drawn,
@@ -86,12 +84,8 @@ pub struct Screen {
 }
 
 impl Screen {
-    pub fn new(gpu: &Gpu, size: (u32, u32), rotation: Rotation) -> Self {
+    pub fn new(size: (u32, u32), rotation: Rotation) -> Self {
         let picture = rotation.turned(size);
-        let retained = retained(gpu.device(), picture);
-        let turned = (rotation != Rotation::Normal).then(|| gpu.sprite(&retained, true));
-        let mut renderer = Renderer::new(gpu.resources());
-        renderer.set_window(true);
         Self {
             size,
             rotation,
@@ -99,12 +93,8 @@ impl Screen {
             rect: Rect::ZERO,
             scale: 1.0,
             zoom: 1.0,
-            renderer,
-            retained,
-            turned,
-            pending: Some(Repaint::Everything),
-            moved: None,
-            prepared: None,
+            shown: None,
+            changed: None,
             cursor: false,
             drawn_cursor: None,
             last: Drawn::Nothing,
@@ -126,7 +116,7 @@ impl Screen {
         let pixels = be_lib_texture_readback::read(
             gpu.device(),
             gpu.queue(),
-            &self.retained,
+            &self.shown.as_ref()?.texture,
             be_lib_texture_readback::Alpha::Opaque,
         )?;
         Some(beui_runner::renderer::Capture {
@@ -145,38 +135,81 @@ impl Screen {
     }
 
     pub fn invalidate(&mut self) {
-        self.pending = Some(Repaint::Everything);
-        self.moved = None;
+        self.changed = None;
     }
 
-    /// Takes in what `window` changed since it was last drawn: what it moved is copied on the
-    /// retained picture when nothing else is waiting to be drawn and it moved by whole pixels at
-    /// this screen's scale (a mirrored screen's scale need not be the window's), and painted
-    /// again otherwise.
-    pub fn change(&mut self, window: &WindowOutput, background: beui::Color32) {
-        let (repaint, moved) = window.repaint_moving(background);
-        match moved {
-            Some(moved) if self.pending.is_none() && moved.whole_pixels(self.scale * self.zoom) => {
-                self.pending = Some(repaint);
-                self.moved = Some(moved);
-            }
-            _ => {
-                if let Some(unmoved) = self.moved.take() {
-                    self.damage(Repaint::Region {
-                        region: unmoved.to().into(),
-                        background,
-                    });
-                }
-                self.damage(window.repaint(background));
-            }
+    /// Shows `texture`, the picture of its window, which changed in `parts` of its pixels
+    /// (`[x, y, width, height]`) since it was last handed over, or everywhere.
+    pub fn show(&mut self, gpu: &Gpu, texture: &wgpu::Texture, parts: Option<&[[u32; 4]]>) {
+        if self
+            .shown
+            .as_ref()
+            .is_none_or(|shown| shown.texture != *texture)
+        {
+            self.shown = Some(Picture {
+                texture: texture.clone(),
+                sprite: gpu.sprite(texture, true),
+            });
+            self.changed = None;
+            return;
+        }
+        let Some(parts) = parts else {
+            self.changed = None;
+            return;
+        };
+        if let Some(mut changed) = self.changed.take() {
+            let covers = self.covers(texture);
+            let parts = parts.iter();
+            changed.extend(parts.map(|part| self.panel_part(texture, covers, *part)));
+            self.changed = Some(changed);
         }
     }
 
-    pub fn damage(&mut self, repaint: Repaint) {
-        self.pending = Some(match self.pending.take() {
-            Some(pending) => pending.union(repaint),
-            None => repaint,
-        });
+    /// Shows nothing, as where no window is.
+    pub fn clear(&mut self) {
+        if self.shown.take().is_some() {
+            self.changed = None;
+        }
+    }
+
+    /// How much of the screen's upright picture `texture` covers, from its top left: all of it,
+    /// but on a mirror, which shows another display's window at a scale of its own.
+    fn covers(&self, texture: &wgpu::Texture) -> Vec2 {
+        match (texture.width(), texture.height()) == self.picture {
+            true => self.picture_size(),
+            false => self.rect.size() * self.scale,
+        }
+    }
+
+    /// Where `part` of `texture`, which `covers` that much of the picture, is on the panel.
+    fn panel_part(
+        &self,
+        texture: &wgpu::Texture,
+        covers: Vec2,
+        [x, y, width, height]: [u32; 4],
+    ) -> Rectangle<i32, Physical> {
+        let size = vec2(texture.width() as f32, texture.height() as f32);
+        let mut part = [
+            x as f32 / size.x * covers.x,
+            y as f32 / size.y * covers.y,
+            (x + width) as f32 / size.x * covers.x,
+            (y + height) as f32 / size.y * covers.y,
+        ];
+        if covers != size {
+            // Scaled, each pixel is blended with those beside it.
+            part = [part[0] - 1.0, part[1] - 1.0, part[2] + 1.0, part[3] + 1.0];
+        }
+        self.within_panel(self.on_panel(part))
+    }
+
+    /// The panel's whole pixels `rect` touches.
+    fn within_panel(&self, [left, top, right, bottom]: [f32; 4]) -> Rectangle<i32, Physical> {
+        let (width, height) = (self.size.0 as f32, self.size.1 as f32);
+        let left = left.floor().clamp(0.0, width) as i32;
+        let top = top.floor().clamp(0.0, height) as i32;
+        let right = right.ceil().clamp(0.0, width) as i32;
+        let bottom = bottom.ceil().clamp(0.0, height) as i32;
+        Rectangle::new((left, top).into(), (right - left, bottom - top).into())
     }
 
     pub fn hurry(&mut self) {
@@ -190,26 +223,11 @@ impl Screen {
     }
 
     pub fn dirty(&self) -> bool {
-        self.prepared.is_some() || self.cursor || self.settling != Drawn::Nothing
-    }
-
-    pub fn prepare(&mut self, gpu: &Gpu, output: &WindowOutput) {
-        let Some(repaint) = self.pending else {
-            return;
-        };
-        let physical = self.picture_size();
-        self.prepared = Some(self.renderer.prepare(
-            gpu.device(),
-            gpu.queue(),
-            output,
-            physical,
-            self.scale * self.zoom,
-            repaint,
-        ));
-    }
-
-    pub fn size(&self) -> Vec2 {
-        self.picture_size() / self.scale
+        self.changed
+            .as_ref()
+            .is_none_or(|changed| !changed.is_empty())
+            || self.cursor
+            || self.settling != Drawn::Nothing
     }
 
     pub fn draw(
@@ -218,78 +236,41 @@ impl Screen {
         frame: &Frame<'_>,
         target: &wgpu::Texture,
     ) -> (wgpu::CommandBuffer, Damage) {
-        let device = gpu.device();
-        let queue = gpu.queue();
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("output"),
-        });
-        let mut damage = Some(Vec::new());
-        if let Some(effective) = self.prepared.take() {
-            self.pending = None;
-            let moved = self
-                .moved
-                .take()
-                .filter(|_| matches!(effective, Repaint::Region { .. }));
-            let scale = self.scale * self.zoom;
-            // Where the copy landed changed on the panel too.
-            let landed = moved.and_then(|moved| {
-                self.renderer
-                    .shift(device, &mut encoder, &self.retained, moved, scale)
+        let mut encoder = gpu
+            .device()
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("output"),
             });
-            damage = match (effective, self.renderer.scissors()) {
-                (Repaint::Region { .. }, Some(scissors)) => Some(
-                    scissors
-                        .iter()
-                        .chain(landed.as_ref())
-                        .map(|[x, y, width, height]| {
-                            let [left, top, right, bottom] = self.on_panel([
-                                *x as f32,
-                                *y as f32,
-                                (*x + *width) as f32,
-                                (*y + *height) as f32,
-                            ]);
-                            Rectangle::new(
-                                (left as i32, top as i32).into(),
-                                ((right - left) as i32, (bottom - top) as i32).into(),
-                            )
-                        })
-                        .collect(),
-                ),
-                _ => None,
-            };
-            let load = match effective {
-                Repaint::Region { .. } => wgpu::LoadOp::Load,
-                Repaint::Everything => {
-                    wgpu::LoadOp::Clear(beui_host::native::wgpu_color(frame.clear))
-                }
-            };
-            let view = self
-                .retained
-                .create_view(&wgpu::TextureViewDescriptor::default());
-            self.renderer
-                .render(device, queue, &mut encoder, &view, self.picture, load);
-        }
+        let mut damage = self.changed.replace(Vec::new());
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-        match &self.turned {
-            None => encoder.copy_texture_to_texture(
-                self.retained.as_image_copy(),
-                target.as_image_copy(),
-                wgpu::Extent3d {
-                    width: self.size.0,
-                    height: self.size.1,
-                    depth_or_array_layers: 1,
-                },
-            ),
-            Some(turned) => {
-                let (width, height) = (self.size.0 as f32, self.size.1 as f32);
-                gpu.paint_sprite(
-                    &mut encoder,
-                    &view,
-                    self.size,
-                    [0.0, 0.0, width, height],
-                    turned,
-                    self.rotation,
+        match &self.shown {
+            Some(shown)
+                if self.rotation == Rotation::Normal
+                    && (shown.texture.width(), shown.texture.height()) == self.size =>
+            {
+                encoder.copy_texture_to_texture(
+                    shown.texture.as_image_copy(),
+                    target.as_image_copy(),
+                    wgpu::Extent3d {
+                        width: self.size.0,
+                        height: self.size.1,
+                        depth_or_array_layers: 1,
+                    },
                 );
+            }
+            shown => {
+                clear(&mut encoder, &view);
+                if let Some(shown) = shown {
+                    let covers = self.covers(&shown.texture);
+                    gpu.paint_sprite(
+                        &mut encoder,
+                        &view,
+                        self.size,
+                        self.on_panel([0.0, 0.0, covers.x, covers.y]),
+                        &shown.sprite,
+                        self.rotation,
+                    );
+                }
             }
         }
         let cursor = self.paint_cursor(gpu, &mut encoder, &view, frame);
@@ -330,37 +311,27 @@ impl Screen {
             return None;
         }
         let rect = self.on_panel(rect);
-        let (width, height) = (self.size.0 as f32, self.size.1 as f32);
         gpu.paint_sprite(encoder, view, self.size, rect, sprite, self.rotation);
-        let left = rect[0].floor().max(0.0) as i32;
-        let top = rect[1].floor().max(0.0) as i32;
-        let right = rect[2].ceil().min(width) as i32;
-        let bottom = rect[3].ceil().min(height) as i32;
-        Some(Rectangle::new(
-            (left, top).into(),
-            (right - left, bottom - top).into(),
-        ))
+        Some(self.within_panel(rect))
     }
 }
 
-fn retained(device: &wgpu::Device, size: (u32, u32)) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("output frame"),
-        size: wgpu::Extent3d {
-            width: size.0.max(1),
-            height: size.1.max(1),
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    })
+/// Clears what the picture does not cover: all of a screen showing none, and what a mirror of
+/// another shape leaves.
+fn clear(encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("output clear"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    });
 }
 
 #[cfg(test)]
