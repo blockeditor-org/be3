@@ -386,6 +386,7 @@ pub fn power_availability(
         log_out: available.log_out,
         session: true,
         ending: None,
+        too_late: false,
     }
 }
 

@@ -1765,6 +1765,7 @@ struct PowerAvailability
   5 log_out
   6 session
   7 ending
+  8 too_late
 
 struct PowerPowerWatchNewArgs
 

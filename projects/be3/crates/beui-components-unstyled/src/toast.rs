@@ -2,7 +2,7 @@ use crate::layer_policy::LayerPolicy;
 use be_lib_motion::SpringMotion;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::layer_stack::Overlay;
 use crate::settle::{Settle, use_settle};
@@ -83,7 +83,6 @@ struct Stack {
     toasts: Memo<Vec<Toast>>,
     shown: Signal<Vec<Toast>>,
     off: Stored<RefCell<Vec<u64>>>,
-    duration: Prop<Option<Duration>>,
     swipe: Swipe,
     label: Memo<String>,
     on_dismiss: Callback<u64>,
@@ -100,6 +99,8 @@ impl Stack {
 #[derive(Clone, Copy)]
 pub struct ToastHandle {
     pub toast: ReadSignal<Toast>,
+    /// Whether the person may put it away without answering it.
+    pub dismissable: bool,
     pub dismiss: Callback<()>,
     pub activate: Callback<()>,
     pub act: Callback<String>,
@@ -122,12 +123,13 @@ pub struct ToastHandle {
 /// otherwise it springs back from that speed. A dismiss (its handle's or its
 /// time running out) sends it off from rest, or, while it is held, once it is
 /// let go, at the speed it is let go at. A toast taken out of `toasts` slides
-/// off the same way before it goes; one dismissed and kept collapses.
+/// off the same way before it goes; one dismissed and kept collapses, and one changed before it
+/// is off comes back. Without `on_dismiss` the toasts ask something only their own actions
+/// answer: none is swiped, and their face offers no other way out (`ToastHandle::dismissable`).
 #[component]
 pub fn Toasts(
     anchor: Prop<OverlayAnchor>,
     toasts: Prop<Vec<Toast>>,
-    #[prop(default = Some(TOAST_DURATION))] duration: Prop<Option<Duration>>,
     edge: Prop<Edge>,
     #[prop(default = String::from("Notifications"))] label: Prop<String>,
     #[prop(default = TOAST_LIMIT)] limit: Prop<usize>,
@@ -171,7 +173,6 @@ pub fn Toasts(
         toasts,
         shown,
         off,
-        duration,
         swipe: Swipe {
             settle: use_settle(),
             side,
@@ -222,73 +223,6 @@ fn keep_leaving(shown: &[Toast], wanted: Vec<Toast>, off: &mut Vec<u64>) -> Vec<
     next
 }
 
-/// A toast nothing answers, shown a moment each time `shown` fires: it holds for `duration` from
-/// the last time, then fades over `fade`. It takes no press and no focus.
-#[component]
-pub fn BriefToast(
-    anchor: Prop<OverlayAnchor>,
-    placement: Placement,
-    shown: Trigger,
-    duration: Duration,
-    fade: Duration,
-    /// Draws it at the opacity it is given.
-    #[prop(children)]
-    face: RenderFn<ReadSignal<f32>, NodeId>,
-) -> NodeId {
-    let since = StoredCell::new(None::<Instant>);
-    let opacity = create_signal(0.0_f32);
-    let step = move |at: Instant| {
-        let Some(started) = since.get() else {
-            return false;
-        };
-        let progress = tween(
-            at.saturating_duration_since(started)
-                .saturating_sub(duration)
-                .as_secs_f32(),
-            fade.as_secs_f32(),
-            Easing::Linear,
-        );
-        opacity.set(1.0 - progress);
-        progress < 1.0
-    };
-    let fading = create_animation(
-        move |frame| step(frame.now),
-        move || {
-            since.set(None);
-            opacity.set(0.0);
-        },
-    );
-    let ticking = create_timer(move || {
-        fading.start();
-        if fading.running() && !step(now()) {
-            fading.finish();
-        }
-        None
-    });
-    create_effect_on_change(
-        move || shown.track(),
-        move |_, _| {
-            fading.stop();
-            since.set(Some(now()));
-            opacity.set(1.0);
-            ticking.restart(duration);
-        },
-    );
-    let open = create_memo(move || opacity.get() > 0.0);
-    view! {
-        <Overlay
-            anchor
-            placement
-            policy=LayerPolicy::Inert
-            level=LayerLevel::Top
-            contains_focus=false
-            open
-        >|| {
-            face.call(opacity.read_only())
-        }</Overlay>
-    }
-}
-
 /// The live region a stack's toasts are read from as they come, around the list of them.
 #[component]
 pub fn ToastLog(children: Child) -> NodeId {
@@ -328,6 +262,8 @@ struct Held {
     finger: bool,
     /// Dismissed, or taken away by its owner: it goes once let go, whatever way.
     dismissed: bool,
+    /// It goes because its time ran out, and nobody sent it off.
+    expired: bool,
     gone: bool,
 }
 
@@ -398,6 +334,7 @@ impl Motion {
         let heading = {
             let mut held = self.held.borrow_mut();
             held.dismissed = true;
+            held.expired = false;
             held.heading
         };
         // One already on its way off keeps going.
@@ -407,10 +344,27 @@ impl Motion {
         }
     }
 
+    /// Its time ran out.
+    fn expire(&self) {
+        let leaving = {
+            let held = self.held.borrow();
+            held.dismissed || held.heading != Heading::Rest
+        };
+        if !leaving {
+            self.dismiss();
+            self.held.borrow_mut().expired = true;
+        }
+    }
+
+    /// Brings back one on its way off, unless its owner took it away.
     fn recall(&self) {
         let velocity = {
             let mut held = self.held.borrow_mut();
+            if held.heading == Heading::Rest && !held.dismissed {
+                return;
+            }
             held.dismissed = false;
+            held.expired = false;
             held.motion.velocity
         };
         self.head(Heading::Rest, velocity);
@@ -443,7 +397,10 @@ impl Motion {
             (far || thrown) && velocity * away > -TOAST_SWIPE_SPEED,
             dismissed,
         ) {
-            (true, _) => Heading::Off(away),
+            (true, _) => {
+                self.held.borrow_mut().expired = false;
+                Heading::Off(away)
+            }
             (false, true) => Heading::Off(match (velocity == 0.0, offset == 0.0) {
                 (false, _) => velocity.signum(),
                 (true, false) => away,
@@ -565,7 +522,6 @@ pub fn ToastItem(
         toasts,
         shown,
         off,
-        duration,
         swipe,
         on_dismiss,
         on_action,
@@ -598,6 +554,7 @@ pub fn ToastItem(
             mouse: None,
             finger: false,
             dismissed: false,
+            expired: false,
             gone: false,
         }),
         animation: Cell::new(None),
@@ -610,14 +567,21 @@ pub fn ToastItem(
     );
     motion.with(|motion| motion.animation.set(Some(animation)));
     let expiry = create_timer(move || {
-        motion.value().dismiss();
+        motion.value().expire();
         None
     });
     create_effect_on(
-        move || toast.with(Toast::expires).then(|| duration.get()).flatten(),
-        move |lasts, _| match *lasts {
-            Some(lasts) => expiry.restart(lasts),
-            None => expiry.stop(),
+        move || toast.with(Toast::expires),
+        move |&expires, was| {
+            match expires {
+                true => expiry.restart(TOAST_DURATION),
+                false => expiry.stop(),
+            }
+            // What it says now is new to a person who let its time run out, not to one who
+            // sent it off.
+            if was.is_some() && motion.value().held.borrow().expired {
+                motion.value().recall();
+            }
         },
     );
     create_effect_on(
@@ -641,8 +605,10 @@ pub fn ToastItem(
             node
         })
     }));
+    let dismissable = !on_dismiss.is_empty();
     let handle = ToastHandle {
         toast,
+        dismissable,
         dismiss: Callback::new(move |()| motion.value().dismiss()),
         activate: Callback::new(move |()| on_activate.call(id)),
         act: Callback::new(move |key: String| on_action.call((id, key))),
@@ -655,23 +621,10 @@ pub fn ToastItem(
             false => 0.0,
         }
     });
-    let press = crate::Press::new()
-        .on_press(move |press: PointerPress| motion.value().press(press))
-        .listening(gestures::scroll_drag(
-            Some(Direction::Horizontal),
-            move |gesture: DragGesture| motion.value().finger(gesture),
-        ));
-    let gesture = crate::Drag::new()
-        .on_drag(move |press: PointerPress| motion.value().drag(press))
-        .press(
-            press
-                .on_pressed_change(move |active: bool| {
-                    if !active {
-                        motion.value().let_go(false);
-                    }
-                })
-                .on_cancel(move || motion.value().let_go(true)),
-        );
+    let gesture = match dismissable {
+        true => swipes(motion),
+        false => crate::Drag::new(),
+    };
     let item = view! {
         <Interactive
             presses={gesture.presses()}
@@ -691,6 +644,25 @@ pub fn ToastItem(
     view! {
         <Frame collapsed={gone}>{item}</Frame>
     }
+}
+
+/// A drag across a toast carries it.
+fn swipes(motion: Stored<Motion>) -> crate::Drag {
+    let press = crate::Press::new()
+        .on_press(move |press: PointerPress| motion.value().press(press))
+        .listening(gestures::scroll_drag(
+            Some(Direction::Horizontal),
+            move |gesture: DragGesture| motion.value().finger(gesture),
+        ))
+        .on_pressed_change(move |active: bool| {
+            if !active {
+                motion.value().let_go(false);
+            }
+        })
+        .on_cancel(move || motion.value().let_go(true));
+    crate::Drag::new()
+        .on_drag(move |press: PointerPress| motion.value().drag(press))
+        .press(press)
 }
 
 fn spoken(toast: &Toast) -> String {

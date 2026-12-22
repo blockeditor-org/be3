@@ -51,11 +51,13 @@ pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
     });
 }
 
+/// Asks whether to go on ending the session while programs are still open, until it can no longer
+/// be stopped.
 #[component]
 pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
     let editor = workspace.editor();
     let power = editor.watch::<PowerWatch>();
-    let ending = create_memo(move || power.with(|power| power.ending));
+    let ending = create_memo(move || power.with(|power| power.ending.filter(|_| !power.too_late)));
     let names = create_memo(move || workspace.running_names());
     let toasts = create_memo(move || {
         let ending = ending.get()?;
@@ -84,7 +86,6 @@ pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
             anchor={move || OverlayAnchor::Rect(area.get())}
             edge=Edge::Top
             toasts={move || toasts.get().into_iter().collect::<Vec<_>>()}
-            on_dismiss={move |_: u64| answer(EndingAnswer::Cancel)}
             on_action={move |(_, key): (u64, String)| answer(match key == NOW {
                 true => EndingAnswer::EndNow,
                 false => EndingAnswer::Cancel,
