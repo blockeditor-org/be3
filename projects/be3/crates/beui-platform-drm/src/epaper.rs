@@ -1,9 +1,6 @@
-use std::cell::Cell;
 use std::ffi::OsStr;
-use std::rc::Rc;
 use std::time::Duration;
 
-use be_lib_window_system::app::Waker;
 use rustix::ioctl::{Opcode, Setter, Updater, ioctl, opcode};
 use smithay::backend::drm::DrmDeviceFd;
 use smithay::reexports::drm::Device as _;
@@ -41,32 +38,6 @@ struct RectHints {
 
 const GLOBAL_REFRESH: Opcode = opcode::read_write::<GlobalRefresh>(b'd', DRM_COMMAND_BASE);
 const RECT_HINTS: Opcode = opcode::write::<RectHints>(b'd', DRM_COMMAND_BASE + 3);
-
-/// The e-paper panel's handle, for be-host's refresh button. `refresh` runs the
-/// driver's global refresh (GC16), the flashing full redraw that clears ghosts.
-#[derive(Clone)]
-pub struct Epaper {
-    refreshes: Rc<Cell<bool>>,
-    waker: Waker,
-}
-
-impl Epaper {
-    pub(crate) fn new(waker: Waker) -> Self {
-        Self {
-            refreshes: Rc::default(),
-            waker,
-        }
-    }
-
-    pub fn refresh(&self) {
-        self.refreshes.set(true);
-        self.waker.wake();
-    }
-
-    pub(crate) fn take_refresh(&self) -> bool {
-        self.refreshes.take()
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Change {

@@ -26,7 +26,6 @@ mod swapchain;
 mod wake;
 
 pub use display::{DisplayControl, Monitor};
-pub use epaper::Epaper;
 pub use flips::{Flip, Flips};
 pub use gpu::{CursorImage, SoftwareCursor};
 pub use input::{InputControl, InputFilter, RawInput, SharedFilter};
