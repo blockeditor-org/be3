@@ -2696,8 +2696,8 @@ impl frames::exports::Guest for Root {
             root.heard(&drawn.own);
             root.heard(&given);
             // The palette gone, the screen its row runs on heard it has the keyboard.
-            if let Some(Picked { app, screen, id }) = root.picked.take() {
-                app.run_action(screen, id);
+            if let Some(Picked { app, view, id }) = root.picked.take() {
+                app.run_action(view, id, None);
             }
             let presented = root.settle_presenting();
             root.heard(&presented);

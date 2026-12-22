@@ -58,29 +58,14 @@ struct AccountStorageUsageWatchNewArgs
 
 struct AccountStorageUsageWatchNextArgs
 
-enum Action
-  1 Click
-  2 Focus
-  3 Blur
-  4 Collapse
-  5 Expand
-  6 CustomAction
-  7 Decrement
-  8 Increment
-  9 HideTooltip
-  10 ShowTooltip
-  11 ReplaceSelectedText
-  12 ScrollDown
-  13 ScrollLeft
-  14 ScrollRight
-  15 ScrollUp
-  16 ScrollIntoView
-  17 ScrollToPoint
-  18 SetScrollOffset
-  19 SetTextSelection
-  20 SetSequentialFocusNavigationStartingPoint
-  21 SetValue
-  22 ShowContextMenu
+struct Action
+  1 id
+  2 label
+  3 glyph
+  4 shortcut
+  5 enabled
+  6 checked
+  7 live
 
 enum ActionData
   1 CustomAction
@@ -92,11 +77,20 @@ enum ActionData
   7 SetScrollOffset
   8 SetTextSelection
 
+enum ActionOf
+  1 Child
+  2 DockTab
+
 struct ActionRequest
   1 action
   2 target_tree
   3 target_node
   4 data
+
+struct ActionRun
+  1 of
+  2 id
+  3 anchor
 
 struct AnchorSpace
   1 to_host
@@ -142,8 +136,10 @@ struct AppNodeActionArgs
   2 request
 
 struct AppRunActionArgs
-  1 screen
+  1 retired screen
   2 id
+  3 view
+  4 anchor
 
 struct AppScreensArgs
   1 screens
@@ -431,11 +427,6 @@ enum ChildLayer
   1 Below
   2 Above
 
-struct ChildMenuChoice
-  1 child
-  2 id
-  3 anchor
-
 enum ChildMode
   1 Passive
   2 Preview
@@ -482,27 +473,30 @@ struct ChildStatus
   2 view
   3 child
   4 available
-  5 intrinsic
+  5 retired intrinsic
   6 active
   7 interaction
   8 capabilities
   9 resize
   10 error
-  11 menu
+  11 retired menu
   12 creation
   13 preview
-  14 dialog
+  14 retired dialog
   15 picked
-  16 card
+  16 retired card
   17 title
   18 icon
   19 group
   20 raised
   21 rung
   22 minimized
-  23 fullscreen
+  23 retired fullscreen
   24 notice
   25 menu_asked
+  26 state
+  27 frame
+  28 answer
 
 struct ClipOffer
   1 serial
@@ -550,15 +544,6 @@ struct DebugTemplate
   1 editor
   2 template
 
-struct DescribedAction
-  1 id
-  2 label
-  3 glyph
-  4 shortcut
-  5 enabled
-  6 checked
-  7 live
-
 struct Description
   1 tree
   2 kept
@@ -575,10 +560,6 @@ struct DialogFrame
 struct DialogRequest
   1 block
   2 dialog
-
-struct DialogStatus
-  1 handles_dismiss
-  2 answer
 
 struct DisplaysDesktopBarWatchNewArgs
 
@@ -647,12 +628,6 @@ struct DockChildHosted
   1 child
   2 hold
   3 seen
-
-struct DockChildPick
-  1 child
-  2 tab
-  3 id
-  4 anchor
 
 struct DockChildRequest
   1 child
@@ -778,7 +753,7 @@ enum DockMessage
   2 Request
   3 Host
   4 Close
-  5 Pick
+  5 retired Pick
 
 enum DockMode
   1 Tiled
@@ -846,7 +821,8 @@ struct DockTab
   5 closable
   6 back_closes
   7 unread
-  8 menu
+  8 retired menu
+  9 view
 
 struct DockTabPath
   1 via
@@ -872,6 +848,10 @@ struct DockWindow
   3 placed
   4 hidden
 
+struct DockedTab
+  1 child
+  2 tab
+
 struct DragOver
   1 view
   2 pos
@@ -888,6 +868,15 @@ enum DropAction
   2 Copy
   3 Reference
 
+struct EditorContext
+  1 editable
+  2 presenting
+  3 presence
+  4 focus
+  5 hosting
+  6 size
+  7 artifact
+
 struct EditorDescriptor
   1 editor
   2 edits
@@ -897,24 +886,40 @@ struct EditorDescriptor
   6 exporters
 
 enum EditorEvent
-  1 MenuPick
+  1 retired MenuPick
   2 ChildDetails
   3 ChildFocused
-  4 SetEditable
-  5 PresentingChanged
-  6 Presence
-  7 FocusChanged
-  8 Resized
+  4 retired SetEditable
+  5 retired PresentingChanged
+  6 retired Presence
+  7 retired FocusChanged
+  8 retired Resized
   9 Drag
-  10 ArtifactSettings
+  10 retired ArtifactSettings
   11 Dismiss
   12 ShowDialog
   13 Reveal
   14 Member
   15 Channel
-  16 Hosting
+  16 retired Hosting
+  17 StopPresenting
 
 newtype EditorInstanceId
+
+struct EditorReport
+  1 instance
+  2 state
+
+struct EditorState
+  1 intrinsic
+  2 accepts_drag
+  3 focus
+  4 handles_dismiss
+  5 card
+  6 presents
+  7 artifact
+  8 artifact_failure
+  9 artifact_draft
 
 enum EndingAnswer
   1 Cancel
@@ -966,7 +971,7 @@ struct FrameReport
   9 drawing
   10 claims
   11 description
-  12 actions
+  12 retired actions
   13 anchored
   14 work_area
   15 backdrop
@@ -1312,6 +1317,8 @@ struct LayoutCommit
   5 children
   6 window_requests
   7 docks
+  8 editors
+  9 views
 
 enum LinkAdmits
   1 Members
@@ -1368,40 +1375,18 @@ struct MemberSaid
   1 member
   2 payload
 
+struct MenuAction
+  1 id
+  2 label
+  3 radio
+  4 pin
+
 struct MenuAsk
   1 asked
   2 at
 
-enum MenuCheck
-  1 None
-  2 Checkbox
-  3 Radio
-
-struct MenuChoice
-  1 view
-  2 id
-  3 anchor
-
-struct MenuCommand
-  1 id
-  2 label
-  3 glyph
-  4 enabled
-  5 check
-  6 shortcut
-  7 pin
-
-struct MenuHeading
-  1 id
-  2 label
-  3 glyph
-
-struct MenuItem
-  1 depth
-  2 kind
-
-enum MenuItemKind
-  1 Command
+enum MenuEntry
+  1 Action
   2 Submenu
   3 Separator
 
@@ -1411,9 +1396,11 @@ enum MenuPin
   3 Label
   4 Title
 
-struct MenuSet
-  1 view
-  2 items
+struct MenuSubmenu
+  1 id
+  2 label
+  3 glyph
+  4 entries
 
 struct NetworkFetchBodyArgs
 
@@ -1431,6 +1418,30 @@ struct Node
   3 actions
   4 flags
   5 properties
+
+enum NodeAction
+  1 Click
+  2 Focus
+  3 Blur
+  4 Collapse
+  5 Expand
+  6 CustomAction
+  7 Decrement
+  8 Increment
+  9 HideTooltip
+  10 ShowTooltip
+  11 ReplaceSelectedText
+  12 ScrollDown
+  13 ScrollLeft
+  14 ScrollRight
+  15 ScrollUp
+  16 ScrollIntoView
+  17 ScrollToPoint
+  18 SetScrollOffset
+  19 SetTextSelection
+  20 SetSequentialFocusNavigationStartingPoint
+  21 SetValue
+  22 ShowContextMenu
 
 enum NodeFlag
   1 Hidden
@@ -1610,13 +1621,13 @@ struct OpenArtifact
   2 block_type
   3 source
   4 exporter
-  5 data
+  5 retired data
 
 struct OpenBlock
   1 block_id
   2 block_type
   3 view_block
-  4 editable
+  4 retired editable
   5 page_origin
   6 host_palette
 
@@ -1631,7 +1642,7 @@ struct OpenExport
 struct OpenHost
   1 block_id
   2 block_type
-  3 editable
+  3 retired editable
 
 struct OpenJoin
   1 block_id
@@ -1667,6 +1678,7 @@ struct Opening
   5 client_id
   6 offers_share
   7 kind
+  8 context
 
 enum OpeningKind
   1 Block
@@ -2167,33 +2179,39 @@ enum ShellDialog
   2 Export
   3 Close
 
+struct ShellEditorContextWatchNewArgs
+  1 instance
+
+struct ShellEditorContextWatchNextArgs
+
 enum ShellMessage
-  1 Menu
+  1 retired Menu
   2 Details
-  3 ChildMenuPick
+  3 retired ChildMenuPick
   4 Copy
   5 Paste
   6 DragBlock
-  7 DragAccepted
-  8 IntrinsicSize
+  7 retired DragAccepted
+  8 retired IntrinsicSize
   9 LeaveFrame
   10 ViewStopped
-  11 Present
+  11 retired Present
   12 ChangeView
   13 retired PlayAudio
-  14 Focused
-  15 HandlesDismiss
+  14 retired Focused
+  15 retired HandlesDismiss
   16 CloseDialog
   17 DismissChild
   18 CloseChild
   19 CommitChild
   20 Picked
   21 OpenPalette
-  22 ShowCard
-  23 ArtifactDescribed
-  24 ArtifactEdited
-  25 ArtifactFailed
+  22 retired ShowCard
+  23 retired ArtifactDescribed
+  24 retired ArtifactEdited
+  25 retired ArtifactFailed
   26 ReportFailure
+  27 RunAction
 
 struct ShellTellArgs
   1 instance
@@ -2495,9 +2513,18 @@ struct ViewRef
   1 instance
   2 view
 
+struct ViewReport
+  1 instance
+  2 view
+  3 state
+
 struct ViewSize
   1 screen
   2 logical
+
+struct ViewState
+  1 actions
+  2 menu
 
 struct ViewportMetrics
   1 logical
@@ -2824,6 +2851,8 @@ interface shell
   10 block_types_watch.new
   11 block_types_watch.next
   12 tell
+  13 editor_context_watch.new
+  14 editor_context_watch.next
 
 interface tray
   1 tray_watch.new

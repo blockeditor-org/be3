@@ -1,4 +1,4 @@
-use be_sdk_api::app::{DialogRequest, EditorEvent, MenuChoice};
+use be_sdk_api::app::{DialogRequest, EditorEvent};
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::host_services::embed::Call;
 use be_sdk_api::ops::OpError;
@@ -6,12 +6,12 @@ use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::shell::embed::Call as ShellCall;
-use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, ShellMessage};
+use be_sdk_api::shell_types::{ActionRun, ChildCreation, ClipOffer, ShellMessage};
 use be_sdk_api::{
     BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea, FrameChrome,
-    FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuCommand, MenuEntry, OpenArtifact,
-    OpenBlock, OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput,
-    TopBar, View, ViewId, ViewportMetrics,
+    FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock,
+    OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, View,
+    ViewId, ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
@@ -122,7 +122,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     sound: crate::Sound,
     published: std::collections::HashMap<be_sdk_api::ops::MethodId, Vec<u8>>,
     shown_catalog: Option<Catalog>,
-    menu: Vec<MenuEntry>,
+    /// What the editor last said of its views (`layout-commit.views`).
+    view_states: BTreeMap<ViewId, be_sdk_api::ViewState>,
     docked: bool,
     anchor_space: Option<be_sdk_api::AnchorSpace>,
     /// The part of its world the host's camera shows the editor, sent with its screen
@@ -142,10 +143,11 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     views_children: Vec<(ViewId, Vec<ChildPlacement>)>,
     occluders: Vec<Occluder>,
     report: Option<FrameReport>,
-    actions: Vec<be_sdk_api::DescribedAction>,
     window: be_sdk_api::WindowRequests,
     /// What the editor last said of itself (`layout-commit.editors`).
     said: EditorState,
+    /// How often it said something of itself or of a view.
+    reported: usize,
     /// What the host says of the editor.
     context: EditorContext,
     exited: bool,
@@ -527,7 +529,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             sound,
             published: std::collections::HashMap::new(),
             shown_catalog: None,
-            menu: Vec::new(),
+            view_states: BTreeMap::new(),
             docked: false,
             anchor_space: None,
             view_frame: None,
@@ -543,9 +545,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             views_children: Vec::new(),
             occluders: Vec::new(),
             report: None,
-            actions: Vec::new(),
             window: be_sdk_api::WindowRequests::default(),
             said: EditorState::default(),
+            reported: 0,
             context,
             exited: false,
             draft: data,
@@ -761,19 +763,35 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self
     }
 
-    pub fn menu(&self) -> &[MenuEntry] {
-        &self.menu
+    fn main_view(&self) -> &be_sdk_api::ViewState {
+        static NOTHING: be_sdk_api::ViewState = be_sdk_api::ViewState {
+            actions: Vec::new(),
+            menu: Vec::new(),
+        };
+        self.view_states.get(&ViewId::MAIN).unwrap_or(&NOTHING)
     }
 
-    pub fn menu_entry(&self, id: &str) -> MenuCommand {
-        MenuEntry::command(&self.menu, id).unwrap_or_else(|| panic!("the menu offers no {id:?}"))
+    pub fn menu(&self) -> &[MenuEntry] {
+        &self.main_view().menu
+    }
+
+    /// The action the menu names `id`, as the menu shows it.
+    pub fn menu_entry(&self, id: &str) -> be_sdk_api::Action {
+        let view = self.main_view();
+        let named = MenuEntry::action(&view.menu, id)
+            .unwrap_or_else(|| panic!("the menu offers no {id:?}"));
+        let mut action = action_of(view, id);
+        if let Some(label) = &named.label {
+            action.label.clone_from(label);
+        }
+        action
     }
 
     pub fn menu_ids(&self) -> Vec<String> {
         fn collect(entries: &[MenuEntry], ids: &mut Vec<String>) {
             for entry in entries {
                 match entry {
-                    MenuEntry::Command(command) => ids.push(command.id.clone()),
+                    MenuEntry::Action(action) => ids.push(action.id.clone()),
                     MenuEntry::Submenu(submenu) => {
                         ids.push(submenu.id.clone());
                         collect(&submenu.entries, ids);
@@ -783,19 +801,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             }
         }
         let mut ids = Vec::new();
-        collect(&self.menu, &mut ids);
+        collect(self.menu(), &mut ids);
         ids
     }
 
     pub fn pick_menu(&mut self, id: &str) {
         self.menu_entry(id);
-        let id = id.to_owned();
-        self.tell(vec![EditorEvent::MenuPick(MenuChoice {
-            view: ViewId::MAIN,
-            id,
-            anchor: None,
-        })]);
-        self.run();
+        self.run_action(id);
     }
 
     pub fn set_chrome(&mut self, drawn: bool) {
@@ -827,6 +839,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// What the editor last said of itself.
     pub fn said(&self) -> &EditorState {
         &self.said
+    }
+
+    /// How often the editor said something of itself or of a view since the last call.
+    pub fn take_reported(&mut self) -> usize {
+        std::mem::take(&mut self.reported)
     }
 
     /// Changes what the host says of the editor, as be-host does.
@@ -1378,19 +1395,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     fn committed(&mut self, commit: LayoutCommit) {
         self.docks.extend(commit.docks);
+        self.reported += commit.editors.len() + commit.views.len();
         for report in commit.editors {
             self.said = report.state;
             if let Some(draft) = &self.said.artifact_draft {
                 self.draft.clone_from(draft);
             }
         }
-        for report in commit
-            .views
-            .into_iter()
-            .filter(|report| report.view.is_main())
-        {
-            self.menu = MenuEntry::nest(report.state.menu)
-                .unwrap_or_else(|error| panic!("the app sent a menu it may not: {error}"));
+        for report in commit.views {
+            self.view_states.insert(report.view, report.state);
         }
         let view = self.view().id;
         let asked = commit.window_requests;
@@ -1425,14 +1438,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 .filter(|placement| !hidden(placement))
                 .collect();
         }
-        if let Some(mut report) = commit
+        if let Some(report) = commit
             .reports
             .into_iter()
             .find(|report| report.screen == SCREEN)
         {
-            if let Some(actions) = report.actions.take() {
-                self.actions = actions;
-            }
             self.report = Some(report);
         }
         self.desk_intercepts(&commit.windows);
@@ -1724,25 +1734,28 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
-    /// The actions the editor's view last described to the host (`frame-report.actions`), sent
-    /// whether or not the host asks it to describe, as be-host's palette lists them.
-    pub fn described_actions(&self) -> &[be_sdk_api::DescribedAction] {
-        &self.actions
+    /// The actions the editor's view offers (`view-state.actions`), which be-host's palette
+    /// lists the live ones of.
+    pub fn described_actions(&self) -> &[be_sdk_api::Action] {
+        self.view_states
+            .get(&self.view().id)
+            .map_or(&[], |state| &state.actions)
     }
 
-    pub fn described_action(&self, id: &str) -> be_sdk_api::DescribedAction {
-        self.actions
-            .iter()
-            .find(|action| action.id == id)
-            .cloned()
-            .unwrap_or_else(|| panic!("the view describes no action {id:?}"))
+    pub fn described_action(&self, id: &str) -> be_sdk_api::Action {
+        action_of(&self.view_states[&self.view().id], id)
     }
 
-    /// Runs an action by id as the host's palette does (`app.run-action`).
+    /// Runs an action of the editor's view by id, as the host's palette and its menus do
+    /// (`app.run-action`).
     pub fn run_action(&mut self, id: &str) {
         self.wire.app_call(AppCall::RunAction {
-            screen: SCREEN,
+            view: be_sdk_api::ViewRef {
+                instance: INSTANCE,
+                view: self.view().id,
+            },
             id: id.to_owned(),
+            anchor: None,
         });
         self.send();
         self.run();
@@ -1894,9 +1907,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
-    pub fn take_child_menu_picks(&mut self) -> Vec<ChildMenuChoice> {
+    /// The commands the editor ran of what it placed.
+    pub fn take_child_runs(&mut self) -> Vec<ActionRun> {
         self.take_shell_messages(|call| match call {
-            ShellMessage::ChildMenuPick(choice) => Some(choice.clone()),
+            ShellMessage::RunAction(run) => Some(run.clone()),
             _ => None,
         })
     }
@@ -2615,6 +2629,13 @@ impl Viewport {
         self.pan = anchor - (anchor - self.pan) * (zoom / self.zoom);
         self.zoom = zoom;
     }
+}
+
+fn action_of(view: &be_sdk_api::ViewState, id: &str) -> be_sdk_api::Action {
+    let action = view.actions.iter().find(|action| action.id == id);
+    action
+        .cloned()
+        .unwrap_or_else(|| panic!("the view offers no action {id:?}"))
 }
 
 fn available_status(view: ViewId, placement: &ChildPlacement) -> ChildStatus {

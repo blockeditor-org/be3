@@ -14,9 +14,14 @@ rename, share, the command palette, the editor's own commands, file details,
 and Close for a child that took the frame over. An editor draws no undo, redo
 or exit buttons of its own.
 
-The menu travels as a tree of `MenuEntry` (flattened on the wire with a
-depth); the framework sends the whole tree again when any entry changes and
-runs the command whose id comes back. The protocol knows nothing of beui.
+The host hears it as the view's `view-state`: `actions`, each command once
+(`Action`: id, label, glyph name, first shortcut, enabled, checked, live), and
+`menu`, a tree of `MenuEntry` that names them by id and says what only a menu
+decides (its own wording, a radio mark, `MenuPin`, submenus, separators). The
+whole state goes again when anything in it changes. Whatever shows a command
+(this menu, a placer's copy of it, a dock tab's, the palette, a driver) runs it
+with one call, `app.run-action(view, id, anchor)`. The protocol knows nothing of
+beui.
 
 An editor adds its part while its view is built:
 `add_to_menu(vec![MenuNode::action(&action), MenuNode::submenu(..), ..])`
@@ -32,10 +37,12 @@ glyph after the title as the cue. The canvas builds
 its frame menu and context menu from the same submenus (`root/menu.rs`); the
 text editor offers what does not fit its bar there.
 
-The placer reads a child's menu as `ChildBlock`'s `handle.menu`. The
-workspace hands it to its dock with `dock_menu`, adding what only it knows
-(References, Referenced by, Access) before File details, so the same menu is
-behind a tab's More on a desktop and the stacked bar on a phone.
+The placer reads a child's menu as `ChildBlock`'s `handle.menu`
+(`ChildState::frame`, mirrored as actions of its own that run the child's with
+`EditorHost::run_action_of`). The workspace hands it to its dock with
+`dock_menu`, adding what only it knows (References, Referenced by, Access)
+before File details, so the same menu is behind a tab's More on a desktop and
+the stacked bar on a phone.
 
 Keys: undo owns Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y for the block only after the
 focused control has had the key (so a text area keeps its own undo).
@@ -247,20 +254,20 @@ beui has no IME output yet, so a beui editor cannot report an IME area.
 
 ## Actions and the palette
 
-Each composited view's `FrameReport` carries `actions`, the
-`described-action`s of the actions registered in its window (the main view
-also those registered outside any window): id, label, glyph name, first
-shortcut as a `key-chord`, enabled, checked, and `live` (answering where the
-focus is). It is `none` when nothing changed since the view's last report, and
-is sent whether or not anything asks the app to describe: be-sdk-beui-platform
-follows the document's `PublishedActions`, which an effect in beui's action
-registry keeps (`Actions::every_document_action`), so a label or enabled state
-changing sends the list again with no per-frame comparison. The host keeps
-each view's list while it asks the app to draw that view (the main view's
-always), offers a window's or dock view's only while it shows it and an
-anchored view's while it is open, and runs one with `app.run-action(screen, id)`, which
-the guest resolves through `Actions::request_in` and runs only if still
-enabled. `BeuiTest::described_actions` and `run_action` do what the host does.
+Each view's `view-state.actions` lists the actions registered in its window (the
+main view's also those registered outside any window) and those its menu names.
+`live` says whether one answers where the focus is; one only a menu names is not
+live. It is sent whether or not anything asks the app to describe:
+be-sdk-beui-platform follows the document's `PublishedActions`, which an effect
+in beui's action registry keeps (`Actions::every_document_action`), and be-sdk
+compares a view's state with what it last sent only once its actions or menu
+changed, so a keystroke costs nothing here. The root keeps what each view last
+said until its editor closes (`Embedded::actions_of`) and runs one only while
+the view still offers it (`Embedded::run_action`). In the app, an id the view's
+menu names runs as a pick from the menu, with its anchor; any other resolves
+through `Actions::request_in`; both run it only if it is still enabled.
+`BeuiTest::described_actions`, `menu_entry` and `run_action` do what the host
+does.
 
 The root draws the one palette (be-root's `guest/palette.rs`), over every app:
 Ctrl+Shift+P opens it and, pressed again, closes it, as does

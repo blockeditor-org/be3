@@ -1,7 +1,7 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::{
     any::{Any, TypeId},
-    cell::{Cell, RefCell},
+    cell::{Cell, Ref, RefCell},
     rc::Rc,
     sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
@@ -17,13 +17,15 @@ use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragStart, ShellMessage};
+use be_sdk_api::shell_types::{
+    ActionOf, ActionRun, ChildCreation, ClipOffer, DragStart, ShellMessage,
+};
 use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
-    LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage,
-    ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, Watched,
+    LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, ShareLink,
+    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -684,9 +686,11 @@ pub struct EditorHost {
     presenting: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
-    menus: Rc<RefCell<std::collections::BTreeMap<ViewId, Vec<MenuEntry>>>>,
+    /// Each view's menu, with the actions it names.
+    menus: Rc<RefCell<std::collections::BTreeMap<ViewId, ViewState>>>,
+    /// A menu changed since `take_menus_changed`.
+    menus_changed: Rc<Cell<bool>>,
     menu_picks: Rc<RefCell<Vec<(ViewId, String)>>>,
-    child_anchors: Rc<RefCell<HashMap<ChildId, Rect>>>,
     chrome: Rc<Cell<Option<bool>>>,
     placed_content: Rc<Cell<Option<Rect>>>,
     frame_anchor: Rc<Cell<Option<Rect>>>,
@@ -2560,24 +2564,29 @@ impl EditorHost {
         self.changed();
     }
 
-    pub fn set_menu(&self, view: ViewId, entries: Vec<MenuEntry>) {
+    /// The menu of the editor's view `view`, with the actions it names, whether or not the view
+    /// describes them too (`Frame::actions`).
+    pub fn set_menu(&self, view: ViewId, menu: ViewState) {
         let mut menus = self.menus.borrow_mut();
-        if menus
-            .get(&view)
-            .map_or(entries.is_empty(), |held| *held == entries)
-        {
+        let held = menus.get(&view);
+        if held.map_or(menu.menu.is_empty(), |held| *held == menu) {
             return;
         }
-        match entries.is_empty() {
+        match menu.menu.is_empty() {
             true => menus.remove(&view),
-            false => menus.insert(view, entries),
+            false => menus.insert(view, menu),
         };
         drop(menus);
+        self.menus_changed.set(true);
         self.changed();
     }
 
-    pub(crate) fn menus(&self) -> std::collections::BTreeMap<ViewId, Vec<MenuEntry>> {
-        self.menus.borrow().clone()
+    pub(crate) fn menus(&self) -> Ref<'_, std::collections::BTreeMap<ViewId, ViewState>> {
+        self.menus.borrow()
+    }
+
+    pub(crate) fn take_menus_changed(&self) -> bool {
+        self.menus_changed.take()
     }
 
     pub fn frame_anchor(&self) -> Option<Rect> {
@@ -2631,20 +2640,16 @@ impl EditorHost {
         taken
     }
 
-    pub fn pick_child_menu(&self, child: ChildId, id: String) {
-        let anchor = self.child_anchors.borrow().get(&child).copied();
-        self.tell(ShellMessage::ChildMenuPick(ChildMenuChoice {
-            child,
+    /// Runs the command `id` of what the editor placed, which it shows a menu of: a child's, or
+    /// a tab's of its dock.
+    pub fn run_action_of(&self, of: ActionOf, id: String) {
+        // The session says where that is (`EditorSession::outbound`).
+        self.tell(ShellMessage::RunAction(ActionRun {
+            of,
             id,
-            anchor,
+            anchor: None,
         }));
         self.changed();
-    }
-
-    /// Where, in host coordinates, the children the editor placed are, for the
-    /// anchor of a pick from a child's menu.
-    pub(crate) fn set_child_anchors(&self, anchors: HashMap<ChildId, Rect>) {
-        *self.child_anchors.borrow_mut() = anchors;
     }
 
     pub fn presenting(&self) -> bool {

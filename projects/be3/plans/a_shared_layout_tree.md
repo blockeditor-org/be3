@@ -1,7 +1,6 @@
 # Layout as one shared tree
 
-Depends on: projects/be3/plans/a_smaller_app_protocol.md, steps 2 (state the editor publishes), 4 (actions)
-and 5 (grants); projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6 (the switch on the
+Depends on: projects/be3/plans/a_smaller_app_protocol.md, step 5 (grants); projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6 (the switch on the
 web), 8 (`Reach::Host` removed) and 16 (be-host's own UI deleted), so the dock is changed in the root and
 be-sdk-app-host alone.
 
@@ -38,7 +37,7 @@ need it. What goes is the rest.
 - **A view** is a leaf: something an app draws, placed by whoever holds the node it is in
   (projects/be3/decisions/views_with_exactly_one_placer.md).
 - **A tab** stands for a document: its title, icon, unread count, whether it closes, its actions
-  (the tab's "…" menu, projects/be3/plans/a_smaller_app_protocol.md step 4) and its restore id (below). Its
+  (the tab's "…" menu, a `view-state`) and its restore id (below). Its
   body is any subtree: `Tab[View]` is a plain tab, `Tab[HSplit[DockBar, View]]` a canvas with a
   docked tool bar, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
   the app that owns the tab, and may hold other apps' tabs, as the body owner's rules allow.
@@ -80,7 +79,7 @@ desktop app) for the top-level tree, an app for the body of each of its tabs.
   not own; it hears only that a tab was closed or brought forward, and may ask for either.
 
 The window manager tells each view which of its edges something floats over, and how far, in what
-it tells the editor (projects/be3/plans/a_smaller_app_protocol.md step 2), so a canvas keeps what matters
+it tells the editor (`editor-context`), so a canvas keeps what matters
 clear of a bar over it. This replaces `DockHosted.covers`.
 
 ## Restore ids

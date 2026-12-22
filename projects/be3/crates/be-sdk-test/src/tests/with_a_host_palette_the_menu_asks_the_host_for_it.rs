@@ -51,7 +51,7 @@ fn with_a_host_palette_the_menu_asks_the_host_for_it() {
         !test
             .described_actions()
             .iter()
-            .any(|action| action.id == "editor.palette"),
+            .any(|action| action.live && action.id == "editor.palette"),
         "and lists no palette among the actions the host's palette shows"
     );
 }
