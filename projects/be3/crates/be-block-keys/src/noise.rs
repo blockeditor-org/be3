@@ -23,7 +23,7 @@ use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey, StaticSecret};
 
-use crate::{KeyError, RecoveryPublic, RecoverySecret, aead, random};
+use crate::{KeyError, RecoveryPublic, RecoverySecret, aead, agree, random};
 
 /// What a hosted block's prologue starts with (`hosted_prologue`).
 const HOSTED_INFO: &[u8] = b"be3.hosted.v1";
@@ -239,16 +239,12 @@ impl Symmetric {
     }
 }
 
-/// The shared secret of `secret` and `public`; the caller mixes it in at once, and it is wiped.
-fn dh(secret: &StaticSecret, public: &[u8; 32]) -> [u8; 32] {
-    secret.diffie_hellman(&PublicKey::from(*public)).to_bytes()
-}
-
 impl Symmetric {
-    fn mix_dh(&mut self, secret: &StaticSecret, public: &[u8; 32]) {
-        let mut shared = dh(secret, public);
-        self.mix_key(&shared);
-        wipe(&mut shared);
+    /// Mixes in what `secret` and `public` agree, refusing a low-order `public` as every seal
+    /// does.
+    fn mix_dh(&mut self, secret: &StaticSecret, public: &[u8; 32]) -> Result<(), KeyError> {
+        self.mix_key(&*agree(secret, *public)?);
+        Ok(())
     }
 }
 
@@ -268,13 +264,14 @@ pub struct Initiator {
 
 impl Initiator {
     /// Starts the handshake as `own` to the host whose static key is `host`, under `prologue`
-    /// (`hosted_prologue`), with `payload`: the first message, `-> e, es, s, ss`.
+    /// (`hosted_prologue`), with `payload`: the first message, `-> e, es, s, ss`. Refused for a
+    /// low-order `host`.
     pub fn start(
         own: &RecoverySecret,
         host: &RecoveryPublic,
         prologue: &[u8],
         payload: &[u8],
-    ) -> (Self, Vec<u8>) {
+    ) -> Result<(Self, Vec<u8>), KeyError> {
         let ephemeral = StaticSecret::from(random::<32>());
         Self::start_with(Cipher::XChaChaPoly, ephemeral, own, host, prologue, payload)
     }
@@ -288,25 +285,25 @@ impl Initiator {
         host: &RecoveryPublic,
         prologue: &[u8],
         payload: &[u8],
-    ) -> (Self, Vec<u8>) {
+    ) -> Result<(Self, Vec<u8>), KeyError> {
         let mut symmetric = Symmetric::new(cipher, prologue);
         // The pre-message `<- s`.
         symmetric.mix_hash(&host.0);
         let ephemeral_public = PublicKey::from(&ephemeral).to_bytes();
         let mut message = ephemeral_public.to_vec();
         symmetric.mix_hash(&ephemeral_public);
-        symmetric.mix_dh(&ephemeral, &host.0);
+        symmetric.mix_dh(&ephemeral, &host.0)?;
         message.extend(symmetric.encrypt_and_hash(&own.public().0));
-        symmetric.mix_dh(&own.0, &host.0);
+        symmetric.mix_dh(&own.0, &host.0)?;
         message.extend(symmetric.encrypt_and_hash(payload));
-        (
+        Ok((
             Self {
                 symmetric,
                 ephemeral,
                 own: own.clone(),
             },
             message,
-        )
+        ))
     }
 
     /// Reads the host's answer, `<- e, ee, se`: the channel and the answer's payload. Fails
@@ -320,8 +317,8 @@ impl Initiator {
             .try_into()
             .map_err(|_| KeyError::Corrupt)?;
         symmetric.mix_hash(&theirs);
-        symmetric.mix_dh(&self.ephemeral, &theirs);
-        symmetric.mix_dh(&self.own.0, &theirs);
+        symmetric.mix_dh(&self.ephemeral, &theirs)?;
+        symmetric.mix_dh(&self.own.0, &theirs)?;
         let payload = symmetric.decrypt_and_hash(rest)?;
         let (sending, receiving) = symmetric.split();
         Ok((
@@ -364,13 +361,13 @@ impl Responder {
             .try_into()
             .map_err(|_| KeyError::Corrupt)?;
         symmetric.mix_hash(&their_ephemeral);
-        symmetric.mix_dh(&own.0, &their_ephemeral);
+        symmetric.mix_dh(&own.0, &their_ephemeral)?;
         let sealed_static = take(&mut rest, 32 + TAG_LEN)?;
         let joiner: [u8; 32] = symmetric
             .decrypt_and_hash(sealed_static)?
             .try_into()
             .map_err(|_| KeyError::Corrupt)?;
-        symmetric.mix_dh(&own.0, &joiner);
+        symmetric.mix_dh(&own.0, &joiner)?;
         let payload = symmetric.decrypt_and_hash(rest)?;
         Ok(Self {
             symmetric,
@@ -381,7 +378,7 @@ impl Responder {
     }
 
     /// Answers the joiner, `<- e, ee, se`, with `payload`: the channel and the answer.
-    pub fn accept(self, payload: &[u8]) -> (Channel, Vec<u8>) {
+    pub fn accept(self, payload: &[u8]) -> Result<(Channel, Vec<u8>), KeyError> {
         self.accept_with(StaticSecret::from(random::<32>()), payload)
     }
 
@@ -390,15 +387,15 @@ impl Responder {
         mut self,
         ephemeral: StaticSecret,
         payload: &[u8],
-    ) -> (Channel, Vec<u8>) {
+    ) -> Result<(Channel, Vec<u8>), KeyError> {
         let ephemeral_public = PublicKey::from(&ephemeral).to_bytes();
         let mut message = ephemeral_public.to_vec();
         self.symmetric.mix_hash(&ephemeral_public);
-        self.symmetric.mix_dh(&ephemeral, &self.their_ephemeral);
-        self.symmetric.mix_dh(&ephemeral, &self.joiner.0);
+        self.symmetric.mix_dh(&ephemeral, &self.their_ephemeral)?;
+        self.symmetric.mix_dh(&ephemeral, &self.joiner.0)?;
         message.extend(self.symmetric.encrypt_and_hash(payload));
         let (receiving, sending) = self.symmetric.split();
-        (
+        Ok((
             Channel::new(
                 self.symmetric.cipher,
                 sending,
@@ -406,7 +403,7 @@ impl Responder {
                 self.symmetric.hash,
             ),
             message,
-        )
+        ))
     }
 }
 
