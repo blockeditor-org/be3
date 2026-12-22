@@ -50,8 +50,7 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   world also exports its `paintings`, what the app painted for the host's
   tests. A host without these tools answers and asks none of it.
 
-Ids and access levels come from be-wasm-ops (`ids`, `access`; `be3:shared` for the protocols
-still in WIT), which the type-module world uses too, so an id has one shape everywhere: a
+Ids and access levels come from be-wasm-ops (`ids`, `access`), which the type-module world uses too, so an id has one shape everywhere: a
 uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).

@@ -75,11 +75,7 @@ fn a_terminal_hosts_be_is_the_deployments_or_one_built_here() {
     let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
     assert_eq!(
         names,
-        [
-            "apps.json",
-            "be",
-            "terminal_types.wasm"
-        ],
+        ["apps.json", "be", "terminal_types.wasm"],
         "be with the terminal's type module beside it, and its build-info.json as the answer's own"
     );
     let types = files

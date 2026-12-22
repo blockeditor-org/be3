@@ -50,10 +50,26 @@ fn installing_installs_only_what_the_build_produced_and_refuses_a_partial_build(
     );
     std::fs::write(lone.join(LIST), "be-host\n").unwrap();
     assert!(
+        refusal(&lone).contains("has no be_root.wasm"),
+        "a be-host built without its root is refused: {}",
+        refusal(&lone)
+    );
+    std::fs::write(lone.join(crate::root::BE_ROOT), "root").unwrap();
+    std::fs::write(lone.join(LIST), "be-host\nbe_root.wasm\n").unwrap();
+    assert!(
         refusal(&lone).contains("has no apps.json"),
         "a be-host built without its apps is refused: {}",
         refusal(&lone)
     );
+    std::fs::write(lone.join(LIST), "be-host\nbe_root.wasm\napps.json\n").unwrap();
+    for index in ["", "{}", "[]", "[1]", NOTES] {
+        std::fs::write(lone.join(APPS), index).unwrap();
+        assert!(
+            refusal(&lone).contains("lists no app whose module is there"),
+            "a be-host whose index is {index:?} is refused: {}",
+            refusal(&lone)
+        );
+    }
     std::fs::write(lone.join(LIST), "be-host\n../be-host\n").unwrap();
     assert!(refusal(&lone).contains("which is not inside it"));
     std::fs::remove_dir_all(root).unwrap();

@@ -1,4 +1,3 @@
-load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types")
 load("@root//projects/be3/buck/wasm:defs.bzl", "app_module")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
 
@@ -7,26 +6,10 @@ cargo_package()
 # The library, whose constants the hosts' tests read.
 cargo_library()
 
-# The block stack's instance, staged as an app (manifest.json) and linked
+# The block stack's instance, which a root spawns, linked
 # standalone, with wasi-libc whole, as SQLite needs.
 app_module(
     name = "module",
     libraries = [],
     module = "stack",
-)
-
-# Staged as an app is (:manifest, :module, :data and :types), with no editors,
-# data or block types, for a host test whose root spawns it
-# (projects/be3/crates/be-host-tests/BUCK).
-export_file(
-    name = "manifest",
-    src = "manifest.json",
-)
-
-app_data(
-    name = "data",
-)
-
-app_types(
-    name = "types",
 )

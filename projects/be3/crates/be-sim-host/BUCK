@@ -6,16 +6,13 @@ cargo_package()
 
 cargo_library()
 
-# The apps its tests stage, as be-host stages them (be-lib-build-id's BE_BUNDLE): be-root, the root
-# built on be-sdk-root, the triangle it embeds, the block stack's instance it spawns, and the apps
-# whose block types the stack's organization holds, with every library they link.
+# The apps its tests stage, as be-host stages them (be-lib-build-id's BE_BUNDLE): the triangle the
+# roots embed and those whose block types the stack's organization holds. Beside them, be-root, the
+# root built on be-sdk-root and the block stack's instance they spawn, and every library any links.
 APPS = [
     "//projects/be3/crates/be-app-example-triangle",
     "//projects/be3/crates/be-app-file-tree",
     "//projects/be3/crates/be-app-workspace",
-    "//projects/be3/crates/be-host-stack-instance",
-    "//projects/be3/crates/be-root",
-    "//projects/be3/crates/be-sdk-root-testing",
 ]
 
 program(
@@ -25,6 +22,11 @@ program(
     files = ["build-info.json"],
     index = True,
     libraries = "include",
+    linked = [
+        "//projects/be3/crates/be-host-stack-instance:module",
+        "//projects/be3/crates/be-root:module",
+        "//projects/be3/crates/be-sdk-root-testing:module",
+    ],
     manifests = [app + ":manifest" for app in APPS],
     modules = [app + ":module" for app in APPS],
 )

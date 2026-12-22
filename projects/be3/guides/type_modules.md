@@ -36,19 +36,16 @@ only be-block has moves to be-block-content, or out of the type.
 
 ## Operations
 
-The apps', the type modules' and the server's protocols are `#[interface]` modules in Rust
-(be-wasm-interface's crate docs give their rules); the sandbox's is still written as WIT, and the
-GPU is WIT for good (projects/be3/guides/app_libraries.md, The gpu).
+Every protocol a guest, its host or a server speaks is an `#[interface]` module in Rust
+(be-wasm-interface's crate docs give its rules), but the GPU, which is WIT for good
+(projects/be3/guides/app_libraries.md, The gpu).
 None has a component model underneath: guests ride the pure-guest ABI
-(projects/be3/guides/app_libraries.md, The raw app interface), and how a function is declared only decides
-how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md):
+(projects/be3/guides/app_libraries.md, The raw app interface).
 
-- An `async fn`, a `fn` returning `Stream<T>` or a `#[resource]` (in WIT, an `async func`,
-  a `stream<T>` or a resource) is an *op* of the be-wasm-ops kernel: arguments in a frame,
-  answered later by whoever holds the other `Connection`, and cancelable.
-- A plain WIT `func` returns into the caller synchronously, which only a host on the
-  guest's own thread can answer, so the GPU alone has them, in the canonical ABI; the
-  generator refuses it.
+An `async fn`, a `fn` returning `Stream<T>` or a `#[resource]` is an *op* of the be-wasm-ops
+kernel: arguments in a frame, answered later by whoever holds the other `Connection`, and
+cancelable (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md). Only the GPU's
+calls return into their caller synchronously, which only a host on the guest's own thread can do.
 
 ### The kernel
 
@@ -58,8 +55,7 @@ how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_on
 `Canceled` or the real result. An op started under a parent is canceled when
 the parent ends. A frame is a postcard envelope with a length prefix, stable only within one
 source tree; what it carries (arguments, an answer, a stream's items) is in be-wasm-schema's
-format on an `#[interface]` protocol, and postcard on a WIT one. Every site names that
-encoding (`Reply<T, S>`, `Ticket<T, S>`, `Outcome::decode_as`): be-sdk-type-api exports
+format. Every site names that encoding (`Reply<T, S>`, `Ticket<T, S>`, `Outcome::decode_as`): be-sdk-type-api exports
 `Wire` and its `Reply`, `Ticket` and `Outlets` with it. A stream or a resource that ends well
 ends with `Outcome::ended()`, no bytes in any protocol, as nothing decodes an end.
 
@@ -78,54 +74,33 @@ only asks to cancel. `Pending` is `#[must_use]`: `.detach()` says nobody
 waits for the answer. An import that only informs the host returns nothing
 and is detached.
 
-### The generator
+### The macro
 
-This and the traps below are for the one protocol still written as WIT and carried as ops, the
-sandbox's. `projects/be3/crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser` (`generate!({
-path, world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`, so the WIT files are buck
-`resources`, and another crate's package is a `foreign_resources` entry named in `deps`
-(projects/monorepo/guides/buck2.md). Its options (`with`, `copy`, `encodings`, `standing`,
-`network`) are documented on the macro.
-
-It generates, per interface, the types, and:
-- for the guest, `guest::<import>` functions returning `Pending<T>` or
-  `Stream<T>`, and a `Guest` trait per export taking `&self` (not statics, so
-  tests can run many modules on one thread) whose methods return
-  `be_wasm_ops::guest::LocalFuture<T>`, a boxed future. An `impl Future`
-  returned from a trait method gets synthesized associated types, which
-  rustc's parallel front end (`-Zthreads`) numbers nondeterministically, so
-  callers in other crates failed to compile (an ICE, or a wrong type). The same
-  holds for any hand-written trait used across crates: return a boxed future
-  from its methods, not `impl Future`;
-- for the host, `embed::<import>::Call` (one case per function, accepted with
-  a `Reply` or `Producer`) and a world-wide `embed::Call`, so a host that
-  serves every import matches once.
+`#[interface]` generates, per interface, the guest's calls (`guest`), what its host takes them
+as (`embed::Call`, one case per function, accepted with a `Reply` or `Producer`) and, for an
+exported one, the `Guest` trait the guest implements. That trait's methods return
+`be_wasm_ops::guest::LocalFuture<T>`, a boxed future: an `impl Future`
+returned from a trait method gets synthesized associated types, which
+rustc's parallel front end (`-Zthreads`) numbers nondeterministically, so
+callers in other crates failed to compile (an ICE, or a wrong type). The same
+holds for any hand-written trait used across crates: return a boxed future
+from its methods, not `impl Future`.
 
 Traps:
 - A `Reply` dropped unanswered answers `Unanswered`, so a forgotten answer is
   an error the guest sees rather than an op left open.
-- A resource named `*-watch` with only `constructor()` and
-  `next: async func() -> T` becomes a latest-value watch
+- A resource named `*Watch` with only a constructor and
+  `async fn next(&self) -> T` becomes a latest-value watch
   (`be_wasm_ops::Watched`), which editors follow with `editor.watch::<W>()`.
-  One named `*-watch` that is not a constructor and such a `next` is refused.
-- `with` substitutes an existing Rust type for a WIT type, and the generator
-  does not check that their serde forms agree: keep the WIT's fields and cases
-  in the Rust type's order, and its byte fields on `serde_bytes`. Map an id one way in a
-  world: `hash` is `be_block_store::Hash` wherever a mapped type holds one.
-- Ids and access levels have one shape everywhere: `be3:shared`
-  (`projects/be3/crates/be-wasm-ops/wit`) holds `uuid`, `hash` and their named aliases.
-- WIT keywords are written with `%`, and a function may not share its name
-  with a type of its interface.
-- Every `list<u8>` travels as one run of bytes through a `be_wasm_ops::wire`
-  encoding, never byte by byte through serde; code generic over such a call
-  takes the encoding as a type parameter. A hand-written serde type on these
-  wires uses `serde_bytes` for its byte fields.
+  One named `*Watch` that is not a constructor and such a `next` is refused.
+- Ids and access levels have one shape everywhere: `be_wasm_ops::ids` holds `Uuid`, `Hash` and
+  their named aliases, `be_wasm_ops::access` the levels.
 
-### Network worlds
+### Network interfaces
 
-`network: true` generates a client and server that talk over a socket
-(`projects/be3/crates/be-block-protocol`): only async funcs, streams and resources;
-`client::<import>` functions over any `be_wasm_ops::net::Caller`, with
+`#[interface(package = "...", network)]` generates a client and server that talk over a socket
+(`projects/be3/crates/be-block-protocol`): only async functions and streams, no resources;
+`client` functions over any `be_wasm_ops::net::Caller`, with
 `net::Peer` as the usual one. A server answers through `peer.lock()`, a guard
 that sends what it queued when dropped; holding it across an await blocks
 every other task on that peer. A `Canceled` event may name an op already

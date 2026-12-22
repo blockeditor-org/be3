@@ -1753,6 +1753,7 @@ dependencies = [
  "be-host-base",
  "be-host-settings",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
  "be-sdk-manifest",
@@ -2875,6 +2876,7 @@ name = "be-sdk-worker"
 version = "0.1.0"
 dependencies = [
  "be-wasm-guest-abi",
+ "be-wasm-ops",
  "be-wasm-sandbox-api",
  "postcard",
  "serde",
@@ -3879,23 +3881,11 @@ name = "be-wasm-ops"
 version = "0.1.0"
 dependencies = [
  "be-wasm-interface",
- "be-wasm-ops-bindgen",
  "be-wasm-schema",
  "futures-core",
  "postcard",
  "serde",
  "serde_bytes",
-]
-
-[[package]]
-name = "be-wasm-ops-bindgen"
-version = "0.1.0"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 2.0.117",
- "wit-parser 0.264.0",
 ]
 
 [[package]]
@@ -4013,8 +4003,7 @@ name = "be-wasm-sandbox-api"
 version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
- "serde",
+ "be-wasm-schema",
 ]
 
 [[package]]

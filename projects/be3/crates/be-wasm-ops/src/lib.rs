@@ -20,7 +20,6 @@ pub mod guest;
 
 pub mod ids;
 
-
 pub mod net;
 
 pub mod open;
@@ -1171,16 +1170,6 @@ impl<K, S> Outlets<K, S> {
         Some(outlet.route)
     }
 }
-
-#[cfg(test)]
-extern crate self as be_wasm_ops;
-
-#[cfg(test)]
-be_wasm_ops_bindgen::generate!({
-    path: "test-wit",
-    world: "library",
-    network: true,
-});
 
 #[cfg(test)]
 mod tests;

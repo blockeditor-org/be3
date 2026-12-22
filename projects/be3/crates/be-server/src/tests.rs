@@ -569,10 +569,6 @@ impl Caller for At {
     fn forget(&self, op: be_wasm_ops::OpId) {
         self.peer.forget(op);
     }
-
-    fn request_cancel(&self, op: be_wasm_ops::OpId) {
-        self.peer.request_cancel(op);
-    }
 }
 
 type Answered<T> = Result<Result<T, Error>, be_wasm_ops::OpError>;

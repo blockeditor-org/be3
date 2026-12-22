@@ -337,7 +337,7 @@ root nor the block stack's instance, whichever serves the editor, sees these
 frames. The grant is the instance's, not an editor's: a preview's editor in an
 instance granted the extension makes its calls too. The shell's watches and
 calls are refused to every instance but the shell's: the root grants the
-extension with `extension-grant.shell` to the instance its session's editor
+extension with `ExtensionGrant::shell` to the instance its session's editor
 runs in, and changes it while the instance runs (`instance.grant`). The root
 grants it only where the session's block opens in one of the editors a session
 opens in (be-sdk-root's `session_kind`, `SESSION_EDITORS`), and the host takes
@@ -377,9 +377,8 @@ which an editor makes a block of the type that takes it with
 `be_host_stack::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
-(`list-data`, `read-data`; `host.read-data`, which the host reads with
-be-host-staged's `read_data`, as its own editors' are: a guest fetches
-no app). The instance asks it for what an
+(`list-data`, `read-data`, which the root reads among the files shipped with
+the host, `host.read-file`). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
 export saved, an import picked), each step (`StackEditors::ask_platform`, from
 `instance_services::Services`). The host works out the app a dialog is for from

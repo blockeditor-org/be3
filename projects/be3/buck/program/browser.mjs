@@ -86,6 +86,12 @@ export async function serve(directory) {
             response.on("close", () => (silent.closed += 1));
             return;
         }
+        // A file whose connection drops partway.
+        if (path === "/cut") {
+            response.writeHead(200, { "Content-Type": "application/wasm", "Content-Length": 1000 });
+            response.write("\0asm", () => response.destroy());
+            return;
+        }
         const file = join(directory, path === "/" ? "index.html" : path);
         if (!file.startsWith(directory)) {
             response.writeHead(403).end();

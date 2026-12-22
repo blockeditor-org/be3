@@ -1,9 +1,9 @@
 //! The files shipped with the root's host, as the root reads them (`host.read-file`): the apps
 //! staged there, by what be-sdk-manifest's `staged` says of where each lies, and the build. The
 //! host knows no app: the root spawns each one's modules by their paths, and hands an app its
-//! workers and the block stack the type modules (`grant.sandbox`).
+//! workers and the block stack the type modules (`Grant::Sandbox`).
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 use be_sdk_manifest::{
     AppManifest,
@@ -14,6 +14,7 @@ use be_wasm_sandbox_api::sandbox::{Module, NamedModule};
 
 #[derive(Default)]
 struct Staged {
+    /// Each app listed, once per id: the first.
     apps: Vec<StagedApp>,
     /// What those of `apps` say whose manifests parse: the stack's instance says what is wrong
     /// with the others.
@@ -30,7 +31,9 @@ thread_local! {
 pub async fn read() -> Result<(), String> {
     let index = file(staged::INDEX);
     let build = file(be_lib_build_id::FILE);
-    let apps = staged::read_index(&index.await?)?;
+    let mut apps = staged::read_index(&index.await?)?;
+    let mut ids = HashSet::new();
+    apps.retain(|app| ids.insert(app.id.clone()));
     STAGED.set(Rc::new(Staged {
         manifests: apps
             .iter()

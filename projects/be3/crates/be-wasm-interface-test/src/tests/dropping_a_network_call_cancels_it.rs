@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn dropping_a_network_call_cancels_it() {
     let pipe = pipe();
-    let held = client::shelf::hold(&pipe.client, "Book 1".to_owned());
+    let held = desk::client::find(&pipe.client, "Book 1".to_owned());
     let op = held.op();
-    let embed::shelf::Call::Hold { reply, title } = pipe.accept_one() else {
-        panic!("the server was not asked to hold a book");
+    let desk::embed::Call::Find { reply, title } = pipe.accept_one() else {
+        panic!("the server was not asked to find a book");
     };
     assert_eq!((reply.op(), title.as_str()), (op, "Book 1"));
     assert_eq!(

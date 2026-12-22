@@ -55,7 +55,7 @@ Where it stands:
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
   `src/root/page.rs`), and be-host keeps the platform alone (`src/host_platform.rs`).
 - be-host still knows about blocks in places: `be3:root`'s calls and types, the settings it
-  applies, app discovery, grants, and the crates it links. Step 32 lists them.
+  applies, and the crates it links. Steps 32 and 39 list them.
 
 ## What the host keeps, and what moved into the root
 
@@ -398,6 +398,11 @@ Each step lands on its own.
     be-server in memory, in rounds. If a test costs about what it does now, `BeuiTest` keeps its
     API and runs there, and the fakes go; if not, write down why in a decision and keep them.
     Done when: one of the two. Depends on step 32. Touches be-sdk-test, be-sim-host, be-sdk-root.
+
+39. **be-host links no app manifest.** be-sdk-manifest is still among the crates be-host-base,
+    be-host-grants, be-host-services, be-host-desktop and be-host build, through be-sdk-api and
+    be-sdk-app-host, which take their descriptors from it. Once be-sdk-api no longer brings it,
+    add be-sdk-manifest to `HOST_PLATFORM_DENY` (projects/be3/buck/layers.bzl).
 
 41. **A grant served by a sibling.** The design is
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md (The editor as a

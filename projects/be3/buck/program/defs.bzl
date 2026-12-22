@@ -152,7 +152,7 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
         add(cmd_args("--library=", library, delimiter = ""), [library])
     for module in ctx.attrs.linked:
         wasm = module[DefaultInfo].default_outputs[0]
-        add("--file=" + wasm.basename, [wasm])
+        add(cmd_args("--module=", wasm, delimiter = ""), [wasm])
     data = ctx.attrs.data or [None] * len(ctx.attrs.manifests)
     app_types = ctx.attrs.app_types or [None] * len(ctx.attrs.manifests)
     for manifest, module, files, types in zip(ctx.attrs.manifests, ctx.attrs.modules, data, app_types):
@@ -243,9 +243,8 @@ program = rule(
         # (be-lib-build-id) that has them in another, or "only" them and none of
         # the apps, which is that other directory.
         "libraries": attrs.enum(["include", "exclude", "only"], default = "include"),
-        # Modules staged as they are, like files, with every library they
-        # need: a linked module that is not an app with a manifest, such as
-        # a test's.
+        # Modules that are no app, staged under their own names with every
+        # library they need: the root, the block stack's instance, a test's.
         "linked": attrs.list(attrs.dep(), default = []),
         "manifests": attrs.list(attrs.source()),
         # Each app's module, in the order of manifests, or None to stage the

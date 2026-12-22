@@ -1,7 +1,7 @@
 //! The ids every be3 protocol shares, each with one shape. An id is always a named alias: a uuid
 //! or a hash under the name of what it identifies, or, in the protocol that hands it out, a
 //! number named `<Thing>Id`. The aliases tell a reader what a uuid means; the shapes stay the two
-//! below. (The protocols still in WIT read them from `be3:shared`, wit/shared.wit.)
+//! below.
 
 /// A uuid: its 16 bytes.
 pub type Uuid = [u8; 16];

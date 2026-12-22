@@ -2,8 +2,7 @@ use be_sdk_root_testing::{ROOT_COLOR, STATISTICS_AREA, STATISTICS_ORIGIN};
 
 use super::*;
 
-/// The root built on be-sdk-root that embeds the triangle (projects/be3/crates/be-sdk-root-testing), staged as
-/// an app.
+/// The root built on be-sdk-root that embeds the triangle (projects/be3/crates/be-sdk-root-testing).
 const ROOT: &str = be_sdk_root_testing::ENTRY;
 
 /// The window's width in points.

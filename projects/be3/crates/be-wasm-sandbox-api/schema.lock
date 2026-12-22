@@ -1,0 +1,68 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Config
+  1 name
+  2 memory_limit
+  3 grants
+  4 between_passes
+  5 pure
+
+struct ExtensionGrant
+  1 name
+  2 shell
+
+enum Grant
+  1 Net
+  2 Timers
+  3 Audio
+  4 Display
+  5 Sandbox
+  6 Files
+  7 Extension
+
+enum Module
+  1 Compiled
+  2 Named
+
+struct NamedModule
+  1 name
+  2 module
+
+struct SandboxCompileArgs
+  1 bytes
+
+struct SandboxGrant
+  1 modules
+  2 instances
+  3 memory
+
+struct SandboxInstanceGrantArgs
+  1 grant
+
+struct SandboxInstanceNewArgs
+  1 module
+  2 config
+
+struct SandboxInstanceNextArgs
+
+struct SandboxInstanceRevokeArgs
+  1 grant
+
+struct SandboxInstanceSendArgs
+  1 frames
+
+struct SandboxInstanceSettledArgs
+
+struct SandboxInstanceStartedArgs
+
+interface sandbox
+  1 compile
+  2 instance.new
+  3 instance.send
+  4 instance.started
+  5 instance.next
+  6 instance.settled
+  7 instance.grant
+  8 instance.revoke

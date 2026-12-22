@@ -1,6 +1,6 @@
 use super::*;
 
-/// Only an instance its root grants the shell (`extension-grant.shell`) opens the shell's
+/// Only an instance its root grants the shell (`ExtensionGrant::shell`) opens the shell's
 /// watches: another granted the extension alone is refused them. Once the shell is taken back,
 /// what it held of them ends.
 #[test]

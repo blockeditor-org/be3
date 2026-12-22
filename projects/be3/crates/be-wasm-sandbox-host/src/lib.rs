@@ -118,6 +118,9 @@ pub struct Host {
     /// Reaches the page's sound for an instance granted it: natively the grant is the output.
     #[cfg(target_arch = "wasm32")]
     pub sound: web::ReachSound,
+    /// Reaches the files workers for an instance granted files.
+    #[cfg(target_arch = "wasm32")]
+    pub files: be_wasm_guest_host::web::ReachFiles,
 }
 
 /// Reads a file shipped with the host by its path (`shipped_path`).
@@ -194,7 +197,7 @@ impl Holds {
 
 /// Makes the interface of an extension for an instance, by the extension's name, a number that
 /// names the instance alone in this process, and whether it holds the shell-only part too
-/// (`extension-grant.shell`): none where the host offers nothing of it, which the instance then
+/// (`ExtensionGrant::shell`): none where the host offers nothing of it, which the instance then
 /// runs without, its calls of it refused as not offered. Asked again for an instance that holds
 /// it, it changes only whether the instance holds the shell, and the interface it holds goes on.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1323,7 +1326,7 @@ fn hand_on(holds: &Holds) -> Holds {
     holds.clone()
 }
 
-/// The sandbox an instance is granted (`grant.sandbox`), of what it holds, answered at the
+/// The sandbox an instance is granted (`Grant::Sandbox`), of what it holds, answered at the
 /// instance's own end as its capabilities are: on its thread natively, in its worker on the web
 /// (be-wasm-capabilities-shim).
 pub fn granted_interface(holds: &Holds) -> be_wasm_capabilities_host::MakeInterface {
@@ -1335,7 +1338,7 @@ pub fn granted_interface(holds: &Holds) -> be_wasm_capabilities_host::MakeInterf
     })
 }
 
-/// The sandbox served an instance at its own end (`grant.sandbox`), as its capabilities are.
+/// The sandbox served an instance at its own end (`Grant::Sandbox`), as its capabilities are.
 struct Granted {
     server: Server,
 }

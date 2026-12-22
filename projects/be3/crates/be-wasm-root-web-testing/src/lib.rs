@@ -34,8 +34,8 @@ use js_sys::{Function, Promise};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
 
-/// The root guest, staged beside the bundle by web/BUCK's page test.
-const ROOT: &str = "../root.wasm";
+/// The pure root guest (be-wasm-root-testing).
+const ROOT: &str = "root.wasm";
 
 /// The echo guest as a pure guest's module, which the sandbox compiles from its bytes.
 const ECHO: &str = checks::PURE;
@@ -89,6 +89,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
             passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
             passed.push(a_module_that_imports_more_than_a_pure_guest_may_runs_as_none().await?);
+            passed.push(a_module_that_cannot_be_fetched_fails_to_start().await?);
             passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
             passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
@@ -119,6 +120,7 @@ fn holds() -> Holds {
     let host = Host {
         shipped: Shipped::beside_page(),
         sound: || Some(be_wasm_guest_host::web::Sound::Page),
+        files: Default::default(),
     };
     Holds {
         modules: Modules::Shipped,
@@ -868,6 +870,30 @@ async fn a_module_that_imports_more_than_a_pure_guest_may_runs_as_none() -> Resu
     Ok("modules that import more than a pure guest may run as none".to_owned())
 }
 
+/// A shipped module that is not there, and one whose connection drops partway.
+async fn a_module_that_cannot_be_fetched_fails_to_start() -> Result<String, JsValue> {
+    for (name, why) in [("missing.wasm", "could not be fetched: 404"), ("cut", "")] {
+        let mut pump = Pump::new();
+        let started = pump
+            .run(async move {
+                let config = Config {
+                    pure: None,
+                    ..checks::pure()
+                };
+                guest::Instance::new(Module::Named(name.to_owned()), config)
+                    .started()
+                    .await
+                    .map_err(|error| error.to_string())
+            })
+            .await?;
+        check(
+            matches!(&started, Err(error) if error.contains(why)),
+            || format!("{name} started with {started:?}"),
+        )?;
+    }
+    Ok("a module that cannot be fetched fails to start".to_owned())
+}
+
 /// Whoever holds a sandbox holds the same one, as natively (be-wasm-sandbox-host's tests run the
 /// same `checks`): the root, on the page, an app it spawns, in a worker, and an app's child, in a
 /// worker of that worker's, `below` instances down.
@@ -1120,7 +1146,7 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
     let commands = [
         format!("fetch {origin}/fetched.txt"),
         // The root guest's bytes: longer than the testing guest's limit, a kilobyte.
-        format!("fetch {origin}/root.wasm"),
+        format!("fetch {origin}/bundle/root.wasm"),
         "fetch http://[::1/".to_owned(),
         format!("fetch-bad {origin}/fetched.txt"),
         format!("socket {socket}"),

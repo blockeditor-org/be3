@@ -5,7 +5,10 @@
 //! spawns.
 
 use be_wasm_ops::OpError;
-use be_wasm_sandbox_api::sandbox::{guest::{Instance, compile}, Config, Grant, Module, NamedModule, SandboxGrant};
+use be_wasm_sandbox_api::sandbox::{
+    Config, Grant, Module, NamedModule, SandboxGrant,
+    guest::{Instance, compile},
+};
 
 use crate::{ENTRY, reported};
 
@@ -49,6 +52,8 @@ pub const CHECKS: &[&str] = &[
     "hands on less than it holds",
     "hands on what an instance is granted alone",
     "takes back what it granted an instance and those below it",
+    "stops an instance that outgrows its memory in a step of its own",
+    "shares files with an instance and those below it",
 ];
 
 /// The command frame that has the guest run the check `name`, a holder `below` instances down
@@ -347,7 +352,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             let instance = spawn(ENTRY, linked(vec![Grant::Sandbox(sandbox)]));
             let ran = async |command: &str| reported(&instance, crate::command(command)).await;
             let fetch = format!("fetch {}", given.url);
-            let below = format!("below {fetch}");
+            let below = format!("below net {fetch}");
             let answer = ran(&fetch).await?;
             holds(answer == "failed Denied", || answer)?;
             instance.grant(Grant::Net).await.map_err(called)??;
@@ -358,9 +363,9 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 })?;
             }
             // Both wait on a socket as the network is taken back.
-            let answer = ran(&format!("below hold {}", given.socket)).await?;
+            let answer = ran(&format!("below net hold {}", given.socket)).await?;
             holds(answer == "holding", || answer)?;
-            let listens = crate::command("below hear");
+            let listens = crate::command("below net hear");
             instance.send(vec![listens]).await.map_err(called)?;
             instance.revoke(Grant::Net).await.map_err(called)??;
             let ended = crate::heard(&instance).await?;
@@ -389,6 +394,64 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             });
             instance.revoke(sandbox).await.map_err(called)??;
             started(&spawn(PURE, pure())).await?
+        }
+        "stops an instance that outgrows its memory in a step of its own" => {
+            let config = Config {
+                memory_limit: LINKED / 8,
+                ..linked(vec![Grant::Timers])
+            };
+            let growing = spawn(ENTRY, config);
+            started(&growing).await??;
+            let grow = crate::command(&format!("grow {}", LINKED / 8));
+            let grew = reported(&growing, grow).await;
+            holds(grew.is_err(), || format!("it runs on: {grew:?}"))
+        }
+        "shares files with an instance and those below it" => {
+            let sandbox = SandboxGrant {
+                modules: vec![held(ENTRY)],
+                instances: 1,
+                memory: LINKED,
+            };
+            let grants = vec![
+                Grant::Files("shared".to_owned()),
+                Grant::Sandbox(sandbox.clone()),
+            ];
+            let instance = spawn(ENTRY, linked(grants));
+            let ran = async |command: &str| reported(&instance, crate::command(command)).await;
+            // Each holds the file open while the other writes and reads it, and the one below
+            // reaches nothing of its spawner's but the directory it was handed.
+            for (command, wanted) in [
+                ("below files file notes below", "wrote below"),
+                ("below files open notes", "open"),
+                ("read below/notes", "read below"),
+                ("open below/notes", "open"),
+                ("file below/notes above", "wrote above"),
+                ("below files read notes", "read above"),
+                ("file secret kept", "wrote kept"),
+            ] {
+                let answer = ran(command).await?;
+                holds(answer == wanted, || {
+                    format!("{command:?} answered {answer:?}")
+                })?;
+            }
+            let answer = ran("below files read ../secret").await?;
+            holds(answer.starts_with("failed"), || {
+                format!("it read its spawner's: {answer}")
+            })?;
+            // So does one spawned with a sandbox given while its spawner runs.
+            let grant = Grant::Sandbox(sandbox);
+            instance.revoke(grant.clone()).await.map_err(called)??;
+            instance.grant(grant).await.map_err(called)??;
+            for (command, wanted) in [
+                ("let-go", "let go"),
+                ("below files read notes", "read above"),
+            ] {
+                let answer = ran(command).await?;
+                holds(answer == wanted, || {
+                    format!("given its sandbox anew, {command:?} answered {answer:?}")
+                })?;
+            }
+            Ok(())
         }
         _ => Err(format!("no check is named {name:?}")),
     }

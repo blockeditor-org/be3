@@ -13,8 +13,5 @@ postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
 serde_bytes.workspace = true
 
-[dev-dependencies]
-be-wasm-ops-bindgen = { path = "../be-wasm-ops-bindgen" }
-
 [lints]
 workspace = true
