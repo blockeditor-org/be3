@@ -33,7 +33,9 @@ async fn what_the_server_refused_of_a_fast_clock_is_sent_once_the_clock_is_right
         let _ = laptop.save(note, &TextBlock::of("one"), None).await;
         laptop.drain(|_| false).await.unwrap();
         let one = laptop.local_head(note).unwrap();
-        let _ = laptop.save(note, &TextBlock::of("one two"), Some(one)).await;
+        let _ = laptop
+            .save(note, &TextBlock::of("one two"), Some(one))
+            .await;
         laptop.drain(|_| false).await.unwrap();
         let two = laptop.local_head(note).unwrap();
         assert_eq!(laptop.pending_commits(note), [one, two]);

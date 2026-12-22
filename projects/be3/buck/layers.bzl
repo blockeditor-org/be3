@@ -70,11 +70,11 @@ LAYER_EXTRAS = {
     # preferences, in the vocabulary beui and the app protocol share (be-lib-ui-types): what
     # both interfaces carry of them is typed, so any root and any host speak it.
     "be-wasm-host-types": ["be-lib-ui-types"],
+    # The build's wasm linker, which an app's links run on.
+    "be-wasm-link": ["be-lib-wasm-ld"],
     "be-wasm-root-api": ["be-lib-ui-types"],
     "be-wasm-root-host": ["be-lib-ui-types"],
     "be-wasm-stack-api": ["be-lib-ui-types"],
-    # The build's wasm linker, which an app's links run on.
-    "be-wasm-link": ["be-lib-wasm-ld"],
 }
 
 # What be-host's platform crates never depend on, however far down: the blocks, the block types,
@@ -133,10 +133,7 @@ LAYER_DENY = {
 
 # What these may never come to depend on, at any depth: what be-host's platform crates may not, for
 # them and for the crates of families that may reach it which they depend on.
-LAYER_DENY_REACHING = {
-    crate: HOST_PLATFORM_DENY
-    for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-descriptors"]
-}
+LAYER_DENY_REACHING = {crate: HOST_PLATFORM_DENY for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-descriptors"]}
 
 # Who may depend on what only some may: the block stack's interface is for the stack, what
 # serves it, and the roots that reach it.
