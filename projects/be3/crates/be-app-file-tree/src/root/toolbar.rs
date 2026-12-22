@@ -152,7 +152,7 @@ fn NewButton(adding: Adding) -> NodeId {
             Some((key, row.expandable && !row.expanded))
         });
         if let Some((key, true)) = key {
-            tree.toggle(&key, Some(id), false);
+            tree.toggle(&key, false);
         }
         editor.cancel_pick();
         add_to_section(editor, picker, id, menu_button);

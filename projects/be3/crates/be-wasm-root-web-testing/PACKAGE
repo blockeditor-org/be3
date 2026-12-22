@@ -18,8 +18,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
-                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
-                "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
@@ -30,7 +28,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
                 "//projects/be3/crates/be-wasm-sandbox-host:be-wasm-sandbox-host",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
-                "//projects/be3/crates/beui-fonts:beui-fonts",
                 "//third-party/rust:js-sys-0.3.107",
                 "//third-party/rust:wasm-bindgen-0.2.130",
                 "//third-party/rust:wasm-bindgen-futures-0.4.80",

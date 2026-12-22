@@ -337,15 +337,13 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   still presents what it painted, and each layer shows only its painting. That is all a
   snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
   pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
-  textures) asks for lavapipe with `Options::gpu`; `HostTest::signed_out()` and
-  `HostTest::root` always have it. `HostTest::signed_out()` starts it with no workspace, on its
-  onboarding, and `HostTest::root(APP)` with another root guest (`--root=APP`), with no
-  workspace. A snapshot
-  paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
+  textures) asks for lavapipe with `Options::gpu`. `HostTest::signed_out()` starts it with no
+  workspace, on its onboarding, and `HostTest::root(APP)` with another root guest
+  (`--root=APP`), with no workspace, for what be-host owes any root: be-wasm-root-testing
+  (`be3.root-testing`), which opens windows and misbehaves as its keys ask. A snapshot paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs
-  (`Embedded::paintings`, which be-root does and be-sdk-root-testing does not; a test of that
-  one reads them from the window's pixels with `shot()`). Every test's host stages be-root
+  (`Embedded::paintings`). Every test's host stages be-root
   (apps.bzl's `BASE`); another root is staged by naming its package's label in `APPS`.
 - Under `Options::desktop`, `HostTest::open_test_window(TITLE)` runs a program window in the
   desktop's compositor: be-tool-wayland-window (`WAYLAND_TEST_WINDOW` in the tests' environment),
@@ -377,23 +375,23 @@ app in it. A test fails unless the host exits cleanly at `close()`.
 
 Verify, and buck2 test of `:test`, run the host tests in groups rather than one by one: the
 tests that stage the same apps, `GROUP` (8) at most to a group, are one action,
-`:test-shared-<apps>-<n>` (projects/be3/crates/be-host-tests/apps.bzl), which runs them one after another
-against one be-host. A start costs about the same whatever the test does next (V8 compiling the
-apps' and libraries' modules, reading and checking them), so a group pays it once; in December
-2026 that took the host tests from 1,485 CPU s to 1,003. A test in process (below) runs its hosts
-in the group's own process, and `be_host::testing` keeps every module it compiled there too, and
-each pure guest's check: a group of seven text tests went from 61.6 CPU s to 42.4.
+`:test-shared-<apps>-<n>` (projects/be3/crates/be-host-tests/apps.bzl), which runs them one after
+another. A start costs about the same whatever the test does next (V8 compiling the apps' and
+libraries' modules, reading and checking them), so a group pays it once: `be_host::testing` keeps
+every module it compiled, and each pure guest's check, in the group's process
+(`be_wasm_host::keep_compiled`). A group of seven text tests went from 61.6 CPU s to 42.4.
 
-- `BE3_DRIVE_SHARED=1` (the group's environment) makes `Driven` run each start of be-host as a
-  session of a be-host it keeps between starts (projects/be3/crates/be-tool-drive/src/shared.rs), which
-  be-host runs with `BE3_HOST_SESSIONS` (projects/be3/crates/be-host/src/sessions.rs): each session has its
-  own data, environment, log, drive socket and thread, as a process would, and the process keeps
-  every module it compiled (`be_wasm_host::keep_compiled`). A test that starts several hosts at
-  once (devices) gets a host each; a restart runs on the host the test ran on. A host whose
-  session did not end cleanly is killed, never reused.
-- What be-host keeps per process outlives a session: keep per-host state in the host (its
-  platform, `host_platform::Platform`) or on its thread, or let go of it as a session starts (`forget_last_session` in
-  sessions.rs, which clears the notices, the desktop flag and the cut blocks).
+- The desktop tests share a be-host process the same way: `BE3_DRIVE_SHARED=1` (the group's
+  environment) makes `Driven` run each start of be-host as a session of a be-host it keeps
+  between starts (projects/be3/crates/be-tool-drive/src/shared.rs), which be-host runs with
+  `BE3_HOST_SESSIONS` (projects/be3/crates/be-host/src/sessions.rs): each session has its own
+  data, environment, log, drive socket and thread, as a process would. A host whose session did
+  not end cleanly is killed, never reused. Measured in December 2026 to see whether they could go:
+  the five groups that stage the desktop, 20 tests, cost 67.5 CPU s with them and 112.6 with a
+  process for each start.
+- What be-host keeps per process outlives a test: keep per-host state in the host (its platform,
+  `host_platform::Platform`), by its be-host (`be_host_base::shell`) or on its thread, or let go of
+  it as a session starts (`forget_last_session` in sessions.rs).
 - A test that passes alone but fails in its group depends on what a test before it left:
   run the group, `./scripts/test //projects/be3/crates/be-host-tests:test-shared-<apps>-<n>`, then narrow
   it down from the group's `[command]` (projects/monorepo/buck/dev/test.bzl) with fewer of its `--exact` names;
@@ -407,20 +405,17 @@ each pure guest's check: a group of seven text tests went from 61.6 CPU s to 42.
 
 ### The test host or be-host
 
-A host test runs on the test host, be-host's root path in process (below), unless it is about
-what the test host leaves out (projects/be3/guides/test_host.md). Ask for a be-host
-process only for that:
+A host test runs on the test host, be-host's root path in process (below), unless it asks for
+`Options::desktop`: the desktop, its compositor and program windows (Wayland, X11), which run in
+a be-host process of their own, since other programs connect to it (what else the test host leaves
+out: projects/be3/guides/test_host.md).
 
-- `Options::gpu`: the window's pixels (`shot`), what a texture holds (a kept thumbnail's, a
-  program window's), or a lost device. A preview's texture paints without a GPU, as the same
-  shape, so a test of previews needs none.
-- `Options::desktop`: the desktop, its compositor and program windows (Wayland, X11).
-- `Options::space`: the VR simulator.
+`Options::gpu` draws on either with lavapipe: for the window's pixels (`shot`), what a texture
+holds (a kept thumbnail's, a program window's), or a lost device. A preview's texture paints
+without a GPU, as the same shape, so a test of previews needs none.
 
-A root other than be-root (`HostTest::root(APP, Options::default())`) and a host with no
-account (`signed_out`) run on the test host too. A test that fails on the test host and passes
-on be-host has found a bug, in the program or the test host: fix it there rather than moving
-the test back.
+A test that fails on the test host and passes on be-host has found a bug, in the program or the
+test host: fix it there rather than moving the test back.
 
 On the test host, guests step in rounds. Every instance with a step to run steps, on a thread
 of its own; what each sends meanwhile waits at the round's barrier and is delivered once all
@@ -441,8 +436,7 @@ it needs held:
 
 ### In process, and devices of one account
 
-A host test that asks for no GPU or desktop (`HostTest::start` with the
-default `Options`, and every device) runs be-host's root path in process
+A host test that asks for no desktop (`Options::desktop`) runs be-host's root path in process
 (projects/be3/crates/be-host-tests/src/in_process.rs, projects/be3/guides/test_host.md): `be_host::testing`
 on be-sim-host's seams, each host on a thread of its own, its instances in be-sim's rounds, drive's
 commands reaching it without a socket, so it does the same every run. A command's timeout is a

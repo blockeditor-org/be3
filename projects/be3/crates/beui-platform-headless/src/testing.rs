@@ -329,12 +329,25 @@ impl Latest {
 }
 
 impl<A: Program + 'static> Stepped<A> {
+    /// On a screen without a GPU, which paints and draws nothing.
     pub fn new(context: Context, program: A, window: WindowSize, screen: Option<Vec2>) -> Self {
+        let paints = Screen(window.size * window.scale);
+        Self::drawn_by(Box::new(paints), context, program, window, screen)
+    }
+
+    /// Drawn by `renderer`, whose pixels drive's `shot` reads.
+    pub fn drawn_by(
+        renderer: Box<dyn Renderer>,
+        context: Context,
+        program: A,
+        window: WindowSize,
+        screen: Option<Vec2>,
+    ) -> Self {
         Self::start(
+            renderer,
             context,
             program,
             window.size,
-            window.scale,
             Hosting::Alone,
             |runner| {
                 Window::Simulated(Simulation::new(
@@ -353,10 +366,10 @@ impl<A: Program + 'static> Stepped<A> {
         let window = sizes[0];
         let displays = Displays::new(be_lib_window_dummy::side_by_side(sizes));
         Self::start(
+            Box::new(Screen(window.size * window.scale)),
             context,
             program,
             window.size,
-            window.scale,
             Hosting::Alone,
             |runner| {
                 let mut simulation =
@@ -370,10 +383,10 @@ impl<A: Program + 'static> Stepped<A> {
     pub fn hosting_windows(context: Context, program: A, window: WindowSize) -> Self {
         let windows = Rc::new(RefCell::new(Windows::default()));
         Self::start(
+            Box::new(Screen(window.size * window.scale)),
             context,
             program,
             window.size,
-            window.scale,
             Hosting::Tested(windows),
             |runner| {
                 Window::Simulated(Simulation::new(
@@ -393,10 +406,10 @@ impl<A: Program + 'static> Stepped<A> {
         setup: Setup,
     ) -> Self {
         Self::start(
+            Box::new(Screen(window.size * window.scale)),
             context,
             program,
             window.size,
-            window.scale,
             Hosting::By(host, setup),
             |runner| {
                 Window::Simulated(Simulation::new(
@@ -414,16 +427,17 @@ impl<A: Program + 'static> Stepped<A> {
         size: Vec2,
         platform: impl PlatformHandle + 'static,
     ) -> Self {
-        Self::start(context, program, size, 1.0, Hosting::Alone, |_| {
+        let screen = Box::new(Screen(size));
+        Self::start(screen, context, program, size, Hosting::Alone, |_| {
             Window::Other(Box::new(platform))
         })
     }
 
     fn start(
+        renderer: Box<dyn Renderer>,
         context: Context,
         program: A,
         size: Vec2,
-        scale: f32,
         hosting: Hosting,
         window: impl FnOnce(&Runner) -> Window,
     ) -> Self {
@@ -468,12 +482,12 @@ impl<A: Program + 'static> Stepped<A> {
         runner
             .start(
                 Loaded {
-                    renderer: Box::new(Screen(size * scale)),
+                    renderer,
                     fonts: None,
                 },
                 setup,
             )
-            .expect("a screen without a gpu always loads");
+            .expect("a program starts on a renderer that loaded");
         runner.context().stop_clock();
         Self {
             program: PhantomData,
@@ -698,7 +712,11 @@ impl<A: Program + 'static> Stepped<A> {
             Window::Simulated(simulation) => simulation,
             Window::Other(platform) => &mut **platform,
         };
-        self.runner.frame(platform, SafeArea::default());
+        // Presented at once, as a window's event loop presents a frame with something to draw.
+        let frame = self.runner.frame(platform, SafeArea::default());
+        if frame.is_some_and(|frame| frame.pending) {
+            self.runner.present();
+        }
         // A window the program placed on a display opens there before the next frame.
         if let Window::Simulated(simulation) = &mut self.window {
             simulation.place(self.runner.windows());

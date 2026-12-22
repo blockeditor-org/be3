@@ -15,7 +15,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::selection::{
     RowKey, RowWatcher, SelectableRows, SelectionItem, rows_of, scroll_toward, selection_items,
-    texts_under,
+    side_by_side, texts_under,
 };
 use beui_view::types::CaretHandle;
 use beui_view::types::Color;
@@ -658,15 +658,18 @@ impl State {
         };
         let (_, _, from, to) = &ordered;
         let mut copied = String::new();
-        let mut above: Option<Option<Rect>> = None;
-        let mut join = |copied: &mut String, rect: Option<Rect>| {
+        let mut above: Option<Option<NodeId>> = None;
+        let mut join = |copied: &mut String, text: Option<NodeId>| {
             if let Some(above) = above {
-                copied.push(match (above, rect) {
-                    (Some(above), Some(rect)) if rect.top() < above.bottom() - 1.0 => ' ',
-                    _ => '\n',
+                let beside = above
+                    .zip(text)
+                    .is_some_and(|(above, text)| on_one_line(above, text));
+                copied.push(match beside {
+                    true => ' ',
+                    false => '\n',
                 });
             }
-            above = Some(rect);
+            above = Some(text);
         };
         for (at, item) in items.iter().enumerate() {
             if at < from.0 || at > to.0 {
@@ -678,14 +681,7 @@ impl State {
                     if range.is_empty() {
                         continue;
                     }
-                    join(
-                        &mut copied,
-                        Some(
-                            measure(*text)
-                                .get_untracked()
-                                .map_or(Rect::NOTHING, |measured| measured.rect),
-                        ),
-                    );
+                    join(&mut copied, Some(*text));
                     copied.push_str(slice(&text.text(), range.start, range.end));
                 }
                 SelectionItem::Rows(_, rows) => {
@@ -732,6 +728,14 @@ impl State {
             }
         }
         copied
+    }
+}
+
+fn on_one_line(above: NodeId, text: NodeId) -> bool {
+    let rect = |text| measure(text).get_untracked().map(|measured| measured.rect);
+    match (rect(above), rect(text)) {
+        (Some(above), Some(rect)) => rect.top() < above.bottom() - 1.0,
+        _ => side_by_side(above, text),
     }
 }
 

@@ -10,9 +10,11 @@ use beui::styled::on_back;
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::beui::styled::LayerPolicy;
 use be_sdk_beui::beui::{
-    BackGesture, Color, Color32, Dismiss, NodeId, OverlayAnchor, Placement, Pos2, TextAlign, Vec2,
+    BackGesture, Dismiss, NodeId, OverlayAnchor, Placement, Pos2, TextAlign, Vec2,
 };
-use be_sdk_beui::{BlockParent, ChildMode, ChildState, Subregion, SubregionContent, label_glyph};
+use be_sdk_beui::{
+    BlockParent, ChildMode, ChildState, Subregion, SubregionContent, block_icon_color, label_glyph,
+};
 use uuid::Uuid;
 
 use super::model::{
@@ -271,14 +273,14 @@ fn TypeItem(
     #[prop(default = false)] separated: Prop<bool>,
 ) -> MenuItem {
     let key = entry.with_untracked(tile_key);
+    let theme = use_theme();
     view! {
         <MenuItem
             label={move || entry.with(|entry| entry.name.clone())}
             glyph={move || entry.with(|entry| entry.icon)}
             glyph_color={move || {
-                entry
-                    .with(|entry| entry.color)
-                    .map(|[r, g, b]| Color::from(Color32::from_rgb(r, g, b)))
+                let color = entry.with(|entry| entry.color)?;
+                Some(block_icon_color(&theme, Some(color)).resolve(&theme))
             }}
             separated
             then=MenuThen::Stay
@@ -655,16 +657,14 @@ fn TypeGroupView(act: Act, group: ReadSignal<TypeGroup>) -> NodeId {
 #[component]
 fn TypeRow(act: Act, entry: ReadSignal<TemplateEntry>) -> NodeId {
     let key = entry.with_untracked(tile_key);
+    let theme = use_theme();
     view! {
         <ListRow
             @test_id={format!("picker.more.{key}")}
             label={move || entry.with(|entry| entry.name.clone())}
             glyph={move || entry.with(|entry| entry.icon)}
             glyph_color={move || {
-                let color = entry.with(|entry| entry.color);
-                Some(color.map_or(TextColor::Muted, |[r, g, b]| {
-                    TextColor::Custom(Color32::from_rgb(r, g, b).into())
-                }))
+                Some(block_icon_color(&theme, entry.with(|entry| entry.color)))
             }}
             size=RowSize::Regular
             on_click={move || act.call(PickAction::Make(entry.get_untracked()))}

@@ -1,4 +1,5 @@
 use be_lib_window_system::clip::Clip;
+use be_sdk_beui::be_block::DisplaySettings;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::icons::Glyph;
@@ -537,7 +538,8 @@ struct CanvasCells {
     text_entry: Cell<Option<TextEntry>>,
     client: u64,
     surface: NodeRef,
-    select_tool: Cell<Tool>,
+    /// The select tool the person chose last, which putting another down goes back to.
+    select_tool: Cell<Option<Tool>>,
     children: RefCell<HashMap<Uuid, ChildState>>,
     placeholders: RefCell<HashMap<Uuid, Placeholder>>,
     adding: RefCell<Vec<Adding>>,
@@ -592,7 +594,13 @@ pub(crate) struct CanvasState {
     pub(crate) pointer: Signal<Option<CanvasPoint>>,
     caret: Signal<Option<CanvasCaret>>,
     pub(crate) entities: Entities,
-    pub(crate) tool: Signal<Tool>,
+    /// The tool the person chose, None until they do and once one is put down that was chosen
+    /// with nothing before it.
+    chosen: Signal<Option<Tool>>,
+    pub(crate) tool: Memo<Tool>,
+    /// Whether a pen draws, as no tool is chosen and the device's settings have it
+    /// (`DisplaySettings::canvas_pen`).
+    pub(crate) pen_draws: Memo<bool>,
     pub(crate) tool_locked: Signal<bool>,
     pub(crate) binds: Signal<bool>,
     snap_choices: Signal<HashMap<CanvasProfile, bool>>,
@@ -620,7 +628,6 @@ impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
         let content = editor.block_content::<CanvasContent>();
         let entities = Entities::new(content);
-        let tool = create_signal(Tool::Select);
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
         create_effect(move || {
@@ -631,6 +638,12 @@ impl CanvasState {
                 read_profile.set(true);
                 profile.set(stored);
             }
+        });
+        let chosen = create_signal(None::<Tool>);
+        let tool = create_memo(move || chosen.get().unwrap_or(Tool::Select));
+        let display = editor.effective_settings::<DisplaySettings>();
+        let pen_draws = create_memo(move || {
+            chosen.get().is_none() && display.with(DisplaySettings::canvas_pen)
         });
         let styles = create_signal(HashMap::new());
         let snap_choices = create_signal(HashMap::new());
@@ -729,7 +742,7 @@ impl CanvasState {
             text_entry: Cell::new(None),
             client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             surface: NodeRef::new(),
-            select_tool: Cell::new(Tool::Select),
+            select_tool: Cell::new(None),
             children: RefCell::new(HashMap::new()),
             placeholders: RefCell::new(HashMap::new()),
             adding: RefCell::new(Vec::new()),
@@ -768,7 +781,9 @@ impl CanvasState {
             pointer,
             caret,
             entities,
+            chosen,
             tool,
+            pen_draws,
             tool_locked: create_signal(false),
             binds: create_signal(true),
             snap_choices,
@@ -1564,7 +1579,7 @@ impl CanvasState {
     pub(crate) fn switch_profile(&self, profile: CanvasProfile) {
         self.profile.set(profile);
         if !self.tool.get_untracked().belongs_to(profile) {
-            self.set_tool(Tool::Select);
+            self.put_down_tool();
         }
         if let Ok(edit) = self
             .cells
@@ -1587,14 +1602,18 @@ impl CanvasState {
 
     pub(crate) fn set_tool(&self, tool: Tool) {
         if tool.selects() {
-            self.cells.value().select_tool.set(tool);
+            self.cells.value().select_tool.set(Some(tool));
         }
         if let Tool::Pixel(pixel) = tool
             && pixel.draws()
         {
             self.cells.value().drawing_tool.set(pixel);
         }
-        self.tool.set(tool);
+        self.hold_tool(Some(tool));
+    }
+
+    fn hold_tool(&self, tool: Option<Tool>) {
+        self.chosen.set(tool);
         if self.gesture.with_untracked(Option::is_some) {
             self.begin_gesture(None);
         }
@@ -1603,21 +1622,25 @@ impl CanvasState {
     pub(crate) fn select_tool(&self) -> Tool {
         match self.tool.get() {
             tool if tool.selects() => tool,
-            _ => self.cells.value().select_tool.get(),
+            _ => self.last_select_tool(),
         }
+    }
+
+    fn last_select_tool(&self) -> Tool {
+        self.cells.value().select_tool.get().unwrap_or(Tool::Select)
     }
 
     pub(crate) fn switch_select_tool(&self) {
         self.set_tool(match self.tool.get_untracked() {
             Tool::Select => Tool::Lasso,
             Tool::Lasso => Tool::Select,
-            _ => self.cells.value().select_tool.get(),
+            _ => self.last_select_tool(),
         });
     }
 
     pub(crate) fn put_down_tool(&self) {
         if !self.tool.get_untracked().selects() {
-            self.set_tool(self.cells.value().select_tool.get());
+            self.hold_tool(self.cells.value().select_tool.get());
         }
     }
 
@@ -1812,7 +1835,8 @@ impl CanvasState {
         self.cells.value().pen_seen.set(true);
     }
 
-    pub(crate) fn pen_seen(&self) -> bool {
+    /// Whether a pen is at hand, so a finger in the pen tool is not one that draws.
+    pub(crate) fn has_pen(&self) -> bool {
         self.cells.value().pen_seen.get()
     }
 

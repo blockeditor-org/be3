@@ -1,10 +1,42 @@
-load("@root//projects/be3/buck/wasm:defs.bzl", "pure_guest_crate")
+load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types")
+load("@root//projects/be3/buck/wasm:defs.bzl", "pure_guest_crate", "pure_guest_module")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 
 cargo_package()
 
 # The root guest be-wasm-root-host's tests run: each frame it settles one
 # child, the echo guest as a staged app, or spawns a child that paints and
-# shows its surface by handle. Only :module, with the `module` feature,
-# exports its entry points.
-pure_guest_crate(extra_features = ["module"])
+# shows its surface by handle. Only the modules, with the `module` feature,
+# export its entry points.
+pure_guest_crate(
+    extra_features = [
+        "module",
+        "paints",
+    ],
+    module = "root_testing",
+)
+
+# The same root without a surface of its own, so it imports no gpu: the pure
+# guest a page starts without linking it (be-wasm-root-web-testing).
+pure_guest_module(
+    name = "gpuless-module",
+    extra_features = ["module"],
+    library = "gpuless-wasm",
+    module = "root_testing",
+)
+
+# The root staged as an app, with no editors, data or block types, for a host
+# test that runs it with `be-host --root=be3.root-testing`
+# (projects/be3/crates/be-host-tests/BUCK).
+export_file(
+    name = "manifest",
+    src = "manifest.json",
+)
+
+app_data(
+    name = "data",
+)
+
+app_types(
+    name = "types",
+)

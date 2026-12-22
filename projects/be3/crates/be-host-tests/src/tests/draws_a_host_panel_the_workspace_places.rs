@@ -20,11 +20,28 @@ fn draws_a_host_panel_the_workspace_places() {
     // The popover grows to fit every row: Performance closes it as it asks for its panel,
     // which opens as a tab. What it shows of the host's statistics changes from run to run,
     // so only the tab and its title are painted.
+    assert_eq!(
+        asked_of_host(&host, "watch_statistics"),
+        0,
+        "no panel shows statistics"
+    );
     host.click("#host.menu.panel.Performance");
     host.gone("#host.menu.status");
     host.wait("Tab \"Performance\" selected");
     host.run(&["settle"]);
+    // The rows of what its host measures, under their headings.
+    host.wait("Label value=\"Measurement\"");
+    host.wait("Label value=\"Memory\"");
+    let opened = asked_of_host(&host, "watch_statistics");
+    assert!(opened > 0, "the open panel has the host keep them");
     host.crop("120,100,520,72");
     host.snapshot("be_root_draws_the_hosts_performance_panel");
+    host.click("Button \"Close tab\"");
+    host.gone("Tab \"Performance\"");
+    host.run(&["settle"]);
+    assert!(
+        asked_of_host(&host, "watch_statistics") > opened,
+        "the last panel closed, the host is told to stop"
+    );
     host.close();
 }
