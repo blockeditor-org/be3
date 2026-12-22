@@ -41,13 +41,16 @@ beui-host-window stacks it (`Stacked::Space`), and be-host-wayland's tests use i
   (the lock, the stack, notices, statistics, drive's `synced`) stays between the host and the
   compositor. Any root that composites another's windows could use the interface: it has no word
   of panels, heads or 3D.
-- **Neither waits for the other.** A headset needs an image every 11 ms whatever the apps do. The
+- **Neither waits for the other's apps.** A headset needs an image every 11 ms whatever the apps do. The
   host steps the compositor on its own pace, taking what its apps answered so far and never
   waiting for them, and Space draws every frame from the latest finished pictures. `set-windows`
   says what the compositor's windows should be (sizes, scales, focus) and `pictures(seen)`
   answers the latest once they differ from those seen; neither waits for a frame of the
-  compositor's. While frames are stepped one by one (a paced test run, drive's stopped clock)
-  the compositor draws its whole frame first and Space's follows, so each run is the same.
+  compositor's. While drive's clock is stopped the compositor draws its whole frame first and
+  Space's follows, so each run is the same. This holds for apps only: both guests step on the
+  host's frame thread, so a long step of the compositor's own delays Space's frame, nothing cuts
+  either short but the root's patience (seconds), and a trap in either ends the session. A
+  headset's 11 ms needs the compositor's step bounded, or on a thread of its own (step 3).
 - **Pictures.** The host composites each of the compositor's windows into a texture, again only
   where it changed, and offers it to Space as an image (`be3:gpu/host`'s `import-texture`); a
   window that changed size gets a new image. The host draws the image's mipmaps as it draws the
@@ -58,8 +61,11 @@ beui-host-window stacks it (`Stacked::Space`), and be-host-wayland's tests use i
   compositor routes within the window. Space runs no router.
 - **The lock** is enforced by the host, on the pictures and not on what Space shows. While the
   session is locked the host hands Space only pictures drawn with the lock screen and withdraws
-  the rest, those Space imported before too, so a crashed or wrong Space has nothing to show.
-  Input waits in the host until the first frame drawn locked.
+  the rest, emptied, those Space imported before too, so a Space that goes on drawing them draws
+  nothing. Input waits in the host until the first frame drawn locked. Not covered: a Space that
+  copied a picture into a texture of its own, or presents an old surface of its own again, can
+  still show the session as it was. Space is shipped with the host and does neither; a root the
+  host does not trust would need its own surfaces held back while the session is locked.
 - **Accessibility.** A panel's tree is placed by an affine fit of the panel on the screen, which is
   only approximate on a curved or steep one. An action reaches the exact node, by id.
 - **Chrome is beui UI.** Bars, buttons, titles, notices and the cursor are styled components
@@ -102,7 +108,8 @@ changed area first. Space's own frame took 0.6 ms of CPU at one to three panels.
    host's OpenXR part (beui-layer-xr's frame loop, poses,
    swapchains and composition layers, without its `Layer`) feeds them to the Space guest and
    submits the layers it describes, compositing a composition layer's panel straight into its
-   swapchain image. Done when: a test with a fake XR session drives a controller press onto a panel.
+   swapchain image. The compositor's own steps must not cost Space its 11 ms (The design,
+   Neither waits for the other's apps). Done when: a test with a fake XR session drives a controller press onto a panel.
    projects/be3/plans/beui_platforms_stand_alone.md step 8 (XR off the runner's layers)
    follows this. Crates: be-lib-window-system, beui-layer-xr (or its successor in the host), the
    Space guest.
@@ -116,6 +123,8 @@ changed area first. Space's own frame took 0.6 ms of CPU at one to three panels.
    new pose. Also measured in the simulator and recorded here: the time from the frame's start to
    the final submit with the compositor and a text editor open, against a 90 Hz frame.
    Depends on: step 3.
-5. **Remove the old layer.** beui-layer-space and the space half of beui-host-window go, with
+5. **Remove the old layer.** beui-layer-space and the space half of beui-host-window go, among it
+   `RunOptions::shows_space`, which keeps the layer out where be-host runs the guest, and
+   `asked_for_space`, by which be-host reads `BEUI_LAYERS` (be-host then reads it itself), with
    beui-demo's and be-host-wayland's tests that use it moved to the guest or dropped;
    projects/be3/guides/beui/space.md is rewritten for the guest. Depends on: step 4.
