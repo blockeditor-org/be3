@@ -20,10 +20,8 @@ is everything around them.
 **Apps assemble layout by hand,** with `Frame` as a CSS box (width, height, padding, fill,
 radius, border, translate, rotate, opacity):
 - 437 `<Frame`s, 1097 `<List`s, 760 `spacing=`, 128 `Size::Custom` and 221 private token consts;
-- each app picks its own page padding, from `Space::Md` to `Xl3`;
-- labelled fields are rebuilt at least three times (database `Labelled`, file-tree `Field`,
-  settings `Field`);
-- be-app-settings rebuilds `SettingsSection` and `SettingsRow` itself;
+- a list of facts (a label over or beside a value nobody edits, such as the file tree's Inspect)
+  is hand-built;
 - grouped lists are hand-built 16 times as a bordered `Frame` around `ActionRow`s;
 - empty and loading states are ad hoc;
 - dialogs are `Size::Custom(460.0)` wide.
@@ -56,9 +54,6 @@ radius, border, translate, rotate, opacity):
   enabled per crate; the lint checks it. Canvas, map, game, video timeline and presentation
   surfaces use it; nothing else needs it.
 - New semantic components replace what apps rebuild, and the app code that rebuilt them is gone:
-  - `Page` (title, padding, width cap, scrolling) and `Section`;
-  - `Form` and `Field` (label, description, error), placing the label beside or above by size
-    class;
   - for the list-row role, `ItemList` and `Item` (label, detail, glyph, an accessory: check,
     value; `on_activate`), replacing `ListRow`. A selectable `ItemList` is a `Collection` in its
     `CollectionList` arrangement (projects/be3/plans/beui_collections.md): one selection model, with the
@@ -112,13 +107,10 @@ radius, border, translate, rotate, opacity):
    public API.
 3. **The public API test,** for the faces and the primitives' re-exports, extended to the
    state shades by step 8. Depends on: steps 1 and 2.
-4. **`Page`, `Section`, `Form` and `Field`.** Move every app, including be-app-settings'
-   `SettingsSection` and the controls of `SettingsRow`, which are a `Field` in a `Form` if
-   that fits the code (otherwise `SettingsRow` stays, and the PR says why).
 5. **Rows by role.** `ItemList` and `Item` on `CollectionList`, and the action row with its
    accessories and grouped `Section`s. Move every app; delete `ListRow`, `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
-   step 4; projects/be3/plans/beui_collections.md step 3.
+   projects/be3/plans/beui_collections.md step 3.
 6. **No collapsing tabs.** Delete `Collapsing` (`beui-components-styled/src/choice.rs`) and
    `unstyled::FirstFit` (nothing else uses it) with its beui-demo sample and its host tests;
    `Tabs` scroll along their row when they don't fit, keeping the chosen tab in view, and
@@ -138,7 +130,7 @@ radius, border, translate, rotate, opacity):
    Depends on: projects/be3/plans/beui_unstyled_parts.md steps 2 and 3 (anchored popups, dialogs and sheets
    as parts).
 9. **`EmptyState`,** and moving be-app-settings onto the settings components left. Depends on:
-   steps 4 and 5.
+   step 5.
 10. **Guides.** `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md`
     describe the API of intent. Depends on: steps 1 to 9.
 

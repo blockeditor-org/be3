@@ -4,7 +4,7 @@ use super::*;
 use be_wasm_stack_api::{Invitation, OrganizationsArea, SessionKind, SessionsArea};
 use beui::icons::{
     ICON_BOXES, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOUD, ICON_COPY, ICON_ELLIPSIS, ICON_MONITOR,
-    ICON_PLUS, ICON_REFRESH_CW, ICON_USER_PLUS, ICON_USERS_ROUND,
+    ICON_PLUS, ICON_REFRESH_CW, ICON_USERS_ROUND,
 };
 
 /// What the block stack waits for the person to do: the accounts, the organizations or the
@@ -160,8 +160,7 @@ pub(super) fn RecoveryCard(
         },
     );
     view! {
-        <be_root_accounts_ui::Column>
-            <Text style=TextStyle::TITLE>{title}</Text>
+        <Page narrow=true title={title}>
             <Show value={replacing}>
                 <Text style=TextStyle::PARAGRAPH>
                     "Once you save this phrase, your old one stops working. Every key sealed to the old phrase is sealed to this one instead, and your other devices will ask to be unlocked again."
@@ -173,19 +172,20 @@ pub(super) fn RecoveryCard(
             <Card>
                 <Text style=TextStyle::PARAGRAPH>{words}</Text>
             </Card>
-            <Text style=TextStyle::HEADING>"Check that you saved them"</Text>
-            <Text style=TextStyle::CAPTION>{first_label}</Text>
-            <TextInput value={first} label={first_label} kind={InputKind::Password} />
-            <Text style=TextStyle::CAPTION>{second_label}</Text>
-            <TextInput value={second} label={second_label} kind={InputKind::Password} />
-            <Text style=TextStyle::CAPTION>{third_label}</Text>
-            <TextInput
-                value={third}
-                label={third_label}
-                kind={InputKind::Password}
-                on_submit={move |_: String| confirm()}
-            />
-            <be_root_accounts_ui::ErrorText text={error} />
+            <Section title="Check that you saved them">
+                <Form on_submit={confirm}>
+                    <Field label={first_label}>
+                        <TextInput value={first} label={first_label} kind={InputKind::Password} />
+                    </Field>
+                    <Field label={second_label}>
+                        <TextInput value={second} label={second_label} kind={InputKind::Password} />
+                    </Field>
+                    <Field label={third_label}>
+                        <TextInput value={third} label={third_label} kind={InputKind::Password} />
+                    </Field>
+                </Form>
+                <be_root_accounts_ui::ErrorText text={error} />
+            </Section>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Show value={busy}>
                     <Progress width=INLINE_PROGRESS_WIDTH />
@@ -214,7 +214,7 @@ pub(super) fn RecoveryCard(
                     on_click={confirm}
                 />
             </List>
-        </be_root_accounts_ui::Column>
+        </Page>
     }
 }
 
@@ -245,13 +245,11 @@ pub(super) fn UnlockCard(
         ask_core(CoreCommand::UnlockWithPhrase(Password::from(typed)));
     };
     view! {
-        <be_root_accounts_ui::Column>
-            <Text style=TextStyle::TITLE>{title}</Text>
+        <Page narrow=true title={title}>
             <Text style=TextStyle::PARAGRAPH>
                 "This device does not have this account's key yet, so it cannot open anything the account keeps."
             </Text>
-            <List spacing=Space::Md>
-                <Text style=TextStyle::HEADING>"With your recovery phrase"</Text>
+            <Section title="With your recovery phrase">
                 <TextInput
                     value={phrase}
                     label="Recovery phrase"
@@ -267,44 +265,47 @@ pub(super) fn UnlockCard(
                         on_click={unlock}
                     />
                 </List>
-            </List>
-            <Text style=TextStyle::HEADING>"With another device"</Text>
-            <Show
-                value={code}
-                fallback={move || view! {
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <ListItem grow=1.0>
-                            <Text style=TextStyle::PARAGRAPH>
-                                "Open any organization of this account on a device that is unlocked, and it will ask for a code."
-                            </Text>
-                        </ListItem>
-                        <Button
-                            label="Show a code"
-                            variant=ButtonVariant::Secondary
-                            disabled={pending}
-                            on_click={move || ask.call(SecretCommand::PairingCode)}
-                        />
+            </Section>
+            <Section title="With another device">
+                <Show
+                    value={code}
+                    fallback={move || view! {
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                            <ListItem grow=1.0>
+                                <Text style=TextStyle::PARAGRAPH>
+                                    "Open any organization of this account on a device that is unlocked, and it will ask for a code."
+                                </Text>
+                            </ListItem>
+                            <Button
+                                label="Show a code"
+                                variant=ButtonVariant::Secondary
+                                disabled={pending}
+                                on_click={move || ask.call(SecretCommand::PairingCode)}
+                            />
+                        </List>
+                    }}
+                >|code: ReadSignal<String>|
+                    <List spacing=Space::Md>
+                        <Text style=TextStyle::PARAGRAPH>
+                            "Type this code on the other device:"
+                        </Text>
+                        <Text size=TextSize::Xl>{code}</Text>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                            <Progress width=INLINE_PROGRESS_WIDTH />
+                            <Text style=TextStyle::CAPTION>"Waiting for the other device…"</Text>
+                            <Spacer />
+                            <Button
+                                label="Cancel"
+                                variant=ButtonVariant::Secondary
+                                on_click={move || {
+                                    secret.set(None);
+                                    ask_core(CoreCommand::CancelPairing);
+                                }}
+                            />
+                        </List>
                     </List>
-                }}
-            >|code: ReadSignal<String>|
-                <List spacing=Space::Md>
-                    <Text style=TextStyle::PARAGRAPH>"Type this code on the other device:"</Text>
-                    <Text size=TextSize::Xl>{code}</Text>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Progress width=INLINE_PROGRESS_WIDTH />
-                        <Text style=TextStyle::CAPTION>"Waiting for the other device…"</Text>
-                        <Spacer />
-                        <Button
-                            label="Cancel"
-                            variant=ButtonVariant::Secondary
-                            on_click={move || {
-                                secret.set(None);
-                                ask_core(CoreCommand::CancelPairing);
-                            }}
-                        />
-                    </List>
-                </List>
-            </Show>
+                </Show>
+            </Section>
             <be_root_accounts_ui::ErrorText text={error} />
             <List direction=Direction::Horizontal spacing=Space::Md>
                 <Button
@@ -313,7 +314,7 @@ pub(super) fn UnlockCard(
                     on_click={|| ask_core(CoreCommand::SwitchAccount)}
                 />
             </List>
-        </be_root_accounts_ui::Column>
+        </Page>
     }
 }
 
@@ -347,13 +348,8 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
         });
     };
     view! {
-        <be_root_accounts_ui::Column>
-            <Text style=TextStyle::TITLE align=TextAlign::Center>{FAILURE_TITLE}</Text>
-            <Frame height={Size::Custom(240.0)}>
-                <Scroll>
-                    <Text style=TextStyle::PARAGRAPH>{message}</Text>
-                </Scroll>
-            </Frame>
+        <Page narrow=true title={FAILURE_TITLE}>
+            <Text style=TextStyle::PARAGRAPH>{message}</Text>
             <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
                 <Button
                     label="Restart"
@@ -387,7 +383,7 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
             >
                 <Text style=TextStyle::PARAGRAPH>{confirmation}</Text>
             </Dialog>
-        </be_root_accounts_ui::Column>
+        </Page>
     }
 }
 
@@ -425,11 +421,10 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
         }
     };
     view! {
-        <be_root_accounts_ui::Column>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::TITLE>{ORGANIZATIONS_TITLE}</Text>
-                </ListItem>
+        <Page
+            narrow=true
+            title=ORGANIZATIONS_TITLE
+            actions={view! {
                 <MenuButton
                     label="Account options"
                     glyph=ICON_ELLIPSIS
@@ -449,7 +444,8 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                     disabled={busy}
                     on_click={|| ask_core(CoreCommand::ReloadOrganizations)}
                 />
-            </List>
+            }}
+        >
             <Card>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
@@ -466,52 +462,50 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                     />
                 </List>
             </Card>
-            <Text style=TextStyle::HEADING>"Open an organization"</Text>
-            <ForEach
-                value={rows}
-                key={|row: &OrganizationRow| row.id}
-                fallback={move || view! {
-                    <Card>
-                        <OrganizationsPlaceholder listed />
-                    </Card>
-                }}
-            >|row: ReadSignal<OrganizationRow>| {
-                let id = row.with_untracked(|row| row.id);
-                let label = create_memo(move || row.with(|row| row.name.clone()));
-                view! {
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <ListItem grow=1.0>
+            <Section title="Open an organization">
+                <ForEach
+                    value={rows}
+                    key={|row: &OrganizationRow| row.id}
+                    fallback={move || view! {
+                        <Card>
+                            <OrganizationsPlaceholder listed />
+                        </Card>
+                    }}
+                >|row: ReadSignal<OrganizationRow>| {
+                    let id = row.with_untracked(|row| row.id);
+                    let label = create_memo(move || row.with(|row| row.name.clone()));
+                    view! {
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                            <ListItem grow=1.0>
+                                <Button
+                                    label={label}
+                                    glyph=ICON_BOXES
+                                    variant=ButtonVariant::Secondary
+                                    on_click={move || ask_core(CoreCommand::OpenOrganization(id))}
+                                />
+                            </ListItem>
                             <Button
-                                label={label}
-                                glyph=ICON_BOXES
-                                variant=ButtonVariant::Secondary
-                                on_click={move || ask_core(CoreCommand::OpenOrganization(id))}
+                                icon_only=true
+                                glyph=ICON_CHEVRON_DOWN
+                                label="Choose a session or profile"
+                                on_click={move || {
+                                    // Opened by the stack; its sessions are the host's to list.
+                                    ask_core(CoreCommand::OpenOrganization(id));
+                                    ask_core(CoreCommand::ChooseSession);
+                                }}
                             />
-                        </ListItem>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_CHEVRON_DOWN
-                            label="Choose a session or profile"
-                            on_click={move || {
-                                // Opened by the stack; its sessions are the host's to list.
-                                ask_core(CoreCommand::OpenOrganization(id));
-                                ask_core(CoreCommand::ChooseSession);
-                            }}
-                        />
-                    </List>
-                }
-            }</ForEach>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <Text align=TextAlign::Center>
-                    <Icon glyph=ICON_USER_PLUS />
-                </Text>
-                <Text style=TextStyle::HEADING>"Join an organization"</Text>
-            </List>
-            <JoinOrganization area={area} busy={busy} />
-            <Text style=TextStyle::HEADING>"Create an organization"</Text>
-            <CreateOrganization busy={busy} />
+                        </List>
+                    }
+                }</ForEach>
+            </Section>
+            <Section title="Join an organization">
+                <JoinOrganization area={area} busy={busy} />
+            </Section>
+            <Section title="Create an organization">
+                <CreateOrganization busy={busy} />
+            </Section>
             <be_root_accounts_ui::ErrorText text={error} />
-        </be_root_accounts_ui::Column>
+        </Page>
     }
 }
 
@@ -749,96 +743,97 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
         })
     });
     view! {
-        <be_root_accounts_ui::Column>
-            <Text style=TextStyle::TITLE>{title}</Text>
+        <Page narrow=true title={title}>
             <Show value={loading}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <Progress width=INLINE_PROGRESS_WIDTH />
                     <Text style=TextStyle::CAPTION>"Loading sessions and profiles…"</Text>
                 </List>
             </Show>
-            <Text style=TextStyle::HEADING>"Settings profile"</Text>
-            <Text style=TextStyle::CAPTION>
-                "The settings this device uses. Each device starts with a profile of its own."
-            </Text>
-            <ForEach
-                value={profiles}
-                key={|profile: &ProfileRow| profile.id}
-            >|profile: ReadSignal<ProfileRow>| {
-                let id = profile.with_untracked(|profile| profile.id);
-                let label = create_memo(move || {
-                    profile.with(|profile| match profile.current {
-                        true => format!("{} (this device)", profile.name),
-                        false => profile.name.clone(),
-                    })
-                });
-                let glyph = create_memo(move || profile.with(|profile| profile.current.then_some(ICON_CHECK)));
-                view! {
-                    <Button
-                        label={label}
-                        glyph={glyph}
-                        variant=ButtonVariant::Secondary
-                        @test_id={format!("sessions.profile.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
-                        on_click={move || ask_core(CoreCommand::UseProfile(id))}
-                    />
-                }
-            }</ForEach>
-            <Button
-                label="New settings profile"
-                glyph=ICON_PLUS
-                variant=ButtonVariant::Ghost
-                disabled={loading}
-                @test_id={"sessions.new-profile"}
-                on_click={|| ask_core(CoreCommand::NewProfile)}
-            />
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::HEADING>"Session"</Text>
-                </ListItem>
-                <Text style=TextStyle::CAPTION>"Show every type"</Text>
-                <Switch on={every} label="Show sessions of every type" />
-            </List>
-            <Text style=TextStyle::CAPTION>
-                "The blocks you had open. Start a new session to begin again with the same settings."
-            </Text>
-            <ForEach
-                value={shown}
-                key={|session: &([u8; 16], String)| session.0}
-            >|session: ReadSignal<([u8; 16], String)>| {
-                let id = session.with_untracked(|session| session.0);
-                let label = create_memo(move || session.with(|session| session.1.clone()));
-                view! {
-                    <Button
-                        label={label}
-                        variant=ButtonVariant::Secondary
-                        @test_id={format!("sessions.session.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
-                        on_click={move || ask_core(CoreCommand::OpenSession(id))}
-                    />
-                }
-            }</ForEach>
-            <SplitButton
-                label={new_label}
-                glyph=ICON_PLUS
-                variant=ButtonVariant::Secondary
-                menu_label="New session of another type"
-                disabled={loading}
-                items={view! {
-                    <ForEach
-                        value={kinds}
-                        key={|kind: &SessionKind| kind.id}
-                    >|kind: ReadSignal<SessionKind>| {
-                        let id = kind.with_untracked(|kind| kind.id);
-                        let label = create_memo(move || kind.with(|kind| format!("New {} session", kind.name)));
-                        view! {
-                            <MenuItem
-                                label={label}
-                                on_click={move || ask_core(CoreCommand::NewSession(id))}
-                            />
-                        }
-                    }</ForEach>
-                }}
-                on_click={move || ask_core(CoreCommand::NewSession(area.with_untracked(|area| area.session_type)))}
-            />
+            <Section
+                title="Settings profile"
+                description="The settings this device uses. Each device starts with a profile of its own."
+            >
+                <ForEach
+                    value={profiles}
+                    key={|profile: &ProfileRow| profile.id}
+                >|profile: ReadSignal<ProfileRow>| {
+                    let id = profile.with_untracked(|profile| profile.id);
+                    let label = create_memo(move || {
+                        profile.with(|profile| match profile.current {
+                            true => format!("{} (this device)", profile.name),
+                            false => profile.name.clone(),
+                        })
+                    });
+                    let glyph = create_memo(move || profile.with(|profile| profile.current.then_some(ICON_CHECK)));
+                    view! {
+                        <Button
+                            label={label}
+                            glyph={glyph}
+                            variant=ButtonVariant::Secondary
+                            @test_id={format!("sessions.profile.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
+                            on_click={move || ask_core(CoreCommand::UseProfile(id))}
+                        />
+                    }
+                }</ForEach>
+                <Button
+                    label="New settings profile"
+                    glyph=ICON_PLUS
+                    variant=ButtonVariant::Ghost
+                    disabled={loading}
+                    @test_id={"sessions.new-profile"}
+                    on_click={|| ask_core(CoreCommand::NewProfile)}
+                />
+            </Section>
+            <Section
+                title="Session"
+                description="The blocks you had open. Start a new session to begin again with the same settings."
+            >
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <ListItem grow=1.0>
+                        <Text>"Show every type"</Text>
+                    </ListItem>
+                    <Switch on={every} label="Show sessions of every type" />
+                </List>
+                <ForEach
+                    value={shown}
+                    key={|session: &([u8; 16], String)| session.0}
+                >|session: ReadSignal<([u8; 16], String)>| {
+                    let id = session.with_untracked(|session| session.0);
+                    let label = create_memo(move || session.with(|session| session.1.clone()));
+                    view! {
+                        <Button
+                            label={label}
+                            variant=ButtonVariant::Secondary
+                            @test_id={format!("sessions.session.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
+                            on_click={move || ask_core(CoreCommand::OpenSession(id))}
+                        />
+                    }
+                }</ForEach>
+                <SplitButton
+                    label={new_label}
+                    glyph=ICON_PLUS
+                    variant=ButtonVariant::Secondary
+                    menu_label="New session of another type"
+                    disabled={loading}
+                    items={view! {
+                        <ForEach
+                            value={kinds}
+                            key={|kind: &SessionKind| kind.id}
+                        >|kind: ReadSignal<SessionKind>| {
+                            let id = kind.with_untracked(|kind| kind.id);
+                            let label = create_memo(move || kind.with(|kind| format!("New {} session", kind.name)));
+                            view! {
+                                <MenuItem
+                                    label={label}
+                                    on_click={move || ask_core(CoreCommand::NewSession(id))}
+                                />
+                            }
+                        }</ForEach>
+                    }}
+                    on_click={move || ask_core(CoreCommand::NewSession(area.with_untracked(|area| area.session_type)))}
+                />
+            </Section>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Keep the current session"
@@ -852,7 +847,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                     on_click={|| ask_core(CoreCommand::SwitchOrganization)}
                 />
             </List>
-        </be_root_accounts_ui::Column>
+        </Page>
     }
 }
 
@@ -1162,21 +1157,19 @@ pub(super) fn AddAccountDialog(
                         </List>
                     </Show>
                     <Show value={editing}>
-                        <List spacing=Space::Xl>
+                        <Form on_submit={submit}>
                             <Show value={local}>
                                 <List spacing=Space::Xl>
                                     <Text style=TextStyle::PARAGRAPH>{kept}</Text>
-                                    <List spacing=Space::Sm>
-                                        <Text style=TextStyle::CAPTION>"Display name"</Text>
+                                    <Field label="Display name">
                                         <TextInput
                                             value={name}
                                             label="Display name"
                                             placeholder="Your name"
                                             focused=true
                                             @test_id="account.name"
-                                            on_submit={move |_: String| submit()}
                                         />
-                                    </List>
+                                    </Field>
                                 </List>
                             </Show>
                             <Show value={move || selection.get() == Some(Keeping::Default)}>
@@ -1186,34 +1179,30 @@ pub(super) fn AddAccountDialog(
                                 </List>
                             </Show>
                             <Show value={move || selection.get() == Some(Keeping::Server)}>
-                                <List spacing=Space::Sm>
-                                    <Text style=TextStyle::CAPTION>"Server address"</Text>
+                                <Field label="Server address">
                                     <TextInput
                                         value={url}
                                         label="Server address"
                                         placeholder="https://example.com"
                                         focused=true
                                         @test_id="account.server"
-                                        on_submit={move |_: String| submit()}
                                     />
-                                </List>
+                                </Field>
                             </Show>
                             <Show value={remote}>
-                                <List spacing=Space::Sm>
-                                    <Text style=TextStyle::CAPTION>{gateway_label}</Text>
+                                <Field label={gateway_label}>
                                     <TextInput
                                         value={gateway}
                                         label={gateway_label}
                                         kind={InputKind::Password}
                                         @test_id="account.gateway"
-                                        on_submit={move |_: String| submit()}
                                     />
-                                </List>
+                                </Field>
                                 <Text style=TextStyle::CAPTION>
                                     "Next, you’ll sign in or create an account in your browser."
                                 </Text>
                             </Show>
-                        </List>
+                        </Form>
                     </Show>
                     <Show value={waiting}>
                         <List spacing=Space::Xl>
