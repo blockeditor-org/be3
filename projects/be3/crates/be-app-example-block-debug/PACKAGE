@@ -18,6 +18,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:uuid-1.29.1",
             ],

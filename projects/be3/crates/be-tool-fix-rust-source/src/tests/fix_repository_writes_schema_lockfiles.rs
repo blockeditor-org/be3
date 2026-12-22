@@ -68,5 +68,15 @@ fn fix_repository_writes_schema_lockfiles() {
     fix(&root, false).unwrap();
     assert!(!lock.exists());
 
+    // A document's model is a Schema type.
+    fs::write(
+        source.join("lib.rs"),
+        "#[derive(Model)]\n#[schema(unfrozen)]\npub struct Note {\n    pub text: String,\n}\n",
+    )
+    .unwrap();
+    fix(&root, false).unwrap();
+    let written = fs::read_to_string(&lock).unwrap();
+    assert!(written.contains("struct Note\n  1 text\n"), "{written}");
+
     fs::remove_dir_all(root).unwrap();
 }

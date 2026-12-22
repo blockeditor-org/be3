@@ -34,7 +34,7 @@ fn malformed_input_is_refused() {
         ErrorKind::Truncated
     );
     // A spare wire type, a key that never ends, and id zero.
-    assert_eq!(kind(decode::<PersonV1>(&[0x4b])), ErrorKind::BadKey);
+    assert_eq!(kind(decode::<PersonV1>(&[0x4c])), ErrorKind::BadKey);
     assert_eq!(kind(decode::<PersonV1>(&[0xff; 7])), ErrorKind::BadKey);
     assert_eq!(kind(decode::<PersonV1>(&[0x08])), ErrorKind::BadKey);
     assert_eq!(

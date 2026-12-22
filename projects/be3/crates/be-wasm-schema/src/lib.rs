@@ -1,7 +1,8 @@
 //! One encoding for everything be3 saves or sends, defined once, by the Rust type.
 //!
-//! The protocols converted to `#[interface]` and some saved data use it already; no type is
-//! frozen yet, and projects/be3/plans/unified_serialization.md says what moves onto it next.
+//! The protocols converted to `#[interface]`, documents and most other saved data use it
+//! already; no type is frozen yet, and projects/be3/plans/unified_serialization.md says what
+//! moves onto it next.
 //!
 //! `#[derive(Schema)]` on a struct or enum implements `Encode` and `Decode`. Every type says
 //! whether it is `#[schema(frozen)]` (no breaking changes: older builds must keep reading what
@@ -29,9 +30,9 @@
 //! is fields, each a key and a value. The key is a varint of
 //! `id << 6 | no_copy << 5 | critical << 4 | wire`, and the wire type (`Wire`) says how to read or
 //! skip the value: nothing, 1, 2, 4, 8 or 16 bytes little-endian, a block reference, or a 4-byte
-//! little-endian length and that many bytes of bytes, a message, a list or packed numbers. Six of
-//! the sixteen wire types are spare. Lengths are fixed-width so the encoder writes every byte
-//! where it ends up. So:
+//! little-endian length and that many bytes of bytes, a message, a list, packed numbers or the
+//! hashes of the parts a value was stored in. Four of the sixteen wire types are spare. Lengths
+//! are fixed-width so the encoder writes every byte where it ends up. So:
 //!
 //! - **Numbers are fixed-width.** A `u64` is 8 bytes, a `u16` 2, signed ones two's complement;
 //!   a number decodes from any narrower width of its signedness, so widening a field reads old

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
@@ -12,9 +12,12 @@ pub const MAX_CLIP_LENGTH: u64 = 1_000_000;
 
 const MAX_FRAME_RATE_PART: u32 = 1_000_000;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct VideoFrameRate {
+    #[schema(default = 60)]
     pub numerator: u32,
+    #[schema(default = 1)]
     pub denominator: u32,
 }
 
@@ -57,7 +60,7 @@ impl Default for VideoFrameRate {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VideoAttachment {
     pub clip_id: Uuid,
     pub offset: i64,
@@ -69,14 +72,15 @@ impl VideoAttachment {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct VideoEffect {
     pub id: Uuid,
     pub name: String,
     pub enabled: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VideoClip {
     pub id: Uuid,
 
@@ -118,7 +122,7 @@ impl VideoClip {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VideoClipTiming {
     pub id: Uuid,
     pub start: u64,
@@ -137,13 +141,13 @@ impl VideoClipTiming {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Video {
     frame_rate: VideoFrameRate,
     clips: Vec<VideoClip>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum VideoOperation {
     InsertClip { clip: VideoClip, index: usize },
 
@@ -244,12 +248,14 @@ impl Video {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct VideoProject {
     pub frame_rate: VideoFrameRate,
     pub clips: List<ClipNode>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct ClipNode {
     pub block: Option<Uuid>,
     pub length: u64,

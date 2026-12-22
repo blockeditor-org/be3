@@ -98,7 +98,7 @@ pub fn decode_any(data: &[u8]) {
         assert_eq!(encode(&again).expect("encodes"), once);
         let _ = value.later.get();
     }
-    let _ = references(data);
+    let _ = references(crate::Wire::Message, data);
     let _ = dump(data);
 }
 
@@ -124,7 +124,7 @@ pub fn round_trip(data: &[u8]) {
     let shape = encode(&record.shape).expect("a shape encodes");
     let open: FuzzOpen = decode(&shape).expect("unknown variants are kept");
     assert_eq!(encode(&open).expect("encodes"), shape);
-    references(&bytes).expect("a record can be walked");
+    references(crate::Wire::Message, &bytes).expect("a record can be walked");
     dump(&bytes).expect("a record can be dumped");
 }
 

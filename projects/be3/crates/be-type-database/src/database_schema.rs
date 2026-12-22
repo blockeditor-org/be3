@@ -1,12 +1,14 @@
-use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::Root;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum DatabaseFieldType {
     #[default]
+    #[schema(default)]
     String,
     Number,
     Enum,
@@ -17,15 +19,17 @@ pub enum DatabaseFieldType {
     Relation,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum DatabaseNumberScale {
     #[default]
+    #[schema(default)]
     Linear,
     Logarithmic,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct DatabaseNumberOptions {
     pub minimum: Option<f64>,
     pub maximum: Option<f64>,
@@ -63,24 +67,26 @@ impl DatabaseNumberOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct DatabaseBlockOptions {
     pub block_type: Option<Uuid>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct DatabaseRelationOptions {
-    #[serde(with = "be_block_model::references::block_ref::option")]
+    #[schema(with = Option<BlockRef>)]
     pub database: Option<Uuid>,
     pub multiple: bool,
     pub inverse: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ChoiceColor {
     #[default]
+    #[schema(default)]
     Gray,
     Blue,
     Teal,
@@ -126,9 +132,11 @@ impl ChoiceColor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ChoiceIcon {
     #[default]
+    #[schema(default)]
     None,
     Backlog,
     Todo,
@@ -226,11 +234,13 @@ impl DatabaseField {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct DatabaseSchema {
     pub fields: List<SchemaField>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct SchemaField {
     pub name: String,
     pub field_type: DatabaseFieldType,
@@ -242,6 +252,7 @@ pub struct SchemaField {
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct EnumOption {
     pub name: String,
     pub color: ChoiceColor,

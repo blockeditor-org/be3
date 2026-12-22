@@ -1,18 +1,17 @@
 use std::{collections::BTreeMap, marker::PhantomData, ops::Deref};
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
-use crate::stored::{decode, encode};
+use crate::stored::{decode, decode_item, encode, encode_item};
 use crate::{Change, Field, FieldRef, Object, ObjectId, Shape, Tree, Value};
 
 /// What orders writes to a `Latest` or a `LatestMap` key: its time, then its origin, and the
 /// highest is kept, live or in a merge. A write is made after the one it replaces (`after`,
 /// `LatestMap::next`), so the later write wins. `Stamp::default()` is the stamp of nothing
 /// held, which every write is made after, not one to write with.
-#[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct Stamp {
     pub(crate) time: u64,
     pub(crate) origin: Uuid,
@@ -36,7 +35,8 @@ impl Stamp {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Stamped {
     pub stamp: Stamp,
     pub value: Option<Vec<u8>>,
@@ -129,7 +129,34 @@ impl<T> Deref for Latest<T> {
     }
 }
 
-impl<T: Serialize + DeserializeOwned + Default> Field for Latest<T> {
+/// An entry as it is written: the key of a `LatestMap`, or none of a `Latest`, its stamp, and
+/// its value, or none for a key removed since.
+#[derive(Schema)]
+#[schema(unfrozen)]
+pub struct Written<K, V> {
+    key: K,
+    time: u64,
+    origin: Uuid,
+    value: Option<V>,
+}
+
+impl<T: Encode + for<'a> Decode<'a> + Default> Field for Latest<T> {
+    type Stored = Vec<Written<(), T>>;
+
+    fn from_stored(entries: Self::Stored) -> Self {
+        entries
+            .into_iter()
+            .next()
+            .map(|entry| Self {
+                stamp: Stamp {
+                    time: entry.time,
+                    origin: entry.origin,
+                },
+                value: entry.value.unwrap_or_default(),
+            })
+            .unwrap_or_default()
+    }
+
     fn blank() -> Value {
         Value::Latest(BTreeMap::new())
     }
@@ -150,7 +177,7 @@ impl<T: Serialize + DeserializeOwned + Default> Field for Latest<T> {
             stamp: held.map(|held| held.stamp).unwrap_or_default(),
             value: held
                 .and_then(|held| held.value.as_deref())
-                .and_then(decode)
+                .and_then(decode_item)
                 .unwrap_or_default(),
         }
     }
@@ -161,7 +188,7 @@ impl<T: Serialize + DeserializeOwned + Default> Field for Latest<T> {
                 Vec::new(),
                 Stamped {
                     stamp: self.stamp,
-                    value: Some(encode(&self.value)),
+                    value: Some(encode_item(&self.value)),
                 },
             )]
             .into_iter()
@@ -170,7 +197,7 @@ impl<T: Serialize + DeserializeOwned + Default> Field for Latest<T> {
     }
 }
 
-impl<M, T: Serialize> FieldRef<M, Latest<T>> {
+impl<M, T: Encode> FieldRef<M, Latest<T>> {
     pub fn set(self, object: ObjectId, value: &T, stamp: Stamp) -> Change {
         Change::Stamp {
             object,
@@ -178,7 +205,7 @@ impl<M, T: Serialize> FieldRef<M, Latest<T>> {
             key: Vec::new(),
             stamped: Stamped {
                 stamp,
-                value: Some(encode(value)),
+                value: Some(encode_item(value)),
             },
         }
     }
@@ -240,9 +267,28 @@ impl<K, V> Deref for LatestMap<K, V> {
     }
 }
 
-impl<K: Serialize + DeserializeOwned + Ord + Clone, V: Serialize + DeserializeOwned> Field
-    for LatestMap<K, V>
+impl<K, V> Field for LatestMap<K, V>
+where
+    K: Encode + for<'a> Decode<'a> + Ord + Clone,
+    V: Encode + for<'a> Decode<'a>,
 {
+    type Stored = Vec<Written<K, V>>;
+
+    fn from_stored(entries: Self::Stored) -> Self {
+        let mut map = Self::default();
+        for entry in entries {
+            let stamp = Stamp {
+                time: entry.time,
+                origin: entry.origin,
+            };
+            map.stamps.insert(entry.key.clone(), stamp);
+            if let Some(value) = entry.value {
+                map.entries.insert(entry.key, value);
+            }
+        }
+        map
+    }
+
     fn blank() -> Value {
         Value::Latest(BTreeMap::new())
     }
@@ -261,7 +307,7 @@ impl<K: Serialize + DeserializeOwned + Ord + Clone, V: Serialize + DeserializeOw
                 continue;
             };
             map.stamps.insert(key.clone(), stamped.stamp);
-            if let Some(value) = stamped.value.as_deref().and_then(decode) {
+            if let Some(value) = stamped.value.as_deref().and_then(decode_item) {
                 map.entries.insert(key, value);
             }
         }
@@ -277,7 +323,7 @@ impl<K: Serialize + DeserializeOwned + Ord + Clone, V: Serialize + DeserializeOw
                         encode(key),
                         Stamped {
                             stamp: *stamp,
-                            value: self.entries.get(key).map(encode),
+                            value: self.entries.get(key).map(encode_item),
                         },
                     )
                 })
@@ -286,7 +332,7 @@ impl<K: Serialize + DeserializeOwned + Ord + Clone, V: Serialize + DeserializeOw
     }
 }
 
-impl<M, K: Serialize, V: Serialize> FieldRef<M, LatestMap<K, V>> {
+impl<M, K: Encode, V: Encode> FieldRef<M, LatestMap<K, V>> {
     pub fn put(self, object: ObjectId, key: &K, value: Option<&V>, stamp: Stamp) -> Change {
         Change::Stamp {
             object,
@@ -294,7 +340,7 @@ impl<M, K: Serialize, V: Serialize> FieldRef<M, LatestMap<K, V>> {
             key: encode(key),
             stamped: Stamped {
                 stamp,
-                value: value.map(encode),
+                value: value.map(encode_item),
             },
         }
     }

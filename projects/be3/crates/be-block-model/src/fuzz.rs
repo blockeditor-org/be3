@@ -8,20 +8,23 @@ use crate::{Anchor, Change, Document, Edit, List, Model, ObjectId, Place, RichTe
 const CLIENTS: usize = 3;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-struct Board {
-    columns: List<Column>,
+#[schema(unfrozen)]
+struct FuzzBoard {
+    columns: List<FuzzColumn>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-struct Column {
+#[schema(unfrozen)]
+struct FuzzColumn {
     name: String,
-    cards: List<Card>,
+    cards: List<FuzzCard>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-struct Card {
+#[schema(unfrozen)]
+struct FuzzCard {
     text: String,
-    under: List<Card>,
+    under: List<FuzzCard>,
     note: RichText,
 }
 
@@ -33,14 +36,14 @@ const FORMATS: [(&str, Scope); 3] = [
 
 pub fn lists(data: &[u8]) {
     let mut input = Input(data);
-    let mut authority = Document::new(&Board::default());
+    let mut authority = Document::new(&FuzzBoard::default());
     for column in 0..1 + input.below(3) {
         let id = fresh(&mut input);
-        let made = Column {
+        let made = FuzzColumn {
             name: format!("column {column}"),
             cards: List::default(),
         };
-        let mut edit = vec![Board::COLUMNS.insert_as(id, ObjectId::ROOT, Anchor::End, &made)];
+        let mut edit = vec![FuzzBoard::COLUMNS.insert_as(id, ObjectId::ROOT, Anchor::End, &made)];
         for card in 0..input.below(4) {
             let note = format!("note {column}.{card}\nsecond line");
             let seeds = match input.byte() % 2 {
@@ -53,12 +56,12 @@ pub fn lists(data: &[u8]) {
                     value: MarkValue::Bool(true),
                 }],
             };
-            let made = Card {
+            let made = FuzzCard {
                 text: format!("card {column}.{card}"),
                 under: List::default(),
                 note: RichText::new(note, seeds),
             };
-            edit.push(Column::CARDS.insert_as(fresh(&mut input), id, Anchor::End, &made));
+            edit.push(FuzzColumn::CARDS.insert_as(fresh(&mut input), id, Anchor::End, &made));
         }
         authority.apply(&Edit(edit));
     }
@@ -77,7 +80,7 @@ pub fn lists(data: &[u8]) {
             }
             6 => clients[client].catch_up(&log),
             _ => {
-                let mut reloaded = Document::<Board>::from_bytes(&authority.to_bytes())
+                let mut reloaded = Document::<FuzzBoard>::from_bytes(&authority.to_bytes())
                     .expect("a document's own bytes decode");
                 reloaded
                     .adopt_session_state(&authority.session_state())
@@ -108,8 +111,8 @@ pub fn lists(data: &[u8]) {
 
 struct Client {
     id: usize,
-    confirmed: Document<Board>,
-    visible: Document<Board>,
+    confirmed: Document<FuzzBoard>,
+    visible: Document<FuzzBoard>,
     pending: VecDeque<Edit>,
     sent: usize,
     seen: usize,
@@ -118,7 +121,7 @@ struct Client {
 }
 
 impl Client {
-    fn new(id: usize, authority: &Document<Board>) -> Self {
+    fn new(id: usize, authority: &Document<FuzzBoard>) -> Self {
         Self {
             id,
             confirmed: authority.clone(),
@@ -175,13 +178,13 @@ impl Client {
         match kind {
             0 | 1 => {
                 let id = fresh(input);
-                let card = Card {
+                let card = FuzzCard {
                     text: format!("{:02x}", input.byte()),
                     under: List::default(),
                     note: RichText::default(),
                 };
-                (place.field == Column::CARDS.index())
-                    .then(|| Column::CARDS.insert_as(id, place.object, anchor, &card))
+                (place.field == FuzzColumn::CARDS.index())
+                    .then(|| FuzzColumn::CARDS.insert_as(id, place.object, anchor, &card))
             }
             2 => pick(input, &objects).map(|id| Change::remove(*id)),
             4 => {
@@ -215,10 +218,10 @@ impl Client {
     fn write(&self, kind: u8, input: &mut Input) -> Option<Change> {
         let cards: Vec<ObjectId> = objects(&self.visible)
             .into_iter()
-            .filter(|id| self.visible.rich(*id, Card::NOTE).is_some())
+            .filter(|id| self.visible.rich(*id, FuzzCard::NOTE).is_some())
             .collect();
         let card = *pick(input, &cards)?;
-        let rich = self.visible.rich(card, Card::NOTE)?;
+        let rich = self.visible.rich(card, FuzzCard::NOTE)?;
         let len = rich.text.len();
         let client = crate::local_client();
         let start = input.below(len + 1);
@@ -230,9 +233,9 @@ impl Client {
                     _ => format!("{:02x}", input.byte()).into_bytes(),
                 };
                 let op = rich.text.insert(client, start, typed)?;
-                Some(Card::NOTE.edit(card, op))
+                Some(FuzzCard::NOTE.edit(card, op))
             }
-            7 => Some(Card::NOTE.edit(card, rich.text.delete(start..end)?)),
+            7 => Some(FuzzCard::NOTE.edit(card, rich.text.delete(start..end)?)),
             8 => {
                 let (key, scope) = FORMATS[input.below(FORMATS.len())];
                 let value = (!input.byte().is_multiple_of(3)).then_some(MarkValue::Bool(true));
@@ -242,12 +245,12 @@ impl Client {
                 };
                 let mark =
                     rich.format(client, start..end, scope, expand, &Name::new(key), value)?;
-                Some(Card::NOTE.mark(card, mark))
+                Some(FuzzCard::NOTE.mark(card, mark))
             }
             _ => {
                 let marks = rich.marks.marks();
                 let mark = pick(input, marks)?;
-                Some(Card::NOTE.unmark(card, mark.id))
+                Some(FuzzCard::NOTE.unmark(card, mark.id))
             }
         }
     }
@@ -255,7 +258,7 @@ impl Client {
     fn send(&mut self) -> Option<Edit> {
         let edit = self.pending.get(self.sent)?;
         self.sent += 1;
-        Some(postcard::from_bytes(&wire(edit)).expect("an edit decodes"))
+        Some(be_wasm_schema::decode(&wire(edit)).expect("an edit decodes"))
     }
 
     fn catch_up(&mut self, log: &[(usize, Edit)]) {
@@ -291,10 +294,10 @@ impl Client {
 }
 
 fn wire(edit: &Edit) -> Vec<u8> {
-    postcard::to_stdvec(edit).expect("an edit encodes")
+    be_wasm_schema::encode(edit).expect("an edit encodes")
 }
 
-fn places(document: &Document<Board>) -> Vec<Place> {
+fn places(document: &Document<FuzzBoard>) -> Vec<Place> {
     let mut places = Vec::new();
     for (id, object) in document.tree().objects() {
         for (index, value) in object.fields().iter().enumerate() {
@@ -306,7 +309,7 @@ fn places(document: &Document<Board>) -> Vec<Place> {
     places
 }
 
-fn objects(document: &Document<Board>) -> Vec<ObjectId> {
+fn objects(document: &Document<FuzzBoard>) -> Vec<ObjectId> {
     document
         .tree()
         .objects()
@@ -316,7 +319,7 @@ fn objects(document: &Document<Board>) -> Vec<ObjectId> {
         .collect()
 }
 
-fn check(document: &Document<Board>) {
+fn check(document: &Document<FuzzBoard>) {
     let tree = document.tree();
     let mut listed = BTreeSet::new();
     for place in places(document) {

@@ -5,7 +5,8 @@ use std::{
     ops::{Bound, Range},
 };
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeSeq};
+use be_wasm_schema::{Decode, Describer, Encode, Error, Schema, Shape, Value, Wire, Writer};
+use serde::{Deserialize, Serialize};
 
 /// The client that owns the content a session loaded; edits cannot allocate positions under it,
 /// and the server numbers real clients from 1. The text editor's end anchor is `Pos { client:
@@ -30,13 +31,17 @@ impl fmt::Display for Malformed {
 
 impl std::error::Error for Malformed {}
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
+#[schema(unfrozen)]
 pub struct Pos {
     pub client: u64,
     pub offset: u64,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Span {
     pub client: u64,
     pub start: u64,
@@ -56,7 +61,8 @@ impl Span {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum SeqOp<T> {
     /// Refused unless `start` is the next offset of that client's buffer or when `after` is
     /// unknown. An insert (or replace) with the right `start` uses up its offsets even when
@@ -150,7 +156,7 @@ pub struct Run<'a, T> {
     pub items: &'a [T],
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Fragment {
     client: u64,
     start: u64,
@@ -182,10 +188,43 @@ struct Chunk {
     visible: usize,
 }
 
-#[derive(Deserialize, Serialize)]
+/// Where a sequence's elements are, without them: each client's next offset, and the runs in
+/// order, a column for each of what a run is, since a long session has many of them.
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub struct State {
     next: BTreeMap<u64, u64>,
-    fragments: Vec<Fragment>,
+    clients: Vec<u64>,
+    starts: Vec<u64>,
+    lengths: Vec<u64>,
+    visible: Vec<bool>,
+}
+
+impl State {
+    fn of(next: BTreeMap<u64, u64>, fragments: &[Fragment]) -> Self {
+        Self {
+            next,
+            clients: fragments.iter().map(|fragment| fragment.client).collect(),
+            starts: fragments.iter().map(|fragment| fragment.start).collect(),
+            lengths: fragments.iter().map(|fragment| fragment.len).collect(),
+            visible: fragments.iter().map(|fragment| fragment.visible).collect(),
+        }
+    }
+
+    fn fragments(&self) -> Result<Vec<Fragment>, Malformed> {
+        let count = self.clients.len();
+        if [self.starts.len(), self.lengths.len(), self.visible.len()] != [count; 3] {
+            return Err(Malformed);
+        }
+        Ok((0..count)
+            .map(|at| Fragment {
+                client: self.clients[at],
+                start: self.starts[at],
+                len: self.lengths[at],
+                visible: self.visible[at],
+            })
+            .collect())
+    }
 }
 
 #[derive(Clone)]
@@ -210,15 +249,15 @@ impl<T> Default for Sequence<T> {
 
 impl<T: Clone> Sequence<T> {
     pub fn from_items(items: Vec<T>) -> Self {
-        let fragments = match items.len() {
-            0 => Vec::new(),
-            len => vec![Fragment {
-                client: LOADED,
-                start: 0,
-                len: len as u64,
-                visible: true,
-            }],
-        };
+        if items.is_empty() {
+            return Self::default();
+        }
+        let fragments = vec![Fragment {
+            client: LOADED,
+            start: 0,
+            len: items.len() as u64,
+            visible: true,
+        }];
         let next = BTreeMap::from([(LOADED, items.len() as u64)]);
         let runs = BTreeMap::from([(
             Pos {
@@ -261,9 +300,10 @@ impl<T: Clone> Sequence<T> {
     }
 
     pub fn from_state(state: State, visible: &[T]) -> Result<Self, Malformed> {
+        let fragments = state.fragments()?;
         let mut seen: BTreeMap<u64, Vec<(u64, u64)>> = BTreeMap::new();
         let mut shown = 0usize;
-        for fragment in &state.fragments {
+        for fragment in &fragments {
             let next = state.next.get(&fragment.client).copied().unwrap_or(0);
             let end = fragment.start.checked_add(fragment.len).ok_or(Malformed)?;
             if fragment.len == 0 || end > next {
@@ -288,8 +328,7 @@ impl<T: Clone> Sequence<T> {
                 return Err(Malformed);
             }
         }
-        let shown: Vec<Fragment> = state
-            .fragments
+        let shown: Vec<Fragment> = fragments
             .iter()
             .filter(|fragment| fragment.visible)
             .copied()
@@ -321,7 +360,7 @@ impl<T: Clone> Sequence<T> {
             runs.insert(first, run);
             at = end;
         }
-        Ok(Self::build(runs, state.next, state.fragments))
+        Ok(Self::build(runs, state.next, fragments))
     }
 
     pub fn insert(&self, client: u64, index: usize, items: Vec<T>) -> Option<SeqOp<T>> {
@@ -355,10 +394,8 @@ impl<T: Clone> Sequence<T> {
 
 impl<T> Sequence<T> {
     pub fn state(&self) -> State {
-        State {
-            next: self.next.clone(),
-            fragments: self.fragments().copied().collect(),
-        }
+        let fragments: Vec<Fragment> = self.fragments().copied().collect();
+        State::of(self.next.clone(), &fragments)
     }
 
     fn build(
@@ -1401,19 +1438,40 @@ impl<T: fmt::Debug> fmt::Debug for Sequence<T> {
     }
 }
 
-impl<T: Serialize> Serialize for Sequence<T> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut items = serializer.serialize_seq(Some(self.len()))?;
-        for item in self.iter() {
-            items.serialize_element(item)?;
-        }
-        items.end()
+/// The items it shows, as a list of them: where each is, only a live session knows (`State`).
+impl<T: Encode + Clone> Encode for Sequence<T> {
+    const WIRE: Wire = <Vec<T> as Encode>::WIRE;
+    const FROZEN: bool = T::FROZEN;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        self.items().encode(w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        <Vec<T>>::describe(d)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        <Vec<T>>::examples(depth)
+            .into_iter()
+            .map(Self::from_items)
+            .collect()
+    }
+
+    fn is_absent(&self) -> bool {
+        self.is_empty()
     }
 }
 
-impl<'de, T: Deserialize<'de> + Clone> Deserialize<'de> for Sequence<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Vec::<T>::deserialize(deserializer).map(Self::from_items)
+impl<'de, T: Decode<'de> + Clone> Decode<'de> for Sequence<T> {
+    const OPTIONAL: bool = true;
+
+    fn decode(value: Value<'de>) -> Result<Self, Error> {
+        <Vec<T>>::decode(value).map(Self::from_items)
+    }
+
+    fn absent() -> Option<Self> {
+        Some(Self::default())
     }
 }
 

@@ -22,6 +22,7 @@ suite(
     programs = {
         "access-bench": "//projects/be3/crates/be-block-graph:example-access-bench",
         "canvas-bench": "//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench",
+        "document-bench": "//projects/be3/crates/be-block-model:example-document-bench",
         "host-bench": "//projects/be3/crates/be-host-bench:bin",
         "open-bench": "//projects/be3/crates/beui-demo:example-open-bench",
         "render-bench": "//projects/be3/crates/beui-renderer-wgpu:example-render-bench",

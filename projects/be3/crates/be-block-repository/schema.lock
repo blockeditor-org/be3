@@ -2,9 +2,90 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum Action
+  1 Other
+  2 StartedVersioning
+  3 Finished
+  4 BroughtIn
+  5 Switched
+  6 MadeBranch
+  7 Merged
+  8 Resolved
+  9 NewCheckout
+  10 Pulled
+  11 Pushed
+  12 Undid
+
+struct Action#BroughtIn
+  1 branch
+
+struct Action#Finished
+  1 description
+
+struct Action#MadeBranch
+  1 name
+
+struct Action#Merged
+  1 branch
+
+struct Action#NewCheckout
+  1 branch
+
+struct Action#Resolved
+  1 name
+  2 kept
+
+struct Action#Switched
+  1 branch
+
+struct Action#Undid
+  1 operation
+  2 what
+
+struct Checkout
+  1 repository
+  2 branch
+  3 working
+  4 root
+  5 clean
+  6 conflicts
+
+struct CheckoutConflict
+  1 block
+  2 content_type
+  3 kind
+  4 base
+  5 ours
+  6 theirs
+
 enum ConflictKind
   1 Content
   2 Placement
   3 Name
   4 EditedAndRemoved
   5 Metadata
+
+enum Kept
+  1 Base
+  2 Ours
+  3 Theirs
+  4 AsItIs
+
+struct Operation
+  1 id
+  2 time
+  3 author
+  4 action
+  5 checkout
+  6 before
+  7 after
+
+struct Repository
+  1 branches
+  2 upstream
+  3 operations
+
+struct View
+  1 branches
+  2 working
+  3 branch

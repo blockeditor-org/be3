@@ -5,7 +5,7 @@ use crate::folder::{self, FolderEntry};
 use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "workspace")]
+#[schema(unfrozen)]
 pub struct Workspace {
     pub entries: List<FolderEntry>,
 }

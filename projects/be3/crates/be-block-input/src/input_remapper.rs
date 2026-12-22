@@ -1,13 +1,14 @@
-use be_block_model::{Bytes, Document, Edit, Model, ObjectId};
+use be_block_model::{Document, Edit, Model, ObjectId};
 use uuid::Uuid;
 
 use be_block_content::Root;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct InputRemapper {
     pub app: Option<String>,
     pub module: Option<String>,
-    pub config: Option<Bytes>,
+    pub config: Option<Vec<u8>>,
 }
 
 impl InputRemapper {
@@ -15,7 +16,7 @@ impl InputRemapper {
         [
             Self::APP.set(ObjectId::ROOT, &Some(app.to_owned())),
             Self::MODULE.set(ObjectId::ROOT, &Some(module.to_owned())),
-            Self::CONFIG.set(ObjectId::ROOT, &config.map(Bytes)),
+            Self::CONFIG.set(ObjectId::ROOT, &config),
         ]
         .into_iter()
         .collect()
@@ -25,7 +26,7 @@ impl InputRemapper {
         Some((
             self.app.as_deref()?,
             self.module.as_deref()?,
-            self.config.as_deref()?.as_slice(),
+            self.config.as_deref()?,
         ))
     }
 }

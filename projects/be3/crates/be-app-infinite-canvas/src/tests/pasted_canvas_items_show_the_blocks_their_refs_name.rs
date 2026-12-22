@@ -15,7 +15,7 @@ fn pasted_canvas_items_show_the_blocks_their_refs_name() {
     let items = CanvasItems {
         canvas: Uuid::new_v4(),
         blocks: vec![translated],
-        entities: serde_json::to_vec(&[shown]).expect("entities encode"),
+        entities: be_wasm_schema::encode(&vec![shown]).expect("entities encode"),
     };
     editor.step(vec![Input::Paste(items.encode())]);
     editor.run();

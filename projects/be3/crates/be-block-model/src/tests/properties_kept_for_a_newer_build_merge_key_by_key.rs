@@ -1,13 +1,13 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "note")]
-struct Note {
+#[schema(unfrozen)]
+struct MergedNote {
     text: String,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "note")]
+#[schema(unfrozen)]
 struct Tagged {
     text: String,
     colour: String,
@@ -17,7 +17,7 @@ struct Tagged {
 #[test]
 fn properties_kept_for_a_newer_build_merge_key_by_key() {
     let saved = |colour: &str, pinned: bool| {
-        Document::<Note>::from_bytes(
+        Document::<MergedNote>::from_bytes(
             &Document::new(&Tagged {
                 text: "note".to_owned(),
                 colour: colour.to_owned(),

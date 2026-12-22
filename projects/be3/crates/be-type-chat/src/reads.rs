@@ -16,6 +16,7 @@ use crate::ChatLog;
 /// and the chat counts from the furthest place any of them read (`ChatLog::unread`): a device
 /// behind or offline never takes reading back.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct ChatReads {
     /// Each device's last place read, keyed `chat/device`.
     pub read: Map<String, u64>,
