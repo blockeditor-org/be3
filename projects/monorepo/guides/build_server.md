@@ -214,8 +214,9 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   `buck-out`, never only part of it.
 - **`the proxy answered 401 Unauthorized`**: the session has no key for that server
   (`credentials missing`) or a refused one (`invalid token`).
-- **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote to
-  `target/test-events.json-lines`; when nothing ran, what buck2 said is in `target/test.log`.
+- **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote, or
+  what buck2 said when a test did not run. Each run has an event log of its own, gone once it
+  ends, so runs in one checkout at once do not mix.
 - **A test that hangs**: a test run is stopped after `TEST_TIME_LIMIT` (projects/monorepo/buck/dev/test.bzl);
   libtest's `has been running for over 60 seconds` line names it. Build the binary with
   `./scripts/buck build -M all //projects/<project>/crates/X:test --show-full-output` and run it here with a name filter

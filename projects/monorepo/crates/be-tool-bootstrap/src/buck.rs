@@ -22,6 +22,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     if BUILD_COMMANDS.contains(&command.as_str()) || !repository().join(BUILD_INFO).exists() {
         write_build_id()?;
     }
+    let own = OwnDirectory::new()?;
     let (status, output) = match command.as_str() {
         "test" => {
             let mut test: Vec<String> = vec![
@@ -30,25 +31,81 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
             ];
             test.extend(arguments.into_iter().skip(1));
             let quiet = !env_set("MONOREPO_VERBOSE") && !in_ci();
-            recorded(&buck2, test, quiet)?
+            recorded(&buck2, &own, test, quiet)?
         }
-        "run" => return run(&buck2, arguments),
-        "build" | "bxl" => recorded(&buck2, arguments, false)?,
+        "run" => return run(&buck2, own, arguments),
+        "build" | "bxl" => recorded(&buck2, &own, arguments, false)?,
         _ => retrying(&buck2, &arguments, false, false, None)?,
     };
     print_captured(&output);
     Ok(exit_code(status))
 }
 
+/// The name of the file a run holds locked in its [`OwnDirectory`], which the system lets go of
+/// however the run ends.
+const ALIVE: &str = "alive";
+
+/// A directory in target/runs/ for this run's own files, such as buck2's event log, so that
+/// another run in the checkout at the same time neither reads nor writes them. It goes when this
+/// is dropped, or when the next run starts if this one is killed first.
+pub(crate) struct OwnDirectory {
+    path: PathBuf,
+    _alive: File,
+}
+
+impl OwnDirectory {
+    pub(crate) fn new() -> Result<Self> {
+        let runs = repository().join("target/runs");
+        Self::within(&runs).map_err(|error| format!("could not use {}: {error}", runs.display()))
+    }
+
+    pub(crate) fn within(runs: &Path) -> std::io::Result<Self> {
+        std::fs::create_dir_all(runs)?;
+        // One run at a time, so that none takes another's directory, not locked yet, for a dead
+        // run's.
+        let starting = File::create(runs.with_extension("lock"))?;
+        starting.lock()?;
+        for run in std::fs::read_dir(runs)?.flatten() {
+            let alive = File::open(run.path().join(ALIVE));
+            if alive.is_ok_and(|alive| alive.try_lock().is_err()) {
+                continue;
+            }
+            let _ = std::fs::remove_dir_all(run.path());
+        }
+        let path = runs.join(std::process::id().to_string());
+        std::fs::create_dir_all(&path)?;
+        let alive = File::create(path.join(ALIVE))?;
+        alive.lock()?;
+        Ok(Self {
+            path,
+            _alive: alive,
+        })
+    }
+
+    pub(crate) fn file(&self, name: &str) -> PathBuf {
+        self.path.join(name)
+    }
+}
+
+impl Drop for OwnDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
 /// `retrying` for a command that builds, which writes buck2's event log and sends the build's record to the build
 /// server's dashboard from it (projects/monorepo/crates/be-lib-build-record).
-fn recorded(buck2: &Path, mut arguments: Vec<String>, quiet: bool) -> Result<(i32, Vec<u8>)> {
+fn recorded(
+    buck2: &Path,
+    own: &OwnDirectory,
+    mut arguments: Vec<String>,
+    quiet: bool,
+) -> Result<(i32, Vec<u8>)> {
     let command = arguments.first().cloned().unwrap_or_default();
     let named = before_separator(&arguments)
         .any(|argument| argument == "--event-log" || argument.starts_with("--event-log="));
-    let events = repository().join(format!("target/{command}-events.json-lines"));
+    let events = own.file("events.json-lines");
     if !named {
-        let _ = std::fs::remove_file(&events);
         arguments.splice(
             1..1,
             [
@@ -82,7 +139,7 @@ fn before_separator(arguments: &[String]) -> impl Iterator<Item = &String> {
     arguments.iter().take_while(|argument| *argument != "--")
 }
 
-fn run(buck2: &Path, mut arguments: Vec<String>) -> Result<ExitCode> {
+fn run(buck2: &Path, own: OwnDirectory, mut arguments: Vec<String>) -> Result<ExitCode> {
     if let Some(host) = target_platform()
         && host != "linux_x86_64"
     {
@@ -113,7 +170,7 @@ fn run(buck2: &Path, mut arguments: Vec<String>) -> Result<ExitCode> {
     // run, so the directory is taken here.
     let mut chdir = None;
     let mut build = vec!["run".to_owned(), "--command-args-file".to_owned()];
-    let file = repository().join("target/run-command-args");
+    let file = own.file("run-command-args");
     build.push(file.to_string_lossy().into_owned());
     let mut rest = arguments.into_iter().skip(1);
     while let Some(argument) = rest.next() {
@@ -130,12 +187,14 @@ fn run(buck2: &Path, mut arguments: Vec<String>) -> Result<ExitCode> {
             build.push(argument);
         }
     }
-    let (status, output) = recorded(buck2, build, false)?;
+    let (status, output) = recorded(buck2, &own, build, false)?;
     print_captured(&output);
     if status != 0 {
         return Ok(exit_code(status));
     }
     let mut command = run_command(&file)?;
+    // The program takes this process's place, which drops nothing.
+    drop(own);
     if let Some(directory) = chdir {
         command.current_dir(directory);
     }
