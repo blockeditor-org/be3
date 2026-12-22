@@ -266,10 +266,21 @@ async function dispatchPush(data) {
     await Promise.all(waited);
 }
 
+// How many processes the machine's kernel has killed for want of memory since it started.
+async function killedForMemory() {
+    const counts = await readFile("/proc/vmstat", "utf8").catch(() => "");
+    return Number(counts.match(/^oom_kill (\d+)$/m)?.[1] ?? 0);
+}
+const killedBefore = await killedForMemory();
+
 // Chromium's singleton socket lives in TMPDIR, and buck's is too long a path for a Unix socket.
 const directory = await mkdtemp("/tmp/be3-web-host-test-");
 const serverLog = join(directory, "server.log");
 const serverData = join(directory, "server");
+// Playwright, loaded as the browser launches, writes what Chromium says to its own output there: a
+// page whose process ends itself says why nowhere else.
+process.env.DEBUG = "pw:browser";
+process.env.DEBUG_FILE = join(directory, "chromium.log");
 const children = [];
 const start = (program, args, env, log) => {
     const child = spawn(program, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
@@ -473,7 +484,9 @@ try {
     failed = false;
 } catch (error) {
     console.error(`${script} failed: ${error?.stack ?? error}`);
-    for (const log of ["server.log", "caddy.log"]) {
+    const killed = (await killedForMemory()) - killedBefore;
+    if (killed > 0) console.error(`the machine's kernel killed ${killed} processes for memory meanwhile`);
+    for (const log of ["server.log", "caddy.log", "chromium.log"]) {
         try {
             const text = await readFile(join(directory, log), "utf8");
             console.error(`--- the end of ${log}\n${text.split("\n").slice(-40).join("\n")}`);
