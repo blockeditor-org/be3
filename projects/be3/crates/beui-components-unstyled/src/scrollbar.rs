@@ -31,7 +31,7 @@ pub struct ScrollbarHandle {
     /// lies past it.
     pub position: Memo<ScrollPosition>,
     pub direction: Prop<Direction>,
-    /// How far past an end the scroll is pulled (`OverscrollHandle::pull`).
+    /// How far past an end the scroll is pulled (`ScrollOverscrollHandle::pull`).
     pub pull: Memo<f32>,
     /// How much of it shows, from 0 to 1: it fades out once the scroll rests.
     pub visibility: ReadSignal<f32>,
@@ -44,7 +44,7 @@ pub struct ScrollbarHandle {
 
 /// Where the thumb of the bar around it is.
 #[derive(Clone, Copy)]
-struct Bar {
+struct ScrollbarRoot {
     position: Memo<ScrollPosition>,
     direction: Prop<Direction>,
 }
@@ -71,11 +71,11 @@ fn thumb_rect(rect: Rect, direction: Direction, position: ScrollPosition) -> Rec
 /// The thumb of the [`Scrollbar`] it is placed in: `draw`, given the share of the box it fills
 /// that the thumb covers. It is drawn rather than laid out, so scrolling lays nothing out again.
 #[component]
-pub fn ScrollThumb(draw: Prop<Draw>) -> NodeId {
-    let Bar {
+pub fn ScrollbarThumb(draw: Prop<Draw>) -> NodeId {
+    let ScrollbarRoot {
         position,
         direction,
-    } = use_context().expect("a `ScrollThumb` is placed in a `Scrollbar`");
+    } = use_context().expect("a `ScrollbarThumb` is placed in a `Scrollbar`");
     let draw = Prop::dynamic(move || {
         let (position, direction, draw) = (position.get(), direction.get(), draw.get());
         Rc::new(move |painter: &Painter, rect: Rect| {
@@ -171,7 +171,7 @@ impl Reveal {
 }
 
 /// The bar of the [`Scroll`](crate::Scroll) it is placed in, laid where the caller puts it (an
-/// overlay along the scroll's far edge), its [`ScrollThumb`] placed in it. It answers the
+/// overlay along the scroll's far edge), its [`ScrollbarThumb`] placed in it. It answers the
 /// pointer itself: it drags the thumb and pages by a viewport towards a press on the track.
 ///
 /// It shows while the scroll moves, while a mouse is near the edge it lies along or on it,
@@ -181,7 +181,7 @@ impl Reveal {
 /// Where the browser scrolls (the HTML core, without stops) its own bar stands in for this
 /// one, in the `scrollbar-color` the scroll inherits, and the face is not built.
 #[component]
-pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> NodeId {
+pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> NodeId {
     let root = ScrollRoot::of("Scrollbar");
     root.bar.add(component_node());
     if root.browser {
@@ -209,7 +209,7 @@ pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> 
     let engaged = create_memo(move || over_bar.get() || held.get());
     let visibility = reveal(root, from, position, engaged);
     let scroll_to = move |offset: f32| root.scroll_to(offset + from.get_untracked());
-    provide_context(Bar {
+    provide_context(ScrollbarRoot {
         position,
         direction,
     });
@@ -231,7 +231,7 @@ pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> 
     );
     let dragging = carry.dragging();
 
-    let content_node = content.call(ScrollbarHandle {
+    let face = face.call(ScrollbarHandle {
         position,
         direction,
         pull: root.pull,
@@ -296,7 +296,7 @@ pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> 
             }}
             on_wheel={move |input: WheelInput| root.wheel(input)}
             hit_area={create_memo(move || visibility.get() > 0.0 && position.get().max_offset() > 0.0)}
-            children={Some(drag_source.face(content_node))}
+            children={Some(drag_source.face(face))}
         />
     }
 }

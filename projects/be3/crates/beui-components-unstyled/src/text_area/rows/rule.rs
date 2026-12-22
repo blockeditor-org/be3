@@ -3,7 +3,7 @@ use std::ops::Range;
 use beui_view::types::{FontId, GapWidth};
 
 use super::table::{text_width, unseen_width};
-use super::{Builder, LeafStyle, SpanKind, UNSEEN_SIZE};
+use super::{Builder, Lettering, SpanKind, UNSEEN_SIZE};
 
 /// Room each of a rule's characters leaves, so the browser's measure of a character, which may
 /// differ a little from this one, never pushes the rule onto a second line.
@@ -20,10 +20,10 @@ impl Builder<'_> {
         characters: Range<usize>,
         shared: bool,
         gutter: f32,
-        body: LeafStyle,
+        body: Lettering,
     ) -> Range<usize> {
         let bytes = &self.inputs.snapshot.bytes;
-        let hidden = LeafStyle::unseen(match shared {
+        let hidden = Lettering::unseen(match shared {
             true => FontId::proportional(UNSEEN_SIZE),
             false => body.font,
         });

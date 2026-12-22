@@ -55,11 +55,11 @@ pub use emoji::search_emoji;
 pub use geometry::{DocumentGeometry, TextAreaGeometry};
 pub use hooks::{
     CaretKind, Margin, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextFold,
-    TextGutter, TextInline, TextInvisible, TextLeaf, TextLine, TextMarker, TextRow, TextSelection,
-    WidgetHandle,
+    TextGutterHandle, TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle,
+    TextMarkerHandle, TextRowHandle, TextSelection, TextWidgetHandle,
 };
 pub use lines::TextRuns;
-pub use rows::{LeafStyle, Prose, RowTable, TextTone, TextWidget};
+pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
 
 const TOUCH_HANDLE_HIT_RADIUS: f32 = 24.0;
@@ -250,9 +250,9 @@ struct Surface {
     text_extent: Signal<Vec2>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    text: RenderFn<TextRow, NodeId>,
-    line: RenderFn<TextLine, NodeId>,
-    gutter_face: Option<RenderFn<TextGutter, NodeId>>,
+    text: RenderFn<TextRowHandle, NodeId>,
+    line: RenderFn<TextLineHandle, NodeId>,
+    gutter_face: Option<RenderFn<TextGutterHandle, NodeId>>,
     /// How far right each laid out row's text reaches, in the area's units, by row.
     extents: Signal<BTreeMap<u64, f32>>,
     on_content_size: Callback<Vec2>,
@@ -1349,7 +1349,7 @@ struct Field {
 /// What a [`TextArea`]'s `scroll` builds: a `Scroll` at `offset` around `content`, telling
 /// `on_change` where it is. Nothing that scrolls shows where the `gutter` ends, so its edge is
 /// drawn here.
-pub struct TextAreaScroll {
+pub struct TextAreaScrollHandle {
     pub gutter: Memo<f32>,
     pub offset: ReadSignal<f32>,
     pub on_change: Callback<ScrollPosition>,
@@ -1387,10 +1387,10 @@ pub fn TextArea(
     geometry: Prop<TextAreaGeometry>,
     #[prop(default = DocumentGeometry::default())] document: Prop<DocumentGeometry>,
     /// Draws each row's text.
-    text: RenderFn<TextRow, NodeId>,
+    text: RenderFn<TextRowHandle, NodeId>,
     /// Draws a row's block around its text: a code block's background, a quote's bars, a rule.
-    line: Option<RenderFn<TextLine, NodeId>>,
-    gutter: Option<RenderFn<TextGutter, NodeId>>,
+    line: Option<RenderFn<TextLineHandle, NodeId>>,
+    gutter: Option<RenderFn<TextGutterHandle, NodeId>>,
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<RemoteTextCursor>>,
     #[prop(default = None)] drop_caret: Prop<Option<usize>>,
     #[prop(default = String::new())] placeholder: Prop<String>,
@@ -1402,7 +1402,7 @@ pub fn TextArea(
     #[prop(default = true)] find: bool,
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     /// The scroll its text moves in, else one that shows nothing of itself.
-    scroll: Option<RenderFn<TextAreaScroll, NodeId>>,
+    scroll: Option<RenderFn<TextAreaScrollHandle, NodeId>>,
     accessibility: Option<Prop<Node>>,
     frame: Option<Render<NodeId, NodeId>>,
     block: Option<RenderFn<usize, NodeId>>,
@@ -1418,14 +1418,14 @@ pub fn TextArea(
     on_image_paste: Callback<PickedFile>,
 ) -> NodeId {
     let scroll = scroll.unwrap_or_else(|| {
-        RenderFn::new(|scroll: TextAreaScroll| {
+        RenderFn::new(|scroll: TextAreaScrollHandle| {
             view! {
                 <PlainScroll scroll />
             }
         })
     });
     let line = line.unwrap_or_else(|| {
-        RenderFn::new(|line: TextLine| {
+        RenderFn::new(|line: TextLineHandle| {
             view! {
                 <PlainLine line />
             }
@@ -1827,7 +1827,7 @@ pub fn TextArea(
                         <ListItem grow=1.0>
                             <Canvas width={width} height={height}>
                                 <CanvasItem x=0.0 y=0.0 width={width} height={height}>
-                                    {scroll.call(TextAreaScroll {
+                                    {scroll.call(TextAreaScrollHandle {
                                         gutter,
                                         offset: offset.read_only(),
                                         on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
@@ -1858,8 +1858,8 @@ pub fn TextArea(
 }
 
 #[component]
-fn PlainScroll(scroll: TextAreaScroll) -> NodeId {
-    let TextAreaScroll {
+fn PlainScroll(scroll: TextAreaScrollHandle) -> NodeId {
+    let TextAreaScrollHandle {
         offset,
         on_change,
         content,

@@ -13,7 +13,7 @@ fn a_date_segment_reads_and_steps_as_a_spin_button() {
     let document = build_node(move || {
         view! {
             <Container>|_size|
-                <DateTimeField
+                <DateTimePicker
                     value={Binding::new(Some(DateTime::new(Date::new(2026, 9, 27), Time::MIDNIGHT)), move |value: Option<DateTime>| {
                         reported.update(|reported| reported.push(value.map(|value| value.date)))
                     })}

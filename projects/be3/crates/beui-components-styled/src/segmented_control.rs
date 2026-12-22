@@ -4,7 +4,7 @@ use crate::choice::{ChoiceLine, Collapsing, Kind, SegmentFace, Wide};
 use crate::frame::{Border, Frame, Radius};
 use crate::list::List;
 use crate::tokens::Space;
-use beui_components_unstyled::{ChoiceButtonHandle, ChoiceOption};
+use beui_components_unstyled::{ChoiceItem, ChoiceOptionHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
@@ -18,7 +18,7 @@ const SEGMENT_SPACING: Space = Space::Xs2;
 pub fn SegmentedControl<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,
 
-    options: Children<ChoiceOption<T>>,
+    options: Children<ChoiceItem<T>>,
     #[prop(required)] selected: Binding<T>,
     #[prop(default = String::new())] label: Prop<String>,
 ) -> NodeId
@@ -38,7 +38,7 @@ where
                         kind=Kind::Radio
                         label
                         spacing=SEGMENT_SPACING
-                    >|handle: ChoiceButtonHandle|
+                    >|handle: ChoiceOptionHandle|
                         <SegmentFace handle />
                     </ChoiceLine>
                 </Frame>

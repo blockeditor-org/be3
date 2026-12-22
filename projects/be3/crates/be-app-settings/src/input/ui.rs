@@ -239,9 +239,9 @@ fn Pointers(
                 <ListItem grow=1.0>
                     <Select
                         options={view! {
-                            <ChoiceOption value=None label="All pointers" />
+                            <ChoiceItem value=None label="All pointers" />
                             <ForEach value={keys}>|key: DeviceKey|
-                                <ChoiceOption value={Some(key.clone())} label={key.0} />
+                                <ChoiceItem value={Some(key.clone())} label={key.0} />
                             </ForEach>
                         }}
                         width={Extent::fraction(1.0)}
@@ -465,12 +465,12 @@ fn DisplayChoice(
                 <Select
                     width={Extent::fraction(1.0)}
                     options={view! {
-                        <ChoiceOption value=None label={automatic} />
+                        <ChoiceItem value=None label={automatic} />
                         <ForEach value={shown}>|display: (String, String)|
-                            <ChoiceOption value={Some(display.0)} label={display.1} />
+                            <ChoiceItem value={Some(display.0)} label={display.1} />
                         </ForEach>
                         <ForEach value={custom}>|id: String|
-                            <ChoiceOption value={Some(id.clone())} label="Disconnected display" />
+                            <ChoiceItem value={Some(id.clone())} label="Disconnected display" />
                         </ForEach>
                     }}
                     selected={Binding::new(selected, move |chosen: Option<Option<String>>| {

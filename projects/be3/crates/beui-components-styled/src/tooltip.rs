@@ -38,7 +38,7 @@ pub fn Tooltip(
             at
             placement
             bounds
-            content={move |handle: TooltipHandle| view! {
+            face={move |handle: TooltipHandle| view! {
                 <TooltipBubble handle />
             }}
         >

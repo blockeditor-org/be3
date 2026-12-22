@@ -82,7 +82,7 @@ fn ScrollbarTrack(handle: ScrollbarHandle) -> NodeId {
         <Frame padding={move || Padding::ZERO.right(right.get()).bottom(bottom.get())}>
             <Frame fill={ColorRole::custom(track)} radius=Radius::Full>
                 <Frame opacity>
-                    <unstyled::ScrollThumb draw />
+                    <unstyled::ScrollbarThumb draw />
                 </Frame>
             </Frame>
         </Frame>

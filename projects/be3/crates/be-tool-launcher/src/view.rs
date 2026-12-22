@@ -184,8 +184,8 @@ fn Sidebar(model: Model) -> NodeId {
                     <SegmentedControl
                         label="State"
                         options={view! {
-                            <ChoiceOption value=Filter::Open label="Open" />
-                            <ChoiceOption value=Filter::Closed label="Closed" />
+                            <ChoiceItem value=Filter::Open label="Open" />
+                            <ChoiceItem value=Filter::Closed label="Closed" />
                         }}
                         selected={Binding::new(model.filter, move |filter: Filter| model.show(filter))}
                     />

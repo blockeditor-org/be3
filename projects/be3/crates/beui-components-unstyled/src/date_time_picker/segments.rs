@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use accesskit::{Node, Role};
 
-use super::{DateTimeParts, FieldRoot, PickerRoot};
+use super::{DateTimeParts, DateTimePickerFieldRoot, DateTimePickerRoot};
 use be_lib_datetime::{Date, DateTime, MONTH_NAMES, Time, days_in_month};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -71,7 +71,7 @@ pub(super) struct DateDraft {
     pub(super) day: Option<u8>,
 }
 
-pub struct DateSegmentHandle {
+pub struct DateTimePickerSegmentHandle {
     /// What stands between the segment before and this one, empty before the first.
     pub separator: &'static str,
     pub text: Memo<String>,
@@ -112,22 +112,22 @@ struct State {
 /// segment.
 #[component]
 pub fn DateTimePickerSegments(
-    #[prop(children)] face: RenderFn<DateSegmentHandle, NodeId>,
+    #[prop(children)] face: RenderFn<DateTimePickerSegmentHandle, NodeId>,
 ) -> NodeId {
-    let PickerRoot {
+    let DateTimePickerRoot {
         current: value,
         parts,
         label,
         disabled,
         ..
-    } = PickerRoot::of("DateTimePickerSegments");
-    let FieldRoot {
+    } = DateTimePickerRoot::of("DateTimePickerSegments");
+    let DateTimePickerFieldRoot {
         requested,
         focus,
         draft,
         on_open,
         ..
-    } = FieldRoot::of("DateTimePickerSegments");
+    } = DateTimePickerFieldRoot::of("DateTimePickerSegments");
     let left_state = StoredCell::new(None::<State>);
     let left = create_timer(move || {
         if let Some(state) = left_state.try_get().flatten() {
@@ -209,7 +209,7 @@ pub fn DateTimePickerSegments(
 fn SegmentView(
     state: State,
     segment: DateSegment,
-    face: RenderFn<DateSegmentHandle, NodeId>,
+    face: RenderFn<DateTimePickerSegmentHandle, NodeId>,
 ) -> NodeId {
     let is_focused = create_signal(false);
     let focused = create_memo(move || state.focus.get() == Some(segment));
@@ -246,7 +246,7 @@ fn SegmentView(
         }
         node
     }));
-    let content = face.call(DateSegmentHandle {
+    let content = face.call(DateTimePickerSegmentHandle {
         separator: neighbour(state, segment, -1).map_or("", |before| separator(before, segment)),
         text,
         placeholder,

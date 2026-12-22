@@ -128,7 +128,7 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                                     })
                                 });
                                 view! {
-                                    <ChoiceOption value=remapper label={label} />
+                                    <ChoiceItem value=remapper label={label} />
                                 }
                             }</ForEach>
                         }}

@@ -329,7 +329,7 @@ fn EmojiTab(
             press_focus=false
             tab_stop=false
             on_click={on_click}
-            content={move |button: unstyled::ButtonHandle| {
+            face={move |button: unstyled::ButtonHandle| {
                 view! {
                     <Frame
                         fill={move || match (selected.get(), button.hovered.get()) {
@@ -356,7 +356,7 @@ fn EmojiKey(emoji: &'static str, keyboard: KeyboardHandle) -> NodeId {
             press_focus=false
             tab_stop=false
             on_click={move || keyboard.type_text(emoji)}
-            content={move |button: unstyled::ButtonHandle| {
+            face={move |button: unstyled::ButtonHandle| {
                 view! {
                     <Frame
                         width={Size::Custom(EMOJI_SIZE)}
@@ -385,7 +385,7 @@ fn PanelKey(keyboard: KeyboardHandle, value: Value) -> NodeId {
             press_focus=false
             tab_stop=false
             on_click={move || keyboard.tap(value)}
-            content={move |button: unstyled::ButtonHandle| {
+            face={move |button: unstyled::ButtonHandle| {
                 let Face { glyph, text, .. } = shown.clone();
                 view! {
                     <Frame padding=GAP>

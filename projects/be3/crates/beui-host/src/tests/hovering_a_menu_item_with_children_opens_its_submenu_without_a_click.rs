@@ -38,12 +38,12 @@ fn hovering_a_menu_item_with_children_opens_its_submenu_without_a_click() {
         .menu();
     let share_button = harness
         .document()
-        .api::<unstyled::MenuPanelApi>(content)
+        .api::<unstyled::MenuContentApi>(content)
         .row_button(0);
     assert!(
         harness
             .document()
-            .api::<unstyled::MenuPanelApi>(content)
+            .api::<unstyled::MenuContentApi>(content)
             .row_submenu_content(0)
             .is_none()
     );
@@ -53,7 +53,7 @@ fn hovering_a_menu_item_with_children_opens_its_submenu_without_a_click() {
     assert!(
         harness
             .document()
-            .api::<unstyled::MenuPanelApi>(content)
+            .api::<unstyled::MenuContentApi>(content)
             .row_submenu_content(0)
             .is_none(),
         "the submenu waits for the pointer to rest on its row"
@@ -62,19 +62,19 @@ fn hovering_a_menu_item_with_children_opens_its_submenu_without_a_click() {
 
     let submenu = harness
         .document()
-        .api::<unstyled::MenuPanelApi>(content)
+        .api::<unstyled::MenuContentApi>(content)
         .row_submenu_content(0)
         .expect("share's submenu is built once it opens");
     let email_button = harness
         .document()
-        .api::<unstyled::MenuPanelApi>(submenu)
+        .api::<unstyled::MenuContentApi>(submenu)
         .row_button(0);
 
     assert!(harness.document().node_rect(email_button).is_some());
     assert!(
         harness
             .document()
-            .api::<unstyled::CompositeItemApi>(email_button)
+            .api::<unstyled::CompositeEntryApi>(email_button)
             .focused()
             .get()
     );

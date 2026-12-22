@@ -7,16 +7,16 @@ use crate::unstyled::SearchListApi;
 fn a_screen_reader_follows_the_highlight_through_a_search_list() {
     let _root = crate::reactive::RootScope::new();
     let list = ComponentRef::<SearchListApi<String>>::new();
-    let items: Vec<PaletteItem> = (0..6)
-        .map(|index| PaletteItem {
+    let items: Vec<CommandPaletteItem> = (0..6)
+        .map(|index| CommandPaletteItem {
             key: format!("item{index}"),
             title: format!("Item {index}"),
-            ..PaletteItem::default()
+            ..CommandPaletteItem::default()
         })
         .collect();
     let document = build_node(move || {
         view! {
-            <SearchList api={list} items columns=3 on_choose={|_: String| {}} />
+            <SearchList api={list} items columns=3 on_select={|_: String| {}} />
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(400.0, 400.0));

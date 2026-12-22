@@ -27,7 +27,7 @@ fn a_capturing_button_takes_the_press_from_the_row_it_sits_in() {
                             on_click={move || {
                                 inner_clicks.update(|inner_clicks| *inner_clicks += 1)
                             }}
-                            content={move |_: unstyled::ButtonHandle| view! {
+                            face={move |_: unstyled::ButtonHandle| view! {
                                 <Text>"add"</Text>
                             }}
                         />

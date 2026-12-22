@@ -12,7 +12,7 @@ fn an_open_select_chooses_the_option_a_row_shows_after_its_options_reorder() {
             <Select
                 options={view! {
                     <ForEach value={fruits}>|fruit: &'static str|
-                        <unstyled::ChoiceOption value=fruit label=fruit />
+                        <unstyled::ChoiceItem value=fruit label=fruit />
                     </ForEach>
                 }}
                 selected={chosen}

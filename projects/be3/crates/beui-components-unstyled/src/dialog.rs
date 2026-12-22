@@ -181,13 +181,13 @@ pub fn footer_order(actions: &[DialogAction], narrow: bool) -> FooterOrder {
     }
 }
 
-/// Whether the dialog around a `DialogPanel` is open: its panel stays while the
+/// Whether the dialog around a `DialogContent` is open: its panel stays while the
 /// dialog leaves, and lets go of the focus it asked for as it closes.
 #[derive(Clone, Copy)]
 struct DialogOpen(Memo<bool>);
 
 #[derive(Clone, Copy)]
-pub struct DialogPanelHandle {
+pub struct DialogContentHandle {
     pub kind: DialogKind,
     pub narrow: Memo<bool>,
     pub actions: Stored<Vec<DialogAction>>,
@@ -197,21 +197,21 @@ pub struct DialogPanelHandle {
     pub run: Callback<usize>,
 }
 
-impl DialogPanelHandle {
+impl DialogContentHandle {
     pub fn action(&self, index: usize) -> DialogAction {
         self.actions.with(|actions| actions[index])
     }
 }
 
 #[derive(Clone, Copy)]
-struct PanelNames {
+struct DialogContentRoot {
     title: Registered<Memo<Phrase>>,
     description: Registered<Memo<Phrase>>,
 }
 
-impl PanelNames {
+impl DialogContentRoot {
     fn of(part: &str) -> Self {
-        use_context().unwrap_or_else(|| panic!("a `{part}` is placed in a `DialogPanel`"))
+        use_context().unwrap_or_else(|| panic!("a `{part}` is placed in a `DialogContent`"))
     }
 }
 
@@ -232,7 +232,7 @@ pub fn DialogTitle(
     #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
 ) -> NodeId {
     let text = create_memo(move || text.get());
-    PanelNames::of("DialogTitle").title.add(text);
+    DialogContentRoot::of("DialogTitle").title.add(text);
     face.call(text)
 }
 
@@ -244,7 +244,9 @@ pub fn DialogDescription(
     #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
 ) -> NodeId {
     let text = create_memo(move || text.get());
-    PanelNames::of("DialogDescription").description.add(text);
+    DialogContentRoot::of("DialogDescription")
+        .description
+        .add(text);
     face.call(text)
 }
 
@@ -255,15 +257,15 @@ pub fn DialogDescription(
 /// primary action, unless it is disabled or the main action is destructive; a
 /// focused button still answers Enter itself.
 #[component]
-pub fn DialogPanel(
+pub fn DialogContent(
     kind: DialogKind,
     actions: Vec<DialogAction>,
     #[prop(default = false)] narrow: Prop<bool>,
     on_dismiss: Callback<()>,
-    #[prop(children)] face: Render<DialogPanelHandle, NodeId>,
+    #[prop(children)] face: Render<DialogContentHandle, NodeId>,
 ) -> NodeId {
     let actions = store(actions);
-    let names = PanelNames {
+    let names = DialogContentRoot {
         title: Registered::new(),
         description: Registered::new(),
     };
@@ -337,7 +339,7 @@ pub fn DialogPanel(
             })
         },
     );
-    face.call(DialogPanelHandle {
+    face.call(DialogContentHandle {
         kind,
         narrow,
         actions,
@@ -369,7 +371,7 @@ pub struct DialogLayout {
 }
 
 /// Lets an outer part in another document (an app dialog's host) dismiss the
-/// [`DialogPanel`] inside, which claims it while it lives, so a form with
+/// [`DialogContent`] inside, which claims it while it lives, so a form with
 /// unsaved changes can ask before closing.
 #[derive(Clone, Copy)]
 pub struct DialogDismissal(Registered<Callback<()>>);
@@ -406,7 +408,7 @@ pub struct DialogHandle {
     /// Whether this form is a sheet, a `ModalSheet` the face builds, or the card in the
     /// dialog's window.
     pub sheet: bool,
-    pub shown: Memo<bool>,
+    pub open: Memo<bool>,
     pub close: Callback<()>,
     /// What a press on a sheet's scrim does: `close`, unless the dialog stays on one
     /// (`dismiss_on_outside_press`).
@@ -625,7 +627,7 @@ pub fn Dialog(
     let as_window = create_memo(move || ready.get() && !sheeted.get());
     let sheet = face.call(DialogHandle {
         sheet: true,
-        shown: as_sheet,
+        open: as_sheet,
         close: on_dismiss,
         outside,
         pointer,
@@ -664,7 +666,7 @@ pub fn Dialog(
             >|_: WindowHandle| {
                 face.call(DialogHandle {
                     sheet: false,
-                    shown: as_window,
+                    open: as_window,
                     close: on_dismiss,
                     outside,
                     pointer,

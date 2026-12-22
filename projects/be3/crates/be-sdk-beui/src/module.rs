@@ -342,6 +342,12 @@ fn ViewWindow(
         }),
     };
     view! {
-        <Window id={Some(window)} size={size} fit={fit} placement={views.placement(id)} content />
+        <Window
+            id={Some(window)}
+            size={size}
+            fit={fit}
+            placement={views.placement(id)}
+            face={content}
+        />
     }
 }

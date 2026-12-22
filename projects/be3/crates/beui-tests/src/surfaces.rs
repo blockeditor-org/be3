@@ -3,7 +3,7 @@ use beui::datetime::Time;
 use beui::reactive::*;
 use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
-use beui::unstyled::{TimeListHandle, TimeOptionHandle};
+use beui::unstyled::{TimeListHandle, TimeListOptionHandle};
 use beui::{Align, Direction, Rect};
 
 fn placed(node: NodeId) -> Memo<Option<Rect>> {
@@ -52,18 +52,17 @@ pub fn TimeListFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(160.0) height=Size::Custom(200.0)>
-                <beui::unstyled::TimeList
-                    value={chosen}
-                    label="Start"
-                >|times: TimeListHandle| {
+                <beui::unstyled::TimeList value={chosen} label="Start">|times: TimeListHandle| {
                     let offset = move || times.first.get() as f32 * 28.0;
                     view! {
                         <Scroll offset>
                             <ForEach value={times.rows}>|row: usize|
                                 <ForEach value={times.times_in(row)}>|time: Time|
-                                    <beui::unstyled::TimeOption time>|option: TimeOptionHandle|
+                                    <beui::unstyled::TimeListOption
+                                        time
+                                    >|option: TimeListOptionHandle|
                                         <TimeFace option />
-                                    </beui::unstyled::TimeOption>
+                                    </beui::unstyled::TimeListOption>
                                 </ForEach>
                             </ForEach>
                         </Scroll>
@@ -76,8 +75,8 @@ pub fn TimeListFixture() -> NodeId {
 }
 
 #[component]
-fn TimeFace(option: TimeOptionHandle) -> NodeId {
-    let TimeOptionHandle {
+fn TimeFace(option: TimeListOptionHandle) -> NodeId {
+    let TimeListOptionHandle {
         label,
         selected,
         focused,

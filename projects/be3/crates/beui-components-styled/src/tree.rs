@@ -13,7 +13,7 @@ use crate::theme::{Density, use_density};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::TextRow;
+use beui_components_unstyled::TextRowHandle;
 use beui_components_unstyled::{
     ButtonHandle, Edge, ItemMenu, PopupHandle, PopupTriggerHandle, TextInputHandle, TreeItem,
     TreeRevealHandle, TreeRowEdit, TreeRowHandle, TreeToggleHandle,
@@ -175,7 +175,7 @@ where
                 tree={api}
                 viewport={viewport}
                 on_reveal={on_reveal}
-                button={move |handle: TreeRevealHandle| {
+                face={move |handle: TreeRevealHandle| {
                     let named = reveal_test_id.clone();
                     view! {
                         <RevealButton handle named />
@@ -356,10 +356,10 @@ fn RowEditField(edit: TreeRowEdit, sized: Memo<Metrics>) -> NodeId {
         <unstyled::TreeRowEditor
             edit
             geometry={text_area_geometry(TextSize::Base, Padding::horizontal(padding))}
-            text={|row: TextRow| view! {
+            text={|row: TextRowHandle| view! {
                 <FieldText row />
             }}
-            content={move |handle: TextInputHandle| view! {
+            face={move |handle: TextInputHandle| view! {
                 <FieldFace handle>
                     <Frame
                         height={height}

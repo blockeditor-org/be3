@@ -138,7 +138,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
                             })
                         });
                         view! {
-                            <ReorderItem reorder item=id>|_: ReorderItemHandle|
+                            <ReorderEntry reorder item=id>|_: ReorderEntryHandle|
                                 <FieldRow
                                     editor={editor}
                                     schema={schema}
@@ -147,7 +147,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
                                     field={field}
                                     read_only={read_only}
                                 />
-                            </ReorderItem>
+                            </ReorderEntry>
                         }
                     }</ForEach>
                 </List>
@@ -225,7 +225,7 @@ fn FieldRow(
                                 <ForEach
                                     value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
                                 >|kind: DatabaseFieldType|
-                                    <ChoiceOption value=kind label={field_type_label(kind)} />
+                                    <ChoiceItem value=kind label={field_type_label(kind)} />
                                 </ForEach>
                             }}
                             selected={Binding::new(kind, retyped)}
@@ -373,7 +373,7 @@ fn NumberOptions(
                                 <ForEach
                                     value={NUMBER_SCALES.map(|(scale, _)| scale).to_vec()}
                                 >|scale: DatabaseNumberScale|
-                                    <ChoiceOption value=scale label={number_scale_label(scale)} />
+                                    <ChoiceItem value=scale label={number_scale_label(scale)} />
                                 </ForEach>
                             }}
                             selected={Binding::new(scale, rescaled)}
@@ -762,7 +762,7 @@ fn BlockOptions(
                             let label = create_memo(move || entry.with(|(_, name)| name.clone()));
                             let block_type = entry.with_untracked(|(block_type, _)| *block_type);
                             view! {
-                                <ChoiceOption value=block_type label={label} />
+                                <ChoiceItem value=block_type label={label} />
                             }
                         }</ForEach>
                     }}

@@ -31,7 +31,7 @@ pub use crate::types::tree::{BareChild, FromPlaced, ParentKind, Placed};
 pub type Child = NodeId;
 
 /// What `@test_id` names: a node, control flow that builds at most one (`NamesNode`),
-/// and a value child (`ChoiceOption`, `MenuItem`) whose parent binds the id on the row it
+/// and a value child (`ChoiceItem`, `MenuItem`) whose parent binds the id on the row it
 /// builds for it.
 #[diagnostic::on_unimplemented(
     message = "a `{Self}` is no node, so `@test_id` has nothing to name",

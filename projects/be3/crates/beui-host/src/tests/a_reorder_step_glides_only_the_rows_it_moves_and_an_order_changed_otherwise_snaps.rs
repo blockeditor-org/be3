@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Reorder;
-use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
 
 #[test]
 fn a_reorder_step_glides_only_the_rows_it_moves_and_an_order_changed_otherwise_snaps() {
@@ -26,9 +26,9 @@ fn a_reorder_step_glides_only_the_rows_it_moves_and_an_order_changed_otherwise_s
                 view! {
                     <List spacing=0.0>
                         <ForEach value={reorder.order} handle={reorder.rows}>|key: u32|
-                            <ReorderItem reorder item=key>|_: ReorderItemHandle|
+                            <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
                                 <Frame @test_id={format!("row.{key}")} height=REORDER_ROW />
-                            </ReorderItem>
+                            </ReorderEntry>
                         </ForEach>
                     </List>
                 }

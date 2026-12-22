@@ -174,7 +174,7 @@ fn FrameRateBar(state: VideoState) -> NodeId {
             <Select
                 options={view! {
                     <ForEach value={options}>|index: usize|
-                        <ChoiceOption
+                        <ChoiceItem
                             value={FRAME_RATES[index]}
                             label={frame_rate_label(FRAME_RATES[index])}
                         />

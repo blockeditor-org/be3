@@ -411,7 +411,7 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
                             <Select
                                 options={view! {
                                     <ForEach value={kinds}>|kind: Kind|
-                                        <ChoiceOption value=kind label={kind.label()} />
+                                        <ChoiceItem value=kind label={kind.label()} />
                                     </ForEach>
                                 }}
                                 selected={Binding::new(selected, recondition)}
@@ -678,7 +678,7 @@ pub fn FilterList(data: Data) -> NodeId {
                                     value={names}
                                     key={|field: &DatabaseField| field.id}
                                 >|field: ReadSignal<DatabaseField>|
-                                    <ChoiceOption
+                                    <ChoiceItem
                                         value={field.with_untracked(|field| field.id)}
                                         label={move || field.with(|field| field.name.clone())}
                                     />

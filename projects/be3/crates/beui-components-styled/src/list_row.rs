@@ -4,7 +4,7 @@ use beui_view::types::icons::Glyph;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::text::TextColor;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::CompositeItemHandle;
+use beui_components_unstyled::CompositeEntryHandle;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
@@ -33,7 +33,7 @@ pub fn ListRow(
             activates
             on_click={on_click}
             on_activate={on_activate}
-        >|handle: CompositeItemHandle|
+        >|handle: CompositeEntryHandle|
             <RowFace
                 hovered={handle.hovered}
                 active={handle.active}

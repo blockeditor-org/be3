@@ -83,9 +83,9 @@ fn ToastStack(stack: ToastsHandle, on_more: Callback<()>) -> NodeId {
                                 <ToastsHidden hidden on_more />
                             </Show>
                             <ForEach value={shown}>|toast: Toast|
-                                <unstyled::ToastItem toast>|handle: ToastHandle|
+                                <unstyled::ToastEntry toast>|handle: ToastHandle|
                                     <ToastCard handle />
-                                </unstyled::ToastItem>
+                                </unstyled::ToastEntry>
                             </ForEach>
                         </List>
                     </unstyled::ToastLog>

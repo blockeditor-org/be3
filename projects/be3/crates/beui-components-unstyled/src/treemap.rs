@@ -5,7 +5,7 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use be_lib_stable_hash::HashMap;
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
+use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingOptions};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -91,7 +91,7 @@ struct Ids<K> {
 /// Going into a tile that `opens` shows its level in the same room; the caller
 /// derives `items` from `path`, so it lists a level only once it is gone into.
 ///
-/// Each tile is a `CompositeItem` on the treemap's `Roving`, whose arrow keys are
+/// Each tile is a `CompositeEntry` on the treemap's `Roving`, whose arrow keys are
 /// spatial over the rects laid out rather than `Roving::navigate`'s.
 /// One Tab stop, at the focused tile (else the largest). The arrow keys move to
 /// the nearest tile that way, Home and End to the largest and smallest; Enter
@@ -107,7 +107,7 @@ pub fn Treemap<K>(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::from("treemap.tile"))] tile_test_id: String,
     tile: RenderFn<TreemapTileHandle<K>, NodeId>,
-    #[prop(children)] content: Render<TreemapHandle<K>, NodeId>,
+    #[prop(children)] face: Render<TreemapHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + std::fmt::Display + 'static,
@@ -206,7 +206,7 @@ where
             }</ForEach>
         </Canvas>
     };
-    content.call(TreemapHandle {
+    face.call(TreemapHandle {
         tiles: canvas,
         path: path_memo,
         up,
@@ -261,7 +261,7 @@ where
     });
     let (press_key, hover_key, placed_key) = (tile_key.clone(), tile_key.clone(), tile_key.clone());
     let item = view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.roving}
             item_key={tile_key}
             role=Role::ListItem
@@ -273,7 +273,7 @@ where
             cursor=CursorIcon::PointingHand
             on_click={open}
             on_key={move |press: KeyPress| key_press(state, &press_key, press)}
-        >|handle: CompositeItemHandle| {
+        >|handle: CompositeEntryHandle| {
             let hovered = handle.hovered;
             let hover_key = hover_key.clone();
             create_effect(move || {
@@ -291,7 +291,7 @@ where
                 hovered: handle.hovered,
                 active: handle.active,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     };
     let measured = measure(item);
     create_effect(move || {

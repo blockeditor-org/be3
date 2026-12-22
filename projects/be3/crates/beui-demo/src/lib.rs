@@ -288,7 +288,7 @@ impl Page {
             Page::Rows => "Virtual lists of thousands of rows",
             Page::Reordering => "Lists whose items are dragged into a new order",
             Page::Tree => "An expandable, keyboard-driven tree",
-            Page::Layout => "Cards, accordions, stacks, scrolls, pictures",
+            Page::Layout => "Cards, disclosures, stacks, scrolls, pictures",
             Page::Editor => "A markdown text area",
             Page::RichText => "Formatted text, alone and shared live",
             Page::Collaboration => "Two editors over a simulated network",
@@ -822,9 +822,9 @@ fn DemoToolbar(pages: Pages) -> NodeId {
                     @test_id={"demo.theme"}
                     label="Theme"
                     options={view! {
-                        <ChoiceOption value=None label="System" />
+                        <ChoiceItem value=None label="System" />
                         <ForEach value={ThemeKind::ALL.to_vec()}>|kind: ThemeKind|
-                            <ChoiceOption value={Some(kind)} label={kind.name()} />
+                            <ChoiceItem value={Some(kind)} label={kind.name()} />
                         </ForEach>
                     }}
                     selected={Binding::new(selected_theme, move |theme: Option<Option<ThemeKind>>| {

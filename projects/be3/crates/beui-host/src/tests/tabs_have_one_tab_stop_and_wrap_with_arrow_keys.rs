@@ -12,9 +12,9 @@ fn tabs_have_one_tab_stop_and_wrap_with_arrow_keys() {
             view! {
                 <Tabs
                     options={view! {
-                        <unstyled::ChoiceOption value="One" label="One" />
-                        <unstyled::ChoiceOption value="Two" label="Two" />
-                        <unstyled::ChoiceOption value="Three" label="Three" />
+                        <unstyled::ChoiceItem value="One" label="One" />
+                        <unstyled::ChoiceItem value="Two" label="Two" />
+                        <unstyled::ChoiceItem value="Three" label="Three" />
                     }}
                     selected="Two"
                 />

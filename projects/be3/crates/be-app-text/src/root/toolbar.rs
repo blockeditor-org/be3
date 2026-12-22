@@ -298,7 +298,7 @@ fn TextSettings(state: State) -> NodeId {
                     @test_id={"text.language"}
                     options={view! {
                         <ForEach value={TextLanguage::ALL.to_vec()}>|choice: TextLanguage|
-                            <ChoiceOption value=choice label={choice.label().to_owned()} />
+                            <ChoiceItem value=choice label={choice.label().to_owned()} />
                         </ForEach>
                     }}
                 />
@@ -322,8 +322,8 @@ fn TextSettings(state: State) -> NodeId {
                     )}
                     @test_id={"text.indentation"}
                     options={view! {
-                        <ChoiceOption value=false label="Tabs" />
-                        <ChoiceOption value=true label="Spaces" />
+                        <ChoiceItem value=false label="Tabs" />
+                        <ChoiceItem value=true label="Spaces" />
                     }}
                 />
             </List>

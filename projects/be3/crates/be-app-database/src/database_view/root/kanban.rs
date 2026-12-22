@@ -256,14 +256,14 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                                     item_size=CARD_HEIGHT
                                     overscan=CARD_HEIGHT
                                 >|row: ReadSignal<ObjectId>|
-                                    <ReorderItem
+                                    <ReorderEntry
                                         reorder
                                         item={row}
                                         margin={Padding::ZERO.bottom(CARD_SPACING)}
                                         on_click={move || pick(data, row.get_untracked())}
-                                    >|_: ReorderItemHandle|
+                                    >|_: ReorderEntryHandle|
                                         <KanbanCard data={data} row={row} />
-                                    </ReorderItem>
+                                    </ReorderEntry>
                                 </VirtualList>
                             </Scroll>
                         </ListItem>

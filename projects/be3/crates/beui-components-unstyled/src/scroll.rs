@@ -1068,7 +1068,7 @@ pub fn Scroll(
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] follow_end: Prop<bool>,
     on_change: Callback<ScrollPosition>,
-    #[prop(children)] content: Render<ScrollHandle, NodeId>,
+    #[prop(children)] face: Render<ScrollHandle, NodeId>,
 ) -> NodeId {
     // A scroll with stops (a sheet) runs beui's own motion on both cores, so its springs, its
     // flings into a stop and a drag that starts beside it behave the same; any other is the
@@ -1114,7 +1114,7 @@ pub fn Scroll(
         near: create_signal(false),
         wheel: StoredCell::new(Callback::empty()),
     });
-    content.call(ScrollHandle {
+    face.call(ScrollHandle {
         position,
         direction,
         focused: focused.read_only(),
@@ -1141,7 +1141,7 @@ pub fn ScrollViewport(children: Child) -> NodeId {
 
 /// What a [`ScrollOverscroll`] tells its face.
 #[derive(Clone, Copy)]
-pub struct OverscrollHandle {
+pub struct ScrollOverscrollHandle {
     /// How far past an end the scroll is pulled, in points as the finger moved: negative before
     /// the start, and always 0 where the browser scrolls, whose own effect shows.
     pub pull: Memo<f32>,
@@ -1158,7 +1158,7 @@ pub struct OverscrollHandle {
 /// A finger taking hold again goes on from where the pull is then. Without one a scroll stops at
 /// its ends, as it does without motion.
 #[component]
-pub fn ScrollOverscroll(#[prop(children)] face: Render<OverscrollHandle, NodeId>) -> NodeId {
+pub fn ScrollOverscroll(#[prop(children)] face: Render<ScrollOverscrollHandle, NodeId>) -> NodeId {
     let ScrollRoot { motion, pull, .. } = ScrollRoot::of("ScrollOverscroll");
     motion.with(|motion| {
         assert!(
@@ -1182,7 +1182,7 @@ pub fn ScrollOverscroll(#[prop(children)] face: Render<OverscrollHandle, NodeId>
         }
     });
     let watched = motion.with(|motion| motion.momentum.flag());
-    face.call(OverscrollHandle {
+    face.call(ScrollOverscrollHandle {
         pull,
         let_go: create_memo(move || watched.get().let_go),
         bring_back,

@@ -20,7 +20,7 @@ control's exact keys are in its code and tests. The patterns that span them:
 - A group (tabs, radio group, segmented control, tree, tile grid, treemap,
   calendar grid, time list, dock tab bar) is one Tab stop, at the selected item,
   with arrows inside it; the composites among them build their items as
-  `CompositeItem`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
+  `CompositeEntry`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
   Controls), whose `navigate` takes their arrows, Home, End and pages. Selecting programmatically moves the stop, and moves the
   focus only if the group already has it. Tabs and segmented controls without
   room become a `Select`.
@@ -213,7 +213,7 @@ while its dialog is open.
 
 `styled::CommandPalette` lists the actions live where the focus was when it
 opened and puts the focus back before running one. Given
-`items={PaletteItems::list(..)}` it searches arbitrary `PaletteItem`s instead,
+`items={CommandPaletteItems::list(..)}` it searches arbitrary `CommandPaletteItem`s instead,
 which is how the root draws its one palette over every app, from the actions its
 apps' frames describe (be-root's `guest/palette.rs`; an editor frame opens its own
 only in a host that draws none; projects/be3/guides/apps/editor.md, Actions and the palette). A document

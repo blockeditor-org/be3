@@ -88,13 +88,13 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
     let toggle = move || state.set_hidden(id, !hidden.get_untracked());
     let select = move || state.select(id, false);
     view! {
-        <ReorderItem
+        <ReorderEntry
             reorder
             item=id
             radius=ROW_RADIUS
             cursor=CursorIcon::PointingHand
             on_click={select}
-        >|_: ReorderItemHandle|
+        >|_: ReorderEntryHandle|
             <Frame fill={fill} radius=ROW_RADIUS>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <Button
@@ -117,7 +117,7 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
                     </ListItem>
                 </List>
             </Frame>
-        </ReorderItem>
+        </ReorderEntry>
     }
 }
 

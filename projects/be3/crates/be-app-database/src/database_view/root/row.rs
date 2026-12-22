@@ -398,7 +398,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                                         })
                                     });
                                     view! {
-                                        <ChoiceOption value=link label={label} />
+                                        <ChoiceItem value=link label={label} />
                                     }
                                 }</ForEach>
                             }}

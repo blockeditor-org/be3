@@ -122,7 +122,7 @@ pub fn ListView(data: Data) -> NodeId {
                                     handle={reorder.rows}
                                     item_size=LINE_HEIGHT
                                 >|line: ReadSignal<Line>|
-                                    <ReorderItem
+                                    <ReorderEntry
                                         reorder
                                         item={line}
                                         radius=Radius::None
@@ -131,14 +131,14 @@ pub fn ListView(data: Data) -> NodeId {
                                                 data.select_row(row);
                                             }
                                         }}
-                                    >|_: ReorderItemHandle|
+                                    >|_: ReorderEntryHandle|
                                         <AnyLine
                                             data={data}
                                             groups={groups}
                                             line={line}
                                             viewport={viewport}
                                         />
-                                    </ReorderItem>
+                                    </ReorderEntry>
                                 </VirtualList>
                             </List>
                         </Frame>

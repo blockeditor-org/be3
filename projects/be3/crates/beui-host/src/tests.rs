@@ -736,7 +736,6 @@ mod a_zoomed_text_area_tells_the_window_where_its_caret_is_in_window_coordinates
 mod accessibility_exposes_and_operates_a_button;
 mod accessibility_reports_and_steps_a_slider;
 mod accessibility_updates_leave_the_tree_a_fresh_build_would_make;
-mod accordion_headers_are_keyboard_operable_and_skip_collapsed_content;
 mod activation_requires_a_matching_release_and_escape_cancels_it;
 mod alt_and_an_arrow_move_the_focused_dock_tab_along_its_bar;
 mod alt_and_an_arrow_move_the_focused_row_and_say_where_it_went;
@@ -833,6 +832,7 @@ mod clicking_a_button_focuses_it_without_a_ring_until_a_key_is_pressed;
 mod clicking_a_checkbox_toggles_it;
 mod clicking_a_choice_keeps_keyboard_focus_on_the_selected_option;
 mod clicking_a_date_field_shows_its_calendar_and_keeps_taking_typing;
+mod clicking_a_disclosure_header_hides_its_content;
 mod clicking_a_dock_bars_grip_again_closes_its_menu;
 mod clicking_a_link_reports_it_and_reads_as_a_link;
 mod clicking_a_markdown_checkbox_in_a_text_area_toggles_it_without_moving_the_caret;
@@ -844,7 +844,6 @@ mod clicking_a_switch_moves_its_knob_and_survives_a_tab_round_trip;
 mod clicking_a_tab_selects_the_panel_it_names;
 mod clicking_a_tree_marker_expands_the_row_without_opening_it;
 mod clicking_a_window_title_bar_takes_the_focus_out_of_a_group;
-mod clicking_an_accordion_header_hides_its_content;
 mod clicking_an_open_menu_buttons_button_again_closes_its_menu;
 mod clicking_an_open_selects_button_again_closes_it;
 mod clicking_and_dragging_in_a_text_area_moves_the_caret_and_selects;
@@ -878,6 +877,7 @@ mod ctrl_tab_walks_the_tabs_of_the_pane_the_focus_is_in;
 mod ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it;
 mod ctrl_v_taken_by_a_listener_asks_for_no_paste_unless_it_asks_itself;
 mod ctrl_z_undoes_what_was_typed_into_a_text_input;
+mod disclosure_headers_are_keyboard_operable_and_skip_collapsed_content;
 mod dismissing_an_escaped_layer_asks_it_to_close_as_a_press_outside_does;
 mod disposing_a_scope_removes_the_nodes_it_owns;
 mod dock_splitters_report_their_painted_lines_in_paint_order;
@@ -1399,13 +1399,13 @@ pub(crate) fn Area(
                 styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
             )}
             document={styled::document_geometry()}
-            text={|row: unstyled::TextRow| view! {
+            text={|row: unstyled::TextRowHandle| view! {
                 <styled::DocumentText row />
             }}
-            line={|line: unstyled::TextLine| view! {
+            line={|line: unstyled::TextLineHandle| view! {
                 <styled::DocumentLine line />
             }}
-            gutter={|gutter: unstyled::TextGutter| view! {
+            gutter={|gutter: unstyled::TextGutterHandle| view! {
                 <styled::DocumentGutter gutter />
             }}
         />
@@ -2812,7 +2812,7 @@ use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::Fullscreen;
-use crate::unstyled::OverscrollHandle;
+use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
@@ -2869,12 +2869,12 @@ fn reopens_after(close: impl Fn(&mut Harness)) {
                         }
                         open.set(value);
                     })}
-                    items={PaletteItems::list(vec![PaletteItem {
+                    items={CommandPaletteItems::list(vec![CommandPaletteItem {
                         key: "files".to_owned(),
                         title: "Files".to_owned(),
-                        ..PaletteItem::default()
+                        ..CommandPaletteItem::default()
                     }])}
-                    on_choose={move |key: String| heard.update(|heard| heard.push(format!("choose {key}")))}
+                    on_select={move |key: String| heard.update(|heard| heard.push(format!("choose {key}")))}
                 />
             </List>
         }
@@ -3223,7 +3223,7 @@ pub(crate) fn tab_strip(keys: crate::reactive::Signal<Vec<usize>>) -> Document {
     use crate::primitives::*;
     use crate::reactive::*;
     use crate::styled::Reorder;
-    use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+    use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
     build_node(move || {
         view! {
             <Reorder
@@ -3240,13 +3240,13 @@ pub(crate) fn tab_strip(keys: crate::reactive::Signal<Vec<usize>>) -> Document {
             >|reorder: ReorderHandle<usize, usize>|
                 <List direction=Direction::Horizontal spacing=4.0>
                     <ForEach value={reorder.order} handle={reorder.rows}>|key: usize|
-                        <ReorderItem reorder item=key>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
                             <Frame
                                 @test_id={format!("tab.{key}")}
                                 width={TAB_WIDTHS[key]}
                                 height=24.0
                             />
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -3299,7 +3299,7 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
     use crate::primitives::*;
     use crate::reactive::*;
     use crate::styled::Reorder;
-    use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+    use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
     let count = state.lists.with_untracked(Vec::len);
     let ReorderLists {
         lists,
@@ -3348,7 +3348,7 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
                     >|reorder: ReorderHandle<u32, u32>|
                         <List spacing=0.0>
                             <ForEach value={reorder.order} handle={reorder.rows}>|key: u32|
-                                <ReorderItem reorder item=key>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
                                     <Interactive focusable=true>
                                         <Frame
                                             @test_id={format!("row.{key}")}
@@ -3356,7 +3356,7 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
                                             fill={Color32::from_rgb((key * 40 % 256) as u8, 90, 160)}
                                         />
                                     </Interactive>
-                                </ReorderItem>
+                                </ReorderEntry>
                             </ForEach>
                         </List>
                     </Reorder>
@@ -3858,7 +3858,7 @@ pub(crate) fn side_by_side(harness: &Harness, first: &str, second: &str) -> bool
 /// A scroll of tall content which, `with` a face, hands what it is told to `shown` and leaves the
 /// pull where it is let go.
 pub(crate) fn pulled_scroll(
-    shown: StoredCell<Option<OverscrollHandle>>,
+    shown: StoredCell<Option<ScrollOverscrollHandle>>,
     with: bool,
     scroll: NodeRef,
 ) -> Harness {
@@ -3875,7 +3875,8 @@ pub(crate) fn pulled_scroll(
                         <unstyled::ScrollViewport>
                             {match with {
                                 true => view! {
-                                    <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
+                                    <unstyled::ScrollOverscroll
+                                    >|overscroll: ScrollOverscrollHandle| {
                                         shown.set(Some(overscroll));
                                         rows()
                                     }</unstyled::ScrollOverscroll>

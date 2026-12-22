@@ -152,7 +152,7 @@ pub(super) fn KeyPicker(
                 <Tabs
                     options={view! {
                         <ForEach value={tabs}>|which: Tab|
-                            <ChoiceOption value=which label={which.label()} />
+                            <ChoiceItem value=which label={which.label()} />
                         </ForEach>
                     }}
                     selected={tab}
@@ -457,7 +457,7 @@ fn TypedKey(
         }
     };
     view! {
-        <Accordion
+        <Disclosure
             title="Not listed? Enter a key name or code"
             size=TextSize::Base
             open={open}
@@ -484,6 +484,6 @@ fn TypedKey(
                 </List>
                 <Text style={style}>{message}</Text>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }

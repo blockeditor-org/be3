@@ -17,7 +17,7 @@ pub const TOOLTIP_COOL_DOWN: Duration = Duration::from_millis(300);
 
 pub struct TooltipHandle {
     pub label: Prop<String>,
-    pub shown: Memo<bool>,
+    pub open: Memo<bool>,
 }
 
 /// The warm-up every tooltip in a document shares: while one is shown, or for
@@ -75,7 +75,7 @@ pub fn Tooltip(
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
     children: Child,
-    content: RenderFn<TooltipHandle, NodeId>,
+    face: RenderFn<TooltipHandle, NodeId>,
 ) -> NodeId {
     let anchor = NodeRef::new();
     let wanted = create_memo({
@@ -204,7 +204,7 @@ pub fn Tooltip(
                     contains_focus=false
                     open={shown}
                 >|popup: PopupHandle| {
-                    content.call(TooltipHandle { label: label.clone(), shown: popup.shown })
+                    face.call(TooltipHandle { label: label.clone(), open: popup.open })
                 }</Anchored>
             </List>
         </Interactive>

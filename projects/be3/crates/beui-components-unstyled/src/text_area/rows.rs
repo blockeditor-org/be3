@@ -54,15 +54,16 @@ pub enum TextTone {
     Unseen,
 }
 
+/// How a run of text is lettered: its font, its tone and the lines drawn through and under it.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct LeafStyle {
+pub struct Lettering {
     pub font: FontId,
     pub tone: TextTone,
     pub underline: bool,
     pub strikethrough: bool,
 }
 
-impl LeafStyle {
+impl Lettering {
     fn new(font: FontId, tone: TextTone) -> Self {
         Self {
             font,
@@ -173,7 +174,7 @@ pub enum Inline {
 #[derive(Clone, PartialEq, Debug)]
 pub struct InlineItem {
     pub inline: Inline,
-    pub style: LeafStyle,
+    pub style: Lettering,
     pub label: String,
     pub props: MarkSet,
 }
@@ -197,7 +198,7 @@ pub enum SpanKind {
 #[derive(Clone, PartialEq, Debug)]
 pub struct RowSpan {
     pub range: Range<usize>,
-    pub style: LeafStyle,
+    pub style: Lettering,
     pub leaf: Option<SynHlStyle>,
     pub kind: SpanKind,
 }
@@ -348,7 +349,7 @@ impl Row {
 
     /// The row's text to lay out in one colour, its inline items each the size of `item`.
     pub fn pieces(&self, item: Vec2, color: Color) -> Vec<Piece<'_>> {
-        let styled = |style: LeafStyle| {
+        let styled = |style: Lettering| {
             style.span(match style.tone {
                 TextTone::Unseen => Color::TRANSPARENT,
                 _ => color,
@@ -543,8 +544,8 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn span_style(&self, style: SynHlStyle) -> LeafStyle {
-        LeafStyle {
+    fn span_style(&self, style: SynHlStyle) -> Lettering {
+        Lettering {
             font: style_font(style, self.inputs.options.body_size)
                 .bold(style.bold || self.inputs.options.bold()),
             tone: TextTone::Scope(style.color),
@@ -558,7 +559,7 @@ impl Builder<'_> {
         text: &str,
         source: Range<usize>,
         mapped: bool,
-        style: LeafStyle,
+        style: Lettering,
         kind: SpanKind,
     ) {
         let start = self.row.display.len();
@@ -608,7 +609,7 @@ impl Builder<'_> {
         }
     }
 
-    fn marker(&mut self, look: &LineLook, source: Range<usize>, body: LeafStyle) {
+    fn marker(&mut self, look: &LineLook, source: Range<usize>, body: Lettering) {
         let shown =
             String::from_utf8_lossy(&self.inputs.snapshot.bytes[source.clone()]).into_owned();
         let (text, mapped) = match source.is_empty() {
@@ -625,7 +626,7 @@ impl Builder<'_> {
         self.row.hang = self.row.display.len();
     }
 
-    fn gap(&mut self, width: GapWidth, style: LeafStyle) {
+    fn gap(&mut self, width: GapWidth, style: Lettering) {
         let at = self.row.display.len();
         self.row.spans.push(RowSpan {
             range: at..at,
@@ -635,12 +636,12 @@ impl Builder<'_> {
         });
     }
 
-    fn inline(&mut self, inline: Inline, source: Range<usize>, style: LeafStyle, label: String) {
+    fn inline(&mut self, inline: Inline, source: Range<usize>, style: Lettering, label: String) {
         let index = self.push_inline(inline, style, label);
         self.push(OBJECT, source, false, style, SpanKind::Inline(index));
     }
 
-    fn push_inline(&mut self, inline: Inline, style: LeafStyle, label: String) -> usize {
+    fn push_inline(&mut self, inline: Inline, style: Lettering, label: String) -> usize {
         self.row.inline.push(InlineItem {
             inline,
             style,
@@ -797,12 +798,12 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         },
         fonts: Vec::new(),
     };
-    let body = LeafStyle::new(
+    let body = Lettering::new(
         FontId::proportional(options.body_size).bold(options.bold()),
         TextTone::Scope(SynHlColorScope::MarkdownPlainText),
     );
     if let Some(placeholder) = inputs.placeholder {
-        let style = LeafStyle::new(body.font, TextTone::Placeholder);
+        let style = Lettering::new(body.font, TextTone::Placeholder);
         builder.push(placeholder, start..start, false, style, SpanKind::Text);
         builder.row.placeholder = true;
         return finish(builder, body);
@@ -816,7 +817,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     let mut marked = look.list.is_some() || !marker.is_empty();
     // A code line's prefix and marker take its code's monospace, so they make it no taller.
     let lead = match look.code_block && look.list.is_none() {
-        true => LeafStyle {
+        true => Lettering {
             font: builder.span_style(style_at(marker.end)).font,
             ..body
         },
@@ -877,7 +878,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
             continue;
         }
         let base = builder.span_style(style_at(index));
-        let base = LeafStyle {
+        let base = Lettering {
             underline: base.underline || composed(index),
             ..base
         };
@@ -926,7 +927,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         if let Some(glyph) = control_marker(byte).filter(|_| invisibles) {
             // The marker drawn over it (`invisibles_of`) is laid out in its place, unseen, with
             // a thin space on each side, so the row makes room for it apart from the text.
-            let unseen = LeafStyle::unseen(control_font(base.font));
+            let unseen = Lettering::unseen(control_font(base.font));
             let room = format!("{CONTROL_SPACE}{glyph}{CONTROL_SPACE}");
             builder.push(&room, index..index + 1, false, unseen, SpanKind::Text);
             builder.leaf(style_at(index));
@@ -974,7 +975,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     hang_into_margin(&mut builder.row, &look);
     builder.row.space = line_space(&look, line, &options);
     if newline && invisibles {
-        let style = LeafStyle::unseen(ending);
+        let style = Lettering::unseen(ending);
         let at = builder.row.display.len();
         // The newline's marker is drawn in a blank as wide as it, which hangs past the row's
         // end, so it never wraps the last word, or itself, onto a row of its own.
@@ -995,7 +996,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         .any(|section| section.collapsed && section.line_start == start)
     {
         builder.gap(GapWidth::px(options.geometry.ellipsis_gap), body);
-        let style = LeafStyle::new(FontId::monospace(options.body_size), TextTone::Fold);
+        let style = Lettering::new(FontId::monospace(options.body_size), TextTone::Fold);
         builder.push(ELLIPSIS, end..end, false, style, SpanKind::Text);
     }
     if let Some(rule) = rule {
@@ -1058,7 +1059,7 @@ fn line_space(look: &LineLook, line: usize, options: &RowOptions) -> (f32, f32) 
     (above * scale, below * scale)
 }
 
-fn finish(mut builder: Builder, body: LeafStyle) -> Row {
+fn finish(mut builder: Builder, body: Lettering) -> Row {
     let padding = builder.inputs.options.padding();
     let mut height =
         lay_out_text("", body.font, TextLayout::DEFAULT).map_or(0.0, |line| line.line_height());

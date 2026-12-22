@@ -6,8 +6,8 @@ use crate::styled::*;
 fn escape_closes_an_open_select_popup_and_returns_focus_to_the_trigger() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
         };
         [view! {
             <Select options selected=Some("Apple") />

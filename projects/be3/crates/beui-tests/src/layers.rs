@@ -146,11 +146,11 @@ pub fn ToastsFixture() -> NodeId {
     }
 }
 
-fn program(key: &str, title: &str) -> PaletteItem {
-    PaletteItem {
+fn program(key: &str, title: &str) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
@@ -172,11 +172,11 @@ pub fn PaletteFixture() -> NodeId {
             <Text>{report}</Text>
             <CommandPalette
                 open={open}
-                items={PaletteItems::list(items)}
+                items={CommandPaletteItems::list(items)}
                 placeholder="Search programs"
                 label="Search programs"
                 id="palette"
-                on_choose={move |key: String| outcome.set(key)}
+                on_select={move |key: String| outcome.set(key)}
             />
         </List>
     }

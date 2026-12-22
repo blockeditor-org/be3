@@ -28,8 +28,7 @@ colour area's or a wheel's `thumb` and `ring_width`.
 - The minimum hit size of an icon-only button, applied by the styled `ButtonSize` today, is a rule
   of the unstyled layer. An inline one and a toolbar's are smaller or larger on purpose, and a
   toggle, a swatch and a popup's trigger are icon-only without being a `Button`.
-- One suffix and one prop name per concept, and `lib.rs`'s 75 flat modules grouped into
-  behaviour primitives and widgets.
+- `lib.rs`'s 75 flat modules grouped into behaviour primitives and widgets.
 - `projects/be3/guides/beui/components.md`'s unstyled sections describe parts.
 - beui-demo has a page that builds a second, deliberately different brand (a terminal look) from
   unstyled parts alone, for Button, TextInput, Menu, Select, Dialog, Tabs and a `Collection`,
@@ -40,6 +39,6 @@ with one collection model built from parts.
 
 ## Steps
 
-7. **Names, modules, guide and the second brand.** One suffix and one prop name per concept,
-   `lib.rs` grouped, `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look
-   demo page. Depends on: projects/be3/plans/beui_collections.md step 2, for the demo's `Collection`.
+7. **Modules, guide and the second brand.** `lib.rs` grouped,
+   `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look demo page.
+   Depends on: projects/be3/plans/beui_collections.md step 2, for the demo's `Collection`.

@@ -11,12 +11,12 @@ use beui_view::types::PickedFile;
 use beui_view::types::{CursorIcon, FontId, Pos2, Rect};
 
 use crate::ContextMenuApi;
-use crate::MenuPanelApi;
+use crate::MenuContentApi;
 use crate::TextArea;
 use crate::TextAreaApi;
 use crate::TextAreaGeometry;
 use crate::TextAreaState;
-use crate::TextRow;
+use crate::TextRowHandle;
 use crate::form::Posted;
 use crate::text_menu::TextContextMenu;
 use beui_view::reactive::NodeId;
@@ -110,14 +110,14 @@ pub fn TextInput(
     #[prop(default = String::new())] label: Prop<String>,
     /// Its padding is around the text, inside the field.
     geometry: Prop<TextAreaGeometry>,
-    text: RenderFn<TextRow, NodeId>,
+    text: RenderFn<TextRowHandle, NodeId>,
     on_submit: Callback<String>,
     on_focus_change: Callback<bool>,
     /// An image pasted into the field (PNG), which it takes only when this is given; the text
     /// is left as it was. Not on the browser's own field (`browser`).
     on_image_paste: Callback<PickedFile>,
     accessibility: Option<Prop<Node>>,
-    #[prop(children)] content: Render<TextInputHandle, NodeId>,
+    #[prop(children)] face: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
     let geometry = create_memo(move || geometry.get());
     let initial = value.get_untracked();
@@ -203,7 +203,7 @@ pub fn TextInput(
         let clear = Callback::new(move |()| value.set(String::new()));
         let copy =
             Callback::new(move |()| beui_view::reactive::copy(Clip::text(value.get_untracked())));
-        return content.call(TextInputHandle {
+        return face.call(TextInputHandle {
             field,
             browser,
             hovered: hovered.read_only(),
@@ -230,7 +230,7 @@ pub fn TextInput(
                 disabled={disabled}
             >|open: Callback<Option<Rect>>| {
                 opener.set(Some(open));
-                content.call(TextInputHandle {
+                face.call(TextInputHandle {
                     field,
                     browser,
                     hovered: hovered.read_only(),
@@ -573,8 +573,8 @@ impl TextInputApi {
             return None;
         }
         let list = tree.api::<ContextMenuApi>(menu).menu();
-        (index < tree.api::<MenuPanelApi>(list).row_count())
-            .then(|| tree.api::<MenuPanelApi>(list).row_button(index))
+        (index < tree.api::<MenuContentApi>(list).row_count())
+            .then(|| tree.api::<MenuContentApi>(list).row_button(index))
     }
 
     pub fn toolbar(&self, tree: &impl Inspect) -> Option<NodeId> {

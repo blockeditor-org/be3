@@ -11,11 +11,11 @@ fn typing_into_a_search_list_in_a_page_leaves_the_page_still_until_a_key_moves_t
     let page = NodeRef::new();
     let list = ComponentRef::<SearchListApi<String>>::new();
     let query = create_signal(String::new());
-    let items: Vec<PaletteItem> = (0..20)
-        .map(|index| PaletteItem {
+    let items: Vec<CommandPaletteItem> = (0..20)
+        .map(|index| CommandPaletteItem {
             key: format!("item{index:02}"),
             title: format!("Item {index:02}"),
-            ..PaletteItem::default()
+            ..CommandPaletteItem::default()
         })
         .collect();
     let document = build_node(move || {
@@ -30,7 +30,7 @@ fn typing_into_a_search_list_in_a_page_leaves_the_page_still_until_a_key_moves_t
                                 items
                                 query
                                 list_height=2000.0
-                                on_choose={|_: String| {}}
+                                on_select={|_: String| {}}
                             />
                         </List>
                     </Scroll>

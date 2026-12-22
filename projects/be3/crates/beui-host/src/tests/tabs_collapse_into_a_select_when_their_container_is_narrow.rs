@@ -11,9 +11,9 @@ fn tabs_collapse_into_a_select_when_their_container_is_narrow() {
             <Tabs
                 @node_ref=&tabs
                 options={view! {
-                    <unstyled::ChoiceOption value="List" label="List" />
-                    <unstyled::ChoiceOption value="Load" label="Load" />
-                    <unstyled::ChoiceOption value="Name" label="Name" />
+                    <unstyled::ChoiceItem value="List" label="List" />
+                    <unstyled::ChoiceItem value="Load" label="Load" />
+                    <unstyled::ChoiceItem value="Name" label="Name" />
                 }}
                 selected="Load"
             />

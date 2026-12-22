@@ -14,7 +14,7 @@ fn tooltips_share_a_warm_up_that_cools_down_after_the_last_one_closes() {
             <List spacing=40.0>
                 <Tooltip
                     label="First"
-                    content={move |handle: TooltipHandle| view! {
+                    face={move |handle: TooltipHandle| view! {
                         <Text @test_id="first.tip">{handle.label}</Text>
                     }}
                 >
@@ -24,7 +24,7 @@ fn tooltips_share_a_warm_up_that_cools_down_after_the_last_one_closes() {
                 </Tooltip>
                 <Tooltip
                     label="Second"
-                    content={move |handle: TooltipHandle| view! {
+                    face={move |handle: TooltipHandle| view! {
                         <Text @test_id="second.tip">{handle.label}</Text>
                     }}
                 >

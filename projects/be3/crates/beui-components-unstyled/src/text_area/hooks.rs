@@ -13,13 +13,13 @@ use beui_view::types::{
 use super::Context;
 use super::geometry::DocumentGeometry;
 use super::lines::track_row;
-use super::rows::{LeafStyle, Row, RowTable, quote_in_text, quoted_nesting_em};
+use super::rows::{Lettering, Row, RowTable, quote_in_text, quoted_nesting_em};
 use super::state::TextAreaState;
 
 /// A row of the area for its face to draw: the face returns a base `Text` in these, which the
 /// area measures carets and presses against, holding the row's [`TextRuns`].
 #[derive(Clone, Copy)]
-pub struct TextRow {
+pub struct TextRowHandle {
     pub font: Memo<FontId>,
     pub overflow: Memo<Overflow>,
     pub align: Memo<Option<TextAlign>>,
@@ -92,23 +92,23 @@ impl RowCaret {
 }
 
 /// What a row holds in its text's flow, for the `item` face of [`TextRuns`].
-pub enum TextInline {
-    Marker(TextMarker),
-    Widget(WidgetHandle),
+pub enum TextInlineHandle {
+    Marker(TextMarkerHandle),
+    Widget(TextWidgetHandle),
 }
 
 #[derive(Clone, Copy)]
-pub struct WidgetHandle {
+pub struct TextWidgetHandle {
     pub label: Memo<String>,
     pub icon: Memo<Option<Glyph>>,
     pub broken: Memo<bool>,
-    pub style: Memo<LeafStyle>,
+    pub style: Memo<Lettering>,
 }
 
 /// The gutter beside a row: its face draws `number` in `font`, and its folding arrow in a
 /// [`TextFold`].
 #[derive(Clone, Copy)]
-pub struct TextGutter {
+pub struct TextGutterHandle {
     pub number: Memo<String>,
     pub font: Memo<FontId>,
     pub above: Memo<f32>,
@@ -121,7 +121,7 @@ pub struct TextGutter {
 
 /// Where a press folds or opens the section a gutter's line starts.
 #[component]
-pub fn TextFold(gutter: TextGutter, children: Child) -> NodeId {
+pub fn TextFold(gutter: TextGutterHandle, children: Child) -> NodeId {
     let fold = gutter.fold;
     let built = view! {
         <Frame @node_ref=&fold>{children}</Frame>
@@ -131,9 +131,9 @@ pub fn TextFold(gutter: TextGutter, children: Child) -> NodeId {
 }
 
 #[derive(Clone)]
-pub struct TextLeaf {
+pub struct TextLeafHandle {
     pub text: String,
-    pub style: LeafStyle,
+    pub style: Lettering,
     /// The document's own text says how it reads in its syntax.
     pub syntax: Option<SynHlStyle>,
 }
@@ -157,7 +157,7 @@ impl From<ListMarker> for MarkerKind {
 }
 
 #[derive(Clone, Copy)]
-pub struct TextMarker {
+pub struct TextMarkerHandle {
     pub state: TextAreaState,
     pub line: usize,
     /// The marker's kind. Its variant, and whether a bullet is written (`written`), hold for the
@@ -172,7 +172,7 @@ pub struct TextMarker {
     pub disabled: Memo<bool>,
 }
 
-impl TextMarker {
+impl TextMarkerHandle {
     pub fn number(&self) -> Memo<String> {
         let (kind, label) = (self.kind, self.label);
         create_memo(move || match kind.get() {
@@ -200,7 +200,7 @@ impl TextMarker {
 }
 
 #[component]
-pub fn MarkerColumn(marker: TextMarker, content: NodeId) -> NodeId {
+pub fn MarkerColumn(marker: TextMarkerHandle, content: NodeId) -> NodeId {
     let (font, document) = (marker.font, marker.document);
     let width =
         create_memo(move || Extent::at_least(font.get().size * document.get().list_indent_em()));
@@ -253,7 +253,7 @@ impl Margin {
 /// `code_lead()` from the area's left: the area measures its content width from that
 /// (`on_content_size`), not from where the text lands on screen.
 #[derive(Clone, Copy)]
-pub struct TextLine {
+pub struct TextLineHandle {
     pub state: TextAreaState,
     pub line: Memo<usize>,
     pub start: Memo<usize>,
@@ -280,7 +280,7 @@ pub struct QuoteBar {
     pub closes: bool,
 }
 
-impl TextLine {
+impl TextLineHandle {
     pub fn quotes(&self) -> Memo<Vec<QuoteBar>> {
         let look = self.look;
         create_memo(move || {
@@ -461,7 +461,7 @@ fn code_block_text(bytes: &[u8], highlight: &SyntaxHighlight, start: usize) -> S
 }
 
 #[component]
-pub fn PlainLine(line: TextLine) -> NodeId {
+pub fn PlainLine(line: TextLineHandle) -> NodeId {
     let (left, right, code) = (line.left(), line.right(), line.code_padding());
     let lead = line.code_lead();
     let padding = create_memo(move || {

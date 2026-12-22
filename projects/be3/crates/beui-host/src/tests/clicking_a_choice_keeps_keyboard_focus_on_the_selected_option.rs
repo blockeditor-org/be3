@@ -7,9 +7,9 @@ fn clicking_a_choice_keeps_keyboard_focus_on_the_selected_option() {
         [view! {
             <RadioGroup
                 options={view! {
-                    <unstyled::ChoiceOption value="One" label="One" />
-                    <unstyled::ChoiceOption value="Two" label="Two" />
-                    <unstyled::ChoiceOption value="Three" label="Three" />
+                    <unstyled::ChoiceItem value="One" label="One" />
+                    <unstyled::ChoiceItem value="Two" label="Two" />
+                    <unstyled::ChoiceItem value="Three" label="Three" />
                 }}
                 selected=Some("One")
             />

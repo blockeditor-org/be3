@@ -6,7 +6,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
-pub struct DisclosureHandle {
+pub struct DisclosureTriggerHandle {
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
     pub focused: ReadSignal<bool>,
@@ -14,25 +14,25 @@ pub struct DisclosureHandle {
 }
 
 #[derive(Clone, Copy)]
-struct State {
+struct DisclosureRoot {
     open: Binding<bool>,
 }
 
-impl State {
+impl DisclosureRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Disclosure`"))
     }
 }
 
 /// Content its header shows and hides: the caller places a [`DisclosureTrigger`] and a
-/// [`DisclosurePanel`].
+/// [`DisclosureContent`].
 #[component]
 pub fn Disclosure(
     #[prop(default = ComponentRef::new())] api: ComponentRef<DisclosureApi>,
     open: Binding<bool>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let state = State { open };
+    let state = DisclosureRoot { open };
     api.fill(DisclosureApi(state));
     provide_context(state);
     content.call()
@@ -40,8 +40,10 @@ pub fn Disclosure(
 
 /// The header a press or the keyboard opens and closes the [`Disclosure`] it is placed in with.
 #[component]
-pub fn DisclosureTrigger(#[prop(children)] face: Render<DisclosureHandle, NodeId>) -> NodeId {
-    let State { open } = State::of("DisclosureTrigger");
+pub fn DisclosureTrigger(
+    #[prop(children)] face: Render<DisclosureTriggerHandle, NodeId>,
+) -> NodeId {
+    let DisclosureRoot { open } = DisclosureRoot::of("DisclosureTrigger");
     view! {
         <unstyled::Button
             role=Role::DisclosureTriangle
@@ -50,7 +52,7 @@ pub fn DisclosureTrigger(#[prop(children)] face: Render<DisclosureHandle, NodeId
                 open.update(|open| *open = !*open);
             }}
         >|handle: ButtonHandle| {
-            face.call(DisclosureHandle {
+            face.call(DisclosureTriggerHandle {
                 hovered: handle.hovered,
                 active: handle.active,
                 focused: handle.focused,
@@ -62,8 +64,8 @@ pub fn DisclosureTrigger(#[prop(children)] face: Render<DisclosureHandle, NodeId
 
 /// What the [`Disclosure`] it is placed in shows while open, and keeps while closed.
 #[component]
-pub fn DisclosurePanel(children: NodeId) -> DynamicSegment<ListItem> {
-    let State { open } = State::of("DisclosurePanel");
+pub fn DisclosureContent(children: NodeId) -> DynamicSegment<ListItem> {
+    let DisclosureRoot { open } = DisclosureRoot::of("DisclosureContent");
     view! {
         <KeepAlive>
             <Show value={open}>
@@ -74,7 +76,7 @@ pub fn DisclosurePanel(children: NodeId) -> DynamicSegment<ListItem> {
 }
 
 #[derive(Clone, Copy)]
-pub struct DisclosureApi(State);
+pub struct DisclosureApi(DisclosureRoot);
 
 impl DisclosureApi {
     pub fn open(&self) -> bool {

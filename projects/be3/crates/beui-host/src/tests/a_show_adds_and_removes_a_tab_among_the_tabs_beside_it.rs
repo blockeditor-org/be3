@@ -13,11 +13,11 @@ fn a_show_adds_and_removes_a_tab_among_the_tabs_beside_it() {
             <Tabs
                 @node_ref=&tabs
                 options={view! {
-                    <unstyled::ChoiceOption value="List" label="List" />
+                    <unstyled::ChoiceItem value="List" label="List" />
                     <Show value={extra}>
-                        <unstyled::ChoiceOption value="Load" label="Load" />
+                        <unstyled::ChoiceItem value="Load" label="Load" />
                     </Show>
-                    <unstyled::ChoiceOption value="Name" label="Name" />
+                    <unstyled::ChoiceItem value="Name" label="Name" />
                 }}
                 selected="List"
             />

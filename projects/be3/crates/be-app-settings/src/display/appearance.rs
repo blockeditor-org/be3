@@ -111,12 +111,12 @@ pub(super) fn AppearanceSection(
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
-                            <ChoiceOption value=None label={inherited_scale_label} />
+                            <ChoiceItem value=None label={inherited_scale_label} />
                             <ForEach value={DisplaySettings::SCALES.to_vec()}>|percent: u32|
-                                <ChoiceOption value={Some(percent)} label={format!("{percent}%")} />
+                                <ChoiceItem value={Some(percent)} label={format!("{percent}%")} />
                             </ForEach>
                             <ForEach value={custom_scale}>|percent: u32|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value={Some(percent)}
                                     label={format!("Custom ({percent}%)")}
                                 />
@@ -145,14 +145,14 @@ pub(super) fn AppearanceSection(
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
-                            <ChoiceOption value=None label={inherited_keyboard_label} />
+                            <ChoiceItem value=None label={inherited_keyboard_label} />
                             <ForEach
                                 value={DisplaySettings::KEYBOARD_HEIGHTS.to_vec()}
                             >|percent: u32|
-                                <ChoiceOption value={Some(percent)} label={format!("{percent}%")} />
+                                <ChoiceItem value={Some(percent)} label={format!("{percent}%")} />
                             </ForEach>
                             <ForEach value={custom_keyboard}>|percent: u32|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value={Some(percent)}
                                     label={format!("Custom ({percent}%)")}
                                 />
@@ -232,9 +232,9 @@ where
         <Select
             width={Extent::fraction(1.0)}
             options={view! {
-                <ChoiceOption value=None label={inherited_label} />
+                <ChoiceItem value=None label={inherited_label} />
                 <ForEach value={choices}>|choice: V|
-                    <ChoiceOption value={Some(choice)} label={name(choice).to_owned()} />
+                    <ChoiceItem value={Some(choice)} label={name(choice).to_owned()} />
                 </ForEach>
             }}
             selected={Binding::new(selected, move |picked: Option<Option<V>>| {

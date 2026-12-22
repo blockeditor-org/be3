@@ -1447,8 +1447,8 @@ fn LockedControls() -> NodeId {
             <TextInput value="Read only while locked" disabled={locked} />
             <Select
                 options={view! {
-                    <ChoiceOption value="string" label="String" />
-                    <ChoiceOption value="number" label="Number" />
+                    <ChoiceItem value="string" label="String" />
+                    <ChoiceItem value="number" label="Number" />
                 }}
                 selected=Some("string")
                 label="Field type"
@@ -1565,9 +1565,9 @@ fn UpdateModes() -> NodeId {
         <List spacing=SECTION_SPACING>
             <RadioGroup
                 options={view! {
-                    <ChoiceOption value="Automatic" label="Automatic" />
-                    <ChoiceOption value="Manual" label="Manual" />
-                    <ChoiceOption value="Scheduled" label="Scheduled" />
+                    <ChoiceItem value="Automatic" label="Automatic" />
+                    <ChoiceItem value="Manual" label="Manual" />
+                    <ChoiceItem value="Scheduled" label="Scheduled" />
                 }}
                 selected={mode}
             />
@@ -1591,7 +1591,7 @@ fn FruitSelect() -> NodeId {
             <Select
                 options={view! {
                     <ForEach value={FRUITS.to_vec()}>|label: &'static str|
-                        <ChoiceOption value=label label />
+                        <ChoiceItem value=label label />
                     </ForEach>
                 }}
                 selected={fruit}
@@ -1602,7 +1602,7 @@ fn FruitSelect() -> NodeId {
             <Select
                 options={view! {
                     <ForEach value={FRUITS.to_vec()}>|label: &'static str|
-                        <ChoiceOption value=label label />
+                        <ChoiceItem value=label label />
                     </ForEach>
                 }}
                 selected=None
@@ -1622,9 +1622,9 @@ fn ScaleTabs() -> NodeId {
         <List spacing=SECTION_SPACING>
             <Tabs
                 options={view! {
-                    <ChoiceOption value=1 label="1x" />
-                    <ChoiceOption value=2 label="2x" />
-                    <ChoiceOption value=3 label="3x" />
+                    <ChoiceItem value=1 label="1x" />
+                    <ChoiceItem value=2 label="2x" />
+                    <ChoiceItem value=3 label="3x" />
                 }}
                 selected={scale}
             />
@@ -1643,10 +1643,10 @@ fn PeriodSegments() -> NodeId {
             <SegmentedControl
                 label="Period"
                 options={view! {
-                    <ChoiceOption value="day" label="Day" />
-                    <ChoiceOption value="week" label="Week" />
-                    <ChoiceOption value="month" label="Month" />
-                    <ChoiceOption value="year" label="Year" />
+                    <ChoiceItem value="day" label="Day" />
+                    <ChoiceItem value="week" label="Week" />
+                    <ChoiceItem value="month" label="Month" />
+                    <ChoiceItem value="year" label="Year" />
                 }}
                 selected={period}
             />
@@ -1700,9 +1700,9 @@ fn NarrowChoices() -> NodeId {
                 <Tabs
                     label="Section"
                     options={view! {
-                        <ChoiceOption value="overview" label="Overview" />
-                        <ChoiceOption value="details" label="Details" />
-                        <ChoiceOption value="history" label="History" />
+                        <ChoiceItem value="overview" label="Overview" />
+                        <ChoiceItem value="details" label="Details" />
+                        <ChoiceItem value="history" label="History" />
                     }}
                     selected="overview"
                 />
@@ -1711,9 +1711,9 @@ fn NarrowChoices() -> NodeId {
                 <SegmentedControl
                     label="Sort"
                     options={view! {
-                        <ChoiceOption value="newest" label="Newest" />
-                        <ChoiceOption value="oldest" label="Oldest" />
-                        <ChoiceOption value="largest" label="Largest" />
+                        <ChoiceItem value="newest" label="Newest" />
+                        <ChoiceItem value="oldest" label="Oldest" />
+                        <ChoiceItem value="largest" label="Largest" />
                     }}
                     selected="largest"
                 />
@@ -1780,7 +1780,7 @@ fn DayField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
+            <DateTimePicker value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
             <Text style=TextStyle::CAPTION>{day_text}</Text>
         </List>
     }
@@ -1797,7 +1797,7 @@ fn AlarmField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField
+            <DateTimePicker
                 value={alarm}
                 parts=DateTimeParts::Time
                 label="Alarm"
@@ -1823,7 +1823,7 @@ fn MeetingField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField value={meeting} label="Meeting" today={Some(today)} />
+            <DateTimePicker value={meeting} label="Meeting" today={Some(today)} />
             <Text style=TextStyle::CAPTION>{meeting_text}</Text>
         </List>
     }
@@ -3108,7 +3108,7 @@ fn program(
     detail: &str,
     terms: &[&str],
     color: Option<Color32>,
-) -> PaletteItem {
+) -> CommandPaletteItem {
     let side = LAUNCHER_ICON_PIXELS;
     let image = color.map(|color| {
         let pixels = (0..side * side)
@@ -3123,19 +3123,19 @@ fn program(
             .collect();
         Image::from_rgba(side, side, pixels)
     });
-    PaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
         detail: detail.to_owned(),
         terms: terms.iter().map(|term| (*term).to_owned()).collect(),
         glyph: Some(ICON_LAYOUT_GRID),
         image,
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
 #[sample]
-fn programs() -> Vec<PaletteItem> {
+fn programs() -> Vec<CommandPaletteItem> {
     vec![
         program(
             "calculator",
@@ -3194,11 +3194,11 @@ fn ProgramLauncher() -> NodeId {
             <Text style=TextStyle::CAPTION>{outcome}</Text>
             <CommandPalette
                 open={launcher}
-                items={PaletteItems::list(items)}
+                items={CommandPaletteItems::list(items)}
                 placeholder="Search programs"
                 label="Search programs"
                 id="launcher"
-                on_choose={move |key: String| outcome.set(format!("Launched {key}"))}
+                on_select={move |key: String| outcome.set(format!("Launched {key}"))}
             />
         </List>
     }
@@ -3225,7 +3225,7 @@ fn ProgramGrid() -> NodeId {
                     placeholder="Search programs"
                     label="Search programs"
                     id="demo.programs"
-                    on_choose={move |key: String| outcome.set(format!("Launched {key}"))}
+                    on_select={move |key: String| outcome.set(format!("Launched {key}"))}
                 />
             </Frame>
         </List>
@@ -4269,8 +4269,8 @@ pub(crate) fn LayoutPage() -> NodeId {
             <Sample title="Cards in a stack" code={vec![StackedCards::SOURCE]}>
                 <StackedCards />
             </Sample>
-            <Sample title="Accordions" code={vec![Accordions::SOURCE]}>
-                <Accordions />
+            <Sample title="Disclosures" code={vec![Disclosures::SOURCE]}>
+                <Disclosures />
             </Sample>
             <Sample title="Settings sections" code={vec![SettingsSections::SOURCE]}>
                 <SettingsSections />
@@ -4574,26 +4574,26 @@ fn StackedCards() -> NodeId {
 
 #[sample]
 #[component]
-fn Accordions() -> NodeId {
+fn Disclosures() -> NodeId {
     view! {
         <Card>
             <List spacing=ROW_SPACING>
-                <Accordion title="About" open=true>
+                <Disclosure title="About" open=true>
                     <Text style=TextStyle::PARAGRAPH>
                         "beui keeps a retained tree of nodes. Base nodes carry \
                          behaviour only, unstyled components compose them, and the \
                          styled components paint them."
                     </Text>
-                </Accordion>
+                </Disclosure>
                 <Separator />
-                <Accordion title="Layout" open=false>
+                <Disclosure title="Layout" open=false>
                     <Text style=TextStyle::PARAGRAPH>
                         "Layout is linear in the number of nodes, and only the \
                          parts of the tree whose inputs changed are laid out again."
                     </Text>
-                </Accordion>
+                </Disclosure>
                 <Separator />
-                <Accordion
+                <Disclosure
                     title="More options"
                     detail="Repeats, ends at midnight"
                     size=TextSize::Base
@@ -4603,7 +4603,7 @@ fn Accordions() -> NodeId {
                         "A smaller one tucks options away inside a form, and says \
                          what is set while it is closed."
                     </Text>
-                </Accordion>
+                </Disclosure>
             </List>
         </Card>
     }
@@ -4758,9 +4758,9 @@ fn SettingsSections() -> NodeId {
                         <Select
                             width={Extent::fraction(1.0)}
                             options={view! {
-                                <ChoiceOption value="small" label="Small" />
-                                <ChoiceOption value="medium" label="Medium" />
-                                <ChoiceOption value="large" label="Large" />
+                                <ChoiceItem value="small" label="Small" />
+                                <ChoiceItem value="medium" label="Medium" />
+                                <ChoiceItem value="large" label="Large" />
                             }}
                             selected={size}
                             label="Text size"
@@ -5121,8 +5121,8 @@ fn WindowSample() -> NodeId {
             <TextInput @test_id="demo.window.title" value={window.title} label="Window title" />
             <RadioGroup
                 options={view! {
-                    <ChoiceOption value=ColorRole::Background label="Background" />
-                    <ChoiceOption value=ColorRole::Surface label="Surface" />
+                    <ChoiceItem value=ColorRole::Background label="Background" />
+                    <ChoiceItem value=ColorRole::Surface label="Surface" />
                 }}
                 selected={Binding::new(
                     Prop::dynamic(move || Some(window.clear_color.get())),
@@ -5245,14 +5245,14 @@ fn ReorderTabs() -> NodeId {
             >|reorder: ReorderHandle<ReorderTab, ReorderTab>|
                 <List direction=Direction::Horizontal spacing=Space::Xs>
                     <ForEach value={reorder.order} handle={reorder.rows}>|tab: ReorderTab|
-                        <ReorderItem reorder item=tab>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=tab>|_: ReorderEntryHandle|
                             <Interactive
                                 @test_id={format!("demo.reorder.tab.{}", tab.0)}
                                 focusable=true
                             >
                                 <ReorderChip label={REORDER_TABS[tab.0].to_owned()} />
                             </Interactive>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -5283,14 +5283,14 @@ fn ReorderTasks() -> NodeId {
             >|reorder: ReorderHandle<ReorderTask, ReorderTask>|
                 <List spacing=Space::Xs>
                     <ForEach value={reorder.order} handle={reorder.rows}>|task: ReorderTask|
-                        <ReorderItem reorder item=task>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=task>|_: ReorderEntryHandle|
                             <Interactive
                                 @test_id={format!("demo.reorder.task.{}", task.0)}
                                 focusable=true
                             >
                                 <ReorderChip label={REORDER_TASKS[task.0].to_owned()} />
                             </Interactive>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -5342,11 +5342,11 @@ fn ReorderColumn(column: usize, columns: Signal<Vec<Vec<ReorderCard>>>) -> NodeI
             >|reorder: ReorderHandle<ReorderCard, ReorderCard>|
                 <List spacing=Space::Xs>
                     <ForEach value={reorder.order} handle={reorder.rows}>|card: ReorderCard|
-                        <ReorderItem reorder item=card>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=card>|_: ReorderEntryHandle|
                             <Frame @test_id={format!("demo.reorder.card.{}", card.0)}>
                                 <ReorderChip label={REORDER_TASKS[card.0].to_owned()} />
                             </Frame>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>
@@ -5404,11 +5404,11 @@ fn PartingTasks() -> NodeId {
             <Frame width=REORDER_LIST_WIDTH>
                 <List spacing=Space::Xs>
                     <ForEach value={tasks} handle={parting.rows}>|task: ReorderTask|
-                        <PartingItem parting item=task>
+                        <PartingEntry parting item=task>
                             <Frame @test_id={format!("demo.parting.task.{}", task.0)}>
                                 <ReorderChip label={REORDER_TASKS[task.0].to_owned()} />
                             </Frame>
-                        </PartingItem>
+                        </PartingEntry>
                     </ForEach>
                 </List>
             </Frame>
@@ -5492,7 +5492,7 @@ fn LayersSide() -> NodeId {
                         <Select
                             options={view! {
                                 <ForEach value={BLEND_MODES.to_vec()}>|label: &'static str|
-                                    <ChoiceOption value=label label />
+                                    <ChoiceItem value=label label />
                                 </ForEach>
                             }}
                             selected={blend}

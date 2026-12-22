@@ -2420,7 +2420,7 @@ fn TextInputFixture() -> NodeId {
                                 beui::styled::TextSize::Base,
                                 beui::styled::Padding::horizontal(beui::styled::Space::Md),
                             )}
-                            text={|row: beui::unstyled::TextRow| view! {
+                            text={|row: beui::unstyled::TextRowHandle| view! {
                                 <beui::styled::FieldText row />
                             }}
                         >|handle: beui::unstyled::TextInputHandle| {

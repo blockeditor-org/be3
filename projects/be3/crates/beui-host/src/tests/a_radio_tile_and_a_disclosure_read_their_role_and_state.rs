@@ -9,7 +9,7 @@ use crate::styled::*;
 fn a_radio_tile_and_a_disclosure_read_their_role_and_state() {
     let _root = crate::reactive::RootScope::new();
     let open = create_signal(false);
-    let (document, [_tile, _accordion]) = toolbar_of(move || {
+    let (document, [_tile, _disclosure]) = toolbar_of(move || {
         [
             view! {
                 <TileButton label="Blue" radio=true selected=true>
@@ -17,9 +17,9 @@ fn a_radio_tile_and_a_disclosure_read_their_role_and_state() {
                 </TileButton>
             },
             view! {
-                <Accordion title="Options" open={open}>
+                <Disclosure title="Options" open={open}>
                     <Text>"Inside"</Text>
-                </Accordion>
+                </Disclosure>
             },
         ]
     });

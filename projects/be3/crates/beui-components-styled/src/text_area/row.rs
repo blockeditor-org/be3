@@ -1,7 +1,7 @@
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    LeafStyle, TextFold, TextGutter, TextInline, TextLeaf, TextRow, TextRuns, TextTone,
-    WidgetHandle,
+    Lettering, TextFold, TextGutterHandle, TextInlineHandle, TextLeafHandle, TextRowHandle,
+    TextRuns, TextTone, TextWidgetHandle,
 };
 use beui_text_editor_core::SynHlColorScope;
 use beui_view::primitives::{self, Span};
@@ -74,17 +74,17 @@ pub(super) fn use_ink() -> TextInk {
 
 /// A row of a document's text, for an unstyled `TextArea`'s `text`.
 #[component]
-pub fn DocumentText(row: TextRow) -> NodeId {
+pub fn DocumentText(row: TextRowHandle) -> NodeId {
     let ink = use_ink();
     view! {
         <RowText
             row
             ink
-            item={Some(RenderFn::new(move |item: TextInline| match item {
-                TextInline::Marker(marker) => view! {
+            item={Some(RenderFn::new(move |item: TextInlineHandle| match item {
+                TextInlineHandle::Marker(marker) => view! {
                     <DocumentMarker marker />
                 },
-                TextInline::Widget(widget) => view! {
+                TextInlineHandle::Widget(widget) => view! {
                     <WidgetPill widget />
                 },
             }))}
@@ -94,7 +94,7 @@ pub fn DocumentText(row: TextRow) -> NodeId {
 
 /// The line of a field's text, for an unstyled `TextInput`'s `text`.
 #[component]
-pub fn FieldText(row: TextRow) -> NodeId {
+pub fn FieldText(row: TextRowHandle) -> NodeId {
     let ink = TextInk::new(create_memo(|| Some(TextColor::Default)));
     view! {
         <RowText row ink item=None />
@@ -102,7 +102,11 @@ pub fn FieldText(row: TextRow) -> NodeId {
 }
 
 #[component]
-fn RowText(row: TextRow, ink: TextInk, item: Option<RenderFn<TextInline, NodeId>>) -> NodeId {
+fn RowText(
+    row: TextRowHandle,
+    ink: TextInk,
+    item: Option<RenderFn<TextInlineHandle, NodeId>>,
+) -> NodeId {
     let theme = use_theme();
     let marks = create_memo(move || {
         let selected = theme.accent_soft.get();
@@ -152,7 +156,7 @@ fn RowText(row: TextRow, ink: TextInk, item: Option<RenderFn<TextInline, NodeId>
         >
             <TextRuns
                 row
-                run={move |leaf: TextLeaf| view! {
+                run={move |leaf: TextLeafHandle| view! {
                     <Leaf leaf ink />
                 }}
                 item
@@ -162,11 +166,11 @@ fn RowText(row: TextRow, ink: TextInk, item: Option<RenderFn<TextInline, NodeId>
 }
 
 #[component]
-fn Leaf(leaf: TextLeaf, ink: TextInk) -> Span {
-    let TextLeaf {
+fn Leaf(leaf: TextLeafHandle, ink: TextInk) -> Span {
+    let TextLeafHandle {
         text,
         style:
-            LeafStyle {
+            Lettering {
                 font,
                 tone,
                 underline,
@@ -198,9 +202,9 @@ fn Leaf(leaf: TextLeaf, ink: TextInk) -> Span {
 }
 
 #[component]
-fn WidgetPill(widget: WidgetHandle) -> NodeId {
+fn WidgetPill(widget: TextWidgetHandle) -> NodeId {
     let ink = use_ink();
-    let WidgetHandle {
+    let TextWidgetHandle {
         label,
         icon,
         broken,
@@ -236,8 +240,8 @@ fn WidgetPill(widget: WidgetHandle) -> NodeId {
 
 /// The gutter beside a document's line, for an unstyled `TextArea`'s `gutter`.
 #[component]
-pub fn DocumentGutter(gutter: TextGutter) -> NodeId {
-    let TextGutter {
+pub fn DocumentGutter(gutter: TextGutterHandle) -> NodeId {
+    let TextGutterHandle {
         number,
         font,
         above,

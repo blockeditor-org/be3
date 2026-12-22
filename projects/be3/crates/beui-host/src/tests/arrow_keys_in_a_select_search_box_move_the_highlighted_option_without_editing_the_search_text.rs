@@ -5,9 +5,9 @@ use crate::styled::*;
 fn arrow_keys_in_a_select_search_box_move_the_highlighted_option_without_editing_the_search_text() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Cherry" label="Cherry" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Cherry" label="Cherry" />
         };
         [view! {
             <Select options selected=None />

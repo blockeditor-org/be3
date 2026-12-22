@@ -11,9 +11,9 @@ fn radio_groups_select_with_space_and_arrows_without_leaving_the_group() {
             view! {
                 <RadioGroup
                     options={view! {
-                        <unstyled::ChoiceOption value="One" label="One" />
-                        <unstyled::ChoiceOption value="Two" label="Two" />
-                        <unstyled::ChoiceOption value="Three" label="Three" />
+                        <unstyled::ChoiceItem value="One" label="One" />
+                        <unstyled::ChoiceItem value="Two" label="Two" />
+                        <unstyled::ChoiceItem value="Three" label="Three" />
                     }}
                     selected={Binding::new(None, move |value| {
                         changes.update(|changes| changes.push(value))

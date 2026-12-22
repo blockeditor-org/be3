@@ -5,7 +5,7 @@ use crate::list::List;
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Padding, Space, Stroke};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::DisclosureHandle;
+use beui_components_unstyled::DisclosureTriggerHandle;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_UP};
@@ -20,7 +20,7 @@ const PADDING_VERTICAL: Space = Space::Sm;
 /// for options inside a form; `detail`, muted after the title, says what the
 /// closed content holds.
 #[component]
-pub fn Accordion(
+pub fn Disclosure(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::DisclosureApi>,
     title: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
@@ -33,27 +33,27 @@ pub fn Accordion(
     view! {
         <unstyled::Disclosure api open>||
             <List spacing=Space::None>
-                <unstyled::DisclosureTrigger>|handle: DisclosureHandle|
-                    <AccordionHeader handle title={title_text} detail size />
+                <unstyled::DisclosureTrigger>|handle: DisclosureTriggerHandle|
+                    <DisclosureHeader handle title={title_text} detail size />
                 </unstyled::DisclosureTrigger>
-                <unstyled::DisclosurePanel>
+                <unstyled::DisclosureContent>
                     <Frame padding={Padding::horizontal(PADDING_HORIZONTAL).top(SPACING)}>
                         {children}
                     </Frame>
-                </unstyled::DisclosurePanel>
+                </unstyled::DisclosureContent>
             </List>
         </unstyled::Disclosure>
     }
 }
 
 #[component]
-fn AccordionHeader(
-    handle: DisclosureHandle,
+fn DisclosureHeader(
+    handle: DisclosureTriggerHandle,
     title: Memo<String>,
     detail: Memo<String>,
     size: TextSize,
 ) -> NodeId {
-    let DisclosureHandle {
+    let DisclosureTriggerHandle {
         hovered,
         open,
         focused,

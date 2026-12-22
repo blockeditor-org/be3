@@ -3,7 +3,7 @@ use std::hash::Hash;
 use accesskit::Role;
 
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -17,7 +17,7 @@ pub enum ChoiceKind {
 }
 
 #[derive(Clone, Copy)]
-pub struct ChoiceButtonHandle {
+pub struct ChoiceOptionHandle {
     pub label: Memo<String>,
     pub selected: Memo<bool>,
     pub hovered: ReadSignal<bool>,
@@ -27,7 +27,7 @@ pub struct ChoiceButtonHandle {
 
 /// One option of a `Select`, or of styled tabs, segments and radio buttons: the `value` it stands for, which the
 /// control's binding holds when it is chosen, and the label it shows.
-pub struct ChoiceOption<T> {
+pub struct ChoiceItem<T> {
     key: u64,
     value: T,
     label: Memo<String>,
@@ -35,7 +35,7 @@ pub struct ChoiceOption<T> {
     test_id: Option<Prop<String>>,
 }
 
-impl<T> TakesTestId for ChoiceOption<T> {
+impl<T> TakesTestId for ChoiceItem<T> {
     type Named = Self;
 
     fn take_test_id(mut self, test_id: Prop<String>) -> Self {
@@ -44,7 +44,7 @@ impl<T> TakesTestId for ChoiceOption<T> {
     }
 }
 
-impl<T> ChoiceOption<T> {
+impl<T> ChoiceItem<T> {
     pub fn value(&self) -> &T {
         &self.value
     }
@@ -65,19 +65,19 @@ impl<T> ChoiceOption<T> {
     }
 }
 
-beui_view::value_child_type!(<T> ChoiceOption<T>);
+beui_view::value_child_type!(<T> ChoiceItem<T>);
 
 #[component]
-pub fn ChoiceOption<T>(
+pub fn ChoiceItem<T>(
     value: T,
     label: Prop<String>,
     #[prop(default = String::new())] posted: Prop<String>,
-) -> ChoiceOption<T>
+) -> ChoiceItem<T>
 where
     T: 'static,
 {
     let label = create_memo(move || label.get());
-    ChoiceOption {
+    ChoiceItem {
         key: next_key(),
         value,
         label,
@@ -104,11 +104,11 @@ fn next_key() -> u64 {
 
 /// Names one option for as long as it lives, wherever it moves among its siblings, so
 /// rows, focus and highlights follow it rather than a position.
-pub(crate) fn option_key<T>(option: &ChoiceOption<T>) -> u64 {
+pub(crate) fn option_key<T>(option: &ChoiceItem<T>) -> u64 {
     option.key
 }
 
-struct State<T: 'static> {
+struct ChoiceRoot<T: 'static> {
     values: Memo<Vec<T>>,
     roving: Roving<T>,
     selected: Binding<Option<T>>,
@@ -118,16 +118,16 @@ struct State<T: 'static> {
     cursor: CursorIcon,
 }
 
-impl<T> Clone for State<T> {
+impl<T> Clone for ChoiceRoot<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<T> Copy for State<T> {}
+impl<T> Copy for ChoiceRoot<T> {}
 
 /// The root of tabs or a radio group, by `kind`, which lays out nothing itself: what it builds
-/// places a [`ChoiceButton`] for each of its `values`, in their order.
+/// places a [`ChoiceOption`] for each of its `values`, in their order.
 ///
 /// The buttons are one Tab stop, at the selected value or the first. Moving selects. Radio
 /// arrows go either way and wrap. Tabs wrap along their `direction` and ignore
@@ -178,7 +178,7 @@ where
         None,
         label,
     ));
-    let state = State {
+    let state = ChoiceRoot {
         values,
         roving,
         selected,
@@ -199,16 +199,16 @@ where
 /// The button of `value` in the [`Choice`] it is placed in: a press or an arrow key onto it
 /// selects it.
 #[component]
-pub fn ChoiceButton<T>(
+pub fn ChoiceOption<T>(
     value: T,
     label: Prop<String>,
-    #[prop(children)] content: Render<ChoiceButtonHandle, NodeId>,
+    #[prop(children)] face: Render<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
 where
     T: Clone + Eq + Hash + 'static,
 {
-    let state = use_context::<State<T>>().expect("a `ChoiceButton` is placed in a `Choice`");
-    let State {
+    let state = use_context::<ChoiceRoot<T>>().expect("a `ChoiceOption` is placed in a `Choice`");
+    let ChoiceRoot {
         roving,
         kind,
         navigation,
@@ -220,7 +220,7 @@ where
     let pressed = value.clone();
     let from = value.clone();
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving
             item_key=value
             role={match kind {
@@ -241,19 +241,19 @@ where
                 }
             }}
             on_key={move |press: KeyPress| roving.navigate(&from, &press, navigation)}
-        >|item: CompositeItemHandle| {
-            content.call(ChoiceButtonHandle {
+        >|item: CompositeEntryHandle| {
+            face.call(ChoiceOptionHandle {
                 label,
                 selected,
                 hovered: item.hovered,
                 active: item.active,
                 focused: item.focused,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     }
 }
 
-pub struct ChoiceApi<T: 'static>(State<T>);
+pub struct ChoiceApi<T: 'static>(ChoiceRoot<T>);
 
 impl<T> Clone for ChoiceApi<T> {
     fn clone(&self) -> Self {

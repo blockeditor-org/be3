@@ -13,8 +13,8 @@ fn unused_navigation_keys_scroll_the_nearest_ancestor() {
                 <Tabs
                     @node_ref=&tabs
                     options={view! {
-                        <unstyled::ChoiceOption value="One" label="One" />
-                        <unstyled::ChoiceOption value="Two" label="Two" />
+                        <unstyled::ChoiceItem value="One" label="One" />
+                        <unstyled::ChoiceItem value="Two" label="Two" />
                     }}
                     selected="One"
                 />

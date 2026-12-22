@@ -16,11 +16,12 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 
 use super::hooks::{
-    CaretKind, MarkerKind, RowCaret, TextGutter, TextInline, TextInvisible, TextLeaf, TextLine,
-    TextMarker, TextRow, TextSelection, WidgetHandle,
+    CaretKind, MarkerKind, RowCaret, TextGutterHandle, TextInlineHandle, TextInvisible,
+    TextLeafHandle, TextLineHandle, TextMarkerHandle, TextRowHandle, TextSelection,
+    TextWidgetHandle,
 };
 use super::rows::{
-    Inline, InlineItem, LeafStyle, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns,
+    Inline, InlineItem, Lettering, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns,
     TextTone, build_row, line_range, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
@@ -276,7 +277,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             }</Dynamic>
         </List>
     };
-    let line = TextLine {
+    let line = TextLineHandle {
         state: cx.state,
         line: create_memo(move || model.get().line),
         start: create_memo(move || model.get().start),
@@ -293,7 +294,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         text: lines,
     };
     // How far right the row's text reaches from the area's left, in the area's own units: its
-    // gutter, the line's indent (`TextLine::left`) and the text's own width.
+    // gutter, the line's indent (`TextLineHandle::left`) and the text's own width.
     let (left, lead) = (line.left(), line.code_lead());
     create_effect(move || {
         let extent = cx.gutter.get() + left.get() + lead.get() + width.get();
@@ -616,7 +617,7 @@ fn RowText(
     on_bounds: Callback<Laid>,
 ) -> NodeId {
     let cursors = row_cursors(cx, model);
-    let shown = cx.text.call(TextRow {
+    let shown = cx.text.call(TextRowHandle {
         font: create_memo(move || {
             FontId::proportional(cx.font_size.get())
                 .bold(cx.prose.get().is_some_and(|prose| prose.bold))
@@ -729,7 +730,7 @@ fn carets(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<RowCaret> {
 }
 
 /// What an inline item is, as its piece is keyed: an item that changes this is built anew, so a
-/// render hook may choose its content once (`TextMarker::kind`).
+/// render hook may choose its content once (`TextMarkerHandle::kind`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum InlineKind {
     Marker(MarkerPiece),
@@ -826,9 +827,9 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
 /// what stands among them by `item`, or as nothing without one.
 #[component]
 pub fn TextRuns(
-    row: TextRow,
-    run: RenderFn<TextLeaf, TextChild>,
-    item: Option<RenderFn<TextInline, NodeId>>,
+    row: TextRowHandle,
+    run: RenderFn<TextLeafHandle, TextChild>,
+    item: Option<RenderFn<TextInlineHandle, NodeId>>,
 ) -> DynamicSegment<TextChild> {
     let keys = create_memo(move || {
         let mut keys = piece_keys(&row.model.get());
@@ -844,10 +845,10 @@ pub fn TextRuns(
 
 #[component]
 fn RowPiece(
-    row: TextRow,
+    row: TextRowHandle,
     key: PieceKey,
-    run: RenderFn<TextLeaf, TextChild>,
-    item: Option<RenderFn<TextInline, NodeId>>,
+    run: RenderFn<TextLeafHandle, TextChild>,
+    item: Option<RenderFn<TextInlineHandle, NodeId>>,
 ) -> TextChild {
     let (cx, model) = (row.cx, row.model);
     let piece: TextChild = match key {
@@ -858,9 +859,9 @@ fn RowPiece(
             underline,
             strikethrough,
             leaf,
-        } => run.call(TextLeaf {
+        } => run.call(TextLeafHandle {
             text,
-            style: LeafStyle {
+            style: Lettering {
                 font: FontId::new(f32::from_bits(size), family)
                     .bold(bold)
                     .italic(italic),
@@ -919,7 +920,7 @@ fn InlineView(
     model: Memo<Rc<Row>>,
     index: usize,
     kind: InlineKind,
-    item: Option<RenderFn<TextInline, NodeId>>,
+    item: Option<RenderFn<TextInlineHandle, NodeId>>,
 ) -> NodeId {
     let shown = create_memo(move || model.get().inline.get(index).cloned());
     let Some(face) = item else {
@@ -929,7 +930,7 @@ fn InlineView(
     };
     match kind {
         InlineKind::Marker(_) | InlineKind::Void => {
-            face.call(TextInline::Marker(marker(cx, model, shown)))
+            face.call(TextInlineHandle::Marker(marker(cx, model, shown)))
         }
         InlineKind::Quote => view! {
             <Frame />
@@ -944,14 +945,14 @@ fn label_of(item: Memo<Option<InlineItem>>) -> Memo<String> {
     create_memo(move || item.get().map(|item| item.label).unwrap_or_default())
 }
 
-fn style_of(cx: Context, item: Memo<Option<InlineItem>>) -> Memo<LeafStyle> {
+fn style_of(cx: Context, item: Memo<Option<InlineItem>>) -> Memo<Lettering> {
     create_memo(move || match item.get() {
         Some(item) => item.style,
-        None => LeafStyle::unseen(FontId::proportional(cx.font_size.get())),
+        None => Lettering::unseen(FontId::proportional(cx.font_size.get())),
     })
 }
 
-fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> TextMarker {
+fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> TextMarkerHandle {
     let kind = create_memo(move || match item.get() {
         Some(InlineItem {
             inline: Inline::Marker(list),
@@ -966,7 +967,7 @@ fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> 
         let start = model.get_untracked().start;
         cx.state.set_checked(start, !shown.get_untracked());
     });
-    TextMarker {
+    TextMarkerHandle {
         state: cx.state,
         line: model.get_untracked().line,
         kind,
@@ -984,14 +985,14 @@ fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> 
 fn WidgetItem(
     cx: Context,
     item: Memo<Option<InlineItem>>,
-    face: RenderFn<TextInline, NodeId>,
+    face: RenderFn<TextInlineHandle, NodeId>,
 ) -> NodeId {
     let index = create_memo(move || match item.get().map(|item| item.inline) {
         Some(Inline::Widget(index)) => Some(index),
         _ => None,
     });
     let widget = create_memo(move || cx.widgets.get().get(index.get()?).cloned());
-    let content = face.call(TextInline::Widget(WidgetHandle {
+    let content = face.call(TextInlineHandle::Widget(TextWidgetHandle {
         label: label_of(item),
         icon: create_memo(move || widget.get().and_then(|widget| widget.icon)),
         broken: create_memo(move || widget.get().is_some_and(|widget| widget.broken)),
@@ -1042,8 +1043,8 @@ fn BlockSlot(render: RenderFn<usize, NodeId>, index: usize, size: Vec2) -> NodeI
     }
 }
 
-fn gutter_handle(cx: Context, model: Memo<Rc<Row>>, fold: NodeRef) -> TextGutter {
-    TextGutter {
+fn gutter_handle(cx: Context, model: Memo<Rc<Row>>, fold: NodeRef) -> TextGutterHandle {
+    TextGutterHandle {
         number: create_memo(move || gutter_number(model.get().line + 1)),
         font: create_memo(move || FontId::monospace(cx.font_size.get())),
         above: create_memo(move || model.get().space.0),

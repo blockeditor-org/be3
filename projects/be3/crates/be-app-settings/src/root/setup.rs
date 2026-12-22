@@ -201,7 +201,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={DeviceClass::ALL.to_vec()}>|class: DeviceClass|
-                                <ChoiceOption value=class label={class.name().to_owned()} />
+                                <ChoiceItem value=class label={class.name().to_owned()} />
                             </ForEach>
                         }}
                         selected={Binding::new(class, move |chosen: Option<DeviceClass>| {
