@@ -223,7 +223,7 @@ pub(crate) struct Web {
     /// The buffer and ticket of each map the device was asked for, and the tickets of the
     /// submitted work and compilations waited for.
     maps: HashMap<u64, (u32, u32)>,
-    work: HashMap<u64, u32>,
+    pub(crate) work: HashMap<u64, u32>,
     compiling: Vec<(Compiling, u32)>,
     /// Pipelines being made off the app's thread (`create-*-pipeline-async`).
     pipelines: pipelines::Pipelines,
@@ -753,11 +753,10 @@ impl Gpu {
                 while self.web.outstanding() > 0 {
                     let before = self.web.outstanding();
                     self.collect_settled(true);
-                    // A completion waiting on something the app has yet to do (a map of a buffer
-                    // whose write was never submitted) finishes in no wait: leave it for a
-                    // later poll rather than spin.
+                    // One that finishes in no wait would land in whichever later step happens to
+                    // hear it, which a test's rounds rule out: the app's step fails.
                     if self.web.outstanding() == before {
-                        self.web.log(format!(
+                        self.report(format!(
                             "{before} completions the app was promised did not finish however long the gpu was waited for"
                         ));
                         break;
