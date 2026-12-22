@@ -40,15 +40,40 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     Ok(exit_code(status))
 }
 
+/// A file in target/ that is this run's own, such as buck2's event log, so that another run in the
+/// checkout at the same time neither reads nor writes it. It goes when this is dropped.
+pub(crate) struct OwnFile(PathBuf);
+
+impl OwnFile {
+    pub(crate) fn new(name: &str) -> Self {
+        let file = repository().join(format!("target/{}-{name}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        Self(file)
+    }
+}
+
+impl std::ops::Deref for OwnFile {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for OwnFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// `retrying` for a command that builds, which writes buck2's event log and sends the build's record to the build
 /// server's dashboard from it (projects/monorepo/crates/be-lib-build-record).
 fn recorded(buck2: &Path, mut arguments: Vec<String>, quiet: bool) -> Result<(i32, Vec<u8>)> {
     let command = arguments.first().cloned().unwrap_or_default();
     let named = before_separator(&arguments)
         .any(|argument| argument == "--event-log" || argument.starts_with("--event-log="));
-    let events = repository().join(format!("target/{command}-events.json-lines"));
+    let events = OwnFile::new("events.json-lines");
     if !named {
-        let _ = std::fs::remove_file(&events);
         arguments.splice(
             1..1,
             [
@@ -113,7 +138,7 @@ fn run(buck2: &Path, mut arguments: Vec<String>) -> Result<ExitCode> {
     // run, so the directory is taken here.
     let mut chdir = None;
     let mut build = vec!["run".to_owned(), "--command-args-file".to_owned()];
-    let file = repository().join("target/run-command-args");
+    let file = OwnFile::new("run-command-args");
     build.push(file.to_string_lossy().into_owned());
     let mut rest = arguments.into_iter().skip(1);
     while let Some(argument) = rest.next() {
@@ -136,6 +161,8 @@ fn run(buck2: &Path, mut arguments: Vec<String>) -> Result<ExitCode> {
         return Ok(exit_code(status));
     }
     let mut command = run_command(&file)?;
+    // The program takes this process's place, which drops nothing.
+    drop(file);
     if let Some(directory) = chdir {
         command.current_dir(directory);
     }
