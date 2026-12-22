@@ -1231,6 +1231,7 @@ pub struct ObjectRefs {
     counts: BTreeMap<Hash, u32>,
     /// What the count of each object retained or released since `take_changed` was at it.
     before: BTreeMap<Hash, u32>,
+    changes: u64,
 }
 
 /// The counts as they were written.
@@ -1239,6 +1240,7 @@ impl FromIterator<(Hash, u32)> for ObjectRefs {
         Self {
             counts: counts.into_iter().collect(),
             before: BTreeMap::new(),
+            changes: 0,
         }
     }
 }
@@ -1260,7 +1262,13 @@ impl ObjectRefs {
         self.counts.is_empty()
     }
 
+    /// How often anything was retained or released.
+    pub fn changes(&self) -> u64 {
+        self.changes
+    }
+
     pub fn retain(&mut self, hashes: &[Hash]) -> Vec<Hash> {
+        self.changes += 1;
         let mut fresh = Vec::new();
         for hash in hashes {
             let count = self.counts.entry(*hash).or_insert(0);
@@ -1285,6 +1293,7 @@ impl ObjectRefs {
     }
 
     pub fn release(&mut self, hashes: &[Hash]) -> Vec<Hash> {
+        self.changes += 1;
         let mut freed = Vec::new();
         for hash in hashes {
             let Some(count) = self.counts.get_mut(hash) else {
