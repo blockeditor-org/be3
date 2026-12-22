@@ -335,12 +335,9 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
             _ => None,
         })
     });
-    let name = create_memo(move || {
-        history
-            .target
-            .get()
-            .map(|item| workspace.label(item.id, item.block_type).name)
-            .unwrap_or_default()
+    let about = create_memo(move || match history.target.get() {
+        Some(item) => workspace.label(item.id, item.block_type).name,
+        None => "Open a file to see its revision history.".to_owned(),
     });
     // The listing has its own boundary, so the workspace never waits for it: before the first
     // listing arrives it says so here.
@@ -353,68 +350,62 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
         },
     };
     view! {
-        <Page title="Revision history" @test_id={"workspace.revisions"}>
-            <Show
-                value={no_file}
-                fallback={move || view! {
-                    <Text>{name}</Text>
-                }}
-            >
-                <Text style=TextStyle::CAPTION>"Open a file to see its revision history."</Text>
-            </Show>
-            <Loading fallback>||
-                <Show value={move || history.listing.pending() && elsewhere.get()}>
-                    <Text style=TextStyle::CAPTION>"Loading revisions…"</Text>
-                </Show>
-                <Show value={history.busy}>
-                    <Text style=TextStyle::CAPTION>"Working…"</Text>
-                </Show>
-                <Show
-                    value={move || {
-                        !no_file.get()
-                            && !history.listing.pending()
-                            && error.with(Option::is_none)
-                            && none_listed.get()
-                    }}
-                >
-                    <Text style=TextStyle::CAPTION>"No saved revisions yet."</Text>
-                </Show>
-                <Show value={error}>|error: ReadSignal<String>|
-                    <ListingFailed history error />
-                </Show>
-                <VirtualList
-                    value={history.order}
-                    item_size=REVISION_ROW
-                >|key: ReadSignal<[u8; 32]>| {
-                    let row = create_memo(move || {
-                        let commit = key.get();
-                        history.rows.try_get(&commit).map(|row| row.get())
-                    });
-                    let label = create_memo(move || row.with(|row| row.map(|entry| {
-                        let date = revision_time(entry.time);
-                        format!("{date}{}", if history.previewed.is_selected(&Some(entry.commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
-                    }).unwrap_or_default()));
-                    view! {
-                        <Frame padding={Padding::ZERO.bottom(Space::Md)}>
-                            <Button
-                                label
-                                variant=ButtonVariant::Secondary
-                                disabled={stale}
-                                @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
-                                on_click={move || {
-                                    if let Some(revision) = row.get_untracked() {
-                                        history.choose(revision);
-                                        if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
-                                            && let Some(tab) = workspace.tab_showing(item.id) {
-                                            workspace.layout().show(&tab);
+        <Page title="Revision history" description={about} @test_id={"workspace.revisions"}>
+            <Section>
+                <Loading fallback>||
+                    <Show value={move || history.listing.pending() && elsewhere.get()}>
+                        <Text style=TextStyle::CAPTION>"Loading revisions…"</Text>
+                    </Show>
+                    <Show value={history.busy}>
+                        <Text style=TextStyle::CAPTION>"Working…"</Text>
+                    </Show>
+                    <Show
+                        value={move || {
+                            !no_file.get()
+                                && !history.listing.pending()
+                                && error.with(Option::is_none)
+                                && none_listed.get()
+                        }}
+                    >
+                        <Text style=TextStyle::CAPTION>"No saved revisions yet."</Text>
+                    </Show>
+                    <Show value={error}>|error: ReadSignal<String>|
+                        <ListingFailed history error />
+                    </Show>
+                    <VirtualList
+                        value={history.order}
+                        item_size=REVISION_ROW
+                    >|key: ReadSignal<[u8; 32]>| {
+                        let row = create_memo(move || {
+                            let commit = key.get();
+                            history.rows.try_get(&commit).map(|row| row.get())
+                        });
+                        let label = create_memo(move || row.with(|row| row.map(|entry| {
+                            let date = revision_time(entry.time);
+                            format!("{date}{}", if history.previewed.is_selected(&Some(entry.commit)) { " · Preview" } else if entry.current { " · Current" } else { "" })
+                        }).unwrap_or_default()));
+                        view! {
+                            <Frame padding={Padding::ZERO.bottom(Space::Md)}>
+                                <Button
+                                    label
+                                    variant=ButtonVariant::Secondary
+                                    disabled={stale}
+                                    @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
+                                    on_click={move || {
+                                        if let Some(revision) = row.get_untracked() {
+                                            history.choose(revision);
+                                            if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
+                                                && let Some(tab) = workspace.tab_showing(item.id) {
+                                                workspace.layout().show(&tab);
+                                            }
                                         }
-                                    }
-                                }}
-                            />
-                        </Frame>
-                    }
-                }</VirtualList>
-            </Loading>
+                                    }}
+                                />
+                            </Frame>
+                        }
+                    }</VirtualList>
+                </Loading>
+            </Section>
         </Page>
     }
 }

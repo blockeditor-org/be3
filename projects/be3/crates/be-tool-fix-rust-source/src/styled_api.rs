@@ -21,7 +21,13 @@ const LAYOUT: [&str; 9] = [
 ];
 
 /// The unstyled pieces that are `beui::canvas`'s, not styled's.
-const CANVAS: [&str; 4] = ["Overlay", "PanZoom", "PanZoomHandle", "PanZoomView"];
+const CANVAS: [&str; 5] = [
+    "Overlay",
+    "PanZoom",
+    "PanZoomApi",
+    "PanZoomHandle",
+    "PanZoomView",
+];
 
 /// The state a control's face is painted from, which only the control knows.
 const STATE: &str = "hovered";

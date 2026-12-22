@@ -25,17 +25,28 @@ fn id(bytes: [u8; 16]) -> String {
     )
 }
 
-/// The lines a Block Stack State panel shows of `shown`, each with how far it is indented.
+/// Whose blocks the stack holds, once it said.
+fn stack_owners(shown: &StackShown) -> Vec<(u8, String)> {
+    let Some((account, organization)) = shown
+        .state
+        .as_ref()
+        .and_then(|state| state.account.zip(state.organization))
+    else {
+        return Vec::new();
+    };
+    vec![
+        (0, format!("Account: {}", id(account))),
+        (0, format!("Organization: {}", id(organization))),
+    ]
+}
+
+/// The lines a Block Stack State panel shows of `shown` under its owners, each with how far it is indented.
 pub(super) fn stack_lines(shown: &StackShown) -> Vec<(u8, String)> {
     let Some(state) = &shown.state else {
         return vec![(0, "The block stack has not said how it is yet.".to_owned())];
     };
     let field = |indent: u8, label: &str, value: String| (indent, format!("{label}: {value}"));
     let mut lines = Vec::new();
-    if let (Some(account), Some(organization)) = (state.account, state.organization) {
-        lines.push(field(0, "Account", id(account)));
-        lines.push(field(0, "Organization", id(organization)));
-    }
     let peer = if state.running { "Running" } else { "Off" };
     lines.push(field(0, "Peer", peer.to_owned()));
     let connection = match &shown.saving.sync {
@@ -74,24 +85,33 @@ pub(super) fn stack_lines(shown: &StackShown) -> Vec<(u8, String)> {
 /// The block stack's state, a line a field under its heading, scrolling.
 #[component]
 pub(super) fn BlockStackPanel(shown: Signal<StackShown>) -> NodeId {
-    // Each line is apart from the others (its field's label, a conflicted block's id), so it
-    // keys its row.
-    let lines = create_memo(move || shown.with(stack_lines));
     view! {
         <Page title="Block Stack">
             <List spacing=Space::Xs>
-                <ForEach value={lines}>|(indent, text): (u8, String)| {
-                    let padding = match indent {
-                        0 => Padding::ZERO,
-                        _ => Padding::ZERO.left(Space::Lg),
-                    };
-                    view! {
-                        <Frame padding={padding}>
-                            <Text style=TextStyle::CODE>{text}</Text>
-                        </Frame>
-                    }
-                }</ForEach>
+                <Lines lines={move || shown.with(stack_owners)} />
+                <Lines lines={move || shown.with(stack_lines)} @test_id="stack.state" />
             </List>
         </Page>
+    }
+}
+
+/// Lines apart from each other (by a field's label, or a conflicted block's id), so each keys its
+/// row, with how far each is indented.
+#[component]
+fn Lines(lines: Prop<Vec<(u8, String)>>) -> NodeId {
+    view! {
+        <List spacing=Space::Xs>
+            <ForEach value={lines}>|(indent, text): (u8, String)| {
+                let padding = match indent {
+                    0 => Padding::ZERO,
+                    _ => Padding::ZERO.left(Space::Lg),
+                };
+                view! {
+                    <Frame padding={padding}>
+                        <Text style=TextStyle::CODE>{text}</Text>
+                    </Frame>
+                }
+            }</ForEach>
+        </List>
     }
 }

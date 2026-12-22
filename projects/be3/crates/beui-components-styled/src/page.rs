@@ -14,17 +14,18 @@ const NARROW_WIDTH: f32 = 420.0;
 const INSET: Space = Space::Xl2;
 const SMALL_INSET: Space = Space::Lg;
 const SMALL_BELOW: f32 = 480.0;
-const PADDING_VERTICAL: Space = Space::Xl3;
+const PADDING_VERTICAL: Space = Space::Xl2;
 const PAGE_SPACING: Space = Space::Xl3;
 const SECTION_SPACING: Space = Space::Md;
 const CONTENT_SPACING: Space = Space::Lg;
 const HEADING_SPACING: Space = Space::Xs2;
 const GROUPED_HEADING_INSET: Padding = Padding::horizontal(Space::Xs);
-const SECTION_TITLE: TextStyle = TextStyle::BODY.bold().heading(2);
+const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
-/// wider than reads well and scrolling as a whole. `narrow` is for a page that is one short
-/// form, such as a sign-in. What is inside asks the page's width with `narrower_than`.
+/// wider than reads well and scrolling as a whole. A `ListItem sticky=true` in it, filled so what
+/// passes under it is hidden, stays in view above a long list. `narrow` is for a page that asks
+/// one thing, such as signing in or choosing an account. What is inside asks the page's width with `narrower_than`.
 #[component]
 pub fn Page(
     #[prop(default = String::new())] title: Prop<String>,
@@ -96,8 +97,7 @@ pub fn Section(
     }
 }
 
-/// A title over its description, which leaves no
-/// gap in the list around it while it has neither.
+/// A title over its description, which leaves no gap in the list around it while it has neither.
 #[component]
 fn Heading(
     style: TextStyle,

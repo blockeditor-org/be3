@@ -12,8 +12,10 @@ layer would host that as one custom view, as an `NSView` or an Android `View` is
 
 Styled keeps the primitives that only arrange or keep content and have a native equivalent
 (`ListItem`, `GridCell`, `Break`, `TextChild`, `TextItem`, `Layers`, `VirtualList`, `KeepAlive`,
-`Kept`). be-tool-fix-rust-source checks that it offers no others, and no face: nothing public in it
-takes or carries a control's `hovered`. The check is there rather than in a test of
+`Kept`). be-tool-fix-rust-source checks that it offers no others, and that nothing public declared in
+it takes or carries a control's `hovered`, as a face does. It does not judge what styled re-exports from
+unstyled beyond the names in `beui::canvas`: the handles an unstyled component gives its slots
+(`ButtonHandle`, `AnchoredHandle`, ...) carry such state and are offered. The check is there rather than in a test of
 beui-components-styled because the tool already parses every module of the crate, where a test would
 need nightly's rustdoc JSON or a list kept by hand.
 
