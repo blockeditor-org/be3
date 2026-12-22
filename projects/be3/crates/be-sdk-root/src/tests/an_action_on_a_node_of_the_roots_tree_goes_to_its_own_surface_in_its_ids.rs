@@ -44,12 +44,13 @@ fn an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids() {
     layer.id = LayerId(5);
     layer.surface = Surface::Root(7);
     layer.input.focuses = true;
-    embedding.drew(LayerList {
+    let drawn = |layers| LayerList {
         windows: vec![WindowLayers {
             window: None,
-            layers: vec![layer],
+            layers,
         }],
-    });
+    };
+    embedding.drew(drawn(vec![layer.clone()]));
     set_describing(true);
     embedding.own_described(own_tree());
     let tree = embedding
@@ -81,5 +82,14 @@ fn an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids() {
             Acted::Nothing
         ),
         "an id the tree does not hold reaches nothing"
+    );
+
+    let mut lock = shown_at((0.0, 0.0), 1.0);
+    lock.id = LayerId(6);
+    lock.input.captures = true;
+    embedding.drew(drawn(vec![layer, lock]));
+    assert!(
+        matches!(embedding.act(None, request(*button)), Acted::Nothing),
+        "nor does one on the button once the lock screen is over it"
     );
 }
