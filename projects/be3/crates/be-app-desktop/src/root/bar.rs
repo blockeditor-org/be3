@@ -418,7 +418,6 @@ fn StatusItems(shell: Shell, display: u32) -> NodeId {
                     label="On-screen keyboard"
                     variant=ButtonVariant::Ghost
                     @test_id={"desktop.keyboard"}
-                    press_focus=false
                     on_click={toggle_keyboard}
                 />
             </Show>
@@ -432,7 +431,6 @@ fn StatusItems(shell: Shell, display: u32) -> NodeId {
                     label="Refresh the screen"
                     variant=ButtonVariant::Ghost
                     @test_id={"desktop.refresh"}
-                    press_focus=false
                     on_click={refresh}
                 />
             </Show>

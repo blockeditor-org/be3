@@ -3,7 +3,7 @@ use be_sdk_beui::beui::{Pos2, Rect, Vec2};
 use super::*;
 
 #[test]
-fn the_ending_bar_waits_for_the_programs_still_open_and_answers() {
+fn the_ending_toast_waits_for_the_programs_still_open_and_answers() {
     let mut fixture = Fixture::new();
     fixture.settle();
     fixture.allow_power(EVERYTHING);
@@ -13,11 +13,13 @@ fn the_ending_bar_waits_for_the_programs_still_open_and_answers() {
         1.0,
     )]);
     fixture.settle();
-    assert!(!fixture.test.shown("desktop.ending"));
+    assert!(!fixture.test.shown("toast.0"));
 
     fixture.allow_power(ending(SessionEnd::LogOut));
     fixture.show_windows(&[host_window(2, true)]);
-    assert!(fixture.test.shown("desktop.ending"));
+    // The toast slides in from the side before it rests.
+    fixture.test.settle();
+    assert!(fixture.test.shown("toast.0"));
     assert!(fixture.says("Logging out"));
     assert!(
         fixture.says("Waiting for Kate to close."),
@@ -28,9 +30,9 @@ fn the_ending_bar_waits_for_the_programs_still_open_and_answers() {
         .test
         .desk_snapshot("logging_out_waits_for_a_program_still_open", 0);
 
-    fixture.test.click("desktop.ending.now");
+    fixture.test.click("toast.0.action.now");
     fixture.settle();
-    fixture.test.click("desktop.ending.cancel");
+    fixture.test.click("toast.0.action.cancel");
     fixture.settle();
     assert_eq!(
         fixture
@@ -54,8 +56,9 @@ fn the_ending_bar_waits_for_the_programs_still_open_and_answers() {
     );
 
     fixture.allow_power(EVERYTHING);
+    fixture.test.settle();
     assert!(
-        !fixture.test.shown("desktop.ending"),
-        "the bar goes once the session goes on"
+        !fixture.test.shown("toast.0"),
+        "the toast goes once the session goes on"
     );
 }

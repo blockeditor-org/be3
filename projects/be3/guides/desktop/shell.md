@@ -84,7 +84,7 @@ Apps panel, and Super still opens the panel, centred over the windows' area
   `root/notifications/history.rs`). The events come from a database calendar view the desktop
   creates once and remembers in its `KeptCalendar` view state. Toasts make way while it is open.
 
-While the session is ending, the ending bar (`root/ending.rs`) names the programs still open, with
+While the session is ending, a toast at the top (`root/ending.rs`) names the programs still open, with
 Cancel and End now (projects/be3/guides/desktop/login_session.md, Power and logging out).
 
 ## The Apps panel

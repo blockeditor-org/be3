@@ -8,7 +8,8 @@ fn shows_a_picker_a_canvas_places() {
     // gave it, with the picker the popover places in it, a dialog child the root opens in an app
     // of its own and sizes to the room it used. The picker takes the keyboard, as under
     // be-host: Down moves its highlight. A press outside closes it; opened again, Escape closes
-    // it, and the canvas has the keyboard back, on the Block button, where Enter opens it again.
+    // it, and the canvas has the keyboard back, with nothing in it focused, as before the press
+    // on the bar: R takes up its rectangle tool.
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     // The root lays the canvas out where be-host did.
@@ -32,8 +33,8 @@ fn shows_a_picker_a_canvas_places() {
     host.run(&["settle"]);
     host.key("Escape");
     host.run(&["settle"]);
-    host.key("Enter");
+    host.key("r");
     host.run(&["settle"]);
-    host.snapshot("be_root_gives_the_keys_back_to_the_canvas_a_picker_closed_and_enter_reopens_it");
+    host.snapshot("be_root_gives_the_keys_back_to_the_canvas_a_picker_closed");
     host.close();
 }

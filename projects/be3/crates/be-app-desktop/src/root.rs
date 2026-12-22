@@ -7,7 +7,6 @@ mod launcher;
 mod layouts;
 pub(crate) mod media;
 mod notifications;
-pub(crate) mod osd;
 mod picker;
 mod popup;
 mod power;
@@ -274,7 +273,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                 </Show>
                 <ProgramsPanelOverlay programs_panel display=0 layout area />
                 <DesktopToasts notifications area={toasts} corner />
-                <ending::EndingBar workspace area />
+                <ending::EndingToast workspace area />
             </List>
         </Frame>
     }

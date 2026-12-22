@@ -84,7 +84,7 @@ Linux whether or not in a login session) decides, and `logind.rs` talks to `org.
 Log out, restart, power off, and closing be-host's window while programs are open (which in a login
 session is logging out) start an *ending*: `PowerAvailability::ending` is published first, and only
 then are programs asked to close, so the shell keeps a placeholder for each (projects/be3/guides/desktop.md,
-Program windows). There is no time limit. The desktop app's ending bar answers with
+Program windows). There is no time limit. The desktop app's ending toast answers with
 `power::answer_ending`: `Cancel` leaves the remaining programs open, `EndNow` ends with them open.
 Once logind has been asked to restart or power off, the ending cannot be cancelled; a refusal ends
 it as Cancel does. `Session::end` then drops be-host, the outputs, input, the DRM device (restoring

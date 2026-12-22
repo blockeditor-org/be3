@@ -91,6 +91,12 @@ impl InteractiveNode {
         }
     }
 
+    pub fn takes_text(&self) -> bool {
+        self.focus
+            .as_ref()
+            .is_some_and(|focus| !focus.on_text.is_empty())
+    }
+
     pub fn forwards(&self) -> bool {
         !self.on_forward.is_empty()
     }

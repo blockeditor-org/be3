@@ -78,12 +78,6 @@ radius, border, translate, rotate, opacity):
 - `ColorRole` is intent only, plus `Custom` for content colours. The state shades are private, and
   be-tool-fix-rust-source's `styled_api.rs`, which rejects primitives in styled's API,
   rejects them too.
-- Nothing is left in the last part of be-tool-fix-rust-source's `CANVAS_USERS`, the files on
-  `beui::canvas` only because styled lacks a component:
-  - a surface over the page anchored to nothing (be-app-desktop's level display and ending
-    notice, the workspace's picker card);
-  - a bar whose presses leave the keyboard focus where it is (be-app-text's format bar);
-  - a picture viewer (be-tool-launcher).
 - be-app-map's `SELECTION_COLOR` uses `Accent`; `TextStyle::PARAGRAPH` is renamed for what it is.
 - `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md` describe the API of
   intent.

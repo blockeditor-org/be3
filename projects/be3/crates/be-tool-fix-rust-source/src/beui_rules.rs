@@ -28,7 +28,7 @@ const UNSTYLED_USERS: [&str; 1] = ["projects/be3/crates/be-sdk-beui/src/popover.
 
 /// Outside beui's own crates, only these use `beui::canvas`
 /// (projects/be3/decisions/beui_outside_crates_use_only_the_styled_layer.md).
-const CANVAS_USERS: [&str; 26] = [
+const CANVAS_USERS: [&str; 21] = [
     // They draw their own content.
     "projects/be3/crates/be-app-database/",
     "projects/be3/crates/be-app-deterministic-game/",
@@ -52,15 +52,6 @@ const CANVAS_USERS: [&str; 26] = [
     "projects/be3/crates/be-sdk-beui/",
     "projects/be3/crates/be-sdk-beui-platform/",
     "projects/be3/crates/be-sdk-test/",
-    // Each stands for a component styled lacks, and leaves this list when styled has it.
-    // A surface over the page with nothing it is anchored to: `Overlay`.
-    "projects/be3/crates/be-app-desktop/src/root/ending.rs",
-    "projects/be3/crates/be-app-desktop/src/root/osd.rs",
-    "projects/be3/crates/be-app-workspace/src/picker/view.rs",
-    // A bar that leaves the keyboard focus where it is: `Interactive`.
-    "projects/be3/crates/be-app-text/src/root/toolbar.rs",
-    // A picture viewer, and a page shown in one place or another: `Interactive`, `Portal`.
-    "projects/be3/crates/be-tool-launcher/",
 ];
 
 const COMPONENT_CRATES: [&str; 5] = [
