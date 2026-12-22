@@ -23,8 +23,15 @@ pub struct DockDeclaration {
 }
 
 impl DockDeclaration {
+    /// Every tab the dock describes: its own, then those that host joined docks.
+    pub fn described(&self) -> impl Iterator<Item = &DockDeclaredTab> {
+        self.tabs
+            .iter()
+            .chain(self.hosts.iter().map(|host| &host.tab))
+    }
+
     pub fn tab(&self, tab: TabId) -> Option<&DockDeclaredTab> {
-        self.tabs.iter().find(|declared| declared.tab == tab)
+        self.described().find(|declared| declared.tab == tab)
     }
 
     pub fn dialog(&self, tab: TabId) -> Option<&DockDeclaredDialog> {
@@ -425,7 +432,11 @@ impl Registry {
             from,
             &DockMapping {
                 tab: &|inner| foreign.outer(host, inner),
-                key: &|key| Some(format!("{prefix}{key}")),
+                // A group in place of a tab of the joined dock is keyed by that tab's id here.
+                key: &|key| match joined_host(key) {
+                    Some(inner) => foreign.outer(host, inner).map(joined_key),
+                    None => Some(format!("{prefix}{key}")),
+                },
                 group: &|_| None,
                 pane: Some(&|pane| {
                     let mut via = vec![host];
@@ -474,8 +485,17 @@ impl Registry {
                 group,
                 &DockMapping {
                     tab: &inner,
-                    key: &|key| key.strip_prefix(prefix.as_str()).map(str::to_owned),
-                    group: &|key| joined_host(key).and_then(inner),
+                    key: &|key| match joined_host(key) {
+                        Some(outer) => inner(outer).map(joined_key),
+                        None => key.strip_prefix(prefix.as_str()).map(str::to_owned),
+                    },
+                    // A dock joined here shows its placer the tab it is in; one the placer
+                    // declared spliced in is a group of the placer's own.
+                    group: &|key| {
+                        joined_host(key)
+                            .filter(|outer| self.joins.borrow().contains_key(outer))
+                            .and_then(inner)
+                    },
                     pane: Some(&|pane| {
                         let path = self.path_of(pane);
                         let (first, via) = path.via.split_first()?;

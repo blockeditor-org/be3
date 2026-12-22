@@ -523,7 +523,8 @@ that places a child in the body of one of its dock's tabs names that tab
 `dock-item`s with depths, as menus are, and each tab's `dock-tab`, with a key
 that names it for good) and draws no chrome. The host splices each
 declaration into its placer's in place of that tab, as a pinned group
-(`dock-group.child`, titled as that tab was) whose tabs it names through the child
+(`dock-group.child`) that names the tab it took the place of (`dock-group.host`,
+which the declaration's `tabs` still describe) and whose tabs it names through the child
 (`dock-tab-path.via`) and whose keys it prefixes with the tab's key and the
 child's block id (`dock_prefix`, `DockDeclaration::splice`), up to the root,
 the instance whose own frame is not docked: only the root hears its docked
@@ -576,10 +577,11 @@ those it took of the child's `child-request`s, and the host turns that into
 each instance's own count, counting as taken a restore that reaches no root,
 whose root lets the child go or stops being the root (it joins another dock, or
 the child's declaration is withdrawn from it), or whose root goes away. The host keeps a docked
-child open while its placer places it or, once the child declares a dock, still
-declares the tab it was placed in (for the root, from the declaration it hears
-while it hosts it, `dock-hold.hosted`, and after it stops, `placing`, until it
-places the child in the tab's body again or lets go, `released`), requesting its frame at its last size without drawing it; a tab closes
+child open while its placer places it or holds the tab it was placed in: hosting
+the child's dock (`dock-hold.hosted`) or showing the tab's body itself
+(`placing`), until it lets go (`released`) or, itself docked, no longer declares
+the tab. So an editor in a hidden tab, with a dock of its own or not, is there
+when the tab shows again. The host requests its frame at its last size without drawing it; a tab closes
 when its owner stops declaring it. Every view has its own menu: an instance
 sends `shell-message.menu` for a view, and a pick from it, wherever it was shown,
 arrives as its `menu-pick` of that view. The host gives the root each

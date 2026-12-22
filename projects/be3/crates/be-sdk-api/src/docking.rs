@@ -344,6 +344,9 @@ fn built(kind: DockItemKind, children: Vec<Built>) -> Result<Built, DecodeError>
         }
         DockItemKind::Group(group) => {
             string(&group.key)?;
+            if let Some(host) = &group.host {
+                host.validate()?;
+            }
             let [Built::Node(root)] =
                 <[Built; 1]>::try_from(children).map_err(|_| DecodeError::MalformedPayload)?
             else {
@@ -406,7 +409,12 @@ impl DockDeclaration {
         }
         let declared: HashSet<&DockTabPath> = self.tabs.iter().map(|tab| &tab.tab).collect();
         let keys: HashSet<&str> = self.tabs.iter().map(|tab| tab.key.as_str()).collect();
-        let held: HashSet<&DockTabPath> = nodes.tabs().into_iter().collect();
+        // A tab a group took the place of is described too, so the group can stand for it.
+        let hosts = nodes
+            .groups()
+            .into_iter()
+            .filter_map(|group| group.host.as_ref());
+        let held: HashSet<&DockTabPath> = nodes.tabs().into_iter().chain(hosts).collect();
         if declared.len() != self.tabs.len()
             || keys.len() != self.tabs.len()
             || keys.contains("")
