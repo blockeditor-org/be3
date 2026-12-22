@@ -107,7 +107,9 @@ build, and a browser sent anywhere else without it is sent to that page and back
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it
 as `BE3_TRACKER_AUTHORIZATION`, and `./projects/be3/scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's
 exact origin with credentials and let preflights through without the cookie; any HTTP fetch
-added for API access must include credentials. The S3 endpoint, `/api/be/storage/*`
+added for API access must include credentials, and carry the token this device holds for the
+gateway (be-block-client's `gateway_header`), which a refusal then names: Caddy looks at no cookie
+beside a token. The S3 endpoint, `/api/be/storage/*`
 (projects/be3/guides/blocks/server.md, "Objects over S3"), is the exception: its presigned URLs are fetched
 without credentials, so the proxy must pass it through without the gateway check, keeping its
 path, `Host` and query (the signature covers them) and adding no CORS headers of its own. The
@@ -209,7 +211,7 @@ code and polls with it, one short post at a time (every ten seconds, or as soon 
 allows when the user presses Check now), holding no connection meanwhile; only that secret
 redeems the approval, once, and be-host then connects its websocket with the token. The web
 build's posts are `fetch`es with credentials and no content type, so they carry the gateway
-cookie and need no preflight. The portal authenticates the account; unlocking encryption and
+cookie, and need a preflight only when the person typed a token, which goes in its header. The portal authenticates the account; unlocking encryption and
 pairing stay in be-host.
 
 Each account may store 10 GiB by default, counting every version its blocks keep and uploads

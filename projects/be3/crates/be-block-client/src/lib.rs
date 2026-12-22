@@ -125,15 +125,18 @@ pub fn authorize(server_url: &str, header: Option<String>) {
     }
 }
 
+/// The header a request to `url` carries for the gateway in front of its server, when this device
+/// holds a token for it (`authorize`): on every socket and post. A browser sets none on a socket,
+/// where the gateway's cookie stands for it (`Request::cookies`).
 #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-pub(crate) fn authorization(url: &str) -> Option<String> {
+pub(crate) fn gateway_header(url: &str) -> Option<(String, String)> {
     let origin = origin(url);
     AUTHORIZATION
         .lock()
         .unwrap()
         .iter()
         .find(|(known, _)| *known == origin)
-        .map(|(_, header)| header.clone())
+        .map(|(_, token)| ("be3-gateway-authorization".to_owned(), token.clone()))
 }
 
 fn origin(url: &str) -> String {

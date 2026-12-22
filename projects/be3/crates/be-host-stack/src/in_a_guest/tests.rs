@@ -28,6 +28,7 @@ mod the_stacks_instance_refuses_its_push_calls_while_no_stack_runs;
 mod the_stacks_instance_runs_no_host_component_for_a_local_accounts_block;
 mod the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops;
 mod the_stacks_instance_shows_its_notices_and_lets_go_of_one_dismissed;
+mod the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token;
 mod the_stacks_instance_tells_the_catalog_of_the_apps_staged;
 mod the_stacks_instance_tells_the_root_of_an_editor_that_broke_the_app_protocol;
 mod the_stacks_instances_push_calls_reach_a_running_stack;
@@ -96,9 +97,12 @@ impl Root {
 /// The counter app's type module, which the guest's stack starts through the sandbox.
 const COUNTER_TYPES: &[u8] = include_bytes!(env!("COUNTER_TYPES_WASM"));
 
-/// The guest, spawned with `directory`, timers and the sandbox granted,
+/// The guest, spawned with `directory`, `net`, timers and the sandbox granted,
 /// whose type modules are the counter's.
-fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
+fn spawn(
+    directory: PathBuf,
+    net: Option<be_wasm_sandbox_host::Net>,
+) -> (Instance, mpsc::Receiver<()>) {
     let (wake, woken) = mpsc::channel();
     let instance = sandbox::spawn(
         Source::Shipped(ENTRY.to_owned()),
@@ -109,6 +113,7 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             clock: be_wasm_host::Clock::default(),
             grants: Grants {
                 files: Some(directory),
+                net,
                 timers: true,
                 sandbox: Some(be_wasm_sandbox_host::granted_interface(&type_modules())),
                 ..Grants::default()
@@ -173,7 +178,12 @@ struct Served {
 
 impl Served {
     fn new(directory: PathBuf) -> Self {
-        let (instance, woken) = spawn(directory);
+        Self::reaching(directory, None)
+    }
+
+    /// `new`, granted `net`.
+    fn reaching(directory: PathBuf, net: Option<be_wasm_sandbox_host::Net>) -> Self {
+        let (instance, woken) = spawn(directory, net);
         Self {
             instance,
             woken,

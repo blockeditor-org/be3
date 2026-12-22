@@ -12,15 +12,6 @@ Fixed items are removed as they land.
   `be`, its app read from a release served as the mirror does, as
   `a_deployed_be_reads_a_block_through_its_releases_type_module` reads a type module.
 
-## 48. The network capability's loose ends
-
-Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
-natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities-shim):
-- **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
-  for its origin (the gateway's credential among them), which is fine while plugins are trusted
-  (projects/be3/decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
-  the credential granted to an instance only for the hosts it may reach.
-
 ## 56. Replicas and keys
 
 - **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
