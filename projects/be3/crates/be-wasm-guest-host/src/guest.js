@@ -137,9 +137,31 @@ export function pureWasi(guest, seed) {
 const HOST = "be3:guest/host@0.1.0";
 const PROGRAM = "be3:guest/program@0.1.0#";
 
+// The longest frame that crosses either way (be-wasm-canonical's LONGEST).
+const LONGEST = 2 ** 28 - 1;
+
 export function runtime(post) {
-    // `realloc` is the guest's cabi_realloc, by which it finds room for a frame.
-    const guest = { exports: null, memory: null, realloc: null };
+    // Whether the guest is finding room for an answer, during which it may call its host for
+    // nothing but to say it panicked.
+    let reallocating = false;
+    const guest = {
+        exports: null,
+        memory: null,
+        // The guest's cabi_realloc, by which it finds room for an answer.
+        realloc: null,
+        bindRealloc(exported) {
+            this.realloc =
+                exported &&
+                ((old, held, align, size) => {
+                    reallocating = true;
+                    try {
+                        return exported(old, held, align, size);
+                    } finally {
+                        reallocating = false;
+                    }
+                });
+        },
+    };
     let extension = null;
     let held = [];
     let running = false;
@@ -173,28 +195,43 @@ export function runtime(post) {
     }
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
-    // A copy of the guest's bytes at a pointer, which JavaScript is given signed.
-    const lifted = (pointer, length) => {
+    // A pointer to `size` bytes, which JavaScript is given signed, refused as natively
+    // (be-wasm-canonical's `check`).
+    function checked(pointer, size, align) {
         const at = pointer >>> 0;
-        const end = at + (length >>> 0);
-        const memory = bytes();
-        if (end > memory.length) throw new Error(`the bytes ${at}..${end} run past the guest's memory of ${memory.length}`);
-        return memory.slice(at, end);
-    };
+        if (at % align !== 0) throw new Error(`the pointer ${at} is not aligned to ${align} bytes`);
+        const held = guest.memory.buffer.byteLength;
+        if (at + size > held) throw new Error(`${size} bytes at ${at} run past the guest's memory of ${held}`);
+        return at;
+    }
+    // A copy of the guest's bytes at a pointer.
+    function lifted(pointer, length) {
+        const size = length >>> 0;
+        const at = checked(pointer, size, 1);
+        if (size > LONGEST) throw new Error(`the lists and strings of one call are longer than ${LONGEST} bytes`);
+        return bytes().slice(at, at + size);
+    }
+    function called() {
+        if (reallocating) throw new Error("the app called its host from cabi_realloc");
+    }
     const run = (name) => guest.exports[PROGRAM + name]();
 
     const host = {
         send(pointer, length) {
+            called();
             outbox.push(lifted(pointer, length));
         },
         receive(result) {
-            const at = result >>> 0;
+            called();
+            const at = checked(result, 12, 4);
             const frame = inbox.shift();
             if (frame === undefined) {
                 bytes()[at] = 0;
                 return;
             }
-            const pointer = guest.realloc(0, 0, 1, frame.length) >>> 0;
+            if (frame.length > LONGEST) throw new Error(`a list or string of ${frame.length} bytes is too long to answer`);
+            if (!guest.realloc) throw new Error("the app exports no cabi_realloc");
+            const pointer = checked(guest.realloc(0, 0, 1, frame.length), frame.length, 1);
             // Finding room may have grown the memory, which makes its buffer another.
             const memory = bytes();
             memory.set(frame, pointer);
@@ -204,6 +241,7 @@ export function runtime(post) {
             words.setUint32(at + 8, frame.length, true);
         },
         wake() {
+            called();
             woken = true;
         },
         panic(pointer, length) {
@@ -365,7 +403,7 @@ export function runtime(post) {
             const instance = await WebAssembly.instantiate(module, imports(module, answer));
             guest.exports = instance.exports;
             guest.memory = memory ?? guest.exports.memory;
-            guest.realloc = guest.exports.cabi_realloc;
+            guest.bindRealloc(guest.exports.cabi_realloc);
             initialize(guest.exports);
         }
         // Nothing reads the fetched bytes once the module is linked. Detaching frees them now: an

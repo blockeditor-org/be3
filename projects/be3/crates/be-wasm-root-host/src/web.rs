@@ -52,6 +52,9 @@ export async function link_root(appUrl, bytes, module, host, wasi, bind, wake) {
             memory = bound;
             bind(bound);
         },
+        bindRealloc(exported) {
+            this.realloc = exported;
+        },
     };
     const imports = (linked, answer) => {
         const resolved = { __proto__: null };
@@ -988,6 +991,9 @@ struct Transport {
     memory: RefCell<Option<WebAssembly::Memory>>,
     /// The root's `cabi_realloc`, by which it finds room for a frame.
     realloc: RefCell<Option<Function>>,
+    /// Whether it is finding room, during which it may call its host for nothing but to say it
+    /// panicked.
+    reallocating: Cell<bool>,
     inbox: RefCell<VecDeque<Vec<u8>>>,
     outbox: RefCell<Vec<Vec<u8>>>,
     woken: Cell<bool>,
@@ -1006,6 +1012,7 @@ impl Transport {
     /// Answers a call of the root's (be-wasm-guest-abi's WIT), or says what to throw into it.
     fn answer(
         &self,
+        name: &str,
         call: impl FnOnce(&mut Called<'_>) -> Result<(), String>,
     ) -> Result<(), JsValue> {
         let mut called = Called {
@@ -1015,7 +1022,11 @@ impl Transport {
             budget: Budget::default(),
             owed: None,
         };
-        let answered = call(&mut called).and_then(|()| match called.owed.take() {
+        let answered = match self.reallocating.get() && name != host::names::PANIC {
+            true => Err("the app called its host from cabi_realloc".to_owned()),
+            false => call(&mut called),
+        };
+        let answered = answered.and_then(|()| match called.owed.take() {
             Some(owed) => owed.pay(&mut called),
             None => Ok(()),
         });
@@ -1116,9 +1127,10 @@ impl be_wasm_canonical::Realloc for Called<'_> {
         let realloc = self.transport.realloc.borrow().clone();
         let realloc = realloc.ok_or("the root exports no cabi_realloc")?;
         let arguments = js_sys::Array::of4(&0.into(), &0.into(), &align.into(), &size.into());
-        let place = realloc
-            .apply(&JsValue::UNDEFINED, &arguments)
-            .map_err(|error| format!("the root trapped: {}", describe(&error)))?;
+        self.transport.reallocating.set(true);
+        let place = realloc.apply(&JsValue::UNDEFINED, &arguments);
+        self.transport.reallocating.set(false);
+        let place = place.map_err(|error| format!("the root trapped: {}", describe(&error)))?;
         self.bytes = self.transport.bytes();
         // An i32 that JavaScript reads as signed.
         Ok(place.as_f64().unwrap_or_default() as i32 as u32)
@@ -1136,7 +1148,9 @@ macro_rules! guest_calls {
             $({
                 let held = Rc::clone(transport);
                 let call = Closure::<dyn FnMut($($kind),*) -> Result<(), JsValue>>::new(
-                    move |$($argument: $kind),*| held.answer(|guest| $glue(guest, $($argument),*)),
+                    move |$($argument: $kind),*| {
+                        held.answer($name, |guest| $glue(guest, $($argument),*))
+                    },
                 );
                 let _ = Reflect::set(&calls, &$name.into(), call.as_ref());
                 closures.push(Box::new(call));
@@ -1337,6 +1351,7 @@ impl PageGuest {
         let transport = Rc::new(Transport {
             memory: RefCell::new(None),
             realloc: RefCell::new(None),
+            reallocating: Cell::new(false),
             inbox: RefCell::new(VecDeque::new()),
             outbox: RefCell::new(Vec::new()),
             woken: Cell::new(false),

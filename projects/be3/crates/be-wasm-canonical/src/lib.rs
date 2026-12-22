@@ -15,6 +15,7 @@
 mod handles;
 mod lift;
 mod lower;
+pub mod unruly;
 
 #[cfg(test)]
 mod tests;

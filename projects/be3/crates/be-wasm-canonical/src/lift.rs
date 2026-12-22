@@ -62,8 +62,12 @@ pub fn list(
 }
 
 pub fn string(guest: &mut impl Guest, at: u32, length: u32) -> Result<String, String> {
-    String::from_utf8(list(guest, at, length, 1, 1)?)
-        .map_err(|error| format!("a string is not UTF-8: {error}"))
+    String::from_utf8(list(guest, at, length, 1, 1)?).map_err(|error| {
+        // What it says all the same, which may be why the guest stops (`panic`).
+        let start = &error.as_bytes()[..error.as_bytes().len().min(1 << 10)];
+        let text = String::from_utf8_lossy(start);
+        format!("a string is not UTF-8: {error}: {text}")
+    })
 }
 
 pub fn char(bits: u32) -> Result<char, String> {

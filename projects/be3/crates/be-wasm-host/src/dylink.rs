@@ -104,8 +104,7 @@ pub(crate) fn plan(
         .map(|(index, module)| describe(module, name(modules, index, identities)))
         .collect();
     let pages = be_wasm_dylink::pages(&described)?;
-    let placed = grow(scope, memory, pages)
-        .map_err(|error| format!("the memory could not grow to hold the app: {error}"))?;
+    let placed = grow(scope, memory, pages).ok_or("the memory could not grow to hold the app")?;
     let placed = placed
         .checked_mul(PAGE_SIZE)
         .ok_or("the app lies past a 32-bit address space")?;
@@ -116,16 +115,15 @@ pub(crate) fn plan(
     be_wasm_dylink::plan(&described, placed, u64::from(size))
 }
 
-/// Grows `memory` by `pages`, as `memory.grow` does, answering the pages it had.
+/// Grows `memory` by `pages`, as `memory.grow` does, answering the pages it had, or
+/// none if it could not.
 fn grow(
     scope: &mut v8::PinScope<'_, '_>,
     memory: v8::Local<v8::Object>,
     pages: u32,
-) -> Result<u32, String> {
+) -> Option<u32> {
     let pages = engine::number(scope, f64::from(pages));
-    engine::call(scope, memory, "grow", &[pages])
-        .and_then(|had| had.uint32_value(scope))
-        .ok_or_else(|| "the app memory could not grow".to_owned())
+    engine::call(scope, memory, "grow", &[pages]).and_then(|had| had.uint32_value(scope))
 }
 
 fn fill_slots(
