@@ -379,6 +379,21 @@ pub mod host {
         Pressed(Vec<u8>),
     }
 
+    /// What the root says of the task its host has it do (`task-said`), in words for the person.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum TaskSaid {
+        /// How it stands now, once that changes.
+        Stands(String),
+        /// Something that happened as it is done, which does not end it.
+        Told(String),
+        /// Why it is done no more. The host has it end still (`task-ends`), which keeps what it
+        /// made.
+        Failed(String),
+        /// It ended, as its host had it (`task-ends`): what it made is kept, or why not all is.
+        Ended(Result<(), String>),
+    }
+
     /// How the stack answered a `PushAsk` (`answer-push`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
@@ -519,10 +534,13 @@ pub mod host {
         /// anything: a value of the two's own that the host only carries, which may hold
         /// secrets. The root says how it stands with `task-said`. The same every call.
         async fn task() -> Option<Password>;
-        /// Says how the task its host has it do stands (`task`), as it changes:
-        /// what it does now, or why it failed and does it no more, each in words for the person.
-        /// It answers at once.
-        async fn task_said(said: Result<String, String>);
+        /// Says how the task its host has it do goes (`task`). It answers at once.
+        async fn task_said(said: TaskSaid);
+        /// Answered once the program has the root end the task, failed or not: the root does it
+        /// no more, keeps what it made and says `TaskSaid::Ended`, after which the program stops
+        /// it. A root calls it once.
+        #[standing]
+        async fn task_ends();
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
         /// starts ahead of their first use, as be-host warmed the apps a restored workspace
         /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md); those no longer staged
@@ -1155,5 +1173,5 @@ pub use host::{
     AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure,
     PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
-    ShownNotification, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
+    ShownNotification, StackStart, StagedApp, StatisticRow, TaskSaid, ViewRect, WarmApp,
 };

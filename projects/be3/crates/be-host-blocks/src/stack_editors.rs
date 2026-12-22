@@ -942,7 +942,7 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn headless_failed(&mut self, key: u64, why: String) {
         eprintln!("be-host-stack: the host component {key} failed: {why}");
-        self.headless.failed(key);
+        self.headless.failed(key, why);
     }
 
     fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {
@@ -978,8 +978,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 be_wasm_stack_api::HostedBlock {
                     block: kept.block.into_bytes(),
                     name,
-                    now: kept.now,
-                    failed: kept.failed,
+                    stands: kept.stands,
                 }
             })
             .collect();

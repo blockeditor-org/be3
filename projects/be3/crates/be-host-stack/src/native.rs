@@ -1,7 +1,6 @@
 use std::{
     sync::{Arc, Condvar, PoisonError},
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
 use std::sync::Mutex;
@@ -9,8 +8,6 @@ use std::sync::Mutex;
 use be_block_store::FileStore;
 
 use super::worker::{Inbox, Shared, Start, serve};
-
-const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) struct Running(Option<JoinHandle<()>>);
 
@@ -97,5 +94,5 @@ pub(super) async fn next_step() {
 }
 
 pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
-    crate::wait_for_answer(&sealed, FLUSH_TIMEOUT)
+    crate::wait_for_answer(&sealed, crate::FLUSH_TIMEOUT)
 }

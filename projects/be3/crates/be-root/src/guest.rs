@@ -23,15 +23,15 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView,
-    LockState, MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host,
-    input, paintings, status,
+    LockState, MemoryMinutes, PowerAction, StatisticRow, TaskSaid, WindowSize, frames,
+    host::guest as host, input, paintings, status,
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
-    CoreView, CoreWait, HostTask, HostedBlock, InvitationRow, InvitationState, MemberRole,
-    MemberRow, NewAccount, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
-    SharePreview, SyncState, UnsentEdit,
+    CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
+    MemberRole, MemberRow, NewAccount, OrganizationRow, OrganizationsListed, PairingApproval,
+    ProfileRow, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside,
+    ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -92,9 +92,11 @@ pub(crate) struct RootView {
 struct Root {
     /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
     background: Rc<Cell<Option<bool>>>,
-    /// The block its task has the stack host (`host_block`), and what it last said of it.
+    /// The block its task has the stack host (`host_block`), what it last said of it, and
+    /// whether its host has it end the task (`end_task`).
     hosts: Rc<Cell<Option<[u8; 16]>>>,
-    task_said: Rc<RefCell<Option<Result<String, String>>>>,
+    hosting_said: Rc<RefCell<Option<TaskSaid>>>,
+    ending: Rc<Cell<bool>>,
     /// Its accessibility tree as its host holds it, while its host asks for it, so each frame
     /// sends what changed (`frame-done.accessibility`).
     sent_tree: Rc<RefCell<Option<be_sdk_api::SentTree>>>,
@@ -466,7 +468,8 @@ impl Root {
         Self {
             background: Rc::default(),
             hosts: Rc::default(),
-            task_said: Rc::default(),
+            hosting_said: Rc::default(),
+            ending: Rc::default(),
             sent_tree: Rc::default(),
             sent_layers: Rc::default(),
             sent_ime: Rc::default(),
@@ -795,7 +798,9 @@ impl Root {
             );
         }
         be_wasm_ops::guest::spawn(self.clone().run_stack());
-        if !background {
+        if background {
+            be_wasm_ops::guest::spawn(self.clone().end_task());
+        } else {
             // A host that cannot answer passes none.
             be_sdk_root::set_passes_pictures(host::passes_pictures().await.unwrap_or(false));
             be_wasm_ops::guest::spawn(self.clone().hear_memory_pressure());
@@ -843,11 +848,14 @@ impl Root {
                 .start(be_sdk_root::stack::start_config(config.clone()))
                 .await
             {
-                self.toast_failure("The block stack did not start", &why);
+                self.fail_stack("The block stack did not start", &why);
                 return;
             }
             // Before the root hears what it shows, so each view heard says how the task stands.
-            if background && let Ok(Some(task)) = host::task().await {
+            if background
+                && let Ok(Some(task)) = host::task().await
+                && !self.ending.get()
+            {
                 self.host_block(&stack, &task).await;
             }
             self.reach_instance(stack.clone());
@@ -870,15 +878,73 @@ impl Root {
             let why = stack
                 .failure()
                 .unwrap_or_else(|| "it was let go of".to_owned());
+            // `end_task` says what one that stopped meanwhile leaves, and it needs no other.
+            if self.ending.get() {
+                return;
+            }
             if !be_sdk_root::stack::respawns(started, be_sdk_root::next_frame().await) {
-                self.toast_failure(
+                self.fail_stack(
                     "The block stack stopped as it started",
                     &format!("{why}\n\nIt is not started again."),
                 );
                 return;
             }
-            self.toast_stopped("The block stack", &why);
+            match background {
+                true => say_task(TaskSaid::Told(format!(
+                    "The block stack stopped and is started again: {why}"
+                ))),
+                false => self.toast_stopped("The block stack", &why),
+            }
         }
+    }
+
+    /// Says the block stack runs no more, as `what` failed for `why`: in a toast, or with no UI
+    /// to its host, whose task it does no more.
+    fn fail_stack(&self, what: &str, why: &str) {
+        match self.background.get() {
+            Some(true) => say_task(TaskSaid::Failed(format!("{what}: {why}"))),
+            _ => self.toast_failure(what, why),
+        }
+    }
+
+    /// Ends its task once its host has it (`host.task-ends`): has the host component end, so
+    /// what it made last is with the stack, then stops the stack, which keeps it, and says so.
+    async fn end_task(self) {
+        // A host that stopped answering stopped the root with it.
+        if host::task_ends().await.is_err() {
+            return;
+        }
+        self.ending.set(true);
+        let hosted = self.hosts.take();
+        let Some(stack) = be_sdk_root::stack::reach() else {
+            say_task(TaskSaid::Ended(Ok(())));
+            return;
+        };
+        be_sdk_root::headless::shut_down().await;
+        if let Some(block) = hosted {
+            // A stack that stopped says so as it is asked to stop.
+            let _ = stack.ask_core(CoreCommand::StopHosting(block)).await;
+        }
+        let ended = match stack.stop().await {
+            Ok(left) => {
+                if left.unsent {
+                    say_task(TaskSaid::Told(
+                        "Some changes are kept on this device and not on the server yet: they \
+                         are sent the next time it runs here"
+                            .to_owned(),
+                    ));
+                }
+                match left.lost {
+                    0 => Ok(()),
+                    1 => Err("1 change could not be kept and is lost".to_owned()),
+                    lost => Err(format!("{lost} changes could not be kept and are lost")),
+                }
+            }
+            Err(why) => Err(format!(
+                "the last changes may be lost, as the block stack stopped: {why}"
+            )),
+        };
+        say_task(TaskSaid::Ended(ended));
     }
 
     /// Has `stack` host the block of `task`, a `HostTask` encoded, as its host has the root do
@@ -895,6 +961,7 @@ impl Root {
         // A stack that stopped says so itself.
         let _ = stack.ask_core(CoreCommand::HostBlock(task)).await;
         self.hosts.set(Some(block));
+        self.hosting_said.take();
     }
 
     /// Says how the block its task has the stack host stands (`host.task-said`), as `shown`
@@ -903,28 +970,23 @@ impl Root {
         let Some(block) = self.hosts.get() else {
             return;
         };
-        self.say_task(
-            match shown.hosting.iter().find(|kept| kept.block == block) {
-                // The account is known to hold less than Edit on it.
-                None => {
-                    Err("hosting a block needs Edit on it, which this account lacks".to_owned())
+        let said = match shown.hosting.iter().find(|kept| kept.block == block) {
+            // The account is known to hold less than Edit on it.
+            None => TaskSaid::Failed(
+                "Hosting a block needs Edit on it, which this account lacks".to_owned(),
+            ),
+            Some(kept) => {
+                let words = hosting_stands(&kept.stands);
+                match kept.stands {
+                    HostingStands::Failed(_) | HostingStands::SignedOut => TaskSaid::Failed(words),
+                    _ => TaskSaid::Stands(words),
                 }
-                Some(kept) if kept.failed => Err("its host component failed".to_owned()),
-                Some(kept) if kept.now => Ok("hosting".to_owned()),
-                Some(_) => Ok("standing by until no one else hosts it".to_owned()),
-            },
-        );
-    }
-
-    fn say_task(&self, said: Result<String, String>) {
-        if self.task_said.borrow().as_ref() == Some(&said) {
-            return;
+            }
+        };
+        if self.hosting_said.borrow().as_ref() != Some(&said) {
+            *self.hosting_said.borrow_mut() = Some(said.clone());
+            say_task(said);
         }
-        *self.task_said.borrow_mut() = Some(said.clone());
-        be_wasm_ops::guest::spawn(async move {
-            // A host that cannot hear it has stopped, which the root hears from its frames.
-            let _ = host::task_said(said).await;
-        });
     }
 
     /// Reaches the block stack through its instance `stack` from now on
@@ -936,6 +998,9 @@ impl Root {
         be_sdk_root::stack::reach_through(stack.clone());
         self.stack_notices.borrow_mut().clear();
         self.show_notices();
+        if self.background.get() == Some(true) {
+            be_wasm_ops::guest::spawn(tell_sync_failures(stack.clone()));
+        }
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_sign_in_pages(stack));
@@ -975,7 +1040,8 @@ impl Root {
     }
 
     /// Shows the notices of the stack's instance `stack` beside its host's as each change of
-    /// them comes, while the root reaches the stack through it.
+    /// them comes, while the root reaches the stack through it. With no UI to show them in, it
+    /// says each to its host once.
     async fn hear_stack_notices(self, stack: be_sdk_root::stack::Stack) {
         let instance = stack.clone();
         let mut seen = 0;
@@ -984,7 +1050,14 @@ impl Root {
                 return;
             }
             seen = notices.generation;
-            *self.stack_notices.borrow_mut() = notices.shown;
+            let before = std::mem::replace(&mut *self.stack_notices.borrow_mut(), notices.shown);
+            if self.background.get() == Some(true) {
+                for notice in &*self.stack_notices.borrow() {
+                    if !before.iter().any(|told| told.id == notice.id) {
+                        say_task(TaskSaid::Told(notice.message.clone()));
+                    }
+                }
+            }
             self.show_notices();
         }
     }
@@ -2258,6 +2331,36 @@ fn waits_for(view: &RootView) -> Option<Wait> {
         Some(CoreWait::Unlock) => Some(Wait::Unlock),
         None if view.stack.choosing_session => Some(Wait::Session),
         None => None,
+    }
+}
+
+/// Says `said` of the root's task to its host (`host.task-said`).
+fn say_task(said: TaskSaid) {
+    let said = host::task_said(said);
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = said.await;
+    });
+}
+
+/// Says to the root's host why the changes of the stack's instance `stack` could not reach the
+/// server, each time that changes, while the root reaches the stack through it: a root with a
+/// UI shows it in its menu.
+async fn tell_sync_failures(stack: be_sdk_root::stack::Stack) {
+    let (mut seen, mut told) = (0, None);
+    while let Ok(saving) = stack.saving(seen).await {
+        if !be_sdk_root::stack::reaches(&stack) {
+            return;
+        }
+        seen = saving.generation;
+        match saving.sync {
+            SyncState::Failed(why) if told.as_ref() != Some(&why) => {
+                say_task(TaskSaid::Told(format!("Changes could not sync: {why}")));
+                told = Some(why);
+            }
+            SyncState::Saved => told = None,
+            _ => {}
+        }
     }
 }
 

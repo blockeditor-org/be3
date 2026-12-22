@@ -949,7 +949,7 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn stop(&self) -> LocalFuture<()> {
+    fn stop(&self) -> LocalFuture<be_wasm_stack_api::StackStopped> {
         // A core not opened yet runs no stack: opening it only to say so is not needed.
         if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
             core.stop();

@@ -11,12 +11,13 @@
 //! Stop, the account may no longer edit it, or be-host quits; meanwhile this device holds its
 //! replica open, so a lease lost to a disconnect comes back. Nothing keeps it across a restart.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_manifest::AppManifest;
+use be_wasm_stack_api::HostingStands;
 use uuid::Uuid;
 
 use crate::serving::EditorBlock;
@@ -36,6 +37,9 @@ pub trait HostRunner {
         block: EditorBlock,
         instance: EditorInstanceId,
     ) -> Opening;
+    /// Why the component that runs or was opened as `instance` failed (`Opening::Failed`, or one
+    /// that ran and runs no more).
+    fn failure(&self, instance: EditorInstanceId) -> String;
     /// Stops the component `app` runs as `instance`.
     fn close(&mut self, app: &Arc<AppManifest>, instance: EditorInstanceId);
     /// Tells the block's editors whether this device hosts it, hosted or kept.
@@ -49,16 +53,13 @@ pub enum Opening {
     Failed,
 }
 
-/// A block kept hosting (`Hosts::keep`): its type, and whether this device hosts it now, its
-/// component running and the server naming this device host, rather than standing by while
-/// another device hosts it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A block kept hosting (`Hosts::keep`): its type, and whether this device hosts it now, or why
+/// not.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     pub block: Uuid,
     pub block_type: Uuid,
-    pub now: bool,
-    /// Whether its component failed to start or stopped, which it does not again while kept.
-    pub failed: bool,
+    pub stands: HostingStands,
 }
 
 /// The host component of each block's type, from the apps' manifests (`hosts`).
@@ -97,9 +98,10 @@ struct Running {
 #[derive(Default)]
 pub struct Hosts {
     running: HashMap<Uuid, Running>,
-    /// Blocks whose host component failed to start: not started again until the block stops
-    /// being one this device should host (its editors close, the lease or the access changes).
-    failed: HashSet<Uuid>,
+    /// Blocks whose host component failed to start or stopped, and why: not started again until
+    /// the block stops being one this device should host (its editors close, the lease or the
+    /// access changes).
+    failed: HashMap<Uuid, String>,
     /// The leases this device held and the instances the runtime ran as of the last look:
     /// looked at again only when either moved, or the graph changed (the account's access).
     seen: Option<(u64, u64)>,
@@ -150,10 +152,39 @@ impl Hosts {
             .map(|(block, kept)| Kept {
                 block: *block,
                 block_type: kept.block_type,
-                now: self.told.contains_key(block),
-                failed: self.failed.contains(block),
+                stands: self.stands(*block),
             })
             .collect()
+    }
+
+    /// Whether this device hosts `block`, kept hosting, now, or why not.
+    fn stands(&self, block: Uuid) -> HostingStands {
+        if let Some(why) = self.failed.get(&block) {
+            return HostingStands::Failed(why.clone());
+        }
+        let status = be_host_stack::status();
+        let listed = be_host_stack::Query::Block(block);
+        if status.signed_out {
+            HostingStands::SignedOut
+        } else if !status.connected && !status.connecting {
+            HostingStands::Offline(status.error)
+        } else if self.told.contains_key(&block) {
+            // Its component is being opened while it holds the lease.
+            match self
+                .running
+                .get(&block)
+                .is_some_and(|running| running.ready)
+            {
+                true => HostingStands::Now,
+                false => HostingStands::Starting,
+            }
+        } else if be_host_stack::hosted_elsewhere(block) {
+            HostingStands::Elsewhere
+        } else if be_host_stack::ready(listed) && be_host_stack::node(block).is_none() {
+            HostingStands::NoAccess
+        } else {
+            HostingStands::Starting
+        }
     }
 
     /// Starts the host component of each block this device should host now and stops each one
@@ -177,8 +208,10 @@ impl Hosts {
             .map(|(block, _)| *block)
             .collect();
         for block in ended {
-            self.running.remove(&block);
-            self.failed.insert(block);
+            if let Some(running) = self.running.remove(&block) {
+                self.failed.insert(block, runner.failure(running.instance));
+                runner.close(&running.app, running.instance);
+            }
         }
         let mut wanted: HashMap<Uuid, EditorBlock> = HashMap::new();
         // A kept block counts as edited here, so its component runs on with no editor open.
@@ -206,7 +239,7 @@ impl Hosts {
         for block in unkept {
             self.let_go(block);
         }
-        self.failed.retain(|block| wanted.contains_key(block));
+        self.failed.retain(|block, _| wanted.contains_key(block));
         self.running.retain(|block, running| {
             let keep = wanted.contains_key(block);
             if !keep {
@@ -223,7 +256,7 @@ impl Hosts {
             }
         }
         for (id, block) in wanted {
-            if self.running.contains_key(&id) || self.failed.contains(&id) {
+            if self.running.contains_key(&id) || self.failed.contains_key(&id) {
                 continue;
             }
             let Some((app, host)) = types.of_type(block.block_type) else {
@@ -256,9 +289,9 @@ impl Hosts {
         }
         for id in failed {
             if let Some(running) = self.running.remove(&id) {
+                self.failed.insert(id, runner.failure(running.instance));
                 runner.close(&running.app, running.instance);
             }
-            self.failed.insert(id);
         }
         self.tell(runner);
         self.seen = Some((

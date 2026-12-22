@@ -86,7 +86,7 @@ BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:dev
 # `be` running an app's host component headless, with no window, presenter or gpu: the counter's
 ./scripts/test be_runs_an_apps_host_component_with_no_display
 
-# Host a hosted block (its type's host component) from this machine until Ctrl-C, as the
+# Host a hosted block (its type's host component) from this machine until Ctrl-C or SIGTERM, as the
 # account BE3_TOKEN and BE3_RECOVERY_PHRASE name, which needs Edit on it
 ./scripts/buck run //projects/be3/crates/be-tool-cli:dev -- BLOCK host
 ```

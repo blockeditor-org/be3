@@ -572,8 +572,18 @@ impl Root {
 
     /// What the root said of the task its host has it do (`with_task`) since the last
     /// call (`host.task-said`), oldest first.
-    pub fn take_task_said(&mut self) -> Vec<Result<String, String>> {
+    pub fn take_task_said(&mut self) -> Vec<be_wasm_root_api::TaskSaid> {
         std::mem::take(&mut self.core.task_said)
+    }
+
+    /// Has the root end the task its host has it do (`host.task-ends`), which it says once it did
+    /// (`TaskSaid::Ended`).
+    pub fn end_task(&mut self) {
+        self.core.task_ends = true;
+        if let Some(watcher) = self.core.task_ends_watcher.take() {
+            watcher.send(&mut self.core.connection, &());
+            self.bell.ring();
+        }
     }
 
     /// How the root answered the host's push asks since the last call (`host.answer-push`), by

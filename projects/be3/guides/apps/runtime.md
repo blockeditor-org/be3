@@ -932,17 +932,34 @@ Its `Hosts` (be-host-blocks' `hosting.rs`) hosts the block as a block kept hoste
 block's replica open, so the device is in its session, and whenever no other device hosts it
 (`be_host_stack::may_host`) has the root open the type's host component, which claims the lease
 (`restart_host`, projects/be3/guides/blocks/hosted.md, "Who hosts"); while another device hosts it
-the component is closed and it stands by. The root says how that stands each time it changes
-(`host.task-said`), which `be` prints; an error, such as a block the account may not edit or a
-component that failed, ends `be` with it.
+the component is closed and it stands by.
+
+The root says how the task goes (`host.task-said`, a `TaskSaid`), which `be` prints:
+
+- `Stands`, each time it changes: it hosts, or why it waits (`HostingStands`, the words the host
+  menu uses too): another device hosts it, it is offline and why, or the account has no access.
+- `Told`, what happened meanwhile: the stack's notices, why its changes could not sync, and a
+  stack that stopped and is started again (as one is under a UI, `stack::respawns`).
+- `Failed`, which ends `be` with a failure: the account holds less than Edit on the block or its
+  sign-in is refused, the component failed, or the stack did not start or stopped as it started.
+
+A host component's staged data (`host.read-data`) is read as under be-host, through be-host-root's
+`DataReads`.
 
 Between frames `be` waits on the root's wake and on the time the root asked for its next frame.
-The first Ctrl-C stops it once what the component wrote is saved (`Status::in_step`'s
-`unsaved`), and a second exits at once. The stack keeps its data under
+The first Ctrl-C or SIGTERM, as a service manager stops it (`be_tool_cli::stopping::asked`, which
+every command that runs until stopped uses), stops it, and a second exits at once (130 or 143).
+Stopping, after a failure too, `be` has the root end its task (`Root::end_task`,
+`host.task-ends`): the root has the component's app end and hands the stack what it sent until
+then (`headless::shut_down`), then stops the stack, which gives the server up to 5 seconds to take
+what is on its way, keeps the rest on the device and answers what it could not keep and whether
+some is still unsent (`stop`'s `StackStopped`), and says `Ended`. `be` exits 0 if nothing was lost
+(what is kept is sent the next time it runs there, which it says), else with a failure saying what
+may be, as it does when that takes longer than 15 seconds. The stack keeps its data under
 `cache/host/<organization>/<account>`, which `be` locks for as long as it runs
 (`session::hold_host_data`), so a second `be ... host` of the account and organization on the
-machine is refused before it starts. be-tool-cli's
-`be_hosts_a_block_while_no_other_device_does` and `a_second_be_host_of_an_organization_is_refused`.
+machine is refused before it starts. be-tool-cli's `hosting::tests` and
+`a_second_be_host_of_an_organization_is_refused`.
 
 `be` finds its apps as be-host does (`be_tool_cli::release`), through
 `be_host_staged::discovery` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through

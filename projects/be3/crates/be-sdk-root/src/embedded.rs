@@ -1179,6 +1179,32 @@ impl Embedded {
         }
     }
 
+    /// Has the app end its editors and stop, answering once it did, what it sent until then
+    /// handed to the stack's instance (`forward_held`): or once it failed, as one that does not
+    /// stop in time does (`Session::tick`). One that does not run yet is not waited for.
+    pub async fn shut_down(&self) {
+        {
+            let mut state = self.state.borrow_mut();
+            if state.failure.is_some() || !state.run.session.running() {
+                return;
+            }
+            let now = millis(state.now);
+            state.run.session.shutdown(now);
+            state.wire.shutdown();
+            state.flush();
+        }
+        std::future::poll_fn(|context| {
+            let mut state = self.state.borrow_mut();
+            if state.failure.is_some() || *state.run.session.state() != SessionState::ShuttingDown {
+                return Poll::Ready(());
+            }
+            state.waiting.push(context.waker().clone());
+            Poll::Pending
+        })
+        .await;
+        self.forward_held();
+    }
+
     /// Why the app stopped, if it did.
     pub fn failure(&self) -> Option<String> {
         self.state.borrow().failure.clone()
@@ -2797,7 +2823,10 @@ impl State {
                 self.painted_answer = Some(painted);
                 self.wake();
             }
-            Heard::ShutDown => self.run.session.shut_down(),
+            Heard::ShutDown => {
+                self.run.session.shut_down();
+                self.wake();
+            }
             Heard::Unanswered(failure) => {
                 self.run
                     .session

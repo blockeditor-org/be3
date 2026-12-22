@@ -359,10 +359,6 @@ impl Root {
 
     /// Shows a toast of its own saying `what` failed for `why`, with Copy report.
     pub(super) fn toast_failure(&self, what: &str, why: &str) {
-        // With no UI to show it in, it is said to its host.
-        if self.background.get() == Some(true) {
-            self.say_task(Err(format!("{what}: {why}")));
-        }
         if let (Some(surface), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
         {
             surface.enter(|| {

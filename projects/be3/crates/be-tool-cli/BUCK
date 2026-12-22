@@ -19,13 +19,16 @@ HOST_APPS = ["example-counter"]
 
 test_packages = ["projects/be3/crates/be-app-{}".format(app) for app in HOST_APPS] + ROOTS
 
+# An app whose host component cannot start: its module is not staged.
+test_moduleless = ["projects/be3/crates/be-app-gem-hunt"]
+
 program(
     name = "test-host-apps",
-    app_types = ["//{}:types".format(package) for package in test_packages],
-    data = ["//{}:data".format(package) for package in test_packages],
+    app_types = ["//{}:types".format(package) for package in test_packages + test_moduleless],
+    data = ["//{}:data".format(package) for package in test_packages] + [None for _ in test_moduleless],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in test_packages],
-    modules = ["//{}:module".format(package) for package in test_packages],
+    manifests = ["//{}:manifest".format(package) for package in test_packages + test_moduleless],
+    modules = ["//{}:module".format(package) for package in test_packages] + [None for _ in test_moduleless],
 )
 
 # The tests name block types from every editor's manifest, as a `be` with every app

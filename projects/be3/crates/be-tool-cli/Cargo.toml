@@ -25,7 +25,6 @@ be-host-base = { path = "../be-host-base" }
 be-host-root = { path = "../be-host-root" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-host = { path = "../be-wasm-host" }
-be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }

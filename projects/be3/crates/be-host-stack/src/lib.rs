@@ -401,9 +401,9 @@ struct Stack {
     shared: Arc<Mutex<Shared>>,
     #[cfg_attr(be_guest, allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
-    /// Natively, the stack's clock (`Config::clock`), which a wait on the worker's answer
-    /// measures its patience on (`wait_for_answer`).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The stack's clock (`Config::clock`), which a wait on the worker's answer measures its
+    /// patience on (`wait_for_answer`, and a guest's `stop_and_wait`).
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     clock: be_block_client::Clock,
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     running: platform::Running,
@@ -823,7 +823,7 @@ pub fn start(config: Config) {
     let organization = config.organization;
     let local = config.is_local();
     let name = config.display_name.clone();
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     let clock = config.clock.clone();
     // A test that runs no frames has nothing to take the worker's updates in, so a thread takes
     // each as it lands, until a frame takes them (`take_updates_in_frame`): a test that runs
@@ -910,7 +910,7 @@ pub fn start(config: Config) {
         channels: std::collections::HashMap::new(),
         shared,
         changed,
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         clock,
         running,
     });
@@ -1017,12 +1017,64 @@ pub fn stop_and_wait() {
     platform::wait_for_stopped();
 }
 
-/// Stops the stack, as `stop` does, and answers once its worker ended, having kept what open
-/// replicas held, so its spawner may let the instance go (`be3:stack`'s `stop`).
+/// Stops the stack, as `stop` does natively, waiting as a guest can for the server to order the
+/// edits on their way to it, and beside that for the outbox to drain while it is connected, for
+/// as long as a flush may take. Answers once its worker ended, having kept what open replicas
+/// held, so its spawner may let the instance go (`be3:stack`'s `stop`): with what it left.
 #[cfg(be_guest)]
-pub async fn stop_and_wait() {
-    stop();
+pub async fn stop_and_wait() -> be_wasm_stack_api::StackStopped {
+    let running = stack()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|stack| {
+            (
+                stack.clock.clone(),
+                Arc::clone(&stack.handover),
+                Arc::clone(&stack.shared),
+            )
+        });
+    let Some((clock, handover, shared)) = running else {
+        platform::stopped().await;
+        return be_wasm_stack_api::StackStopped::default();
+    };
+    let (done, sealed) = tokio::sync::oneshot::channel();
+    send(Command::Flush(worker::FlushReply(replies::expect(
+        move |unsaved| {
+            let _ = done.send(unsaved);
+        },
+    ))));
+    let sent = async {
+        let _ = sealed.await;
+        loop {
+            let handed = handover.handed();
+            take_updates();
+            // Drained, the server has every edit: it ordered those no seal holds yet.
+            let drained = with_seen(|seen| {
+                let drained = seen.waiting == 0 && !seen.draining && !seen.recounting;
+                (drained || !seen.connected).then_some(seen.connected)
+            });
+            if let Some(drained) = drained.unwrap_or(Some(false)) {
+                break drained;
+            }
+            handover.handed_past(handed).await;
+        }
+    };
+    let patience = std::pin::pin!(clock.sleep(FLUSH_TIMEOUT));
+    let sent = match futures_util::future::select(std::pin::pin!(sent), patience).await {
+        futures_util::future::Either::Left((sent, _)) => sent,
+        futures_util::future::Either::Right(_) => false,
+    };
+    let status = status();
+    let unsent = !sent && !status.local && status.waiting > 0;
+    stop_now();
     platform::stopped().await;
+    // As the worker left them once it ended.
+    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    be_wasm_stack_api::StackStopped {
+        lost: u32::try_from(held.undurable + held.importing).unwrap_or(u32::MAX),
+        unsent,
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1048,6 +1100,10 @@ pub fn retry_now() {
         nudges.nudge();
     }
 }
+
+/// How long a stop waits for the worker to answer its flush.
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
+const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Seals what the open blocks owe and waits for the worker to answer, then returns what closing
 /// now would lose, as the worker counted it when it answered: open blocks whose edits the
@@ -1425,6 +1481,12 @@ pub fn hosted() -> std::collections::HashSet<Uuid> {
 /// Starting one claims the lease (`restart_host`).
 pub fn may_host(block: Uuid) -> bool {
     with_seen(|seen| matches!(seen.session_hosts.get(&block), Some(None | Some(true))))
+        .unwrap_or_default()
+}
+
+/// Whether another device hosts `block`, by the last word the server sent of who hosts.
+pub fn hosted_elsewhere(block: Uuid) -> bool {
+    with_seen(|seen| matches!(seen.session_hosts.get(&block), Some(Some(false))))
         .unwrap_or_default()
 }
 

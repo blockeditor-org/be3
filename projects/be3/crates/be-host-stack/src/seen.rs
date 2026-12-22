@@ -1099,9 +1099,9 @@ pub(crate) struct Handover {
     #[cfg(not(target_arch = "wasm32"))]
     put: Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>,
     /// How many updates were put, and who awaits the next (`handed_past`): in a guest, the task
-    /// that takes the updates, since no frame does.
+    /// that takes the updates, since no frame does, and a stop.
     handed: std::sync::atomic::AtomicU64,
-    woken: futures_util::task::AtomicWaker,
+    woken: Mutex<Vec<std::task::Waker>>,
     /// The stack stopped (`close`).
     closed: std::sync::atomic::AtomicBool,
     /// Frames take the updates (`take_updates_in_frame`), so a test's thread that takes them
@@ -1168,10 +1168,18 @@ impl Handover {
         self.signal();
     }
 
+    /// Wakes the tasks that await the next update (`handed_past`).
+    fn wake_waiting(&self) {
+        let woken = std::mem::take(&mut *self.woken.lock().unwrap_or_else(PoisonError::into_inner));
+        for waker in woken {
+            waker.wake();
+        }
+    }
+
     /// Tells whoever waits that an update was put.
     fn signal(&self) {
         self.handed.fetch_add(1, Ordering::AcqRel);
-        self.woken.wake();
+        self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (count, put) = &*self.put;
@@ -1202,8 +1210,7 @@ impl Handover {
         self.handed.load(Ordering::Acquire)
     }
 
-    /// Ready once more than `handed` updates were put, or the handover closed. It holds one
-    /// waker, so one task awaits it at a time (a guest's, in `start`).
+    /// Ready once more than `handed` updates were put, or the handover closed.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) async fn handed_past(&self, handed: u64) {
         let past = || self.handed() > handed || self.closed.load(Ordering::Acquire);
@@ -1211,7 +1218,10 @@ impl Handover {
             if past() {
                 return std::task::Poll::Ready(());
             }
-            self.woken.register(context.waker());
+            self.woken
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(context.waker().clone());
             match past() {
                 true => std::task::Poll::Ready(()),
                 false => std::task::Poll::Pending,
@@ -1282,7 +1292,7 @@ impl Handover {
     /// Ends every wait on the handover: the stack stopped.
     pub(crate) fn close(&self) {
         self.closed.store(true, Ordering::Release);
-        self.woken.wake();
+        self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (count, put) = &*self.put;

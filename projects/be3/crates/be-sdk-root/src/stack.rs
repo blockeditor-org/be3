@@ -218,9 +218,9 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack, answering once what its open blocks held is kept, so the root may let
-    /// it go.
-    pub fn stop(&self) -> Answer<()> {
+    /// Stops its stack, answering with what it left once what its open blocks held is kept, so
+    /// the root may let it go.
+    pub fn stop(&self) -> Answer<be_wasm_stack_api::StackStopped> {
         self.ask(stack::stop)
     }
 
