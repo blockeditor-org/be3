@@ -2,6 +2,7 @@ use super::*;
 use beui::Align;
 use beui::Rect;
 use beui::accesskit::Role;
+use beui::canvas::Interactive;
 use beui::drag;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{

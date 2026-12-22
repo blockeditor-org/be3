@@ -1,3 +1,4 @@
+use beui::canvas::Interactive;
 use beui::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_EXTERNAL_LINK, ICON_X};
 use beui::reactive::*;
 use beui::styled::*;

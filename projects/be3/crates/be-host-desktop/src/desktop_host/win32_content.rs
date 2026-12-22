@@ -4,6 +4,7 @@
 //! click on the content. A hover, a press that becomes a drag, a press that began elsewhere (a
 //! grab handle, space's chrome) and the shell giving the window the keyboard never start it.
 
+use beui::canvas::Interactive;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 

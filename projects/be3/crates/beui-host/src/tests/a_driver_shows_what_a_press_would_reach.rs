@@ -1,5 +1,6 @@
 use super::*;
 use crate::primitives::Frame;
+use crate::primitives::{Canvas, CanvasItem};
 use crate::reactive::*;
 use crate::styled::*;
 

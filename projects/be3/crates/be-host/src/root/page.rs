@@ -8,6 +8,7 @@
 //! list stays hidden while its app holds its surface (`Root::holds_app_surface`). The root loads
 //! asynchronously (`load`), and its frames answer once its children did (`frame`).
 
+use beui::canvas::Drawing;
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},

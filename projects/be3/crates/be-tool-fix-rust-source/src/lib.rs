@@ -1,5 +1,5 @@
 //! be3's rules over its Rust files, on the fixes every project's Rust files get
-//! (projects/monorepo/crates/be-tool-fix-rust): beui's rules, the two cores' API, hash order,
+//! (projects/monorepo/crates/be-tool-fix-rust): beui's rules, the two cores' API, the styled layer's, hash order,
 //! `view!` formatting, and each crate's schema.lock and projects/be3/interfaces.lock.
 
 mod beui_rules;
@@ -24,6 +24,7 @@ pub struct Be3Rules;
 impl Rules for Be3Rules {
     fn violations(&self, tree: &SourceFile, source: &str, relative: &str) -> Vec<String> {
         let mut violations = beui_rules::beui_violations(tree, source, relative);
+        let relative = &relative.replace('\\', "/");
         violations.extend(core_api::core_api_violations(tree, source, relative));
         violations.extend(hash_order::hash_order_violations(tree, source, relative));
         violations
