@@ -39,6 +39,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],
@@ -68,6 +69,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],
@@ -97,6 +99,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],
@@ -126,6 +129,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],
@@ -155,6 +159,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],
@@ -211,6 +216,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],
@@ -240,6 +246,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-host-staged:be-host-staged",
                 "//projects/be3/crates/be-host-testing:be-host-testing",
             ],
             "test_features": [],

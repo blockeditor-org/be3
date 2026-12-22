@@ -5,7 +5,7 @@
 use be_sdk_root::OwnSurface;
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 
-/// Its entry point, as its manifest names it.
+/// Its module, by the path its host ships it at.
 pub const ENTRY: &str = "painter.wasm";
 
 /// The surface it presents, its size in pixels, and what fills it.

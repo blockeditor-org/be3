@@ -467,6 +467,7 @@ pub enum ManifestError {
     Malformed(String),
     Empty(&'static str),
     TooLong(&'static str),
+    NothingDeclared,
     InvalidIdentity,
     InvalidBlockType,
     InvalidEditorId,
@@ -493,6 +494,9 @@ impl fmt::Display for ManifestError {
             Self::Malformed(error) => write!(formatter, "the manifest could not be read: {error}"),
             Self::Empty(field) => write!(formatter, "{field} is empty"),
             Self::TooLong(field) => write!(formatter, "{field} is too long"),
+            Self::NothingDeclared => {
+                formatter.write_str("the app declares no editors and no block types")
+            }
             Self::InvalidIdentity => formatter.write_str("the app id is not a plain identifier"),
             Self::InvalidBlockType => formatter.write_str("the block type is not a uuid"),
             Self::InvalidEditorId => formatter.write_str("the editor id is not a uuid"),
@@ -557,6 +561,9 @@ impl AppManifest {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
         {
             return Err(ManifestError::InvalidIdentity);
+        }
+        if self.editors.is_empty() && self.block_types.is_empty() {
+            return Err(ManifestError::NothingDeclared);
         }
         for (index, block_type) in self.block_types.iter().enumerate() {
             if self.block_types[..index].iter().any(|other| {

@@ -3,6 +3,7 @@
 //! app's module under the name its manifest gives it, and --data,
 //! the app's read-only data (app_data), under data/<id>/, and --worker, each of
 //! the worker modules its manifest names under "workers", under workers/<id>/.
+//! Each --module is a module that is no app, such as the root, beside them by its own name.
 //! Each --library is a library the modules are linked against
 //! (projects/be3/guides/app_libraries.md), staged as lib-<its SHA-256>.wasm, which is the
 //! name a module finds it by. --index
@@ -40,7 +41,7 @@ use be_sdk_manifest::staged::{INDEX, StagedApp, data_path, worker_path};
 use be_wasm_dylink::LIBRARY_IMPORTS;
 
 const USAGE: &str = "usage: stage OUT LAYOUT [--executable=EXECUTABLE=NAME] [--file=FILE]... [--tree=DIR]... \
-[--index] [--library=MODULE]... (MANIFEST=[MODULE] [--data=DIR] [--app-type=MODULE] [--worker=MODULE]...)...";
+[--index] [--module=MODULE]... [--library=MODULE]... (MANIFEST=[MODULE] [--data=DIR] [--app-type=MODULE] [--worker=MODULE]...)...";
 
 /// What one path in the program is.
 #[derive(Debug, PartialEq, Eq)]
@@ -106,6 +107,11 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
             }
             "--tree" => tree(Path::new(value), position, "", "", &mut layout)?,
             "--index" => index = true,
+            "--module" => {
+                runs = true;
+                imported.extend(imported_names(value)?);
+                layout.insert(file_name(value)?, input(0));
+            }
             "--library" => {
                 layout.insert(format!("lib-{}.wasm", sha256(value)?), input(0));
             }
@@ -155,6 +161,11 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                 staged_with_workers(app.as_ref(), &unstaged)?;
                 let manifest = crate::json(path)?;
                 let id = string(path, &manifest, "id")?;
+                if apps.iter().any(|staged| staged.id == id) {
+                    return Err(format!(
+                        "{path} has the id {id}, as another app staged does"
+                    ));
+                }
                 let entry_point = string(path, &manifest, "entry_point")?;
                 if !module.is_empty() && file_name(module)? != entry_point {
                     return Err(format!(

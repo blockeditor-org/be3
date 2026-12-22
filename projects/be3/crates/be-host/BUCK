@@ -24,22 +24,23 @@ cargo_test(
 cargo_binary()
 
 # The roots every host stages beside its apps: be-root, which be-host runs
-# unless `--root=` names another (natively); and the block stack's instance
-# be-root spawns.
-roots = ["projects/be3/crates/be-root", "projects/be3/crates/be-host-stack-instance"]
+# unless `--root=` names another (natively); and
+# the block stack's instance be-root spawns.
+roots = ["//projects/be3/crates/be-root:module", "//projects/be3/crates/be-host-stack-instance:module"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run
 # //projects/be3/crates/be-host:native` runs it. projects/be3/buck/program says how it is laid out.
 program(
     name = "native",
-    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    app_types = ["//{}:types".format(package) for package in app_packages()],
     binary = ":bin",
-    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    data = ["//{}:data".format(package) for package in app_packages()],
     executable_name = "be-host",
     files = ["//projects/be3/buck/program:build-info.json"],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
-    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+    linked = roots,
+    manifests = ["//{}:manifest".format(package) for package in app_packages()],
+    modules = ["//{}:module".format(package) for package in app_packages()],
     visibility = ["//projects/be3/crates/be-tool-bench:", "//projects/be3/crates/be-tool-local:"],
 )
 
@@ -47,11 +48,12 @@ program(
 # ship once beside every platform's be-host.
 program(
     name = "apps",
-    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
-    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    app_types = ["//{}:types".format(package) for package in app_packages()],
+    data = ["//{}:data".format(package) for package in app_packages()],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
-    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+    linked = roots,
+    manifests = ["//{}:manifest".format(package) for package in app_packages()],
+    modules = ["//{}:module".format(package) for package in app_packages()],
 )
 
 # Every app file's SHA-256 (app-hashes.json), which the web bundle carries, so a
@@ -111,13 +113,14 @@ web_files = glob(["web/*.js"]) + ["//projects/be3/crates/be-tool-local:host-inde
 # The web bundle with every app and be-root.
 program(
     name = "web",
-    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    app_types = ["//{}:types".format(package) for package in app_packages()],
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
-    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    data = ["//{}:data".format(package) for package in app_packages()],
     files = web_files + [":app-hashes"],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
-    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+    linked = roots,
+    manifests = ["//{}:manifest".format(package) for package in app_packages()],
+    modules = ["//{}:module".format(package) for package in app_packages()],
     run_with = [
         "sh",
         "$(location :serve.sh)",
@@ -133,13 +136,11 @@ program(
 # runs, and without the editing apps, which :apps builds once for every platform, beside it.
 program(
     name = "web-dist",
-    app_types = ["//{}:types".format(package) for package in roots],
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
-    data = ["//{}:data".format(package) for package in roots],
     files = web_files,
-    index = True,
-    manifests = ["//{}:manifest".format(package) for package in roots],
-    modules = ["//{}:module".format(package) for package in roots],
+    linked = roots,
+    manifests = [],
+    modules = [],
     wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
 )
 
@@ -178,11 +179,12 @@ export_file(
 # over one signed with another.
 program(
     name = "android-assets",
-    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
-    data = ["//{}:data".format(package) for package in app_packages() + roots],
+    app_types = ["//{}:types".format(package) for package in app_packages()],
+    data = ["//{}:data".format(package) for package in app_packages()],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
-    modules = ["//{}:module".format(package) for package in app_packages() + roots],
+    linked = roots,
+    manifests = ["//{}:manifest".format(package) for package in app_packages()],
+    modules = ["//{}:module".format(package) for package in app_packages()],
 )
 
 # The build helper finalizes :android-dist with CI's key; deploy finalizes :android-release
@@ -260,7 +262,7 @@ dev_apps = [
     package
     for package in app_packages()
     if not selected_apps or package.removeprefix("projects/be3/crates/be-app-") in ["workspace", "file-tree"] + selected_apps
-] + roots
+]
 
 dev_host = "-".join(["dev-host"] + selected_apps)
 
@@ -272,6 +274,7 @@ program(
     executable_name = "be-host",
     files = ["//projects/be3/buck/program:build-info.json"],
     index = True,
+    linked = roots,
     manifests = ["//{}:manifest".format(package) for package in dev_apps],
     modules = ["//{}:module".format(package) for package in dev_apps],
 )

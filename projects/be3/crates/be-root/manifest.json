@@ -1,6 +1,0 @@
-{
-  "id": "be3.root",
-  "name": "Root",
-  "version": "0.1.0",
-  "entry_point": "be_root.wasm"
-}

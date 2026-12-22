@@ -2,8 +2,7 @@ use be_wasm_root_testing::{SECOND_COLOR, SECOND_WINDOW, WINDOW_CLOSED};
 
 use super::*;
 
-/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
-/// as an app.
+/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing).
 const ROOT: &str = be_wasm_root_testing::ENTRY;
 
 /// Whether the host's window shows anything of the root's second window: a pixel of

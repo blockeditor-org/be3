@@ -1,6 +1,0 @@
-{
-  "id": "be3.root-testing",
-  "name": "Root testing",
-  "version": "0.1.0",
-  "entry_point": "root_testing.wasm"
-}

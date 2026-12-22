@@ -1,17 +1,18 @@
 load("@root//projects/be3/buck:packages.bzl", "app_packages")
 load("@root//projects/be3/buck/program:defs.bzl", "program")
 
-# The apps every test's host stages whatever else it names: the apps the host
-# needs to start, open the dev workspace and show the Files, and be-root, which
+# What every test's host stages whatever else it names: the apps the host
+# needs to open the dev workspace and show the Files, and be-root, which
 # be-host runs by default, with the block stack's instance it spawns.
-BASE = ["file-tree", "workspace", "//projects/be3/crates/be-root", "//projects/be3/crates/be-host-stack-instance"]
+ROOTS = ["//projects/be3/crates/be-root", "//projects/be3/crates/be-host-stack-instance"]
+BASE = ["file-tree", "workspace"] + ROOTS
 
 # What a test's host runs from (be-lib-build-id's BE_BUNDLE): the apps it stages,
 # which are all that is in the directory, and the libraries in a directory every
 # test shares, beside the one be-host built. A host that held its own copy of the
 # binary and of every library took 800 MB, and there are twenty.
 def _host_with(name, apps, libraries = "exclude"):
-    packages = [_package(app) for app in apps]
+    packages = ["//projects/be3/crates/be-app-" + app for app in apps if not app.startswith("//")]
     program(
         name = name,
         app_types = [package + ":types" for package in packages],
@@ -19,17 +20,13 @@ def _host_with(name, apps, libraries = "exclude"):
         files = ["build-info.json"],
         index = libraries != "only",
         libraries = libraries,
+        linked = [app + ":module" for app in apps if app.startswith("//")],
         manifests = [package + ":manifest" for package in packages],
         modules = [package + ":module" for package in packages],
     )
 
-# An app's package: projects/be3/crates/be-app-<app>, or a package named by its label, such
-# as a root a test runs with --root (ROOTS in BUCK), which stages as an app does
-# (:manifest, :module, :data and :types) but ships in no host.
-def _package(app):
-    return app if app.startswith("//") else "//projects/be3/crates/be-app-" + app
-
-# The name an app goes by in its host's name and HOST_TEST_APPS.
+# The name an app, projects/be3/crates/be-app-<app>, or a root, named by its package's
+# label, goes by in its host's name and HOST_TEST_APPS.
 def _short(app):
     return app.split("/")[-1] if app.startswith("//") else app
 
@@ -52,7 +49,7 @@ GROUP = 8
 # ./scripts/verify leaves out.
 def host_test_apps(apps, thorough = []):
     every = [package.removeprefix("projects/be3/crates/be-app-") for package in app_packages()]
-    hosts = {"host-with-all": every + ["//projects/be3/crates/be-root", "//projects/be3/crates/be-host-stack-instance"]}
+    hosts = {"host-with-all": every + ROOTS}
     apart_env = {}
     hosted = {}
     tests = [path.removeprefix("src/tests/").removesuffix(".rs") for path in glob(["src/tests/*.rs"])]

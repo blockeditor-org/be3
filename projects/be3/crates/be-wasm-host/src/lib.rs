@@ -269,11 +269,15 @@ impl Host {
             code,
             &Beside {
                 library: &|identity| read(&library_file_name(identity))?.into_bytes(),
-                // Files shipped with none keep what this module imports alone.
+                // Without it the libraries keep what this module imports alone, and no other
+                // module shares their compile.
                 imported: &|| {
                     read(LIBRARY_IMPORTS)
                         .and_then(Stored::into_bytes)
-                        .unwrap_or_default()
+                        .unwrap_or_else(|error| {
+                            eprintln!("be-wasm-host: {LIBRARY_IMPORTS} could not be read: {error}");
+                            Vec::new()
+                        })
                 },
             },
         )
@@ -560,9 +564,10 @@ impl Running {
         let app = match code {
             Code::Bytes(bytes) => {
                 let bytes = source(bytes)?;
-                let bytes = match host.flavor == Flavor::Pure {
-                    true => engine::pure(&bytes, host.memory_limit)?,
-                    false => bytes,
+                let bytes = match (host.flavor, host.memory_limit) {
+                    (Flavor::Pure, limit) => engine::pure(&bytes, limit)?,
+                    (_, Some(limit)) => engine::limited(bytes, limit)?,
+                    (_, None) => bytes,
                 };
                 engine::compile(scope, &bytes)?
             }
@@ -1094,8 +1099,8 @@ impl Runnable for App {
 }
 
 /// An app with a display, run on a thread of its own: each step reports what it presented, with
-/// the time its gpu calls and submits took. be-host-runtime runs its apps so, and the sandbox the
-/// staged apps a root spawns.
+/// the time its gpu calls and submits took. be-host-runtime runs its apps so, and the sandbox
+/// each instance granted a display.
 pub struct Presenting(pub App);
 
 impl Runnable for Presenting {
