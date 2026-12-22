@@ -373,6 +373,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .unwrap_or_else(|| ContentStore::new(host.organization_id()));
         let blocks = host.graph();
         store.know_elsewhere(move |block| blocks.info(block).is_some());
+        let manifest =
+            be_sdk_manifest::manifest_from_json(A::MANIFEST).expect("the app's manifest parses");
+        let types = manifest.block_types.iter();
+        store.runs_under(
+            host.clone(),
+            types
+                .map(|declared| Uuid::from_bytes(declared.content_type()))
+                .collect(),
+        );
         let block_type = host.block_type().unwrap_or_default();
         let (account_id, organization_id, client_id) = (
             host.account_id().into_bytes(),

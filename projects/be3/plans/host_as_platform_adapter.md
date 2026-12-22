@@ -308,16 +308,6 @@ Each step lands on its own.
    projects/be3/guides/testing_a_gui.md.
 
 
-37. **Editor tests on the test host.** be-sdk-test (`BeuiTest`) fakes a host around one editor in
-    process: a block store and session of its own (`src/store.rs`), fetches, sound and
-    the link between devices, each a copy of what the stack's instance and be-sdk-root do, which
-    changes in the app protocol or the type protocol must keep in step. The block stack is
-    the instance's alone, so measure an editor test on the test host instead: a bare
-    root (`SimHost`) embedding the one app, the stack's instance and its type modules, and
-    be-server in memory, in rounds. If a test costs about what it does now, `BeuiTest` keeps its
-    API and runs there, and the fakes go; if not, write down why in a decision and keep them.
-    Done when: one of the two. Touches be-sdk-test, be-sim-host, be-sdk-root.
-
 39. **No staged modules.** The host should know one module, the root it is started with, and the
     libraries that one links. Today it knows every app: be-host-staged reads their manifests, and
     `be3:sandbox` spawns by app id and module name (`source.app`, `source.type-module`) through
