@@ -6,7 +6,7 @@ use beui::Pos2;
 
 use crate::rotation::Rotation;
 
-pub use be_lib_ui_types::DisplayMode;
+pub use be_lib_ui_types::{DisplayConfig, DisplayMode, DisplaySetup, DisplayUse};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monitor {
@@ -21,73 +21,33 @@ pub struct Monitor {
     pub default_scale: f32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-/// A display mirroring one that is not on the desktop is on the desktop itself;
-/// with none left on the desktop the main one is, so a session always has one.
-/// `Off` darkens the display but keeps its connector and CRTC.
-pub enum DisplayUse {
-    #[default]
-    Desktop,
-    Mirror(String),
-    Off,
+/// The scale chosen for `display`: none leaves it to `BEUI_SCALE`, else to `density.rs`'s guess
+/// from its physical size.
+pub(crate) fn chosen_scale(display: &DisplaySetup) -> Option<f32> {
+    display
+        .scale
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-/// How the displays are arranged (`plan.rs`, then `layout::arrange`). A display's
-/// scale comes from `scales`, else `BEUI_SCALE`, else `density.rs`'s guess from
-/// its physical size. `places` are kept while a display shares an edge with one
-/// placed before it and overlaps none, else moved to the nearest place that does;
-/// an unplaced display goes right of the rest.
-pub struct DisplayConfig {
-    pub modes: Vec<(String, DisplayMode)>,
-    pub rotations: Vec<(String, Rotation)>,
-    pub scales: Vec<(String, f32)>,
-    pub uses: Vec<(String, DisplayUse)>,
-    pub main: Option<String>,
-    pub places: Vec<(String, Pos2)>,
+/// Where `display` is placed on the desktop (`layout::arrange`): kept while it shares an edge
+/// with a display placed before it and overlaps none, else moved to the nearest place that does;
+/// one placed nowhere goes right of the rest.
+pub(crate) fn chosen_place(display: &DisplaySetup) -> Option<Pos2> {
+    display
+        .position
+        .filter(|place| place.x.is_finite() && place.y.is_finite())
 }
 
-impl DisplayConfig {
-    pub(crate) fn used(&self, monitor: &str) -> DisplayUse {
-        self.uses
+/// Whether two configurations put the displays in the same places, for the same uses.
+pub(crate) fn same_arrangement(one: &DisplayConfig, other: &DisplayConfig) -> bool {
+    let arrangement = |config: &DisplayConfig| {
+        config
+            .displays
             .iter()
-            .find(|(id, _)| id == monitor)
-            .map(|(_, used)| used.clone())
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn place(&self, monitor: &str) -> Option<Pos2> {
-        self.places
-            .iter()
-            .find(|(id, place)| id == monitor && place.x.is_finite() && place.y.is_finite())
-            .map(|(_, place)| *place)
-    }
-
-    pub(crate) fn same_arrangement(&self, other: &Self) -> bool {
-        self.uses == other.uses && self.main == other.main && self.places == other.places
-    }
-
-    pub(crate) fn mode(&self, monitor: &str) -> Option<DisplayMode> {
-        self.modes
-            .iter()
-            .find(|(id, _)| id == monitor)
-            .map(|(_, mode)| *mode)
-    }
-
-    pub(crate) fn scale(&self, monitor: &str) -> Option<f32> {
-        self.scales
-            .iter()
-            .find(|(id, scale)| id == monitor && scale.is_finite() && *scale > 0.0)
-            .map(|(_, scale)| *scale)
-    }
-
-    pub(crate) fn rotation(&self, monitor: &str) -> Rotation {
-        self.rotations
-            .iter()
-            .find(|(id, _)| id == monitor)
-            .map(|(_, rotation)| *rotation)
-            .unwrap_or_default()
-    }
+            .map(|display| (display.id.clone(), display.used.clone(), display.position))
+            .collect::<Vec<_>>()
+    };
+    one.main == other.main && arrangement(one) == arrangement(other)
 }
 
 type MonitorsListener = Rc<dyn Fn(&[Monitor])>;

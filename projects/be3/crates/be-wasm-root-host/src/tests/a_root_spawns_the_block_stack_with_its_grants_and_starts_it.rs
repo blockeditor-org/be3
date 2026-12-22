@@ -1,17 +1,13 @@
 use std::sync::mpsc;
 
-use be_block::{DisplaySettings, DisplaySettingsContent, ThemeKind};
-use be_block_content::BlockContent;
-use be_block_content::be_block_model::Document;
-use be_lib_ui_types::Modifiers;
+use be_lib_ui_types::{DisplayConfig, Modifiers};
 use be_sdk_root_testing::{
     CATALOG_TOLD, CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, RESPAWNS_STACK,
     SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
-use be_wasm_host_types::Lifecycle;
+use be_wasm_host_types::{DisplayChange, Lifecycle};
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use be_wasm_stack_api::{LayerSettings, SettingsKind, SettingsLayer, SettingsWrite};
 
 use super::*;
 
@@ -58,17 +54,6 @@ impl Socket for Closed {
     }
 }
 
-/// A root built on be-sdk-root spawns the block stack's instance with its grants (a directory
-/// of its own, timers, the network and the sandbox, as its host lets it give them) and starts
-/// it through `be3:stack`, reaching the stack through the instance (`Reach::Instance`): the
-/// local account it adds with `ask-core` the instance keeps in that directory, not the host,
-/// and once the root opens the account's organization the instance runs its block stack
-/// itself, keeping its objects in that directory too, and shows a session of the organization
-/// it made for this device, whose block it names. The root relays the
-/// settings the host applies itself: the instance holds the blocks the host names, the host
-/// applies what it holds of them, and the host's writes reach them, a write that does not
-/// decode refused with a failure the root says, and so is one made once the instance it
-/// reaches is gone.
 /// How far the frame clock moves a frame.
 const FRAME: Duration = Duration::from_millis(16);
 
@@ -120,6 +105,16 @@ impl Sim {
     }
 }
 
+/// A root built on be-sdk-root spawns the block stack's instance with its grants (a directory
+/// of its own, timers, the network and the sandbox, as its host lets it give them) and starts
+/// it through `be3:stack`, reaching the stack through the instance (`Reach::Instance`): the
+/// local account it adds with `ask-core` the instance keeps in that directory, not the host,
+/// and once the root opens the account's organization the instance runs its block stack
+/// itself, keeping its objects in that directory too, and shows a session of the organization
+/// it made for this device, whose block it names. The root has its host
+/// set the displays up as the instance resolves the account's settings, and a change the host
+/// made to them reaches the settings, one that does not decode refused with a failure the root
+/// says, and so is one made once the instance it reaches is gone.
 #[test]
 fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let files = std::env::temp_dir().join(format!("be-root-stack-{}", std::process::id()));
@@ -239,7 +234,6 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         }
     }
 
-    // The settings: a this-device display block the instance has never seen holds the default.
     let mut until = |root: &mut Root, what: &str, done: &mut dyn FnMut(&mut Root) -> bool| {
         for _ in 0..FRAMES {
             sim.frame(root);
@@ -318,58 +312,60 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         "{answers:?}"
     );
 
-    let applied = |theme_now: ThemeKind| {
-        move |root: &mut Root| {
-            root.take_applied_settings()
-                .into_iter()
-                .any(|(kind, held)| {
-                    kind == SettingsKind::Display && theme(&held) == Some(theme_now)
-                })
-        }
+    // The displays, set up as the settings of the profile the instance made say.
+    let (mut setup, mut kept_own) = (None, false);
+    until(
+        &mut root,
+        "the root has its host set the displays up and keep what is its own",
+        &mut |root: &mut Root| {
+            root.configure_displays(|config| {
+                setup = Some(DisplayConfig::decode(config).expect("the setup decodes"));
+                true
+            });
+            kept_own |= root.take_kept().is_some_and(|kept| !kept.is_empty());
+            setup.is_some() && kept_own
+        },
+    );
+    let from = setup.expect("the displays are set up");
+    let to = DisplayConfig {
+        main: Some("HDMI-A-1".to_owned()),
+        ..from.clone()
     };
+    root.change_displays(DisplayChange {
+        from: vec![1, 2, 3],
+        to: to.encode(),
+        fallen_back: Vec::new(),
+    });
     until(
         &mut root,
-        "the host applies the default the instance holds",
-        &mut applied(ThemeKind::Dark),
-    );
-
-    let base = DisplaySettings::default();
-    let mut wanted = Document::new(&base);
-    wanted.apply(&DisplaySettings::set_theme(Some(ThemeKind::Light)));
-    root.write_settings(
-        SettingsKind::Display,
-        vec![SettingsWrite {
-            layer: SettingsLayer::ThisDevice,
-            base: vec![1, 2, 3],
-            wanted: vec![4, 5, 6],
-        }],
-    );
-    until(
-        &mut root,
-        "the root says the instance refused a write that does not decode",
+        "the root says the instance refused a change that does not decode",
         &mut |root: &mut Root| {
             root.take_pages()
                 .iter()
                 .any(|page| page.starts_with(SETTINGS_REFUSED))
         },
     );
-    root.write_settings(
-        SettingsKind::Display,
-        vec![SettingsWrite {
-            layer: SettingsLayer::ThisDevice,
-            base: Document::new(&base).encode(),
-            wanted: wanted.encode(),
-        }],
-    );
+    let change = DisplayChange {
+        from: from.encode(),
+        to: to.encode(),
+        fallen_back: Vec::new(),
+    };
+    root.change_displays(change.clone());
     until(
         &mut root,
-        "the host applies the theme it wrote once the instance holds it",
-        &mut applied(ThemeKind::Light),
+        "the settings hold the change the host made",
+        &mut |root: &mut Root| {
+            let mut held = false;
+            root.configure_displays(|config| {
+                held = DisplayConfig::decode(config).as_ref() == Ok(&to);
+                true
+            });
+            held
+        },
     );
 
     // A live instance spawned in its place: the one before stops, ending its run cleanly, is let
-    // go of and dropped, and the new one, opening the account the one before had open, has its
-    // settings reach the host.
+    // go of and dropped.
     root.input(
         None,
         1.0,
@@ -378,25 +374,40 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     .expect("the root takes input");
     // The new instance's catalog is heard and told the apps afresh: the hearing of the one
     // before ended.
-    let (mut dropped, mut reapplied, mut retold) = (false, false, false);
+    let (mut dropped, mut retold) = (false, false);
     until(
         &mut root,
-        "the instance before is dropped, the new one's settings are applied and its catalog told",
+        "the instance before is dropped and the new one's catalog told",
         &mut |root: &mut Root| {
             let pages = root.take_pages();
             dropped |= pages.iter().any(|page| page == STACK_LET_GO);
             for generation in pages.iter().filter_map(|page| told(page)) {
                 retold |= generation > first;
             }
-            reapplied |= root
-                .take_applied_settings()
-                .iter()
-                .any(|(kind, _)| *kind == SettingsKind::Display);
-            dropped && reapplied && retold
+            dropped && retold
         },
     );
 
-    // An instance spawned in its place that is gone at once: the host's writes are refused,
+    // The new instance holds the settings the one before wrote, and writes the host's changes.
+    root.change_displays(DisplayChange {
+        from: to.encode(),
+        to: from.encode(),
+        fallen_back: Vec::new(),
+    });
+    until(
+        &mut root,
+        "the settings hold the change made through the instance spawned again",
+        &mut |root: &mut Root| {
+            let mut held = false;
+            root.configure_displays(|config| {
+                held = DisplayConfig::decode(config).as_ref() == Ok(&from);
+                true
+            });
+            held
+        },
+    );
+
+    // An instance spawned in its place that is gone at once: the host's changes are refused,
     // not lost, and the live one before is dropped too.
     root.input(
         None,
@@ -406,17 +417,10 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     .expect("the root takes input");
     let mut refused = false;
     dropped = false;
-    root.write_settings(
-        SettingsKind::Display,
-        vec![SettingsWrite {
-            layer: SettingsLayer::ThisDevice,
-            base: Document::new(&base).encode(),
-            wanted: Document::new(&base).encode(),
-        }],
-    );
+    root.change_displays(change);
     until(
         &mut root,
-        "the root says a write reached no instance, and drops the instance before",
+        "the root says the change reached no instance, and drops the instance before",
         &mut |root: &mut Root| {
             let pages = root.take_pages();
             dropped |= pages.iter().any(|page| page == STACK_LET_GO);
@@ -425,11 +429,4 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         },
     );
     let _ = std::fs::remove_dir_all(&files);
-}
-
-/// The theme this device's layer of `held` holds, if it has one.
-fn theme(held: &LayerSettings) -> Option<ThemeKind> {
-    let content = held.this_device.as_ref()?;
-    let settings = DisplaySettingsContent::decode(content).expect("display settings decode");
-    Some(settings.root().theme())
 }

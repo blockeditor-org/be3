@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use be_lib_ui_types::KeyboardConfig;
 use smithay::backend::renderer::utils::{RendererSurfaceStateUserData, on_commit_buffer_handler};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
@@ -237,15 +238,6 @@ pub struct State {
 }
 
 pub(crate) type SurfaceAt = (WlSurface, Point<f64, Logical>);
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct KeyboardConfig {
-    pub layout: String,
-    pub variant: String,
-    pub options: String,
-    pub repeat_delay: i32,
-    pub repeat_rate: i32,
-}
 
 /// Window ids start from the compositor's start time in microseconds, so an id never names
 /// two windows across runs and a saved placeholder's window id is only adopted by that window.
@@ -1200,7 +1192,10 @@ impl State {
 
     pub fn set_keyboard(&mut self, keyboard: &KeyboardConfig) -> bool {
         let handle = self.seat.get_keyboard().expect("the seat has a keyboard");
-        handle.change_repeat_info(keyboard.repeat_rate, keyboard.repeat_delay);
+        handle.change_repeat_info(
+            keyboard.repeat_rate.cast_signed(),
+            keyboard.repeat_delay.cast_signed(),
+        );
         let xkb = XkbConfig {
             layout: &keyboard.layout,
             variant: &keyboard.variant,

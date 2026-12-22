@@ -84,20 +84,6 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//projects/be3/crates/be-block-content:be-block-content",
-                "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-lib-ui-preferences:be-lib-ui-preferences",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:uuid-1.29.1",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [

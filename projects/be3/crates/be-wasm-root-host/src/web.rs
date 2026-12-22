@@ -418,6 +418,13 @@ impl Root {
         self
     }
 
+    /// What the root last had the host keep on the device for it (`Root::take_kept`), which it
+    /// starts from (`host.kept`): nothing unless set.
+    pub fn with_kept(self, kept: Vec<u8>) -> Self {
+        self.shared.core.borrow_mut().kept = kept;
+        self
+    }
+
     /// Whether the page delivers the paste shortcut as a paste itself, as input, from the
     /// browser's paste event (`host.paste-shortcut`), which a page does, so every page that
     /// runs a root sets it (be-wasm-root-web-testing's does): false unless set.
@@ -547,36 +554,10 @@ impl Root {
         self.shared.core.borrow_mut().take_pages()
     }
 
-    /// The settings the root asked the host to apply since the last call
-    /// (`host.apply-settings`), oldest first, each with its kind: each layer's settings as the
-    /// stack's instance holds them, which the host layers, applies and keeps on the device.
-    pub fn take_applied_settings(
-        &self,
-    ) -> Vec<(
-        be_wasm_stack_api::SettingsKind,
-        be_wasm_stack_api::LayerSettings,
-    )> {
-        self.shared.core.borrow_mut().take_applied_settings()
-    }
-
-    /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
-    /// since the last call: as the stack's instance holds them.
-    pub fn take_applied_remap(&self) -> Option<Option<be_wasm_host_types::RemapRun>> {
-        self.shared.core.borrow_mut().take_applied_remap()
-    }
-
-    /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),
-    /// which it sends to the stack's instance. If the root waits on them, it is stepped for
-    /// them.
-    pub fn write_settings(
-        &self,
-        kind: be_wasm_stack_api::SettingsKind,
-        writes: Vec<be_wasm_stack_api::SettingsWrite>,
-    ) {
-        let answered = self.shared.core.borrow_mut().write_settings(kind, writes);
-        if answered {
-            ring(self.shared.id);
-        }
+    /// What the root last asked the host to keep on the device for it, if it asked since the
+    /// last call (`host.keep`), which a host starts it with again (`with_kept`).
+    pub fn take_kept(&self) -> Option<Vec<u8>> {
+        self.shared.core.borrow_mut().take_kept()
     }
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,

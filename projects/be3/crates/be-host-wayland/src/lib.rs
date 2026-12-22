@@ -39,7 +39,7 @@ pub use pointer::HeldPointer;
 pub use presentation::Presented;
 pub use render::{ShownSurface, WindowPicture};
 pub use server::Server;
-pub use state::{Grab, KeyboardConfig, WindowId};
+pub use state::{Grab, WindowId};
 pub use toplevel_icon::ICON_PIXELS;
 pub use view::{Carrier, WindowView, register_restore_shortcuts};
 pub use windows::{Launch, Placed, Popups, WindowInfo, Windows};

@@ -223,11 +223,10 @@ impl Root {
         let stack = be_sdk_root::stack::Stack::spawn_staged();
         *self.stack.borrow_mut() = Some(stack.clone());
         self.reports_catalog.set(true);
-        // The host's writes go to whichever instance the root reaches, for its life.
         be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_push();
         be_sdk_root::stack::relay_push_sync();
-        be_sdk_root::stack::relay_settings_writes(settings_refused);
+        be_sdk_root::settings::relay(|| (), settings_refused);
         be_wasm_ops::guest::spawn(async move {
             stack
                 .start(stack_config().await)
@@ -236,8 +235,6 @@ impl Root {
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
             be_sdk_root::stack::reach_through(stack.clone());
-            // The settings the host applies itself go between it and the instance.
-            be_sdk_root::stack::relay_settings(&stack);
             let added = be_sdk_root::stack::reached(|stack| {
                 stack.ask_core(CoreCommand::AddAccount(NewAccount::Local(
                     STACK_ACCOUNT.to_owned(),
@@ -336,13 +333,12 @@ impl Root {
     }
 
     /// Reaches the stack through an instance of `module` spawned in place of the one it
-    /// reaches, which it lets go of, relaying the settings through the new one.
+    /// reaches, which it lets go of.
     fn respawn_stack(&self, module: &str) -> be_sdk_root::stack::Stack {
         let stack = be_sdk_root::stack::Stack::spawn(be_wasm_stack_api::STAGED_APP, module);
         let before = self.stack.borrow_mut().replace(stack.clone());
         *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
         be_sdk_root::stack::reach_through(stack.clone());
-        be_sdk_root::stack::relay_settings(&stack);
         stack
     }
 
@@ -877,7 +873,7 @@ async fn stack_config() -> StartConfig {
     }
 }
 
-/// Says through its host why the host's writes to its settings were not written.
+/// Says through its host why a change made on the device to its settings was not saved.
 fn settings_refused(why: String) {
     be_wasm_ops::guest::spawn(async move {
         let _ = say(format!("{SETTINGS_REFUSED}{why}")).await;

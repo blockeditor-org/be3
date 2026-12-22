@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::be_block::display_settings::ScreenUse;
+use be_sdk_beui::be_block::display_settings::DisplayUse;
 
 #[test]
 fn a_display_turned_off_or_made_main_is_kept_on_this_device() {
@@ -16,16 +16,14 @@ fn a_display_turned_off_or_made_main_is_kept_on_this_device() {
     settings.choose("display.eDP-1.use", 1);
     assert_eq!(
         settings.here().used(LAPTOP),
-        ScreenUse::Mirror {
-            of: MONITOR.to_owned()
-        },
+        DisplayUse::Mirror(MONITOR.to_owned()),
         "the laptop shows what the monitor shows"
     );
     settings.choose("display.eDP-1.use", 2);
-    assert_eq!(settings.here().used(LAPTOP), ScreenUse::Off);
+    assert_eq!(settings.here().used(LAPTOP), DisplayUse::Off);
     assert_eq!(
         settings.every_device().used(LAPTOP),
-        ScreenUse::Desktop,
+        DisplayUse::Desktop,
         "a display's use is this device's alone"
     );
     settings
@@ -33,6 +31,6 @@ fn a_display_turned_off_or_made_main_is_kept_on_this_device() {
         .snapshot("a_display_turned_off_or_made_main_is_kept_on_this_device");
 
     settings.choose("display.eDP-1.use", 0);
-    assert_eq!(settings.here().used(LAPTOP), ScreenUse::Desktop);
+    assert_eq!(settings.here().used(LAPTOP), DisplayUse::Desktop);
     assert!(settings.here().screen(LAPTOP).used.is_none());
 }

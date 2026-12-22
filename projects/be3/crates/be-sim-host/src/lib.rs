@@ -267,6 +267,7 @@ impl SimHost {
                 platform: setup.platform,
                 stack_start: setup.stack_start,
                 warm_apps: Vec::new(),
+                kept: Vec::new(),
             },
         )?
         .paced(seams.pacer());

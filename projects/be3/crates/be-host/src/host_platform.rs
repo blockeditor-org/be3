@@ -1,25 +1,23 @@
 //! What the host keeps of the platform (projects/be3/plans/host_as_platform_adapter.md, What the host
-//! keeps): its own state and the settings it applies itself, the displays, the input devices,
-//! the lock and power, the desktop's services and the login session, and the programs the
+//! keeps): its own state, the displays and the input devices as the root last set them up, the
+//! lock and power, the desktop's services and the login session, and the programs the
 //! desktop runs. It is all be-host keeps natively, the root reaching the block stack through
 //! the stack's instance (`RootShell`).
 
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use be_block::DisplaySettings;
-use be_block_input::InputSettings;
 use be_host_base::{host, host_state, panic_guard};
 #[cfg(not(target_arch = "wasm32"))]
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
-use be_wasm_host_types::Lifecycle;
+use be_wasm_host_types::{DisplayChange, Lifecycle};
 use host_state::HostStateStore;
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 use crate::instance;
-use crate::{DisplayWrites, display, input, local_settings::SettingsSync};
+use crate::{display, input};
 #[cfg(target_os = "linux")]
 use crate::{login_session, memory};
 
@@ -32,22 +30,14 @@ fn desk() -> host::Desk<Platform> {
 }
 
 pub(crate) struct Platform {
-    /// The host's own state: the apps in use and the input and display settings (`host.sqlite3`).
+    /// The host's own state: the apps in use and what it keeps for the root (`host.sqlite3`).
     pub(crate) host_state: HostStateStore,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) login_session_mode: bool,
     pub(crate) desktop: bool,
-    /// The host's writes to the display settings it applies itself, until the
-    /// root's shell takes them at its next frame (`take_display_writes`) and sends them to the
-    /// stack the root reaches.
-    pub(crate) display_writes: Vec<DisplayWrites>,
-    pub(crate) ui_settings: Option<(beui::PreferenceLayer, u32, u32)>,
-    pub(crate) preferences: Option<beui::PreferenceLayer>,
-    pub(crate) scale: Option<f32>,
-    pub(crate) keyboard_share: Option<f32>,
-    pub(crate) input: SettingsSync<InputSettings>,
-    pub(crate) display: SettingsSync<DisplaySettings>,
-    pub(crate) display_round: Option<u64>,
+    /// The changes the host made to the displays' setup itself, until the root is told
+    /// (`host.display-changes`).
+    pub(crate) display_changes: Vec<DisplayChange>,
     pub(crate) programs: be_host_desktop::programs::Programs,
     /// Whether the person answered closing already (discarding what is not saved, or nothing to
     /// discard): the next close asks them nothing more, and takes it, so a log out cancelled
@@ -103,14 +93,7 @@ impl Platform {
             #[cfg(not(target_arch = "wasm32"))]
             login_session_mode: false,
             desktop: false,
-            display_writes: Vec::new(),
-            ui_settings: None,
-            preferences: None,
-            scale: None,
-            keyboard_share: None,
-            input: SettingsSync::default(),
-            display: SettingsSync::default(),
-            display_round: None,
+            display_changes: Vec::new(),
             programs: be_host_desktop::programs::Programs::default(),
             discard_answered: false,
             data_dir: PathBuf::new(),
@@ -195,7 +178,7 @@ impl Platform {
         #[cfg(target_os = "linux")]
         {
             self.take_power_request();
-            be_host_desktop::remap::frame(&self.host_state);
+            be_host_desktop::remap::frame();
         }
         be_host_base::performance::end_frame();
     }
@@ -237,7 +220,7 @@ impl Platform {
 
     /// Starts what the host keeps of the platform once its window opened (the plan's What the
     /// host keeps): the input devices and the displays, the login session on a seat it owns,
-    /// and the settings each was left with.
+    /// and each set up as this device last kept.
     pub(crate) fn start_platform(&mut self, setup: &be_lib_window_system::app::Setup) {
         input::start(setup);
         #[cfg(target_os = "linux")]
@@ -253,12 +236,7 @@ impl Platform {
             login_session::export_environment(Host::environment());
         }
         display::start(setup);
-        be_host_desktop::remap::load_cached(self.host_state.remapper().unwrap_or_else(|error| {
-            eprintln!("be-host: the input remapper kept for this session was not read: {error}");
-            None
-        }));
-        self.input.boot(&self.host_state);
-        self.display.boot(&self.host_state);
+        input::boot(&self.host_state);
         display::boot(&self.host_state);
     }
 
@@ -390,9 +368,6 @@ impl Platform {
             return;
         };
         lock.frame();
-        if Host::take_lock_due() {
-            lock.lock(login_session::Trigger::Idle);
-        }
         if let Some(login_session) = &mut self.login_session {
             login_session.frame(lock);
         }
@@ -405,7 +380,7 @@ impl Platform {
     }
 
     /// Tells the stack whether the device is at rest (`Lifecycle::Rest`, through `take_told`): a login session's
-    /// person is away while its screen is locked or its screens are off for want of input, and
+    /// person is away while its screen is locked or its displays are off, and
     /// its power is UPower's, told as it changes. A windowed host tells nothing, so that work
     /// waits on the stack's own idleness there.
     #[cfg(target_os = "linux")]
@@ -423,7 +398,7 @@ impl Platform {
                 host::request_repaint();
             }));
         }
-        let away = locked || Host::idle();
+        let away = locked || Host::displays_off();
         let (was_away, on_power) = self.rest.get();
         if first || was_away != away {
             self.rest.set((away, on_power));
@@ -521,41 +496,18 @@ impl Platform {
         host::request_repaint();
     }
 
+    /// Puts the displays back once the person had long enough to keep what changed of them.
     pub(crate) fn run_display_prompt(&mut self) {
         let now = host::now();
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
-            let edits = display::revert(&self.host_state, self.display.landing());
-            self.write_display(edits);
+            self.display_changes
+                .extend(display::revert(&self.host_state));
             prompt = display::prompt(now);
         }
-        self.display_round = match prompt {
-            display::Prompt::Asking { round, left } => {
-                host::request_repaint_after(left);
-                Some(round)
-            }
-            display::Prompt::Settled | display::Prompt::Expired => None,
-        };
-    }
-
-    /// Moves the theme setting on from the system's to light, dark and back, written to the
-    /// layer the Settings app would write it to; `sync_ui_settings` applies it as it applies
-    /// a change made there.
-    pub(crate) fn cycle_theme(&mut self) {
-        let setting = DisplaySettings::theme_setting();
-        let mut landing = self.display.landing();
-        let layer = setting.layer(&landing.this_device());
-        let next = match self
-            .display
-            .applied()
-            .and_then(|settings| setting.get(settings))
-        {
-            None => Some(beui::ThemeKind::Light),
-            Some(beui::ThemeKind::Light) => Some(beui::ThemeKind::Dark),
-            Some(_) => None,
-        };
-        let write = landing.write(layer, |own| setting.set(own, next));
-        self.write_display(vec![write]);
+        if let display::Prompt::Asking { left, .. } = prompt {
+            host::request_repaint_after(left);
+        }
     }
 
     pub(crate) fn answer_display(&mut self, round: u64, keep: bool) {
@@ -565,36 +517,10 @@ impl Platform {
         if asked != round {
             return;
         }
-        let edits = match keep {
-            true => display::keep(&self.host_state, self.display.landing()),
-            false => display::revert(&self.host_state, self.display.landing()),
-        };
-        self.write_display(edits);
-        self.display_round = None;
-    }
-
-    /// Writes `writes` to the display settings at the root's shell's next frame, which applies
-    /// them and sends them to the stack the root reaches (`drain_display_writes`).
-    pub(crate) fn write_display(&mut self, writes: DisplayWrites) {
-        self.display_writes.push(writes);
-        host::request_repaint();
-    }
-
-    /// Applies the writes to the display settings queued (`write_display`) at
-    /// once, and sends them on to `instance` too while the
-    /// root reaches the stack's instance, which holds them in the account's layers and has the
-    /// host apply what it holds (`apply-settings`): a layer with no block keeps them on the
-    /// device alone.
-    pub(crate) fn drain_display_writes(
-        &mut self,
-        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_stack_api::SettingsWrite>)>,
-    ) {
-        for writes in std::mem::take(&mut self.display_writes) {
-            if let Some(instance) = instance.as_deref_mut() {
-                instance(be_host_settings::encode_writes(writes.clone()));
-            }
-            self.display.commit(&self.host_state, writes);
-        }
+        self.display_changes.extend(match keep {
+            true => display::keep(&self.host_state),
+            false => display::revert(&self.host_state),
+        });
     }
 
     pub(crate) fn crashed(&mut self, report: String) {
@@ -627,24 +553,6 @@ impl Platform {
         Some(format!(
             "be-host closed after this error the last time it ran.\n\n{report}"
         ))
-    }
-
-    pub(crate) fn sync_ui_settings(&mut self) {
-        let Some(settings) = self.display.applied() else {
-            return;
-        };
-        let shown = (
-            settings.preferences(),
-            settings.scale_percent(),
-            settings.keyboard_percent(),
-        );
-        if self.ui_settings == Some(shown) {
-            return;
-        }
-        self.ui_settings = Some(shown);
-        self.preferences = Some(shown.0);
-        self.scale = Some(settings.scale());
-        self.keyboard_share = Some(settings.keyboard_share());
     }
 }
 
@@ -688,7 +596,6 @@ impl Platform {
     ) {
         use be_wasm_root_api::HostCommand;
         match command {
-            HostCommand::CycleTheme => self.cycle_theme(),
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Restart => self.restart(),
             // The page starts again by loading again.

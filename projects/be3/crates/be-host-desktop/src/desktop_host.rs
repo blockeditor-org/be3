@@ -33,28 +33,12 @@ pub struct Host;
 
 /// How the host runs the desktop, set by different parts of be-host and handed to the
 /// platform whole whenever one changes ([`configure`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DesktopSettings {
     /// Whether a desktop shell owns the program windows: without one they get no input.
     pub owned: bool,
-    /// How long the session idles before the screens blank, if ever.
-    pub blank_after: Option<Duration>,
-    /// How long the session idles before it locks, if ever.
-    pub lock_after: Option<Duration>,
     /// Whether middle-click pastes the primary selection.
     pub primary_selection: bool,
-}
-
-impl Default for DesktopSettings {
-    fn default() -> Self {
-        let display = be_block::DisplaySettings::default();
-        Self {
-            owned: false,
-            blank_after: display.screen_off().after(),
-            lock_after: display.lock_time(),
-            primary_selection: false,
-        }
-    }
 }
 
 thread_local! {
@@ -139,12 +123,18 @@ pub trait DesktopHost {
 
     fn configure(_settings: &DesktopSettings) {}
 
-    fn take_lock_due() -> bool {
-        false
+    /// How long nobody has used the session and nothing it shows has kept it awake; none where
+    /// the platform cannot tell.
+    fn idle_for() -> Option<Duration> {
+        None
     }
 
-    /// Whether the person has left the session alone past its blank time (the screens off).
-    fn idle() -> bool {
+    /// Turns the platform's displays off until somebody uses the session or something it shows
+    /// keeps it awake, where the platform can.
+    fn turn_displays_off() {}
+
+    /// Whether they are off (`turn_displays_off`).
+    fn displays_off() -> bool {
         false
     }
 

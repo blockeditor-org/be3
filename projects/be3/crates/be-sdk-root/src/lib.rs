@@ -41,6 +41,9 @@
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
 //!
+//! `settings` is the settings for the device itself, as the stack resolves them: what the root
+//! has its host set up, and what it does itself.
+//!
 //! An app it embeds copies through the stack's instance (`shell-message.copy`, which the root
 //! relays as its shell would) and has pastes read for it by the root: the paste shortcut routed to one of its
 //! screens, or a paste one of its editors asks for (`shell-message.paste`) while a screen of it
@@ -72,6 +75,7 @@ mod intercept;
 mod opened;
 pub use opened::OpenedWindows;
 mod own;
+pub mod settings;
 pub mod stack;
 mod windows;
 

@@ -1,0 +1,197 @@
+//! The settings for the device itself (projects/be3/guides/blocks/workspaces.md, "Settings for the
+//! device itself"), as the stack's instance the root reaches resolves them
+//! (`Stack::device_settings`): the root has its host set the displays and the input devices up,
+//! and does the rest itself, the person's preferences and when the session's displays turn off
+//! and it locks. It has the host keep those on the device (`host.keep`), so they hold before it
+//! reaches a stack or anyone signs in.
+
+use std::{
+    cell::RefCell,
+    future::{Future, poll_fn},
+    pin::pin,
+    task::{Poll, Waker},
+};
+
+use be_lib_ui_types::{PreferenceLayer, Preferences, ThemeKind};
+use be_sdk_api::HostPreferenceSources;
+use be_wasm_root_api::host::guest as host;
+use be_wasm_stack_api::SessionSettings;
+
+use crate::stack::{Heard, follow, reached};
+
+thread_local! {
+    static SESSION: RefCell<Session> = RefCell::default();
+}
+
+/// What the root does itself of the settings.
+#[derive(Default)]
+struct Session {
+    /// What it goes by, as the host keeps it: without `displays`, which the host keeps itself.
+    settings: SessionSettings,
+    /// The tasks waiting for `settings` to change (`when_idle`).
+    waiting: Vec<Waker>,
+}
+
+/// Follows the settings for the root's life: `changed` is called as the person's preferences
+/// change (`preferences`), and `refused` with why a change made on the device was not saved.
+/// Called once, at start.
+pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
+    be_wasm_ops::guest::spawn(async move {
+        // None kept, or none that can be read, is the defaults.
+        if let Some(kept) = host::kept()
+            .await
+            .ok()
+            .and_then(|kept| be_wasm_ops::decode(&kept))
+        {
+            go_by(kept);
+            changed();
+        }
+        let (mut displays, mut input) = (None, None);
+        follow(
+            |stack, seen| Some(stack.device_settings(seen)),
+            |settings| settings.generation,
+            move |heard| {
+                let Heard::Said(settings) = heard else {
+                    return;
+                };
+                if let Some(mut session) = settings.display {
+                    let setup = Some(std::mem::take(&mut session.displays));
+                    if setup != displays {
+                        displays.clone_from(&setup);
+                        be_wasm_ops::guest::spawn(async move {
+                            // A platform that sets up none says so, which changes nothing here.
+                            let _ = host::configure_displays(setup.unwrap_or_default()).await;
+                        });
+                    }
+                    if SESSION.with_borrow(|held| held.settings != session) {
+                        keep(&session);
+                        go_by(session);
+                        changed();
+                    }
+                }
+                if settings.input.is_some() && settings.input != input {
+                    input.clone_from(&settings.input);
+                    be_wasm_ops::guest::spawn(async move {
+                        let _ = host::configure_input(settings.input.unwrap_or_default()).await;
+                    });
+                }
+            },
+        )
+        .detach();
+    });
+    be_wasm_ops::guest::spawn(async move {
+        while let Ok(changes) = host::display_changes().await {
+            for change in changes {
+                if let Err(why) = reached(|stack| stack.change_displays(change))
+                    .await
+                    .flatten()
+                {
+                    refused(why);
+                }
+            }
+        }
+    });
+    be_wasm_ops::guest::spawn(when_idle(
+        |settings| settings.displays_off_after,
+        async || host::displays_off().await.is_ok(),
+    ));
+    be_wasm_ops::guest::spawn(when_idle(
+        |settings| settings.lock_after,
+        async || host::lock_session().await.is_ok(),
+    ));
+}
+
+/// The person's preferences as the root draws in: those they chose over the platform's, under
+/// what the host's inspector sets, which `sources` holds as `be3:root`'s frame request does.
+pub fn preferences(sources: &[u8]) -> Preferences {
+    let sources = match sources.is_empty() {
+        true => HostPreferenceSources::default(),
+        false => be_wasm_ops::decode(sources)
+            .expect("the host hands the root be-sdk-api's preference sources, encoded"),
+    };
+    sources
+        .developer
+        .over(chosen())
+        .over(sources.system)
+        .resolve()
+}
+
+/// The preferences the person chose.
+fn chosen() -> PreferenceLayer {
+    SESSION
+        .with_borrow(|held| be_wasm_ops::decode(&held.settings.preferences))
+        .unwrap_or_default()
+}
+
+/// Moves the theme the person chose on, from the system's to light, dark and back: it holds at
+/// once, and the stack writes it where the Settings app would. Fails with why it was not saved.
+pub async fn cycle_theme() -> Result<(), String> {
+    let mut preferences = chosen();
+    preferences.theme = match preferences.theme {
+        None => Some(ThemeKind::Light),
+        Some(ThemeKind::Light) => Some(ThemeKind::Dark),
+        Some(_) => None,
+    };
+    let mut settings = SESSION.with_borrow(|held| held.settings.clone());
+    settings.preferences = be_wasm_ops::encode(&preferences);
+    keep(&settings);
+    go_by(settings);
+    reached(|stack| stack.set_theme(preferences.theme))
+        .await
+        .flatten()
+}
+
+fn go_by(settings: SessionSettings) {
+    let waiting = SESSION.with_borrow_mut(|held| {
+        held.settings = settings;
+        std::mem::take(&mut held.waiting)
+    });
+    for waker in waiting {
+        waker.wake();
+    }
+}
+
+/// Has the host keep `settings` for the root's next start.
+fn keep(settings: &SessionSettings) {
+    let kept = be_wasm_ops::encode(settings);
+    be_wasm_ops::guest::spawn(async move {
+        let _ = host::keep(kept).await;
+    });
+}
+
+/// Does `act` each time nobody has used the session for as long as `after` says of the settings,
+/// for the root's life, or until the host is gone, which `act` answers by false.
+async fn when_idle(after: fn(&SessionSettings) -> Option<u64>, act: impl AsyncFn() -> bool) {
+    let set = || SESSION.with_borrow(|held| after(&held.settings));
+    loop {
+        let waits = set();
+        let mut idle = pin!(async move {
+            match waits {
+                Some(after) => host::idle(after).await.is_ok(),
+                None => std::future::pending().await,
+            }
+        });
+        let idled = poll_fn(|context| {
+            if set() != waits {
+                return Poll::Ready(None);
+            }
+            SESSION.with_borrow_mut(|held| {
+                let waker = context.waker();
+                if !held.waiting.iter().any(|waiting| waiting.will_wake(waker)) {
+                    held.waiting.push(waker.clone());
+                }
+            });
+            idle.as_mut().poll(context).map(Some)
+        })
+        .await;
+        match idled {
+            Some(true) => {
+                if !act().await {
+                    return;
+                }
+            }
+            Some(false) => return,
+            None => {}
+        }
+    }
+}

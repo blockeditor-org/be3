@@ -1,12 +1,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use be_block::DisplaySettings;
-use be_block::display_settings::{Arrangement, DisplayMode, ScreenUse};
-use be_block_content::SettingsLayer;
-use be_block_content::be_block_model::{Document, Edit};
-
-use crate::local_settings::{Landing, LayerWrite};
+use be_lib_ui_types::{DisplayConfig, DisplayMode};
+use be_wasm_host_types::DisplayChange;
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -18,44 +14,21 @@ pub(crate) struct Screen {
 }
 
 impl Screen {
-    fn showing(&self, settings: &DisplaySettings) -> DisplayMode {
-        settings
-            .mode(&self.id)
+    fn showing(&self, config: &DisplayConfig) -> DisplayMode {
+        config
+            .display(&self.id)
+            .mode
             .filter(|mode| self.modes.contains(mode))
             .unwrap_or(self.default)
     }
 
-    fn untried(&self, settings: &DisplaySettings, tried: &Tried) -> bool {
-        let showing = self.showing(settings);
+    fn untried(&self, config: &DisplayConfig, tried: &Tried) -> bool {
+        let showing = self.showing(config);
         showing != self.preferred && tried.get(&self.id) != Some(&showing)
     }
 }
 
 pub(crate) type Tried = BTreeMap<String, DisplayMode>;
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ModeChange {
-    pub(crate) id: String,
-    pub(crate) mode: Option<DisplayMode>,
-    pub(crate) here: bool,
-}
-
-impl ModeChange {
-    fn new(id: &str, mode: Option<DisplayMode>) -> Self {
-        Self {
-            id: id.to_owned(),
-            mode,
-            here: false,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Change {
-    Mode(ModeChange),
-    Use { id: String, used: Option<ScreenUse> },
-    Arrangement(Option<Arrangement>),
-}
 
 pub(crate) const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 
@@ -75,15 +48,15 @@ struct Asked {
 #[derive(Default)]
 pub(crate) struct Guard {
     screens: Vec<Screen>,
-    applied: DisplaySettings,
-    previous: Option<DisplaySettings>,
+    applied: DisplayConfig,
+    previous: Option<DisplayConfig>,
     asked: Option<Asked>,
     rounds: u64,
     tried: Tried,
 }
 
 impl Guard {
-    pub(crate) fn applied(&self) -> &DisplaySettings {
+    pub(crate) fn applied(&self) -> &DisplayConfig {
         &self.applied
     }
 
@@ -99,13 +72,16 @@ impl Guard {
         self.screens = screens;
     }
 
-    pub(crate) fn take(&mut self, settings: DisplaySettings) -> bool {
+    /// Takes `config`, which the displays show from now on. Answers whether nothing in it waits
+    /// for the person to keep: a display it changes what shows or what it is used for, and
+    /// another main display, do.
+    pub(crate) fn take(&mut self, config: DisplayConfig) -> bool {
         let base = self.previous.take().unwrap_or_else(|| self.applied.clone());
         let changed = self.screens.iter().any(|screen| {
-            screen.showing(&base) != screen.showing(&settings)
-                || base.used(&screen.id) != settings.used(&screen.id)
-        }) || base.main_screen() != settings.main_screen();
-        self.applied = settings;
+            screen.showing(&base) != screen.showing(&config)
+                || base.display(&screen.id).used != config.display(&screen.id).used
+        }) || base.main != config.main;
+        self.applied = config;
         if changed {
             self.previous = Some(base);
             self.asked = None;
@@ -140,79 +116,77 @@ impl Guard {
     }
 
     pub(crate) fn asking(&self) -> bool {
-        self.previous.is_some() || self.untried().next().is_some()
+        self.previous.is_some() || !self.untried().is_empty()
     }
 
-    pub(crate) fn keep(&mut self) -> Vec<Change> {
+    /// Keeps what the displays show: a mode one shows by default for the first time is its mode
+    /// from now on. Answers what that changed.
+    pub(crate) fn keep(&mut self) -> Option<DisplayChange> {
+        let from = self.applied.clone();
         self.previous = None;
         self.asked = None;
-        let changes: Vec<ModeChange> = self
-            .untried()
-            .filter(|screen| self.applied.mode(&screen.id) != Some(screen.showing(&self.applied)))
-            .map(|screen| ModeChange::new(&screen.id, Some(screen.showing(&self.applied))))
-            .collect();
-        self.change(&changes);
-        self.try_showing();
-        changes.into_iter().map(Change::Mode).collect()
-    }
-
-    pub(crate) fn revert(&mut self) -> Vec<Change> {
-        self.asked = None;
-        let mut changes = Vec::new();
-        if let Some(previous) = self.previous.take() {
-            let restored: Vec<ModeChange> = self
-                .screens
-                .iter()
-                .map(|screen| &screen.id)
-                .filter(|id| previous.mode(id) != self.applied.mode(id))
-                .map(|id| ModeChange::new(id, previous.mode(id)))
-                .collect();
-            self.change(&restored);
-            changes.extend(restored.into_iter().map(Change::Mode));
-            let uses: Vec<Change> = self
-                .screens
-                .iter()
-                .map(|screen| &screen.id)
-                .filter(|id| previous.screen(id).used != self.applied.screen(id).used)
-                .map(|id| Change::Use {
-                    id: id.clone(),
-                    used: previous.screen(id).used,
-                })
-                .collect();
-            changes.extend(uses);
-            if previous.arrangement != self.applied.arrangement {
-                changes.push(Change::Arrangement(previous.arrangement.clone()));
-            }
-            let layout_changes: Vec<Change> = changes
-                .iter()
-                .filter(|change| !matches!(change, Change::Mode(_)))
-                .cloned()
-                .collect();
-            self.applied = edited(&self.applied, &edits_of(&self.applied, &layout_changes));
-            let shown: Vec<(String, DisplayMode)> = self
-                .screens
-                .iter()
-                .map(|screen| (screen.id.clone(), screen.showing(&previous)))
-                .collect();
-            self.tried.extend(shown);
+        for screen in self.untried() {
+            let showing = screen.showing(&self.applied);
+            self.applied
+                .change(&screen.id, |display| display.mode = Some(showing));
         }
-        let fallen_back: Vec<ModeChange> = self
-            .untried()
-            .map(|screen| ModeChange {
-                here: self.applied.mode(&screen.id).is_some(),
-                ..ModeChange::new(&screen.id, Some(screen.preferred))
-            })
-            .collect();
-        self.change(&fallen_back);
-        changes.extend(fallen_back.into_iter().map(Change::Mode));
         self.try_showing();
-        changes
+        self.changed(from, Vec::new())
     }
 
-    fn untried(&self) -> impl Iterator<Item = &Screen> {
+    /// Puts the connected displays back as they were before what waits to be kept, and one that
+    /// still shows a mode it never showed before to the one it prefers. Answers what that
+    /// changed.
+    pub(crate) fn revert(&mut self) -> Option<DisplayChange> {
+        let from = self.applied.clone();
+        self.asked = None;
+        if let Some(previous) = self.previous.take() {
+            for screen in &self.screens {
+                let was = previous.display(&screen.id);
+                self.applied.change(&screen.id, |display| {
+                    display.mode = was.mode;
+                    display.used = was.used;
+                });
+                self.tried
+                    .insert(screen.id.clone(), screen.showing(&previous));
+            }
+            for display in &mut self.applied.displays {
+                display.position = None;
+            }
+            for was in &previous.displays {
+                self.applied
+                    .change(&was.id, |display| display.position = was.position);
+            }
+            self.applied.main = previous.main;
+        }
+        let mut fallen_back = Vec::new();
+        for screen in self.untried() {
+            self.applied.change(&screen.id, |display| {
+                if display.mode.replace(screen.preferred).is_some() {
+                    fallen_back.push(screen.id.clone());
+                }
+            });
+        }
+        self.try_showing();
+        self.changed(from, fallen_back)
+    }
+
+    /// The change that made `from` what is applied now, if it is one.
+    fn changed(&self, from: DisplayConfig, fallen_back: Vec<String>) -> Option<DisplayChange> {
+        (from != self.applied).then(|| DisplayChange {
+            from: from.encode(),
+            to: self.applied.encode(),
+            fallen_back,
+        })
+    }
+
+    /// The displays that show a mode they never showed before.
+    fn untried(&self) -> Vec<Screen> {
         self.screens
             .iter()
             .filter(|screen| screen.untried(&self.applied, &self.tried))
+            .cloned()
+            .collect()
     }
 
     fn try_showing(&mut self) {
@@ -223,71 +197,6 @@ impl Guard {
             .collect();
         self.tried.extend(shown);
     }
-
-    fn change(&mut self, changes: &[ModeChange]) {
-        for change in changes {
-            let edit = self.applied.set_mode(&change.id, change.mode);
-            self.applied = edited(&self.applied, &[edit]);
-        }
-    }
-}
-
-pub(crate) fn written(
-    mut landing: Landing<DisplaySettings>,
-    changes: &[Change],
-) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
-    changes
-        .iter()
-        .map(|change| {
-            let this_device = landing.this_device();
-            match change.clone() {
-                Change::Mode(change) => {
-                    let setting = DisplaySettings::mode_setting(&change.id);
-                    let layer = match change.here {
-                        true => SettingsLayer::ThisDevice,
-                        false => setting.layer(&this_device),
-                    };
-                    landing.write(layer, |own| setting.set(own, change.mode))
-                }
-                Change::Use { id, used } => {
-                    let setting = DisplaySettings::used_setting(&id);
-                    landing.write(setting.layer(&this_device), |own| setting.set(own, used))
-                }
-                Change::Arrangement(arrangement) => {
-                    let setting = DisplaySettings::arrangement_setting();
-                    landing.write(setting.layer(&this_device), |own| {
-                        setting.set(own, arrangement)
-                    })
-                }
-            }
-        })
-        .collect()
-}
-
-fn edits_of(settings: &DisplaySettings, changes: &[Change]) -> Vec<Edit> {
-    let mut settings = settings.clone();
-    changes
-        .iter()
-        .map(|change| {
-            let edit = match change {
-                Change::Mode(change) => settings.set_mode(&change.id, change.mode),
-                Change::Use { id, used } => settings.set_used(id, used.clone()),
-                Change::Arrangement(arrangement) => {
-                    DisplaySettings::set_arrangement(arrangement.clone())
-                }
-            };
-            settings = edited(&settings, std::slice::from_ref(&edit));
-            edit
-        })
-        .collect()
-}
-
-pub(crate) fn edited(settings: &DisplaySettings, edits: &[Edit]) -> DisplaySettings {
-    let mut document = Document::new(settings);
-    for edit in edits {
-        document.apply(edit);
-    }
-    document.root()
 }
 
 #[cfg(test)]

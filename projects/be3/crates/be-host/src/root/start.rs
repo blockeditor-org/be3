@@ -123,6 +123,8 @@ pub struct RootStart {
     pub stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
     pub warm_apps: Vec<be_wasm_root_api::WarmApp>,
+    /// What it last had its host keep on the device (`host.kept`).
+    pub kept: Vec<u8>,
 }
 
 /// What a root guest's own work is told when the host draws nothing.
@@ -154,6 +156,7 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
     }
     Ok(root
         .with_warm_apps(start.warm_apps)
+        .with_kept(start.kept)
         .with_capabilities(be_wasm_root_host::Capabilities {
             net: Some(start.net),
             audio: Some(be_host_audio::output()),

@@ -351,8 +351,8 @@ pub const SESSION_SHOWN: &str = "session-shown";
 /// names the block of the session it shows (`block-names`).
 pub const SESSION_NAMED: &str = "session-named:";
 
-/// The page the root opens through its host, followed by why, when the stack's instance refuses
-/// the host's writes to its settings, which the root relays (`be_sdk_root::stack::relay_settings`).
+/// The page the root opens through its host, followed by why, when the stack does not save a
+/// change its host made to the displays' setup (`be_sdk_root::settings::relay`).
 pub const SETTINGS_REFUSED: &str = "settings-refused:";
 
 #[cfg(target_arch = "wasm32")]

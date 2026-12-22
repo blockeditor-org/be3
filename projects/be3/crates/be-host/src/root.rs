@@ -86,6 +86,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use be_host_base::host_state::Kept;
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_layers::LayerList;
 use be_lib_ui_types::ClipItem;
@@ -769,6 +770,7 @@ impl RootShell {
             self.core.data_dir.join(GRANTED_FILES),
             self.stack_start(),
             self.warm_apps(),
+            self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             self.sim.as_ref(),
             self.background,
         ) {
@@ -811,8 +813,6 @@ impl RootShell {
     /// Lets go of what the host kept for the root it ran (`root`, which is gone): what it asked
     /// of the window and the shell it named.
     fn let_go_of_root(&mut self) {
-        // What the host wrote of its settings for the root it applies itself.
-        self.core.drain_display_writes(None);
         self.push.stopped();
         self.next = None;
         self.owes.clear();
@@ -963,8 +963,6 @@ impl RootShell {
         }
         let utc_offset = self.utc_offset();
         let Some(root) = &mut self.root else {
-            // No root to send the host's writes to its settings through: the host applies them.
-            self.core.drain_display_writes(None);
             return;
         };
         // Whether the window has a share sheet, which the root asks before its first frame.
@@ -988,19 +986,6 @@ impl RootShell {
         root.pin_wall_clock(
             beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
         );
-        // The host's writes to the settings it applies itself go to the stack's instance through
-        // the root (`settings-writes`) while the root reaches one; they are applied and kept on
-        // the device either way.
-        let reaches_instance = self
-            .in_step
-            .as_ref()
-            .is_some_and(|in_step| in_step.instance.is_some());
-        match reaches_instance {
-            true => self.core.drain_display_writes(Some(&mut |writes| {
-                root.write_settings(be_wasm_stack_api::SettingsKind::Display, writes)
-            })),
-            false => self.core.drain_display_writes(None),
-        }
         // What drive waits on of the block stack: the host watches which stack the root reaches
         // and its instance's state, asking again once the root answers a change (`served`).
         let seen = self
@@ -1068,7 +1053,7 @@ impl RootShell {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
             utc_offset,
-            preferences: be_sdk_api::ops::encode(&context.preferences()),
+            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(context)),
             windows,
             reports: WindowReport::encode_all(&std::mem::take(&mut self.window_reports)),
             describe: describing,
@@ -1431,6 +1416,11 @@ impl RootShell {
         {
             eprintln!("be-host: the apps in use were not saved: {why:?}");
         }
+        if let Some(kept) = root.take_kept()
+            && let Err(why) = self.core.host_state.keep(Kept::Root, kept)
+        {
+            eprintln!("be-host: what the root keeps was not saved: {why}");
+        }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
         self.requests = Requests {
@@ -1669,6 +1659,7 @@ impl beui::native::Program for RootShell {
             &self.app,
             self.core.data_dir.join(GRANTED_FILES),
             self.dev_workspace.clone(),
+            self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             setup.waker.clone(),
         ) {
             self.stopped(&format!("it did not start: {why}"));
@@ -1749,12 +1740,6 @@ impl beui::native::Program for RootShell {
         };
         for change in told {
             self.tell_lifecycle(change);
-        }
-        // The display settings' preferences (the theme among them) over the system's: the root
-        // is told them as resolved.
-        self.core.sync_ui_settings();
-        if let Some(preferences) = self.core.preferences.take() {
-            context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
         // Programs own their windows' input while the session's editor shows: while an instance
         // the root granted holds the shell (`extension-grant.shell`), which it does only while

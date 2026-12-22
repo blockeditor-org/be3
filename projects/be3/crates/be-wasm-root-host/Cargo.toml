@@ -12,7 +12,6 @@ be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 
 # V8, which runs the root natively. The browser runs it on the page instead
 # (src/web.rs).
@@ -44,8 +43,6 @@ be-sim = { path = "../be-sim" }
 be-host-base = { path = "../be-host-base" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
-be-block = { path = "../be-block" }
-be-block-content = { path = "../be-block-content" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
@@ -54,6 +51,7 @@ be-sdk-root-testing = { path = "../be-sdk-root-testing" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-guest-paced-gpu = { path = "../be-wasm-guest-paced-gpu" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
 beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }

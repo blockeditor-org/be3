@@ -8,7 +8,7 @@ use be_block_content::Root;
 use be_block_content::layered::{Layered, union};
 use be_block_content::setting::Setting;
 pub use be_lib_ui_preferences::{
-    CanvasTouch, DisplayMode, Motion, PreferenceLayer, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, DisplayUse, Motion, PreferenceLayer, Rotation, ThemeKind,
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -47,16 +47,6 @@ impl LockAfter {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
-pub enum ScreenUse {
-    #[default]
-    Desktop,
-    Mirror {
-        of: String,
-    },
-    Off,
-}
-
 /// A screen's settings as they read (`DisplaySettings::screen`): each is kept in a map of its
 /// own, keyed by the screen, so an edit of one never puts back another written meanwhile.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,7 +54,7 @@ pub struct ScreenSettings {
     pub mode: Option<DisplayMode>,
     pub rotation: Option<Rotation>,
     pub scale_percent: Option<u32>,
-    pub used: Option<ScreenUse>,
+    pub used: Option<DisplayUse>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -97,7 +87,7 @@ pub struct DisplaySettings {
     pub screen_modes: Map<String, DisplayMode>,
     pub screen_rotations: Map<String, Rotation>,
     pub screen_scale_percents: Map<String, u32>,
-    pub screen_uses: Map<String, ScreenUse>,
+    pub screen_uses: Map<String, DisplayUse>,
     pub rotate_in_bar: Option<bool>,
     pub screen_off: Option<ScreenOff>,
     pub lock_after: Option<LockAfter>,
@@ -179,7 +169,7 @@ impl DisplaySettings {
             .collect()
     }
 
-    pub fn used(&self, id: &str) -> ScreenUse {
+    pub fn used(&self, id: &str) -> DisplayUse {
         self.screen(id).used.unwrap_or_default()
     }
 
@@ -256,7 +246,7 @@ impl DisplaySettings {
             .into()
     }
 
-    pub fn set_used(&self, id: &str, used: Option<ScreenUse>) -> Edit {
+    pub fn set_used(&self, id: &str, used: Option<DisplayUse>) -> Edit {
         Self::SCREEN_USES
             .put(ObjectId::ROOT, &id.to_owned(), used.as_ref())
             .into()
@@ -389,7 +379,7 @@ impl DisplaySettings {
         .only_on_this_device(Self::keyed_by_connector(id))
     }
 
-    pub fn used_setting(id: &str) -> Setting<Self, ScreenUse> {
+    pub fn used_setting(id: &str) -> Setting<Self, DisplayUse> {
         let (read, write) = (id.to_owned(), id.to_owned());
         Setting::new(
             format!("screen.{id}.use"),
@@ -397,7 +387,7 @@ impl DisplaySettings {
             move |settings: &Self| settings.screen(&read).used,
             move |own: &Self, used| own.set_used(&write, used),
         )
-        .with_default(Some(ScreenUse::Desktop))
+        .with_default(Some(DisplayUse::Desktop))
         .only_on_this_device(true)
     }
 
