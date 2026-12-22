@@ -363,10 +363,11 @@ impl Saved<'_> {
     pub fn require(&self, why: &str) -> Result<String, String> {
         self.stored().or_else(|| self.ask(why)).ok_or_else(|| {
             format!(
-                "{why}\nSet {}, or save {} in {}, or run this at a terminal to be asked for it.",
-                self.variable,
+                "{why}\nSet {variable}, or save {} in {}, or run this at a terminal to be asked for it. \
+                 In a cloud session whose proxy adds the real one, any value does: {variable}=proxy-injected.",
                 self.what,
-                self.path().display()
+                self.path().display(),
+                variable = self.variable,
             )
         })
     }
@@ -377,9 +378,15 @@ impl Saved<'_> {
     }
 }
 
+/// Writes a file only its owner reads, in a directory that, when this makes it, only its owner
+/// opens.
 pub fn save_private(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        let mut directory = std::fs::DirBuilder::new();
+        directory.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut directory, 0o700);
+        directory.create(parent)?;
     }
     let mut partial = path.as_os_str().to_owned();
     partial.push(format!(".{}.partial", std::process::id()));

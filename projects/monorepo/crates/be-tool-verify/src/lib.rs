@@ -354,7 +354,7 @@ impl Run {
         let published = new.and_then(|new| {
             let checkout = std::env::current_dir()
                 .map_err(|error| format!("could not tell the checkout: {error}"))?;
-            be_lib_deps::publish(&checkout, &new)
+            be_lib_deps::CDN.publish(&checkout, &new)
         });
         if let Err(error) = published {
             println!(

@@ -207,7 +207,7 @@ fn pin(repository: &Path) -> Result<()> {
         .iter()
         .map(|(what, sha256, path)| be_lib_deps::Local { what, sha256, path })
         .collect();
-    be_lib_deps::upload(repository, &files)?;
+    be_lib_deps::CDN.upload(repository, &files)?;
     for (_, _, path) in &new {
         let _ = std::fs::remove_file(path);
     }
