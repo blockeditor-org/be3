@@ -801,6 +801,21 @@ pub fn ProgramTab(
     }
 }
 
+/// Snaps `tab`'s window to fill its area once the dock has placed it.
+pub fn open_filling(workspace: Workspace, tab: TabId) {
+    let snapped = StoredCell::new(false);
+    create_effect(move || {
+        let placed = workspace.on_dock_host(tab, |host, tab| host.window_rect(tab));
+        if placed.flatten().is_some() && !snapped.replace(true) {
+            untrack(|| {
+                workspace.on_dock_host(tab, |host, tab| {
+                    host.snap_in_area(tab, DockSnap::Fill);
+                });
+            });
+        }
+    });
+}
+
 #[component]
 pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
     let reach = Vec2::splat(be_sdk_beui::beui::dock_host::styled::HANDLE_REACH);
@@ -815,17 +830,7 @@ pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
         area,
     );
     if opening.is_some_and(|listed| listed.maximized) {
-        let snapped = StoredCell::new(false);
-        create_effect(move || {
-            let placed = workspace.on_dock_host(tab, |host, tab| host.window_rect(tab));
-            if placed.flatten().is_some() && !snapped.replace(true) {
-                untrack(|| {
-                    workspace.on_dock_host(tab, |host, tab| {
-                        host.snap_in_area(tab, DockSnap::Fill);
-                    });
-                });
-            }
-        });
+        open_filling(workspace, tab);
     }
     create_effect(move || untrack(|| workspace.sized(tab)));
     let pane = format!("window.{}", tab.value());

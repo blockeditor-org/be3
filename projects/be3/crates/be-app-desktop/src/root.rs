@@ -30,7 +30,8 @@ use be_sdk_beui::beui::{Modifiers, NodeId, Pos2, Rect, Vec2, pos2, vec2};
 use be_sdk_beui::{Editor, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
-    BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
+    BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace,
+    WorkspaceDialogs, open_filling,
 };
 use uuid::Uuid;
 
@@ -327,6 +328,12 @@ fn block_window(tab: TabId, area: Vec2) -> Rect {
 fn BlockWindow(workspace: Workspace, tab: TabId) -> DockNode {
     let area = container_size().map_or(Vec2::ZERO, |size| size.get_untracked());
     let key = format!("block.{}", tab.value());
+    // An upright screen a window does not fit on at its size has no room beside it for another.
+    // One the dock has placed already came back with the layout, as it was left.
+    let placed = untrack(|| workspace.on_dock_host(tab, |host, tab| host.window_rect(tab)));
+    if area.y > area.x && area.x < WINDOW_SIZE.x && placed.flatten().is_none() {
+        open_filling(workspace, tab);
+    }
     view! {
         <DockWindow id={key.clone()} rect={block_window(tab, area)}>
             <DockPane id={key}>
