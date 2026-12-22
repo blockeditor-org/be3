@@ -62,7 +62,7 @@ pub fn DisclosureTrigger(#[prop(children)] face: Render<DisclosureHandle, NodeId
 
 /// What the [`Disclosure`] it is placed in shows while open, and keeps while closed.
 #[component]
-pub fn DisclosurePanel(children: NodeId) -> NodeId {
+pub fn DisclosurePanel(children: NodeId) -> DynamicSegment<ListItem> {
     let State { open } = State::of("DisclosurePanel");
     view! {
         <KeepAlive>
