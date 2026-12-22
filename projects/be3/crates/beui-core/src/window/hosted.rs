@@ -510,8 +510,8 @@ impl Document {
                     }
                 }
             }
-            if let Some(spec) = node.and_then(|node| self.overlay_window(node)) {
-                heard.push((spec.on_report, report));
+            if let Some(node) = node {
+                heard.push((self.arena.get_as::<OverlayNode>(node).on_report, report));
             }
         }
         let context = self.reactive_scope().context();

@@ -184,7 +184,7 @@ simple whatever that costs in application code. Each layer has a picture of what
   and the rest for free over any tree, and makes a new tree easy to write: the HTML core's DOM,
   rendered on a server or live in a page; beui's retained nodes; and anything else worth
   writing as tags, such as rich text spans, a chat message's action rows, a 3D scene or a game's
-  own GUI (`projects/be3/plans/beui_tree.md`).
+  own GUI (`projects/be3/guides/beui/core.md`).
 - **The cores** are mechanism and little else: layout, paint, hit testing, raw input, who owns a
   finger, focus, stacking and accessibility. The DOM core and the drawn core are both small;
   everything interesting is in unstyled. The drawn core's retained tree is built for beui's

@@ -372,7 +372,6 @@ pub fn Window(
                 }
             },
             fit: fit.get(),
-            on_report: heard,
         })
     });
     // The cover is built in the window's content, a layer beneath it moved into the owner's
@@ -429,6 +428,7 @@ pub fn Window(
             level={level}
             shown_in={shown_in}
             window={spec}
+            on_report={heard}
             contains_focus={traps}
             open={present}
             on_escape={on_escape}

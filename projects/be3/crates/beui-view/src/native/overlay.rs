@@ -33,6 +33,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         on_escape,
         on_press_outside,
         on_closed_with_parent,
@@ -42,6 +43,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     let overlay = with_document(|document| {
         let overlay = document.create_overlay(anchor.get_untracked(), Placement::BELOW_START);
         document.set_overlay_pointer(overlay, pointer);
+        document.set_overlay_on_report(overlay, on_report);
         document.set_overlay_on_escape(overlay, on_escape);
         document.set_overlay_on_press_outside(overlay, on_press_outside);
         overlay

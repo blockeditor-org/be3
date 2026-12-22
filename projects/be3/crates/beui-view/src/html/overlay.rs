@@ -34,13 +34,14 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         pointer,
         beak,
         window,
+        on_report,
         on_escape,
         on_press_outside,
         on_closed_with_parent,
         open,
         content,
     } = props;
-    let _ = (shown_in, window, scrim_radius, bounds);
+    let _ = (shown_in, window, on_report, scrim_radius, bounds);
     let host = create("Overlay", "div");
     let dialog = create("OverlayLayer", "dialog");
     let proxy = create("OverlayAnchor", "div");

@@ -72,7 +72,7 @@ impl Pin {
 
 use beui_types::Placement;
 
-use beui_types::WindowSpec;
+use beui_types::{WindowReport, WindowSpec};
 
 const TIP_RADIUS: f32 = 2.0;
 
@@ -168,6 +168,8 @@ impl Element for BeakNode {
 pub struct OverlayNode {
     pub(crate) content: Option<NodeId>,
     pub(crate) window: Option<WindowSpec>,
+    /// Hears what the host reports of the window it shows the layer as.
+    pub(crate) on_report: Callback<WindowReport>,
     pub(crate) shown_in: Option<WindowId>,
     scrim: NodeOf<FrameNode>,
     dims: bool,
@@ -208,6 +210,7 @@ impl OverlayNode {
         Self {
             content: None,
             window: None,
+            on_report: Callback::empty(),
             shown_in: None,
             scrim,
             dims: false,
@@ -702,6 +705,14 @@ impl Document {
         if reshaped {
             self.layers_changed();
         }
+    }
+
+    pub fn set_overlay_on_report(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        on_report: Callback<WindowReport>,
+    ) {
+        self.arena.touch_mut_as::<OverlayNode>(overlay).on_report = on_report;
     }
 
     pub fn content_of_overlay(&self, node: NodeId) -> Option<NodeId> {

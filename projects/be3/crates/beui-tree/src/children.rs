@@ -90,8 +90,8 @@ impl<T: SlotChild> ChildSegment<T> {
 }
 
 /// How many children a built value fills its place with, as a type: `CountOne`, always one, or
-/// `CountMany`, a run of any other number (one a `Show` without a `fallback` may leave out
-/// among them). It decides which form control flow returns (`Form`).
+/// `CountMany`, a run of any other number (none or one, as a `Show` without a `fallback`
+/// builds, among them). It decides which form control flow returns (`Form`).
 pub trait Count: 'static {
     /// The lazy form control flow of this count returns: `OneOf` or a run (`DynamicSegment`).
     type Form<C: SlotChild>: IntoSegment<C> + ChildValue;
@@ -101,6 +101,7 @@ pub trait Count: 'static {
 
 pub struct CountOne;
 pub struct CountMany;
+
 macro_rules! count {
     ($count:ident, $form:ident, $make:expr) => {
         impl Count for $count {
@@ -410,8 +411,8 @@ impl<T: SlotChild> IntoSegment<T> for Option<OneOf<T>> {
         ChildSegment::Nested(self.map(IntoSegment::into_segment).into_iter().collect())
     }
 }
-/// The child a host node holds and swaps (`OneOf`): what a core's host
-/// mounts.
+
+/// The child a host node holds and swaps (`OneOf`): what a core's host mounts.
 pub struct LazyChild<T: SlotChild>(DynamicSegment<T>);
 
 impl<T: SlotChild> LazyChild<T> {
