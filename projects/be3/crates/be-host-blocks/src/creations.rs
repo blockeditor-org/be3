@@ -147,10 +147,7 @@ impl Creation {
         } = self;
         step_creation(&target.name, commit, progress, || {
             let ready = match target.dialog {
-                true => {
-                    forwarded.dialog_status(editor).answer
-                        == Some(be_sdk_api::DialogAnswer::Accepted)
-                }
+                true => forwarded.answer(editor) == Some(be_sdk_api::DialogAnswer::Accepted),
                 false => forwarded.is_open(editor),
             };
             if !ready {

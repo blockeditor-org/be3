@@ -5,13 +5,13 @@ use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
 use be_sdk_api::debug::debug::guest as debug;
 use be_sdk_api::ops::guest::{Sender, spawn};
 use be_sdk_api::shell::guest as shell;
-use be_sdk_api::shell_types::{MenuSet, ShellMessage, ViewEnd};
+use be_sdk_api::shell_types::{ShellMessage, ViewEnd};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, ChildContent, ChildId, ChildPlacement,
-    ChildPlacements, ChildStatus, DockMessage, DockTabPath, EditorInstanceId, Failure, FrameChrome,
-    FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS, MenuEntry, Occluder, ParentView,
-    ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput, View, ViewId, ViewPlacement,
-    ViewSize, ViewportMetrics,
+    ChildPlacements, ChildStatus, DockMessage, DockTabPath, EditorContext, EditorInstanceId,
+    EditorReport, EditorState, Failure, FrameChrome, FrameReport, HostView, MAX_CHILDREN,
+    MAX_COLLECTION_ITEMS, MenuEntry, Occluder, ParentView, ScreenPlacement, ScreenRequest,
+    ScreenWindow, TimedInput, View, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -43,10 +43,15 @@ pub struct EditorSession {
     /// Opened as a host component: given no frames, so `outbound` passes it instead.
     hosting: bool,
     dragged: Option<(ViewId, Dragged)>,
-    intrinsic: Option<Vec2>,
     artifact: Option<ArtifactState>,
+    /// What the host last said of it.
+    context: EditorContext,
+    /// What it last sent of itself, none before its first, and of each of its views
+    /// (`report_states`).
+    sent: Option<EditorState>,
     sent_menus: std::collections::BTreeMap<ViewId, Vec<MenuEntry>>,
-    sent_card: bool,
+    /// Whether the person ended the full screen it asked for since it last sent what it says.
+    stopped_presenting: bool,
     docks_watched: bool,
     link: crate::link::Link,
     asks: Vec<be_sdk_api::WindowRequest>,
@@ -55,11 +60,7 @@ pub struct EditorSession {
 struct ArtifactState {
     data: Vec<u8>,
     draft: Vec<u8>,
-    described: Option<Vec<u8>>,
-    edited: bool,
     regenerating: Option<Sender<Result<(), Failure>>>,
-    /// The failure last told the host (`artifact-failed`).
-    failure: Option<String>,
 }
 
 impl ArtifactState {
@@ -67,17 +68,13 @@ impl ArtifactState {
         Self {
             draft: data.clone(),
             data,
-            described: None,
-            edited: false,
             regenerating: None,
-            failure: None,
         }
     }
 
     fn settings(&mut self, data: Vec<u8>) {
         self.draft.clone_from(&data);
         self.data = data;
-        self.edited = false;
     }
 }
 
@@ -160,7 +157,6 @@ impl EditorSession {
 
     pub fn adopt(instance: EditorInstanceId, editor: Box<dyn Instance>, host: EditorHost) -> Self {
         host.set_instance(instance);
-        host.tell_focus();
         let module = host.module().unwrap_or_default();
         module.enter(instance, &host);
         Self {
@@ -173,10 +169,11 @@ impl EditorSession {
             own_block: None,
             hosting: false,
             dragged: None,
-            intrinsic: None,
             artifact: None,
+            context: EditorContext::default(),
+            sent: None,
             sent_menus: std::collections::BTreeMap::new(),
-            sent_card: false,
+            stopped_presenting: false,
             docks_watched: false,
             link: crate::link::Link::default(),
             asks: Vec::new(),
@@ -303,16 +300,50 @@ impl EditorSession {
         self.host.set_page_origin(origin);
     }
 
-    pub(crate) fn set_editable(&self, editable: bool) {
-        self.host.set_editable(editable);
-    }
-
     pub(crate) fn set_host_palette(&self, host_palette: bool) {
         self.host.set_host_palette(host_palette);
     }
 
-    pub(crate) fn set_focused_block(&self, focused: crate::host::FocusedBlock) {
-        self.host.set_focused_block(focused);
+    /// Takes what the host says of the editor now: it hears each part that differs from what it
+    /// last heard.
+    pub(crate) fn set_context(&mut self, context: EditorContext) {
+        let held = std::mem::replace(&mut self.context, context.clone());
+        if held.editable != context.editable {
+            self.host.set_editable(context.editable);
+        }
+        if held.presenting != context.presenting {
+            self.host.set_presenting(context.presenting);
+        }
+        if held.focus != context.focus {
+            self.host
+                .set_focused_block(crate::host::FocusedBlock::decode(context.focus));
+        }
+        if held.hosting != context.hosting {
+            self.host.set_hosting(context.hosting);
+        }
+        if let Some(artifact) = &mut self.artifact
+            && artifact.data != context.artifact
+        {
+            artifact.settings(context.artifact);
+            self.host.say(|said| {
+                said.artifact = None;
+                said.artifact_draft = None;
+            });
+        }
+        if held.presence != context.presence {
+            self.presence_visible(context.presence);
+        }
+        if let Some(size) = context.size
+            && held.size != Some(size)
+        {
+            self.editor.resized(size);
+        }
+    }
+
+    /// The person ended the full screen it asked for.
+    pub(crate) fn stop_presenting(&mut self) {
+        self.host.present(false);
+        self.stopped_presenting = true;
     }
 
     pub(crate) fn reveal(&self, at: be_sdk_api::SearchLocation) {
@@ -327,20 +358,12 @@ impl EditorSession {
         self.host.channel(event);
     }
 
-    pub(crate) fn set_hosting(&self, hosting: be_sdk_api::blocks::HostingHere) {
-        self.host.set_hosting(hosting);
-    }
-
     pub(crate) fn show_dialog(&self, block_id: Uuid, dialog: be_sdk_api::ShellDialog) {
         self.host.show_dialog(block_id, dialog);
     }
 
     pub(crate) fn set_view(&self, view: Rect, scale: f32) {
         self.host.set_view(view, scale);
-    }
-
-    pub(crate) fn resized(&mut self, size: Vec2) {
-        self.editor.resized(size);
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
@@ -374,11 +397,10 @@ impl EditorSession {
             .render_clip(serial, format, Box::new(move |data| rendered.send(data)));
     }
 
-    pub(crate) fn set_presenting(&self, presenting: bool) {
-        self.host.set_presenting(presenting);
-    }
-
     pub(crate) fn set_drag(&mut self, dragged: Option<(ViewId, Dragged)>) {
+        if dragged.is_none() {
+            self.host.accept_drag(false);
+        }
         self.dragged = dragged;
     }
 
@@ -412,37 +434,27 @@ impl EditorSession {
     }
 
     pub(crate) fn connect_picker(&mut self, picker: crate::host::PickerRequest) {
-        self.host.set_editable(true);
         self.host.set_picker(picker);
         self.editor.connect(Uuid::nil());
     }
 
     pub(crate) fn connect_rename(&mut self, rename: crate::host::RenameRequest) {
-        self.host.set_editable(true);
         self.host.set_renaming(rename);
         self.editor.connect(Uuid::nil());
     }
 
     pub(crate) fn connect_export(&mut self, export: crate::host::ExportDialogRequest) {
-        self.host.set_editable(true);
         self.editor.connect_export(export);
     }
 
     pub(crate) fn connect_creation(&mut self, template: String) {
-        self.host.set_editable(true);
         self.editor.connect_creation(template);
     }
 
-    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact, data: Vec<u8>) {
-        self.host.set_editable(true);
+    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact) {
+        let data = self.context.artifact.clone();
         self.editor.connect_artifact(artifact, &data);
         self.artifact = Some(ArtifactState::new(data));
-    }
-
-    pub(crate) fn artifact_settings(&mut self, data: Vec<u8>) {
-        if let Some(artifact) = &mut self.artifact {
-            artifact.settings(data);
-        }
     }
 
     pub(crate) fn regenerate_artifact(
@@ -511,6 +523,78 @@ impl EditorSession {
         self.retain_child_statuses();
     }
 
+    /// Brings what the editor says of itself up to date with what it is asked for: its size, and
+    /// what it makes of its artifact. Answers whether it has yet to send that.
+    fn restate(&mut self) -> bool {
+        let intrinsic = self.editor.intrinsic_size();
+        self.host.say(|said| said.intrinsic = intrinsic);
+        if let Some(artifact) = &self.artifact {
+            if self.host.said().artifact.is_none() {
+                let described = match self.editor.describe_artifact(&artifact.data) {
+                    Ok(summary) => ArtifactDescription::Described(summary),
+                    Err(error) => ArtifactDescription::Unreadable(error),
+                };
+                self.host.say(|said| said.artifact = Some(described));
+            }
+            let failure = self.editor.artifact_failure();
+            self.host.say(|said| said.artifact_failure = failure);
+        }
+        self.stopped_presenting || self.sent.as_ref() != Some(&*self.host.said())
+    }
+
+    /// Whether it says something of itself or of a view that it has yet to send.
+    pub(crate) fn owes_report(&mut self) -> bool {
+        self.restate() || self.host.menus() != self.sent_menus
+    }
+
+    /// Adds to `commit` what it says of itself and of its views, where it differs from what it
+    /// last sent.
+    pub fn report_states(&mut self, commit: &mut be_sdk_api::LayoutCommit) {
+        let instance = self.instance;
+        if self.restate() {
+            let state = self.host.said().clone();
+            if std::mem::take(&mut self.stopped_presenting) && state.presents {
+                // It asks for the full screen anew: its host hears that it ended the last first.
+                commit.editors.push(EditorReport {
+                    instance,
+                    opened: self.sent.is_none(),
+                    state: EditorState {
+                        presents: false,
+                        ..state.clone()
+                    },
+                });
+                self.sent = Some(state.clone());
+            }
+            commit.editors.push(EditorReport {
+                instance,
+                opened: self.sent.is_none(),
+                state: state.clone(),
+            });
+            self.sent = Some(state);
+        }
+        let menus = self.host.menus();
+        let gone = self
+            .sent_menus
+            .keys()
+            .filter(|view| !menus.contains_key(view));
+        let changed = menus
+            .iter()
+            .filter(|(view, menu)| self.sent_menus.get(view) != Some(menu))
+            .map(|(view, menu)| (*view, MenuEntry::flatten(menu)));
+        commit
+            .views
+            .extend(
+                changed
+                    .chain(gone.map(|view| (*view, Vec::new())))
+                    .map(|(view, menu)| ViewReport {
+                        instance,
+                        view,
+                        state: be_sdk_api::ViewState { menu },
+                    }),
+            );
+        self.sent_menus = menus;
+    }
+
     pub fn outbound(&mut self) {
         let instance = self.instance;
         // A host component and an artifact instance are given no frame: each takes in what
@@ -530,63 +614,12 @@ impl EditorSession {
         });
         let mut tell: Vec<ShellMessage> = self.host.take_told();
         self.report_stopped(&mut tell);
-        let intrinsic = self.editor.intrinsic_size();
-        if intrinsic != self.intrinsic {
-            self.intrinsic = intrinsic;
-            tell.push(ShellMessage::IntrinsicSize(intrinsic.map(|size| Vec2 {
-                x: size.x,
-                y: size.y,
-            })));
-        }
-        if let Some(artifact) = &mut self.artifact {
-            if artifact.described.as_deref() != Some(artifact.data.as_slice()) {
-                artifact.described = Some(artifact.data.clone());
-                let description = match self.editor.describe_artifact(&artifact.data) {
-                    Ok(summary) => ArtifactDescription::Described(summary),
-                    Err(error) => ArtifactDescription::Unreadable(error),
-                };
-                tell.push(ShellMessage::ArtifactDescribed(description));
-            }
-            if artifact.edited {
-                artifact.edited = false;
-                tell.push(ShellMessage::ArtifactEdited(artifact.draft.clone()));
-            }
-            let failure = self.editor.artifact_failure();
-            if artifact.failure != failure {
-                artifact.failure.clone_from(&failure);
-                tell.push(ShellMessage::ArtifactFailed(failure));
-            }
-            if artifact.regenerating.is_some()
-                && let Some(result) = self.editor.poll_artifact()
-                && let Some(regenerated) = artifact.regenerating.take()
-            {
-                regenerated.send(result.map_err(Failure::Failed));
-            }
-        }
-        let menus = self.host.menus();
-        if self.sent_menus != menus {
-            for (view, menu) in &menus {
-                if self.sent_menus.get(view) != Some(menu) {
-                    tell.push(ShellMessage::Menu(MenuSet {
-                        view: *view,
-                        items: MenuEntry::flatten(menu),
-                    }));
-                }
-            }
-            for view in self.sent_menus.keys() {
-                if !menus.contains_key(view) {
-                    tell.push(ShellMessage::Menu(MenuSet {
-                        view: *view,
-                        items: Vec::new(),
-                    }));
-                }
-            }
-            self.sent_menus = menus;
-        }
-        let card = self.host.card();
-        if self.sent_card != card {
-            tell.push(ShellMessage::ShowCard(card));
-            self.sent_card = card;
+        if let Some(artifact) = &mut self.artifact
+            && artifact.regenerating.is_some()
+            && let Some(result) = self.editor.poll_artifact()
+            && let Some(regenerated) = artifact.regenerating.take()
+        {
+            regenerated.send(result.map_err(Failure::Failed));
         }
         flush(instance, &mut tell);
         for call in self.host.take_acts() {
@@ -906,8 +939,9 @@ impl EditorSession {
             frame.repaint_after = Some(frame.repaint_after.map_or(delay, |held| held.min(delay)));
         }
         if let (Some(artifact), Some(draft)) = (self.artifact.as_mut(), draft) {
-            artifact.edited |= artifact.draft != draft;
+            let unsaved = (draft != artifact.data).then(|| draft.clone());
             artifact.draft = draft;
+            self.host.say(|said| said.artifact_draft = unsaved);
         }
         let (mut placed, mut occluders) = self.host.end_view(view);
         if let Some(anchored) = self.views.get(&view).and_then(|state| state.anchored) {
@@ -922,7 +956,7 @@ impl EditorSession {
         }
         self.host.set_drag(view, None);
         if delivered_drop {
-            self.dragged = None;
+            self.set_drag(None);
         }
         let screen = self.placement(view).map(|placement| placement.screen);
         let content = frame.content.unwrap_or(host);
@@ -1184,3 +1218,6 @@ fn flush(instance: EditorInstanceId, tell: &mut Vec<ShellMessage>) {
         shell::tell(instance, std::mem::take(tell)).detach();
     }
 }
+
+#[cfg(test)]
+mod tests;

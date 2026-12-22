@@ -11,6 +11,7 @@ use be_sdk_api::Catalog;
 use be_sdk_api::ChildStatus;
 use be_sdk_api::DebugTemplate;
 use be_sdk_api::DockUpdate;
+use be_sdk_api::EditorContext;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
 use be_sdk_api::Fonts;
@@ -74,6 +75,7 @@ pub struct Wire {
     input: Watch<Vec<InputBatch>>,
     serving: HashMap<OpId, EditorInstanceId>,
     child_statuses: HashMap<EditorInstanceId, Watch<Vec<ChildStatus>>>,
+    contexts: HashMap<EditorInstanceId, Watch<EditorContext>>,
     docks: HashMap<EditorInstanceId, Watch<Vec<DockUpdate>>>,
     block_types: Watch<Catalog>,
     debug_templates: Watch<Vec<DebugTemplate>>,
@@ -159,6 +161,7 @@ impl Default for Wire {
             input: Watch::default(),
             serving: HashMap::default(),
             child_statuses: HashMap::default(),
+            contexts: HashMap::default(),
             docks: HashMap::default(),
             block_types: Watch::default(),
             debug_templates: Watch::default(),
@@ -221,6 +224,7 @@ impl Wire {
             editor.resource_drop(&mut self.connection);
         }
         self.child_statuses.remove(&instance);
+        self.contexts.remove(&instance);
         self.docks.remove(&instance);
     }
 
@@ -320,6 +324,12 @@ impl Wire {
                         }
                         merged
                     });
+            }
+            EditorCall::Context(context) => {
+                self.contexts
+                    .entry(instance)
+                    .or_default()
+                    .change(connection, |_| *context);
             }
             EditorCall::Dock(update) => {
                 self.docks
@@ -547,6 +557,17 @@ impl Wire {
                     .values_mut()
                     .find(|watch| watch.is(this.op()))
                 {
+                    Some(watch) => watch.next(connection, reply),
+                    None => reply.fail(connection, OpError::Canceled),
+                }
+            }
+            ShellCall::EditorContextWatchNew { resource, instance } => self
+                .contexts
+                .entry(instance)
+                .or_default()
+                .opened(resource.op()),
+            ShellCall::EditorContextWatchNext { this, reply } => {
+                match self.contexts.values_mut().find(|watch| watch.is(this.op())) {
                     Some(watch) => watch.next(connection, reply),
                     None => reply.fail(connection, OpError::Canceled),
                 }
@@ -924,11 +945,13 @@ impl Wire {
                     heard.push(Heard::Withdrawn(op));
                 }
                 let watched = self.child_statuses.values().any(|watch| watch.is(op))
+                    || self.contexts.values().any(|watch| watch.is(op))
                     || self.docks.values().any(|watch| watch.is(op))
                     || self.published.contains_key(&op)
                     || self.block_types.is(op)
                     || self.debug_templates.is(op);
                 self.child_statuses.retain(|_, watch| !watch.is(op));
+                self.contexts.retain(|_, watch| !watch.is(op));
                 self.docks.retain(|_, watch| !watch.is(op));
                 if let Some((instance, open, _)) = self.published.remove(&op)
                     && !self

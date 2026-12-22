@@ -170,10 +170,13 @@ fn opening(editor: [u8; 16]) -> Opening {
             block_id: [1; 16],
             block_type: [2; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..be_sdk_api::EditorContext::default()
+        },
     }
 }
 
