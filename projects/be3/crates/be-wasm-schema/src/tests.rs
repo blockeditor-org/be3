@@ -290,6 +290,48 @@ struct Everything {
     wide: Vec<u128>,
 }
 
+/// One of each kind of value.
+fn everything() -> Everything {
+    Everything {
+        flag: true,
+        small: 200,
+        negative: -12345,
+        huge: u128::MAX - 3,
+        letter: 'é',
+        ratio: 0.25,
+        id: Id(42),
+        key: [9, 8, 7, 6],
+        chunks: vec![vec![], vec![1], vec![2, 3]],
+        names: BTreeMap::from([("x".to_owned(), vec![255]), ("y".to_owned(), vec![])]),
+        counts: HashMap::from([("a".to_owned(), 1), ("b".to_owned(), 0)]),
+        seen: BTreeSet::from([3, 1, 2]),
+        tags: HashSet::from(["red".to_owned(), "blue".to_owned()]),
+        pair: (1, "one".into()),
+        triple: (true, -2, None),
+        pairs: Pair {
+            first: "a".into(),
+            second: "b".into(),
+        },
+        shape: ShapeV2::Square {
+            side: -1.0,
+            label: "s".into(),
+        },
+        boxed: Box::new(PersonV1 {
+            name: String::new(),
+            age: 0,
+        }),
+        shared: std::sync::Arc::new("shared".into()),
+        nothing: Nothing,
+        unit: (),
+        nonzero: std::num::NonZeroU32::new(9).unwrap(),
+        waited: Duration::new(3, 250),
+        uuid: Uuid::from_u128(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
+        letters: vec!['a', 'ß', '🦀'],
+        flags: vec![false, true],
+        wide: vec![1, u128::MAX],
+    }
+}
+
 fn person_v2() -> PersonV2 {
     PersonV2 {
         name: "Ada".into(),
@@ -365,6 +407,7 @@ mod numbers_are_fixed_width_and_their_lists_are_their_memory;
 mod shapes_read_back_as_they_are_written;
 mod shared_text_and_lists_read_back;
 mod some_of_a_default_is_not_none;
+mod the_encoding_changes_only_with_its_version;
 mod the_length_is_known_before_writing;
 mod the_lockfile_numbers_a_frozen_type;
 mod the_same_value_is_always_the_same_bytes;
