@@ -347,10 +347,18 @@ impl Shared {
                 wire.call(instance, move |session| session.set_context(context));
             });
             let events = with_parent(under, shell::EditorEventsWatch::new);
-            while let Ok(events) = events.next().await {
-                for event in events {
-                    self.happened(under, instance, event);
+            let ended = loop {
+                match events.next().await {
+                    Ok(events) => {
+                        for event in events {
+                            self.happened(under, instance, event);
+                        }
+                    }
+                    Err(error) => break error,
                 }
+            };
+            if ended != OpError::Canceled {
+                return;
             }
         }
     }

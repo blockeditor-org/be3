@@ -1231,6 +1231,9 @@ pub mod types {
         pub source: BlockId,
         /// The exporter of the source's editor that makes it.
         pub exporter: String,
+        /// Whether it shows the artifact's settings, in the dialog that changes them, rather than
+        /// keeping the artifact made.
+        pub settings: bool,
     }
 
     /// The Export dialog of a block another editor placed as a child

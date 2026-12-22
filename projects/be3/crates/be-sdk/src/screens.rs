@@ -657,7 +657,7 @@ impl Screens {
     /// Lets go of the session of `instance`, once it sent what it has yet to say.
     fn let_go(&mut self, instance: EditorInstanceId) {
         if let Some(mut session) = self.sessions.remove(&instance) {
-            session.outbound();
+            session.close();
         }
         self.views.forget(instance);
         self.opened.retain(|request| request.instance != instance);
@@ -727,12 +727,15 @@ impl Screens {
                 block: Uuid::from_bytes(open.block_id),
                 sheet: open.sheet,
             }),
-            OpeningKind::Artifact(open) => session.connect_artifact(crate::Artifact {
-                block_id: Uuid::from_bytes(open.block_id),
-                block_type: Uuid::from_bytes(open.block_type),
-                source: Uuid::from_bytes(open.source),
-                exporter: open.exporter,
-            }),
+            OpeningKind::Artifact(open) => session.connect_artifact(
+                crate::Artifact {
+                    block_id: Uuid::from_bytes(open.block_id),
+                    block_type: Uuid::from_bytes(open.block_type),
+                    source: Uuid::from_bytes(open.source),
+                    exporter: open.exporter,
+                },
+                open.settings,
+            ),
             OpeningKind::Export(open) => session.connect_export(crate::host::ExportDialogRequest {
                 source: Uuid::from_bytes(open.block_id),
                 source_type: Uuid::from_bytes(open.block_type),

@@ -465,7 +465,7 @@ impl Headless {
             ),
             Kind::Exporter(exporter) => app.open_artifact(
                 EditorInstanceId(key),
-                InstanceRole::Artifact(exporter.editor, exporter.block, exporter.source),
+                InstanceRole::Artifact(exporter.editor, exporter.block, exporter.source, false),
                 &exporter.exporter,
                 &exporter.data,
                 client,

@@ -315,7 +315,7 @@ pub(crate) fn ExporterSettings(
     }
 }
 
-/// The artifact an artifact instance with no view keeps made (`Instance::connect_artifact`): while it runs,
+/// The artifact an artifact instance keeps made (`Instance::connect_artifact`): while it runs,
 /// it makes the artifact again from the settings last applied whenever its source changes,
 /// and replaces the artifact's content when what it makes differs. It writes only the content,
 /// the fingerprint of it (`ARTIFACT_MADE`) and the name an exporter keeps: never `ARTIFACT`,

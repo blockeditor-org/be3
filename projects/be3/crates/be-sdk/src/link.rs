@@ -37,6 +37,8 @@ pub(crate) struct Link {
     watches: BTreeMap<Subject, Rc<blocks::BlockWatch>>,
     searches: BTreeMap<crate::Search, Rc<blocks::SearchWatch>>,
     shows: Option<Rc<blocks::ShowRequests>>,
+    /// Whether its editor closes, so what is left goes now, however far past the window.
+    closing: bool,
 }
 
 /// What one `block-watch` follows (`block-subject`).
@@ -163,6 +165,11 @@ impl Link {
 
     fn under<R>(&self, run: impl FnOnce() -> R) -> R {
         under(self.instance, run)
+    }
+
+    /// Its editor closes: `exchange` holds nothing back for a window that opens again.
+    pub(crate) fn close(&mut self) {
+        self.closing = true;
     }
 
     pub(crate) fn exchange(&mut self, instance: EditorInstanceId, host: &EditorHost) {
@@ -317,7 +324,7 @@ impl Link {
             self.hold(host, own, block_type);
         }
         let held = self.replicas.get(&target)?;
-        if !held.window.get().open() {
+        if !self.closing && !held.window.get().open() {
             return Some(message);
         }
         let frame = message.encode();

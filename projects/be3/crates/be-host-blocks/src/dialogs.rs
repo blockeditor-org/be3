@@ -33,7 +33,7 @@ impl Dialog {
             Self::Rename(block, sheet) => InstanceRole::Rename(editor, *block, *sheet),
             Self::Export(block, _) => InstanceRole::Export(editor, *block),
             Self::ArtifactSettings(block, source, ..) => {
-                InstanceRole::Artifact(editor, *block, *source)
+                InstanceRole::Artifact(editor, *block, *source, true)
             }
         }
     }
