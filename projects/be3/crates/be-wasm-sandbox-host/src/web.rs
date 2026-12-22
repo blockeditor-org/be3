@@ -258,9 +258,10 @@ impl Shipped {
         Self(be_wasm_guest_host::web::absolute("./"))
     }
 
-    /// The URL of the file at `path` (`shipped_path`).
-    pub fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.0)
+    /// The URL of the file at `path`, which must be a plain relative path (`shipped_path`).
+    pub fn url(&self, path: &str) -> Result<String, String> {
+        be_wasm_guest_host::shipped_path(path)?;
+        Ok(format!("{}{path}", self.0))
     }
 }
 
@@ -369,6 +370,7 @@ pub fn granted_sandbox(
         host: Host {
             shipped: Shipped(get("shipped").as_string().ok_or_else(malformed)?),
             sound,
+            files: be_wasm_guest_host::web::ReachFiles::from_sandbox(value),
         },
         modules: Modules::Handed(modules),
         instances: number("instances")? as u32,
@@ -541,7 +543,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let extension = host.shipped.url(match display {
         Some(()) => DISPLAY_EXTENSION,
         None => EXTENSION,
-    });
+    })?;
     let runs = match pure {
         Some(seed) => Runs::Pure(seed),
         // Its worker serves its grants from the start, none or some, so those given later join
@@ -556,7 +558,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 files: grants
                     .files
                     .as_ref()
-                    .map(|directory| directory.to_string_lossy().into_owned()),
+                    .map(|directory| (directory.to_string_lossy().into_owned(), host.files)),
                 sandbox: grants.sandbox.as_ref().map(sandbox_value),
             },
         },
@@ -565,7 +567,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let url;
     let code = match &source {
         Source::Shipped(path) => {
-            url = host.shipped.url(path);
+            url = host.shipped.url(path)?;
             Code::Url(&url)
         }
         Source::Compiled(Module { compiled, .. }) => {
@@ -677,7 +679,12 @@ impl Instance {
                     self.audio = given;
                     let sound = given.then(|| (self.sound)()).flatten();
                     match self.worker.channel.regrant_audio(sound.as_ref()) {
-                        Ok(port) => transfer = port.map(JsValue::from),
+                        Ok(port) => {
+                            if let Some(port) = &port {
+                                set("value", port);
+                            }
+                            transfer = port;
+                        }
                         Err(why) => {
                             self.failure.get_or_insert(why);
                             continue;
@@ -687,7 +694,15 @@ impl Instance {
                 }
                 Regrant::Sandbox(holds) => {
                     if let Some(holds) = &holds {
-                        set("value", &sandbox_value(holds));
+                        let sandbox = sandbox_value(holds);
+                        match self.worker.channel.nest_files(&sandbox) {
+                            Ok(port) => transfer = port,
+                            Err(why) => {
+                                self.failure.get_or_insert(why);
+                                continue;
+                            }
+                        }
+                        set("value", &sandbox);
                     }
                     ("sandbox", holds.is_some())
                 }
@@ -699,10 +714,11 @@ impl Instance {
             };
             set("what", &what.into());
             set("given", &given.into());
-            if let Some(port) = &transfer {
-                set("value", port);
+            let transfer = transfer.as_ref().map(AsRef::as_ref);
+            if !self.worker.channel().post(&message, transfer) {
+                self.failure
+                    .get_or_insert_with(|| "its worker could not be told of a grant".to_owned());
             }
-            self.worker.channel().post(&message, transfer.as_ref());
         }
     }
 

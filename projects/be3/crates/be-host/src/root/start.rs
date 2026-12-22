@@ -64,6 +64,7 @@ pub(crate) fn root_holds(granted: std::path::PathBuf) -> Holds {
         host: Host {
             shipped: be_wasm_sandbox_host::Shipped::beside_page(),
             sound: || Some(be_wasm_guest_host::web::Sound::Page),
+            files: Default::default(),
         },
         modules: Modules::Shipped,
         instances: INSTANCES,
@@ -107,6 +108,7 @@ pub struct RootStart {
 /// host's fonts; and holding what `start` says, with timers on the frame clock.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Root, String> {
+    be_wasm_guest_host::shipped_path(root)?;
     let host = be_wasm_host::Host::drawing(start.display.clone())?;
     let holds = root_holds(start.net, start.granted, start.clock, start.display, start.platform);
     // The root's own sleeps and monotonic clock follow the host's frame clock, as the timers it

@@ -27,7 +27,8 @@ impl Remap {
         self.read
     }
 
-    /// What the remapper block runs: none while the settings name none, or it names nothing.
+    /// What the remapper block runs: none while the settings name none, or it names nothing or an
+    /// app that remaps no input.
     pub fn run(&self) -> Option<&RemapRun> {
         self.run.as_ref()
     }
@@ -72,6 +73,12 @@ impl Remap {
             .and_then(|document| {
                 let remapper = document.root();
                 let (app, module, config) = remapper.runs()?;
+                if !be_host_stack::apps::remaps_input(app) {
+                    be_host_base::notices::report(format!(
+                        "The input remaps name {app}, which is not an app that remaps input."
+                    ));
+                    return None;
+                }
                 Some(RemapRun {
                     app: app.to_owned(),
                     module: module.to_owned(),

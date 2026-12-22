@@ -217,7 +217,7 @@ impl Root {
     /// one per page, so another is refused until it is dropped. A pure root that imports
     /// anything else (a malformed one) is linked too, and fails with what app.js says of it.
     pub async fn load(path: &str, holds: Holds) -> Result<Self, String> {
-        let url = absolute(&holds.host.shipped.url(path))?;
+        let url = absolute(&holds.host.shipped.url(path)?)?;
         let bytes = fetched(&url).await?;
         let module: WebAssembly::Module = JsFuture::from(WebAssembly::compile(&bytes))
             .await
@@ -1384,9 +1384,11 @@ impl Inline for PageGuest {
         let url = core.sandbox.host().shipped.url(path);
         let id = core.guest.id;
         wasm_bindgen_futures::spawn_local(async move {
-            let read = fetched(&url)
-                .await
-                .map(|bytes| Uint8Array::new(&bytes).to_vec());
+            let read = match url {
+                Ok(url) => fetched(&url).await,
+                Err(why) => Err(why),
+            };
+            let read = read.map(|bytes| Uint8Array::new(&bytes).to_vec());
             if let Some(shared) = root(id) {
                 reply.send(&mut shared.core.borrow_mut().connection, &read);
                 ring(id);

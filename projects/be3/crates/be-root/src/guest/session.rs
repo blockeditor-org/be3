@@ -359,11 +359,26 @@ impl Root {
 
     /// Shows a toast of its own saying `what` failed for `why`, with Copy report.
     pub(super) fn toast_failure(&self, what: &str, why: &str) {
+        self.toast_own(what, why, None);
+    }
+
+    /// Shows a toast as `toast_failure` does, with Retry, and waits until the person asks for it
+    /// again. Shown once the root's toasts are, which nothing is before its first frame.
+    pub(super) async fn retry_failure(&self, what: &str, why: &str) {
+        while self.toasts.borrow().is_none() {
+            be_sdk_root::next_frame().await;
+        }
+        let (retry, asked) = be_wasm_ops::guest::oneshot();
+        self.toast_own(what, why, Some(retry));
+        asked.await;
+    }
+
+    fn toast_own(&self, what: &str, why: &str, retry: Option<be_wasm_ops::guest::Sender<()>>) {
         if let (Some(surface), Some(own)) = (&mut *self.toasts.borrow_mut(), self.own_toasts.get())
         {
             surface.enter(|| {
                 own.update(|own| {
-                    let toast = super::notices::failure_toast(own, what, why);
+                    let toast = super::notices::failure_toast(own, what, why, retry);
                     own.push(toast);
                 });
             });

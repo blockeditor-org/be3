@@ -6,6 +6,14 @@ use super::*;
 
 mod the_remapper_block_the_input_settings_name_is_read_and_read_again_as_it_changes;
 
+/// The manifest of the app `be3.NAME`, whose one editor edits `edits`.
+fn manifest(name: &str, edits: &str) -> String {
+    let id = Uuid::new_v4();
+    format!(
+        r#"{{"id":"be3.{name}","name":"{name}","version":"0.1.0","entry_point":"{name}.wasm","editors":{{"{name}":{{"id":"{id}","edits":"{edits}","display_name":"{name}","icon":"x","views":["Main"]}}}}}}"#
+    )
+}
+
 /// Blocks a test holds: each one's content, if it is loaded.
 #[derive(Default)]
 struct Blocks(HashMap<Uuid, be_host_stack::Content>);

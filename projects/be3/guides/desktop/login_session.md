@@ -21,7 +21,8 @@ one is there, and the screenshot portal's `be-host.portal` and `be-host-portals.
 `PREFIX/lib/be-host/installed.json` records, leaving anything someone changed since.
 
 - It installs exactly the files the program's stage (projects/monorepo/crates/be-tool-buck) listed in `program-files.txt`, and refuses
-  a directory without that list or `apps.json`.
+  a directory without that list, its root (`be_root.wasm`) or an app in
+  `apps.json` whose module is there.
 - `src/login_session/install.rs` plans every change and `install/changes.rs` checks each
   destination can be written before anything is. Without root it reruns under sudo; with a prefix
   of one's own (`~/.local`) only the files outside it go through sudo
