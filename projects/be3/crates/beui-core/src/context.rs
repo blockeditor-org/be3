@@ -1041,16 +1041,6 @@ impl Context {
         result
     }
 
-    pub fn zoom_factor(&self) -> f32 {
-        self.inner.scale.zoom()
-    }
-
-    pub fn set_zoom_factor(&self, zoom: f32) {
-        if self.inner.scale.set_zoom(zoom) {
-            self.request_repaint();
-        }
-    }
-
     fn apply_pixels_per_point(&self) {
         let window = self.inner.input.borrow().pointer.window;
         let before = self.window_pixels_per_point(window);

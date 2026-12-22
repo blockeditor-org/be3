@@ -34,7 +34,7 @@ pub enum DisplayUse {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 /// How the displays are arranged (`plan.rs`, then `layout::arrange`). A display's
-/// scale comes from `scales`, else `BEUI_SCALE`, else `density.rs`'s guess from
+/// scale comes from `scales`, else `density.rs`'s guess from
 /// its physical size. `places` are kept while a display shares an edge with one
 /// placed before it and overlaps none, else moved to the nearest place that does;
 /// an unplaced display goes right of the rest.

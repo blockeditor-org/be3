@@ -15,7 +15,11 @@ fn a_resting_pointer_stays_on_the_same_pixel_when_the_zoom_changes() {
             .input(|input| input.pointer.mouse())
     };
     assert_eq!(mouse(&intaken), Some(pos2(40.0, 20.0)));
-    intaken.runner.context().set_zoom_factor(2.0);
+    intaken
+        .runner
+        .context()
+        .simulation()
+        .set_pixels_per_point(Some(2.0));
     intaken.frame(1.0, []);
     assert_eq!(
         mouse(&intaken),

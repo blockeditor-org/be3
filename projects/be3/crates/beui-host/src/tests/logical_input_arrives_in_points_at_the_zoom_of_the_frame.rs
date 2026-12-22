@@ -5,7 +5,11 @@ use beui_runner::Incoming;
 #[test]
 fn logical_input_arrives_in_points_at_the_zoom_of_the_frame() {
     let mut intaken = Intaken::new();
-    intaken.runner.context().set_zoom_factor(2.0);
+    intaken
+        .runner
+        .context()
+        .simulation()
+        .set_pixels_per_point(Some(4.0));
     let seen = intaken.frame(
         2.0,
         [

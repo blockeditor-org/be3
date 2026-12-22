@@ -42,7 +42,10 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
         )
         .expect("the renderer loads");
     runner.windows()[0].reports.scaled(1.5);
-    runner.context().set_zoom_factor(2.0);
+    runner
+        .context()
+        .simulation()
+        .set_pixels_per_point(Some(3.0));
     let mut window = Window(Vec::new());
 
     runner.frame(&mut window, SafeArea::default());
@@ -59,7 +62,7 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
         "an unchanged window is not told again"
     );
 
-    runner.context().set_zoom_factor(1.0);
+    runner.context().simulation().set_pixels_per_point(None);
     runner.frame(&mut window, SafeArea::default());
     assert_eq!(
         std::mem::take(&mut window.0),
