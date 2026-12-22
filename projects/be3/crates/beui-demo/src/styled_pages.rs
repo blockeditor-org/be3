@@ -2906,7 +2906,7 @@ fn HeldPopover() -> NodeId {
                     @test_id="demo.held-popover"
                     on_click={move || open.set(true)}
                 />
-                <PopoverPopup over=place open>|_popup: PopupHandle|
+                <PopoverPopup label="Held popover" over=place open>|_popup: PopupHandle|
                     <Text>"Escape or a press outside closes this."</Text>
                 </PopoverPopup>
             </List>

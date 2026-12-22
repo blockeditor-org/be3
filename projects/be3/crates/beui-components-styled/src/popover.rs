@@ -48,10 +48,11 @@ pub fn Popover(
     }
 }
 
-/// A popover with no button of its own, over the middle of `over`. What is around it still takes
+/// A popover with no button of its own, a dialog named by `label` over the middle of `over`. What is around it still takes
 /// presses, and one closes it.
 #[component]
 pub fn PopoverPopup(
+    label: Prop<String>,
     over: Prop<OverlayAnchor>,
     #[prop(default = PANEL_MAX_WIDTH)] max_width: Prop<Size>,
     open: Binding<bool>,
@@ -59,14 +60,18 @@ pub fn PopoverPopup(
 ) -> NodeId {
     let max_width = create_memo(move || Some(max_width.get()));
     view! {
-        <Anchored
-            anchor=over
-            placement=Placement::CenterOn
-            policy=LayerPolicy::Pass
-            open
-        >|popup: PopupHandle|
-            <PopupFace popup max_width={max_width}>|| { content.call(popup) }</PopupFace>
-        </Anchored>
+        <unstyled::Popover label open>||
+            <Anchored
+                anchor=over
+                placement=Placement::CenterOn
+                policy=LayerPolicy::Pass
+                open
+            >|popup: PopupHandle|
+                <PopupFace popup max_width={max_width}>||
+                    <unstyled::PopoverPanel>{content.call(popup)}</unstyled::PopoverPanel>
+                </PopupFace>
+            </Anchored>
+        </unstyled::Popover>
     }
 }
 
