@@ -61,7 +61,11 @@ be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-bundle = { path = "../be-type-bundle" }
 be-type-chat = { path = "../be-type-chat" }
 be-server = { path = "../be-server" }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync"] }
+# The mirror a deployed `be` downloads its release from, over TLS with a certificate made here.
+ed25519-dalek = { workspace = true, features = ["pkcs8"] }
+tokio-rustls = { workspace = true, features = ["ring"] }
+x509-cert = { workspace = true, features = ["builder"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync"] }
 be-type-workspace = { path = "../be-type-workspace" }
 
 [lints]

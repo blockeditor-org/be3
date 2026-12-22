@@ -1,5 +1,5 @@
 load("@root//projects/be3/buck:packages.bzl", "app_packages")
-load("@root//projects/be3/buck/program:defs.bzl", "program")
+load("@root//projects/be3/buck/program:defs.bzl", "bundle_hashes", "program")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
 
 cargo_package()
@@ -22,12 +22,31 @@ program(
     modules = ["//projects/be3/crates/be-app-{}:module".format(app) for app in HOST_APPS],
 )
 
+# What a deploy publishes of a release that `be` reads, with the text app as its one app: its
+# manifest, its type module and the list of their hashes.
+program(
+    name = "test-release",
+    app_types = ["//projects/be3/crates/be-app-text:types"],
+    index = True,
+    manifests = ["//projects/be3/crates/be-app-text:manifest"],
+    modules = [None],
+)
+
+bundle_hashes(
+    name = "test-release-hashes",
+    dir = ":test-release",
+)
+
 # The tests name block types from every editor's manifest, as a `be` with every app
-# beside it does, and read the counter's modules from :test-host-apps.
+# beside it does, and read the counter's modules from :test-host-apps. One runs `be` itself
+# as a deploy ships it, against :test-release.
 cargo_test(
     env = {
+        "BE": "$(location :bin)",
         "BE_BUNDLE": "$(location :test-host-apps)",
         "EDITOR_MANIFESTS": "$(location //projects/be3/crates/be-sdk-manifest:editor-manifests)",
+        "RELEASE": "$(location :test-release)",
+        "RELEASE_HASHES": "$(location :test-release-hashes)",
     },
 )
 

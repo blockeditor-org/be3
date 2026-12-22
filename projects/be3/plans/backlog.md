@@ -21,12 +21,10 @@ Fixed items are removed as they land.
 
 ## 22. Headless runtime
 
-- **A deployed `be` running apps.** Reading manifests and type modules from a
-  deployed `be`'s release (checked against the `app-hashes.json` its
-  `build-info.json` pins) and `be BLOCK host` have run only against apps staged
-  beside a `be` built here, never a real deploy: only releases deployed after
-  them name their `apps`. Done when a deployed `be` has read a block type and
-  hosted a block from its release, or a test serves a release as the mirror does.
+- **A deployed `be` hosting a block.** `be BLOCK host` has run only against apps staged beside a
+  `be` built here, never against a release. Done when a test hosts a block through a deployed
+  `be`, its app read from a release served as the mirror does, as
+  `a_deployed_be_reads_a_block_through_its_releases_type_module` reads a type module.
 
 ## 40. The desktop picker by keyboard
 
