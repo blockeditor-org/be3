@@ -236,6 +236,19 @@ impl std::ops::Neg for Sides {
     }
 }
 
+impl std::ops::Add for Sides {
+    type Output = Sides;
+
+    fn add(self, other: Sides) -> Sides {
+        Sides::new(
+            self.left + other.left,
+            self.top + other.top,
+            self.right + other.right,
+            self.bottom + other.bottom,
+        )
+    }
+}
+
 impl Sides {
     pub const ZERO: Sides = Sides::all(0.0);
 

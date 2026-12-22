@@ -1,0 +1,31 @@
+# A frame that takes the insets it is offered reaches out to the edge they were cut from: over
+# both of its card's sides wherever it is in the card's list, and over the top or bottom too as
+# the first or last. A frame measures as part of what it reaches past, so a half is half the card.
+clock stop
+wait 'First 0,0 to 200,30 of 200x170'
+wait 'Middle 0,36 to 200,56 of 200x170'
+wait 'Half 0,62 to 100,82 of 200x170'
+# Through the padding of a section too: its own 5 and the card's 10.
+wait 'Nested 0,88 to 200,108 of 200x170'
+# The last cell of a row reaches the right, and one ending the last row the bottom.
+wait 'Cell 100,114 to 200,134 of 200x170'
+wait 'Last 103,140 to 200,170 of 200x170'
+wait 'Taken 10 10 10 0'
+# More padding is more to take, and what reached the edges still does.
+click '#insets.wide'
+wait 'Taken 20 20 20 0'
+wait 'First 0,0 to 200,30 of 200x180'
+wait 'Nested 0,88 to 200,108 of 200x180'
+click '#insets.wide'
+wait 'Taken 10 10 10 0'
+# One shown above the first takes the top from it.
+click '#insets.lead'
+wait 'Taken 10 0 10 0'
+wait 'First 0,24 to 200,54 of 200x194'
+click '#insets.lead'
+wait 'First 0,0 to 200,30 of 200x170'
+# A section with a fill is a surface: what it holds reaches its edges, not the card's.
+click '#insets.fill'
+wait 'Nested 10,88 to 190,108 of 200x170'
+click '#insets.fill'
+wait 'Nested 0,88 to 200,108 of 200x170'

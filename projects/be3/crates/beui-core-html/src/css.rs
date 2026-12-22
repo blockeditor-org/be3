@@ -113,17 +113,27 @@ pub struct Length {
     pub max: Option<String>,
 }
 
-pub fn extent(extent: Extent) -> Length {
+/// The styles that give a frame of `extent` its length, less the insets it has `taken`: what its
+/// slot takes of them in its parent (`document::create_reaching`).
+pub fn extent(extent: Extent, taken: f32) -> Length {
+    let less = |length: f32| px((length - taken).max(0.0));
     let size = match (extent.exact, extent.fraction, extent.max) {
-        (Some(exact), _, _) => Some(px(exact)),
-        (None, Some(fraction), _) => Some(format!("{}%", number(fraction * 100.0))),
+        (Some(exact), _, _) => Some(less(exact)),
+        (None, Some(fraction), _) if taken == 0.0 => {
+            Some(format!("{}%", number(fraction * 100.0)))
+        }
+        (None, Some(fraction), _) => Some(format!(
+            "calc({}% - {})",
+            number(fraction * 100.0),
+            px((1.0 - fraction) * taken)
+        )),
         (None, None, Some(_)) => Some("100%".to_owned()),
         (None, None, None) => None,
     };
     Length {
         size,
-        min: extent.min.map(px),
-        max: extent.max.map(px),
+        min: extent.min.map(less),
+        max: extent.max.map(less),
     }
 }
 

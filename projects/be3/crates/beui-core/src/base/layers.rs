@@ -7,7 +7,7 @@ use crate::painter::Painter;
 use beui_tree::child_list::ChildList;
 use beui_types::Direction;
 use beui_types::NodeId;
-use beui_types::{Rect, Vec2};
+use beui_types::{Rect, Sides, Vec2};
 
 #[derive(Default)]
 pub struct LayersNode {
@@ -87,6 +87,12 @@ impl Element for LayersNode {
 
     fn remove_child(&mut self, child: NodeId) {
         crate::child_list::remove_hosted(self, child);
+    }
+
+    fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        for item in self.items.iter() {
+            offer(*item, offered);
+        }
     }
 
     fn kind(&self) -> &'static str {

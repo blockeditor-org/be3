@@ -18,7 +18,9 @@ use beui::styled::Glide;
 use beui::unstyled::FirstFit;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::Window;
-use beui::{Align, Align2, Corners, Dismiss, Extent, Justify, Outline, Placement, Track};
+use beui::{
+    Align, Align2, Corners, Dismiss, Extent, InsetSides, Justify, Outline, Placement, Track,
+};
 use beui::{Color, Pos2, vec2};
 use beui::{FillRule, LineCap, LineJoin, Path, Stroke};
 use beui::{Overflow, TextLayout, WrapAt};
@@ -52,6 +54,31 @@ pub(crate) fn FramesPage() -> NodeId {
             </Sample>
             <Sample title="Size limits and aspect ratio" code={vec![FrameSizes::SOURCE]}>
                 <FrameSizes />
+            </Sample>
+            <Sample
+                title="Insets"
+                code={vec![
+                    MiddlePicture::SOURCE,
+                    TopPicture::SOURCE,
+                    NestedPicture::SOURCE,
+                    CardInACard::SOURCE,
+                    ScrollInACard::SOURCE,
+                    HighlightedRow::SOURCE,
+                ]}
+            >
+                <Grid
+                    @test_id="demo.frames.insets"
+                    columns={vec![Track::Fraction(1.0); 2]}
+                    column_spacing={ROW_SPACING.px()}
+                    row_spacing={ROW_SPACING.px()}
+                >
+                    <MiddlePicture />
+                    <TopPicture />
+                    <NestedPicture />
+                    <CardInACard />
+                    <ScrollInACard />
+                    <HighlightedRow />
+                </Grid>
             </Sample>
         </ScrollPage>
     }
@@ -139,6 +166,136 @@ fn FrameSizes() -> NodeId {
                 radius={Radius::Md.px()}
             />
         </List>
+    }
+}
+
+/// A padded card, for what reaches into its padding.
+#[component]
+fn InsetCard(children: Children<ListItem>) -> NodeId {
+    let theme = use_theme();
+    view! {
+        <Frame fill={theme.control} radius={Radius::Md.px()} padding=16.0>
+            <List spacing={ROW_SPACING.px()}>{children}</List>
+        </Frame>
+    }
+}
+
+/// A picture between two paragraphs, out to both sides of what holds it.
+#[sample]
+#[component]
+fn MiddlePicture() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame takes_insets={InsetSides::HORIZONTAL} height=BADGE fill={theme.accent} />
+            <Text color={theme.text}>"In the padding"</Text>
+        </InsetCard>
+    }
+}
+
+/// A picture that comes first, out to the top too.
+#[sample]
+#[component]
+fn TopPicture() -> NodeId {
+    let theme = use_theme();
+    let corners = Corners::new(Radius::Md.px(), Radius::Md.px(), 0.0, 0.0);
+    view! {
+        <InsetCard>
+            <Frame
+                takes_insets={InsetSides::ALL}
+                height=TILE_HEIGHT
+                fill={theme.accent}
+                radius={corners}
+            />
+            <Text color={theme.text}>"In the padding"</Text>
+        </InsetCard>
+    }
+}
+
+/// A picture in a section padded inside the card, out through both paddings.
+#[sample]
+#[component]
+fn NestedPicture() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame padding={Sides::horizontal(16.0)}>
+                <List spacing={ROW_SPACING.px()}>
+                    <Text color={theme.text}>"In both"</Text>
+                    <Frame takes_insets={InsetSides::HORIZONTAL} height=BADGE fill={theme.accent} />
+                </List>
+            </Frame>
+        </InsetCard>
+    }
+}
+
+/// A picture in a card in a card, out to its own card's sides and no further.
+#[sample]
+#[component]
+fn CardInACard() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <InsetCard>
+            <Frame fill={theme.background} padding=8.0>
+                <List spacing={ROW_SPACING.px()}>
+                    <Text color={theme.text}>"In the inner card"</Text>
+                    <Frame takes_insets={InsetSides::ALL} height=BADGE fill={theme.accent} />
+                </List>
+            </Frame>
+        </InsetCard>
+    }
+}
+
+/// A scroll out to its card's edges, whose content keeps clear of them at rest.
+#[sample]
+#[component]
+fn ScrollInACard() -> NodeId {
+    let theme = use_theme();
+    let taken = create_signal(Sides::ZERO);
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame
+                takes_insets={InsetSides::ALL}
+                on_insets={taken}
+                height=CARD_HEIGHT
+                outline={move || Some(Outline::new(theme.accent.get(), 1.0))}
+            >
+                <Scroll>
+                    <Frame padding={taken}>
+                        <List spacing={ROW_SPACING.px()}>
+                            <ForEach value={PLANETS.to_vec()}>|planet: &'static str|
+                                <Text color={theme.text}>{planet}</Text>
+                            </ForEach>
+                        </List>
+                    </Frame>
+                </Scroll>
+            </Frame>
+        </InsetCard>
+    }
+}
+
+/// A row whose highlight reaches the sides while its words line up with those around it.
+#[sample]
+#[component]
+fn HighlightedRow() -> NodeId {
+    let theme = use_theme();
+    let taken = create_signal(Sides::ZERO);
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"Not picked"</Text>
+            <Frame
+                takes_insets={InsetSides::HORIZONTAL}
+                on_insets={taken}
+                fill={theme.accent_soft}
+                padding={taken}
+            >
+                <Text color={theme.text}>"Picked"</Text>
+            </Frame>
+            <Text color={theme.text}>"Not picked"</Text>
+        </InsetCard>
     }
 }
 

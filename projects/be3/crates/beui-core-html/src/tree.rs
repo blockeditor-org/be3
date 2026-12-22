@@ -15,7 +15,7 @@ pub use beui_types::tree::{
 use beui_types::{Align, Direction, ItemSize, Sizing};
 
 use crate::css::px;
-use crate::document::{self, element, set_placed_style};
+use crate::document::{self, element, placed_element, set_placed_style};
 use crate::node::{NodeId, NodeRef};
 
 #[derive(Default)]
@@ -119,6 +119,7 @@ pub(crate) fn install_hooks() {
 fn create_host(child: LazyChild<NodeId>) -> NodeId {
     let host = document::create("Host", "div");
     document::make_host(host);
+    document::set_insets(host, crate::insets::Role::Passes);
     let slot: Rc<dyn SlotHost<NodeId>> = Rc::new(HostSlot {
         host,
         inner: node_host(host),
@@ -159,7 +160,7 @@ struct ElementHost<P> {
 }
 
 fn elements(nodes: Vec<NodeId>) -> Vec<Node> {
-    nodes.into_iter().filter_map(element).collect()
+    nodes.into_iter().filter_map(placed_element).collect()
 }
 
 impl<P: ParentKind> SlotHost<Placed<P>> for ElementHost<P> {
@@ -180,8 +181,9 @@ impl<P: ParentKind> SlotHost<Placed<P>> for ElementHost<P> {
     }
 
     fn append(&self, stored: PlacedItem<P>) {
-        if let Some(element) = element(stored.node) {
+        if let Some(element) = placed_element(stored.node) {
             self.inner.append(element);
+            crate::insets::changed();
         }
     }
 
@@ -194,6 +196,7 @@ impl<P: ParentKind> SlotHost<Placed<P>> for ElementHost<P> {
             slot,
             elements(items.into_iter().map(|item| item.node).collect()),
         );
+        crate::insets::changed();
     }
 }
 
@@ -256,6 +259,7 @@ impl ParentKind for ListKind {
 
 impl ParentKind for GridKind {
     fn place(_parent: NodeId, child: NodeId, span: usize) {
+        document::set_span(child, span);
         set_placed_style(
             child,
             "grid-column",
@@ -306,8 +310,9 @@ struct NodeHost {
 
 impl SlotHost<NodeId> for NodeHost {
     fn append(&self, stored: NodeId) {
-        if let Some(element) = element(stored) {
+        if let Some(element) = placed_element(stored) {
             self.inner.append(element);
+            crate::insets::changed();
         }
     }
 
@@ -317,6 +322,7 @@ impl SlotHost<NodeId> for NodeHost {
 
     fn fill(&self, slot: SlotId, items: Vec<NodeId>) {
         self.inner.fill(slot, elements(items));
+        crate::insets::changed();
     }
 }
 

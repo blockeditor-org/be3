@@ -100,11 +100,28 @@ pub fn least_length(
     least
 }
 
+/// Lays `id` out where its parent placed it, `rect`, and past it by the insets it takes.
 pub fn layout(doc: &mut Document, painter: &Painter, id: NodeId, rect: Rect, out: &Rects) {
     if !doc.arena.contains(id) {
         return;
     }
     let rect = doc.pixel_grid().snap_rect(rect);
+    let taken = doc.arena.get(id).taken_insets();
+    let reached = Rect::from_min_max(
+        rect.min - taken.start(),
+        rect.max + vec2(taken.right, taken.bottom),
+    );
+    lay_out_again(doc, painter, id, reached, out);
+}
+
+/// Lays `id` out at `rect`, where it was placed: any insets it takes included.
+pub(crate) fn lay_out_again(
+    doc: &mut Document,
+    painter: &Painter,
+    id: NodeId,
+    rect: Rect,
+    out: &Rects,
+) {
     doc.note_placed(id);
     let state = painter.state();
     let own = painter.entered(id, rect);

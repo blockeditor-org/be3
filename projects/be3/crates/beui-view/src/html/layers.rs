@@ -1,6 +1,7 @@
 use crate::components::layers::LayersProps;
 use crate::reactive::NodeId;
-use beui_core_html::document::{create, set_attribute, set_style};
+use beui_core_html::document::{create, set_attribute, set_insets, set_style};
+use beui_core_html::insets::Role;
 use beui_core_html::tree::{LayersKind, host};
 
 pub(crate) fn layers(props: LayersProps) -> NodeId {
@@ -13,6 +14,7 @@ pub(crate) fn layers(props: LayersProps) -> NodeId {
         "grid-template",
         Some("minmax(0, 1fr) / minmax(0, 1fr)".to_owned()),
     );
+    set_insets(layers, Role::Passes);
     children.mount(host::<LayersKind>(layers));
     layers
 }

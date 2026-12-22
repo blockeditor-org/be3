@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 
 use crate::painter::Painter;
 use beui_types::PixelGrid;
-use beui_types::layout::Direction;
+use beui_types::layout::{Direction, Sides};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::document::Document;
@@ -175,6 +175,17 @@ pub trait Element: Any {
     /// spacing in a list either, as if it were not there.
     fn collapsed(&self) -> bool {
         false
+    }
+
+    /// Hands `offer` each child with the insets the node passes it, `offered` those itself
+    /// (`beui_types::insets`). One that says nothing passes none.
+    fn pass_insets(&self, _doc: &Document, _offered: Sides, _offer: &mut dyn FnMut(NodeId, Sides)) {
+    }
+
+    /// The insets the node takes: its parent lays it out where it would be without them, and it
+    /// reaches past that by these.
+    fn taken_insets(&self) -> Sides {
+        Sides::ZERO
     }
 
     /// Whether a scroll looking for its anchor (the node at the top of its viewport,

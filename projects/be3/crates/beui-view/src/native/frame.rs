@@ -7,7 +7,7 @@ use beui_core::base::frame::FrameStyle;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_core::node::NodeOf;
-use beui_types::NodeId;
+use beui_types::{InsetSides, NodeId};
 
 fn bind<T: Clone + 'static>(
     frame: NodeOf<FrameNode>,
@@ -42,6 +42,8 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         raised,
         collapsed,
         accessibility_hidden,
+        takes_insets,
+        on_insets,
         children,
     } = props;
     let frame = with_document(|document| {
@@ -68,6 +70,12 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         create_binding(move || {
             let raised = raised.get();
             with_document(|document| document.set_raised(frame.id(), raised));
+        });
+    }
+    if !matches!(takes_insets, Prop::Static(InsetSides::NONE)) {
+        create_binding(move || {
+            let takes = takes_insets.get();
+            with_document(|document| document.set_frame_takes_insets(frame, takes, on_insets));
         });
     }
     create_binding(move || {

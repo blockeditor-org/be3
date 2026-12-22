@@ -28,9 +28,9 @@ use beui::styled;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::on_back;
 use beui::{
-    Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, InertBelow,
+    Align, Align2, CanvasView, Color, Color32, Corners, Direction, Dismiss, Extent, FontId, InertBelow, InsetSides,
     Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides,
-    TextCaret, TextGlyph, TextMark, Vec2,
+    TextCaret, TextGlyph, TextMark, Track, Vec2,
 };
 
 mod collections;
@@ -73,6 +73,9 @@ pub fn Fixture(name: String) -> Root {
     let screen = match name.as_str() {
         "frame" => view! {
             <FrameFixture />
+        },
+        "insets" => view! {
+            <InsetsFixture />
         },
         "list" => view! {
             <ListFixture />
@@ -361,6 +364,134 @@ fn FrameFixture() -> NodeId {
                 on_click={move || wide.set(!wide.get_untracked())}
             />
         </List>
+    }
+}
+
+/// Frames that take the insets they are offered, by where each is in a card 200 wide: over
+/// both sides in the middle of its list, the top too as the first, and so on. The report says
+/// where each is in the card, and how much the one told of it takes.
+#[component]
+fn InsetsFixture() -> NodeId {
+    let wide = create_signal(false);
+    let lead = create_signal(false);
+    let filled = create_signal(false);
+    let taken = create_signal(Sides::ZERO);
+    let taken_report = create_memo(move || {
+        let Sides {
+            left,
+            top,
+            right,
+            bottom,
+        } = taken.get();
+        format!("Taken {left} {top} {right} {bottom}")
+    });
+    let refs = [(); 7].map(|()| NodeRef::new());
+    let [card, first, middle, half, nested, cell, last] = refs;
+    view! {
+        <List direction={Direction::Horizontal} align={Align::Start} spacing=12.0>
+            <Frame
+                @node_ref=&card
+                width=200.0
+                padding={move || Sides::all(if wide.get() { 20.0 } else { 10.0 })}
+                fill={PAPER}
+            >
+                <List spacing=6.0>
+                    <Frame height=8.0 fill={GREEN} collapsed={move || !lead.get()} />
+                    <Frame
+                        @node_ref=&first
+                        takes_insets={InsetSides::ALL}
+                        on_insets={taken}
+                        height=30.0
+                        fill={BLUE}
+                    />
+                    <Frame
+                        @node_ref=&middle
+                        takes_insets={InsetSides::HORIZONTAL}
+                        height=20.0
+                        fill={BLUE}
+                    />
+                    <Frame
+                        @node_ref=&half
+                        takes_insets={InsetSides::ALL}
+                        width={Extent::fraction(0.5)}
+                        height=20.0
+                        fill={BLUE}
+                    />
+                    <Frame
+                        padding={Sides::all(5.0)}
+                        fill={move || if filled.get() { Color::from(GREEN) } else { Color::TRANSPARENT }}
+                    >
+                        <Frame
+                            @node_ref=&nested
+                            takes_insets={InsetSides::ALL}
+                            height=20.0
+                            fill={BLUE}
+                        />
+                    </Frame>
+                    <Grid columns={vec![Track::Fraction(1.0), Track::Fraction(1.0)]}>
+                        <Frame height=20.0 fill={GREEN} />
+                        <Frame @node_ref=&cell takes_insets={InsetSides::ALL} fill={BLUE} />
+                    </Grid>
+                    <List direction={Direction::Horizontal} spacing=6.0>
+                        <ListItem grow=1.0>
+                            <Frame height=20.0 fill={GREEN} />
+                        </ListItem>
+                        <ListItem grow=1.0>
+                            <Frame
+                                @node_ref=&last
+                                takes_insets={InsetSides::ALL}
+                                height=30.0
+                                fill={BLUE}
+                            />
+                        </ListItem>
+                    </List>
+                </List>
+            </Frame>
+            <List spacing=6.0>
+                <InsetReport name="First" card=card frame=first />
+                <InsetReport name="Middle" card=card frame=middle />
+                <InsetReport name="Half" card=card frame=half />
+                <InsetReport name="Nested" card=card frame=nested />
+                <InsetReport name="Cell" card=card frame=cell />
+                <InsetReport name="Last" card=card frame=last />
+                <Text color={INK}>{taken_report}</Text>
+                <Button
+                    id="insets.wide"
+                    label="Wide"
+                    on_click={move || wide.set(!wide.get_untracked())}
+                />
+                <Button
+                    id="insets.lead"
+                    label="Lead"
+                    on_click={move || lead.set(!lead.get_untracked())}
+                />
+                <Button
+                    id="insets.fill"
+                    label="Fill"
+                    on_click={move || filled.set(!filled.get_untracked())}
+                />
+            </List>
+        </List>
+    }
+}
+
+/// Where `frame` is in `card`: "First 0,0 to 200,30 of 200x250".
+#[component]
+fn InsetReport(name: &'static str, card: NodeRef, frame: NodeRef) -> NodeId {
+    let (card, frame) = (measured_rect(card.get()), measured_rect(frame.get()));
+    let report = create_memo(move || match (card.get(), frame.get()) {
+        (Some(card), Some(frame)) => format!(
+            "{name} {:.0},{:.0} to {:.0},{:.0} of {}",
+            frame.min.x - card.min.x,
+            frame.min.y - card.min.y,
+            frame.max.x - card.min.x,
+            frame.max.y - card.min.y,
+            size(Some(card))
+        ),
+        _ => format!("{name} unmeasured"),
+    });
+    view! {
+        <Text color={INK}>{report}</Text>
     }
 }
 

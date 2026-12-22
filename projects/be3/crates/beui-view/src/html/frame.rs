@@ -2,22 +2,48 @@ use crate::components::frame::FrameProps;
 use crate::reactive::Get;
 use crate::reactive::NodeId;
 use crate::reactive::Prop;
+use crate::reactive::ReadSignal;
 use crate::reactive::create_binding;
 use crate::types::Corners;
+use crate::types::Direction;
 use crate::types::Extent;
+use crate::types::InsetSides;
 use crate::types::Sides;
 use crate::types::Vec2;
 use beui_core_html::css;
-use beui_core_html::document::{append, create, set_attribute, set_style};
+use beui_core_html::document::{
+    append, create, create_reaching, set_attribute, set_insets, set_slot_style, set_style,
+};
+use beui_core_html::insets::Role;
 
 use super::bind;
 
-fn bind_extent(node: NodeId, extent: Prop<Extent>, properties: [&'static str; 3]) {
-    bind(extent, move |extent| {
-        let length = css::extent(extent);
-        set_style(node, properties[0], length.size);
-        set_style(node, properties[1], length.min);
-        set_style(node, properties[2], length.max);
+/// Sets how long the frame is in its parent: on its slot where it `reaches` past that, which is
+/// shorter than the frame by what it takes there.
+fn bind_extent(
+    frame: NodeId,
+    extent: Prop<Extent>,
+    direction: Direction,
+    reaches: Option<ReadSignal<Sides>>,
+) {
+    let [size, min, max] = match direction {
+        Direction::Horizontal => ["width", "min-width", "max-width"],
+        Direction::Vertical => ["height", "min-height", "max-height"],
+    };
+    let Some(taken) = reaches else {
+        return bind(extent, move |extent| {
+            let length = css::extent(extent, 0.0);
+            set_style(frame, size, length.size);
+            set_style(frame, min, length.min);
+            set_style(frame, max, length.max);
+        });
+    };
+    create_binding(move || {
+        let taken = direction.main(taken.get().amount());
+        let length = css::extent(extent.get(), taken);
+        set_slot_style(frame, size, length.size);
+        set_slot_style(frame, min, length.min);
+        set_slot_style(frame, max, length.max);
     });
 }
 
@@ -38,9 +64,25 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         raised,
         collapsed,
         accessibility_hidden,
+        takes_insets,
+        on_insets,
         children,
     } = props;
-    let frame = create("Frame", "div");
+    let reaches = !matches!(takes_insets, Prop::Static(InsetSides::NONE));
+    let frame = match reaches {
+        true => create_reaching("Frame", "div"),
+        false => create("Frame", "div"),
+    };
+    let taken = reaches.then(|| {
+        let (taken, take) = beui_core_html::insets::take(frame, on_insets);
+        bind(takes_insets, take);
+        create_binding(move || {
+            let taken = taken.get();
+            let margin = (taken != Sides::ZERO).then(|| css::sides(-taken));
+            set_style(frame, "margin", margin);
+        });
+        taken
+    });
     // Collapsed, it leaves the layout altogether: no size, and no gap in a list.
     bind(collapsed, move |collapsed| {
         let display = match collapsed {
@@ -60,10 +102,17 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     if let Some(child) = children {
         append(frame, child);
     }
-    bind_extent(frame, width, ["width", "min-width", "max-width"]);
-    bind_extent(frame, height, ["height", "min-height", "max-height"]);
+    bind_extent(frame, width, Direction::Horizontal, taken);
+    bind_extent(frame, height, Direction::Vertical, taken);
     bind(aspect_ratio, move |ratio| {
         set_style(frame, "aspect-ratio", ratio.map(css::number));
+    });
+    create_binding(move || {
+        let role = Role::Frame {
+            padding: padding.get(),
+            takes: takes_insets.get(),
+        };
+        set_insets(frame, role);
     });
     bind(padding, move |padding| {
         set_style(

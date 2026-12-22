@@ -11,13 +11,20 @@ use beui_types::NodeId;
 use beui_types::PixelGrid;
 use beui_types::{Rect, Vec2, vec2};
 
-use beui_types::{Align2, Extent, Outline, Sides};
+use beui_types::insets::FrameInsets;
+use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct FrameStyle {
     pub fill: Color,
     pub radius: Corners,
     pub outline: Option<Outline>,
+}
+
+impl FrameStyle {
+    fn is_surface(&self) -> bool {
+        !self.fill.is_clear() || self.radius != Corners::ZERO || self.outline.is_some()
+    }
 }
 
 impl Default for FrameStyle {
@@ -46,6 +53,10 @@ pub struct FrameNode {
     pub collapsed: bool,
     /// Left out of the accessibility tree, with all it holds.
     pub accessibility_hidden: bool,
+    /// The sides it takes the insets it is offered on.
+    pub(crate) takes_insets: InsetSides,
+    /// What it takes of them, as last worked out (`document/insets.rs`).
+    pub(crate) insets_taken: Sides,
     mask: Option<SpaceId>,
     /// Holds control flow's one child (`create_host`): focusing it focuses that child.
     host: bool,
@@ -69,7 +80,20 @@ impl FrameNode {
             (None, None) => length,
         };
         let length = width.max.map_or(length, |max| length.min(max));
-        width.min.map_or(length, |min| length.max(min))
+        let length = width.min.map_or(length, |min| length.max(min));
+        (length - direction.main(self.insets_taken.amount())).max(0.0)
+    }
+
+    fn insets(&self, grid: PixelGrid) -> FrameInsets {
+        FrameInsets {
+            padding: self.padding(grid),
+            takes: self.takes_insets,
+            surface: self.is_surface(),
+        }
+    }
+
+    fn is_surface(&self) -> bool {
+        self.style.is_surface() || self.fade_edges != Sides::ZERO
     }
 
     pub(crate) fn moved(&self, grid: PixelGrid) -> Vec2 {
@@ -194,6 +218,8 @@ impl Default for FrameNode {
             fade_edges: Sides::ZERO,
             collapsed: false,
             accessibility_hidden: false,
+            takes_insets: InsetSides::NONE,
+            insets_taken: Sides::ZERO,
             mask: None,
             host: false,
         }
@@ -223,6 +249,8 @@ impl Element for FrameNode {
         if self.collapsed {
             return Vec2::ZERO;
         }
+        let taken = self.insets_taken.amount();
+        let available = available + taken;
         if self.width.scales_with(available.x) || self.height.scales_with(available.y) {
             doc.note_offer_dependent();
         }
@@ -240,10 +268,11 @@ impl Element for FrameNode {
             self.width.within(available.x, padded.x),
             self.height.within(available.y, padded.y),
         ));
-        match self.aspect_ratio {
+        let size = match self.aspect_ratio {
             Some(ratio) if ratio > 0.0 => grid.snap_vec(cover(size, ratio)),
             _ => size,
-        }
+        };
+        (size - taken).max(Vec2::ZERO)
     }
 
     fn min_width(&self, doc: &mut Document, painter: &Painter) -> f32 {
@@ -276,7 +305,8 @@ impl Element for FrameNode {
         let grid = doc.pixel_grid();
         let padding = self.padding(grid).amount();
         let inner = self.child.map_or(0.0, |child| {
-            let offered = self.child_available(direction.axes(f32::INFINITY, cross), padding);
+            let available = direction.axes(f32::INFINITY, cross) + self.insets_taken.amount();
+            let offered = self.child_available(available, padding);
             let (_, cross) = direction.main_and_cross(offered);
             crate::layout::least_length(doc, painter, child, direction, cross)
         });
@@ -290,12 +320,14 @@ impl Element for FrameNode {
         let child = self.child?;
         let grid = doc.pixel_grid();
         let padding = self.padding(grid);
-        let offered = self.child_available(available, padding.amount());
+        let taken = self.insets_taken;
+        let offered = self.child_available(available + taken.amount(), padding.amount());
         let baseline = crate::layout::baseline(doc, painter, child, offered)?;
         let offset = match self.align.vertical {
             Align::Center | Align::End => {
                 let size = crate::layout::measure(doc, painter, child, offered);
-                let room = self.measure(doc, painter, available).y - padding.amount().y;
+                let height = self.measure(doc, painter, available).y + taken.amount().y;
+                let room = height - padding.amount().y;
                 let spare = (room - size.y).max(0.0);
                 match self.align.vertical {
                     Align::Center => grid.snap(spare / 2.0),
@@ -304,7 +336,7 @@ impl Element for FrameNode {
             }
             _ => 0.0,
         };
-        Some(padding.top + offset + baseline)
+        Some(padding.top + offset + baseline - taken.top)
     }
 
     fn layout(&mut self, doc: &mut Document, painter: &Painter, rect: Rect, out: &Rects) {
@@ -321,6 +353,19 @@ impl Element for FrameNode {
             );
             let content = self.content_rect(doc, painter, child, inner);
             crate::layout::layout(doc, painter, child, content, out);
+        }
+    }
+
+    fn pass_insets(&self, doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        if let Some(child) = self.child {
+            offer(child, self.insets(doc.pixel_grid()).passed(offered));
+        }
+    }
+
+    fn taken_insets(&self) -> Sides {
+        match self.collapsed {
+            true => Sides::ZERO,
+            false => self.insets_taken,
         }
     }
 
@@ -438,10 +483,7 @@ impl Element for FrameNode {
             ),
             (
                 "padding",
-                format!(
-                    "{} {} {} {}",
-                    padding.left, padding.top, padding.right, padding.bottom
-                ),
+                sides_label(padding),
             ),
             (
                 "align",
@@ -469,6 +511,8 @@ impl Element for FrameNode {
                     radius.top_left, radius.top_right, radius.bottom_right, radius.bottom_left
                 ),
             ),
+            ("takes insets", format!("{:?}", self.takes_insets)),
+            ("insets taken", sides_label(self.insets_taken)),
             (
                 "translate",
                 format!("{} {}", self.translate.x, self.translate.y),
@@ -477,13 +521,7 @@ impl Element for FrameNode {
             ("opacity", self.opacity.to_string()),
             (
                 "fade edges",
-                format!(
-                    "{} {} {} {}",
-                    self.fade_edges.left,
-                    self.fade_edges.top,
-                    self.fade_edges.right,
-                    self.fade_edges.bottom
-                ),
+                sides_label(self.fade_edges),
             ),
         ]
     }
@@ -495,6 +533,13 @@ impl Element for FrameNode {
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
+}
+
+fn sides_label(sides: Sides) -> String {
+    format!(
+        "{} {} {} {}",
+        sides.left, sides.top, sides.right, sides.bottom
+    )
 }
 
 fn extent_label(extent: Extent) -> String {
@@ -586,7 +631,7 @@ impl Document {
 
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
         if self.arena.get_as::<FrameNode>(frame).style != style {
-            self.arena.paint_mut_as::<FrameNode>(frame).style = style;
+            self.repaint_frame(frame, |frame| frame.style = style);
         }
     }
 
@@ -643,14 +688,25 @@ impl Document {
 
     pub fn set_frame_fade_edges(&mut self, frame: NodeOf<FrameNode>, edges: Sides) {
         if self.arena.get_as::<FrameNode>(frame).fade_edges != edges {
-            self.arena.paint_mut_as::<FrameNode>(frame).fade_edges = edges;
+            self.repaint_frame(frame, |frame| frame.fade_edges = edges);
         }
     }
 
     pub fn set_frame_color(&mut self, frame: NodeOf<FrameNode>, color: impl Into<Color>) {
         let color = color.into();
         if self.arena.get_as::<FrameNode>(frame).style.fill != color {
-            self.arena.paint_mut_as::<FrameNode>(frame).style.fill = color;
+            self.repaint_frame(frame, |frame| frame.style.fill = color);
+        }
+    }
+
+    /// Changes what only paints, but for whether the frame is a surface, which passes on no
+    /// insets (`FrameInsets::surface`).
+    fn repaint_frame(&mut self, frame: NodeOf<FrameNode>, change: impl FnOnce(&mut FrameNode)) {
+        let node = self.arena.paint_mut_as::<FrameNode>(frame);
+        let surface = node.is_surface();
+        change(node);
+        if node.is_surface() != surface {
+            self.forget_insets();
         }
     }
 }
