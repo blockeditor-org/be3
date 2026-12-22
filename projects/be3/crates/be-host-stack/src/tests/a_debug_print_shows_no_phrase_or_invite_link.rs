@@ -1,13 +1,8 @@
 use super::*;
 
-/// A recovery phrase on its way to the screen and an invitation's link, a bearer secret, print
-/// without them, as any `Debug` might end up in a log.
+/// An agent's recovery phrase and an invitation's link, a bearer secret, print without them, as any `Debug` might end up in a log.
 #[test]
 fn a_debug_print_shows_no_phrase_or_invite_link() {
-    let view = crate::keys::RecoveryView {
-        words: vec!["abandon".into(), "zebra".into()],
-        ..Default::default()
-    };
     let invite = crate::Invite {
         id: Uuid::nil(),
         inviter: "Ada".into(),
@@ -37,11 +32,9 @@ fn a_debug_print_shows_no_phrase_or_invite_link() {
         code: Some("PAIRCODE".into()),
         error: None,
     };
-    let printed = format!("{view:?} {invite:?} {session:?} {agent:?} {unlock:?}");
+    let printed = format!("{invite:?} {session:?} {agent:?} {unlock:?}");
     assert!(printed.contains("Ada"));
     for secret in [
-        "abandon",
-        "zebra",
         "SECRETCODE",
         "SESSIONTOKEN",
         "AGENTTOKEN",

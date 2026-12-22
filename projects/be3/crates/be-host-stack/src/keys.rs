@@ -1,6 +1,7 @@
 use std::cell::Cell;
 
 use be_block_keys::{RecoveryPhrase, RecoveryPublic, RecoverySecret};
+use be_wasm_password::Password;
 use uuid::Uuid;
 
 use crate::accounts::{self, AccountError, Keys};
@@ -38,27 +39,14 @@ pub enum KeyEvent {
     Unlocked([u8; 32]),
 }
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecoveryView {
-    pub words: Vec<String>,
+    /// How many words the phrase being set up has (`recovery_phrase`): none when none is.
+    pub words: usize,
     pub checked: Vec<usize>,
     pub busy: bool,
     pub replacing: bool,
     pub error: Option<String>,
-}
-
-/// Leaves out the phrase's words, so no log ever holds them.
-impl std::fmt::Debug for RecoveryView {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("RecoveryView")
-            .field("words", &self.words.len())
-            .field("checked", &self.checked)
-            .field("busy", &self.busy)
-            .field("replacing", &self.replacing)
-            .field("error", &self.error)
-            .finish()
-    }
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -342,20 +330,19 @@ impl KeyState {
         }
     }
 
+    /// The recovery phrase being set up, if one is, its words joined in the one buffer it is
+    /// zeroed in.
+    pub fn recovery_phrase(&self) -> Option<Password> {
+        let setup = self.setup.as_ref()?;
+        Some(Password::from(setup.phrase.words().join(" ")))
+    }
+
     pub fn recovery_view(&self) -> RecoveryView {
         RecoveryView {
             words: self
                 .setup
                 .as_ref()
-                .map(|setup| {
-                    setup
-                        .phrase
-                        .words()
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default(),
+                .map_or(0, |setup| setup.phrase.words().len()),
             checked: self
                 .setup
                 .as_ref()
