@@ -912,6 +912,9 @@ enum EditorEvent
   18 CommitCreation
   19 RegenerateArtifact
 
+struct EditorEvent#DragEnded
+  1 taken
+
 newtype EditorInstanceId
 
 struct EditorReport

@@ -37,10 +37,11 @@ use uuid::Uuid;
 #[derive(Clone, Debug, PartialEq)]
 pub enum DragHeard {
     /// Something is dragged over one of its views, or dropped there, which it answers with
-    /// `answer_drop`; none once it left.
+    /// `answer_drop` in that frame, if it takes it; none once it left.
     Over(Option<be_sdk_api::shell_types::DragOver>),
-    /// What it dragged out of itself (`EditorHost::drag`) is carried no more.
-    Ended,
+    /// What it dragged out of itself (`EditorHost::drag`) is carried no more: another editor
+    /// took it, or it was put down.
+    Ended { taken: bool },
 }
 
 /// A copy an editor started (`EditorHost::copying`).
@@ -631,6 +632,8 @@ pub struct EditorHost {
     capabilities: Rc<RefCell<crate::EditorCapabilities>>,
     channel_events: Rc<RefCell<Vec<be_sdk_api::blocks::ChannelEvent>>>,
     drags_heard: Rc<RefCell<Vec<DragHeard>>>,
+    /// It heard a drop it has yet to answer.
+    drop_owed: Rc<Cell<bool>>,
     hosting: Rc<Cell<Option<be_sdk_api::blocks::HostingHere>>>,
     shows: Rc<RefCell<Vec<ShowRequest>>>,
     focused: Rc<RefCell<FocusedBlock>>,
@@ -1307,9 +1310,18 @@ impl EditorHost {
     }
 
     /// Where the editor put what was dropped on it, in the points of the view it was dropped on,
-    /// or that it did not take it (none).
+    /// or that it did not take it (none). A drop it has not answered by the end of the frame it
+    /// heard it in, it did not take.
     pub fn answer_drop(&self, put: Option<Rect>) {
+        self.drop_owed.set(false);
         self.tell(ShellMessage::Dropped(put));
+    }
+
+    /// Answers a drop the editor left unanswered this frame: it did not take it.
+    pub(crate) fn refuse_owed_drop(&self) {
+        if self.drop_owed.get() {
+            self.answer_drop(None);
+        }
     }
 
     /// What it heard of drags since this was last taken, in order: each comes with a
@@ -1319,6 +1331,9 @@ impl EditorHost {
     }
 
     pub(crate) fn drag_heard(&self, heard: DragHeard) {
+        if matches!(&heard, DragHeard::Over(Some(over)) if over.dropped) {
+            self.drop_owed.set(true);
+        }
         self.drags_heard.borrow_mut().push(heard);
     }
 

@@ -61,6 +61,16 @@ pub(crate) struct Placing {
     lifted: DragPoint,
 }
 
+/// How a carry ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum End {
+    /// Let go of, where the place chosen takes it.
+    Dropped,
+    /// Taken by something outside the document, which it left.
+    Taken,
+    PutDown,
+}
+
 fn closest_of(specs: &[(u64, DragSpec<Placed>)]) -> DragSpec<Placed> {
     DragSpec::Closest {
         of: specs.iter().map(|(_, spec)| spec.clone()).collect(),
@@ -179,16 +189,19 @@ impl Board {
         self.lifted.borrow_mut().push((id, Rc::clone(&payload)));
         self.wake(&payload);
         self.place(point, false);
-        let over = self.over_chosen(point.pointer);
-        let places = self.rests_of(point.pointer).len();
-        self.say(
-            id,
-            match over {
+        // The places are the keyboard's, which steps between them; a pointer's lift reads none, as
+        // a site may have several for every row it shows.
+        let said = match point.pointer {
+            PointerId::Keyboard => match self.over_chosen(point.pointer) {
                 Some(over) => format!("Lifted, {over}"),
-                None if places == 1 => "Lifted, 1 place to drop it".to_owned(),
-                None => format!("Lifted, {places} places to drop it"),
+                None => match self.rests_of(point.pointer).len() {
+                    1 => "Lifted, 1 place to drop it".to_owned(),
+                    places => format!("Lifted, {places} places to drop it"),
+                },
             },
-        );
+            _ => "Lifted".to_owned(),
+        };
+        self.say(id, said);
         Some(id)
     }
 
@@ -740,14 +753,27 @@ impl Board {
             .map(|placing| placing.pointer)
             .collect();
         for &pointer in &pointers {
-            self.put_down(pointer, false);
+            self.end(pointer, End::PutDown);
         }
         !pointers.is_empty()
     }
 
+    /// Ends `carry`, which left the document (`on_leave`): something outside it took it.
+    pub fn taken(&self, carry: CarryId) {
+        let held = self
+            .placing
+            .borrow()
+            .iter()
+            .find_map(|placing| (placing.id == carry).then_some(placing.pointer));
+        if let Some(pointer) = held {
+            self.end(pointer, End::Taken);
+        }
+    }
+
     /// Ends `pointer`'s carry: on a release with a place chosen, its site commits the drop;
     /// either way the site it was over hears it is over nothing.
-    pub(crate) fn put_down(&self, pointer: PointerId, commit: bool) -> bool {
+    pub(crate) fn end(&self, pointer: PointerId, end: End) -> bool {
+        let commit = end == End::Dropped;
         let Some(last) = self
             .placing
             .borrow()
@@ -777,7 +803,7 @@ impl Board {
         let committing = commit && placing.chosen.is_some();
         self.say(
             placing.id,
-            match committing {
+            match committing || end == End::Taken {
                 true => "Dropped".to_owned(),
                 false => "Put down where it was".to_owned(),
             },

@@ -3,14 +3,13 @@
 //! edge band. The place the board chooses is the world point under the pointer; the move
 //! applies it through the canvas's hold, so every view on this device follows it, and shows
 //! it to peers as presence. The board's drop commits the hold; a put-down (Escape, a
-//! cancelled press, an undo that ended the hold) drops it. Out of the canvas it goes as canvas
-//! items, as a copy does, and shows at home here meanwhile: the canvas it is dropped on takes
+//! cancelled press, an undo that ended the hold) drops it. Out of the canvas it goes as a
+//! copy of it would, and shows at home here meanwhile: the canvas it is dropped on takes
 //! them from this one (`CanvasState::take_arrival`).
 
 use std::rc::Rc;
 use std::time::Duration;
 
-use be_sdk_beui::beui::clipboard::ClipFormat as _;
 use be_sdk_beui::beui::drag::{self, Carry, EdgeScroller};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -69,12 +68,12 @@ impl CanvasState {
                     .iter()
                     .map(entity_bounds)
                     .reduce(WorldRect::union)?,
-                self.canvas_items(originals).map(|items| {
+                self.clip_items(originals).map(|items| {
                     let label = match &originals[..] {
                         [entity] => layer_label(self, entity),
                         several => format!("{} objects", several.len()),
                     };
-                    (vec![items.to_item()], label)
+                    (items, label)
                 }),
             )),
             _ => None,

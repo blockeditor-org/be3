@@ -860,16 +860,27 @@ pub(crate) fn row_drops(
     let placed = within.clone();
     vec![
         RowDrops::new(
-            move |carried: &Carried, drop| allows(tree, carried, &within(drop.clone())),
+            move |carried: &Carried| {
+                let (allows, within) = (allows(tree, carried.clone()), within.clone());
+                move |drop: &RowDrop<RowKey>| allows(&within(drop.clone()))
+            },
             move |carried: Carried, drop| land(editor, tree, &carried, placed(drop)),
         ),
         RowDrops::new(
-            move |arrival: &Arrival, drop| match (drop, arrival.blocks()) {
-                (RowDrop::Into(key), Some(blocks)) => tree.find(key).is_some_and(|row| {
-                    let mut sources = blocks.iter().map(|block| (block.id, source_of(editor, block)));
-                    sources.all(|(id, source)| takes(&row, id, source))
-                }),
-                _ => false,
+            move |arrival: &Arrival| {
+                let sources = arrival.blocks().map(|blocks| {
+                    let sources = blocks
+                        .iter()
+                        .map(|block| (block.id, source_of(editor, block)));
+                    sources.collect::<Vec<_>>()
+                });
+                move |drop: &RowDrop<RowKey>| match (drop, &sources) {
+                    (RowDrop::Into(key), Some(sources)) => tree.find(key).is_some_and(|row| {
+                        let mut sources = sources.iter();
+                        sources.all(|(id, source)| takes(&row, *id, *source))
+                    }),
+                    _ => false,
+                }
             },
             move |arrival: Arrival, drop| {
                 if let RowDrop::Into(key) = drop
@@ -951,32 +962,38 @@ fn takes(row: &Row, id: Uuid, source: BlockParent) -> bool {
     })
 }
 
-/// Whether a row carried from here may go where `drop` says, somewhere it is not already.
-fn allows(tree: FileTree, carried: &Carried, drop: &RowDrop<RowKey>) -> bool {
-    let takes = |row: &Row| takes(row, carried.id, carried.source);
-    let (parent, after) = match drop {
-        RowDrop::Into(key) => return tree.find(key).is_some_and(|row| takes(&row)),
-        RowDrop::Among { parent, after } => (parent, after),
-    };
-    let Some(parent) = parent.as_ref().and_then(|parent| tree.find(parent)) else {
-        return false;
-    };
-    if !carried.can_reorder || !parent.orders_children || !matches!(parent.key, RowKey::Block(_)) {
-        return false;
-    }
-    if container_key(&carried.key).as_ref() != Some(&parent.key) {
-        return takes(&parent);
-    }
-    let siblings: Vec<Uuid> = tree.outline().with_untracked(|outline| {
-        let inside = outline
-            .iter()
-            .filter(|row| container_key(&row.key).as_ref() == Some(&parent.key));
-        inside.filter_map(|row| row.id).collect()
+/// Where a row carried from here may go, as the rows are now: somewhere it is not already.
+fn allows(tree: FileTree, carried: Carried) -> impl Fn(&RowDrop<RowKey>) -> bool {
+    let home = container_key(&carried.key);
+    // The block it is after where it is.
+    let previous = tree.outline().with_untracked(|outline| {
+        let siblings = outline.iter().filter(|row| container_key(&row.key) == home);
+        siblings
+            .filter_map(|row| row.id)
+            .take_while(|sibling| *sibling != carried.id)
+            .last()
     });
-    let at = siblings.iter().position(|sibling| *sibling == carried.id);
-    let previous = at.and_then(|at| at.checked_sub(1)).map(|at| siblings[at]);
-    let after = block_after(tree, after.as_ref());
-    after != Some(carried.id) && after != previous
+    move |drop| {
+        let takes = |row: &Row| takes(row, carried.id, carried.source);
+        let (parent, after) = match drop {
+            RowDrop::Into(key) => return tree.find(key).is_some_and(|row| takes(&row)),
+            RowDrop::Among { parent, after } => (parent, after),
+        };
+        let Some(parent) = parent.as_ref().and_then(|parent| tree.find(parent)) else {
+            return false;
+        };
+        if !carried.can_reorder
+            || !parent.orders_children
+            || !matches!(parent.key, RowKey::Block(_))
+        {
+            return false;
+        }
+        if home.as_ref() != Some(&parent.key) {
+            return takes(&parent);
+        }
+        let after = block_after(tree, after.as_ref());
+        after != Some(carried.id) && after != previous
+    }
 }
 
 /// The block a place among a container's children is after, if any.

@@ -1,6 +1,6 @@
 use super::*;
-use crate::drag::{Carry, DragPoint, Driver, into};
 use crate::PointerId;
+use crate::drag::{Carry, DragPoint, Driver, into};
 use crate::native::with_reactive_scope;
 use crate::primitives::*;
 use crate::reactive::*;
@@ -14,10 +14,12 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     let _root = RootScope::new();
     let left = create_signal::<Vec<(String, Rect)>>(Vec::new());
     let taken = create_signal(None::<u32>);
+    let carry = create_signal(None);
     let document = build_node(move || {
         drag_board().on_leave(move |leaving: Leaving| {
             let out = leaving.at.pos.x < 0.0;
             if out {
+                carry.set(Some(leaving.id));
                 left.update(|left| left.push((leaving.clip.label.clone(), leaving.home)));
             }
             out
@@ -56,7 +58,9 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     let site = harness.rect(harness.find("site"));
     let away = |harness: &mut Harness| {
         with_reactive_scope(harness.document_mut(), || {
-            drag_board().frame_of(&7_u32).map(|frame| frame.drawn_elsewhere)
+            drag_board()
+                .frame_of(&7_u32)
+                .map(|frame| frame.drawn_elsewhere)
         })
     };
     let lift = |harness: &mut Harness| {
@@ -92,10 +96,17 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     assert_eq!(offered.len(), 1);
     assert_eq!(offered[0].0, "Seven");
     assert_eq!(offered[0].1.size(), home.size());
-    assert!(carried(&mut harness), "the lifting pointer's release is not its own");
+    assert!(
+        carried(&mut harness),
+        "the lifting pointer's release is not its own"
+    );
     assert_eq!(away(&mut harness), Some(true), "it is drawn out there");
     relay(&mut harness, site.center());
-    assert_eq!(away(&mut harness), Some(false), "it is drawn here again once it is back");
+    assert_eq!(
+        away(&mut harness),
+        Some(false),
+        "it is drawn here again once it is back"
+    );
     let_go(&mut harness, false);
     assert_eq!(taken.get_untracked(), Some(7));
     assert!(!carried(&mut harness));
@@ -103,8 +114,32 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     taken.set(None);
     lift(&mut harness);
     let_go(&mut harness, true);
-    assert_eq!(taken.get_untracked(), None, "refused out there, it is put down");
+    assert_eq!(
+        taken.get_untracked(),
+        None,
+        "refused out there, it is put down"
+    );
     assert!(!carried(&mut harness));
+
+    let said = |harness: &Harness| {
+        let status = harness
+            .accessible()
+            .into_iter()
+            .find(|node| node.role() == accesskit::Role::Status && node.label().is_some());
+        status.and_then(|node| node.label().map(str::to_owned))
+    };
+    assert_eq!(said(&harness).as_deref(), Some("Put down where it was"));
+    lift(&mut harness);
+    with_reactive_scope(harness.document_mut(), || {
+        drag_board().taken(carry.get_untracked().expect("it left"));
+    });
+    harness.settle();
+    assert!(!carried(&mut harness));
+    assert_eq!(
+        said(&harness).as_deref(),
+        Some("Dropped"),
+        "something out there took it"
+    );
 
     with_reactive_scope(harness.document_mut(), || {
         let point = DragPoint::at(home.center(), Modifiers::NONE).by(PointerId::Keyboard);
@@ -112,5 +147,5 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
         drag_board().lift(carry, point);
         drag_board().cancel();
     });
-    assert_eq!(left.get_untracked().len(), 2, "the keyboard's stays here");
+    assert_eq!(left.get_untracked().len(), 3, "the keyboard's stays here");
 }

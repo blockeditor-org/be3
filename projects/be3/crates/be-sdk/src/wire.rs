@@ -303,8 +303,10 @@ impl Guest for Exports {
                     session.drag_heard(crate::DragHeard::Over(drag));
                 });
             }
-            SurfaceEvent::DragEnded => {
-                wire.call(instance, |session| session.drag_heard(crate::DragHeard::Ended));
+            SurfaceEvent::DragEnded { taken } => {
+                wire.call(instance, move |session| {
+                    session.drag_heard(crate::DragHeard::Ended { taken });
+                });
             }
         }
         Box::pin(std::future::ready(()))
