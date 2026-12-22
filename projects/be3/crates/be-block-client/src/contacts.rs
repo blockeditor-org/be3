@@ -1287,6 +1287,10 @@ pub fn new_identity(
             let Ok(plain) =
                 old.open_from(&me, account.into_bytes(), key.key.as_bytes(), &key.sealed)
             else {
+                eprintln!(
+                    "be-block-client: a new phrase leaves key {} of organization {} as it is, sealed so that this account's phrase does not open it",
+                    key.key, key.organization
+                );
                 sealed.push(key);
                 continue;
             };
