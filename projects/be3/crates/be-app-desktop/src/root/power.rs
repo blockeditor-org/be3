@@ -162,7 +162,7 @@ pub(crate) fn PowerDialog(choice: PowerChoice) -> NodeId {
             on_dismiss={dismiss}
         >
             <List spacing=DIALOG_SPACING @test_id={"desktop.power.dialog"}>
-                <Text style=TextStyle::PARAGRAPH>{explained}</Text>
+                <DialogMessage text={explained} />
             </List>
         </Dialog>
     }

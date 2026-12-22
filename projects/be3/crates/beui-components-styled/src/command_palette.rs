@@ -1,6 +1,6 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
-use crate::dialog::{Scrim, Scrimmed};
+use crate::backdrop::{Backdrop, Scrim};
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
@@ -10,7 +10,6 @@ use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore, TextInputHandle,
-    WindowBackdropHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -70,13 +69,9 @@ pub fn CommandPalette(
         >|content| {
             let id = id.clone();
             view! {
-                <unstyled::WindowBackdrop
-                    face={|backdrop: WindowBackdropHandle| view! {
-                        <Scrimmed backdrop scrim=Scrim::Soft />
-                    }}
-                >
+                <Backdrop scrim=Scrim::Soft>
                     <PalettePanel @test_id={id}>{content}</PalettePanel>
-                </unstyled::WindowBackdrop>
+                </Backdrop>
             }
         }</unstyled::CommandPalette>
     }

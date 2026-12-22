@@ -881,9 +881,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
                 ]}
                 on_dismiss={dismiss}
             >
-                <Text style=TextStyle::PARAGRAPH>
-                    "This makes every pixel of the layer transparent."
-                </Text>
+                <DialogMessage text="This makes every pixel of the layer transparent." />
             </Dialog>
         </List>
     }

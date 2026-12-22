@@ -1,4 +1,5 @@
-use crate::dialog::{Modal, Scrim};
+use crate::backdrop::Scrim;
+use crate::dialog::Modal;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 

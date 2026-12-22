@@ -1,8 +1,9 @@
 use accesskit::{Node, Role};
 
 use crate::presence::{Modality, use_modal};
+use crate::registered::Registered;
 use crate::sheet::SheetRoom;
-use crate::window::{Window, WindowAnchor, WindowBackdrop, WindowBackdropHandle};
+use crate::window::{Window, WindowAnchor};
 use beui_view::components::portal::Portal;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -203,8 +204,8 @@ impl DialogPanelHandle {
 
 #[derive(Clone, Copy)]
 struct PanelNames {
-    title: Signal<Phrase>,
-    description: Signal<Phrase>,
+    title: Registered<Memo<Phrase>>,
+    description: Registered<Memo<Phrase>>,
 }
 
 impl PanelNames {
@@ -213,14 +214,14 @@ impl PanelNames {
     }
 }
 
-/// Gives `named` the text while the part showing it lives.
-fn names(named: Signal<Phrase>, text: Memo<Phrase>) {
-    create_binding(move || named.set(text.get()));
-    on_cleanup(move || {
-        if named.is_alive() {
-            named.set(Phrase::new());
-        }
-    });
+/// What the parts placed in `texts` say, one after another.
+fn said(texts: Registered<Memo<Phrase>>) -> String {
+    texts
+        .all()
+        .iter()
+        .map(|text| text.with(Phrase::to_string))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The title a dialog's panel shows, which names the dialog.
@@ -230,19 +231,19 @@ pub fn DialogTitle(
     #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
 ) -> NodeId {
     let text = create_memo(move || text.get());
-    names(PanelNames::of("DialogTitle").title, text);
+    PanelNames::of("DialogTitle").title.add(text);
     face.call(text)
 }
 
 /// What a dialog's panel says about the dialog as a whole, which describes it: an alert's
-/// question.
+/// question. A description of several paragraphs is a part for each.
 #[component]
 pub fn DialogDescription(
     text: Prop<Phrase>,
     #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
 ) -> NodeId {
     let text = create_memo(move || text.get());
-    names(PanelNames::of("DialogDescription").description, text);
+    PanelNames::of("DialogDescription").description.add(text);
     face.call(text)
 }
 
@@ -263,8 +264,8 @@ pub fn DialogPanel(
 ) -> NodeId {
     let actions = store(actions);
     let names = PanelNames {
-        title: create_signal(Phrase::new()),
-        description: create_signal(Phrase::new()),
+        title: Registered::new(),
+        description: Registered::new(),
     };
     provide_context(names);
     let narrow = create_memo(move || narrow.get());
@@ -290,7 +291,7 @@ pub fn DialogPanel(
         }
     });
     if let Some(dismissal) = use_context::<DialogDismissal>() {
-        dismissal.claim(on_dismiss);
+        dismissal.0.add(on_dismiss);
     }
     let run = Callback::new(move |index: usize| {
         let Some(action) = actions.with(|actions| actions.get(index).copied()) else {
@@ -307,11 +308,11 @@ pub fn DialogPanel(
             DialogKind::Alert => Role::AlertDialog,
             DialogKind::Dialog => Role::Dialog,
         });
-        let title = names.title.with(Phrase::to_string);
+        let title = said(names.title);
         if !title.is_empty() {
             node.set_label(title);
         }
-        let description = names.description.with(Phrase::to_string);
+        let description = said(names.description);
         if !description.is_empty() {
             node.set_description(description);
         }
@@ -371,49 +372,25 @@ pub struct DialogLayout {
 /// [`DialogPanel`] inside, which claims it while it lives, so a form with
 /// unsaved changes can ask before closing.
 #[derive(Clone, Copy)]
-pub struct DialogDismissal {
-    claimed: Signal<Option<u64>>,
-    body: StoredCell<Option<Callback<()>>>,
-    next: StoredCell<u64>,
-}
+pub struct DialogDismissal(Registered<Callback<()>>);
 
 impl DialogDismissal {
     pub fn new() -> Self {
-        Self {
-            claimed: create_signal(None),
-            body: StoredCell::new(None),
-            next: StoredCell::new(0),
-        }
+        Self(Registered::new())
     }
 
     pub fn handled(&self) -> bool {
-        self.claimed.with(Option::is_some)
+        self.0.any()
     }
 
     pub fn dismiss(&self) -> bool {
-        match self.body.get() {
+        match untrack(|| self.0.last()) {
             Some(dismiss) => {
                 dismiss.call(());
                 true
             }
             None => false,
         }
-    }
-
-    fn claim(self, dismiss: Callback<()>) {
-        let key = self.next.get();
-        self.next.set(key + 1);
-        self.body.set(Some(dismiss));
-        self.claimed.set(Some(key));
-        on_cleanup(move || {
-            if self.claimed.is_alive()
-                && self.body.is_alive()
-                && self.claimed.get_untracked() == Some(key)
-            {
-                self.body.set(None);
-                self.claimed.set(None);
-            }
-        });
     }
 }
 
@@ -423,20 +400,13 @@ impl Default for DialogDismissal {
     }
 }
 
-/// What a dialog opens as, which its face builds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DialogForm {
-    /// The card in the dialog's window, on a [`DialogBackdrop`].
-    Card,
-    /// A `ModalSheet`, as tall as the screen allows for a `Large` dialog.
-    Sheet { tall: bool },
-}
-
 /// What a dialog hands its face for each form it opens in.
 #[derive(Clone, Copy)]
 pub struct DialogHandle {
-    pub form: DialogForm,
-    pub open: Memo<bool>,
+    /// Whether this form is a sheet, a `ModalSheet` the face builds, or the card in the
+    /// dialog's window.
+    pub sheet: bool,
+    pub shown: Memo<bool>,
     pub close: Callback<()>,
     /// What a press on a sheet's scrim does: `close`, unless the dialog stays on one
     /// (`dismiss_on_outside_press`).
@@ -447,29 +417,6 @@ pub struct DialogHandle {
     pub room: SheetRoom,
     /// Builds what shows the dialog's body: place it once, in the card or the sheet.
     pub body: BuildFn<NodeId>,
-}
-
-#[derive(Clone, Copy)]
-struct DialogRoot {
-    /// Whether it stands alone over what it blocks, rather than pointing at what it is about.
-    centred: Memo<bool>,
-}
-
-/// The scrim of a dialog's card (`WindowBackdrop`), which shows only while the dialog stands
-/// centred: one pointing at what it is about leaves that bright.
-#[component]
-pub fn DialogBackdrop(face: RenderFn<WindowBackdropHandle, NodeId>, children: Child) -> NodeId {
-    let DialogRoot { centred } = use_context().expect("a `DialogBackdrop` is placed in a `Dialog`");
-    view! {
-        <WindowBackdrop
-            face={move |handle: WindowBackdropHandle| {
-                let dims = create_memo(move || handle.dims.get() && centred.get());
-                face.call(WindowBackdropHandle { dims, ..handle })
-            }}
-        >
-            {children}
-        </WindowBackdrop>
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -627,9 +574,6 @@ pub fn Dialog(
         | DialogPresentation::OverFrame
         | DialogPresentation::Sheet { .. } => (WindowAnchor::Centre, true),
     });
-    provide_context(DialogRoot {
-        centred: create_memo(move || placed.get().1),
-    });
     let sheeted =
         create_memo(move || matches!(presentation.get(), DialogPresentation::Sheet { .. }));
     let layout = DialogLayout {
@@ -680,10 +624,8 @@ pub fn Dialog(
     let as_sheet = create_memo(move || ready.get() && sheeted.get());
     let as_window = create_memo(move || ready.get() && !sheeted.get());
     let sheet = face.call(DialogHandle {
-        form: DialogForm::Sheet {
-            tall: size == DialogSize::Large,
-        },
-        open: as_sheet,
+        sheet: true,
+        shown: as_sheet,
         close: on_dismiss,
         outside,
         pointer,
@@ -702,7 +644,6 @@ pub fn Dialog(
     let hosting = opens_windows();
     let own_window = create_memo(move || hosting.get() && !sheeted.get());
     let fits = create_memo(move || Some(viewport.get().max(OPENED_AT)));
-    let shown = create_memo(move || as_window.get());
     view! {
         <List spacing=0.0>
             <Window
@@ -711,10 +652,11 @@ pub fn Dialog(
                 own_window={own_window}
                 anchor={anchor}
                 blocks=true
+                dims={move || placed.get().1}
                 level
                 pointer={pointer}
                 beak={beak}
-                open={shown}
+                open={as_window}
                 on_dismiss={move |reason: Dismiss| {
                     if reason != Dismiss::OutsidePress || dismisses.get_untracked() {
                         on_dismiss.call(());
@@ -722,8 +664,8 @@ pub fn Dialog(
                 }}
             >|_: WindowHandle| {
                 face.call(DialogHandle {
-                    form: DialogForm::Card,
-                    open,
+                    sheet: false,
+                    shown: as_window,
                     close: on_dismiss,
                     outside,
                     pointer,

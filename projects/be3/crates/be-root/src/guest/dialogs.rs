@@ -42,7 +42,7 @@ pub(super) fn KeepDisplayDialog(
                 ]}
                 on_dismiss={move || done.call(Closed::Reverted(round))}
             >
-                <Text style=TextStyle::PARAGRAPH>{message}</Text>
+                <DialogMessage text={message} />
             </DialogBody>
         </Frame>
     }
@@ -158,7 +158,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                     ]}
                     on_dismiss={move || discarding.set(None)}
                 >
-                    <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                    <DialogMessage text={question} />
                 </DialogBody>
             </Show>
         </Frame>
@@ -214,7 +214,7 @@ pub(super) fn PairingDialog(core: Signal<RootView>, id: u64, done: Callback<Clos
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{lead}</Text>
+                <DialogMessage text={lead} />
                 <TextInput
                     value={code}
                     label="Code"
@@ -265,7 +265,7 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{lead}</Text>
+                <DialogMessage text={lead} />
                 <be_root_accounts_ui::ErrorText text={error} />
             </DialogBody>
         </Frame>
@@ -316,7 +316,7 @@ pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> No
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{message}</Text>
+                <DialogMessage text={message} />
             </DialogBody>
         </Frame>
     }
@@ -643,7 +643,7 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                             ]}
                             on_dismiss={move || removing.set(None)}
                         >
-                            <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                            <DialogMessage text={question} />
                         </beui::styled::Dialog>
                     </List>
                 </DialogBody>
@@ -700,7 +700,7 @@ pub(super) fn LeaveDialog(core: Signal<RootView>, done: Callback<Closed>) -> Nod
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                <DialogMessage text={question} />
                 <Show value={refused}>|refused: ReadSignal<String>|
                     <Text style=TextStyle::CAPTION @test_id="host.leave.refused">{refused}</Text>
                 </Show>
@@ -861,7 +861,7 @@ pub(super) fn ContactsDialog(
                             ]}
                             on_dismiss={move || removing.set(None)}
                         >
-                            <Text style=TextStyle::PARAGRAPH>{question}</Text>
+                            <DialogMessage text={question} />
                         </beui::styled::Dialog>
                         <Show value={made}>|made: ReadSignal<String>|
                             <List spacing=Space::Sm>
@@ -910,9 +910,7 @@ pub(super) fn ContactsDialog(
                             ]}
                             on_dismiss={|| ask_core(CoreCommand::ForgetContactLink)}
                         >
-                            <Text style=TextStyle::PARAGRAPH @test_id={"host.contacts.offer"}>
-                                {offer}
-                            </Text>
+                            <DialogMessage @test_id={"host.contacts.offer"} text={offer} />
                         </beui::styled::Dialog>
                         <Show value={connected}>|connected: ReadSignal<String>|
                             <Text style=TextStyle::PARAGRAPH>{connected}</Text>
@@ -1068,9 +1066,7 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
                         ]}
                         on_dismiss={|| ask_core(CoreCommand::ForgetShareLink)}
                     >
-                        <Text style=TextStyle::PARAGRAPH @test_id={"host.share-link.offer"}>
-                            {offer}
-                        </Text>
+                        <DialogMessage @test_id={"host.share-link.offer"} text={offer} />
                     </beui::styled::Dialog>
                     <Show value={opened}>|opened: ReadSignal<String>|
                         <Text style=TextStyle::PARAGRAPH @test_id={"host.share-link.opened"}>

@@ -214,12 +214,12 @@ pub(crate) fn UnreadableBarsDialog(editor: Editor) -> NodeId {
             ]}
             on_dismiss={move || kept.set(true)}
         >
-            <Text style=TextStyle::PARAGRAPH>
-                "Where each display other than the first keeps its bars was saved in a form this version cannot read, so they start where the first display's are."
-            </Text>
-            <Text style=TextStyle::PARAGRAPH>
-                "Reset bars forgets the saved places and saves new ones from now on. Keep them leaves the saved places as they are, and moving a bar on another display is not saved until they are reset."
-            </Text>
+            <DialogMessage
+                text="Where each display other than the first keeps its bars was saved in a form this version cannot read, so they start where the first display's are."
+            />
+            <DialogMessage
+                text="Reset bars forgets the saved places and saves new ones from now on. Keep them leaves the saved places as they are, and moving a bar on another display is not saved until they are reset."
+            />
         </Dialog>
     }
 }

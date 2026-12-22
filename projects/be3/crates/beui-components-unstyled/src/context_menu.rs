@@ -9,6 +9,7 @@ use crate as unstyled;
 use crate::button::ButtonHandle;
 use crate::menu::MenuItem;
 use crate::menu_popup::MenuRoot;
+use crate::registered::Registered;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -24,7 +25,7 @@ use beui_view::types::{Pos2, Rect, pos2};
 struct ToolbarRoot {
     at: Memo<Option<Rect>>,
     /// Whether a [`MenuToolbar`] is placed.
-    placed: Signal<bool>,
+    placed: Registered<()>,
     shown: Memo<bool>,
     toolbar: NodeRef,
     /// The face of the toolbar, whose presses are its own.
@@ -44,7 +45,7 @@ impl ToolbarRoot {
 /// or, with the focus inside it or on the control it belongs to, on Shift+F10 or the Menu key
 /// (beneath it); Ctrl or Alt with either is left alone. It writes `at` (the press, or `None`
 /// beneath) and then `open`; an owner opens it the same way. Among what it builds is a
-/// `MenuPopup`, whose keys are its `MenuList`'s.
+/// `MenuPopup`, whose keys are its `MenuPanel`'s.
 ///
 /// `toolbar_at` asks for a toolbar over what is selected there, a [`MenuToolbar`]; where none is
 /// placed it opens the menu itself.
@@ -93,10 +94,10 @@ pub fn ContextMenu(
             true
         },
     );
-    let placed = create_signal(false);
+    let placed = Registered::new();
     let toolbar_at = create_memo(move || toolbar_at.get());
     let shown = create_memo(move || {
-        placed.get() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
+        placed.any() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
     });
     let toolbar = ToolbarRoot {
         at: toolbar_at,
@@ -130,7 +131,7 @@ pub fn ContextMenu(
     });
     let content = content.call();
     create_effect(move || {
-        if placed.get() {
+        if placed.any() {
             return;
         }
         if let Some(rect) = toolbar_at.get() {
@@ -175,7 +176,7 @@ pub fn MenuToolbar(#[prop(children)] face: BuildFn<NodeId>) -> DynamicSegment<Li
         on_close,
         ..
     } = ToolbarRoot::of("MenuToolbar");
-    placed.set(true);
+    placed.add(());
     let anchor = create_memo(move || OverlayAnchor::Rect(at.get().unwrap_or(Rect::NOTHING)));
     view! {
         <Show value={shown}>

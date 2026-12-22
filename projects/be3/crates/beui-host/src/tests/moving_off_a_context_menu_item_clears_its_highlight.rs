@@ -36,7 +36,7 @@ fn moving_off_a_context_menu_item_clears_its_highlight() {
         .menu();
     let copy = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     let copy_pos = harness.center(copy);
     harness.frame(vec![Input::PointerMoved(copy_pos)]);

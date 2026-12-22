@@ -44,7 +44,7 @@ fn the_menu_of_a_selectable_text_copies_what_is_selected() {
     let copy = harness.center(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(menu)
+            .api::<unstyled::MenuPanelApi>(menu)
             .row_button(0),
     );
     harness.frame(vec![Input::PointerMoved(copy)]);

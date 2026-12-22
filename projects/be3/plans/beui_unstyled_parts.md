@@ -30,6 +30,9 @@ face. The rest still draw from parameters.
   components. No component takes another's look.
 - Motion: unstyled exposes presence, targets and whether a finger holds or a value is settling;
   styled picks the curve or spring, around the part or in its face.
+- The minimum hit size of an icon-only button, applied by the styled `ButtonSize` today, is a rule
+  of the unstyled layer. An inline one and a toolbar's are smaller or larger on purpose, and a
+  toggle, a swatch and a popup's trigger are icon-only without being a `Button`.
 - One suffix and one prop name per concept, and `lib.rs`'s 79 flat modules grouped into
   behaviour primitives and widgets.
 - `projects/be3/guides/beui/components.md`'s unstyled sections describe parts.

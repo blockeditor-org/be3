@@ -2,6 +2,7 @@ pub mod accordion;
 pub mod action_bar;
 pub mod action_row;
 pub mod back_slide;
+pub mod backdrop;
 pub mod banner;
 pub mod bar_chart;
 pub mod border;
@@ -68,6 +69,7 @@ pub use accordion::Accordion;
 pub use action_bar::{ActionBar, ActionLabels};
 pub use action_row::ActionRow;
 pub use back_slide::BackSlide;
+pub use backdrop::{Backdrop, Scrim};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
@@ -104,12 +106,12 @@ pub use beui_components_unstyled::{PaletteItem, PaletteItems, PaletteScore};
 pub use beui_components_unstyled::{
     Parting, PartingGap, PartingItem, ReorderHandle, ReorderItemHandle, ReorderMove,
 };
-pub use beui_components_unstyled::{SheetRoom, Window, WindowBackdrop, WindowBackdropHandle};
+pub use beui_components_unstyled::{SheetRoom, Window};
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
 pub use beui_components_unstyled::{emoji_completer, search_emoji};
 pub use beui_view::primitives::{
-    Backdrop, Break, Canvas, CanvasItem, Drawing, GridCell, Interactive, KeepAlive, Kept, Layer,
-    Layers, ListItem, Offset, Portal, TextChild, TextItem, VirtualList,
+    Break, Canvas, CanvasItem, Drawing, GridCell, Interactive, KeepAlive, Kept, Layer, Layers,
+    ListItem, Offset, Portal, TextChild, TextItem, VirtualList,
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;
@@ -126,7 +128,7 @@ pub use context_menu::{ContextMenu, MenuFace, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_field::DateTimeField;
 pub use dialog::{
-    DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, Modal, SHEET_BELOW, Scrim, Scrimmed,
+    DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, DialogMessage, Modal, SHEET_BELOW,
 };
 pub use focus_ring::FocusRing;
 pub use frame::{Border, ColorRole, Frame, Radius};
@@ -191,7 +193,7 @@ pub use beui_components_unstyled::SelectableState;
 pub use beui_components_unstyled::{
     ButtonApi, CalendarApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi,
     ContextMenuApi, DateTimeFieldApi, DateTimeParts, DisclosureApi, Form, InputKind, ItemMenu,
-    MenuListApi, NumberInputApi, PanZoomApi, PopoverApi, ScrollApi, SelectApi, SliderApi,
+    MenuPanelApi, NumberInputApi, PanZoomApi, PopoverApi, ScrollApi, SelectApi, SliderApi,
     TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi, TileItem, TimeListApi, Toast,
     ToastAction, ToggleApi, TreeApi,
 };

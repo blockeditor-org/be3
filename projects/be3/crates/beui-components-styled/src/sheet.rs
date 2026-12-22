@@ -1,5 +1,6 @@
 use crate::frame::{ColorRole, Frame, Radius};
 
+use crate::backdrop::Backdrop;
 use crate::border::Separator;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
@@ -9,7 +10,7 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ModalSheetHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle, SheetRoom,
 };
-use beui_view::primitives::{Backdrop, Layers, Spacer};
+use beui_view::primitives::{Layers, Spacer};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align;
@@ -69,8 +70,6 @@ pub fn ModalSheet(
     on_outside: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let theme = crate::theme::use_theme();
-    let scrim = create_memo(move || ColorRole::Scrim.resolve(&theme));
     let rest = match fit {
         true => FITTED,
         false => rest,
@@ -85,16 +84,13 @@ pub fn ModalSheet(
             room
             on_close={on_close}
             on_outside={on_outside}
-        >|handle: ModalSheetHandle| {
-            let presence = handle.presence;
-            view! {
-                <Backdrop color={move || scrim.get().scale_alpha(presence.get())}>
-                    <unstyled::ModalSheetBody>|sheet: SheetHandle|
-                        <SheetFace sheet>{content.call()}</SheetFace>
-                    </unstyled::ModalSheetBody>
-                </Backdrop>
-            }
-        }</unstyled::ModalSheet>
+        >|handle: ModalSheetHandle|
+            <Backdrop presence={handle.presence}>
+                <unstyled::ModalSheetBody>|sheet: SheetHandle|
+                    <SheetFace sheet>{content.call()}</SheetFace>
+                </unstyled::ModalSheetBody>
+            </Backdrop>
+        </unstyled::ModalSheet>
     }
 }
 

@@ -37,13 +37,9 @@ fn a_window_of_its_own_that_blocks_dims_its_owner_in_the_owners_window() {
                         anchor={Some(WindowAnchor::Beside(anchor))}
                         blocks=true
                     >|_: WindowHandle|
-                        <WindowBackdrop
-                            face={|backdrop: WindowBackdropHandle| view! {
-                                <Scrimmed backdrop />
-                            }}
-                        >
+                        <Backdrop>
                             <Text>"A dialog"</Text>
-                        </WindowBackdrop>
+                        </Backdrop>
                     </Window>
                 </List>
             </Root>

@@ -39,7 +39,7 @@ fn a_component_wrapping_a_node_less_component_keeps_its_scope() {
     assert_eq!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .row_count(),
         2,
         "a wrapper component contributes one item per row"
@@ -48,7 +48,7 @@ fn a_component_wrapping_a_node_less_component_keeps_its_scope() {
         .map(|index| {
             let button = harness
                 .document()
-                .api::<unstyled::MenuListApi>(content)
+                .api::<unstyled::MenuPanelApi>(content)
                 .row_button(index);
             text_within(harness.document(), button).expect("a row shows its label")
         })

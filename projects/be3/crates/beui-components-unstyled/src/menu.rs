@@ -326,7 +326,7 @@ struct Intent {
     timer: Option<Timer>,
 }
 
-/// One level of a menu, which the [`MenuList`] placed in it lists: a menu's own items, a
+/// One level of a menu, which the [`MenuPanel`] placed in it lists: a menu's own items, a
 /// submenu's or a page's.
 #[derive(Clone)]
 pub(crate) struct Level {
@@ -364,7 +364,7 @@ impl Level {
     }
 }
 
-/// `face` with `level` as the level the `MenuList` it places lists.
+/// `face` with `level` as the level the `MenuPanel` it places lists.
 #[component]
 pub(crate) fn MenuLevel(level: Level, face: Build<NodeId>) -> NodeId {
     provide_context(level);
@@ -396,7 +396,7 @@ struct State {
 
 impl State {
     fn of(part: &str) -> Self {
-        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuList`"))
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuPanel`"))
     }
 }
 
@@ -418,8 +418,8 @@ impl State {
 /// open submenu (each move stays inside the triangle from where it was to the
 /// submenu's near edge) the rows it crosses wait for it to rest `SUBMENU_GRACE`.
 #[component]
-pub fn MenuList(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<MenuListApi>,
+pub fn MenuPanel(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<MenuPanelApi>,
     #[prop(children)] face: BuildFn<NodeId>,
 ) -> NodeId {
     let Level {
@@ -431,7 +431,7 @@ pub fn MenuList(
         bounds,
         on_select,
         list,
-    } = use_context::<Level>().expect("a `MenuList` is placed in a `Menu`");
+    } = use_context::<Level>().expect("a `MenuPanel` is placed in a `Menu`");
     let titled = title.is_some();
     let (title, title_test_id) = title.unzip();
     let page = create_signal(None::<usize>);
@@ -497,7 +497,7 @@ pub fn MenuList(
         None
     });
     state.intent.value().borrow_mut().timer = Some(timer);
-    api.fill(MenuListApi(state));
+    api.fill(MenuPanelApi(state));
     let active_focus = active.map(move |active| match active {
         false => Focus::Away,
         true => first_focus(state, focus_first || focus_visible()),
@@ -572,13 +572,13 @@ fn MenuPage(state: State, index: usize, face: BuildFn<NodeId>) -> NodeId {
         <MenuLevel
             level
             face={move || view! {
-                <MenuList face />
+                <MenuPanel face />
             }}
         />
     }
 }
 
-/// The row that leads back from the page its [`MenuList`] shows, named for it; nothing in a
+/// The row that leads back from the page its [`MenuPanel`] shows, named for it; nothing in a
 /// list that is no page.
 #[component]
 pub fn MenuBack(
@@ -696,9 +696,9 @@ fn item_handle(
     }
 }
 
-/// The items of the [`MenuList`] it is placed in, each drawn by `face`: rows, captions, and
+/// The items of the [`MenuPanel`] it is placed in, each drawn by `face`: rows, captions, and
 /// grids whose face places their [`MenuTiles`]. `sub` is the face of a row's submenu, opened
-/// beside the row, which places a `MenuList` of its own; without one every submenu opens as a
+/// beside the row, which places a `MenuPanel` of its own; without one every submenu opens as a
 /// page in the list's place, as in a sheet.
 #[component]
 pub fn MenuItems(
@@ -1622,9 +1622,9 @@ fn radio_choices(nodes: &[MenuNode]) -> Vec<Prop<bool>> {
 }
 
 #[derive(Clone, Copy)]
-pub struct MenuListApi(State);
+pub struct MenuPanelApi(State);
 
-impl MenuListApi {
+impl MenuPanelApi {
     pub fn row_count(&self) -> usize {
         self.0.rows.value().borrow().len()
     }

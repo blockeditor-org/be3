@@ -7,8 +7,8 @@ use crate::reactive::OverlayAnchor;
 use crate::reactive::Prop;
 use crate::reactive::component;
 use crate::reactive::{
-    Get, Memo, Set, Signal, StoredCell, create_binding, create_memo, create_signal, on_cleanup,
-    provide_context, use_context,
+    Get, Memo, ReadSignal, Set, Signal, StoredCell, create_binding, create_memo, create_signal,
+    on_cleanup, provide_context, use_context,
 };
 use crate::types::Color;
 use crate::types::InertBelow;
@@ -70,6 +70,7 @@ pub fn Overlay(
         beak,
         window: Prop::Static(None),
         on_report: Callback::empty(),
+        dims: Prop::Static(true),
         open,
         on_escape,
         on_press_outside,
@@ -95,6 +96,10 @@ pub fn WindowLayer(
     window: Prop<Option<WindowSpec>>,
     /// Hears what the host reports of that window.
     on_report: Callback<WindowReport>,
+    /// Whether the scrim of a `Backdrop` in its content shows (`use_overlay_scrim` reads it
+    /// either way).
+    #[prop(default = true)]
+    dims: Prop<bool>,
     open: Prop<bool>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
@@ -115,6 +120,7 @@ pub fn WindowLayer(
         beak,
         window,
         on_report,
+        dims,
         open,
         on_escape,
         on_press_outside,
@@ -137,6 +143,7 @@ struct Layer {
     beak: Prop<f32>,
     window: Prop<Option<WindowSpec>>,
     on_report: Callback<WindowReport>,
+    dims: Prop<bool>,
     open: Prop<bool>,
     on_escape: Callback<(), bool>,
     on_press_outside: Callback<bool>,
@@ -159,6 +166,7 @@ fn layer(layer: Layer) -> NodeId {
         beak,
         window,
         on_report,
+        dims,
         open,
         on_escape,
         on_press_outside,
@@ -175,7 +183,10 @@ fn layer(layer: Layer) -> NodeId {
         anchor,
         placement,
         bounds,
-        scrim: Prop::dynamic(move || backdrop.color.get()),
+        scrim: Prop::dynamic(move || match dims.get() {
+            true => backdrop.color.get(),
+            false => Color::TRANSPARENT,
+        }),
         scrim_radius: Prop::dynamic(move || backdrop.radius.get()),
         inert_below,
         takes_input,
@@ -230,6 +241,23 @@ struct OverlayBackdrop {
     radius: Signal<f32>,
     /// Whether a `Backdrop` holds it: an overlay has one scrim.
     claimed: StoredCell<bool>,
+}
+
+/// The scrim a `Backdrop` sets on the overlay this is called in the content of, clear while none
+/// is placed: for what shows it somewhere else too.
+#[derive(Clone, Copy)]
+pub struct OverlayScrim {
+    pub color: ReadSignal<Color>,
+    pub radius: ReadSignal<f32>,
+}
+
+pub fn use_overlay_scrim() -> OverlayScrim {
+    let OverlayBackdrop { color, radius, .. } =
+        use_context().expect("an overlay's scrim is read in its content");
+    OverlayScrim {
+        color: color.read_only(),
+        radius: radius.read_only(),
+    }
 }
 
 /// The scrim of the overlay it is placed in, around that overlay's content (a dialog's panel):

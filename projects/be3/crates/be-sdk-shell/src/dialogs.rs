@@ -70,12 +70,12 @@ fn UnreadableLayoutDialog(workspace: Workspace) -> NodeId {
             ]}
             on_dismiss={|| {}}
         >
-            <Text style=TextStyle::PARAGRAPH>
-                "Its windows, tabs and panels were saved in a form this version cannot read, so they are not shown."
-            </Text>
-            <Text style=TextStyle::PARAGRAPH>
-                "Reset layout starts the session with a fresh layout and saves it in place of the old one. Exit leaves the saved layout as it is."
-            </Text>
+            <DialogMessage
+                text="Its windows, tabs and panels were saved in a form this version cannot read, so they are not shown."
+            />
+            <DialogMessage
+                text="Reset layout starts the session with a fresh layout and saves it in place of the old one. Exit leaves the saved layout as it is."
+            />
         </Dialog>
     }
 }
@@ -109,10 +109,10 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             ]}
             on_dismiss={move || workspace.close_dialog()}
         >
-            <Text style=TextStyle::PARAGRAPH>
-                "This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
-            </Text>
-            <Text style=TextStyle::PARAGRAPH>"The link and its settings cannot be restored."</Text>
+            <DialogMessage
+                text="This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
+            />
+            <DialogMessage text="The link and its settings cannot be restored." />
         </Dialog>
     }
 }

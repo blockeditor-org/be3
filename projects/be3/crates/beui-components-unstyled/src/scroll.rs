@@ -1,3 +1,4 @@
+use crate::registered::Registered;
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -75,7 +76,7 @@ pub(crate) struct ScrollRoot {
     /// Where an autoscroll that is running started.
     origin: Signal<Option<Pos2>>,
     /// The bar, once one is placed.
-    pub(crate) bar: Signal<Option<NodeRef>>,
+    pub(crate) bar: Registered<NodeRef>,
     /// Whether a mouse is over the edge the bar lies along.
     pub(crate) near: Signal<bool>,
     wheel: StoredCell<Callback<WheelInput, bool>>,
@@ -103,7 +104,7 @@ impl ScrollRoot {
 
     fn near_bar(&self, press: PointerPress) -> bool {
         let across = across(self.direction.get_untracked());
-        let bar = self.bar.get_untracked().and_then(|bar| bar.try_get());
+        let bar = untrack(|| self.bar.last()).and_then(|bar| bar.try_get());
         !press.touch
             && self.position.get_untracked().max_offset() > self.bar_from.get_untracked().max(0.0)
             && bar
@@ -1030,7 +1031,7 @@ pub fn Scroll(
         browser,
         focused,
         origin: create_signal(None),
-        bar: create_signal(None),
+        bar: Registered::new(),
         near: create_signal(false),
         wheel: StoredCell::new(Callback::empty()),
     });
@@ -1319,7 +1320,7 @@ fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
             "scrollbar-width",
             Prop::dynamic(move || {
                 Some(
-                    match bar.get().is_some() {
+                    match bar.any() {
                         true => "thin",
                         false => "none",
                     }

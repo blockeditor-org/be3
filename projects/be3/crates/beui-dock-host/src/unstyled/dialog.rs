@@ -2,7 +2,7 @@ use beui_view::types::icons::Glyph;
 use std::time::Duration;
 
 use beui_components_unstyled::Modality;
-use beui_components_unstyled::{Window, WindowAnchor, WindowBackdrop, WindowBackdropHandle};
+use beui_components_unstyled::{Window, WindowAnchor};
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -36,6 +36,8 @@ pub struct DockDialogHandle {
     pub icon: Memo<Option<Glyph>>,
     pub size: Memo<Vec2>,
     pub modal: Memo<bool>,
+    /// Whether what it opens over is itself a dialog, a card, rather than a panel.
+    pub over_dialog: Memo<bool>,
     pub focused: Memo<bool>,
     pub attention: ReadSignal<bool>,
     pub detached: Memo<bool>,
@@ -46,14 +48,6 @@ pub struct DockDialogHandle {
     pub card: NodeRef,
     pub header: NodeRef,
     pub body: NodeId,
-}
-
-/// What the scrim over the panel a modal dialog blocks gets.
-#[derive(Clone, Copy)]
-pub struct DockDialogBackdropHandle {
-    pub backdrop: WindowBackdropHandle,
-    /// Whether what it covers is itself a dialog, a card, rather than a panel.
-    pub over_dialog: Memo<bool>,
 }
 
 /// What a dialog's sheet face gets, in the stacked and gathered modes, where the dock shows a
@@ -441,6 +435,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             icon,
             size,
             modal,
+            over_dialog,
             focused,
             attention: attention.read_only(),
             detached,
@@ -509,7 +504,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
         >|window: WindowHandle| {
             hosted_window.set(Some(window));
             let press = beui_components_unstyled::Press::new().on_press(move |_: PointerPress| dock.focus_dialog(tab));
-            let framed = view! {
+            view! {
                 <Interactive
                     @node_ref=&frame
                     presses={press.presses()}
@@ -517,18 +512,6 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
                 >
                     {face()}
                 </Interactive>
-            };
-            match dock.dialog_backdrop {
-                None => framed,
-                Some(backdrop) => view! {
-                    <WindowBackdrop
-                        face={move |handle: WindowBackdropHandle| {
-                            backdrop.call(DockDialogBackdropHandle { backdrop: handle, over_dialog })
-                        }}
-                    >
-                        {framed}
-                    </WindowBackdrop>
-                },
             }
         }</Window>
     };

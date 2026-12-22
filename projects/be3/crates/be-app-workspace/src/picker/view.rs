@@ -934,7 +934,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                 actions={vec![DialogAction::cancel("Dismiss")]}
                 on_dismiss={move || act.call(PickAction::DismissError)}
             >
-                <Text style=TextStyle::CAPTION color={color}>{text}</Text>
+                <DialogMessage style=TextStyle::CAPTION color={color} text={text} />
             </Dialog>
         };
     }
@@ -963,7 +963,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                     actions={vec![DialogAction::cancel("Dismiss")]}
                     on_dismiss={move || act.call(PickAction::DismissError)}
                 >
-                    <Text style=TextStyle::CAPTION color={color}>{text}</Text>
+                    <DialogMessage style=TextStyle::CAPTION color={color} text={text} />
                 </DialogBody>
             </Frame>
         </beui::styled::Overlay>

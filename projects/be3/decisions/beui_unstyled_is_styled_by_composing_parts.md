@@ -8,18 +8,27 @@ children in `Frame` and `Text` with its tokens, and reads the part's state (acti
 disabled) from the handle the part gives its children.
 
 ```rust
-<Menu>
-  <MenuTrigger>{|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame>}</MenuTrigger>
-  <MenuItems>
-    <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
-      <MenuItem on_select={open}>{|item| <Frame fill={row_fill(item)}><Text>"Open…"</Text></Frame>}</MenuItem>
-      <MenuSeparator><Separator /></MenuSeparator>
-    </Frame>
-  </MenuItems>
+<Menu items={view! { <MenuItem label="Open…" on_click={open} /> }}>
+  <MenuTrigger label="File">|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame></MenuTrigger>
+  <MenuPopup>|popup|
+    <MenuPanel>||
+      <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
+        <MenuItems>|row|
+          <List>
+            <Show value={row.separated}><Separator /></Show>
+            <Frame fill={row_fill(row)}><Text>{row.label}</Text></Frame>
+          </List>
+        </MenuItems>
+      </Frame>
+    </MenuPanel>
+  </MenuPopup>
 </Menu>
 ```
 
 - Parts find their root through context; the root keeps the state and the parts register with it.
+- What one component shows in several forms stays data: a menu's items are values, as the same menu
+  opens as a dropdown, as a sheet's pages and as a toolbar, and a face draws a row from its handle
+  (whether a separator goes before it included).
 - What is not placed is not there: a `Scroll` without a `ScrollThumb` has no thumb. There is
   nothing to default.
 - What the behaviour must place inside its own layout (a caret, a selection's rectangles, a text

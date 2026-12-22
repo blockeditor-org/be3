@@ -12,7 +12,7 @@ use beui_view::types::PickedFile;
 use beui_view::types::{CursorIcon, FontId, Pos2, Rect};
 
 use crate::ContextMenuApi;
-use crate::MenuListApi;
+use crate::MenuPanelApi;
 use crate::Prose;
 use crate::SyntaxColors;
 use crate::TextArea;
@@ -678,8 +678,8 @@ impl TextInputApi {
             return None;
         }
         let list = tree.api::<ContextMenuApi>(menu).menu();
-        (index < tree.api::<MenuListApi>(list).row_count())
-            .then(|| tree.api::<MenuListApi>(list).row_button(index))
+        (index < tree.api::<MenuPanelApi>(list).row_count())
+            .then(|| tree.api::<MenuPanelApi>(list).row_button(index))
     }
 
     pub fn toolbar(&self, tree: &impl Inspect) -> Option<NodeId> {

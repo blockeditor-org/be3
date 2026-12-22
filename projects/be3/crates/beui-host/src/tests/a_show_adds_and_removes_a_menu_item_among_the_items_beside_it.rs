@@ -52,7 +52,7 @@ fn a_show_adds_and_removes_a_menu_item_among_the_items_beside_it() {
     assert_eq!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .row_count(),
         2,
         "a hidden show puts no item between the items written around it"
@@ -64,7 +64,7 @@ fn a_show_adds_and_removes_a_menu_item_among_the_items_beside_it() {
     assert_eq!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .row_count(),
         3,
         "a show that turns visible adds its item to the run"
@@ -73,7 +73,7 @@ fn a_show_adds_and_removes_a_menu_item_among_the_items_beside_it() {
         .map(|index| {
             let button = harness
                 .document()
-                .api::<unstyled::MenuListApi>(content)
+                .api::<unstyled::MenuPanelApi>(content)
                 .row_button(index);
             label_within(harness.document(), button).expect("a row shows its label")
         })
@@ -86,7 +86,7 @@ fn a_show_adds_and_removes_a_menu_item_among_the_items_beside_it() {
 
     let delete = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(2);
     harness.click(harness.center(delete));
     harness.frame(Vec::new());

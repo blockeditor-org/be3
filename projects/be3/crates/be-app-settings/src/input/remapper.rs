@@ -156,9 +156,9 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                 actions={vec![DialogAction::destructive("Reset", confirmed), DialogAction::cancel("Cancel")]}
                 on_dismiss={move || asking.set(false)}
             >
-                <Text style=TextStyle::PARAGRAPH>
-                    "Resetting deletes the remaps made here, and this device follows the ones its other settings pick, if any."
-                </Text>
+                <DialogMessage
+                    text="Resetting deletes the remaps made here, and this device follows the ones its other settings pick, if any."
+                />
             </Dialog>
         </SettingsSection>
     }
