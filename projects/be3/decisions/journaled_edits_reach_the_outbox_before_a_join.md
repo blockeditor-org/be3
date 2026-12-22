@@ -59,6 +59,9 @@ at close:
   names now (`base_metadata` in be-block-client's peer.rs). Offline it still fails, and the edit
   stays in the journal: what the device last heard may be older than the commit, and sealing
   that would undo a rename.
+  The commit let go is normally the merge's base too, so the seal is merged with no base: the
+  server's side wins every definition the two differ on, and a definition another device removed
+  between the seal and the merge comes back.
 - **An answer to a replaced replica's join.** It left the session the block's next replica was
   joining, which then heard nothing (`held_open` in be-block-type-host's replicas.rs).
 
