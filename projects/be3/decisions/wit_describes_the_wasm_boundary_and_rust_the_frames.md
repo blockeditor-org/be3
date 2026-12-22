@@ -53,7 +53,7 @@ more is found):
 
 ## Rejected
 
-- **WIT for everything**, as today: our protocols' evolution rules would live in a WIT dialect
+- **WIT for everything**, as it was: our protocols' evolution rules would live in a WIT dialect
   no other tool reads.
 - **Rust for everything**, the GPU included: we would maintain a copy of wasi:webgpu.
 - **Running guests as components now**: V8 does not run components itself, guests run on V8

@@ -370,6 +370,8 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   `./scripts/test` adds as a filter runs nothing else.
 - Use them for what only the host shows; test an editor's own behaviour in its crate. A change
   to be-host or to any app a test names reruns it (projects/be3/guides/performance.md, Keeping verify cheap).
+  One to what every guest links or is linked by (its boundary, the libraries, be-wasm-link)
+  rebuilds every app first, which takes over ten minutes: run it in the background.
 
 ### Shared starts
 

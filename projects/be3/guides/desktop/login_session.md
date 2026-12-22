@@ -194,7 +194,7 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
 - **Catching a chord.** A remap editor learns which key, button or wheel turn to remap by opening
   an `InputCaptureWatch` (with `Editor::watch_while`): the session catches input ahead of the
   remapper, by Linux input code, until the first chord, and keeps it from programs. The rules are
-  `be_host_remap_host::capture`'s, and the WIT doc comment; `remap/linux.rs` starts a capture at
+  `be_host_remap_host::capture`'s, and in be-sdk-api's doc comments; `remap/linux.rs` starts a capture at
   each opening (`watches::openings`) and stops it once no watch is open. A new watch is never told
   the chord an earlier one caught (`be_sdk_api::starts_anew`). But `watch_while`'s signal keeps the last chord after the
   watch closes, so an editor acts only on a chord caught while it listens, and listens on past a

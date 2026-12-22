@@ -419,8 +419,7 @@ fn now_milliseconds() -> u64 {
 }
 
 /// What accepting a kept link does, as the account's block keeps it: the protocol's `LinkKind`,
-/// which its WIT defines, in be-wasm-schema's format until the protocol moves too
-/// (projects/be3/plans/unified_serialization.md).
+/// in a type of the block's own.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub enum KeptKind {

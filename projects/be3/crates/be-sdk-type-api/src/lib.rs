@@ -1110,7 +1110,7 @@ impl Loaded {
 
 pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
-/// A type module's hash (`session-tag`), on the wire as the WIT's other hashes are
+/// A type module's hash (`session-tag`), on the wire as the protocol's other hashes are
 /// (`be_block_store::Hash`).
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
