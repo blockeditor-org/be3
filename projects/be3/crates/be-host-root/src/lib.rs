@@ -7,6 +7,10 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use be_sdk_manifest::AppManifest;
 
+mod data_reads;
+
+pub use data_reads::DataReads;
+
 /// The root a host runs when it names no other: be-root, by its manifest's id
 /// (projects/be3/crates/be-root/manifest.json).
 pub const BE_ROOT: &str = "be3.root";
