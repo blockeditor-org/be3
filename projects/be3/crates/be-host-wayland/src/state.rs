@@ -226,6 +226,8 @@ pub struct State {
     /// Fingers are on a trackpad, scrolling, between `ScrollStarted` and
     /// `ScrollEnded`.
     fingers_scrolling: bool,
+    /// How the touchpad gesture in progress ends when it is cancelled.
+    pub(crate) gesture_end: Option<beui::TouchpadGesture>,
     pub(crate) keyboard_window: Option<WindowId>,
     pings: Vec<Ping>,
     unresponsive: Vec<ClientId>,
@@ -334,6 +336,7 @@ impl State {
             pointer_target: None,
             buttons: Vec::new(),
             fingers_scrolling: false,
+            gesture_end: None,
             keyboard_window: None,
             pings: Vec::new(),
             unresponsive: Vec::new(),

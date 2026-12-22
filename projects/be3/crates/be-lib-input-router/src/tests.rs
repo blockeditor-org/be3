@@ -1,5 +1,5 @@
 use be_lib_geometry::{Rect, pos2};
-use be_lib_ui_types::input::Keystroke;
+use be_lib_ui_types::input::{Keystroke, TouchpadGesture};
 
 use super::*;
 
@@ -168,6 +168,7 @@ mod a_desktop_windows_second_button_goes_to_it_while_the_first_holds_it;
 mod a_drag_goes_over_the_surfaces_under_the_pointer_and_drops_on_the_one_under_the_release;
 mod a_finger_landing_for_a_pinch_its_placer_claims_takes_the_earlier_fingers_with_it;
 mod a_forgotten_surface_holds_nothing_and_hears_nothing;
+mod a_gesture_ends_once_another_surface_opens_over_the_one_it_began_on;
 mod a_gesture_latched_to_a_surface_that_went_goes_where_the_pointer_is;
 mod a_held_gesture_that_never_ends_lets_go_once_the_pointer_moves_or_leaves;
 mod a_held_press_handed_to_the_placer_ends_cancelled_in_the_editor;
@@ -201,3 +202,4 @@ mod only_the_focused_surface_holds_the_pointer_lock_and_loses_it_with_the_focus;
 mod the_on_screen_keyboard_takes_presses_while_keys_stay_with_the_focused_field;
 mod two_fingers_on_one_editor_stay_with_it;
 mod what_a_press_reaches_is_read_without_routing_it;
+mod what_a_surface_holds_ends_once_another_opens_over_it;

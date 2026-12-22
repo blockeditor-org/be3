@@ -3,6 +3,7 @@ use beui::KeyAt;
 
 mod a_bell_rung_on_a_window_reaches_the_shell;
 mod a_button_beyond_the_five_reaches_the_window_with_its_own_code;
+mod a_cancel_lets_go_of_everything_held_on_a_window;
 mod a_click_on_beui_dismisses_a_grabbed_popup;
 mod a_client_cursor_surface_reaches_the_platform_as_a_cursor_image;
 mod a_closed_window_leaves_the_list;

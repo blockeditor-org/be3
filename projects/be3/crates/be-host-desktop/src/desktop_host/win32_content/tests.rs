@@ -9,6 +9,7 @@ use beui_host::native::testing::{Gui, Showing, Stepped, Target};
 
 use super::*;
 
+mod a_cancelled_laser_lets_go_of_what_it_pressed;
 mod only_a_click_on_the_content_focuses_its_window;
 
 const SIZE: Vec2 = vec2(640.0, 400.0);
@@ -18,6 +19,7 @@ enum Heard {
     Clicked(Pos2),
     Hovered(bool),
     Keyboard(bool),
+    Laser(Laser),
 }
 
 #[derive(Default)]
@@ -26,6 +28,10 @@ struct Recorded(RefCell<Vec<Heard>>);
 impl ContentInput for Recorded {
     fn clicked(&self, at: Pos2, _panel: Vec2) {
         self.0.borrow_mut().push(Heard::Clicked(at));
+    }
+
+    fn laser(&self, _at: Pos2, laser: Laser, _panel: Vec2) {
+        self.0.borrow_mut().push(Heard::Laser(laser));
     }
 
     fn hovered(&self, over: bool) {
@@ -106,7 +112,7 @@ impl Shown {
             .iter()
             .filter_map(|heard| match heard {
                 Heard::Clicked(at) => Some(*at),
-                Heard::Hovered(_) | Heard::Keyboard(_) => None,
+                Heard::Hovered(_) | Heard::Keyboard(_) | Heard::Laser(_) => None,
             })
             .collect()
     }

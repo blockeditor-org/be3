@@ -749,9 +749,9 @@ impl Root {
 
     /// Moves the keyboard where the session's editor's children ask it to go
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
-    /// from and to hear.
+    /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
-        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        let focused = self.embedding.borrow().keyed(None);
         let moved = self
             .with_session(|hosted, children| {
                 children.keyboard(

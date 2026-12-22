@@ -926,7 +926,7 @@ impl Cameras {
     }
 
     /// Ends the mouse's pans, and with `all` every pointer's and the fingers' pinches.
-    fn let_go(&mut self, all: bool) {
+    pub(crate) fn let_go(&mut self, all: bool) {
         for camera in &mut self.cameras {
             if camera
                 .dragging

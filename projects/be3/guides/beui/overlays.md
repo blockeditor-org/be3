@@ -391,6 +391,10 @@ first; while it is open and the focus is elsewhere, the root intercepts Escape
 field's input method area is the one the root hands its host
 (`BeuiSurface::ime`).
 
+As any layer that captures presses comes over others, what those hold ends: their keys are let
+go, their pointers cancelled and a touchpad's gesture ended (`Router::let_go`), and the keyboard
+one of them asks for meanwhile is its own once that layer goes (`Windows::keyed`).
+
 ## Toasts and `Floating`
 
 `unstyled::Toasts` is a `Pass` overlay at an `Inside*` edge with a live region;

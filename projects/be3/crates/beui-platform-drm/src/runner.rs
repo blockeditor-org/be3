@@ -520,10 +520,17 @@ impl Session {
         self.schedule();
     }
 
-    /// Draws what the program's last frame changed of its windows, unless the screens are off, and
-    /// shows their pictures on the displays free to show one.
+    /// Whether no display shows the program: the screens are off, or none is plugged in. It runs
+    /// on, once a second, so that the session can lock, and what it last drew is drawn before a
+    /// display shows it again.
+    fn unseen(&self) -> bool {
+        self.blanked || self.outputs.borrow().desktops().next().is_none()
+    }
+
+    /// Draws what the program's last frame changed of its windows, unless none is seen, and shows
+    /// their pictures on the displays free to show one.
     fn present(&mut self) {
-        if !self.blanked && std::mem::take(&mut self.unpresented) {
+        if !self.unseen() && std::mem::take(&mut self.unpresented) {
             self.runner.present();
         }
         let mut outputs = self.outputs.borrow_mut();
@@ -720,7 +727,7 @@ impl Session {
             }
         }
         let wait = |after: Duration| (after != Duration::MAX).then(|| after.min(LONGEST_WAIT));
-        match self.blanked {
+        match self.unseen() {
             false => self.pacer.ran(
                 now,
                 frame.deferred || frame.repaint,
@@ -917,13 +924,10 @@ impl Session {
         let refresh = outputs.desktops().map(|output| output.refresh()).min();
         drop(guard);
         let reports = &self.runner.windows()[0].reports;
-        match main {
-            Some((scale, (width, height))) => {
-                reports.scaled(scale);
-                reports.resized(width, height);
-            }
-            // No display is plugged in: the program runs no frame until one is.
-            None => reports.resized(0, 0),
+        // With no display plugged in, it stays as it was on the last (`unseen`).
+        if let Some((scale, (width, height))) = main {
+            reports.scaled(scale);
+            reports.resized(width, height);
         }
         if let Some(refresh) = refresh {
             reports.refreshes_every(refresh);

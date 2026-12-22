@@ -1786,6 +1786,7 @@ dependencies = [
  "beui",
  "beui-host",
  "beui-platform-drm",
+ "beui-types",
  "image",
  "pollster",
  "uuid",
