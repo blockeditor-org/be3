@@ -136,7 +136,10 @@ async fn agent(
         }),
         None => None,
     };
-    let be_block_protocol::CreatedAgent { agent, token } = be_block_client::ask(
+    let be_block_protocol::CreatedAgent {
+        agent,
+        token: be_block_protocol::Secret(token),
+    } = be_block_client::ask(
         be_block_protocol::write::<be_block_protocol::CreatedAgent, _>(
             &peer.connection(),
             Some(organization),

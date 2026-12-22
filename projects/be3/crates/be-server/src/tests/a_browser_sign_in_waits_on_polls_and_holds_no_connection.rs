@@ -16,7 +16,7 @@ async fn a_browser_sign_in_waits_on_polls_and_holds_no_connection() {
             crate::browser_auth::LIFETIME.as_secs() as u32
         )
     );
-    let (code, secret) = (begun.code, begun.secret);
+    let (code, secret) = (begun.code, begun.secret.0);
     assert!(matches!(
         poll_login(&harness, &code, &secret).await,
         Ok(BrowserLoginState::Pending)

@@ -78,7 +78,7 @@ fn session_of(
         account,
         email,
         display_name,
-        token,
+        token: token.0,
     }
 }
 

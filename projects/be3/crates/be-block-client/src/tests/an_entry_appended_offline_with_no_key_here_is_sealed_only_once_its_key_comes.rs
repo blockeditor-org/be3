@@ -118,5 +118,5 @@ async fn attach(
         Connection::connect(&relay.url(), &Clock::real(), &Credentials::Token(token))
             .await
             .expect("the server signs the device in");
-    phone.attach(connection, signed_in.token).await
+    phone.attach(connection, signed_in.token.0).await
 }

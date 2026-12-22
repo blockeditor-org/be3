@@ -354,7 +354,7 @@ impl TestClient {
             &at,
             DeviceLoginStep::Poll {
                 code: "code".into(),
-                secret: "secret".into(),
+                secret: be_block_protocol::Secret("secret".into()),
             },
         )
         .await;

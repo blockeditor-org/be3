@@ -14,8 +14,9 @@ use crate::{
     KeyWork, Link, LinkId, LinkKind, Listed, Listing, LogEntry, LogHead, LogKind, LogPage, Logged,
     Member, MemberKind, Message, NewEntry, NotifyMode, ObjectChange, ObjectLength, Organization,
     OrganizationId, OrganizationRole, OwnerOffer, PairingMessage, PublicKey, PublishOutcome,
-    PushEndpoint, RecoveryKey, ReferenceChange, Retirement, Revocation, SealedKey, ServerInfo,
-    SessionEvent, SessionHost, SessionState, ShareLink, ShareLinkRow, SigningKey, UploadUrl,
+    PushEndpoint, RecoveryKey, ReferenceChange, Retirement, Revocation, SealedKey, Secret,
+    ServerInfo, SessionEvent, SessionHost, SessionState, ShareLink, ShareLinkRow, SigningKey,
+    UploadUrl,
 };
 
 /// A browser sign-in's step, made as a one-shot call (`POST .../call`) alone; a signed-in
@@ -28,7 +29,7 @@ pub enum DeviceLoginStep {
     /// Where the sign-in begun with this code and secret stands. Polled again sooner than its
     /// interval, it fails with `ErrorCode::SlowDown`, and the interval grows by five seconds (RFC
     /// 8628).
-    Poll { code: String, secret: String },
+    Poll { code: String, secret: Secret },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -706,7 +707,7 @@ pub enum Done {
     Organization(Organization),
     Agent(CreatedAgent),
     /// `Op::RotateAgentToken`: the agent's new token.
-    Token(String),
+    Token(Secret),
     /// `Op::Append`: where each entry went, in order.
     Logged(Vec<Logged>),
 }

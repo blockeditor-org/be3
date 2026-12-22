@@ -43,7 +43,7 @@ async fn greet_over_http(harness: &Harness, forwarded: &str, token: &str) -> Str
     let hello = hello(
         BUILD,
         &be_block_protocol::Greeting {
-            token: Some(token.to_owned()),
+            token: Some(be_block_protocol::Secret(token.to_owned())),
         },
     );
     let mut body = (hello.len() as u32).to_be_bytes().to_vec();
@@ -69,7 +69,7 @@ async fn signed_in(harness: &Harness, forwarded: &str, token: &str) -> TestClien
         .insert("x-forwarded-for", forwarded.parse().unwrap());
     let mut socket = connect(request).await.unwrap();
     let greeting = be_block_protocol::Greeting {
-        token: Some(token.to_owned()),
+        token: Some(be_block_protocol::Secret(token.to_owned())),
     };
     socket
         .send(WsMessage::Binary(hello(BUILD, &greeting)))

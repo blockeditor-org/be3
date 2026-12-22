@@ -3,7 +3,7 @@
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
-use crate::{AccountId, ClientId, LinkId, OrganizationId};
+use crate::{AccountId, ClientId, LinkId, OrganizationId, Secret};
 
 /// A browser sign-in waiting for approval: the code a person approves in the browser, the secret
 /// that proves this client began it, the fewest seconds between two polls of it, and the seconds
@@ -12,7 +12,7 @@ use crate::{AccountId, ClientId, LinkId, OrganizationId};
 #[schema(unfrozen)]
 pub struct BrowserLogin {
     pub code: String,
-    pub secret: String,
+    pub secret: Secret,
     pub interval: u32,
     pub expires: u32,
 }
@@ -41,7 +41,7 @@ pub struct Authenticated {
     pub account: AccountId,
     pub email: String,
     pub display_name: String,
-    pub token: String,
+    pub token: Secret,
     /// This connection, as sessions, pairing and `Event::Session` name it.
     pub client: ClientId,
 }

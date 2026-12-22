@@ -7,7 +7,11 @@ async fn an_agent_signs_in_with_its_token_until_it_is_removed() {
     let organization = owner.organization("tracker").await;
 
     let response = owner.agent(organization, "Claude").await;
-    let Ok(be_block_protocol::CreatedAgent { agent, token }) = response else {
+    let Ok(be_block_protocol::CreatedAgent {
+        agent,
+        token: be_block_protocol::Secret(token),
+    }) = response
+    else {
         panic!("creating an agent failed: {response:?}");
     };
     assert_eq!(agent.name, "Claude");

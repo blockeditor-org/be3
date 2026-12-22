@@ -46,7 +46,7 @@ async fn bound_agent(
     )
     .await
     .unwrap();
-    (account, secret, created.token)
+    (account, secret, created.token.0)
 }
 
 /// A block's bound agent, made with Edit and then lowered to View, keeps the key it reads with.

@@ -875,6 +875,8 @@ struct SealedKey
   3 sender
   4 sealed
 
+newtype Secret
+
 struct ServerAccount
   1 account
   2 public

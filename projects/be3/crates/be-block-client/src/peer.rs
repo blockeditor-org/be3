@@ -642,7 +642,7 @@ impl<S: ObjectStore> Peer<S> {
         #[cfg(target_arch = "wasm32")]
         let connected = Connection::connect(&config.url, &clock, &config.credentials).await;
         let (connection, be_block_protocol::Authenticated { account, token, .. }) = connected?;
-        Self::signed_in(connection, account, token, config, store).await
+        Self::signed_in(connection, account, token.0, config, store).await
     }
 
     /// Publishes the account's name card (`be_block_keys::NameCard`), signed here, when the
