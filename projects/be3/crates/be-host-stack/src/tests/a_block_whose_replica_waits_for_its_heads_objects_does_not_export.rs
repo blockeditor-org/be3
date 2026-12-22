@@ -37,8 +37,8 @@ fn a_block_whose_replica_waits_for_its_heads_objects_does_not_export() {
     harness.relay().hold_answers(true);
     let asked = |query: fn(&be_block_protocol::Query) -> bool| {
         harness.relay().count(move |method, args| {
-            method == be_block_protocol::__args::SERVER_READ
-                && be_wasm_ops::decode::<be_block_protocol::__args::ServerReadArgs>(args)
+            method == be_block_protocol::server::__args::SERVER_READ
+                && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args)
                     .is_some_and(|asked| query(&asked.query))
         })
     };

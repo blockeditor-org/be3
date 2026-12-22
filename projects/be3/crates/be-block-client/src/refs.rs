@@ -504,7 +504,7 @@ pub struct Creation {
 }
 
 impl Creation {
-    /// The write that makes the block: `create-block`, and its keys stored beside it.
+    /// The write that makes the block: `Op::CreateBlock`, and its keys stored beside it.
     pub fn ops(&self) -> Vec<be_block_protocol::Op> {
         vec![
             be_block_protocol::Op::CreateBlock {
@@ -4055,7 +4055,7 @@ fn encode<T: Serialize>(value: &T) -> Vec<u8> {
 }
 
 fn encode_raw<T: Serialize>(value: &T) -> Vec<u8> {
-    be_block_protocol::encode(value).expect("a refs record always encodes")
+    postcard::to_stdvec(value).expect("a refs record always encodes")
 }
 
 fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
@@ -4066,7 +4066,7 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
 }
 
 fn decode_raw<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
-    be_block_protocol::decode(bytes).map_err(|_| StoreError::Corrupt)
+    postcard::from_bytes(bytes).map_err(|_| StoreError::Corrupt)
 }
 
 fn uuid_key(bytes: &[u8]) -> Result<Uuid, StoreError> {

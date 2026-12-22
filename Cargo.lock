@@ -1430,11 +1430,8 @@ dependencies = [
  "be-block-graph",
  "be-block-store",
  "be-wasm-ops",
- "be-wasm-ops-bindgen",
  "be-wasm-schema",
- "postcard",
  "serde",
- "serde_bytes",
  "uuid",
 ]
 

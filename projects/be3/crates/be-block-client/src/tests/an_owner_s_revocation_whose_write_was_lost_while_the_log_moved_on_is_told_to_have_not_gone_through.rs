@@ -16,8 +16,8 @@ async fn an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_to
         .await
         .unwrap();
     let writes = lost.relay.count(|method, args| {
-        method == be_block_protocol::__args::SERVER_WRITE
-            && be_wasm_ops::decode::<be_block_protocol::__args::ServerWriteArgs>(args).is_some_and(
+        method == be_block_protocol::server::__args::SERVER_WRITE
+            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerWriteArgs>(args).is_some_and(
                 |written| {
                     written.ops.iter().any(|op| {
                         matches!(

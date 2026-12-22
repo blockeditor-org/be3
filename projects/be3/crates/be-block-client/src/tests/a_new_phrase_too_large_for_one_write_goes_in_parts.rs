@@ -1,7 +1,7 @@
 use super::*;
 
 /// An account signed in more logs than one write of a new phrase carries: its device sends the
-/// keys it seals again and the retirements ahead in parts (`stage-recovery-key`), and the last
+/// keys it seals again and the retirements ahead in parts (`Op::StageRecoveryKey`), and the last
 /// write takes them all as one, so every log is retired and the new phrase is the account's. A
 /// write that leaves the parts out is refused whole, as one missing a retirement is.
 #[tokio::test]

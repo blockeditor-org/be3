@@ -416,7 +416,7 @@ impl ServerStore {
         .await
     }
 
-    /// The organization's access log, root first (`query.log`): whole to an administrator, else
+    /// The organization's access log, root first (`Query::Log`): whole to an administrator, else
     /// a proof path of the caller's own records and its sealers' (`access::served_log`), so a
     /// member learns no other member from it; only after `held` when served whole and it holds
     /// that entry.
@@ -919,7 +919,7 @@ impl ServerStore {
             }
             let member = crate::contacts::role_in(database, account, organization)?.is_some();
             // An agent is signed in; one the server removed on its own is signed out, by its
-            // maker, and one still a member is deleted (`delete-agent`).
+            // maker, and one still a member is deleted (`Op::DeleteAgent`).
             if named.member != member {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
@@ -971,7 +971,7 @@ impl ServerStore {
     }
 
     /// The grants of `account` in `organization`, named in their blocks' logs, that removing it
-    /// revokes (`query.revocations`).
+    /// revokes (`Query::Revocations`).
     pub async fn member_revocations(
         &self,
         organization: Uuid,

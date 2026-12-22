@@ -140,8 +140,8 @@ async fn a_client_speaks_the_protocol_over_http_posts() {
     let session = session.expect("a greeting that signs in opens a session");
     let mut posted = Posted::new();
 
-    let mut list = client::server::read(&posted.peer, None, Query::Organizations, false);
-    let mut again = client::server::read(&posted.peer, None, Query::Organizations, false);
+    let mut list = server::client::read(&posted.peer, None, Query::Organizations, false);
+    let mut again = server::client::read(&posted.peer, None, Query::Organizations, false);
     let sent = posted.frames();
     let (_, _, frames) = post(&mut stream, Some(&session), &refs(&sent)).await;
     let answered: Vec<be_wasm_ops::OpId> = frames

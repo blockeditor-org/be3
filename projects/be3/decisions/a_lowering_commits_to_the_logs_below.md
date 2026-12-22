@@ -13,7 +13,7 @@ a record naming a head before such an entry only if the entry commits to the rec
 the record or after it (`be_block_keys::answer`, `Asked::after`). The server refuses a lowering
 or retirement that leaves out a log it must commit to, or commits to one before the lowered
 account's last record there (`ErrorCode::BelowMoved`); a device asks what to commit to
-(`query.below`, `recovery-key`'s `SignedLog::below` for retirements) and signs it. Asking
+(`Query::Below`, `Query::RecoveryKey`'s `SignedLog::below` for retirements) and signs it. Asking
 reserves the lowering: until it lands, or for `RESERVATION`, the server refuses a record an
 account it lowers signs below on that log's authority, whoever asked (an account asking about
 its own revocation must not take the hold over), so the account being lowered

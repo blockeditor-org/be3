@@ -1413,7 +1413,7 @@ pub fn release_host(block: Uuid) {
     send(Command::ReleaseHost(block));
 }
 
-/// The blocks this device hosts now, by the server's word (`session-event.host` naming this
+/// The blocks this device hosts now, by the server's word (`SessionEvent::Host` naming this
 /// device): each has a component running here, or one that should not (a claim since let go),
 /// which `release_host` drops.
 pub fn hosted() -> std::collections::HashSet<Uuid> {
@@ -3161,7 +3161,7 @@ pub async fn agents() -> Result<Vec<be_block_protocol::Agent>, String> {
     own_agents(listed.await.unwrap_or_else(|_| Err(NOT_OPEN.to_owned()))?)
 }
 
-/// Removes one of the person's own agents (`delete-agent`); answers those left. Anything else
+/// Removes one of the person's own agents (`Op::DeleteAgent`); answers those left. Anything else
 /// is refused here, before the server is asked: an administrator removes any member.
 pub async fn remove_agent(agent: Uuid) -> Result<Vec<be_block_protocol::Agent>, String> {
     let own = agents().await?;
@@ -3404,7 +3404,7 @@ pub fn revoke_share_link(
 }
 
 /// The accounts that may view `block`, and its author, with the names they gave the server
-/// (`query.names`); an editor shows them through `app_graph::members_of`.
+/// (`Query::Names`); an editor shows them through `app_graph::members_of`.
 pub fn list_names(
     block: Uuid,
     reply: impl FnOnce(Result<Vec<be_block_protocol::AccountName>, String>) + Send + 'static,

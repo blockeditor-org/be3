@@ -1,6 +1,6 @@
 use super::*;
 
-/// Waits for the next `tree-advanced`, skipping what else is told.
+/// Waits for the next `Event::TreeAdvanced`, skipping what else is told.
 async fn advanced(client: &mut TestClient) -> Uuid {
     loop {
         if let Notice::TreeAdvanced { entry, .. } = client.graph_change().await {

@@ -390,7 +390,7 @@ pub(super) enum Command {
         name: String,
         reply: BlockAgentReply,
     },
-    /// An app's `rotate-agent-token` or `remove-agent`, refused for anything but a block's agent
+    /// An app's `Op::RotateAgentToken` or `remove-agent`, refused for anything but a block's agent
     /// the person made.
     BlockAgent {
         agent: Uuid,
@@ -3588,7 +3588,7 @@ async fn approve_pairing(
         .map_err(|error| ClientError::Encoding(error.to_string()))?;
     let sealed = key.seal(&peer.keys().identity().to_bytes());
     let payload = be_block_keys::PairingMessage::Reply { message, sealed }.encode();
-    ask(be_block_protocol::client::server::send(
+    ask(be_block_protocol::server::client::send(
         &peer.connection(),
         None,
         be_block_protocol::Target::Devices(Some(from)),
@@ -3963,8 +3963,8 @@ async fn change_block_agent(peer: &Peer<Store>, agent: Uuid, change: AgentChange
             .await
             .map_err(|error| error.to_string()),
         ),
-        // An agent not listed (removed, or collected with its block) is as removed as asked,
-        // and is never sent to `delete-agent`, which would delete whatever agent the id now names.
+        // An agent not listed (removed, or collected with its block) is as removed as asked, and is
+        // never sent to `Op::DeleteAgent`, which would delete whatever agent the id now names.
         AgentChange::Remove(reply) => reply.send(match own {
             None => Ok(()),
             Some(_) => match peer.remove_member(agent).await {
@@ -5536,7 +5536,7 @@ fn take_follows(shared: &Arc<Mutex<Shared>>) -> (Vec<(Uuid, u64)>, Vec<Uuid>) {
     held.graph.take_follows()
 }
 
-/// Reads what changed in each tree of `trees` since its cursor, following it (`query.tree`),
+/// Reads what changed in each tree of `trees` since its cursor, following it (`Query::Tree`),
 /// and gives the graph what changed of what it holds (`Graph::followed`); the blocks it held that
 /// left a tree are read again, wherever they went. Unfollows `unfollowed`.
 async fn read_trees(
@@ -5975,7 +5975,7 @@ impl Tasks {
         );
     }
 
-    /// Reads the blocks offered to this account to own (`query.owner-offers`) into the mirror
+    /// Reads the blocks offered to this account to own (`Query::OwnerOffers`) into the mirror
     /// (`Graph::set_owner_offers`), which then fetches each one's summary while an editor asks
     /// for them. Read as the connection comes up, when the server says the roots may have
     /// changed (which an offer made or withdrawn tells), and after this host accepts one.
@@ -6054,7 +6054,7 @@ impl Tasks {
         self.spawn(async move { tasks.sync_contacts(&peer, &shared).await });
     }
 
-    /// Follows the account's storage (`query.storage`, read again on `Event::StorageChanged`)
+    /// Follows the account's storage (`Query::Storage`, read again on `Event::StorageChanged`)
     /// while an editor watches it, and stops following once none does. A read that fails while
     /// the connection holds is a failure the host shows.
     fn storage(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {

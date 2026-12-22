@@ -1,5 +1,5 @@
-//! The organization's durable change sequence, which `query.tree` pages through and which
-//! orders every summary a client is told (`block-summary.changed`).
+//! The organization's durable change sequence, which `Query::Tree` pages through and which
+//! orders every summary a client is told (`BlockSummary::changed`).
 //!
 //! One strictly increasing counter per organization (`organizations.change_sequence`) is
 //! advanced in the transaction of every write that changes what a block holds, where it lies

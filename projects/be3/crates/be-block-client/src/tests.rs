@@ -1258,7 +1258,7 @@ impl LostRevocation {
         let watching = std::sync::Arc::downgrade(&relay);
         let fired = std::sync::atomic::AtomicBool::new(false);
         let mut writes = relay.count(move |method, _| {
-            let write = method == be_block_protocol::__args::SERVER_WRITE
+            let write = method == be_block_protocol::server::__args::SERVER_WRITE
                 && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
             if write && let Some(relay) = watching.upgrade() {
                 match lose.request() {
@@ -1440,8 +1440,8 @@ async fn lose_write<T>(
     let watching = std::sync::Arc::downgrade(relay);
     let fired = std::sync::atomic::AtomicBool::new(false);
     let mut writes = relay.count(move |method, args| {
-        let write = method == be_block_protocol::__args::SERVER_WRITE
-            && be_wasm_ops::decode::<be_block_protocol::__args::ServerWriteArgs>(args)
+        let write = method == be_block_protocol::server::__args::SERVER_WRITE
+            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerWriteArgs>(args)
                 .is_some_and(|written| matching(&written.ops))
             && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
         if write && let Some(relay) = watching.upgrade() {

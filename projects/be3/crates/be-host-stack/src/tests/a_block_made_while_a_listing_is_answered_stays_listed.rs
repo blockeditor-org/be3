@@ -13,8 +13,8 @@ fn a_block_made_while_a_listing_is_answered_stays_listed() {
     });
 
     let mut listed = harness.relay().count(|method, args| {
-        method == be_block_protocol::__args::SERVER_READ
-            && be_wasm_ops::decode::<be_block_protocol::__args::ServerReadArgs>(args)
+        method == be_block_protocol::server::__args::SERVER_READ
+            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args)
                 .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::List { .. }))
     });
     let before = *listed.borrow_and_update();

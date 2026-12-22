@@ -1,6 +1,6 @@
 use super::*;
 
-/// A history listed again after each save asks only for what changed since (`history-query`),
+/// A history listed again after each save asks only for what changed since (`Query::History`),
 /// and publishing thins out entries it listed before: what it lists is still exactly what the
 /// server answers asked for the whole history afresh, head included.
 #[tokio::test]

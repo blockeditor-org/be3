@@ -103,7 +103,7 @@ impl OwnContact {
         }
     }
 
-    /// Sealed for this account alone, as a letter carries it (`letter.contact`) to its own
+    /// Sealed for this account alone, as a letter carries it (`Letter::Contact`) to its own
     /// mailbox.
     pub fn seal(&self, identity: &RecoverySecret) -> Vec<u8> {
         identity.seal_own(Own::Contact, &self.encode())
@@ -137,7 +137,7 @@ impl OwnContact {
 /// newest `verified` and letter the record had reached. A removal is kept rather than forgotten,
 /// so a record the server replays afterwards, however it was once sealed, is taken only if newer
 /// than any the account held, as a fresh link's always is: the server can make an account forget
-/// a contact (a made-up `letter.removed`), but never take back an older card.
+/// a contact (a made-up `Letter::Removed`), but never take back an older card.
 ///
 /// Open: a later build may keep a contact another way, which this one keeps as it is and never
 /// replaces (`replaces`), so neither the entry nor the rollback floor it holds is lost.
@@ -650,7 +650,7 @@ pub async fn create_organization(
 }
 
 /// Registers `identity` as the account's keys when the server holds none yet; answers the
-/// recovery key as the server held it (`query.recovery-key`), what the account sealed for itself
+/// recovery key as the server held it (`Query::RecoveryKey`), what the account sealed for itself
 /// in it.
 pub async fn register_identity(
     connection: &Arc<Connection>,
@@ -711,7 +711,7 @@ fn tampered() -> ClientError {
     )
 }
 
-/// The account's mailbox (`query.mailbox`), oldest first.
+/// The account's mailbox (`Query::Mailbox`), oldest first.
 pub async fn mailbox(
     connection: &Arc<Connection>,
 ) -> Result<Vec<be_block_protocol::Message>, ClientError> {
@@ -729,7 +729,7 @@ pub async fn mailbox(
 /// checked against `pinned`, the newest record of it this device has seen: an older record the
 /// server serves is refused for the pinned one, and the contact listed with the mismatch for as
 /// long as the server serves it (only a server that misbehaves does). Records arrive as letters
-/// (`letter.contact`, made by the write that made two contacts; `letter.removed`), which a pass
+/// (`Letter::Contact`, made by the write that made two contacts; `Letter::Removed`), which a pass
 /// keeps in the block in mailbox order and then deletes. Key changes in the mailbox are followed
 /// from the record kept, in order (`follow`), and deleted once the record that follows them is
 /// written, with any before the last followed that did not open (not the contact's). One after it
@@ -1461,7 +1461,7 @@ pub async fn set_recovery_key(
 }
 
 /// About how many bytes of keys sealed again and retirements one write of a new phrase
-/// carries: what more there is goes ahead in parts (`stage-recovery-key`), so an account that
+/// carries: what more there is goes ahead in parts (`Op::StageRecoveryKey`), so an account that
 /// signed in more logs than one frame holds still takes a new phrase.
 const RECOVERY_PART_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES / 4;
 

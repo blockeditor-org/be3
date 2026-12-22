@@ -21,20 +21,11 @@ struct Options {
     world: String,
     with: BTreeMap<String, syn::Type>,
     encodings: BTreeMap<String, syn::Type>,
-    uses: BTreeMap<String, syn::Path>,
-    own_debug: BTreeSet<String>,
     copy: BTreeSet<String>,
-    default: BTreeSet<String>,
-    inline: BTreeSet<String>,
-    lenient: BTreeSet<String>,
-    ordered: BTreeSet<String>,
     deps: Vec<String>,
     local: BTreeSet<String>,
-    secret: BTreeSet<String>,
     standing: BTreeSet<String>,
     network: bool,
-    schema: bool,
-    root: Option<syn::Path>,
 }
 
 impl Parse for Options {
@@ -49,8 +40,6 @@ impl Parse for Options {
                 "path" => options.path = content.parse::<LitStr>()?.value(),
                 "world" => options.world = content.parse::<LitStr>()?.value(),
                 "network" => options.network = content.parse::<syn::LitBool>()?.value,
-                "schema" => options.schema = content.parse::<syn::LitBool>()?.value,
-                "root" => options.root = Some(content.parse()?),
                 "with" | "encodings" => {
                     let target = match key.to_string().as_str() {
                         "with" => &mut options.with,
@@ -68,21 +57,7 @@ impl Parse for Options {
                         }
                     }
                 }
-                "uses" => {
-                    let mapped;
-                    braced!(mapped in content);
-                    while !mapped.is_empty() {
-                        let name: LitStr = mapped.parse()?;
-                        mapped.parse::<Token![:]>()?;
-                        let path: syn::Path = mapped.parse()?;
-                        options.uses.insert(name.value(), path);
-                        if !mapped.is_empty() {
-                            mapped.parse::<Token![,]>()?;
-                        }
-                    }
-                }
-                "copy" | "default" | "inline" | "lenient" | "ordered" | "deps" | "own_debug"
-                | "local" | "secret" | "standing" => {
+                "copy" | "deps" | "local" | "standing" => {
                     let names;
                     bracketed!(names in content);
                     let names: Punctuated<LitStr, Token![,]> =
@@ -91,15 +66,9 @@ impl Parse for Options {
                     let set = || listed.iter().cloned().collect();
                     match key.to_string().as_str() {
                         "deps" => options.deps = listed.clone(),
-                        "copy" => options.copy = set(),
-                        "inline" => options.inline = set(),
-                        "lenient" => options.lenient = set(),
-                        "ordered" => options.ordered = set(),
-                        "own_debug" => options.own_debug = set(),
                         "local" => options.local = set(),
-                        "secret" => options.secret = set(),
                         "standing" => options.standing = set(),
-                        _ => options.default = set(),
+                        _ => options.copy = set(),
                     }
                 }
                 other => {
@@ -128,26 +97,11 @@ mod tests;
 ///
 /// Options, each a list of WIT type names unless said:
 /// - `with` (map): an existing Rust type in place of a WIT type with the same serde data
-///   model: byte arrays (uuids, hashes, colours), newtype ids, or a type both sides already
-///   share (network worlds' client and server, the block stack's types a type module and its
-///   host exchange). The generator does not check that the two agree (a test that generates
-///   the world again under `root`, with only its ids mapped, can): a mapped record keeps the
-///   WIT's fields in their order, a variant its cases, a record a case carries is `inline`
-///   when the Rust case has fields of its own, and byte fields use `serde_bytes`.
-/// - `uses` (map): take a whole interface of another package from its generated crate.
-///   A type another interface `use`s needs a `uses` entry for its defining interface.
-/// - `copy`: mapped types that are `Copy`. `default`: types that derive `Default` (a
-///   variant's first case is the default). `inline`: records that become a variant
-///   case's struct fields. `lenient`: records taking `#[serde(default)]`. `ordered`:
-///   non-`Copy` types that derive `Ord` and `Hash`. `own_debug`: types whose crate writes
-///   `Debug` itself.
+///   model: byte arrays (uuids, hashes, colours). The generator does not check that the two
+///   agree: a mapped record keeps the WIT's fields in their order, a variant its cases, and
+///   byte fields use `serde_bytes`.
+/// - `copy`: mapped types that are `Copy`.
 /// - `encodings` (map): the `be_wasm_ops::wire` encoding of a `with` type holding bytes.
-/// - `secret`: types holding a secret (a password): a call taking one, at any depth, has its encoded
-///   arguments zeroed once decoded (`be_wasm_ops::scrub`), so the secret lives on only in the
-///   decoded value, whose type zeroes itself (`be_wasm_ops::ZeroesOnDrop`, which the compiler
-///   checks of each type named, so a `with` type standing for one implements it too). No other
-///   call pays for it. A type holding one
-///   is neither copied nor compared: it derives `Debug` alone.
 /// - `standing`: functions whose ops never hold up settle (`be_wasm_ops::OpKind::Standing`),
 ///   each named `package/interface#function` as WIT keys it, without the version
 ///   (`be3:sandbox/sandbox#[method]instance.next`). A resource's constructor and a `*-watch`'s
@@ -157,56 +111,15 @@ mod tests;
 /// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
 ///   only these may have plain `func`s.
 /// - `network: true`: a client and server over a socket instead of a guest and host.
-/// - `schema: true`: its types derive be-wasm-schema's `Schema` too (unfrozen, their enums
-///   closed), so a protocol moved to `#[interface]` may take them while this one still travels
-///   in postcard (projects/be3/plans/unified_serialization.md, step 5).
-/// - `root` (a path): the module the world is generated in, when not the crate root. It lets a
-///   world be generated a second time inside a test module, beside the one its crate exports. Every `crate::` path of the
-///   output, the `with` and `uses` paths too, is read under it. Not with `local`.
 #[proc_macro]
 pub fn generate(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     let options = syn::parse_macro_input!(input as Options);
-    let root = options.root.clone();
-    if root.is_some() && !options.local.is_empty() {
-        return syn::Error::new(Span::call_site(), "`root` does not take `local` interfaces")
-            .to_compile_error()
-            .into();
-    }
     match Generator::run(options) {
-        Ok(tokens) => match root {
-            Some(root) => rooted(tokens, &root).into(),
-            None => tokens.into(),
-        },
+        Ok(tokens) => tokens.into(),
         Err(error) => syn::Error::new(Span::call_site(), error)
             .to_compile_error()
             .into(),
     }
-}
-
-/// `tokens` with each `crate` path segment, outside a `$crate`, read as `root`.
-fn rooted(tokens: TokenStream, root: &syn::Path) -> TokenStream {
-    use proc_macro2::{Group, TokenTree};
-    let mut out = TokenStream::new();
-    let mut after_dollar = false;
-    for tree in tokens {
-        match tree {
-            TokenTree::Ident(ident) if ident == "crate" && !after_dollar => {
-                out.extend(quote!(#root));
-                after_dollar = false;
-            }
-            TokenTree::Group(group) => {
-                let mut rooted_group = Group::new(group.delimiter(), rooted(group.stream(), root));
-                rooted_group.set_span(group.span());
-                out.extend([TokenTree::Group(rooted_group)]);
-                after_dollar = false;
-            }
-            other => {
-                after_dollar = matches!(&other, TokenTree::Punct(punct) if punct.as_char() == '$');
-                out.extend([other]);
-            }
-        }
-    }
-    out
 }
 
 const KEYWORDS: &[&str] = &[
@@ -432,9 +345,6 @@ impl Generator {
         for interface in imports.iter().filter(callable) {
             let module = generator.module_name(*interface);
             if generator.is_local(*interface) {
-                if generator.used(*interface).is_some() {
-                    continue;
-                }
                 let local = generator.local(*interface)?;
                 let (guest, embed) = (local.guest, local.embed);
                 local_guest.extend(quote! { pub mod #module { #guest } });
@@ -804,10 +714,6 @@ impl Generator {
         }
     }
 
-    fn used(&self, interface: InterfaceId) -> Option<&syn::Path> {
-        self.options.uses.get(&self.resolve.id_of(interface)?)
-    }
-
     fn mapped(&self, id: TypeId) -> Option<&syn::Type> {
         let name = self.resolve.types[id].name.as_ref()?;
         self.options.with.get(name)
@@ -844,12 +750,6 @@ impl Generator {
             Type::Id(id) => {
                 let id = self.target(*id);
                 let def = &self.resolve.types[id];
-                if let (Some(name), TypeOwner::Interface(owner)) = (&def.name, def.owner)
-                    && let Some(path) = self.used(owner)
-                {
-                    let name = camel(name);
-                    return Ok(quote!(#path::#name));
-                }
                 if let Some(path) = self.mapped(id) {
                     return Ok(quote!(#path));
                 }
@@ -888,13 +788,8 @@ impl Generator {
                         match (&def.name, def.owner) {
                             (Some(name), TypeOwner::Interface(owner)) if self.is_local(owner) => {
                                 let name = camel(name);
-                                match self.used(owner) {
-                                    Some(path) => quote!(#path::#name),
-                                    None => {
-                                        let module = self.module_path(owner);
-                                        quote!(crate::#module::#name)
-                                    }
-                                }
+                                let module = self.module_path(owner);
+                                quote!(crate::#module::#name)
                             }
                             _ => {
                                 return Err(format!(
@@ -907,38 +802,6 @@ impl Generator {
                 }
             }
         })
-    }
-
-    /// Whether `ty` holds a type the options name as a secret, at any depth: itself, or in a
-    /// record's field, a list, an option, a tuple, a result or a variant's case.
-    fn holds_secret(&self, ty: &Type) -> bool {
-        let Type::Id(id) = ty else {
-            return false;
-        };
-        let def = &self.resolve.types[*id];
-        if def
-            .name
-            .as_ref()
-            .is_some_and(|name| self.options.secret.contains(name))
-        {
-            return true;
-        }
-        let holds = |ty: &Type| self.holds_secret(ty);
-        match &def.kind {
-            TypeDefKind::Type(inner) | TypeDefKind::List(inner) | TypeDefKind::Option(inner) => {
-                holds(inner)
-            }
-            TypeDefKind::Record(record) => record.fields.iter().any(|field| holds(&field.ty)),
-            TypeDefKind::Tuple(tuple) => tuple.types.iter().any(holds),
-            TypeDefKind::Variant(variant) => variant
-                .cases
-                .iter()
-                .any(|case| case.ty.as_ref().is_some_and(holds)),
-            TypeDefKind::Result(result) => {
-                result.ok.as_ref().is_some_and(holds) || result.err.as_ref().is_some_and(holds)
-            }
-            _ => false,
-        }
     }
 
     fn is_local(&self, interface: InterfaceId) -> bool {
@@ -1111,65 +974,22 @@ impl Generator {
     }
 
     fn derives(&self, id: TypeId) -> TokenStream {
-        let name = self.type_name(id);
-        let listed =
-            |list: &BTreeSet<String>| name.as_ref().is_some_and(|name| list.contains(name));
-        let lenient = match listed(&self.options.lenient) {
-            true => quote!(#[serde(default)]),
-            false => TokenStream::new(),
-        };
-        let debug = (!listed(&self.options.own_debug)).then_some("Debug");
-        // A type holding a secret is neither copied nor compared, as the secret's own type is
-        // not: it derives `Debug` alone, which the secret's type writes without the secret.
-        let mut derives = Vec::new();
-        if self.holds_secret(&Type::Id(id)) {
-            derives.extend(debug);
-        } else {
-            let copy = self.copyable(&Type::Id(id));
-            let exact = !self.floating(&Type::Id(id));
-            let ordered = exact && (copy || listed(&self.options.ordered));
-            derives.push("Clone");
-            derives.extend(copy.then_some("Copy"));
-            derives.extend(debug);
-            derives.extend(listed(&self.options.default).then_some("Default"));
-            derives.extend(exact.then_some("Eq"));
-            derives.extend(ordered.then_some("Hash"));
-            derives.extend(ordered.then_some("Ord"));
-            derives.push("PartialEq");
-            derives.extend(ordered.then_some("PartialOrd"));
-        }
+        let copy = self.copyable(&Type::Id(id));
+        let exact = !self.floating(&Type::Id(id));
+        let ordered = exact && copy;
+        let mut derives = vec!["Clone"];
+        derives.extend(copy.then_some("Copy"));
+        derives.push("Debug");
+        derives.extend(exact.then_some("Eq"));
+        derives.extend(ordered.then_some("Hash"));
+        derives.extend(ordered.then_some("Ord"));
+        derives.push("PartialEq");
+        derives.extend(ordered.then_some("PartialOrd"));
         let derives = derives
             .into_iter()
             .map(|derive| Ident::new(derive, Span::call_site()));
-        let schema = self.options.schema.then(|| {
-            let closed = matches!(
-                self.resolve.types[id].kind,
-                TypeDefKind::Variant(_) | TypeDefKind::Enum(_)
-            );
-            match closed {
-                true => quote!(#[derive(::be_wasm_schema::Schema)] #[schema(unfrozen, closed)]),
-                false => quote!(#[derive(::be_wasm_schema::Schema)] #[schema(unfrozen)]),
-            }
-        });
         quote! {
             #[derive(#(#derives,)* ::serde::Serialize, ::serde::Deserialize)]
-            #lenient
-            #schema
-        }
-    }
-
-    fn inlined(&self, ty: &Type) -> Option<&wit_parser::Record> {
-        let Type::Id(id) = ty else {
-            return None;
-        };
-        let def = &self.resolve.types[*id];
-        let name = def.name.as_ref()?;
-        if !self.options.inline.contains(name) {
-            return None;
-        }
-        match &def.kind {
-            TypeDefKind::Record(record) => Some(record),
-            _ => None,
         }
     }
 
@@ -1203,7 +1023,7 @@ impl Generator {
         defined: &mut BTreeSet<InterfaceId>,
         out: &mut Modules,
     ) -> Result<(), String> {
-        if !defined.insert(interface) || self.used(interface).is_some() {
+        if !defined.insert(interface) {
             return Ok(());
         }
         let mut items = TokenStream::new();
@@ -1217,22 +1037,9 @@ impl Generator {
                 self.types_of(other, defined, out)?;
                 continue;
             }
-            // A secret's type zeroes itself when dropped, which the compiler checks.
-            if self.options.secret.contains(&name) {
-                let ident = camel(&name);
-                items.extend(quote! {
-                    const _: () = {
-                        fn must<T: ::be_wasm_ops::ZeroesOnDrop>() {}
-                        let _ = must::<#ident>;
-                    };
-                });
-            }
             if let Some(mapped) = self.options.with.get(&name) {
                 let ident = camel(&name);
                 items.extend(quote! { pub type #ident = #mapped; });
-                continue;
-            }
-            if self.options.inline.contains(&name) {
                 continue;
             }
             let ident = camel(&name);
@@ -1243,43 +1050,26 @@ impl Generator {
                     quote! { #derives pub struct #ident { #(#fields)* } }
                 }
                 TypeDefKind::Variant(variant) => {
-                    let defaulted = self.options.default.contains(&name);
                     let cases = variant
                         .cases
                         .iter()
-                        .enumerate()
-                        .map(|(index, case)| {
+                        .map(|case| {
                             let name = camel(&case.name);
-                            let first = match defaulted && index == 0 {
-                                true => quote!(#[default]),
-                                false => TokenStream::new(),
-                            };
                             Ok(match &case.ty {
-                                Some(ty) => match self.inlined(ty) {
-                                    Some(record) => {
-                                        let fields = self.fields(record, false)?;
-                                        quote! { #name { #(#fields)* }, }
-                                    }
-                                    None => {
-                                        let bytes = self.encoding_attribute(ty);
-                                        let ty = self.ty(ty)?;
-                                        quote! { #name(#bytes #ty), }
-                                    }
-                                },
-                                None => quote! { #first #name, },
+                                Some(ty) => {
+                                    let bytes = self.encoding_attribute(ty);
+                                    let ty = self.ty(ty)?;
+                                    quote! { #name(#bytes #ty), }
+                                }
+                                None => quote! { #name, },
                             })
                         })
                         .collect::<Result<Vec<_>, String>>()?;
                     quote! { #derives pub enum #ident { #(#cases)* } }
                 }
                 TypeDefKind::Enum(cases) => {
-                    let first = match self.options.default.contains(&name) {
-                        true => quote!(#[default]),
-                        false => TokenStream::new(),
-                    };
-                    let mut cases = cases.cases.iter().map(|case| camel(&case.name));
-                    let head = cases.next();
-                    quote! { #derives pub enum #ident { #first #head, #(#cases,)* } }
+                    let cases = cases.cases.iter().map(|case| camel(&case.name));
+                    quote! { #derives pub enum #ident { #(#cases,)* } }
                 }
                 TypeDefKind::Flags(flags) => {
                     if flags.flags.len() > 32 {
@@ -1753,7 +1543,6 @@ impl Generator {
         let mut cases = Vec::new();
         let mut started_methods: Vec<TokenStream> = Vec::new();
         let mut arms = Vec::new();
-        let mut scrubs = false;
         let mut refusals = Vec::new();
         let mut ops = Vec::new();
         let mut handles = BTreeSet::new();
@@ -1845,16 +1634,9 @@ impl Generator {
                 (Shape::Stream(_), _, _) => quote!(Call::#case { stream, .. } => stream.op()),
             });
             started_methods.push(quote!(crate::__args::#constant));
-            // A call taking a secret has its arguments zeroed once decoded, so the secret lives on
-            // only in the call.
-            let secret = method.params.iter().any(|(_, ty)| self.holds_secret(ty));
-            scrubs |= secret;
-            let scrub = secret.then(|| quote!(started.scrub_args();));
             arms.push(quote! {
                 crate::__args::#constant => {
-                    let decoded = ::be_wasm_ops::decode::<crate::__args::#args>(started.args());
-                    #scrub
-                    match decoded {
+                    match ::be_wasm_ops::decode::<crate::__args::#args>(started.args()) {
                         ::core::option::Option::Some(crate::__args::#args { #(#names),* }) => {
                             Call::#case { #(#this_started,)* #(#value,)* #(#names,)* }
                         }
@@ -1886,7 +1668,6 @@ impl Generator {
                 }
             }
         });
-        let mutable = scrubs.then(|| quote!(let mut started = started;));
         let accept = match arms.is_empty() {
             true => quote! {
                 connection.complete(
@@ -1896,7 +1677,6 @@ impl Generator {
                 ::core::option::Option::None
             },
             false => quote! {
-                #mutable
                 let op = started.op;
                 ::core::option::Option::Some(match started.method {
                     #(#arms)*

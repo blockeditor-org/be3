@@ -90,5 +90,16 @@ pub mod lamp {
     }
 }
 
+/// An interface a client calls over a socket: its server answers it.
+#[be_wasm_ops::interface(package = "be3:interface-test", network)]
+pub mod desk {
+    pub trait Desk {
+        /// The shelf a book is on, none if the library lacks it.
+        async fn find(title: String) -> Option<String>;
+        /// The title of each book as it arrives.
+        fn arrivals() -> Stream<String>;
+    }
+}
+
 #[cfg(test)]
 mod tests;

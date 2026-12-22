@@ -39,3 +39,5 @@ interfaces
   34 be3:stack/services
   35 be3:root/stack_state
   36 be3:capabilities/audio
+  37 be3:interface-test/desk
+  38 be3:server/server

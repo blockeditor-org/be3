@@ -20,7 +20,7 @@ use std::{
     time::Duration,
 };
 
-use be_block_protocol::{ErrorCode, Greeting, Hello, MAX_FRAME_BYTES, embed, hello, read_hello};
+use be_block_protocol::{ErrorCode, Greeting, Hello, MAX_FRAME_BYTES, hello, read_hello, server};
 use be_wasm_ops::Incoming;
 use futures_util::{
     SinkExt, StreamExt,
@@ -173,10 +173,10 @@ pub struct ServerConfig {
     /// The bytes one commit of a thumbnail may hold (`be_block::MAX_THUMBNAIL_BYTES` unless a
     /// test sets a smaller one).
     pub max_thumbnail_bytes: u64,
-    /// The bytes of keys one `query.keys` page holds (`limits::KEY_PAGE_BYTES` unless a test pages
+    /// The bytes of keys one `Query::Keys` page holds (`limits::KEY_PAGE_BYTES` unless a test pages
     /// through a few keys).
     pub key_page_bytes: usize,
-    /// The bytes of summaries one `query.list` page holds, its ids taking half that more
+    /// The bytes of summaries one `Query::List` page holds, its ids taking half that more
     /// (`limits::LISTING_PAGE_BYTES` unless a test lists in many pages; never more).
     pub listing_page_bytes: usize,
     /// The host-channel messages an account may send a lease holder at once
@@ -257,7 +257,7 @@ impl Lies {
     }
 }
 
-/// The block summaries `page` carries (`query.blocks`, with or without contents, and
+/// The block summaries `page` carries (`Query::Blocks`, with or without contents, and
 /// listings), for a lie that rewrites them (`Lies`).
 pub fn summaries_in(
     page: &mut be_block_protocol::Page,
@@ -392,7 +392,7 @@ fn is_ping(frame: &[u8]) -> bool {
     frame.len() <= PING_FRAME_BYTES
         && matches!(
             be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame),
-            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::__args::SERVER_PING
+            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
         )
 }
 
@@ -449,10 +449,10 @@ fn pong(peer: &be_wasm_ops::net::Peer, frame: &[u8]) -> Vec<Incoming> {
     for event in events {
         match event {
             Incoming::Started(started)
-                if started.method == be_block_protocol::__args::SERVER_PING =>
+                if started.method == be_block_protocol::server::__args::SERVER_PING =>
             {
-                let call = embed::Call::accept(&mut peer.lock(), started);
-                if let Some(embed::Call::Server(embed::server::Call::Ping { reply })) = call {
+                let call = server::embed::Call::accept(&mut peer.lock(), started);
+                if let Some(server::embed::Call::Ping { reply }) = call {
                     reply.send(&mut peer.lock(), &());
                 }
             }
@@ -463,14 +463,14 @@ fn pong(peer: &be_wasm_ops::net::Peer, frame: &[u8]) -> Vec<Incoming> {
 }
 
 const ACCEPT_RETRY: Duration = Duration::from_millis(100);
-/// The share of a `query.blocks` answer its objects take at most; its journals take half that,
+/// The share of a `Query::Blocks` answer its objects take at most; its journals take half that,
 /// and its summaries `SUMMARY_BYTES` (`contents_room`).
 const CONTENTS_BYTES: usize = MAX_FRAME_BYTES / 2;
-/// The summaries of one `query.blocks` or `query.blocks` answer: hundreds of blocks as they
+/// The summaries of one `Query::Blocks` or `Query::Blocks` answer: hundreds of blocks as they
 /// usually are, and a few with metadata near `limits::MAX_METADATA_BYTES`. The client asks again
 /// for those left out.
 const SUMMARY_BYTES: usize = MAX_FRAME_BYTES / 16;
-/// What room a `query.blocks` answer whose summaries took `summaries` bytes leaves its objects
+/// What room a `Query::Blocks` answer whose summaries took `summaries` bytes leaves its objects
 /// and its journals: `CONTENTS_BYTES` and half that, or less beside one summary larger than
 /// `SUMMARY_BYTES`, sent alone.
 fn contents_room(summaries: usize) -> (usize, usize) {

@@ -63,10 +63,10 @@ pub struct Node {
     /// Bytes the server keeps for this block alone, and with every block below it.
     pub size: u64,
     pub tree_size: u64,
-    /// The organization's sequence at the block's last change (`block-summary.changed`).
+    /// The organization's sequence at the block's last change (`BlockSummary::changed`).
     pub changed: u64,
     /// The entry point whose tree the mirror follows to hear of the block's changes
-    /// (`block-summary.entry`).
+    /// (`BlockSummary::entry`).
     pub entry: Option<Uuid>,
     /// How many things in the block's content the account has not read, for a type that counts
     /// them (`crate::unread`): no summary says it, so a node read again keeps the count it had
@@ -159,7 +159,7 @@ pub enum Query {
     Block(Uuid),
     Subtree(Uuid),
     OpenSettings(Uuid),
-    /// The blocks offered to this account to own (`query.owner-offers`), not yet accepted or
+    /// The blocks offered to this account to own (`Query::OwnerOffers`), not yet accepted or
     /// withdrawn (`Graph::set_owner_offers`).
     OwnerOffers,
 }
@@ -206,7 +206,7 @@ struct Listed {
 }
 
 /// An entry point the mirror follows because some node it holds lies in its tree
-/// (`Node::entry`): read with `query.tree` from `cursor` when the server says its tree
+/// (`Node::entry`): read with `Query::Tree` from `cursor` when the server says its tree
 /// advanced (`Graph::advanced`).
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Follow {
@@ -624,7 +624,7 @@ pub struct UnlistedHeld {
 }
 
 impl Graph {
-    /// The blocks the server lists as offered to this account to own (`query.owner-offers`),
+    /// The blocks the server lists as offered to this account to own (`Query::OwnerOffers`),
     /// read as the connection comes up, when its roots may have changed and after this host
     /// offers or accepts one: each one's summary is wanted while `Query::OwnerOffers` is asked.
     pub fn set_owner_offers(&mut self, blocks: impl IntoIterator<Item = Uuid>) {
@@ -1283,7 +1283,7 @@ impl Graph {
         (wanted, std::mem::take(&mut self.unfollowed))
     }
 
-    /// The server says the tree of `entry` advanced to `sequence` (`tree-advanced`).
+    /// The server says the tree of `entry` advanced to `sequence` (`Event::TreeAdvanced`).
     pub fn advanced(&mut self, entry: Uuid, sequence: u64) {
         let Some(follow) = self.follows.get_mut(&entry) else {
             return;
@@ -1378,7 +1378,7 @@ impl Graph {
     }
 
     /// What lies at the top, in the trash or is shared with this account may have changed, by a
-    /// move, a grant or a block made at the top (`topic.roots`): those listings are read
+    /// move, a grant or a block made at the top (`Topic::Roots`): those listings are read
     /// again, and the settings opened to who views a block inside (a grant too), and the blocks
     /// asked for that are not held, and every tree whose read was refused is tried again.
     pub fn roots(&mut self) {

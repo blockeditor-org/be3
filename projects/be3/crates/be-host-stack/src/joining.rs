@@ -5,10 +5,10 @@
 //! channel the host answers with. The editor hears it open, close and carry what the host says
 //! (`channel-event`), and tells the host something with `tell_host`.
 //!
-//! The channel is made again, after `closed`, whenever the host changes (`session-event.host`),
-//! the session is joined again (a reconnect or a resynchronized connection), or a message on it
-//! does not open. What the editor tells the host leaves one message at a time, in order: one the
-//! server holds back (`slow-down`, the host channel's rate limit) is sent again, the same bytes,
+//! The channel is made again, after `closed`, whenever the host changes (`SessionEvent::Host`), the
+//! session is joined again (a reconnect or a resynchronized connection), or a message on it does
+//! not open. What the editor tells the host leaves one message at a time, in order: one the server
+//! holds back (`ErrorCode::SlowDown`, the host channel's rate limit) is sent again, the same bytes,
 //! before any after it, so none arrives out of place.
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -36,7 +36,7 @@ pub struct Joining {
     blocks: HashMap<Uuid, Joined>,
     /// Numbers each start of a channel, so what answers an earlier one is dropped.
     attempts: u64,
-    /// How many sends the server held back (`slow-down`), for a test to see they were.
+    /// How many sends the server held back (`ErrorCode::SlowDown`), for a test to see they were.
     #[cfg(test)]
     slowed: u64,
 }
@@ -273,7 +273,7 @@ fn handshake(
     let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
     tasks.spawn(async move {
         // The logs do not name the account as one that may host (a server's forgery, or a
-        // lease handed on since, which the next `session-event.host` tells): it waits. Any
+        // lease handed on since, which the next `SessionEvent::Host` tells): it waits. Any
         // other failure (the logs out of reach) is tried again a few times while it is still
         // this attempt's.
         let mut tries = 0;

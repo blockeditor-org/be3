@@ -27,7 +27,7 @@ be-block-store         objects, chunking, encryption            client + server
 be-block-commit        commit DAG, retention, merge             client + server
 be-block-session       sealing lease, order, resume             client + server
 be-block-graph         parents, edges, access, refcounts        server (and host mirror)
-be-block-protocol      the wire format (WIT be3:server)         client + server
+be-block-protocol      the wire format (`be3:server`)           client + server
 be-block-keys          account-level cryptography               client + server
 be-block-model         objects with ids, merge, undo            client
 be-lib-sequence        the ordered sequence under text/lists    client

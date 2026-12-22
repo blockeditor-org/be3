@@ -139,7 +139,7 @@ pub(crate) fn wraps_of(
     Ok(wraps)
 }
 
-/// The key rows `query.keys` serves of `blocks`, by id: those of the blocks the caller may view,
+/// The key rows `Query::Keys` serves of `blocks`, by id: those of the blocks the caller may view,
 /// and to an administrator the organization's escrow keys.
 fn served_rows(
     graph: &BlockGraph,
@@ -517,7 +517,7 @@ pub(crate) fn current_escrow(
 }
 
 /// Leaves what `account` pins for `organization`, sealed by it for itself, in its mailbox from
-/// `from` (`letter.pinned`), for a device to keep in the account's block.
+/// `from` (`Letter::Pinned`), for a device to keep in the account's block.
 pub(crate) fn pin_escrow(
     connection: &Connection,
     account: Uuid,
@@ -983,9 +983,9 @@ fn rotated(connection: &Connection, organization: Uuid, block: Uuid) -> Result<(
 }
 
 impl ServerStore {
-    /// A page of the keys `query.keys` serves: those after `after` in the order of their ids, each
+    /// A page of the keys `Query::Keys` serves: those after `after` in the order of their ids, each
     /// with its wraps, while they fit in `ServerConfig::key_page_bytes` (at least one). A key made with a
-    /// smaller id while a client pages is not skipped for good: `topic.keys` tells it to
+    /// smaller id while a client pages is not skipped for good: `Topic::Keys` tells it to
     /// read again.
     pub async fn get_keys(
         &self,
@@ -1063,7 +1063,7 @@ impl ServerStore {
         .await?
     }
 
-    /// Stores `set` and answers whom to tell (`topic.keys`), none when it stored nothing: the
+    /// Stores `set` and answers whom to tell (`Topic::Keys`), none when it stored nothing: the
     /// viewers of each block it gave a key or wrapped one of under another, and each account it
     /// sealed a key to that views the key's block, a block's agent only of its own blocks.
     /// Administrators are told anyway, which is all an escrow wrap tells.
@@ -1539,7 +1539,7 @@ impl ServerStore {
         .await
     }
 
-    /// Every access log `account` signed a record in, at its head (`recovery-key`'s `logs`).
+    /// Every access log `account` signed a record in, at its head (`Query::RecoveryKey`'s `logs`).
     pub async fn signed_logs(
         &self,
         account: Uuid,
@@ -1548,8 +1548,8 @@ impl ServerStore {
             .await
     }
 
-    /// `signed_logs`, with each organization's log among them from its root as `account`'s
-    /// proof path (`recovery-key`'s `organization-logs`), read together so each reaches the head
+    /// `signed_logs`, with each organization's log among them from its root as `account`'s proof
+    /// path (`Query::RecoveryKey`'s `organization_logs`), read together so each reaches the head
     /// named.
     pub async fn recovery_logs(
         &self,
@@ -1587,8 +1587,8 @@ impl ServerStore {
         .await
     }
 
-    /// Holds `part` of `account`'s move to new keys for the `set-recovery-key` that names them
-    /// (`stage-recovery-key`): parts staged for other keys go, and each key or log it names
+    /// Holds `part` of `account`'s move to new keys for the `Op::SetRecoveryKey` that names them
+    /// (`Op::StageRecoveryKey`): parts staged for other keys go, and each key or log it names
     /// replaces what was staged for it. A part names only keys sealed to the account and logs
     /// it signed in, so what it stages stays bounded by what the move needs.
     pub async fn stage_recovery_key(
@@ -1939,7 +1939,7 @@ fn parse_log_kind(name: &str) -> Result<be_block_protocol::LogKind, ServerError>
 }
 
 /// `sealed` and `retirements`, with what parts staged for `account`'s move to `public` and
-/// `signing` carry (`stage-recovery-key`) beside them: the write's own go over a part's for
+/// `signing` carry (`Op::StageRecoveryKey`) beside them: the write's own go over a part's for
 /// the same key or log. A key the write seals twice is refused, as a log it retires twice is
 /// by the check after.
 fn with_staged(

@@ -98,18 +98,15 @@ examples.
    independent of Rust and a descriptor of each interface recorded for other languages. Done
    when each is built and tested in be-wasm-interface-test. Worlds are not this step
    (projects/be3/plans/a_smaller_app_protocol.md step 5).
-5. **The last protocols moved** from WIT and be-wasm-ops-bindgen to `#[interface]`, carried in
-   the format in place of postcard, with method ids from the lockfile. The stack's types are used
-   directly, so the bindgen options `with`, `encodings`, `lenient` and `inline` go from these
-   crates' `generate!` calls (be-block-protocol's, be-wasm-sandbox-api's), and with them
-   `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only they use) once
-   be-wasm-gpu-abi's `encodings:` no longer names them:
-   - 5a. The server protocol (be-block-protocol's `wit/`, today `schema: true` so the block-type
-     protocol takes its types), with projects/be3/decisions/server_protocol_is_unversioned.md rewritten.
+5. **The last protocols moved** from WIT and be-wasm-ops-bindgen to `#[interface]`, carried in the
+   format in place of postcard, with method ids from the lockfile. The stack's types are used
+   directly, so the bindgen options `with` and `encodings` go from be-wasm-sandbox-api's `generate!`
+   call, and with them `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only
+   they use) once be-wasm-gpu-abi's `encodings:` no longer names them:
    - 5b. `be3:sandbox` (be-wasm-sandbox-api), and be-wasm-sandbox-host on it.
-   - 5c. The refs database's tables whose values are server protocol types, which stay on serde
-     until 5a: `Session`, `Summary`, `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`,
-     `ListingEntry`, `LogEntry`, the journal rows and `Unsure`. Depends on: 5a.
+   - 5c. The refs database's tables whose values are server protocol types: `Session`, `Summary`,
+     `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`, `ListingEntry`, `LogEntry`, the journal rows and
+     `Unsure`.
 
    Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (its async calls' ticket
    lowering, projects/be3/plans/deferred/wasi_webgpu_async.md), by its own tests, and by the tests of its

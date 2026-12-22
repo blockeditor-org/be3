@@ -10,7 +10,7 @@ async fn a_block_made_with_no_key_in_its_write_is_refused() {
     let (block, made) = owner.new_block_op(BlockParent::Root).await;
     let create = made[0].clone();
 
-    let alone = client::server::write(&owner.peer, Some(organization), vec![create.clone()])
+    let alone = server::client::write(&owner.peer, Some(organization), vec![create.clone()])
         .await
         .expect("the connection stayed open");
     let Err(WriteError { index, error }) = alone else {
@@ -28,7 +28,7 @@ async fn a_block_made_with_no_key_in_its_write_is_refused() {
         keys: vec![row(elsewhere, other, KeyKind::Data)],
         wrapped: Vec::new(),
     }));
-    let written = client::server::write(&owner.peer, Some(organization), vec![create, beside])
+    let written = server::client::write(&owner.peer, Some(organization), vec![create, beside])
         .await
         .expect("the connection stayed open");
     assert!(
