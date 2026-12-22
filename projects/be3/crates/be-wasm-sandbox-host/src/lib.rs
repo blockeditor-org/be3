@@ -595,18 +595,18 @@ impl Server {
     /// (`offer_surface`).
     #[cfg(target_arch = "wasm32")]
     pub fn withdraw(&mut self, to: OpId, image: u64) {
-        let offered = &mut self.offered;
-        self.asked.retain(|asked| match asked.asks {
-            web::Asks::Offer {
+        for asked in &mut self.asked {
+            if let web::Asks::Offer {
                 id,
                 to: placer,
                 image: offering,
-            } if (placer, offering) == (to, image) => {
-                offered.push((id, None));
-                false
+            } = asked.asks
+                && (placer, offering) == (to, image)
+            {
+                self.offered.push((id, None));
+                asked.asks = web::Asks::Withdrawn;
             }
-            _ => true,
-        });
+        }
         if let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) {
             target.withdraw(image);
         }
@@ -617,24 +617,31 @@ impl Server {
     #[cfg(target_arch = "wasm32")]
     fn settle_pictures(&mut self) {
         for asked in std::mem::take(&mut self.asked) {
-            let instance = |op| match self.instances.get(&op).map(|served| &served.instance) {
-                Some(Ok(instance)) => Some(instance),
-                _ => None,
-            };
             let answer = asked.answer.take();
-            if answer.is_none() && instance(asked.from).is_some() {
+            if answer.is_none() && self.drawing(asked.from).is_some() {
                 self.asked.push(asked);
                 continue;
             }
+            let picture = answer.as_ref().and_then(web::picture);
             match asked.asks {
                 web::Asks::Offer { id, to, image } => {
-                    let offered = answer
-                        .and_then(|bitmap| instance(to)?.offer_bitmap(image, &bitmap));
+                    let offered = picture
+                        .map(|picture| (picture, [picture.width(), picture.height()]))
+                        .filter(|(picture, _)| {
+                            self.drawing(to)
+                                .is_some_and(|instance| instance.offer_bitmap(image, picture))
+                        })
+                        .map(|(_, size)| size);
                     self.offered.push((id, offered));
                 }
                 web::Asks::Read { id } => {
                     self.read.push((id, answer.as_ref().and_then(web::pixels)));
                 }
+                web::Asks::Withdrawn => {}
+            }
+            // Its pixels are held until it is closed, which one handed over is already.
+            if let Some(picture) = picture {
+                picture.close();
             }
         }
     }
