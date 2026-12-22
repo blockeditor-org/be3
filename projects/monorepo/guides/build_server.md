@@ -213,6 +213,10 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
 - **`could not run ...: No such file`** after a full disk forced clearing part of `buck-out`:
   the daemon still believes the outputs it deleted exist. `./scripts/buck kill`, then remove all of
   `buck-out`, never only part of it.
+- **`Failed to create build directory "...": file exists`**: a worker left behind the directory of
+  an action it did not finish, which is named after the action's digest. That action fails each
+  time it is run, so retrying does not help, while the same action with other inputs passes.
+  Someone with access to the server has to remove the directory: say which one the error names.
 - **`the proxy answered 401 Unauthorized`**: the session has no key for that server
   (`credentials missing`) or a refused one (`invalid token`).
 - **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote, or
