@@ -45,6 +45,9 @@ pub enum WindowAnchor {
 #[component]
 pub fn Window(
     id: Option<WindowId>,
+    /// The view it is a part of for the keyboard, with every window of that group.
+    #[prop(default = None)]
+    group: Option<u64>,
     size: Prop<Vec2>,
     #[prop(default = WindowPlacement::AtPointer)] placement: Prop<WindowPlacement>,
     #[prop(default = Pos2::ZERO)] at: Prop<Pos2>,
@@ -348,6 +351,7 @@ pub fn Window(
         }
         Some(WindowSpec {
             id,
+            group,
             size: size.get(),
             placement: placement.get(),
             title: title.get(),

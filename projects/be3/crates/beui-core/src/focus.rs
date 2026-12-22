@@ -407,6 +407,14 @@ impl Document {
         if let Some(start) = layers[layers.keyboard()].content {
             self.collect_tab_stops(start, &mut order, &blocked);
         }
+        // Tab stays in the view that has the keyboard, and with nothing focused starts in its
+        // window that has it.
+        let node_of = |stop: &TabStop| match stop {
+            TabStop::Node(id) | TabStop::Yielded(id) | TabStop::Unbuilt(id, _) => *id,
+        };
+        if layers.keyboard() == 0 {
+            order.retain(|stop| self.in_key_view(node_of(stop)));
+        }
         let hands_on = self.tab_hands_on && layers.keyboard() == 0;
         let past = match step >= 0 {
             true => beui_types::window::TabEnd::Last,
@@ -444,7 +452,18 @@ impl Document {
             return;
         }
         let start = index.map_or_else(
-            || if step >= 0 { 0 } else { order.len() - 1 },
+            || {
+                let key = self.key_window();
+                let mut inside = order
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, stop)| Some(self.window_of(node_of(stop))) == key)
+                    .map(|(at, _)| at);
+                match step >= 0 {
+                    true => inside.next().unwrap_or(0),
+                    false => inside.next_back().unwrap_or(order.len() - 1),
+                }
+            },
             |index| (index as isize + step).rem_euclid(order.len() as isize) as usize,
         );
         for offset in 0..order.len() {

@@ -74,3 +74,11 @@ Each fails a whole `./scripts/verify` when it flakes.
   size a canvas is embedded at, so covering the strokes there moves the content of every embedded
   canvas. Done when: a thumbnail of one thick-outlined rectangle shows its whole outline, with
   the exporter and the region taking one reach.
+
+## 63. The focus ring as F6 moves the keyboard
+
+- **F6 into a window that holds only a bar of tools shows nothing.** The keyboard moves there, and
+  no control of it has the focus (`Document::first_pressed`), so nobody sees where they are until
+  they press Tab. The app hears only that it has the keyboard (`Input::Focus(bool)`), not that a
+  key brought it there. Done when: the root says so, a window F6 moves to focuses its first control
+  with a ring, bar or not, and a press in a bar still leaves the focus alone.
