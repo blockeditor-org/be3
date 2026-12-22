@@ -8,7 +8,14 @@
 //! Its enums are closed: the root guest and the host that runs it are one build, so neither hears
 //! a case it does not know.
 
+use std::rc::Rc;
+
 pub use be_wasm_ops as ops;
+
+use ops::{
+    Started,
+    guest::{Resources, Serve},
+};
 
 /// What the host serves the root guest beside the sandbox
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
@@ -710,6 +717,101 @@ pub mod host {
     }
 }
 
+/// Another root's windows as pictures, which the host serves only a root it runs to show them (an
+/// extension): it runs that other root, the compositor, on its own pace, hands it what this one
+/// says, and never has either wait for the other. What it asks the person and does for them (its
+/// lock, notices, clipboard) stays between the compositor and the host.
+#[be_wasm_ops::interface(package = "be3:root")]
+pub mod compositor {
+    use be_wasm_schema::Schema;
+
+    use super::frames::WindowSize;
+    use super::input::FileDrag;
+
+    /// What one of the compositor's windows is to be.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PlacedWindow {
+        /// The window, by the id the compositor opened it with; none for its first, which is always
+        /// open.
+        pub window: Option<u64>,
+        pub size: WindowSize,
+        /// Whether it has the keyboard: one at most does, and pastes and the input method go
+        /// there.
+        pub focused: bool,
+        /// Where it shows in the caller's own window, as nearly as a flat fit says it: the host
+        /// places its accessibility tree and input method area by it. None while it shows
+        /// nowhere.
+        pub fit: Option<Fit>,
+    }
+
+    /// A map from a window's points to the points of the window showing it: `x` and `y` of a
+    /// point are `xx * x + yx * y + dx` and `xy * x + yy * y + dy`.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Fit {
+        pub xx: f32,
+        pub xy: f32,
+        pub yx: f32,
+        pub yy: f32,
+        pub dx: f32,
+        pub dy: f32,
+    }
+
+    /// The latest pictures of the compositor's windows (`pictures`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Pictures {
+        /// Counts each change of the rest.
+        pub generation: u64,
+        /// Each window the compositor shows something in.
+        pub windows: Vec<Picture>,
+        /// What it asked of its windows since the last answer, each frame's apart, in order:
+        /// be-lib-ui-types' `WindowRequest`s in their encoding (`WindowRequest::encode_all`), as
+        /// a root asks its host (`frame-done.window-requests`). The caller answers for them in
+        /// `set-windows`.
+        pub requests: Vec<Vec<u8>>,
+    }
+
+    /// What one of the compositor's windows shows, and asks of whoever shows it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Picture {
+        pub window: Option<u64>,
+        /// The picture, as the image `be3:gpu/host`'s `import-texture` takes, with its mipmaps:
+        /// the host draws the window's next pictures into the same one until its size changes,
+        /// when it is another. None while there is nothing to show: before the first, or while
+        /// the session is locked and the window has yet to show the lock.
+        pub image: Option<u64>,
+        /// Counts each time the image was drawn.
+        pub drawn: u64,
+        /// The cursor shape it shows, by its CSS name, as a root asks its host
+        /// (`asked-of-window.cursor`).
+        pub cursor: String,
+        /// Whether it holds the pointer still and hidden, its moves reported as motion.
+        pub pointer_locked: bool,
+        /// Whether it takes every sample of a pointer's moves.
+        pub every_sample: bool,
+    }
+
+    pub trait Compositor {
+        /// Says what the compositor's windows are from its next frame on: all it has open, and
+        /// what happened to them since the last call, as be-lib-ui-types' `WindowReport`s in their
+        /// encoding (`WindowReport::encode_all`).
+        async fn set_windows(windows: Vec<PlacedWindow>, reports: Vec<u8>);
+        /// Hands the compositor's `window` input, as the host hands a root its own
+        /// (`input.deliver`), in that window's pixels. While the session is locked the host holds
+        /// it until every window shows the lock.
+        async fn deliver(window: Option<u64>, scale: f32, events: Vec<u8>);
+        /// Hands the compositor's `window` files dragged over it (`input.drag-files`).
+        async fn drag_files(window: Option<u64>, drag: FileDrag);
+        /// The latest pictures, once they differ from those of the generation `seen`: at once for
+        /// any other generation, such as 0.
+        #[standing]
+        async fn pictures(seen: u64) -> Pictures;
+    }
+}
+
 /// The window's input, which the host hands the root inline on its frame thread
 /// (projects/be3/plans/host_as_platform_adapter.md, Input).
 #[be_wasm_ops::interface(package = "be3:root", export)]
@@ -1092,17 +1194,14 @@ pub mod paintings {
     }
 }
 
-/// What runs the root guest: its exports (`frames`, `input`, `paintings` and `stack-state`),
-/// served by `guest`.
-pub fn executor<
-    G: frames::exports::Guest
-        + input::exports::Guest
-        + paintings::exports::Guest
-        + stack_state::exports::Guest,
->(
+/// What runs the root guest: the exports every root has (`frames`, `input` and `paintings`),
+/// served by `guest`, and those `more` dispatches, as `stack_state::exports::dispatch` does for a
+/// root that reaches a block stack.
+pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::exports::Guest>(
     guest: G,
+    more: impl Fn(&Rc<G>, &Resources<'_>, &mut Started) -> Option<Serve> + 'static,
 ) -> ops::guest::Executor {
-    let guest = std::rc::Rc::new(guest);
+    let guest = Rc::new(guest);
     ops::guest::Executor::new(Box::new(move |resources, started| {
         let mut started = started;
         if let Some(served) = frames::exports::dispatch(&guest, resources, &mut started) {
@@ -1114,12 +1213,12 @@ pub fn executor<
         if let Some(served) = paintings::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        stack_state::exports::dispatch(&guest, resources, &mut started).unwrap_or(
-            ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
-        )
+        more(&guest, resources, &mut started)
+            .unwrap_or(Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)))
     }))
 }
 
+pub use compositor::{Fit, Picture, Pictures, PlacedWindow};
 pub use frames::{
     AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow,
     WindowSize,

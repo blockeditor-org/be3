@@ -2965,7 +2965,10 @@ pub struct Embedder {
 impl Guest for Embedder {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let root = Root::new(waker);
-        let executor = be_wasm_root_api::executor(root.clone());
+        let executor = be_wasm_root_api::executor(
+            root.clone(),
+            be_wasm_root_api::stack_state::exports::dispatch,
+        );
         // What it does as it starts goes out with its first step, which its host may take
         // before its window exists (`begin`).
         let starting = root.clone();
