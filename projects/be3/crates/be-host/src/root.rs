@@ -1372,6 +1372,14 @@ impl RootShell {
         {
             eprintln!("be-host: the apps in use were not saved: {why:?}");
         }
+        if let Some(asked) = root.take_window_scale() {
+            // A platform that sets up its displays scales those, its programs' windows with them;
+            // several displays it does not set up (headless) keep their own scales.
+            if !crate::display::zoom(asked.scale) && self.surfaces.displays().len() < 2 {
+                context.set_zoom_factor(asked.scale);
+            }
+            context.software_keyboard().set_share(asked.keyboard_share);
+        }
         if let Some(kept) = root.take_kept()
             && let Err(why) = self.core.host_state.keep(Kept::Root, kept)
         {

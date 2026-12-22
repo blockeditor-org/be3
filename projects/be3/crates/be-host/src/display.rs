@@ -15,7 +15,7 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux::apply;
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{epaper, run_epaper, run_screen_input, start, stop};
+pub(crate) use linux::{epaper, run_epaper, run_screen_input, start, stop, zoom};
 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn start(_setup: &be_lib_window_system::app::Setup) {}
@@ -31,6 +31,11 @@ pub(crate) fn stop() {}
 /// No other platform sets up its displays.
 #[cfg(not(target_os = "linux"))]
 fn apply(_config: &DisplayConfig) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn zoom(_zoom: f32) -> bool {
     false
 }
 

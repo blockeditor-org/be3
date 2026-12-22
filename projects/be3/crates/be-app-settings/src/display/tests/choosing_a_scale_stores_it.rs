@@ -7,7 +7,7 @@ fn choosing_a_scale_stores_it() {
 
     settings.choose(SCALE, 5);
     assert_eq!(settings.content().root().scale_percent, Some(125));
-    assert_eq!(settings.content().root().scale(), 1.25);
+    assert_eq!(settings.content().root().scale_percent(), 125);
 
     settings.choose(SCALE, 0);
     assert_eq!(settings.content().root().scale_percent, None);
