@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A release module on the web</title>
+<link rel="icon" href="data:,">
+<base href="bundle/">
+<script type="importmap">
+{ "imports": { "wasi_snapshot_preview1": "./wasi.js", "wasi": "./threads.js" } }
+</script>
+<script type="module">
+import { bindMemory } from "./wasi.js";
+import init, { run } from "./release_testing.js";
+
+// A closure that traps does so in a call of the browser's, whose error only the page hears.
+const failed = new Promise((_, reject) => addEventListener("error", (event) => reject(event.error)));
+
+async function ran() {
+    const wasm = await init();
+    bindMemory(wasm.memory);
+    return { passed: true, message: await run() };
+}
+
+globalThis.outcome = Promise.race([ran(), failed]).catch((error) => ({ error: String(error?.stack ?? error) }));
+</script>

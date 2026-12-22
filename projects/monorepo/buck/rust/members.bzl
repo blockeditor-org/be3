@@ -207,6 +207,7 @@ members = [
     "projects/be3/crates/be-wasm-panic",
     "projects/be3/crates/be-wasm-password",
     "projects/be3/crates/be-wasm-pure-wasi",
+    "projects/be3/crates/be-wasm-release-testing",
     "projects/be3/crates/be-wasm-root-api",
     "projects/be3/crates/be-wasm-root-host",
     "projects/be3/crates/be-wasm-root-testing",
