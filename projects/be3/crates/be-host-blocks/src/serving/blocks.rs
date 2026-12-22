@@ -1,6 +1,5 @@
 use be_sdk_api::BlockCommand;
 use be_sdk_api::BlockIdRole;
-use be_sdk_api::VersionCommand;
 use be_sdk_api::blocks::BlockHistory;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest;
@@ -214,9 +213,9 @@ struct Store<'a, H> {
 /// be-host's blocks, to the library's dispatcher: its scope, permission and event policy, over
 /// be-host-stack.
 impl<H: ServingHost> Store<'_, H> {
-    /// One `blocks.act`. Permission checks are a match on the command: version control, a
-    /// parent and metadata are checked and done here; the rest go to be-host, which checks
-    /// what it does.
+    /// One `blocks.act`, of a command the account's access lets it make (the dispatcher's
+    /// `may`): version control, a parent and metadata are done here, but for what the editor
+    /// itself may not; the rest go to be-host, which checks what it does.
     fn act_on(
         &mut self,
         instance: EditorInstanceId,
@@ -231,12 +230,7 @@ impl<H: ServingHost> Store<'_, H> {
                     .get(&instance)
                     .and_then(|entry| entry.role.block())
                     .is_some_and(|own| own.id == block);
-                if !own || !editable(block) {
-                    return Err(OpError::Denied);
-                }
-                if let VersionCommand::Adopt { block_id } = &command
-                    && !editable(Uuid::from_bytes(*block_id))
-                {
+                if !own {
                     return Err(OpError::Denied);
                 }
                 be_host_stack::version(block, command);
@@ -246,18 +240,12 @@ impl<H: ServingHost> Store<'_, H> {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return Err(OpError::Denied);
                 };
-                if !editable(block) || parent.block().is_some_and(|parent| !editable(parent)) {
-                    return Err(OpError::Denied);
-                }
                 be_host_stack::set_parent(block, parent);
                 Ok(true)
             }
             BlockCommand::Define { key, value } => {
                 let key = Uuid::from_bytes(key);
-                if !editable(block)
-                    || key == be_block_content::LOCAL_ID.id
-                    || key == be_block_content::CREATED_BY.id
-                {
+                if key == be_block_content::LOCAL_ID.id || key == be_block_content::CREATED_BY.id {
                     return Err(OpError::Denied);
                 }
                 be_host_stack::define(block, vec![(key, value)]);
@@ -345,6 +333,19 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         Ok(())
     }
 
+    fn may_edit(&self, _: EditorInstanceId, block: Uuid) -> bool {
+        editable(block)
+    }
+
+    fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockLocation) -> bool {
+        be_host_stack::app_graph::parent_of(parent)
+            .is_some_and(|parent| parent.block().is_none_or(editable))
+    }
+
+    fn lists(&self, block: Uuid) -> bool {
+        be_host_stack::node(block).is_some()
+    }
+
     fn open_block(
         &mut self,
         instance: EditorInstanceId,
@@ -386,10 +387,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
             return Err(OpError::Denied);
         };
-        if parent.block().is_some_and(|parent| !editable(parent))
-            || (owner_only && !own_settings(parent))
-            || be_host_stack::node(block).is_some()
-        {
+        if owner_only && !own_settings(parent) {
             return Err(OpError::Denied);
         }
         let mut defined = be_host_stack::app_graph::entries_of(defined);
@@ -426,11 +424,6 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
             return Err(OpError::Denied);
         };
-        if parent.block().is_some_and(|parent| !editable(parent))
-            || be_host_stack::node(block).is_some()
-        {
-            return Err(OpError::Denied);
-        }
         let created_by = self.serving.created_by();
         be_host_stack::import_stored(
             block,
@@ -461,20 +454,12 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             content,
             replace,
         } = written;
-        // First content is for a block that has none, which nothing may list yet: only one
-        // listed as less than Edit is refused, as `may_load` reads one not listed.
-        let allowed = match replace {
-            true => editable(block),
-            false => {
-                (be_host_stack::node(block).is_none() || editable(block))
-                    && self
-                        .serving
-                        .blocks
-                        .get(&instance)
-                        .is_some_and(|entry| entry.holds(block))
-            }
+        // First content is only for a block the editor made or shows.
+        let holds = || {
+            let entry = self.serving.blocks.get(&instance);
+            entry.is_some_and(|entry| entry.holds(block))
         };
-        if !allowed || !be_host_stack::is_known(content_type) {
+        if !(replace || holds()) || !be_host_stack::is_known(content_type) {
             return Err(OpError::Denied);
         }
         match replace {

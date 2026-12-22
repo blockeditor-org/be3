@@ -258,10 +258,13 @@ refuses a `send` through an earlier one (`Denied`), and be-host relays a resumed
 replica nothing but a snapshot until one reaches it. An earlier replica of a
 content type the host does not link resumes with no link. be-sdk holds one replica
 per block, and opens the new one before dropping the old when the content type
-changes, so the new one is the latest. The shows watch is a queue the store hands over (`take_shows`). The host's policy stays
-in its store: `admit` translates a call's ids through the checkout's scope and
-refuses what a preview or a host component may not do, and each method checks and
-does the call or answers the error.
+changes, so the new one is the latest. The shows watch is a queue the store hands over (`take_shows`).
+Whether the account's access lets a call change what it names is the dispatcher's to judge, the
+same for both stores (`may`: undo, redo, metadata, a parent, version control, a new block's place
+and content), by what the store says of a block (`may_edit`, `may_place_in`, `lists`). The rest of
+the host's policy stays in its store: `admit` translates a call's ids through the checkout's scope
+and refuses what a preview or a host component may not do, and each method refuses what else its
+host does and does the call.
 
 Full-text search is a query of its own, not a `BlockQuery`: a `search-watch`
 (text and an optional `within` block) answers hits of block, document key,

@@ -2,7 +2,7 @@
 //! and the app protocol carries (be-sdk-api): apart from both, so a host that speaks the protocol
 //! links nothing that reads a manifest.
 
-pub use be_wasm_ops::ids::BlockTypeId;
+use be_wasm_ops::ids::BlockTypeId;
 use be_wasm_schema::Schema;
 
 /// How an editor takes input where it is shown.

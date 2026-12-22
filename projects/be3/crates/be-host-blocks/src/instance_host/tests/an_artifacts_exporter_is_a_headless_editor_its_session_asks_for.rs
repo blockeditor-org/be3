@@ -11,7 +11,7 @@ use super::*;
 #[test]
 fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
     let app = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_descriptors::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.chart".to_owned(),
             name: "Chart".to_owned(),
             version: "0.1.0".to_owned(),

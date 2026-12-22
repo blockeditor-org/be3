@@ -54,6 +54,14 @@ impl BlockStore for Linked<'_> {
         self.link.held.holds(op).then_some(self.link.instance)
     }
 
+    fn may_edit(&self, instance: EditorInstanceId, block: Uuid) -> bool {
+        self.store.may_edit(instance, block)
+    }
+
+    fn lists(&self, block: Uuid) -> bool {
+        self.store.block(block).is_some()
+    }
+
     fn open_block(&mut self, _: EditorInstanceId, request: OpenRequest) -> Result<bool, OpError> {
         self.link.sent.push(Sent::Open(request));
         Ok(true)
@@ -186,6 +194,7 @@ impl Link {
     fn watch_store(&self, store: &ContentStore) {
         let subjects = || self.held.watching();
         store.watch_heads(
+            self.instance,
             subjects()
                 .filter_map(|subject| match subject {
                     Subject::Head(block) => Some(block),
@@ -201,7 +210,7 @@ impl Link {
             .collect();
         queries.sort();
         queries.dedup();
-        store.watch_queries(queries);
+        store.watch_queries(self.instance, queries);
     }
 
     /// `author` is the account the editor's host is signed in to, which the blocks it makes
