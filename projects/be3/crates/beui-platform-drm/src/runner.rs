@@ -66,7 +66,7 @@ use crate::input::{
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
 use crate::output::{Buffers, Output, connected, wait_for};
-use crate::outputs::{Drawn, Outputs};
+use crate::outputs::{Outputs, Pictures};
 use crate::pacing::{Lane, Pacer, Wait};
 use crate::plan::plan;
 use crate::pointing::{self, Kind, Pointer, Target};
@@ -115,8 +115,6 @@ pub struct Session {
     screen_input: ScreenInput,
     /// The window with the keyboard, once a display shows.
     focused: Option<WindowId>,
-    /// The pictures the program handed over that the displays do not show yet.
-    drawn: Rc<RefCell<Vec<Drawn>>>,
     /// Whether the program's last frame has something to draw.
     unpresented: bool,
     forced_scale: Option<f32>,
@@ -222,16 +220,18 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     let display_control = DisplayControl::new(waker.clone());
 
     let adapter = adapter_for(node).ok_or("no Vulkan device was found")?;
-    let drawn = Rc::<RefCell<Vec<Drawn>>>::default();
-    let handed = Rc::clone(&drawn);
-    let pictures = Rc::new(move |picture| handed.borrow_mut().push(picture));
-    let opened = opens.open(adapter, &DEVICE_EXTENSIONS, FORMAT, pictures)?;
+    let pictures = Rc::<RefCell<Pictures>>::default();
+    let drew = Rc::clone(&pictures);
+    let drew = Box::new(move |window, texture: &wgpu::Texture, changed| {
+        drew.borrow_mut().drew(window, texture, changed);
+    });
+    let opened = opens.open(adapter, &DEVICE_EXTENSIONS, FORMAT, drew)?;
     let lost = opened.lost;
     let gpu = Rc::new(Gpu::new(opened.device, opened.queue, FORMAT));
     let buffers = buffers(fd, node, &gpu)?;
     let forced_scale = scale();
     let cursor = SoftwareCursor::default();
-    let outputs = Rc::new(RefCell::new(Outputs::new(gpu, cursor.clone())));
+    let outputs = Rc::new(RefCell::new(Outputs::new(gpu, cursor.clone(), pictures)));
     let mut runner = Runner::new(launch);
     let displays = Displays::default();
     let screenshots = crate::Screenshots::default();
@@ -315,7 +315,6 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
         displays,
         screen_input,
         focused: None,
-        drawn,
         unpresented: false,
         forced_scale,
         zoom: 1.0,
@@ -521,14 +520,14 @@ impl Session {
         self.schedule();
     }
 
-    /// Draws what the program's last frame changed of its windows, and shows their pictures on
-    /// the displays free to show one.
+    /// Draws what the program's last frame changed of its windows, unless the screens are off, and
+    /// shows their pictures on the displays free to show one.
     fn present(&mut self) {
-        if std::mem::take(&mut self.unpresented) {
+        if !self.blanked && std::mem::take(&mut self.unpresented) {
             self.runner.present();
         }
         let mut outputs = self.outputs.borrow_mut();
-        outputs.show(&self.drawn.take());
+        outputs.show();
         outputs.present();
     }
 
@@ -918,9 +917,13 @@ impl Session {
         let refresh = outputs.desktops().map(|output| output.refresh()).min();
         drop(guard);
         let reports = &self.runner.windows()[0].reports;
-        if let Some((scale, (width, height))) = main {
-            reports.scaled(scale);
-            reports.resized(width, height);
+        match main {
+            Some((scale, (width, height))) => {
+                reports.scaled(scale);
+                reports.resized(width, height);
+            }
+            // No display is plugged in: the program runs no frame until one is.
+            None => reports.resized(0, 0),
         }
         if let Some(refresh) = refresh {
             reports.refreshes_every(refresh);
@@ -973,6 +976,7 @@ impl Session {
         let mut outputs = self.outputs.borrow_mut();
         let changed = outputs.windows != windows;
         outputs.windows = windows;
+        outputs.pictures.borrow_mut().keep(self.runner.windows());
         let focused = self
             .focused
             .filter(|window| outputs.showing(*window).is_some());

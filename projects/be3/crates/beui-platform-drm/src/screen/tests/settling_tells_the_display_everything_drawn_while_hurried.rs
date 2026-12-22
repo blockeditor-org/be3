@@ -6,10 +6,10 @@ fn settling_tells_the_display_everything_drawn_while_hurried() {
     let gpu = Gpu::new(device, queue, FORMAT);
     let mut screen = Screen::new((WIDTH, HEIGHT), Rotation::Normal);
     let shown = picture(&gpu, (WIDTH, HEIGHT), RED);
-    screen.show(&gpu, &shown, None);
+    screen.show(&gpu, &shown, &Changed::Everything);
     let target = target(&gpu);
     let draw = |screen: &mut Screen, changed: &[[u32; 4]]| {
-        screen.show(&gpu, &shown, Some(changed));
+        screen.show(&gpu, &shown, &Changed::Parts(changed.to_vec()));
         let (commands, damage) = screen.draw(&gpu, &unpointed(), &target);
         gpu.queue().submit([commands]);
         damage

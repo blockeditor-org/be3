@@ -7,15 +7,15 @@ fn the_display_is_told_only_what_changed() {
     let mut screen = Screen::new((WIDTH, HEIGHT), Rotation::Normal);
     let target = target(&gpu);
     let shown = picture(&gpu, (WIDTH, HEIGHT), RED);
-    screen.show(&gpu, &shown, None);
+    screen.show(&gpu, &shown, &Changed::Everything);
     let (commands, damage) = screen.draw(&gpu, &unpointed(), &target);
     gpu.queue().submit([commands]);
     assert_eq!(damage, None, "the first frame changes the whole screen");
     assert!(!screen.dirty(), "nothing is left to draw");
 
     // Two frames of the program before the display is free to show one.
-    screen.show(&gpu, &shown, Some(&[[20, 10, 4, 4]]));
-    screen.show(&gpu, &shown, Some(&[[2, 2, 3, 1]]));
+    screen.show(&gpu, &shown, &Changed::Parts(vec![[20, 10, 4, 4]]));
+    screen.show(&gpu, &shown, &Changed::Parts(vec![[2, 2, 3, 1]]));
     let (commands, damage) = screen.draw(&gpu, &unpointed(), &target);
     gpu.queue().submit([commands]);
     let part = |x, y, width, height| {
@@ -27,7 +27,11 @@ fn the_display_is_told_only_what_changed() {
         "what each changed, and no more"
     );
 
-    screen.show(&gpu, &picture(&gpu, (WIDTH, HEIGHT), BLUE), Some(&[]));
+    screen.show(
+        &gpu,
+        &picture(&gpu, (WIDTH, HEIGHT), BLUE),
+        &Changed::NOTHING,
+    );
     let (_, damage) = screen.draw(&gpu, &unpointed(), &target);
     assert_eq!(damage, None, "another picture is new everywhere");
 }

@@ -1,7 +1,10 @@
 use be_lib_stable_hash::HashMap;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use be_lib_window_system::app::AppWindow;
+use be_lib_window_system::platform::Changed;
 use beui::{Pos2, Rect, Vec2, WindowId};
 
 use crate::cursors::{Cursors, Handed, Shape};
@@ -41,19 +44,45 @@ pub struct Outputs {
     placed: Option<Rect>,
     /// The window each display further than the first shows, by the display's id.
     pub windows: HashMap<String, WindowId>,
-    /// The latest picture of each window, which a display that comes to show it takes at once.
-    pictures: HashMap<WindowId, wgpu::Texture>,
+    pub pictures: Rc<RefCell<Pictures>>,
 }
 
-/// A window's picture as the program drew it: where it changed, in its pixels, or everywhere.
-pub struct Drawn {
-    pub window: WindowId,
-    pub picture: wgpu::Texture,
-    pub changed: Option<Vec<[u32; 4]>>,
+/// The latest picture of each window the program has open, which a display that comes to show it
+/// takes at once.
+#[derive(Default)]
+pub struct Pictures(HashMap<WindowId, Picture>);
+
+struct Picture {
+    texture: wgpu::Texture,
+    /// Where it changed since the displays last took it.
+    changed: Changed,
+}
+
+impl Pictures {
+    /// Takes `texture`, the picture of `window` as just drawn, which `changed` it there.
+    pub fn drew(&mut self, window: WindowId, texture: &wgpu::Texture, changed: Changed) {
+        let changed = match self.0.remove(&window) {
+            Some(held) if held.texture == *texture => held.changed.and(changed),
+            _ => Changed::Everything,
+        };
+        self.0.insert(
+            window,
+            Picture {
+                texture: texture.clone(),
+                changed,
+            },
+        );
+    }
+
+    /// Lets go of the picture of each window that closed, the others being `open`.
+    pub fn keep(&mut self, open: &[AppWindow]) {
+        self.0
+            .retain(|window, _| open.iter().any(|open| open.id == *window));
+    }
 }
 
 impl Outputs {
-    pub fn new(gpu: Rc<Gpu>, cursor: SoftwareCursor) -> Self {
+    pub fn new(gpu: Rc<Gpu>, cursor: SoftwareCursor, pictures: Rc<RefCell<Pictures>>) -> Self {
         Self {
             outputs: Vec::new(),
             flips: Flips::default(),
@@ -65,7 +94,7 @@ impl Outputs {
             look: Look::Hidden,
             placed: None,
             windows: HashMap::default(),
-            pictures: HashMap::default(),
+            pictures,
         }
     }
 
@@ -193,31 +222,24 @@ impl Outputs {
         self.outputs.iter().any(Output::wants_frame)
     }
 
-    /// Shows what the program `drew` on the displays its windows are on, and nothing where a
-    /// display has no window.
-    pub fn show(&mut self, drew: &[Drawn]) {
-        for drawn in drew {
-            self.pictures.insert(drawn.window, drawn.picture.clone());
-        }
-        let open = &self.windows;
-        self.pictures
-            .retain(|window, _| window.is_main() || open.values().any(|open| open == window));
+    /// Has each display show the picture of its window, or nothing where it has none.
+    pub fn show(&mut self) {
+        let mut pictures = self.pictures.borrow_mut();
         let windows: Vec<_> = self
             .outputs
             .iter()
             .map(|output| self.window_on(output.shows()?))
             .collect();
         for (output, window) in self.outputs.iter_mut().zip(windows) {
-            let shown = window.and_then(|window| Some((window, self.pictures.get(&window)?)));
-            let Some((window, picture)) = shown else {
-                output.screen.clear();
-                continue;
-            };
-            output.screen.show(&self.gpu, picture, Some(&[]));
-            for drawn in drew.iter().filter(|drawn| drawn.window == window) {
-                let changed = drawn.changed.as_deref();
-                output.screen.show(&self.gpu, picture, changed);
+            match window.and_then(|window| pictures.0.get(&window)) {
+                Some(picture) => output
+                    .screen
+                    .show(&self.gpu, &picture.texture, &picture.changed),
+                None => output.screen.clear(),
             }
+        }
+        for picture in pictures.0.values_mut() {
+            picture.changed = Changed::NOTHING;
         }
     }
 

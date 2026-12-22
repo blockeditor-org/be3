@@ -33,15 +33,14 @@ pub use input::{
     InputConfig, InputControl, InputDevice, InputFilter, PointerDevice, PointerSettings,
     PointerSpeed, Pointing, RawInput, SharedFilter,
 };
-pub use outputs::Drawn;
 pub use problems::Problems;
 pub use rotation::Rotation;
 pub use runner::{Loop, Session, run};
 pub use screen_input::{Region, RegionState, ScreenInput, ScreenInputState, Side, Wall, WallState};
 pub use screenshot::Screenshots;
 
-use std::rc::Rc;
-
+use be_lib_ui_types::WindowId;
+use be_lib_window_system::platform::Changed;
 use beui_runner::renderer::Renderer;
 use beui_runner::{Launch, Platform};
 
@@ -70,8 +69,9 @@ pub struct Opened {
     pub renderer: Box<dyn Renderer>,
 }
 
-/// Takes the pictures the program drew of its windows, for the displays to show.
-pub type Pictures = Rc<dyn Fn(Drawn)>;
+/// Takes the picture of a window each time the program drew it, and where that changed it, for the
+/// displays to show.
+pub type Pictures = Box<dyn Fn(WindowId, &wgpu::Texture, Changed)>;
 
 /// The login session's displays and input, on the device `opens` opens (`OpensDevice`).
 pub struct Drm {

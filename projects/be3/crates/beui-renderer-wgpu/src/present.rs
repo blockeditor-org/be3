@@ -7,7 +7,7 @@ use crate::Repaint;
 use crate::Repainting;
 use crate::renderer_info;
 use crate::wgpu_color_in;
-use be_lib_window_system::platform::WindowHandle;
+use be_lib_window_system::platform::{Changed, WindowHandle};
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_types::Color32;
@@ -139,6 +139,19 @@ struct Opened {
     lost: crate::Lost,
 }
 
+impl Opened {
+    fn new(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let lost = crate::Lost::watch(&device);
+        lost.panic_on_errors(&device);
+        Self {
+            adapter,
+            device,
+            queue,
+            lost,
+        }
+    }
+}
+
 async fn open(
     instance: &wgpu::Instance,
     adapter: Option<wgpu::Adapter>,
@@ -158,26 +171,23 @@ async fn open(
                 .await?
         }
     };
-    let descriptor = wgpu::DeviceDescriptor {
-        label: Some("beui device"),
-        required_features: browser_features(&adapter),
-        required_limits: adapter.limits(),
-        experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        memory_hints: wgpu::MemoryHints::Performance,
-        trace: wgpu::Trace::Off,
-    };
+    let descriptor = descriptor(&adapter);
     let (device, queue) = match open_device.open(&adapter, &descriptor)? {
         Some(opened) => opened,
         None => adapter.request_device(&descriptor).await?,
     };
-    let lost = crate::Lost::watch(&device);
-    lost.panic_on_errors(&device);
-    Ok(Opened {
-        adapter,
-        device,
-        queue,
-        lost,
-    })
+    Ok(Opened::new(adapter, device, queue))
+}
+
+fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    wgpu::DeviceDescriptor {
+        label: Some("beui device"),
+        required_features: browser_features(adapter),
+        required_limits: adapter.limits(),
+        experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        memory_hints: wgpu::MemoryHints::Performance,
+        trace: wgpu::Trace::Off,
+    }
 }
 
 pub async fn create_offscreen(
@@ -189,13 +199,20 @@ pub async fn create_offscreen(
     Ok(Gpu::assemble(instance, opened, format, open_device))
 }
 
-/// A device on `adapter` to draw pictures on in `format` (`OffscreenSurface::pictured`).
-pub async fn create_pictured(
+/// A device on `adapter` to draw pictures on in `format` (`OffscreenSurface::pictured`). It fails
+/// where a device with `extensions` cannot be opened: without them no display could show one.
+pub fn create_pictured(
     (instance, adapter): (wgpu::Instance, wgpu::Adapter),
+    extensions: &'static [&'static CStr],
     format: wgpu::TextureFormat,
-    open_device: OpenDevice,
 ) -> Result<Gpu, Box<dyn Error>> {
-    let opened = open(&instance, Some(adapter), None, &open_device).await?;
+    let (device, queue) = open_vulkan_device(&adapter, &descriptor(&adapter), extensions)
+        .ok_or("a Vulkan device could not be opened with the extensions displays need")?;
+    let opened = Opened::new(adapter, device, queue);
+    let open_device = OpenDevice {
+        extensions,
+        gpu: None,
+    };
     Ok(Gpu::assemble(instance, opened, format, open_device))
 }
 
@@ -353,14 +370,7 @@ pub struct Target {
     presented: bool,
     offscreen: bool,
     /// What the last frame presented drew on the retained copy, until it is taken.
-    drawn: Option<Drew>,
-}
-
-/// Where a frame changed a retained picture.
-pub enum Drew {
-    Everything,
-    /// These parts of its pixels, `[x, y, width, height]` each.
-    Parts(Vec<[u32; 4]>),
+    drawn: Option<Changed>,
 }
 
 struct Unpainted {
@@ -419,9 +429,9 @@ impl Target {
 
     /// The picture as last presented, and where that changed it since this was last asked: none
     /// where nothing did.
-    pub fn take_drawn(&mut self) -> Option<(&wgpu::Texture, Drew)> {
-        let drew = self.drawn.take()?;
-        Some((&self.retained.as_ref()?.texture, drew))
+    pub fn take_drawn(&mut self) -> Option<(&wgpu::Texture, Changed)> {
+        let changed = self.drawn.take()?;
+        Some((&self.retained.as_ref()?.texture, changed))
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -681,9 +691,9 @@ impl Target {
         self.drawn = pending.map(|pending| match (pending, gpu.renderer.scissors()) {
             // What the copy moved changed where it landed too.
             (Repaint::Region { .. }, Some(parts)) => {
-                Drew::Parts(parts.iter().copied().chain(landed).collect())
+                Changed::Parts(parts.iter().copied().chain(landed).collect())
             }
-            _ => Drew::Everything,
+            _ => Changed::Everything,
         });
         let (target, load) = match retained {
             Some(retained) => (

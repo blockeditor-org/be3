@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_window_system::platform::Changed;
 use beui_core::frame_output::Moved;
 
 /// A picture handed over (`Target::take_drawn`) says where each frame changed it: everywhere at
@@ -26,7 +27,7 @@ fn a_scroll_changes_a_picture_where_it_landed_too() {
     target.present(&mut gpu, Color32::BLACK);
     assert!(matches!(
         target.take_drawn(),
-        Some((_, present::Drew::Everything))
+        Some((_, Changed::Everything))
     ));
 
     let mut scrolled = rows(-6.0);
@@ -39,7 +40,7 @@ fn a_scroll_changes_a_picture_where_it_landed_too() {
     scrolled.damage = Rect::from_min_max(pos2(0.0, size - 6.0), pos2(size, size)).into();
     target.prepare(&mut gpu, &scrolled, 1.0, Color32::BLACK);
     target.present(&mut gpu, Color32::BLACK);
-    let Some((_, present::Drew::Parts(parts))) = target.take_drawn() else {
+    let Some((_, Changed::Parts(parts))) = target.take_drawn() else {
         panic!("a scroll changes only parts of the picture");
     };
     assert!(

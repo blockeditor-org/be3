@@ -12,7 +12,7 @@ fn a_turned_screen_draws_its_picture_turned_onto_the_panel() {
     );
     let shown = picture(&gpu, screen.picture(), RED);
     fill(&gpu, &shown, [0, 0, 4, 4], BLUE);
-    screen.show(&gpu, &shown, None);
+    screen.show(&gpu, &shown, &Changed::Everything);
     let target = target(&gpu);
     let (commands, damage) = screen.draw(&gpu, &unpointed(), &target);
     gpu.queue().submit([commands]);
@@ -27,7 +27,7 @@ fn a_turned_screen_draws_its_picture_turned_onto_the_panel() {
     assert_eq!(pixel(&pixels, WIDTH - 2, HEIGHT - 2), RED);
 
     fill(&gpu, &shown, [16, 10, 4, 4], BLUE);
-    screen.show(&gpu, &shown, Some(&[[16, 10, 4, 4]]));
+    screen.show(&gpu, &shown, &Changed::Parts(vec![[16, 10, 4, 4]]));
     let (commands, damage) = screen.draw(&gpu, &unpointed(), &target);
     gpu.queue().submit([commands]);
     let square = Rectangle::<i32, Physical>::new((18, 16).into(), (4, 4).into());
