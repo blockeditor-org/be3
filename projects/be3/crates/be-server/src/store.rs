@@ -1280,10 +1280,7 @@ impl Ending {
                 let _ = database.execute_batch("ROLLBACK");
             }
             store.forget_cached();
-            match load_object_refs(&database) {
-                Ok(refs) => *store.object_refs() = refs,
-                Err(error) => tracing::error!(%error, "reading object counts again failed"),
-            }
+            store.reload_object_refs(&database);
         }
         drop(database);
         Ok(ended?)
@@ -1625,12 +1622,12 @@ impl ServerStore {
     ) -> Result<R, ServerError> {
         let store = self.clone();
         if let Ok(held) = BATCH.try_with(Arc::clone) {
-            return in_batch(self, &held, move |database| job(&store, database)).await;
+            return in_batch(self, &held, move |database| store.run(database, job)).await;
         }
         let database = Arc::clone(&self.database).lock_owned().await;
         blocking(self.outside(), move || {
             outside_any_transaction(&store, &database);
-            let done = job(&store, &database);
+            let done = store.run(&database, job);
             store.remove_freed_later(&database);
             done
         })
@@ -1800,22 +1797,26 @@ impl ServerStore {
         self.graph_loads.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Runs `job`, which changes the in-memory `ObjectRefs` beside a transaction of its own.
-    /// When it fails its transaction rolled back, so the counts are read again from the
-    /// database, which holds what was committed.
-    pub(crate) fn keeping_refs<R>(
+    /// Runs `job`. When one that changed the counts in memory (`object_refs`) fails, what it did
+    /// to the database is rolled back or half done, so the counts are read again.
+    fn run<R>(
         &self,
         database: &Connection,
-        job: impl FnOnce() -> Result<R, ServerError>,
+        job: impl FnOnce(&ServerStore, &Connection) -> Result<R, ServerError>,
     ) -> Result<R, ServerError> {
-        let result = job();
-        if result.is_err() {
-            match load_object_refs(database) {
-                Ok(refs) => *self.object_refs() = refs,
-                Err(error) => tracing::error!(%error, "reading object counts again failed"),
-            }
+        let changes = self.object_refs().changes();
+        let done = job(self, database);
+        if done.is_err() && self.object_refs().changes() != changes {
+            self.reload_object_refs(database);
         }
-        result
+        done
+    }
+
+    fn reload_object_refs(&self, database: &Connection) {
+        match load_object_refs(database) {
+            Ok(refs) => *self.object_refs() = refs,
+            Err(error) => tracing::error!(%error, "reading object counts again failed"),
+        }
     }
 
     /// Frees `hashes` from the object store once what freed them is kept (`freed_later`).
