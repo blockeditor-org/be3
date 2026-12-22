@@ -1,0 +1,115 @@
+use super::*;
+
+/// The desktop over two displays, driven through each display's own window as its platform would:
+/// a window dragged from one to the other, what the second's shows of the pointer and the
+/// keyboard, a file dropped on it, and a window opened at the pointer there.
+#[test]
+fn the_desktop_is_one_space_across_its_displays() {
+    let mut host = HostTest::start(Options {
+        desktop: true,
+        displays: Some("1100x720,800x600@2"),
+        ..Options::default()
+    });
+    let windows = host.run(&["windows"]);
+    let second = windows
+        .lines()
+        .find(|window| !window.contains(" main "))
+        .and_then(|window| window.split(' ').nth(1))
+        .unwrap_or_else(|| panic!("a window on the second display: {windows}"))
+        .to_owned();
+    // The first display's Apps button, both displays' bars having one.
+    host.click("52,700");
+    host.run(&["settle"]);
+    host.click("#desktop.apps.sessions.new");
+    host.run(&["settle"]);
+    add_to_my_files(&mut host, "Canvas");
+    host.wait("#infinite-canvas.canvas");
+    host.run(&["settle"]);
+    let tree = host.tree();
+    let grip = tree
+        .split_whitespace()
+        .rfind(|word| word.starts_with("#dock.window.grip."))
+        .expect("the new session opens in a window with a grip")
+        .to_owned();
+
+    // Held across onto the second display, which its own input says.
+    host.run(&["down", &grip]);
+    host.run(&["move", "1000,200"]);
+    host.run(&["move", "300,150", "in", &second]);
+    host.run(&["up", "in", &second]);
+    host.run(&["settle"]);
+    host.pause(1000);
+    let holds = |(x, y, width, height): (f32, f32, f32, f32), at: (f32, f32)| {
+        x <= at.0 && at.0 <= x + width && y <= at.1 && at.1 <= y + height
+    };
+    let held = host.place(&grip);
+    assert!(
+        holds(held, (300.0, 150.0)),
+        "the window's grip is where the pointer let go of it on the second display: {held:?}"
+    );
+
+    // What the second display's window shows of the pointer and the keyboard is its own.
+    let state = host.run(&["state", "in", &second]);
+    assert!(state.contains("cursor Grab"), "over the grip: {state}");
+    assert!(host.run(&["state"]).contains("cursor Default"));
+    let filter = host.place("TextInput \"Filter files\"");
+    let point = |(x, y, width, height): (f32, f32, f32, f32)| {
+        format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
+    };
+    host.run(&["click", &point(filter), "in", &second]);
+    host.run(&["settle"]);
+    let state = host.run(&["state", "in", &second]);
+    assert!(state.contains("asks for an input method"), "{state}");
+    let state = host.run(&["state"]);
+    assert!(!state.contains("asks for an input method"), "{state}");
+
+    // A file dragged from outside over the second display's window lands on what shows there.
+    let folder = std::env::temp_dir().join(format!("be3-dropped-there-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("the test makes a folder for the image it drops");
+    let file = folder.join("Red.png");
+    std::fs::write(&file, PNG).expect("the test writes the image it drops");
+    host.run(&["grab", &file.to_string_lossy(), "in", &second]);
+    host.run(&["drop", "700,400", "in", &second]);
+    host.run(&["settle"]);
+    let landed: Vec<[f32; 4]> = cards(&mut host)
+        .into_iter()
+        .map(|(_, place)| place)
+        .collect();
+    let [[left, top, ..]] = landed[..] else {
+        panic!("the image lands on the canvas under the pointer: {landed:?}");
+    };
+    assert!(left < 700.0 && top < 400.0, "at {landed:?}");
+
+    // The second display's toolbar pulled off its edge opens in a window at the pointer.
+    let tree = host.tree();
+    let toolbar = tree
+        .lines()
+        .filter(|line| line.contains("#dock.bar.") && line.contains(".grip at 4,565 "))
+        .find_map(|line| line.split_whitespace().find(|word| word.starts_with('#')))
+        .expect("the second display's Apps button is in a toolbar with a grip")
+        .to_owned();
+    host.run(&["down", "19,580", "in", &second]);
+    for at in ["40,500", "100,300", "120,60"] {
+        host.run(&["move", at, "in", &second]);
+    }
+    host.run(&["up", "in", &second]);
+    host.run(&["settle"]);
+    let opened = host.place(&toolbar);
+    assert!(holds(opened, (120.0, 60.0)), "{opened:?}");
+
+    // And a window held from the second back onto the first, now drawn on both.
+    host.run(&["down", "300,150", "in", &second]);
+    host.run(&["move", "10,150", "in", &second]);
+    host.run(&["move", "1000,300"]);
+    host.run(&["up"]);
+    host.run(&["settle"]);
+    host.pause(1000);
+    // Described where most of it shows, on the second, which starts 1100 points right of the
+    // first.
+    let back = host.place(&grip);
+    assert!(holds(back, (-100.0, 300.0)), "back on the first: {back:?}");
+    host.paint_window(&second);
+    host.snapshot("the_desktop_is_one_space_across_its_displays");
+    host.close();
+    let _ = std::fs::remove_dir_all(&folder);
+}

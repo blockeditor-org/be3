@@ -407,6 +407,16 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.keyboard_window()
     }
 
+    /// Says which window the pointer is in and which the keyboard types into, for this frame: a
+    /// program that takes its windows' input (`Program::input`) knows, where its document, which
+    /// hears none, does not. The first shows the cursor and the pointer lock asked for, the second
+    /// the input method.
+    pub fn direct(&self, pointer: WindowId, keyboard: WindowId) {
+        let windows = &self.context.inner.windows;
+        windows.pointer_window.set(Some(pointer));
+        windows.keyboard_window.set(keyboard);
+    }
+
     /// Notes what the platform reports of a window, and queues the report when it changed
     /// what is known.
     pub fn report(&self, report: WindowReport) {

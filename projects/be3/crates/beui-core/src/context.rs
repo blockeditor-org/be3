@@ -274,6 +274,7 @@ impl Context {
         self.inner.windows.shown_windows.borrow_mut().clear();
         self.inner.windows.escaped.borrow_mut().clear();
         self.inner.windows.keyboard_window.set(WindowId::MAIN);
+        self.inner.windows.pointer_window.set(None);
         self.inner.windows.close_requested.set(false);
         self.inner.windows.raise_requested.set(false);
         self.inner.accessibility.fragments.borrow_mut().clear();
