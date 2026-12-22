@@ -72,13 +72,15 @@ pub fn PickerView(picker: Picker) -> NodeId {
 }
 
 fn fit(picker: Picker, held: Memo<Option<Pick>>, menu: NodeRef, failure: NodeRef) {
+    let menu_open = picker.menu_open();
     let shown = create_memo(move || {
+        let menu_open = menu_open.get();
         held.with(|held| match held {
             Some(held) if held.error.is_some() => Fit::Node(failure),
             Some(held) if held.surface_open() => {
                 Fit::Size(Vec2::new(SURFACE_SIZE.x, card_height(held)))
             }
-            Some(held) if held.menu_open() => Fit::Node(menu),
+            Some(_) if menu_open => Fit::Node(menu),
             Some(_) | None => Fit::Size(Vec2::new(1.0, 1.0)),
         })
     });
@@ -132,7 +134,7 @@ fn PickerMenu(
     placing: bool,
     overlay: NodeRef,
 ) -> NodeId {
-    let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::menu_open)));
+    let open = picker.menu_open();
     let sheet = picker.sheet;
     let items = match templates {
         true => view! {
