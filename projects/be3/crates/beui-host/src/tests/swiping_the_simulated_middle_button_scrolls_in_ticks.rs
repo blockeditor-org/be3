@@ -2,7 +2,6 @@ use super::*;
 use crate::mouse_simulation::{SCROLL_TICK, WHEEL_LINE};
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn swiping_the_simulated_middle_button_scrolls_in_ticks() {
@@ -12,11 +11,11 @@ fn swiping_the_simulated_middle_button_scrolls_in_ticks() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|
                             <LabelledButton label={format!("Row {index}")} />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

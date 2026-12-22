@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::TOUCH_DRAG_THRESHOLD;
 
 #[test]
@@ -13,7 +12,7 @@ fn touch_dragging_a_scroll_moves_it_without_activating_a_row() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|
                             <LabelledButton
                                 label={format!("Row {index}")}
@@ -22,7 +21,7 @@ fn touch_dragging_a_scroll_moves_it_without_activating_a_row() {
                                 }}
                             />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

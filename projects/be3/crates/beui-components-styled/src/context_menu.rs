@@ -7,14 +7,13 @@ use crate::border::Separator;
 use crate::button::{ButtonFace, ButtonVariant};
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
-use crate::scroll::autoscroll_marker;
+use crate::scroll::ScrollFace;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
-use crate::theme::SCROLL_FADE;
-use crate::tokens::{Length, Movement, Padding, Size, Space};
+use crate::tokens::{Length, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, MenuItem, MenuRowHandle, MenuRowKind, MenuStyle, ScrollStyle, SheetWhen,
+    ButtonHandle, MenuItem, MenuRowHandle, MenuRowKind, MenuStyle, ScrollHandle, SheetWhen,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -574,12 +573,10 @@ fn MenuPanel(min_width: Size, on_scroll: Callback<ScrollPosition>, children: Chi
                 <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Md>
                     <List spacing=Space::None>
                         <ListItem shrink=1.0>
-                            <unstyled::Scroll
-                                fit=true
-                                on_change={on_scroll}
-                                style={ScrollStyle::new(Movement::Rubber.spring()).fading(SCROLL_FADE).marker(autoscroll_marker())}
-                            >
-                                <Frame padding=MENU_PADDING>{children}</Frame>
+                            <unstyled::Scroll fit=true on_change={on_scroll}>|scroll: ScrollHandle|
+                                <ScrollFace scroll bar=false>
+                                    <Frame padding=MENU_PADDING>{children}</Frame>
+                                </ScrollFace>
                             </unstyled::Scroll>
                         </ListItem>
                     </List>

@@ -2,7 +2,7 @@ use super::*;
 use crate::datetime::Time;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TimeList, TimeOptionHandle};
+use crate::unstyled::{TimeList, TimeListHandle, TimeOption, TimeOptionHandle};
 
 #[test]
 fn a_time_list_moves_through_its_times_and_picks_one() {
@@ -18,12 +18,17 @@ fn a_time_list_moves_through_its_times_and_picks_one() {
                                 value={Binding::new(Some(Time::new(10, 7)), move |time| picked.update(|picked| picked.push(time)))}
                                 step_minutes=30
                                 focused=true
-                                row_height=32.0
-                                option={|handle: TimeOptionHandle| view! {
-                                    <Text>{handle.label}</Text>
-                                }}
-                                scroll={plain_scroll()}
-                            />
+                            >|times: TimeListHandle|
+                                <List spacing=0.0>
+                                    <ForEach value={times.rows}>|row: usize|
+                                        <ForEach value={times.times_in(row)}>|time: Time|
+                                            <TimeOption time>|handle: TimeOptionHandle|
+                                                <Text>{handle.label}</Text>
+                                            </TimeOption>
+                                        </ForEach>
+                                    </ForEach>
+                                </List>
+                            </TimeList>
                         </ListItem>
                     </List>
                 </ListItem>

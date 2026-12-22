@@ -2,7 +2,6 @@ use super::*;
 use crate::FingerClaim;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::{Direction, PointerPress};
 
 #[test]
@@ -22,11 +21,11 @@ fn a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis() {
                 takes={FingerClaim::along(Direction::Horizontal)}
             >
                 <Frame width=240.0 height=200.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(20)}>|_: usize|
                             <Frame height=40.0 />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
             </Interactive>
         }

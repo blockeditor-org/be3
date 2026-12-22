@@ -316,7 +316,6 @@ fn deferred_renderer(call: &ast::CallExpr) -> bool {
                     | "BuildFn"
                     | "MenuStyle"
                     | "AnchoredStyle"
-                    | "ScrollStyle"
                     | "CompletionMenu"
             )
         })

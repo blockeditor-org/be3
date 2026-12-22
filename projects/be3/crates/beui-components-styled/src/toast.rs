@@ -3,19 +3,21 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::button::ButtonSize;
 use crate::button::{Button, ButtonVariant};
 use crate::list::List;
-use crate::scroll::scroll_style;
+use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle};
+use beui_components_unstyled::{
+    Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle, ToastsHandle,
+};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Image;
 use beui_view::types::Justify;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{ICON_CIRCLE_ALERT, ICON_INFO, ICON_X};
 use beui_view::types::{Align, Direction};
+use beui_view::types::{Extent, Image};
 use beui_view::types::{Overflow, WrapAt};
 use std::time::Duration;
 
@@ -53,20 +55,43 @@ pub fn Toasts(
             toasts
             duration
             edge
-            width={WIDTH.px()}
-            margin={MARGIN.px()}
-            spacing={SPACING.px()}
+            travel={WIDTH.px() + MARGIN.px()}
             spring={Movement::Settle.spring()}
-            scroll={scroll_style()}
             on_dismiss
             on_action
             on_activate
-            more={move |hidden: Memo<usize>| view! {
-                <ToastsHidden hidden on_more />
-            }}
-        >|handle: ToastHandle|
-            <ToastCard handle />
+        >|stack: ToastsHandle|
+            <ToastStack stack on_more />
         </unstyled::Toasts>
+    }
+}
+
+#[component]
+fn ToastStack(stack: ToastsHandle, on_more: Callback<()>) -> NodeId {
+    let ToastsHandle {
+        shown,
+        hidden,
+        from_bottom,
+    } = stack;
+    view! {
+        <Frame width={Extent::at_most(WIDTH.px() + 2.0 * MARGIN.px())}>
+            <Scroll fit=true follow_end={from_bottom}>
+                <Frame padding=MARGIN>
+                    <unstyled::ToastLog>
+                        <List spacing=SPACING>
+                            <Show value={move || hidden.get() > 0}>||
+                                <ToastsHidden hidden on_more />
+                            </Show>
+                            <ForEach value={shown}>|toast: Toast|
+                                <unstyled::ToastItem toast>|handle: ToastHandle|
+                                    <ToastCard handle />
+                                </unstyled::ToastItem>
+                            </ForEach>
+                        </List>
+                    </unstyled::ToastLog>
+                </Frame>
+            </Scroll>
+        </Frame>
     }
 }
 

@@ -1,6 +1,5 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn tabbing_to_an_offscreen_control_reveals_it() {
@@ -11,14 +10,14 @@ fn tabbing_to_an_offscreen_control_reveals_it() {
         let (scroll, buttons) = (scroll, buttons.clone());
         move || {
             view! {
-                <Scroll @node_ref=&scroll style={plain_scroll()}>
+                <PlainScroll @node_ref=&scroll>
                     <ForEach value={indices(buttons.len())}>|index: usize|
                         <LabelledButton
                             @node_ref={&buttons[index]}
                             label={format!("Button {index}")}
                         />
                     </ForEach>
-                </Scroll>
+                </PlainScroll>
             }
         }
     });

@@ -9,7 +9,6 @@ use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
-
 mod a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there;
 mod a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it;
 mod a_back_handler_goes_back_while_enabled_without_moving_its_content;
@@ -2001,10 +2000,34 @@ pub(crate) fn LabelledButton(label: String, on_click: Callback<()>) -> NodeId {
     }
 }
 
-/// The look the unstyled `Scroll` tests give it: no bar or fade, springing back
-/// on the theme's `Movement::Rubber`.
-pub(crate) fn plain_scroll() -> crate::unstyled::ScrollStyle {
-    crate::unstyled::ScrollStyle::new(crate::styled::Movement::Rubber.spring())
+/// An unstyled scroll that shows nothing of itself, around a list.
+#[component]
+pub(crate) fn PlainScroll(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<crate::unstyled::ScrollApi>,
+    #[prop(default = 0.0)] offset: Prop<f32>,
+    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
+    #[prop(default = Vec::new())] snaps: Prop<Vec<f32>>,
+    #[prop(default = false)] fit: bool,
+    #[prop(default = false)] follow_end: Prop<bool>,
+    on_change: Callback<beui::ScrollPosition>,
+    children: Children<ListItem>,
+) -> NodeId {
+    let content = view! {
+        <List direction spacing=0.0>{children}</List>
+    };
+    view! {
+        <unstyled::Scroll
+            api
+            offset
+            direction
+            snaps
+            fit
+            follow_end
+            on_change
+        >|_: crate::unstyled::ScrollHandle|
+            <unstyled::ScrollViewport>{content}</unstyled::ScrollViewport>
+        </unstyled::Scroll>
+    }
 }
 
 pub(crate) struct VirtualScroll {
@@ -2169,13 +2192,8 @@ pub(crate) fn stacked_panels() -> StackedPanels {
     }
 }
 
-pub(crate) fn layers_of(document: &Document, scroll: NodeId) -> NodeId {
-    document.children(scroll)[0]
-}
-
 pub(crate) fn scrollbar_of(harness: &Harness, scroll: NodeId) -> NodeId {
-    let layers = layers_of(harness.document(), scroll);
-    let over = harness.document().children(layers)[1];
+    let over = harness.document().children(scroll)[1];
     harness.document().children(over)[0]
 }
 
@@ -2735,7 +2753,6 @@ use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::Interactive;
 use crate::styled::{Modal, Scrim};
-use crate::unstyled::Scroll;
 use crate::unstyled::WindowAnchor;
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
@@ -2746,15 +2763,15 @@ fn nested() -> Document {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="outer" style={plain_scroll()}>
+                    <PlainScroll @test_id="outer">
                         <Frame height=200.0 />
                         <Frame height=150.0>
-                            <Scroll @test_id="inner" style={plain_scroll()}>
+                            <PlainScroll @test_id="inner">
                                 <Rows count=20 />
-                            </Scroll>
+                            </PlainScroll>
                         </Frame>
                         <Rows count=20 />
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

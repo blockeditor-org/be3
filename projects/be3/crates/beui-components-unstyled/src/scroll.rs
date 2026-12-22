@@ -17,7 +17,7 @@ use beui_view::drag::EdgeScroller;
 use beui_view::escape::beui_html::{
     Event as HtmlEvent, Node as HtmlNode, attr, elements as html, on,
 };
-use beui_view::escape::{Escape, html_escape};
+use beui_view::escape::html_escape;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -25,17 +25,21 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Claim;
 use beui_view::types::KeyPhase;
-use beui_view::types::Outline;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
-use beui_view::types::Sides;
 use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WheelInput,
 };
-use beui_view::types::{Color, Direction, FingerClaim, Justify, ScrollPosition};
+use beui_view::types::{Direction, FingerClaim, ScrollPosition};
 use beui_view::{CORE, Core};
 
+/// How a scroll pulled past an end springs back, and settles on a stop: near critical, with the
+/// fling's friction and the band's give part of how it moves.
+const SPRING: Spring = Spring {
+    stiffness: 180.0,
+    damping: 26.832_815,
+};
 const STEP: f32 = 40.0;
 const EDGE_SLACK: f32 = 0.5;
 /// How near a snap stop, and how slow, a scroll settling on it simply stops there.
@@ -44,148 +48,70 @@ const END_SLACK: f32 = 1.0;
 const AUTOSCROLL_GAIN: f32 = 6.0;
 const AUTOSCROLL_ACCELERATION: f32 = 0.02;
 
-/// How long the bar stays fully shown after the offset changes or the pointer
-/// leaves it, before fading out over [`SCROLLBAR_FADE_OUT`] on a timer that stops
-/// once hidden.
-pub const SCROLLBAR_LINGER: Duration = Duration::from_millis(1000);
-pub const SCROLLBAR_FADE_OUT: Duration = Duration::from_millis(250);
-
+/// What a `Scroll` tells its face.
+#[derive(Clone, Copy)]
 pub struct ScrollHandle {
     pub position: Memo<ScrollPosition>,
     pub direction: Prop<Direction>,
-    pub scroll_to: Callback<f32>,
-    pub visibility: ReadSignal<f32>,
-    pub on_engage: Callback<bool>,
-    /// The scroll's own wheel, for the bar: a wheel over the bar scrolls what it is the bar of.
-    pub on_wheel: Callback<WheelInput, bool>,
+    /// Whether the scroll itself holds the keyboard, for its focus ring.
+    pub focused: ReadSignal<bool>,
 }
 
-/// How a scroll's own parts look: the spring its content springs back on when
-/// pulled past an end, its bar, how far its edges fade, the marker an
-/// autoscroll (a middle-button press) shows where it started, and the browser's
-/// bar on the HTML core. A scroll inside a component (a text area, a list)
-/// takes the same look as a plain one, marker and all.
+/// What the parts of one `Scroll` share, found through context.
 #[derive(Clone, Copy)]
-pub struct ScrollStyle {
-    rubber: Spring,
-    bar: Option<(f32, RenderFn<ScrollHandle, NodeId>)>,
-    marker: Option<RenderFn<Memo<Direction>, NodeId>>,
-    fade: f32,
-    browser: Option<(Prop<Color>, Prop<Color>)>,
+pub(crate) struct ScrollRoot {
+    motion: Stored<Motion>,
+    reported: Signal<Option<ScrollPosition>>,
+    pub(crate) position: Memo<ScrollPosition>,
+    pub(crate) direction: Prop<Direction>,
+    offset: Prop<f32>,
+    fit: bool,
+    follow_end: Prop<bool>,
+    pub(crate) bar_from: Prop<f32>,
+    on_change: Callback<ScrollPosition>,
+    /// Whether it is the browser's own scroll (the HTML core's, without stops).
+    pub(crate) browser: bool,
+    focused: Signal<bool>,
+    /// Where an autoscroll that is running started.
+    origin: Signal<Option<Pos2>>,
+    /// The bar, once one is placed.
+    pub(crate) bar: Signal<Option<NodeRef>>,
+    /// Whether a mouse is over the edge the bar lies along.
+    pub(crate) near: Signal<bool>,
+    wheel: StoredCell<Callback<WheelInput, bool>>,
 }
 
-impl ScrollStyle {
-    /// A scroll whose overscroll springs back on `rubber`, with no bar, fade or
-    /// marker.
-    pub fn new(rubber: Spring) -> Self {
-        Self {
-            rubber,
-            bar: None,
-            marker: None,
-            fade: 0.0,
-            browser: None,
-        }
+impl ScrollRoot {
+    pub(crate) fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Scroll`"))
     }
 
-    /// The bar drawn along the scroll, `width` across.
-    pub fn bar(self, width: f32, bar: RenderFn<ScrollHandle, NodeId>) -> Self {
-        Self {
-            bar: Some((width, bar)),
-            ..self
-        }
+    /// Where it was last laid out, `None` until it is.
+    pub(crate) fn reported(&self) -> ReadSignal<Option<ScrollPosition>> {
+        self.reported.read_only()
     }
 
-    /// What an autoscroll shows at the point it started from, given the
-    /// scroll's axis; nothing without one. Natively only: the browser draws
-    /// its own.
-    pub fn marker(self, marker: RenderFn<Memo<Direction>, NodeId>) -> Self {
-        Self {
-            marker: Some(marker),
-            ..self
-        }
+    pub(crate) fn scroll_to(&self, offset: f32) {
+        self.motion.value().scroll_to(offset);
     }
 
-    /// The thumb and track colours of the browser's own bar, which every scroll
-    /// on the HTML core shows in place of `bar`; thin, as `scrollbar-color`.
-    /// Natively they do nothing.
-    pub fn browser_colors<M1, M2>(
-        self,
-        thumb: impl IntoPropValue<Prop<Color>, M1>,
-        track: impl IntoPropValue<Prop<Color>, M2>,
-    ) -> Self {
-        Self {
-            browser: Some((thumb.into_prop_value(), track.into_prop_value())),
-            ..self
-        }
+    /// The scroll's own wheel, for what lies over it: a wheel over the bar scrolls what it is
+    /// the bar of.
+    pub(crate) fn wheel(&self, input: WheelInput) -> bool {
+        self.wheel.get().call(input)
     }
 
-    pub fn fading(self, fade: f32) -> Self {
-        Self { fade, ..self }
-    }
-
-    pub fn fade(&self) -> f32 {
-        self.fade
-    }
-
-    fn width(&self) -> f32 {
-        self.bar.as_ref().map_or(0.0, |(width, _)| *width)
-    }
-
-    fn over(&self, handle: ScrollHandle) -> Children<ListItem> {
-        match &self.bar {
-            None => Children::default(),
-            Some((width, bar)) => {
-                let (width, bar) = (*width, bar.call(handle));
-                Children::from(view! {
-                    <ListItem length=width>{bar}</ListItem>
+    fn near_bar(&self, press: PointerPress) -> bool {
+        let across = across(self.direction.get_untracked());
+        let bar = self.bar.get_untracked().and_then(|bar| bar.try_get());
+        !press.touch
+            && self.position.get_untracked().max_offset() > self.bar_from.get_untracked().max(0.0)
+            && bar
+                .and_then(|bar| measure(bar).get_untracked())
+                .is_some_and(|bar| {
+                    across.main(press.size) - across.main(press.local.to_vec2())
+                        <= across.main(bar.size)
                 })
-            }
-        }
-    }
-}
-
-struct Reveal {
-    held: Memo<bool>,
-    visibility: Signal<f32>,
-    poked: Cell<Instant>,
-    timer: Cell<Option<Timer>>,
-    animation: Cell<Option<Animation>>,
-}
-
-impl Reveal {
-    fn show(&self) {
-        self.fade_to(1.0);
-    }
-
-    fn fade_to(&self, visibility: f32) {
-        self.visibility.set(visibility);
-    }
-
-    fn poke(&self) {
-        self.poked.set(beui_view::reactive::now());
-        if let Some(animation) = self.animation.get() {
-            animation.stop();
-        }
-        self.show();
-        if let Some(timer) = self.timer.get() {
-            timer.restart(SCROLLBAR_LINGER);
-        }
-    }
-
-    fn step(&self) -> Option<Duration> {
-        if self.held.get_untracked() {
-            self.show();
-            return None;
-        }
-        let elapsed = beui_view::reactive::now().duration_since(self.poked.get());
-        if elapsed < SCROLLBAR_LINGER {
-            self.show();
-            return Some(SCROLLBAR_LINGER - elapsed);
-        }
-        let fading = (elapsed - SCROLLBAR_LINGER).as_secs_f32() / SCROLLBAR_FADE_OUT.as_secs_f32();
-        let visibility = (1.0 - fading).max(0.0);
-        self.fade_to(visibility);
-        (visibility > 0.0).then_some(Duration::ZERO)
     }
 }
 
@@ -196,7 +122,6 @@ struct Watch {
 }
 
 struct Momentum {
-    rubber: Spring,
     stretch: f32,
     drag: Option<f32>,
     dragging: bool,
@@ -217,9 +142,8 @@ struct Momentum {
 }
 
 impl Momentum {
-    fn new(rubber: Spring) -> Self {
+    fn new() -> Self {
         Self {
-            rubber,
             stretch: 0.0,
             drag: None,
             dragging: false,
@@ -368,7 +292,7 @@ impl Momentum {
             return;
         }
         if self.stretch != 0.0 {
-            let back = bounce(&mut self.stretch, &mut self.velocity, elapsed, self.rubber);
+            let back = bounce(&mut self.stretch, &mut self.velocity, elapsed, SPRING);
             if self.stretch == 0.0 {
                 self.velocity = back;
                 self.coast(position);
@@ -382,7 +306,7 @@ impl Momentum {
             // Within what it can reach now: content still being measured moves it.
             let stop = stop.clamp(0.0, position.max_offset());
             let mut distance = position.offset - stop;
-            spring_back(&mut distance, &mut self.velocity, elapsed, self.rubber);
+            spring_back(&mut distance, &mut self.velocity, elapsed, SPRING);
             if distance.abs() < SNAP_SLACK && self.velocity.abs() < MINIMUM_VELOCITY {
                 distance = 0.0;
                 self.velocity = 0.0;
@@ -552,8 +476,17 @@ fn rubber_banding() -> bool {
     motion().animates()
 }
 
+/// To its end, and to an offset.
+#[derive(Clone, Copy)]
+struct BrowserMoves {
+    end: Callback<()>,
+    to: Callback<f32>,
+}
+
 struct Motion {
-    node: Option<NodeId>,
+    node: Cell<Option<NodeId>>,
+    /// How the browser's own scroll is moved, where it is that.
+    browser: Cell<Option<BrowserMoves>>,
     reported: ReadSignal<Option<ScrollPosition>>,
     direction: Prop<Direction>,
     snaps: Prop<Vec<f32>>,
@@ -579,7 +512,7 @@ impl Motion {
 
     fn placed(&self) -> Option<ScrollPosition> {
         let reported = self.reported.get_untracked()?;
-        let node = self.node?;
+        let node = self.node.get()?;
         let offset = node.offset()?;
         let position = ScrollPosition { offset, ..reported };
         Some(ScrollPosition {
@@ -589,7 +522,7 @@ impl Motion {
     }
 
     fn publish(&self, momentum: &Momentum, position: &ScrollPosition, offset: f32) {
-        let Some(node) = self.node else {
+        let Some(node) = self.node.get() else {
             return;
         };
         self.driven.set(offset);
@@ -597,7 +530,7 @@ impl Motion {
     }
 
     fn settle(&self, position: ScrollPosition) -> bool {
-        let Some(node) = self.node else {
+        let Some(node) = self.node.get() else {
             return false;
         };
         let Ok(momentum) = self.momentum.try_borrow() else {
@@ -869,7 +802,7 @@ impl Motion {
     }
 
     fn to_end(&self) {
-        let Some(node) = self.node else {
+        let Some(node) = self.node.get() else {
             return;
         };
         if let Some(animation) = self.animation.get() {
@@ -980,7 +913,7 @@ impl Motion {
     }
 
     fn step(&self, elapsed: f32) -> Option<Duration> {
-        let node = self.node?;
+        let node = self.node.get()?;
         if !node.exists() {
             return None;
         }
@@ -1005,53 +938,189 @@ impl Motion {
     }
 }
 
+/// The root of a scroll along `direction` with wheel, touch drag, arrow keys, momentum and
+/// rubber banding, over a base `Offset`. It lays out nothing itself: its parts, placed among
+/// what it builds, are a [`ScrollViewport`] around what scrolls and, for a scroll that shows
+/// them, a [`Scrollbar`](crate::Scrollbar) with its thumb and a [`ScrollMarker`].
+///
+/// A gesture that starts with the scroll already at its edge that way is turned
+/// down so an enclosing scroll takes it; the choice is made once per gesture, so
+/// a fling into the band never moves the outer scroll mid-gesture. Unclaimed input
+/// is taken even at the edge, so the outermost scroll still bands.
+///
+/// `fit` makes it as long as its content, up to what it is given; a `Frame` with
+/// a maximum around a scroll does not, since such a frame fills up to its maximum.
+///
+/// On the HTML core one without `snaps` is a real `overflow: auto` element
+/// (`BrowserScroll`): the browser scrolls and chains it, with none of the momentum,
+/// band or drawn bar, and `ScrollApi::animating` is always false. One with `snaps`
+/// (a sheet) runs beui's own motion there as natively.
+///
+/// Keys scroll it only while it can scroll that way, so one at its end leaves
+/// the key to the scroll around it: the arrows along its axis move 40 points
+/// and Home/End to the ends, and a vertical one also takes Page Up/Down and
+/// Space/Shift+Space by a page. Keys the focused control inside leaves unused
+/// bubble here. It is a Tab stop only while it overflows and nothing inside it
+/// is one.
 #[component]
-fn Scrolling(
+pub fn Scroll(
     #[prop(default = ComponentRef::new())] api: ComponentRef<ScrollApi>,
-    direction: Prop<Direction>,
+    #[prop(default = 0.0)] offset: Prop<f32>,
+    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
+    /// Offsets along `direction` that a fling and a release settle on, the nearest to where
+    /// they would have come to rest; a static empty list lets them rest anywhere. Past the last stop it moves
+    /// freely, but a coast from short of it stops there. A wheel or a key steps between stops,
+    /// scrolls freely past the last one and, coming back, stops at it before stepping on. A
+    /// scroll given stops (anything but a static empty list) runs beui's own motion on the HTML
+    /// core too, not the browser's.
+    #[prop(default = Vec::new())]
     snaps: Prop<Vec<f32>>,
+    /// Once at or past the last stop, a wheel or a key never takes it back below it, and short
+    /// of it a wheel only steps forwards (a sheet: they scroll what it holds, never lower it).
+    #[prop(default = false)]
     keep_past_last_stop: bool,
+    /// Told the stop a release, a fling or a wheel's step chose, as it starts settling there.
     on_snap: Callback<f32>,
+    /// The offset its bar starts at: the bar shows only the offsets past it, as the scroll of
+    /// what lies past it, and nothing while the scroll is short of it (a sheet's bar, past its
+    /// highest stop). Not for the browser's own scroll (the HTML core's, without stops), which
+    /// draws its own bar.
+    #[prop(default = 0.0)]
     bar_from: Prop<f32>,
-    fit: bool,
-    bleed: Prop<Sides>,
-    focus_ring: Prop<Option<Outline>>,
-    style: ScrollStyle,
+    #[prop(default = false)] fit: bool,
+    #[prop(default = false)] follow_end: Prop<bool>,
     on_change: Callback<ScrollPosition>,
-    #[prop(children)] content: Render<Callback<ScrollPosition>, NodeId>,
+    #[prop(children)] content: Render<ScrollHandle, NodeId>,
 ) -> NodeId {
+    // A scroll with stops (a sheet) runs beui's own motion on both cores, so its springs, its
+    // flings into a stop and a drag that starts beside it behave the same; any other is the
+    // browser's own scroll on the HTML core.
+    let snapping = !matches!(&snaps, Prop::Static(stops) if stops.is_empty());
+    let browser = CORE == Core::Html && !snapping;
     let reported = create_signal(None::<ScrollPosition>);
-    let settles = Rc::new(Cell::new(None::<Stored<Motion>>));
-    let latch = WheelLatch::new();
-    let node = content.call(Callback::new({
-        let settles = Rc::clone(&settles);
-        move |position: ScrollPosition| {
-            if settles
-                .get()
-                .is_some_and(|motion| motion.value().settle(position))
-            {
-                return;
-            }
-            reported.set(Some(position));
-            on_change.call(position);
-        }
-    }));
     let motion = store(Motion {
-        node: node.first_offset_within(),
+        node: Cell::default(),
+        browser: Cell::default(),
         reported: reported.read_only(),
         direction,
         snaps,
+        keep_past_last_stop,
         on_snap,
         chosen: Cell::new(None),
-        momentum: Watched::new(Momentum::new(style.rubber), Momentum::watched),
+        momentum: Watched::new(Momentum::new(), Momentum::watched),
         animation: Cell::default(),
         autoscrolling: Cell::default(),
         autoscrolled: Cell::new(now()),
-        keep_past_last_stop,
-        latch: Some(latch),
+        latch: (!browser).then(WheelLatch::new),
         driven: Cell::new(0.0),
     });
-    settles.set(Some(motion));
+    api.fill(ScrollApi(motion));
+    let position = create_memo(move || reported.get().unwrap_or_default());
+    let focused = create_signal(false);
+    provide_context(ScrollRoot {
+        motion,
+        reported,
+        position,
+        direction,
+        offset,
+        fit,
+        follow_end,
+        bar_from,
+        on_change,
+        browser,
+        focused,
+        origin: create_signal(None),
+        bar: create_signal(None),
+        near: create_signal(false),
+        wheel: StoredCell::new(Callback::empty()),
+    });
+    content.call(ScrollHandle {
+        position,
+        direction,
+        focused: focused.read_only(),
+    })
+}
+
+/// What of a [`Scroll`] moves: it shows its child at the scroll's offset, and takes the
+/// pointer, the wheel and the keys that scroll it.
+#[component]
+pub fn ScrollViewport(children: Child) -> NodeId {
+    let root = ScrollRoot::of("ScrollViewport");
+    component_accessibility(create_memo(move || {
+        scroll_view(root.reported.get(), root.direction.get())
+    }));
+    match root.browser {
+        true => view! {
+            <BrowserScroll root>{children}</BrowserScroll>
+        },
+        false => view! {
+            <Scrolling root>{children}</Scrolling>
+        },
+    }
+}
+
+/// Shown where a middle-button autoscroll of its [`Scroll`] started, while it runs. Nothing
+/// where the browser scrolls, which draws its own.
+#[component]
+pub fn ScrollMarker(#[prop(children)] content: BuildFn<NodeId>) -> NodeId {
+    let ScrollRoot {
+        origin, browser, ..
+    } = ScrollRoot::of("ScrollMarker");
+    if browser {
+        return view! {
+            <Frame />
+        };
+    }
+    view! {
+        <Overlay
+            anchor={move || OverlayAnchor::Point(origin.get().unwrap_or(Pos2::ZERO))}
+            placement=Placement::Around
+            takes_input=false
+            inert_below=InertBelow::Nothing
+            contains_focus=false
+            open={move || origin.with(Option::is_some)}
+            content
+        />
+    }
+}
+
+#[component]
+fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
+    let ScrollRoot {
+        motion,
+        reported,
+        position,
+        direction,
+        offset,
+        fit,
+        follow_end,
+        on_change,
+        focused,
+        origin,
+        near,
+        ..
+    } = root;
+    let latch = motion
+        .with(|motion| motion.latch)
+        .expect("beui's own scroll latches the wheel");
+    let node = view! {
+        <Offset
+            offset
+            direction={direction}
+            fit
+            follow_end
+            on_change={move |position: ScrollPosition| {
+                if motion.value().settle(position) {
+                    return;
+                }
+                reported.set(Some(position));
+                on_change.call(position);
+            }}
+        >
+            {children}
+        </Offset>
+    };
+    motion.with(|motion| motion.node.set(Some(node)));
     let animation = create_animation(
         move |frame| motion.value().step(frame.delta.as_secs_f32()).is_some(),
         move || motion.value().finish(),
@@ -1073,107 +1142,11 @@ fn Scrolling(
             motion.value().finish();
         }
     });
-    if let Some(offset) = motion.with(|motion| motion.node) {
-        offset.on_steer(move |()| motion.value().steer());
-    }
-    api.fill(ScrollApi(motion, Callback::empty(), Callback::empty()));
+    node.on_steer(move |()| motion.value().steer());
 
-    let position = create_memo(move || reported.get().unwrap_or_default());
     let overflows = create_memo(move || position.get().max_offset() > 0.0);
-    // What the bar shows: the offsets past `bar_from`, as a scroll of what lies past it.
-    let barred = create_memo(move || {
-        let from = bar_from.get().max(0.0);
-        let position = position.get();
-        if from == 0.0 {
-            return position;
-        }
-        ScrollPosition {
-            offset: (position.offset - from).max(0.0),
-            content: (position.content - from).max(0.0),
-            ..position
-        }
-    });
-    component_accessibility(create_memo(move || {
-        scroll_view(reported.get(), direction.get())
-    }));
-
-    let near = create_signal(false);
-    let engaged = create_signal(false);
-    let reveal = store(Reveal {
-        held: create_memo(move || near.get() || engaged.get()),
-        visibility: create_signal(0.0),
-        poked: Cell::new(beui_view::reactive::now()),
-        timer: Cell::default(),
-        animation: Cell::default(),
-    });
-    let animation = create_animation(
-        move |_| reveal.value().step().is_some(),
-        move || {
-            if !reveal.value().held.get_untracked() {
-                reveal.value().fade_to(0.0);
-            }
-        },
-    );
-    reveal.with(|reveal| reveal.animation.set(Some(animation)));
-    let fading = create_timer(move || {
-        if !reveal.value().held.get_untracked() {
-            animation.start();
-            if animation.running() && reveal.value().step().is_none() {
-                animation.finish();
-            }
-        }
-        None
-    });
-    reveal.with(|reveal| reveal.timer.set(Some(fading)));
-    let moved = Cell::new(None::<f32>);
-    create_effect(move || {
-        if reported.with(Option::is_none) {
-            return;
-        }
-        let at = barred.get().offset;
-        // At or short of `bar_from` there is no bar: what lies past it is not being scrolled
-        // (a sheet's grip lowering it).
-        let short = position.get().offset < bar_from.get().max(0.0) + EDGE_SLACK;
-        if short && bar_from.get() > 0.0 {
-            moved.set(Some(at));
-            untrack(|| reveal.value().fade_to(0.0));
-            return;
-        }
-        if moved.replace(Some(at)).is_some_and(|was| was != at) {
-            reveal.value().poke();
-        }
-    });
-    create_effect(move || {
-        let held = reveal.with(|reveal| reveal.held.get());
-        match held {
-            true => {
-                reveal.value().show();
-                fading.stop();
-                animation.stop();
-            }
-            false => {
-                if reveal.with(|reveal| reveal.visibility.get_untracked()) > 0.0 {
-                    reveal.value().poke();
-                }
-            }
-        }
-    });
-    let bar_width = style.width();
-
-    let focused = create_signal(false);
-    let across = across(&direction);
     let axis = create_memo(move || Some(direction.get()));
     let catcher = NodeRef::new();
-    let origin = create_signal(None::<Pos2>);
-    let marked = create_memo(move || origin.with(Option::is_some));
-    let anchor = create_memo(move || OverlayAnchor::Point(origin.get().unwrap_or(Pos2::ZERO)));
-    let marker_axis = create_memo(move || direction.get());
-    let marker = match style.marker {
-        Some(marker) => marker.call(marker_axis),
-        None => view! {
-            <List spacing=0.0 />
-        },
-    };
     on_key(
         KeyAt::Node(catcher),
         KeyPhase::Bubble,
@@ -1226,20 +1199,7 @@ fn Scrolling(
             ),
         ]),
     );
-    let bar = ScrollHandle {
-        position: barred,
-        direction,
-        scroll_to: Callback::new(move |offset: f32| {
-            motion
-                .value()
-                .scroll_to(offset + bar_from.get_untracked().max(0.0))
-        }),
-        visibility: reveal.with(|reveal| reveal.visibility.read_only()),
-        on_engage: Callback::new(move |now: bool| {
-            engaged.set(now);
-        }),
-        on_wheel: wheel,
-    };
+    root.wheel.set(wheel);
     let cursor = create_memo(move || {
         autoscroll.active.get().then(|| match direction.get() {
             Direction::Vertical => CursorIcon::ResizeVertical,
@@ -1262,216 +1222,54 @@ fn Scrolling(
         .on_press(move |_: PointerPress| motion.value().stop_fling())
         .listening(pointer);
     view! {
-        <Frame padding={move || -bleed.get()}>
-            <Layers>
-                <Interactive
-                    focusable=true
-                    tab_stop={overflows}
-                    yields_tab_stop=true
-                    on_focus_change={focused}
-                    on_key={move |press: KeyPress| motion.value().key(press)}
-                    cursor={cursor}
-                    grabs_pointer={autoscroll.active}
-                    @node_ref=&catcher
-                    claims={coasting}
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                    on_hover_move={move |press: PointerPress| {
-                        latch.moved(press.pos);
-                        let at_edge = bar_width > 0.0
-                            && barred.get_untracked().max_offset() > 0.0
-                            && near_edge(direction.get_untracked(), press, bar_width);
-                        near.set(at_edge);
-                    }}
-                    on_hover_change={move |inside: bool| {
-                        if !inside {
-                            latch.let_go();
-                        }
-                        if !inside && near.get_untracked() {
-                            near.set(false);
-                        }
-                    }}
-                    on_wheel={wheel}
-                    takes_wheel={latch.takes_wheel()}
-                    takes={browser_touch.clone()}
-                >
-                    <Frame outline={ring_when(focused, focus_ring)}>
-                        <List direction={marker_axis} spacing=0.0>
-                            <ListItem grow shrink>{node}</ListItem>
-                            <KeepAlive>
-                                <Overlay
-                                    anchor
-                                    placement=Placement::Around
-                                    takes_input=false
-                                    inert_below=InertBelow::Nothing
-                                    contains_focus=false
-                                    open={marked}
-                                >
-                                    <Kept>{marker}</Kept>
-                                </Overlay>
-                            </KeepAlive>
-                        </List>
-                    </Frame>
-                </Interactive>
-                <List direction={across} justify=Justify::End spacing=0.0>{style.over(bar)}</List>
-            </Layers>
-        </Frame>
+        <Interactive
+            focusable=true
+            tab_stop={overflows}
+            yields_tab_stop=true
+            on_focus_change={focused}
+            on_key={move |press: KeyPress| motion.value().key(press)}
+            cursor={cursor}
+            grabs_pointer={autoscroll.active}
+            @node_ref=&catcher
+            claims={coasting}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
+            on_hover_move={move |press: PointerPress| {
+                latch.moved(press.pos);
+                near.set(root.near_bar(press));
+            }}
+            on_hover_change={move |inside: bool| {
+                if !inside {
+                    latch.let_go();
+                    near.set(false);
+                }
+            }}
+            on_wheel={wheel}
+            takes_wheel={latch.takes_wheel()}
+            takes={browser_touch}
+        >
+            <List direction spacing=0.0>
+                <ListItem grow shrink>{node}</ListItem>
+            </List>
+        </Interactive>
     }
 }
 
-/// Scrolls its children along `direction` with wheel, touch drag, arrow keys,
-/// momentum and rubber banding, over a base `Offset`.
-///
-/// A gesture that starts with the scroll already at its edge that way is turned
-/// down so an enclosing scroll takes it; the choice is made once per gesture, so
-/// a fling into the band never moves the outer scroll mid-gesture. Unclaimed input
-/// is taken even at the edge, so the outermost scroll still bands.
-///
-/// `fit`/`max_length` make it as long as its content up to a bound; a `Frame` with
-/// a maximum around a scroll does not, since such a frame fills up to its maximum.
-///
-/// On the HTML core one without `snaps` is a real `overflow: auto` element
-/// (`BrowserScroll`): the browser scrolls and chains it, with none of the momentum,
-/// band or drawn bar, and `ScrollApi::animating` is always false. One with `snaps`
-/// (a sheet) runs beui's own motion there as natively.
-///
-/// Keys scroll it only while it can scroll that way, so one at its end leaves
-/// the key to the scroll around it: the arrows along its axis move 40 points
-/// and Home/End to the ends, and a vertical one also takes Page Up/Down and
-/// Space/Shift+Space by a page. Keys the focused control inside leaves unused
-/// bubble here. It is a Tab stop only while it overflows and nothing inside it
-/// is one.
 #[component]
-pub fn Scroll(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<ScrollApi>,
-    #[prop(default = 0.0)] offset: Prop<f32>,
-    #[prop(default = None)] reveal: Prop<Option<usize>>,
-    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
-    /// Offsets along `direction` that a fling and a release settle on, the nearest to where
-    /// they would have come to rest; a static empty list lets them rest anywhere. Past the last stop it moves
-    /// freely, but a coast from short of it stops there. A wheel or a key steps between stops,
-    /// scrolls freely past the last one and, coming back, stops at it before stepping on. A
-    /// scroll given stops (anything but a static empty list) runs beui's own motion on the HTML
-    /// core too, not the browser's.
-    #[prop(default = Vec::new())]
-    snaps: Prop<Vec<f32>>,
-    /// Once at or past the last stop, a wheel or a key never takes it back below it, and short
-    /// of it a wheel only steps forwards (a sheet: they scroll what it holds, never lower it).
-    #[prop(default = false)]
-    keep_past_last_stop: bool,
-    /// Told the stop a release, a fling or a wheel's step chose, as it starts settling there.
-    on_snap: Callback<f32>,
-    /// The offset its bar starts at: the bar shows only the offsets past it, as the scroll of
-    /// what lies past it, and nothing while the scroll is short of it (a sheet's bar, past its
-    /// highest stop). Not for the browser's own scroll (the HTML core's, without stops), which
-    /// draws its own bar.
-    #[prop(default = 0.0)]
-    bar_from: Prop<f32>,
-    #[prop(default = false)] fit: bool,
-    #[prop(default = false)] follow_end: Prop<bool>,
-    #[prop(default = Sides::ZERO)] bleed: Prop<Sides>,
-    #[prop(default = None)] focus_ring: Prop<Option<Outline>>,
-    style: ScrollStyle,
-    on_change: Callback<ScrollPosition>,
-    children: Children<ListItem>,
-) -> NodeId {
-    let rows = NodeRef::new();
-    // A scroll with stops (a sheet) runs beui's own motion on both cores, so its springs, its
-    // flings into a stop and a drag that starts beside it behave the same; any other is the
-    // browser's own scroll on the HTML core.
-    let snapping = !matches!(&snaps, Prop::Static(stops) if stops.is_empty());
-    if CORE == Core::Html && !snapping {
-        let scroll = view! {
-            <BrowserScroll
-                api
-                offset
-                direction
-                fit
-                follow_end
-                bleed
-                focus_ring
-                style
-                on_change={on_change}
-                rows
-            >
-                {children}
-            </BrowserScroll>
-        };
-        reveal_row(reveal, rows);
-        return scroll;
-    }
-    let fade = style.fade();
-    let faded = create_signal(None::<ScrollPosition>);
-    let scroll = view! {
-        <Scrolling
-            api
-            direction
-            snaps
-            keep_past_last_stop
-            on_snap={on_snap}
-            bar_from
-            fit
-            bleed
-            focus_ring
-            style
-            on_change={on_change}
-        >|report: Callback<ScrollPosition>|
-            <Frame fade_edges={move || fade_edges(direction.get(), faded.get(), fade)}>
-                <Offset
-                    offset
-                    direction={direction}
-                    fit
-                    follow_end
-                    on_change={move |position: ScrollPosition| {
-                        faded.set(Some(position));
-                        report.call(position);
-                    }}
-                >
-                    <Frame padding={bleed}>
-                        <List @node_ref=&rows direction={direction} spacing=0.0>{children}</List>
-                    </Frame>
-                </Offset>
-            </Frame>
-        </Scrolling>
-    };
-    reveal_row(reveal, rows);
-    scroll
-}
-
-fn reveal_row(reveal: Prop<Option<usize>>, rows: NodeRef) {
-    create_effect(move || {
-        let Some(index) = reveal.get() else {
-            return;
-        };
-        let rows = rows.get();
-        if let Some(row) = rows.children().get(index).copied() {
-            row.reveal();
-        }
-    });
-}
-
-#[component]
-fn BrowserScroll(
-    api: ComponentRef<ScrollApi>,
-    offset: Prop<f32>,
-    direction: Prop<Direction>,
-    fit: bool,
-    follow_end: Prop<bool>,
-    bleed: Prop<Sides>,
-    focus_ring: Prop<Option<Outline>>,
-    style: ScrollStyle,
-    on_change: Callback<ScrollPosition>,
-    rows: NodeRef,
-    children: Children<ListItem>,
-) -> NodeId {
-    let reported = create_signal(None::<ScrollPosition>);
-    let fade = style.fade();
-    let edges = create_memo(move || fade_edges(direction.get(), reported.get(), fade));
-    let content = view! {
-        <Frame padding={bleed}>
-            <List @node_ref=&rows direction={direction} spacing=0.0>{children}</List>
-        </Frame>
-    };
+fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
+    let ScrollRoot {
+        motion,
+        reported,
+        direction,
+        offset,
+        fit,
+        follow_end,
+        on_change,
+        focused,
+        bar,
+        ..
+    } = root;
+    let content = children;
     let scroller = store(RefCell::new(None::<HtmlNode>));
     let pinned = StoredCell::new(true);
     let placed = StoredCell::new(false);
@@ -1512,26 +1310,23 @@ fn BrowserScroll(
             pinned.set(position.offset >= position.max_offset() - END_SLACK);
         }
     };
-    let bare = style.bar.is_none();
-    let focused = create_signal(false);
     let node = html_escape(move |escape| {
         escape.style("outline", "none".to_owned());
         escape.style("overflow-anchor", "auto".to_owned());
-        if bare {
-            escape.style("scrollbar-width", "none".to_owned());
-        } else if let Some((thumb, track)) = style.browser {
-            escape.style("scrollbar-width", "thin".to_owned());
-            escape.style(
-                "scrollbar-color",
-                Prop::dynamic(move || {
-                    Some(format!(
-                        "{} {}",
-                        Escape::color(thumb.get()),
-                        Escape::color(track.get())
-                    ))
-                }),
-            );
-        }
+        // The browser's own bar stands in for the one placed; its colours are inherited
+        // (`scrollbar-color`).
+        escape.style(
+            "scrollbar-width",
+            Prop::dynamic(move || {
+                Some(
+                    match bar.get().is_some() {
+                        true => "thin",
+                        false => "none",
+                    }
+                    .to_owned(),
+                )
+            }),
+        );
         escape.style("display", "grid".to_owned());
         let track = "minmax(100%, max-content)";
         for (property, vertical, sideways) in [
@@ -1645,29 +1440,13 @@ fn BrowserScroll(
             }
         },
     );
-    let motion = store(Motion {
-        node: None,
-        reported: reported.read_only(),
-        direction,
-        snaps: Prop::Static(Vec::new()),
-        on_snap: Callback::empty(),
-        chosen: Cell::new(None),
-        momentum: Watched::new(Momentum::new(style.rubber), Momentum::watched),
-        animation: Cell::default(),
-        autoscrolling: Cell::default(),
-        autoscrolled: Cell::new(now()),
-        keep_past_last_stop: false,
-        latch: None,
-        driven: Cell::new(0.0),
-    });
-    api.fill(ScrollApi(
-        motion,
-        Callback::new(move |()| {
+    let moves = BrowserMoves {
+        end: Callback::new(move |()| {
             pinned.set(true);
             scroll_to(f32::MAX);
             refresh();
         }),
-        Callback::new(move |offset: f32| {
+        to: Callback::new(move |offset: f32| {
             pinned.set(false);
             scroll_to(offset);
             refresh();
@@ -1676,36 +1455,27 @@ fn BrowserScroll(
                 .is_some_and(|position| (position.offset - offset).abs() < 1.0);
             wanted.set((!reached).then_some(offset));
         }),
-    ));
-    component_accessibility(create_memo(move || {
-        scroll_view(reported.get(), direction.get())
-    }));
+    };
+    motion.with(|motion| motion.browser.set(Some(moves)));
     let overflows = create_memo(move || {
         reported
             .get()
             .is_some_and(|position| position.max_offset() > 0.0)
     });
-    let outset = create_memo(move || -bleed.get());
     let (grow, shrink) = content_grow_and_shrink(fit);
     view! {
-        <Frame padding={outset}>
-            <Frame outline={ring_when(focused, focus_ring)}>
-                <List direction={direction} spacing=0.0>
-                    <ListItem grow shrink>
-                        <Frame fade_edges={edges}>
-                            <Interactive
-                                focusable=true
-                                tab_stop={overflows}
-                                yields_tab_stop=true
-                                @node_ref=&viewport
-                            >
-                                {node}
-                            </Interactive>
-                        </Frame>
-                    </ListItem>
-                </List>
-            </Frame>
-        </Frame>
+        <List direction={direction} spacing=0.0>
+            <ListItem grow shrink>
+                <Interactive
+                    focusable=true
+                    tab_stop={overflows}
+                    yields_tab_stop=true
+                    @node_ref=&viewport
+                >
+                    {node}
+                </Interactive>
+            </ListItem>
+        </List>
     }
 }
 
@@ -1715,33 +1485,6 @@ fn content_grow_and_shrink(fit: bool) -> (f32, f32) {
     match fit {
         true => (0.0, 1.0),
         false => (1.0, 0.0),
-    }
-}
-
-pub(crate) fn fade_edges(
-    direction: Direction,
-    position: Option<ScrollPosition>,
-    fade: f32,
-) -> Sides {
-    let Some(position) = position.filter(|_| fade > 0.0) else {
-        return Sides::default();
-    };
-    let reach = fade.min(position.viewport / 2.0);
-    let before = position.offset.clamp(0.0, reach);
-    let after = (position.max_offset() - position.offset).clamp(0.0, reach);
-    match direction {
-        Direction::Horizontal => Sides {
-            left: before,
-            top: 0.0,
-            right: after,
-            bottom: 0.0,
-        },
-        Direction::Vertical => Sides {
-            left: 0.0,
-            top: before,
-            right: 0.0,
-            bottom: after,
-        },
     }
 }
 
@@ -1771,20 +1514,11 @@ fn scroll_view(position: Option<ScrollPosition>, direction: Direction) -> Node {
     node
 }
 
-fn across(direction: &Prop<Direction>) -> Memo<Direction> {
-    let direction = *direction;
-    create_memo(move || match direction.get() {
+fn across(direction: Direction) -> Direction {
+    match direction {
         Direction::Horizontal => Direction::Vertical,
         Direction::Vertical => Direction::Horizontal,
-    })
-}
-
-fn near_edge(direction: Direction, press: PointerPress, width: f32) -> bool {
-    let across = match direction {
-        Direction::Horizontal => Direction::Vertical,
-        Direction::Vertical => Direction::Horizontal,
-    };
-    !press.touch && across.main(press.size) - across.main(press.local.to_vec2()) <= width
+    }
 }
 
 fn navigates(key: Key) -> bool {
@@ -1801,10 +1535,9 @@ fn navigates(key: Key) -> bool {
     )
 }
 
-/// A scroll's handle. On the HTML core a scroll without stops is the browser's own, so it
-/// carries the browser scroll's own ways to its end and to an offset.
+/// Moves a scroll from code, and says how it moves.
 #[derive(Clone, Copy)]
-pub struct ScrollApi(Stored<Motion>, Callback<()>, Callback<f32>);
+pub struct ScrollApi(Stored<Motion>);
 
 impl ScrollApi {
     /// Whether it is moving on its own (settling, coasting, springing back), read
@@ -1828,38 +1561,36 @@ impl ScrollApi {
     }
 
     pub fn scroll_to_end(&self) {
-        if !self.1.is_empty() {
-            self.1.call(());
-            return;
+        if let Some(motion) = self.0.try_value() {
+            match motion.browser.get() {
+                Some(browser) => browser.end.call(()),
+                None => motion.to_end(),
+            }
         }
-        self.0.with(|motion| motion.to_end());
     }
 
     /// Moves by `by` at once, taking a drag's hold with it so the drag goes on from where it
     /// is (as if what it holds had moved by as much).
     pub fn shift(&self, by: f32) {
-        if !self.2.is_empty() {
-            let at = self
-                .0
-                .try_value()
-                .and_then(|motion| motion.reported.get_untracked())
-                .map_or(0.0, |position| position.offset);
-            self.2.call(at + by);
+        let Some(motion) = self.0.try_value() else {
             return;
-        }
-        if let Some(motion) = self.0.try_value() {
-            motion.shift(by);
+        };
+        match motion.browser.get() {
+            Some(browser) => {
+                let at = motion.reported.get_untracked().unwrap_or_default();
+                browser.to.call(at.offset + by);
+            }
+            None => motion.shift(by),
         }
     }
 
     /// Moves to `offset` at once, stopping whatever motion it had.
     pub fn scroll_to(&self, offset: f32) {
-        if !self.2.is_empty() {
-            self.2.call(offset);
-            return;
-        }
         if let Some(motion) = self.0.try_value() {
-            motion.scroll_to(offset);
+            match motion.browser.get() {
+                Some(browser) => browser.to.call(offset),
+                None => motion.scroll_to(offset),
+            }
         }
     }
 
@@ -1867,12 +1598,11 @@ impl ScrollApi {
     /// second, what a gesture let it go at): on the overscroll spring, or at once without
     /// motion; the browser's own scroll (on the HTML core, without stops) goes at once.
     pub fn settle_to(&self, offset: f32, velocity: f32) {
-        if !self.2.is_empty() {
-            self.2.call(offset);
-            return;
-        }
         if let Some(motion) = self.0.try_value() {
-            motion.settle_to(offset, velocity);
+            match motion.browser.get() {
+                Some(browser) => browser.to.call(offset),
+                None => motion.settle_to(offset, velocity),
+            }
         }
     }
 
@@ -1883,9 +1613,4 @@ impl ScrollApi {
             motion.drag(gesture);
         }
     }
-}
-
-fn ring_when(focused: impl IntoProp<bool>, ring: Prop<Option<Outline>>) -> Memo<Option<Outline>> {
-    let shown = focus_ring(focused);
-    create_memo(move || ring.get().filter(|_| shown.get()))
 }

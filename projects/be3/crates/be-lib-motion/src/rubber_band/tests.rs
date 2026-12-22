@@ -1,6 +1,6 @@
 use super::*;
 
-/// The curves of beui's `styled::Movement::Rubber` and `Movement::Pull` (copied: this crate
+/// The curves of a beui scroll's overscroll and of `styled::Movement::Pull` (copied: this crate
 /// is below beui).
 const RUBBER: Spring = Spring {
     stiffness: 180.0,

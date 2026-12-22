@@ -2,7 +2,6 @@ use super::*;
 use crate::native::with_reactive_scope;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Direction;
 
 const LABELS: usize = 40;
@@ -15,7 +14,7 @@ fn relaying_out_an_overflowing_scroll_reuses_the_least_lengths_of_its_unchanged_
         view! {
             <List spacing=0.0 align=Align::Start>
                 <Frame width={move || Extent::px(width.get())} height=40.0>
-                    <Scroll direction=Direction::Horizontal style={plain_scroll()}>
+                    <PlainScroll direction=Direction::Horizontal>
                         <ForEach value={(0..LABELS).collect::<Vec<_>>()}>|label: usize|
                             <ListItem shrink=1.0>
                                 <Text overflow=Overflow::Ellipsis>
@@ -23,7 +22,7 @@ fn relaying_out_an_overflowing_scroll_reuses_the_least_lengths_of_its_unchanged_
                                 </Text>
                             </ListItem>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
             </List>
         }

@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end() {
@@ -12,7 +11,7 @@ fn rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={rows}>|index: usize|
                             <LabelledButton
                                 @test_id={format!("row.{index}")}
@@ -20,7 +19,7 @@ fn rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end() {
                                 on_click={|| {}}
                             />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

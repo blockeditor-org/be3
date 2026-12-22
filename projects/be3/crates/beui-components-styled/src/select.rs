@@ -2,7 +2,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::types::Overflow;
 
 use crate::list::List;
-use crate::scroll::scroll_style;
+use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor};
 use crate::text_input::text_input_style;
@@ -66,7 +66,9 @@ where
                 <SearchField handle />
             }}
             search_style={text_input_style()}
-            scroll={scroll_style()}
+            scroll={|rows: NodeId| view! {
+                <Scroll fit=true>{rows}</Scroll>
+            }}
             list_height={OPTIONS_MAX_HEIGHT.px()}
             spacing={POPUP_PADDING.px()}
             trigger={move |handle| view! {
