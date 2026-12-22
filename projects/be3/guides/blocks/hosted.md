@@ -202,6 +202,6 @@ knows nothing of the rules but `may_dig` and the counts. Its pieces:
   who may read the block, which shows every gem and makes a new world.
 
 Its tests show each side alone (projects/be3/guides/testing_a_gui.md, 3), and be-host-tests'
-`a_player_digs_through_the_editor_that_hosts_the_hunt` plays it end to end: one
+`lets_a_player_dig_through_the_editor_that_hosts_the_hunt` plays it end to end: one
 device hosts while another account's device, given a Join link, digs a cell
 the host's editor shows holds a gem.
