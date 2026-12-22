@@ -143,7 +143,7 @@ as `fill_of`) and no input. be-sdk-root lists it from the view's report before t
 view's children that lie below it, not just before the view's own layer: children lie under their
 placer (projects/be3/decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md),
 so a plate drawn later would cover the program in the window. The order is glass, children, the
-view, children above it. Panes are in the view's surface's pixels, as `clip` is.
+view, children above it (and the wallpaper before the glass; Wallpaper, below). Panes are in the view's surface's pixels, as `clip` is.
 
 Glass shows what is under it from past its own edges, so what changed must widen: damage under a
 glass layer, within its reach, damages it, from the bottom layer up, so glass over glass is covered. The
@@ -193,10 +193,24 @@ What the mock-up settled:
 
 ### Wallpaper
 
-Glass over a plain colour shows little. be-root draws the wallpaper in its own surface, which lies under
-everything and which it fills with the session's backdrop today (`settle_backdrop`). The desktop
-app cannot draw it in its own view: that surface lies over the bar's glass, and would cover it.
-Under `--desktop` the desktop app's main view clears to nothing and reports no `backdrop`.
+Glass over a plain colour shows little. The wallpaper is an image block, which a display setting names
+(`DisplaySettings`, so it is chosen for every device or for one, as the theme is). It is picked with the
+block picker, and an image file imported there becomes a block as anywhere else.
+
+The desktop app shows the block as a child: passive, without a frame, taking no presses, its place
+covering the display at the proportions the child says it wants, cut off at the display's edges. So
+the image app decodes and draws it, and neither the desktop app nor be-root reads an image block. It
+is placed as a live child, not `ChildMode::Preview`, whose picture its placer draws in its own
+surface. Each further display's view places its own.
+
+It cannot lie where children do. A view's glass is under its children, so the wallpaper would cover
+the bar's glass. `ChildLayer` gets a third value, `Behind`: under its placer's glass, and under
+every child that is `Below`. The placer cuts no hole for it, but clears to nothing, so it shows wherever the
+placer draws nothing. The order of a view is then: children behind, glass, children below, the
+view, children above.
+
+While there is no wallpaper, or its block is deleted, can't be read or has not loaded, the desktop shows the
+theme's `Background`, as today.
 
 ### When it is on
 
@@ -254,10 +268,12 @@ setting says.
    Depends on: steps 1, 3 and 4. Crates: be-lib-glass, be-host, be-wasm-root-api,
    be-wasm-root-host, be-root, be-sdk-root, beui-root-painting (whose `compose` builds the window's painting),
    beui-paint-format, be-block, be-app-settings.
-6. **Wallpaper.** be-root draws an image, or the theme's background with none chosen, in its own surface,
-   scaled to cover each display. Where the chosen image is kept (an image block, or a file on the
-   device) is not decided: ask the user before starting. Done when: paintings of the desktop with
-   one, on one display and on two. Depends on: none. Crates: be-root, be-app-desktop, be-block, be-app-settings.
+6. **Wallpaper.** `ChildLayer::Behind`, the display setting naming an image block with its row in the
+   settings editor, and the desktop app placing it on each display. Done when: a test in be-sdk-root lists a
+   child behind before its placer's other children, and before its glass once step 4 has landed;
+   paintings of the desktop with a wallpaper, on one display and on two of different shapes, and with the
+   setting naming a block that is gone. projects/be3/guides/apps/children.md describes `Behind`. Depends on: none; it looks right
+   without glass too. Crates: be-sdk-api, be-sdk-beui, be-sdk-root, be-app-desktop, be-block, be-app-settings.
 7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
    that layer's panes with the texture. Any glass above it in the same window is drawn into the
    texture as from the front, since a window's layers are not drawn apart in 3D
