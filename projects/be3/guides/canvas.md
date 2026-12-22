@@ -183,7 +183,9 @@ like any other, so peers preview it from their replicas, as they do a resize.
 ## Input
 
 - Pen: in the pen tool the pen draws and, once a pen has been seen, a finger
-  selects (`tool_for`). The eraser end erases; the barrel button opens the
+  selects (`tool_for`). The canvas opens on Select, but under the E-paper theme
+  (an E-paper tablet's default) on the tool a pen draws with, and a finger
+  selects from the start. The eraser end erases; the barrel button opens the
   context menu. The surface's `every_sample` is on while the pen tool waits
   for a press and through a stroke (off for any other gesture), so the host
   already keeps every sample in the frame a stroke starts in.
