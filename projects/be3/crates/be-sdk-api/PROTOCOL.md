@@ -250,7 +250,9 @@ produce, or with why they cannot be read (`editor-state.artifact`), as the
 settings stand. The host gives the saved settings as `editor-context.artifact`;
 the instance's settings view edits its own copy and says it while it differs
 from them (`editor-state.artifact-draft`), which the host stores on the
-artifact only once the user applies it. A
+artifact only once the user applies it. Only an instance given no view makes the
+artifact, again whenever its source changes; one showing the settings view writes
+nothing, or the two would each undo what the other made. A
 regeneration request carries the settings to rebuild from and is answered
 exactly once, after the instance has written the artifact through its own
 client, with success or with why it failed.
@@ -389,8 +391,8 @@ type that generated it, what its settings currently produce, why they cannot
 be read, and whether it is being rebuilt. Only the app that made an
 artifact can describe it, so the host keeps that instance open for as long as
 a block is watched and answers on its behalf. Each watched block is a watch of
-its own; dropping the last watch on a block closes the instance describing it. That instance
-also shows a block's artifact settings: an instance places a child showing
+its own; dropping the last watch on a block closes the instance describing it. Another
+instance shows a block's artifact settings: an instance places a child showing
 them, as a dialog, whose status says whether the copy being edited differs
 from the stored settings and summarises what it would produce. The settings
 instance draws the dialog and its Apply and Cancel, and answers with
