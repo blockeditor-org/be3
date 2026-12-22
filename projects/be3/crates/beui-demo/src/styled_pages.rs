@@ -9,8 +9,8 @@ use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
     ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
-    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REFRESH_CW, ICON_SAVE, ICON_SQUARE, ICON_STAR,
-    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
+    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_SAVE, ICON_SQUARE, ICON_STAR, ICON_TABLE,
+    ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
     ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
@@ -4611,9 +4611,6 @@ fn ProfilePage() -> NodeId {
             <Page
                 title="Profile"
                 description="A page insets its sections, keeps them no wider than reads well, and scrolls."
-                actions={view! {
-                    <Button label="Reload" glyph=ICON_REFRESH_CW icon_only=true />
-                }}
             >
                 <Section
                     title="You"

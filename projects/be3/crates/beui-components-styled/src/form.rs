@@ -9,21 +9,22 @@ use crate::tokens::Space;
 
 const FIELD_SPACING: Space = Space::Lg;
 const ERROR_SPACING: Space = Space::Xs;
-const BESIDE_FROM: f32 = 480.0;
+const BESIDE_FROM: f32 = 300.0;
 const BESIDE_SPACING: Space = Space::Xl;
 const STACKED_SPACING: Space = Space::Md;
 const LABEL_SPACING: Space = Space::Xs2;
-const LABEL_WEIGHT: f32 = 0.55;
-const CONTROL_WEIGHT: f32 = 0.45;
+const WEIGHTS: (f32, f32) = (0.35, 0.65);
 const NOTE: TextStyle = TextStyle::CAPTION.color(TextColor::Accent);
 
+/// The form around a control, whose fields it fills.
 #[derive(Clone, Copy)]
 struct FormLayout {
     stacked: Memo<bool>,
 }
 
-/// Fields and the buttons that send them. Every `Field` in it has its label beside its control
-/// once the form is wide enough, and above it until then. `on_submit` runs on Enter in a field
+/// Fields and the buttons that send them. A form that is sent (it has `on_submit` or an `action`)
+/// has each `Field`'s label above its control, which fills the form; one whose fields apply as
+/// they change has it beside the control once the form is wide enough. `on_submit` runs on Enter in a field
 /// and on a button with `submit`; without one, Enter is left to what is around the form (a
 /// dialog's confirm). A server-rendered page posts the `name`d fields and `hidden`
 /// to `action`, before its script has loaded too.
@@ -34,10 +35,12 @@ pub fn Form(
     on_submit: Callback<()>,
     #[prop(children)] fields: Build<Children<ListItem>>,
 ) -> NodeId {
+    let sent =
+        !on_submit.is_empty() || !matches!(&action, Prop::Static(action) if action.is_empty());
     view! {
         <unstyled::Form action hidden on_submit>||
             <unstyled::Container>|size: ReadSignal<Vec2>| {
-                let stacked = create_memo(move || size.get().x < BESIDE_FROM);
+                let stacked = create_memo(move || sent || size.get().x < BESIDE_FROM);
                 provide_context(FormLayout { stacked });
                 view! {
                     <List spacing=FIELD_SPACING children={fields.call()} />
@@ -45,6 +48,11 @@ pub fn Form(
             }</unstyled::Container>
         </unstyled::Form>
     }
+}
+
+/// Whether what is being built is in a `Form`, whose controls fill the room their fields give.
+pub(crate) fn in_form() -> bool {
+    use_context::<FormLayout>().is_some()
 }
 
 /// A labelled control of a `Form`: what it is for under its label, and what is wrong with it
@@ -61,7 +69,7 @@ pub fn Field(
     let stacked = create_memo(move || layout.is_none_or(|layout| layout.stacked.get()));
     let error = create_memo(move || error.get());
     view! {
-        <Labelled label description stacked>
+        <Labelled label description weights=WEIGHTS stacked>
             <List spacing=ERROR_SPACING>
                 {children}
                 <Show value={move || !error.with(String::is_empty)}>
@@ -73,22 +81,20 @@ pub fn Field(
 }
 
 /// A label with its description and note, beside a control or above it while `stacked`.
-/// `compact` leaves the label all the control does not take.
+/// `weights` are the label's and the control's shares of the row, the control as wide as it
+/// measures with none.
 #[component]
 pub(crate) fn Labelled(
     label: Prop<String>,
     description: Prop<String>,
     #[prop(default = String::new())] note: Prop<String>,
-    #[prop(default = false)] compact: bool,
+    weights: (f32, f32),
     stacked: Memo<bool>,
     children: Child,
 ) -> NodeId {
     let description = create_memo(move || description.get());
     let note = create_memo(move || note.get());
-    let (label_grow, control_grow) = match compact {
-        true => (1.0, 0.0),
-        false => (LABEL_WEIGHT, CONTROL_WEIGHT),
-    };
+    let (label_grow, control_grow) = weights;
     let spacing = create_memo(move || match stacked.get() {
         true => STACKED_SPACING.px(),
         false => BESIDE_SPACING.px(),

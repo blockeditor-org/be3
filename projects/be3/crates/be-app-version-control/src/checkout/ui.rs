@@ -186,12 +186,14 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                 </Card>
             </Show>
             <Show value={move || !conflicts.with(Vec::is_empty)}>
-                <Section
-                    title="Clashing edits"
-                    description="These blocks were changed in two ways at once. Choose a version for each, or edit it and keep it as it is. You can keep working and save changes before you decide."
-                >
-                    <ForEach value={conflicts} view={conflict_rows} />
-                </Section>
+                <Card>
+                    <Section
+                        title="Clashing edits"
+                        description="These blocks were changed in two ways at once. Choose a version for each, or edit it and keep it as it is. You can keep working and save changes before you decide."
+                    >
+                        <ForEach value={conflicts} view={conflict_rows} />
+                    </Section>
+                </Card>
             </Show>
             <Section
                 title="Current change"
@@ -327,7 +329,12 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
                 <Text style=TextStyle::CAPTION>{label}</Text>
             </List>
             {compared.then(|| view! {
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing=Space::Md
+                    wrap=true
+                >
                     <Text style=TextStyle::CAPTION>"Before"</Text>
                     <BlockLink editor={editor} block={base} fallback="none" />
                     <Text style=TextStyle::CAPTION>"Yours"</Text>
@@ -336,7 +343,7 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
                     <BlockLink editor={editor} block={theirs} fallback="none" />
                 </List>
             })}
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <Button
                     label="Use before"
                     variant=ButtonVariant::Secondary
