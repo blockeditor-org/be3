@@ -1,6 +1,7 @@
 use be_sdk_beui::be_block::{TAG_COLOR, TAG_DEFINITIONS, TAGGED, TagColor, Tags, TagsContent};
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::be_block_content::be_block_model::{BlockRef, from_cbor};
+use be_sdk_beui::be_block_content::be_block_model::BlockRef;
+use be_sdk_beui::be_block_content::metadata::{decode_value, encode_value};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 
 use super::*;
@@ -21,7 +22,7 @@ fn a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row() {
         info.set_name(name);
         info.metadata.derived.insert(
             TAG_COLOR.id,
-            be_sdk_beui::be_block_content::be_block_model::to_cbor(&color),
+            encode_value(&color),
         );
         fixture.host.set_blocks(BlockQuery::Block(id), vec![info]);
     };
@@ -75,7 +76,7 @@ fn a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row() {
             (
                 block,
                 value
-                    .and_then(|value| from_cbor(&value))
+                    .and_then(|value| decode_value(&value))
                     .unwrap_or_default(),
             )
         })

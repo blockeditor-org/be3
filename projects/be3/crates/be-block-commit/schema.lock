@@ -2,4 +2,35 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+newtype ChangeId
+
+struct Commit
+  1 parents
+  2 manifest
+  3 author
+  4 time
+  5 kind
+  6 references
+  7 metadata
+  8 change
+  9 sealed_through
+  10 log_through
+
 newtype CommitId
+
+enum CommitKind
+  1 Autosave
+  2 Bookmark
+  3 Merge
+  4 Import
+  5 Snapshot
+
+struct LogThrough
+  1 size
+  2 root
+  3 signature
+
+struct SealedThrough
+  1 sequence
+  2 offline
+  3 restarts

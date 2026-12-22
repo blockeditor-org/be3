@@ -50,7 +50,7 @@ pub(crate) fn leave(
     from: Option<Uuid>,
     letter: &Letter,
 ) -> Result<(), ServerError> {
-    let encoded = be_block_protocol::encode(letter).map_err(|_| ServerError::Corrupt)?;
+    let encoded = be_wasm_schema::encode(letter).map_err(|_| ServerError::Corrupt)?;
     if let Some(from) = from {
         let kind = kind(letter);
         let held: i64 = connection
@@ -152,7 +152,7 @@ impl ServerStore {
                         true => None,
                         false => Some(parse_uuid(&from)?),
                     },
-                    letter: be_block_protocol::decode(&letter).map_err(|_| ServerError::Corrupt)?,
+                    letter: be_wasm_schema::decode(&letter).map_err(|_| ServerError::Corrupt)?,
                     created,
                 });
             }

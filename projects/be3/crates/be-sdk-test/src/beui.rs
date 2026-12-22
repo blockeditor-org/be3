@@ -1824,7 +1824,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 Some((
                     *block,
                     value.as_ref().and_then(|value| {
-                        be_sdk_beui::be_block_content::be_block_model::from_cbor(value)
+                        be_sdk_beui::be_block_content::metadata::decode_value(value)
                     }),
                 ))
             }

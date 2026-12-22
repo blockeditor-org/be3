@@ -8,6 +8,14 @@ struct ChunkRef
 
 newtype Hash
 
+struct Manifest
+  1 content_type
+  2 root
+
+struct Node
+  1 parts
+  2 references
+
 struct NodeRef
   1 hash
   2 length

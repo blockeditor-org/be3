@@ -4,7 +4,7 @@ Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
 `be_block_model` documents as CBOR keyed by name, registers as serde in CBOR, bincode
-(tabletop), postcard (be-server's rows, many of the refs database's, ops frames), and the WIT
+(tabletop), postcard (many of the refs database's rows, ops frames), and the WIT
 protocols that are left (the server protocol, `be3:sandbox`) over postcard through
 be-wasm-ops-bindgen, whose `with` maps records onto hand-written Rust types whose field order
 must match by hand. This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
@@ -64,13 +64,9 @@ marker, with every rule an older build relies on already in place.
 
 Every type a step moves loses its `usize` fields (each made `u32` or `u64`, or written as one
 with `#[schema(with = u32)]` where the code indexes with it), and each hand-written serde impl it
-meets (`Hash`, `BlockRef`, `Marks`, `Sequence`, `BlockMetadata`, ...) gets a descriptor and
+meets (`Marks`, `Sequence`, ...) gets a descriptor and
 examples.
 
-1. **Saved data outside documents.** Commits, manifests, metadata and be-server's rows move from
-   serde (CBOR, postcard) onto `Schema`, as the refs database's other tables already have. Done
-   when none of them is written through serde. Touches be-block-commit, be-block-store,
-   be-block-content, be-server.
 2. **Documents and registers.** `be_block_model`'s stored form and registers onto
    be-wasm-schema's encoding. More than a move:
    - **Block references** as `Reference`, so `references` finds them in data a newer build
