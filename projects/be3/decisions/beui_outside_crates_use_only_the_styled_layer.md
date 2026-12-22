@@ -7,7 +7,7 @@ needs from one opt-in module, `beui::canvas` (`Drawing`, `Canvas`, `CanvasItem`,
 `Interactive`, `Overlay`, `Portal`, ...), not through `styled::*`. be-tool-fix-rust-source lists the
 crates and files that may use it (`CANVAS_USERS`): those that draw their own content and those that show
 what other programs draw. One that lacks a component gets it in styled instead: a surface over a page
-is a `Dialog`, a `Fullscreen`, a `Toasts` or a `LevelToast`; what shows in one place or another is a
+is a `Dialog`, a `Fullscreen` or a `Toasts`; what shows in one place or another is a
 `Kept`; a bar whose presses leave the focus alone is a `ToolPill`, which always does. A native or terminal port of the styled
 layer would host that as one custom view, as an `NSView` or an Android `View` is hosted
 (projects/be3/decisions/beui_styled_api_is_semantic.md).

@@ -8,9 +8,7 @@ use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    Edge, TOAST_DURATION, Toast, ToastAction, ToastHandle, ToastsHandle,
-};
+use beui_components_unstyled::{Edge, Toast, ToastAction, ToastHandle, ToastsHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
@@ -20,7 +18,6 @@ use beui_view::types::TextAlign;
 use beui_view::types::icons::{ICON_CIRCLE_ALERT, ICON_INFO, ICON_X};
 use beui_view::types::{Align, Direction};
 use beui_view::types::{Overflow, WrapAt};
-use std::time::Duration;
 
 const MARGIN: Space = Space::Xl;
 const WIDTH: Size = Size::Dialog;
@@ -43,7 +40,6 @@ fn clamped(lines: u32) -> Overflow {
 pub fn Toasts(
     anchor: Prop<OverlayAnchor>,
     toasts: Prop<Vec<Toast>>,
-    #[prop(default = Some(TOAST_DURATION))] duration: Prop<Option<Duration>>,
     #[prop(default = Edge::BottomEnd)] edge: Prop<Edge>,
     on_dismiss: Callback<u64>,
     on_action: Callback<(u64, String)>,
@@ -55,7 +51,6 @@ pub fn Toasts(
         <unstyled::Toasts
             anchor
             toasts
-            duration
             edge
             on_dismiss
             on_action
@@ -126,6 +121,7 @@ fn ToastsHidden(hidden: Memo<usize>, on_more: Callback<()>) -> NodeId {
 fn ToastCard(handle: ToastHandle) -> NodeId {
     let ToastHandle {
         toast,
+        dismissable,
         dismiss,
         activate,
         act,
@@ -173,18 +169,20 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
                             </Frame>
                         </Show>
                     </ListItem>
-                    <Button
-                        icon_only=true
-                        @test_id={format!("toast.{id}.dismiss")}
-                        glyph=ICON_X
-                        label="Dismiss"
-                        size=ButtonSize::Small
-                        press_focus=false
-                        on_click={dismiss}
-                    />
+                    {dismissable.then(|| view! {
+                        <Button
+                            icon_only=true
+                            @test_id={format!("toast.{id}.dismiss")}
+                            glyph=ICON_X
+                            label="Dismiss"
+                            size=ButtonSize::Small
+                            press_focus=false
+                            on_click={dismiss}
+                        />
+                    })}
                 </List>
                 <Show value={move || !actions.with(Vec::is_empty)}>
-                    <ToastActions id actions act />
+                    <ToastActions id actions asks={!dismissable} act />
                 </Show>
             </List>
         </Frame>
@@ -263,7 +261,15 @@ fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
 }
 
 #[component]
-fn ToastActions(id: u64, actions: Memo<Vec<ToastAction>>, act: Callback<String>) -> NodeId {
+fn ToastActions(
+    id: u64,
+    actions: Memo<Vec<ToastAction>>,
+    asks: bool,
+    act: Callback<String>,
+) -> NodeId {
+    let last = create_memo(move || {
+        actions.with(|actions| actions.last().map(|action| action.key.clone()))
+    });
     view! {
         <List
             direction=Direction::Horizontal
@@ -273,11 +279,19 @@ fn ToastActions(id: u64, actions: Memo<Vec<ToastAction>>, act: Callback<String>)
         >
             <ForEach value={actions}>|action: ToastAction| {
                 let key = action.key.clone();
+                let answer = action.key.clone();
                 view! {
                     <Button
                         @test_id={format!("toast.{id}.action.{}", action.key)}
                         label={action.label}
-                        variant=ButtonVariant::Secondary
+                        variant={move || {
+                            let primary = asks
+                                && last.with(|last| last.as_ref() == Some(&answer));
+                            match primary {
+                                true => ButtonVariant::Primary,
+                                false => ButtonVariant::Secondary,
+                            }
+                        }}
                         press_focus=false
                         on_click={move || act.call(key.clone())}
                     />
