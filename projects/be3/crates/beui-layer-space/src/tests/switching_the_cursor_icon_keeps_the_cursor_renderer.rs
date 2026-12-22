@@ -12,6 +12,7 @@ fn switching_the_cursor_icon_keeps_the_cursor_renderer() {
     let (mut space, now) = space();
     let mut setup = Setup::new(Waker::new(|| {}));
     setup.provide(gpu.setup());
+    setup.provide(Context::new(beui_font_skrifa::SkrifaFonts::default()));
     space.setup(&setup);
     send(&mut space, now, [Input::PointerMoved(centre())]);
     let mut draw = |icon: CursorIcon, pixels_per_point: f32| {
