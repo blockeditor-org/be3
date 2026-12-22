@@ -12,7 +12,7 @@ Making it independent would add a release hook, a second handler type and change
 that beui-view turns back into signals, all to serve a user that does not exist.
 
 What does stay generic is the tree layer above it, beui-tree (`view!`, components, `Show`,
-`ForEach`, `KeepAlive`), which builds any tree (`projects/be3/plans/beui_tree.md`). Splitting the document
+`ForEach`, `KeepAlive`), which builds any tree (`projects/be3/guides/beui/core.md`). Splitting the document
 into the tree and its services (`projects/be3/plans/beui_core_split.md`) is about size, not independence.
 
 ## Rejected
