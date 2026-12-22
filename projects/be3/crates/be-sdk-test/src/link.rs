@@ -202,15 +202,27 @@ impl Link {
                 })
                 .collect::<BTreeSet<_>>(),
         );
-        let mut queries: Vec<_> = subjects()
-            .filter_map(|subject| match subject {
-                Subject::Blocks(query) => Some(be_sdk_beui::BlockQuery::decode(query)),
+        let queries = |of: fn(Subject) -> Option<be_sdk_api::BlockQuery>| -> Vec<_> {
+            let queries: BTreeSet<_> = subjects()
+                .filter_map(of)
+                .map(be_sdk_beui::BlockQuery::decode)
+                .collect();
+            queries.into_iter().collect()
+        };
+        store.watch_queries(
+            self.instance,
+            queries(|subject| match subject {
+                Subject::Blocks(query) => Some(query),
                 _ => None,
-            })
-            .collect();
-        queries.sort();
-        queries.dedup();
-        store.watch_queries(self.instance, queries);
+            }),
+        );
+        store.watch_sizes(
+            self.instance,
+            queries(|subject| match subject {
+                Subject::Sizes(query) => Some(query),
+                _ => None,
+            }),
+        );
     }
 
     /// `author` is the account the editor's host is signed in to, which the blocks it makes
@@ -278,6 +290,12 @@ impl Link {
             self.held.offer(
                 Subject::Blocks(query.encode()),
                 &BlockValue::Blocks(Ok(listed)),
+            );
+        }
+        for (query, sizes) in outgoing.sizes {
+            self.held.offer(
+                Subject::Sizes(query.encode()),
+                &BlockValue::Sizes(Ok(sizes)),
             );
         }
         let waiting = wire.waiting();

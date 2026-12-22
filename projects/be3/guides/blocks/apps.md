@@ -228,7 +228,7 @@ scrims stay the framework's.
 ## The graph on the app protocol
 
 An app follows what the host knows of blocks with one resource, `block-watch`,
-opened on a `block-subject`: the blocks a `BlockQuery` lists, a block's undo
+opened on a `block-subject`: the blocks a `BlockQuery` lists, their sizes, a block's undo
 history, the content at its head, an artifact's state, or its own block's
 version status or members (projects/be3/guides/apps/host_services.md, "Naming a block's
 members"). `next` answers the `block-value` of the same name once it
@@ -273,11 +273,17 @@ snippet and match ranges, again whenever an index it read changes
 
 A `BlockInfo` carries type, author, parent (`BlockLocation`), name, references,
 access, artifact source, `locked` (viewable but no key yet, so metadata is
-empty), `deleted`, the server's `size` and `tree_size` in bytes (the
-block alone, and with everything below it; zero where the reader only knows
-it exists), and `unread`, how many things in it the account has not read for
+empty), `deleted`, and `unread`, how many things in it the account has not read for
 a type that counts them (projects/be3/guides/blocks/host.md, "Unread counts"), which a row
-shows as a badge (`CountBadge`). A size comes from that field, never from walking the children.
+shows as a badge (`CountBadge`).
+What a block takes on the server is no part of it, as an edit in a block changes its size and
+that of everything above it: the `sizes` subject of the same query says it (`BlockSize`: `own`,
+the block alone, and `tree`, with everything below it; zero where the reader only knows it
+exists), so a listing hears nothing of a key typed below it. `editor.blocks().watch_sizes(query)`
+follows it for as long as the `BlockSizes` is held: hold one only while something shows or sorts
+by size, as the files do for a container sorted by size, their Inspect dialog while it is open and
+the Storage page do. A size comes from there, never from walking the children. A list sorted by
+size keeps its order while the pointer is over it, and takes its new one once the pointer leaves.
 `out_of_reach` says the host is offline and holds no version of the block's
 content whole (`Peer::held_head`), so it can be neither opened nor changed, nor have a block
 added to it, until the host reconnects; the block picker refuses to make a
