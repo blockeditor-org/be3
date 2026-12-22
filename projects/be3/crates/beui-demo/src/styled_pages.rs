@@ -2837,6 +2837,9 @@ pub(crate) fn OverlaysPage() -> NodeId {
             >
                 <FullscreenButton />
             </Sample>
+            <Sample title="Level toast" code={vec![LevelKeys::SOURCE]}>
+                <LevelKeys />
+            </Sample>
             <Sample title="Toasts" code={vec![ToastArea::SOURCE]}>
                 <ToastArea />
             </Sample>
@@ -3400,6 +3403,56 @@ fn ToastArea() -> NodeId {
                 />
             </List>
         </Frame>
+    }
+}
+
+#[sample]
+#[component]
+fn LevelKeys() -> NodeId {
+    let volume = create_signal(0.6_f32);
+    let shown = create_trigger();
+    let turn = move |by: f32| {
+        volume.update(|volume| *volume = (*volume + by).clamp(0.0, 1.0));
+        shown.notify();
+    };
+    let keys = view! {
+        <Frame
+            @test_id="demo.level"
+            height=TOAST_AREA_HEIGHT
+            fill=ColorRole::Surface
+            radius=Radius::Lg
+            padding=Space::Lg
+        >
+            <List direction=Direction::Horizontal align=Align::Start spacing=Space::Md>
+                <Button
+                    label="Volume down"
+                    variant=ButtonVariant::Secondary
+                    on_click={move || turn(-0.1)}
+                />
+                <Button
+                    label="Volume up"
+                    variant=ButtonVariant::Secondary
+                    @test_id="demo.level.up"
+                    on_click={move || turn(0.1)}
+                />
+            </List>
+        </Frame>
+    };
+    let area = measure(keys);
+    view! {
+        <List spacing=Space::None>
+            {keys}
+            <LevelToast
+                level={move || Level {
+                    glyph: beui::icons::ICON_VOLUME_2,
+                    label: "Volume".to_owned(),
+                    value: Some(volume.get()),
+                    muted: false,
+                }}
+                shown
+                area={move || area.get().map_or(beui::Rect::ZERO, |area| area.rect)}
+            />
+        </List>
     }
 }
 

@@ -1,11 +1,10 @@
-use super::osd::{LevelOsd, OsdLevel};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
     ICON_MIC, ICON_MIC_OFF, ICON_PLAY, ICON_SKIP_BACK, ICON_SKIP_FORWARD, ICON_SQUARE, ICON_SUN,
     ICON_SUN_DIM, ICON_VOLUME_1, ICON_VOLUME_2, ICON_VOLUME_X,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::Frame;
+use be_sdk_beui::beui::styled::{Frame, Level, LevelToast};
 use be_sdk_beui::beui::{Key, NodeId, Rect};
 use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, MediaLevel, MediaLevels, MediaRequest, MediaWatch, PlayerCommand};
@@ -127,55 +126,55 @@ pub(crate) fn volume_glyph(level: MediaLevel) -> Glyph {
     }
 }
 
-fn osd_level(shown: Shown, levels: MediaLevels) -> OsdLevel {
+fn osd_level(shown: Shown, levels: MediaLevels) -> Level {
     match shown {
         Shown::Volume => match levels.output {
-            Some(level) => OsdLevel {
+            Some(level) => Level {
                 glyph: volume_glyph(level).to_owned(),
                 label: "Volume".to_owned(),
-                level: Some(level.level),
+                value: Some(level.level),
                 muted: level.muted,
             },
-            None => OsdLevel {
+            None => Level {
                 glyph: ICON_VOLUME_X.to_owned(),
                 label: "No audio device".to_owned(),
-                level: None,
+                value: None,
                 muted: true,
             },
         },
         Shown::Microphone => match levels.input {
-            Some(level) => OsdLevel {
+            Some(level) => Level {
                 glyph: match level.muted {
                     true => ICON_MIC_OFF,
                     false => ICON_MIC,
                 }
                 .to_owned(),
                 label: "Microphone".to_owned(),
-                level: Some(level.level),
+                value: Some(level.level),
                 muted: level.muted,
             },
-            None => OsdLevel {
+            None => Level {
                 glyph: ICON_MIC_OFF.to_owned(),
                 label: "No microphone".to_owned(),
-                level: None,
+                value: None,
                 muted: true,
             },
         },
         Shown::Brightness => match levels.brightness {
-            Some(level) => OsdLevel {
+            Some(level) => Level {
                 glyph: match level < 0.5 {
                     true => ICON_SUN_DIM,
                     false => ICON_SUN,
                 }
                 .to_owned(),
                 label: "Brightness".to_owned(),
-                level: Some(level),
+                value: Some(level),
                 muted: false,
             },
-            None => OsdLevel {
+            None => Level {
                 glyph: ICON_SUN_DIM.to_owned(),
                 label: "No backlight".to_owned(),
-                level: None,
+                value: None,
                 muted: true,
             },
         },
@@ -184,16 +183,16 @@ fn osd_level(shown: Shown, levels: MediaLevels) -> OsdLevel {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Osd {
-    level: Memo<Option<OsdLevel>>,
-    shown: Signal<Option<Shown>>,
+    level: Memo<Level>,
+    shown: Signal<Shown>,
     shows: Trigger,
 }
 
 impl Osd {
     pub(crate) fn new(editor: Editor) -> Self {
         let levels = editor.watch::<MediaWatch>();
-        let shown = create_signal(None);
-        let level = create_memo(move || shown.get().map(|shown| osd_level(shown, levels.get())));
+        let shown = create_signal(Shown::Volume);
+        let level = create_memo(move || osd_level(shown.get(), levels.get()));
         Self {
             level,
             shown,
@@ -202,7 +201,7 @@ impl Osd {
     }
 
     fn show(self, showing: Shown) {
-        self.shown.set(Some(showing));
+        self.shown.set(showing);
         self.shows.notify();
     }
 }
@@ -231,6 +230,12 @@ pub(super) fn MediaKeys(editor: Editor, osd: Osd) -> NodeId {
 #[component]
 pub(super) fn LevelDisplay(osd: Osd, area: Memo<Rect>, display: u32) -> NodeId {
     view! {
-        <LevelOsd level={osd.level} shown={osd.shows} area id={format!("desktop.osd.{display}")} />
+        <LevelToast
+            level={osd.level}
+            shown={osd.shows}
+            area
+            most={MediaLevel::LOUDEST}
+            id={format!("desktop.osd.{display}")}
+        />
     }
 }

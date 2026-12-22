@@ -1,8 +1,7 @@
-use beui::canvas::Interactive;
 use beui::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_EXTERNAL_LINK, ICON_X};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{CursorIcon, Image, ImageFit, Key, KeyPress, NodeId, TextAlign, Vec2};
+use beui::{Image, ImageFit, Key, NodeId, TextAlign, Vec2};
 
 use crate::model::{Loaded, Model};
 use beui::{Align, Direction};
@@ -39,64 +38,70 @@ pub(crate) fn ImageViewer(model: Model) -> NodeId {
         })
     });
     let close = move || model.close_image();
-    let previous = move || model.step_image(-1);
-    let next = move || model.step_image(1);
     let browse = move || {
         if let Some(url) = current.get_untracked() {
             model.open(&url);
         }
     };
-    let keys = move |press: KeyPress| {
-        if !press.pressed {
-            return false;
-        }
-        match press.key {
-            Key::ArrowLeft | Key::ArrowUp => model.step_image(-1),
-            Key::ArrowRight | Key::ArrowDown => model.step_image(1),
-            Key::Home => model.step_image(isize::MIN / 2),
-            Key::End => model.step_image(isize::MAX / 2),
-            _ => return false,
-        }
-        true
-    };
     view! {
-        <Fullscreen open={open} on_dismiss={close}>
-            <Frame fill=ColorRole::Background padding=PADDING>
-                <List spacing=PADDING>
-                    <ViewerBar
-                        position={move || match model.viewer.get() {
-                            Some(viewer) => format!(
-                                "Image {} of {} · the arrow keys move between them",
-                                viewer.index + 1,
-                                viewer.images.len()
-                            ),
-                            None => String::new(),
-                        }}
-                        first
-                        last
-                        on_previous={previous}
-                        on_next={next}
-                        on_browse={browse}
-                        on_close={close}
-                    />
-                    <ListItem grow=1.0>
-                        <Interactive focusable=true focused={open} on_key={keys}>
+        <Fullscreen open={open} on_dismiss={close}>|| {
+            let frame = NodeRef::new();
+            action_scope(&frame);
+            let previous =
+                Action::new("viewer.previous", "Previous image", move || model.step_image(-1))
+                    .glyph(ICON_CHEVRON_LEFT)
+                    .shortcut(Chord::key(Key::ArrowLeft))
+                    .shortcut(Chord::key(Key::ArrowUp))
+                    .enabled(move || !first.get())
+                    .register();
+            let next = Action::new("viewer.next", "Next image", move || model.step_image(1))
+                .glyph(ICON_CHEVRON_RIGHT)
+                .shortcut(Chord::key(Key::ArrowRight))
+                .shortcut(Chord::key(Key::ArrowDown))
+                .enabled(move || !last.get())
+                .register();
+            Action::new("viewer.first", "First image", move || {
+                model.step_image(isize::MIN / 2);
+            })
+            .shortcut(Chord::key(Key::Home))
+            .register();
+            Action::new("viewer.last", "Last image", move || {
+                model.step_image(isize::MAX / 2);
+            })
+            .shortcut(Chord::key(Key::End))
+            .register();
+            view! {
+                <Frame @node_ref={&frame} fill=ColorRole::Background padding=PADDING>
+                    <List spacing=PADDING>
+                        <ViewerBar
+                            position={move || match model.viewer.get() {
+                                Some(viewer) => format!(
+                                    "Image {} of {} · the arrow keys move between them",
+                                    viewer.index + 1,
+                                    viewer.images.len()
+                                ),
+                                None => String::new(),
+                            }}
+                            previous
+                            next
+                            on_browse={browse}
+                            on_close={close}
+                        />
+                        <ListItem grow=1.0>
                             <ImageStage picture />
-                        </Interactive>
-                    </ListItem>
-                </List>
-            </Frame>
-        </Fullscreen>
+                        </ListItem>
+                    </List>
+                </Frame>
+            }
+        }</Fullscreen>
     }
 }
 
 #[component]
 pub(crate) fn ViewerBar(
     position: Prop<String>,
-    first: Prop<bool>,
-    last: Prop<bool>,
-    on_previous: Callback<()>,
-    on_next: Callback<()>,
+    previous: Action,
+    next: Action,
     on_browse: Callback<()>,
     on_close: Callback<()>,
 ) -> NodeId {
@@ -105,20 +110,8 @@ pub(crate) fn ViewerBar(
             <ListItem grow=1.0>
                 <Text style=TextStyle::CAPTION>{position}</Text>
             </ListItem>
-            <Button
-                icon_only=true
-                glyph=ICON_CHEVRON_LEFT
-                label="Previous image"
-                disabled={first}
-                on_click={on_previous}
-            />
-            <Button
-                icon_only=true
-                glyph=ICON_CHEVRON_RIGHT
-                label="Next image"
-                disabled={last}
-                on_click={on_next}
-            />
+            <Button icon_only=true action={previous} />
+            <Button icon_only=true action={next} />
             <Button
                 icon_only=true
                 glyph=ICON_EXTERNAL_LINK
@@ -157,45 +150,32 @@ fn ImageStage(picture: Memo<Option<Image>>) -> NodeId {
     });
     let width = create_memo(move || Size::Custom(natural.get().x));
     let height = create_memo(move || Size::Custom(natural.get().y));
-    let zoom_in = move || {
-        if shrunk.get_untracked() {
-            actual.set(true);
-        }
-    };
+    let zoom_in = move || actual.set(true);
     let zoom_out = move || actual.set(false);
-    let press = beui::styled::Press::new().on_click(zoom_out);
-    let fit_press = beui::styled::Press::new().on_click(zoom_in);
     let built = view! {
         <List spacing=Space::Md>
             <Show
                 value={zoomed}
                 fallback={move || view! {
                     <ListItem grow=1.0>
-                        <Interactive
-                            cursor={move || match shrunk.get() {
-                                true => CursorIcon::PointingHand,
-                                false => CursorIcon::Default,
-                            }}
-                            presses={fit_press.presses()}
-                            on_pointer={fit_press.on_pointer()}
+                        <Pressable
+                            label="Show at full size"
+                            disabled={move || !shrunk.get()}
+                            on_click={zoom_in}
                         >
                             <Picture image={picture} fit=ImageFit::ScaleDown smooth={shrunk} />
-                        </Interactive>
+                        </Pressable>
                     </ListItem>
                 }}
             >
                 <ListItem grow=1.0>
                     <Scroll>
                         <Scroll direction=Direction::Horizontal>
-                            <Interactive
-                                cursor=CursorIcon::PointingHand
-                                presses={press.presses()}
-                                on_pointer={press.on_pointer()}
-                            >
+                            <Pressable label="Fit to the window" on_click={zoom_out}>
                                 <Frame width=width height=height>
                                     <Picture image={picture} fit=ImageFit::Fill smooth=false />
                                 </Frame>
-                            </Interactive>
+                            </Pressable>
                         </Scroll>
                     </Scroll>
                 </ListItem>
