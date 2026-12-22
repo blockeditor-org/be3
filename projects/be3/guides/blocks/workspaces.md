@@ -144,16 +144,18 @@ layers them or knows their blocks:
   turns the layered values into what the device is to do: be-lib-ui-types' `DisplayConfig`
   (per display its mode, rotation, scale, position and use, and the main one) and
   `InputConfig` (key repeat, pointing devices, remaps), which know nothing of blocks, and
-  `SessionSettings` (the person's preferences, and when the displays turn off and the
-  session locks). `be3:stack`'s `device-settings` answers them.
+  `SessionSettings` (the person's preferences, how large the windows and the on-screen
+  keyboard are drawn, and when the displays turn off and the session locks). `be3:stack`'s `device-settings` answers them.
 - **The root** (be-sdk-root's `settings::relay`) sends the first two to its host
   (`be3:root`'s `configure-displays`, `configure-input`), typed as they are, and does the rest itself: its
   preferences are the person's over the system's (`settings::preferences`; an unset one
   follows the system, projects/be3/guides/beui/components.md, "Preferences"), and it waits
   for the session to be idle (`host.idle`) to turn the displays off (`host.displays-off`)
-  and lock. It has the host keep `SessionSettings` on the device as bytes the host does not
-  read (`host.keep`, `host.kept`), and with none kept and no stack goes by its `Default`,
-  which is what settings that say nothing resolve to.
+  and lock. It asks for the scale and the keyboard's height with `host.scale-windows`, which
+  the host sets as its window's zoom and its on-screen keyboard's share. It has the host
+  keep `SessionSettings` on the device as bytes the host does not read (`host.keep`,
+  `host.kept`), and with none kept and no stack goes by its `Default`, which is what
+  settings that say nothing resolve to.
 - **The host** hands the configuration to the platform
   (`beui_platform_drm::DisplayControl`, `InputControl`, nested Wayland clients), answers
   whether it can, and keeps the last of each in `host_state` (`Kept`), to set the device up

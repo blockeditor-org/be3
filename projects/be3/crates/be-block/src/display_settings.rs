@@ -7,9 +7,11 @@ use uuid::Uuid;
 use be_block_content::Root;
 use be_block_content::layered::{Layered, union};
 use be_block_content::setting::Setting;
-use be_lib_ui_preferences::DEFAULT_IDLE_MINUTES;
 pub use be_lib_ui_preferences::{
     CanvasTouch, DisplayMode, DisplayUse, Motion, PreferenceLayer, Rotation, ThemeKind,
+};
+use be_lib_ui_preferences::{
+    DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -104,10 +106,10 @@ pub struct DisplaySettings {
 
 impl DisplaySettings {
     pub const SCALES: [u32; 9] = [75, 90, 100, 110, 125, 150, 175, 200, 250];
-    pub const DEFAULT_SCALE: u32 = 100;
+    pub const DEFAULT_SCALE: u32 = DEFAULT_SCALE_PERCENT;
     pub const SCREEN_SCALES: [u32; 9] = [100, 125, 150, 175, 200, 225, 250, 275, 300];
     pub const KEYBOARD_HEIGHTS: [u32; 7] = [20, 25, 30, 35, 40, 45, 50];
-    pub const DEFAULT_KEYBOARD_HEIGHT: u32 = 35;
+    pub const DEFAULT_KEYBOARD_HEIGHT: u32 = DEFAULT_KEYBOARD_PERCENT;
 
     pub fn theme(&self) -> ThemeKind {
         self.theme.unwrap_or_default()
@@ -131,10 +133,6 @@ impl DisplaySettings {
             .unwrap_or(Self::DEFAULT_SCALE)
     }
 
-    pub fn scale(&self) -> f32 {
-        self.scale_percent() as f32 / 100.0
-    }
-
     pub fn set_scale_percent(percent: Option<u32>) -> Edit {
         Self::SCALE_PERCENT.set(ObjectId::ROOT, &percent).into()
     }
@@ -143,10 +141,6 @@ impl DisplaySettings {
         self.keyboard_percent
             .filter(|percent| *percent > 0)
             .unwrap_or(Self::DEFAULT_KEYBOARD_HEIGHT)
-    }
-
-    pub fn keyboard_share(&self) -> f32 {
-        self.keyboard_percent() as f32 / 100.0
     }
 
     pub fn screen(&self, id: &str) -> ScreenSettings {

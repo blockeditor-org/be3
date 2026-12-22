@@ -215,7 +215,10 @@ pub mod display;
 pub mod pointer;
 pub mod preferences;
 
-pub use display::{DEFAULT_IDLE_MINUTES, DisplayMode, DisplayUse, Rotation};
+pub use display::{
+    DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT, DisplayMode, DisplayUse,
+    Rotation,
+};
 pub use pointer::{
     InputDevice, MAX_POINTER_SPEED, MIN_POINTER_SPEED, PointerSetting, PointerSettings,
     PointerSpeed,
