@@ -688,6 +688,9 @@ of, which wait until the stack read their listing).
   once and are pending for that block: the mirror ignores the server's echoes
   until the change is settled, then refreshes. An open block's references come
   from its session's content, so a new child is listed before it is sealed.
+  Once the drain sends a creation, the server's answer to it, the block's
+  summary, joins the mirror (`Graph::created`): its folder is listed again only
+  if an answer from before the creation is on its way.
 
 ## Metadata
 

@@ -937,6 +937,26 @@ impl Graph {
         }
     }
 
+    /// The drain sent the creation of a block and the server answered with `node`: that is what
+    /// a listing of its parent would say of it, so the parent is listed again only where its
+    /// listing does not hold the block yet, or is being answered from before the creation.
+    pub fn created(&mut self, node: Node) {
+        let (block, parent, changed) = (node.id, node.parent, node.changed);
+        self.put(node, changed);
+        // One the server had already (its first answer lost) is known only as this device made it,
+        // changed at nothing.
+        let parent = parent.filter(|parent| {
+            changed == 0
+                || self
+                    .listings
+                    .get(&Listing::Children(*parent))
+                    .is_some_and(|listed| {
+                        listed.fetch != Fetch::Loaded || !listed.members.contains(&block)
+                    })
+        });
+        self.relist_around(block, parent);
+    }
+
     /// What the server answers of `block`'s place changed (the drain sent its creation or its
     /// move): the listings it is in or about are asked for again.
     pub fn relist_around(&mut self, block: Uuid, parent: Option<BlockParent>) {
