@@ -54,9 +54,6 @@ fn installing_installs_only_what_the_build_produced_and_refuses_a_partial_build(
         "a be-host built without its apps is refused: {}",
         refusal(&lone)
     );
-    std::fs::write(lone.join(LIST), "be-host\napps.json\n").unwrap();
-    std::fs::write(lone.join("apps.json"), "[\"notes.app.json\"]").unwrap();
-    assert!(refusal(&lone).contains("lists the app notes.app.json, which is not there"));
     std::fs::write(lone.join(LIST), "be-host\n../be-host\n").unwrap();
     assert!(refusal(&lone).contains("which is not inside it"));
     std::fs::remove_dir_all(root).unwrap();

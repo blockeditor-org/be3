@@ -18,12 +18,12 @@ fn scratch(name: &str) -> PathBuf {
 fn build(source: &Path) {
     std::fs::create_dir_all(source.join("data/notes/files")).unwrap();
     std::fs::write(source.join(EXECUTABLE), "be-host").unwrap();
-    std::fs::write(source.join("apps.json"), "[\n  \"notes.app.json\"\n]\n").unwrap();
-    std::fs::write(source.join("notes.app.json"), "{}").unwrap();
+    std::fs::write(source.join("apps.json"), "[]").unwrap();
+    std::fs::write(source.join("notes.wasm"), "notes").unwrap();
     std::fs::write(source.join("data/notes/files/readme.txt"), "hello").unwrap();
     std::fs::write(
         source.join(LIST),
-        "apps.json\nbe-host\ndata/notes/files/readme.txt\nnotes.app.json\n",
+        "apps.json\nbe-host\ndata/notes/files/readme.txt\nnotes.wasm\n",
     )
     .unwrap();
 }

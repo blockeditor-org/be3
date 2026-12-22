@@ -63,12 +63,10 @@ fn a_terminal_hosts_be_is_the_deployments_or_one_built_here() {
         "a be built alone reads no block: {only_be}"
     );
 
-    // As //projects/be3/crates/be-tool-cli:terminal-host lays it out: the apps' manifests and type
+    // As //projects/be3/crates/be-tool-cli:terminal-host lays it out: the apps' index and type
     // modules beside be, the terminal's among them.
-    std::fs::write(arm.join("apps.json"), r#"["be3.terminal.app.json"]"#).unwrap();
-    std::fs::write(arm.join("be3.terminal.app.json"), "{}").unwrap();
+    std::fs::write(arm.join("apps.json"), "[]").unwrap();
     std::fs::write(arm.join("terminal_types.wasm"), b"\0asm terminal").unwrap();
-    std::fs::write(arm.join("terminal_types.sha256"), "ab12\n").unwrap();
     std::fs::write(arm.join("program-files.txt"), "be\n").unwrap();
     let answered = answer(&development, "arm64", Some(&built)).unwrap();
     let TerminalHostSource::Files(files) = answered.source else {
@@ -80,8 +78,6 @@ fn a_terminal_hosts_be_is_the_deployments_or_one_built_here() {
         [
             "apps.json",
             "be",
-            "be3.terminal.app.json",
-            "terminal_types.sha256",
             "terminal_types.wasm"
         ],
         "be with the terminal's type module beside it, and its build-info.json as the answer's own"
