@@ -36,9 +36,13 @@ use be_wasm_root_api::{
 use be_wasm_sandbox_host::Server;
 
 #[cfg(not(target_arch = "wasm32"))]
+mod compositor;
+#[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::Root;
+pub use compositor::Asked;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::{Polled, Root};
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
@@ -148,6 +152,10 @@ struct Core<G> {
     /// from the frames between them (`awaited`).
     ops: be_wasm_ops::open::OpenOps,
     sandbox: Server,
+    /// The other root whose windows this one shows, if it was given one
+    /// (`Root::showing_compositor`).
+    #[cfg(not(target_arch = "wasm32"))]
+    compositor: Option<compositor::Compositor>,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
     deadlines: Vec<Reply<(), be_wasm_ops::wire::Schema>>,
     drawing: Option<Drawing>,
@@ -404,6 +412,8 @@ impl<G: Inline> Core<G> {
             connection: Connection::new(Side::Host),
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
             sandbox,
+            #[cfg(not(target_arch = "wasm32"))]
+            compositor: None,
             deadlines: Vec::new(),
             drawing: None,
             drawn: None,
@@ -1363,9 +1373,23 @@ impl<G: Inline> Core<G> {
                         ) {
                             self.unstepped |= self.sandbox.call(call, &mut self.connection);
                         }
-                    } else if let Some(call) =
-                        host::embed::Call::accept(&mut self.connection, started)
+                        continue;
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if be_wasm_root_api::compositor::embed::Call::accepts(&started)
+                        && let Some(compositor) = &mut self.compositor
                     {
+                        if let Some(call) = be_wasm_root_api::compositor::embed::Call::accept(
+                            &mut self.connection,
+                            started,
+                        ) {
+                            let before = self.connection.outbound_len();
+                            compositor.call(call, &mut self.connection);
+                            self.unstepped |= self.connection.outbound_len() > before;
+                        }
+                        continue;
+                    }
+                    if let Some(call) = host::embed::Call::accept(&mut self.connection, started) {
                         // A call answered at once (`open-page`, `dismiss-notice`, a watch whose
                         // answer changed) waits for the root to be stepped with its answer: one
                         // the root made in the step that drew its frame would otherwise wait for
@@ -1377,6 +1401,12 @@ impl<G: Inline> Core<G> {
                 }
                 Incoming::Canceled { op } => {
                     if self.sandbox.canceled(op, &mut self.connection) {
+                        continue;
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(compositor) = &mut self.compositor
+                        && compositor.canceled(op, &mut self.connection)
+                    {
                         continue;
                     }
                     if let Some(at) = self.deadlines.iter().position(|reply| reply.op() == op) {
