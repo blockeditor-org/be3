@@ -45,10 +45,19 @@
 //! - `now`: reports `now NANOSECONDS`, WASI's monotonic clock as it reads it;
 //! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
 //! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
+//! - `serve NAME`: serves the shelf (be-wasm-interface-test) by NAME to another instance
+//!   (`Grant::Sibling`): it answers what a book's cover is with its title and leaves every
+//!   `restocked` waiting, until the grant ends, when it reports `served, COUNT waiting: WHY`;
+//! - `cover NAME TITLE`: asks what it holds as NAME, which it then keeps, for the cover of TITLE,
+//!   and reports `covers TITLE`;
+//! - `restock NAME`: waits for the shelf it holds as NAME to be restocked;
+//! - `nap NAME`: sleeps under what it holds as NAME, which its own host answers, and reports
+//!   `slept`;
+//! - `let-go-of NAME`: drops what it holds as NAME, or serves by it, and reports `let go`;
 //! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in
 //!   one call, reads them back in one, and reports `wrote BYTES bytes` if they came back intact.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 use be_wasm_capabilities_api::{
     audio::{Format, guest as audio},
@@ -60,9 +69,13 @@ use be_wasm_ops::{
     OpError, Outcome,
     guest::{Executor, Serve},
 };
-use be_wasm_sandbox_api::sandbox::{Config, ExtensionGrant, Grant, Module, guest::Instance};
+use be_wasm_sandbox_api::{
+    held::guest::Held,
+    sandbox::{Config, ExtensionGrant, Grant, Module, guest::Instance},
+};
 
 pub mod checks;
+mod shelf;
 pub mod unruly;
 
 /// Its module's name among the shipped files.
@@ -98,6 +111,8 @@ thread_local! {
     static FETCHING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
     /// The socket `hold` keeps open.
     static HELD: RefCell<Option<Rc<net::Socket>>> = const { RefCell::new(None) };
+    /// What it holds of other instances, by name, which `cover` keeps.
+    static SHELVES: RefCell<BTreeMap<String, Rc<Held>>> = const { RefCell::new(BTreeMap::new()) };
     /// The file `open` keeps open.
     static OPEN: RefCell<Option<std::fs::File>> = const { RefCell::new(None) };
 }
@@ -215,6 +230,15 @@ async fn below(grant: &str, command: &str) -> Result<String, String> {
         }))
     });
     reported(&kept, self::command(command)).await
+}
+
+/// Runs `call` under what this guest holds as `name`, which it keeps.
+fn under<T>(name: &str, call: impl FnOnce() -> T) -> T {
+    let held = SHELVES.with_borrow_mut(|shelves| {
+        let held = shelves.entry(name.to_owned());
+        Rc::clone(held.or_insert_with(|| Rc::new(Held::new(name.to_owned()))))
+    });
+    be_wasm_ops::guest::with_parent(held.op(), call)
 }
 
 /// What `socket` hears next.
@@ -418,6 +442,29 @@ async fn run(command: &str) -> Result<String, String> {
                 true => Ok("slept".to_owned()),
                 false => Err("woke early".to_owned()),
             }
+        }
+        ["serve", name] => shelf::serve(name).await,
+        ["cover", name, title] => {
+            let asked = under(name, || shelf::guest::cover(title.to_string()));
+            let cover = asked.await.map_err(|error| format!("{error:?}"))?;
+            cover
+                .map(|cover| format!("covers {}", cover.title))
+                .map_err(|missing| format!("{missing:?}"))
+        }
+        ["restock", name] => {
+            let asked = under(name, || shelf::guest::restocked(0));
+            let count = asked.await.map_err(|error| format!("{error:?}"))?;
+            Ok(format!("restocked to {count}"))
+        }
+        ["nap", name] => {
+            let slept = under(name, || timers::sleep_until(0)).await;
+            slept.map_err(|error| format!("{error:?}"))?;
+            Ok("slept".to_owned())
+        }
+        ["let-go-of", name] => {
+            shelf::stop(name);
+            SHELVES.with_borrow_mut(|shelves| shelves.remove(*name));
+            Ok("let go".to_owned())
         }
         ["now"] => Ok(format!("now {}", monotonic())),
         ["file", name, text] => {

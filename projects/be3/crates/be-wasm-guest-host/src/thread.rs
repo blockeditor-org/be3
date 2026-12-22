@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Channel, Event, Presented, Produced, Received, Wake, wakes};
+use crate::{Channel, Event, Presented, Produced, Received, Wake, pipe::Crossing, wakes};
 
 pub trait Runnable {
     type Presented: Presented + Send + 'static;
@@ -26,6 +26,11 @@ pub trait Runnable {
     /// for answers that host gives it itself (a capability its spawner granted it, which the
     /// spawner never sees). Such a step's frames reach the spawner as `Event::Ran`.
     fn on_host_steps(&mut self, _steps: HostSteps) {}
+
+    /// What the guest's last step sent other instances over pipes of their own.
+    fn take_crossing(&mut self) -> Crossing {
+        Crossing::default()
+    }
 
     fn stop(&mut self);
 }
@@ -161,11 +166,13 @@ pub trait Gate: Send + Sync {
     fn enter(&self);
     /// On its thread: the step ran and what it produced was sent, which started calls of
     /// `started`, in order, in frames of `sent` bytes by the method of the call each started
-    /// or answered (none for one it could not tell).
+    /// or answered (none for one it could not tell). `crossing`, what of that goes to other
+    /// instances, is to be sent as the rest is released.
     fn left(
         &self,
         started: &[be_wasm_ops::MethodId],
         sent: &[(Option<be_wasm_ops::MethodId>, usize)],
+        crossing: Crossing,
     );
     /// On the spawner's side: whether what one more step produced may be taken now.
     fn take(&self) -> bool;
@@ -399,7 +406,7 @@ pub fn spawn<R: Runnable + 'static>(
                 failing();
                 // The step it panicked in ended with the failure sent.
                 if let Some(gate) = &closing {
-                    gate.left(&[], &[]);
+                    gate.left(&[], &[], Crossing::default());
                 }
             }
             if let Some(gate) = closing {
@@ -448,16 +455,16 @@ fn run<R: Runnable>(
     };
     // Under a pacer, what the guest sends, which a test counts.
     let tally = RefCell::new(Tally::default());
-    let report = |event: Event<R::Presented>, woken: bool| {
+    let report = |event: Event<R::Presented>, woken: bool, mut crossing: Crossing| {
         let quiet = event.quiet(woken);
-        let bytes = match (&gate, &event) {
+        let mut bytes = match (&gate, &event) {
             (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
                 tally.borrow_mut().sent(&produced.outbound)
             }
             _ => Vec::new(),
         };
         // Under a pacer, the calls the step started, which it may hold back by method.
-        let started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
+        let mut started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
             (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
                 produced
                     .outbound
@@ -470,10 +477,21 @@ fn run<R: Runnable>(
             }
             _ => Vec::new(),
         };
-        let sent = reports.send(event).is_ok();
-        if let Some(gate) = &gate {
-            gate.left(&started, &bytes);
-        }
+        let sent = match &gate {
+            Some(gate) => {
+                started.extend(crossing.started());
+                bytes.extend(crossing.bytes());
+                let sent = reports.send(event).is_ok();
+                gate.left(&started, &bytes, crossing);
+                sent
+            }
+            // Before the step's end is reported, so its spawner hears of no step whose frames to
+            // another instance are not on their way.
+            None => {
+                crossing.send();
+                reports.send(event).is_ok()
+            }
+        };
         crate::bell::ring();
         // Under a pacer, the pacer wakes the spawner as it releases what the step produced, at
         // its barrier: woken from here too, after the step left, a spawner that steps in the
@@ -492,18 +510,18 @@ fn run<R: Runnable>(
             guest
         }
         Err(error) => {
-            report(Event::Failed(error), true);
+            report(Event::Failed(error), true, Crossing::default());
             return;
         }
     };
     match guest.start() {
         Ok(produced) => {
-            if !report(Event::Ready(produced), true) {
+            if !report(Event::Ready(produced), true, guest.take_crossing()) {
                 return;
             }
         }
         Err(error) => {
-            report(Event::Failed(error), true);
+            report(Event::Failed(error), true, Crossing::default());
             return;
         }
     }
@@ -525,7 +543,7 @@ fn run<R: Runnable>(
         .unwrap_or_else(Event::Failed);
         let woken = guest.take_wake();
         let failed = matches!(event, Event::Failed(_));
-        if !report(event, woken) || failed {
+        if !report(event, woken, guest.take_crossing()) || failed {
             return;
         }
     }

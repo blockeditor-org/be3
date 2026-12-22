@@ -26,7 +26,14 @@ use be_wasm_capabilities_api::{
     },
     timers::embed::Call as TimersCall,
 };
+use be_wasm_guest_host::pipe::{Crossing, End};
 use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
+use be_wasm_sandbox_api::served::embed::Call as ServedCall;
+
+mod siblings;
+
+pub use siblings::Role;
+use siblings::Siblings;
 
 /// Why a call to a capability the instance was not granted fails.
 pub const NOT_GRANTED: &str = "the instance was not granted this capability";
@@ -81,6 +88,9 @@ pub enum Regrant {
     Sandbox(Option<MakeInterface>),
     /// The extension of this name, or taken back.
     Extension(String, Option<GivenExtension>),
+    /// The instance's end of what it holds of another of its spawner's by this name, or serves
+    /// one, or taken back.
+    Sibling(String, Role, Option<End>),
 }
 
 /// An extension given to an instance while it runs (`Regrant::Extension`).
@@ -180,6 +190,22 @@ impl Inbox {
         self.asked.store(false, Ordering::Release);
         std::mem::take(&mut *self.arrived.lock().unwrap_or_else(PoisonError::into_inner))
     }
+}
+
+/// The most bytes of an instance's frames one `next` answers, but for a longer frame alone: far
+/// under the longest frame that crosses to a guest (be-wasm-canonical's `LONGEST`).
+pub const NEXT_BYTES: usize = 64 << 20;
+
+/// Takes the frames of `received` that one `next` answers: what is past `NEXT_BYTES` waits for
+/// the `next` after, as all of it is one frame to whoever asked.
+pub fn within(received: &mut Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let mut bytes = 0;
+    let within = received.iter().take_while(|frame| {
+        bytes += frame.len();
+        bytes <= NEXT_BYTES
+    });
+    let count = within.count().max(1);
+    received.drain(..count).collect()
 }
 
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
@@ -362,6 +388,7 @@ pub struct Serving {
     ready: Vec<Vec<u8>>,
     /// The other interfaces it was granted.
     interfaces: Vec<(Name, Box<dyn Interface>)>,
+    siblings: Siblings,
 }
 
 /// Which grant an interface was made for.
@@ -404,6 +431,7 @@ impl Serving {
             forgotten: std::collections::HashSet::new(),
             starting: Vec::new(),
             ready: Vec::new(),
+            siblings: Siblings::default(),
         }
     }
 
@@ -446,6 +474,17 @@ impl Serving {
                 Name::Extension(name),
                 given.and_then(|given| given.interface),
             ),
+            Regrant::Sibling(name, role, end) => {
+                let inbox = self.inbox.clone();
+                self.siblings.regrant(
+                    name,
+                    role,
+                    end,
+                    Arc::new(move || inbox.step()),
+                    &mut self.ready,
+                    &mut self.connection,
+                );
+            }
         }
         self.ready.extend(self.connection.take_outbound());
         if self.has_answers() {
@@ -521,16 +560,11 @@ impl Serving {
         }
     }
 
-    /// Whether `frame`, which the guest sent, is one of its capability calls or about one. Only
-    /// the frame's kind, op and method are read (`FrameHead::of_start`), never its arguments, so a
-    /// large frame the spawner gets (an editor's snapshot) is not copied to be told apart, and
-    /// `frame` may be only its start (`claims`).
-    /// Whether `frame` is one of its calls' frames: a call it accepts, or a cancel or credit of
-    /// one it serves, `starting` in this batch, or `claimed` ahead of it.
-    fn ours(&self, frame: &[u8], starting: &[OpId]) -> bool {
-        let Ok(head) = FrameHead::of_start(frame) else {
-            return false;
-        };
+    /// Whether the frame of `head`, which the guest sent, is one of its calls' answered here: a
+    /// call it accepts, or a cancel or credit of one it serves, `starting` in this batch, or
+    /// `claimed` ahead of it. Only a frame's head is read, never its arguments, so a large frame
+    /// the spawner gets (an editor's snapshot) is not copied to be told apart.
+    fn ours(&self, head: FrameHead, starting: &[OpId]) -> bool {
         match head {
             FrameHead::Start {
                 op, parent, method, ..
@@ -539,6 +573,7 @@ impl Serving {
                 NetCall::accepts(&started)
                     || TimersCall::accepts(&started)
                     || AudioCall::accepts(&started)
+                    || ServedCall::accepts(&started)
                     || self
                         .interfaces
                         .iter()
@@ -571,6 +606,7 @@ impl Serving {
         let ours = |parent: &OpId| {
             self.sockets.contains_key(parent)
                 || self.outputs.contains_key(parent)
+                || self.siblings.serves(*parent)
                 || starting.contains(parent)
                 || self
                     .interfaces
@@ -592,6 +628,7 @@ impl Serving {
 
     fn serves(&self, op: OpId) -> bool {
         self.ended.contains(&op)
+            || self.siblings.serves(op)
             || self.sockets.contains_key(&op)
             || self.sending.contains_key(&op)
             || self.fetching.contains_key(&op)
@@ -617,14 +654,24 @@ impl Serving {
     /// A call it claims counts as its own for the frames claimed after it, before `route` takes
     /// them (a call the guest cancels in the step that started it).
     pub fn claims(&mut self, head: &[u8]) -> bool {
-        let ours = self.ours(head, &[]);
-        if ours && let Ok(FrameHead::Start { op, .. }) = FrameHead::of_start(head) {
-            self.claimed.insert(op);
+        let Ok(head) = FrameHead::of_start(head) else {
+            return false;
+        };
+        if self.ours(head, &[]) {
+            if let FrameHead::Start { op, .. } = head {
+                self.claimed.insert(op);
+            }
+            return true;
         }
-        ours
+        let siblings = self.siblings.takes(&head);
+        if siblings {
+            self.siblings.claim(&head);
+        }
+        siblings
     }
 
-    /// Splits what the guest sent: its capability frames are taken here, the rest returned for the
+    /// Splits what the guest sent: its capability frames are taken here, those of its calls of
+    /// another instance are on their way to it (`take_crossing`), and the rest returned for the
     /// spawner. Asks for a step of the instance's own if answers wait for it already.
     pub fn route(&mut self, outbound: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
         let mut onward = Vec::with_capacity(outbound.len());
@@ -632,18 +679,25 @@ impl Serving {
         // socket and its first calls), before `serve` holds them.
         let mut starting = Vec::new();
         for frame in outbound {
-            if self.ours(&frame, &starting) {
+            let Ok(head) = FrameHead::of_start(&frame) else {
+                onward.push(frame);
+                continue;
+            };
+            if self.ours(head, &starting) {
                 let (mut frame, started) = self.unparented(frame, &starting);
                 starting.extend(started);
                 // A frame that does not decode was not taken for ours.
                 let _ = self.connection.receive(&frame);
                 // What it carried lives on only in what it was decoded into.
                 be_wasm_ops::scrub(&mut frame);
+            } else if self.siblings.takes(&head) {
+                self.siblings.route(head, frame, &mut self.ready);
             } else {
                 onward.push(frame);
             }
         }
         self.claimed.clear();
+        self.siblings.unclaim();
         self.starting = starting;
         self.serve();
         self.starting.clear();
@@ -651,6 +705,11 @@ impl Serving {
             self.ask_step();
         }
         onward
+    }
+
+    /// What the guest's last step sent the other instances it holds something of or serves.
+    pub fn take_crossing(&mut self) -> Crossing {
+        self.siblings.take_crossing()
     }
 
     /// How the instance is asked for a step of its own, once what its calls wait on arrives:
@@ -705,6 +764,8 @@ impl Serving {
 
     /// Takes in what arrived from elsewhere.
     fn take_arrived(&mut self) {
+        self.siblings
+            .take_arrived(&mut self.ready, &mut self.connection);
         for (_, interface) in &mut self.interfaces {
             interface.poll(&mut self.connection);
         }
@@ -805,6 +866,11 @@ impl Serving {
                 Incoming::Started(started) if AudioCall::accepts(&started) => {
                     if let Some(call) = AudioCall::accept(&mut self.connection, started) {
                         self.audio(call);
+                    }
+                }
+                Incoming::Started(started) if ServedCall::accepts(&started) => {
+                    if let Some(call) = ServedCall::accept(&mut self.connection, started) {
+                        self.siblings.call(call, &mut self.connection);
                     }
                 }
                 Incoming::Started(started) => {
@@ -1025,6 +1091,10 @@ impl Serving {
     fn canceled(&mut self, op: OpId) {
         // One a grant taken back ended already: nothing left to answer.
         if self.ended.remove(&op) {
+            return;
+        }
+        if self.siblings.serves(op) {
+            self.siblings.canceled(op, &mut self.connection);
             return;
         }
         if let Some(held) = self.outputs.remove(&op) {

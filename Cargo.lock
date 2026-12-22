@@ -3667,7 +3667,9 @@ name = "be-wasm-capabilities-host"
 version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
+ "be-wasm-guest-host",
  "be-wasm-ops",
+ "be-wasm-sandbox-api",
 ]
 
 [[package]]
@@ -3690,6 +3692,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-abi",
+ "be-wasm-interface-test",
  "be-wasm-ops",
  "be-wasm-sandbox-api",
 ]
@@ -4031,6 +4034,7 @@ dependencies = [
  "be-wasm-guest-echo",
  "be-wasm-guest-host",
  "be-wasm-host",
+ "be-wasm-interface-test",
  "be-wasm-ops",
  "be-wasm-pure-wasi",
  "be-wasm-sandbox-api",

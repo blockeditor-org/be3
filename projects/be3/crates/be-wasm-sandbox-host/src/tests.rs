@@ -44,6 +44,7 @@ mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
 mod the_sandbox_of_a_root_an_app_and_an_apps_child_passes_every_check;
 mod the_watches_an_instance_and_its_spawner_keep_are_standing;
 mod what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next;
+mod what_one_instance_serves_another_crosses_alike_in_rounds;
 mod what_waits_on_a_socket_is_bounded;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
