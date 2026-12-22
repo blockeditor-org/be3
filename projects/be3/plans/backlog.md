@@ -41,14 +41,6 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
   itself offline for a while after its connection is back. Done when: the flag follows the
   connection's state as it changes, with a test that reconnects and sees it online in the
   same settle.
-- **A diverged replica's journaled edits after it closes.** Decided: keep them, give them again,
-  and make them a conflict where they no longer apply. Today a replica that has diverged (or
-  whose seal cannot merge) keeps its journaled, unsealed edits only in the device journal when
-  it closes, and reopening online passes them over because the server has a journal. Done when: on
-  close they go somewhere durable (the device journal or a kept submission); reopening offers
-  them again even online; edits that no longer apply become a conflict record
-  (projects/be3/guides/blocks/version_control.md), with a be-block-type-host test that makes a replica
-  really diverge.
 - **An administrator's new phrase and a member's write.** A member's write that races an
   administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
   shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
