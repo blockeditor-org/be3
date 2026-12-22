@@ -5,7 +5,7 @@ use beui_types::{ImeArea, ImeEvent, ImeText, Key, KeyPress, Keyboard};
 use beui_types::{Rect, Vec2};
 
 use crate::current::with_document;
-use crate::document::Document;
+use crate::document::{Acted, Document};
 use crate::node::{Element, FocusChild, NodeOf, Rects};
 use beui_tree::callback::Callback;
 use beui_types::NodeId;
@@ -695,7 +695,7 @@ impl Document {
             self.note_focus_outside_scopes(new);
         }
         self.watch_focus();
-        self.input.keyboard_held = self.input().touched()
+        self.input.keyboard_held = (self.input().touched() || self.input.acted == Acted::Nothing)
             && new_focus.is_some_and(|focused| {
                 self.contains(focused)
                     && focus_of(self.arena.get(focused))

@@ -99,6 +99,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
             line_numbers={state.line_numbers}
             scroll_past_end=true
             @node_ref={&surface}
+            keyboard_on_focus=false
             @test_id={"text.surface"}
             on_widget_press={move |widget: usize| focus_embed(state, widget)}
             on_image_paste={move |image: PickedFile| paste_image(state, image)}
