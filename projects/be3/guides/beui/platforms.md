@@ -327,7 +327,8 @@ headless reopen the device (`Renderer::recover`) and set every layer up again on
 program too (`Program::renderer_replaced`: be-host starts its root again on the new device,
 which starts its instances again); the DRM session ends; the web canvas and apps stop drawing
 (an app's lost device stays lost). `drive lose-gpu` destroys a renderer's device
-(`Renderer::lose_device`, which a layer asks for with `Layer::take_device_loss`) to test it. wgpu
+(`Renderer::lose_device`, which a layer asks for with `Layer::take_device_loss`) to test it, and
+says there is none to lose under the DRM session, whose platform opens the device. wgpu
 reports a destroyed device only at its next poll, so a frame can still meet buffers with no
 mapped range: overlays in `third-party/rust/fixups.bzl` make wgpu's `create_buffer_init` and
 vello_gpu's staging writes skip rather than panic.
