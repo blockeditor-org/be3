@@ -14,6 +14,7 @@ struct Mixed {
     note: RichText,
     log: Series<u32>,
     names: Series<String>,
+    cells: Grid<[u8; 1]>,
     under: List<Mixed>,
 }
 
@@ -233,7 +234,8 @@ fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
     ]
 }
 
-/// Values of another kind than what holds them, which would be saved as something else.
+/// Values of another kind than what holds them, which would be saved as something else, and a
+/// grid larger than one loads.
 fn misplaced() -> Vec<(&'static str, Change)> {
     let object = ObjectId::ROOT;
     let place = Mixed::UNDER.of(object);
@@ -251,6 +253,12 @@ fn misplaced() -> Vec<(&'static str, Change)> {
     swapped.swap(0, 1);
     let mut longer = Mixed::blank();
     longer.push(Value::Register(Vec::new()));
+    let mut large = Mixed::blank();
+    let grid = large
+        .iter_mut()
+        .find(|value| matches!(value, Value::Grid(_)))
+        .expect("it holds a grid");
+    *grid = Value::Grid(crate::grid::Cells::blank(1, Bounds::new(0, 0, 0, u32::MAX)));
     let of = |fields| Change::Insert {
         place,
         anchor: Anchor::End,
@@ -275,6 +283,7 @@ fn misplaced() -> Vec<(&'static str, Change)> {
         ),
         ("an object's fields out of order", of(swapped)),
         ("an object with a field too many", of(longer)),
+        ("an object with a grid too large", of(large)),
     ]
 }
 

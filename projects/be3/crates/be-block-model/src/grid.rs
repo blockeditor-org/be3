@@ -5,6 +5,9 @@ use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, Schema, Wire, 
 
 use crate::{Change, FieldRef, Object, ObjectId, Shape, Tree, Value, field::Field};
 
+/// The most bytes a grid's cells take: 4096 by 4096 of four bytes each.
+const LARGEST_GRID: u64 = 1 << 26;
+
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Bounds {
@@ -37,6 +40,16 @@ impl Bounds {
 
     pub fn area(self) -> usize {
         self.width as usize * self.height as usize
+    }
+
+    /// Whether a grid of cells of `size` bytes may be this large: a few bytes of an edit could
+    /// ask for any size, and every replica would make it.
+    pub(crate) fn fits(self, size: u8) -> bool {
+        // Its rows are walked though they have no columns, so neither side counts as less than one.
+        u64::from(self.width.max(1))
+            .checked_mul(u64::from(self.height.max(1)))
+            .and_then(|cells| cells.checked_mul(u64::from(size.max(1))))
+            .is_some_and(|bytes| bytes <= LARGEST_GRID)
     }
 
     pub fn points(self) -> impl Iterator<Item = (i32, i32)> {
@@ -109,10 +122,9 @@ impl<'de> Decode<'de> for Cells {
     fn decode(value: be_wasm_schema::Value<'de>) -> Result<Self, Error> {
         let stored = StoredCells::decode(value)?;
         let bounds = Bounds::new(stored.left, stored.top, stored.width, stored.height);
-        let expected = (stored.width as usize)
-            .checked_mul(stored.height as usize)
-            .and_then(|area| area.checked_mul(usize::from(stored.cell_size)));
-        if expected != Some(stored.cells.len()) {
+        if !bounds.fits(stored.cell_size)
+            || bounds.area() * usize::from(stored.cell_size) != stored.cells.len()
+        {
             return Err(Error::new(ErrorKind::OutOfRange));
         }
         Ok(Self {
@@ -142,6 +154,11 @@ impl Cells {
 
     pub fn bounds(&self) -> Bounds {
         self.bounds
+    }
+
+    /// Whether it may be reshaped to `bounds`.
+    pub(crate) fn takes(&self, bounds: Bounds) -> bool {
+        bounds.fits(self.size)
     }
 
     pub(crate) fn emptied(&self) -> Self {
