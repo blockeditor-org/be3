@@ -1,4 +1,4 @@
-//! What a root's frame shows on the web (`?root=APP`): each layer of its frame in a canvas of the
+//! What a root's frame shows on the web: each layer of its frame in a canvas of the
 //! page's, in `#layers` above the host's canvas, placed by its layer's transform, clip and opacity
 //! and stacked by its place in the list (`canvas_style`). The root's own surfaces
 //! draw into theirs on the page's gpu shim (`Root::show_surface`, `paint`), and each screen of an
