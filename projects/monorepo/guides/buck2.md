@@ -156,7 +156,7 @@ brings `Cargo.lock` up to date and pins any crate new to it (the bootstrap's loc
 uploads it to our CDN, then, in one buck2 command (`projects/monorepo/buck/rust/buckify.bxl`), regenerates the facts
 on a worker, and the bootstrap writes them into the checkout (`--check` fails instead). That
 includes a dev-dependency on a workspace crate: until it runs, the crate's `:test` reports it
-unresolved. `./scripts/verify` does both too, but builds with the checked-in facts, so stale ones
+unresolved, and a failed `./scripts/buck` or `./scripts/test` says to run it. `./scripts/verify` does both too, but builds with the checked-in facts, so stale ones
 are fixed by the run after. Its action plans with projects/monorepo/crates/be-tool-buck as buck2 builds it from the
 checked-in facts; when those cannot build it, because its own dependencies changed,
 `./scripts/buckify` plans again with be-tool-buck built by cargo inside the action from every

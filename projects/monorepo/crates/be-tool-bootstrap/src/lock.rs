@@ -42,8 +42,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
 pub fn ensure(check: bool) -> Result<()> {
     let version = cargo::version()?;
     let repository = repository();
-    let recorded = std::fs::read_to_string(repository.join(STAMP)).unwrap_or_default();
-    if recorded_hash(&recorded) == Some(inputs(repository, &version)?.as_str()) {
+    if in_step(repository, &version)? {
         return Ok(());
     }
     if check {
@@ -67,6 +66,24 @@ pub fn ensure(check: bool) -> Result<()> {
     );
     write_if_changed(&repository.join(STAMP), stamp.as_bytes())?;
     Ok(())
+}
+
+/// Whether nothing the step reads changed since it last ran.
+pub fn in_step(repository: &Path, version: &str) -> Result<bool> {
+    let recorded = std::fs::read_to_string(repository.join(STAMP)).unwrap_or_default();
+    Ok(recorded_hash(&recorded) == Some(inputs(repository, version)?.as_str()))
+}
+
+/// Says, after a build that failed, that the manifests changed since ./scripts/buckify: buck2
+/// builds from the facts it wrote, to which a dependency added since is an unresolved crate.
+pub fn explain_failure() {
+    let in_step = cargo::version().and_then(|version| in_step(repository(), &version));
+    if in_step == Ok(false) {
+        eprintln!(
+            "\nA Cargo.toml or Cargo.lock changed since ./scripts/buckify last ran, and buck2 does not \
+             see a dependency added since (\"unlinked crate\"): run ./scripts/buckify, then try again."
+        );
+    }
 }
 
 /// Every workspace member with a Cargo.toml, sorted, as the root Cargo.toml's members name them

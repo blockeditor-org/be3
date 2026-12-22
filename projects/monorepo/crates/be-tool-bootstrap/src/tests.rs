@@ -2,6 +2,7 @@ use super::*;
 
 mod a_buckconfig_that_names_nowhere_to_build_is_refused;
 mod a_build_downloads_only_what_it_is_asked_for;
+mod a_changed_manifest_is_out_of_step_with_the_facts;
 mod a_killed_runs_files_go_when_the_next_starts;
 mod a_lost_blob_restarts_buck2_s_daemon;
 mod a_tar_file_is_found_by_its_long_name;
