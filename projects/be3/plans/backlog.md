@@ -28,14 +28,6 @@ Fixed items are removed as they land.
   them name their `apps`. Done when a deployed `be` has read a block type and
   hosted a block from its release, or a test serves a release as the mirror does.
 
-## 40. The desktop picker by keyboard
-
-The desktop app's picker (be-app-desktop's root/picker.rs, offered on a host that picks which
-windows show, as the Windows host's `--desktop` does) has no test that its rows are reachable
-by keyboard and what they announce. Done when: a be-app-desktop test, with a pickable list published
-as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
-announces in its accessibility tree.
-
 ## 48. The network capability's loose ends
 
 Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
