@@ -367,7 +367,11 @@ impl Session {
         {
             let mut outputs = session.outputs.borrow_mut();
             let first = outputs.outputs.first().ok_or("no display is connected")?;
-            outputs.pointer = first.screen.rect.center();
+            let center = first.screen.rect.center();
+            outputs.place_pointer(center);
+            if session.panel.is_some() {
+                outputs.hide_pointer();
+            }
         }
         Ok(session)
     }
@@ -932,9 +936,23 @@ impl Session {
 
     fn place_pointer(&mut self, pointer: Pos2) {
         self.seat.screen_input.change(|input| input.placed(pointer));
-        let mut outputs = self.outputs.borrow_mut();
-        outputs.pointer = pointer;
-        outputs.moved_pointer();
+        self.outputs.borrow_mut().place_pointer(pointer);
+    }
+
+    /// Moves the pointer to the pen at `pen`, except on e-paper, where the pen is the pointer: each
+    /// move of a drawn one would be an update of the panel.
+    fn place_pen(&mut self, pen: Pos2) {
+        if self.panel.is_none() {
+            self.place_pointer(pen);
+        }
+    }
+
+    /// A pen or a finger pressed at `position`.
+    fn touched_at(&mut self, position: Pos2) {
+        if self.panel.is_some() {
+            self.outputs.borrow_mut().hide_pointer();
+        }
+        self.pressed_at(position);
     }
 
     /// Where relative motion takes the pointer, stopped by the screen input's walls.
@@ -968,11 +986,11 @@ impl Session {
                 }
                 InputEvent::TabletToolAxis { event } => {
                     let position = self.absolute_position(event);
-                    self.place_pointer(position);
+                    self.place_pen(position);
                 }
                 InputEvent::TabletToolProximity { event } => {
                     let position = self.absolute_position(event);
-                    self.place_pointer(position);
+                    self.place_pen(position);
                 }
                 _ => {}
             }
@@ -1332,20 +1350,24 @@ impl Session {
 
     fn pen<E: TabletToolEvent<LibinputInputBackend>>(&mut self, phase: PenPhase, event: &E) {
         let position = self.absolute_position(event);
-        self.place_pointer(position);
         let tool = event.tool();
         let target = self.target(&event.device());
         let (_, rotation) = pointing::area(target, &self.outputs.borrow().areas());
         let tilt =
             rotation.direction_to_picture(vec2(event.tilt_x() as f32, event.tilt_y() as f32));
-        if matches!(phase, PenPhase::Down(_)) {
-            self.pressed_at(position);
-        }
         let pen = Pen {
             pressure: event.pressure() as f32,
             tilt,
             eraser: tool.tool_type == TabletToolType::Eraser,
         };
+        self.pen_at(position, phase, pen);
+    }
+
+    fn pen_at(&mut self, position: Pos2, phase: PenPhase, pen: Pen) {
+        self.place_pen(position);
+        if matches!(phase, PenPhase::Down(_)) {
+            self.touched_at(position);
+        }
         self.pointed(position, |pos| Input::Pen { phase, pos, pen });
     }
 
@@ -1362,7 +1384,7 @@ impl Session {
     ) {
         let finger: i32 = slot.into();
         if phase == TouchPhase::Start {
-            self.pressed_at(position);
+            self.touched_at(position);
         }
         let id = TouchId {
             device: 0,
