@@ -190,7 +190,7 @@ impl HostTest {
     }
 
     /// Starts the host with the module `app`, among those staged, as the root guest in place of
-    /// be-root (`--root=MODULE`), with no workspace, in process.
+    /// be-root, with no workspace, in process.
     pub fn root(app: &str, options: Options) -> Self {
         assert!(!options.desktop, "the desktop runs under be-root alone");
         let started = Instant::now();

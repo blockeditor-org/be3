@@ -1,4 +1,4 @@
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Arguments {
     pub(crate) dev_workspace: bool,
     /// `--dev-workspace=URL`: the server the dev workspace opens on, instead of the embedded
@@ -8,22 +8,6 @@ pub(crate) struct Arguments {
     pub(crate) desktop: bool,
     pub(crate) drm: bool,
     pub(crate) login_session: Option<LoginSessionSetup>,
-    /// The module that runs as the root guest (projects/be3/crates/be-host/src/root.rs), by its path among
-    /// the files shipped with the host: be-root (`BE_ROOT`) unless `--root=MODULE` names another.
-    pub(crate) root: String,
-}
-
-impl Default for Arguments {
-    fn default() -> Self {
-        Self {
-            dev_workspace: false,
-            dev_server: None,
-            desktop: false,
-            drm: false,
-            login_session: None,
-            root: BE_ROOT.to_owned(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,11 +20,6 @@ pub(crate) enum LoginSessionSetup {
 pub(crate) const INSTALL: &str = "--install-login-session";
 pub(crate) const UNINSTALL: &str = "--uninstall-login-session";
 pub(crate) const APPLY_CHANGES: &str = "--apply-login-session-changes";
-
-pub(crate) const ROOT: &str = "--root=";
-
-/// The root `--root` runs when it names no other.
-pub(crate) use crate::root::BE_ROOT;
 
 pub(crate) const LINUX: bool = cfg!(target_os = "linux");
 
@@ -81,13 +60,6 @@ pub(crate) fn parse(
                 parsed.dev_server = Some(url.to_owned());
             }
             "--desktop" => parsed.desktop = true,
-            other if other.starts_with(ROOT) => {
-                let module = &other[ROOT.len()..];
-                if module.is_empty() {
-                    return Err(format!("{ROOT}MODULE needs a module shipped with be-host"));
-                }
-                parsed.root = module.to_owned();
-            }
             _ => return Err(format!("unknown argument {argument}")),
         }
     }

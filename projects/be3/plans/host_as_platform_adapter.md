@@ -48,7 +48,7 @@ be-sdk-root and be-sdk-beui-root. projects/be3/guides/apps/runtime.md says how t
 
 Where it stands:
 
-- be-host always runs a root: be-root, unless `--root=MODULE` names another (natively).
+- be-host always runs a root: be-root.
 - The root reaches the block stack through the stack's instance
   (`projects/be3/crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
