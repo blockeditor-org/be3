@@ -126,7 +126,7 @@ build id rebuilds nothing else:
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with
-  `buck2 run --command-args-file target/run-command-args`, then runs the program, argv and
+  `buck2 run --command-args-file FILE`, then runs the program, argv and
   environment that file names itself (taking `--chdir` itself, which buck2 does not allow with
   the file).
 - **Tests on the workers** for `./scripts/test` (below).
@@ -134,10 +134,11 @@ build id rebuilds nothing else:
 A file's executable bit is part of every action that reads it, and a Windows checkout has none,
 so `./scripts/verify`'s lint clears the bit outside `scripts/`; scripts are run with `sh`.
 
-**Pass `-M none` to a build whose outputs you won't use**: a compile check needs none of them,
-and `//projects/<project>/crates/X:` is every target in the package, gigabytes of test harnesses, examples and
-be-host's Android templates. Better still, name only the targets a check needs (the library,
-`:test`). `--out DIR` writes what it names and `run` fetches its program. Don't set
+**`./scripts/buck build` downloads no output unless asked**: the wrapper passes `-M none`, as a
+compile check needs none, and `//projects/<project>/crates/X:` is every target in the package, gigabytes of test
+harnesses, examples and be-host's Android templates. `--out DIR` writes what it names,
+`--show-output` and its kin download what they name, `-M all` downloads everything, and `run`
+fetches its program. Don't set
 `materializations` in `.buckconfig`: `deferred_skip_final_artifacts` there also keeps what a BXL
 script ensures off the disk, so verify read no autofixes or snapshots, and `./scripts/buckify`
 saw every crate's facts as deleted.

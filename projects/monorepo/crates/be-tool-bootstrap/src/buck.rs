@@ -33,11 +33,28 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
             recorded(&buck2, test, quiet)?
         }
         "run" => return run(&buck2, arguments),
-        "build" | "bxl" => recorded(&buck2, arguments, false)?,
+        "build" => recorded(&buck2, downloading_only_what_is_asked(arguments), false)?,
+        "bxl" => recorded(&buck2, arguments, false)?,
         _ => retrying(&buck2, &arguments, false, false, None)?,
     };
     print_captured(&output);
     Ok(exit_code(status))
+}
+
+/// `arguments`, a `build`, with `-M none`, which downloads no output, unless it says what to
+/// download or has buck2 name an output's path, where the caller then reads it.
+pub(crate) fn downloading_only_what_is_asked(mut arguments: Vec<String>) -> Vec<String> {
+    let asks = before_separator(&arguments).any(|argument| {
+        argument.starts_with("-M")
+            || argument.starts_with("--materializations")
+            || argument == "--out"
+            || argument.starts_with("--out=")
+            || (argument.starts_with("--show-") && argument.ends_with("output"))
+    });
+    if !asks {
+        arguments.splice(1..1, ["-M".to_owned(), "none".to_owned()]);
+    }
+    arguments
 }
 
 /// A file in target/ that is this run's own, such as buck2's event log, so that another run in the

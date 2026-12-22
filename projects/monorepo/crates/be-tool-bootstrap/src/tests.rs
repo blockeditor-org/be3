@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_build_downloads_only_what_it_is_asked_for;
 mod a_lost_blob_restarts_buck2_s_daemon;
 mod a_tar_file_is_found_by_its_long_name;
 mod ci_names_the_changed_snapshots_before_the_bxl_script;
