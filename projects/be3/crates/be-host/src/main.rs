@@ -214,18 +214,8 @@ impl beui_platform_drm::OpensDevice for DisplayDevice {
         pictures: beui_platform_drm::Pictures,
     ) -> Result<beui_platform_drm::Opened, String> {
         use beui_renderer_wgpu::offscreen::{OffscreenSurface, Shows};
-        use beui_renderer_wgpu::present::Drew;
         let shows = Shows {
-            picture: Box::new(move |window, picture, drew| {
-                pictures(beui_platform_drm::Drawn {
-                    window,
-                    picture: picture.clone(),
-                    changed: match drew {
-                        Drew::Everything => None,
-                        Drew::Parts(parts) => Some(parts),
-                    },
-                });
-            }),
+            picture: pictures,
             cursor: |gpu, icon, scale| {
                 beui_host::native::cursor_pixels(&gpu.device, &gpu.queue, &gpu.lost, icon, scale)
             },

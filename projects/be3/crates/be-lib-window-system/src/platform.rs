@@ -70,6 +70,29 @@ pub enum Surface {
     Canvas(web_sys::HtmlCanvasElement),
 }
 
+/// Where drawing a window changed its picture (`Surface::Pictured`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    Everything,
+    /// These parts of its pixels, `[x, y, width, height]` each.
+    Parts(Vec<[u32; 4]>),
+}
+
+impl Changed {
+    pub const NOTHING: Self = Self::Parts(Vec::new());
+
+    /// What this and then `other` changed.
+    pub fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Parts(mut parts), Self::Parts(more)) => {
+                parts.extend(more);
+                Self::Parts(parts)
+            }
+            _ => Self::Everything,
+        }
+    }
+}
+
 /// A native window a renderer can draw into.
 pub trait WindowHandle: HasWindowHandle + HasDisplayHandle + Send + Sync {}
 

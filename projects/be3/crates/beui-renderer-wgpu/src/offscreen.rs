@@ -2,7 +2,7 @@ use std::error::Error;
 use std::rc::Rc;
 
 use be_lib_window_system::app::Setup;
-use be_lib_window_system::platform::Surface;
+use be_lib_window_system::platform::{Changed, Surface};
 use be_lib_window_system::window::CursorPixels;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
@@ -11,7 +11,7 @@ use beui_runner::renderer::Renderer;
 use beui_types::{Color32, CursorIcon, Vec2, WindowId};
 
 use crate::present::{
-    Drew, Gpu, GpuSetup, OpenDevice, Presented, Target, create_offscreen, create_pictured,
+    Gpu, GpuSetup, OpenDevice, Presented, Target, create_offscreen, create_pictured,
 };
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -28,7 +28,7 @@ pub struct OffscreenSurface {
 /// screen itself. Once their device is lost they are drawn no more: the platform's session ends.
 pub struct Shows {
     /// Takes the window's picture each time it was drawn, and where that changed it.
-    pub picture: Box<dyn Fn(WindowId, &wgpu::Texture, Drew)>,
+    pub picture: Box<dyn Fn(WindowId, &wgpu::Texture, Changed)>,
     /// Draws an icon at a scale, as `Renderer::cursor` does.
     pub cursor: fn(&GpuSetup, CursorIcon, f32) -> Option<CursorPixels>,
 }
@@ -56,11 +56,7 @@ impl OffscreenSurface {
         format: wgpu::TextureFormat,
         shows: Shows,
     ) -> Result<Self, Box<dyn Error>> {
-        let open_device = OpenDevice {
-            extensions,
-            gpu: None,
-        };
-        let gpu = pollster::block_on(create_pictured(adapter, format, open_device))?;
+        let gpu = create_pictured(adapter, extensions, format)?;
         Ok(Self {
             // Its size comes with the first display.
             target: Target::offscreen(&gpu, 0, 0),
@@ -84,6 +80,10 @@ impl Renderer for OffscreenSurface {
     }
 
     fn lose_device(&mut self) -> bool {
+        // The platform's session ends once it is lost, rather than recovering.
+        if self.shown.is_some() {
+            return false;
+        }
         self.gpu.device.destroy();
         // Its lost callback marks it stale (`Lost::watch`) once the device is polled.
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
@@ -144,9 +144,9 @@ impl Renderer for OffscreenSurface {
             Presented::Again
         );
         if let Some((window, shows)) = &self.shown
-            && let Some((picture, drew)) = self.target.take_drawn()
+            && let Some((picture, changed)) = self.target.take_drawn()
         {
-            (shows.picture)(*window, picture, drew);
+            (shows.picture)(*window, picture, changed);
         }
         again
     }

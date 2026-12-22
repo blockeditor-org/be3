@@ -19,8 +19,16 @@ fn each_screen_shows_its_own_window_at_its_own_scale() {
     let mut right = Screen::new((WIDTH, HEIGHT), Rotation::Normal);
     right.scale = 2.0;
     right.rect = Rect::from_min_size(pos2(32.0, 0.0), vec2(16.0, 12.0));
-    left.show(&gpu, &picture(&gpu, (WIDTH, HEIGHT), RED), None);
-    right.show(&gpu, &picture(&gpu, (WIDTH, HEIGHT), BLUE), None);
+    left.show(
+        &gpu,
+        &picture(&gpu, (WIDTH, HEIGHT), RED),
+        &Changed::Everything,
+    );
+    right.show(
+        &gpu,
+        &picture(&gpu, (WIDTH, HEIGHT), BLUE),
+        &Changed::Everything,
+    );
     let frame = Frame {
         pointer: pos2(42.0, 1.0),
         sprite: Pointer::Sprite {

@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use be_lib_layers::{LayerId, Surface};
+use be_lib_window_system::platform::Changed;
 use beui_draw::compose::{Placed, layer_of};
 use beui_draw::texture_quad::{Pipelines, Quad, Quads};
 
@@ -102,12 +103,12 @@ fn a_moved_popup_is_among_what_changed_where_it_was_and_is() {
         target.present(&mut gpu, Color32::BLACK);
         target.take_drawn().expect("the frame drew").1
     };
-    assert!(matches!(present(0.0, None), present::Drew::Everything));
+    assert!(matches!(present(0.0, None), Changed::Everything));
 
     // The view that placed the popup moves: its document damages where its drawing was and is,
     // and the popup, which reaches past it, is drawn again where it was and is.
     let moved = Region::from(at(0.0)).union(at(16.0).into());
-    let present::Drew::Parts(parts) = present(16.0, Some(moved)) else {
+    let Changed::Parts(parts) = present(16.0, Some(moved)) else {
         panic!("a frame that changes a part names that part");
     };
     for (x, what) in [

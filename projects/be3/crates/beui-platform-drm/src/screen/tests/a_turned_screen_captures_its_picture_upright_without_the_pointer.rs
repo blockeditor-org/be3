@@ -12,7 +12,7 @@ fn a_turned_screen_captures_its_picture_upright_without_the_pointer() {
     );
     let shown = picture(&gpu, screen.picture(), RED);
     fill(&gpu, &shown, [0, 0, 4, 4], BLUE);
-    screen.show(&gpu, &shown, None);
+    screen.show(&gpu, &shown, &Changed::Everything);
     let frame = Frame {
         pointer: pos2(12.0, 20.0),
         sprite: Pointer::Sprite {

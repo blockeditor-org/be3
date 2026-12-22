@@ -1,3 +1,4 @@
+use be_lib_window_system::platform::Changed;
 use beui::{Rect, Vec2, vec2};
 use smithay::utils::{Physical, Rectangle};
 
@@ -18,14 +19,14 @@ pub enum Pointer<'a> {
 pub type Damage = Option<Vec<Rectangle<i32, Physical>>>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Drawn {
+enum Extent {
     #[default]
     Nothing,
     Area(Rectangle<i32, Physical>),
     Everything,
 }
 
-impl Drawn {
+impl Extent {
     fn of(damage: &Damage) -> Self {
         match damage {
             None => Self::Everything,
@@ -78,9 +79,9 @@ pub struct Screen {
     changed: Damage,
     pub cursor: bool,
     drawn_cursor: Option<Rectangle<i32, Physical>>,
-    last: Drawn,
-    hurried: Option<Drawn>,
-    settling: Drawn,
+    last: Extent,
+    hurried: Option<Extent>,
+    settling: Extent,
 }
 
 impl Screen {
@@ -97,9 +98,9 @@ impl Screen {
             changed: None,
             cursor: false,
             drawn_cursor: None,
-            last: Drawn::Nothing,
+            last: Extent::Nothing,
             hurried: None,
-            settling: Drawn::Nothing,
+            settling: Extent::Nothing,
         }
     }
 
@@ -138,9 +139,9 @@ impl Screen {
         self.changed = None;
     }
 
-    /// Shows `texture`, the picture of its window, which changed in `parts` of its pixels
-    /// (`[x, y, width, height]`) since it was last handed over, or everywhere.
-    pub fn show(&mut self, gpu: &Gpu, texture: &wgpu::Texture, parts: Option<&[[u32; 4]]>) {
+    /// Shows `texture`, the picture of its window, which `changed` there since it was last handed
+    /// over.
+    pub fn show(&mut self, gpu: &Gpu, texture: &wgpu::Texture, changed: &Changed) {
         if self
             .shown
             .as_ref()
@@ -153,7 +154,7 @@ impl Screen {
             self.changed = None;
             return;
         }
-        let Some(parts) = parts else {
+        let Changed::Parts(parts) = changed else {
             self.changed = None;
             return;
         };
@@ -196,8 +197,15 @@ impl Screen {
             (y + height) as f32 / size.y * covers.y,
         ];
         if covers != size {
-            // Scaled, each pixel is blended with those beside it.
-            part = [part[0] - 1.0, part[1] - 1.0, part[2] + 1.0, part[3] + 1.0];
+            // Scaled, each pixel is blended with those beside it: the picture's where it is
+            // enlarged, which reach a whole one of them further.
+            let reach = vec2((covers.x / size.x).max(1.0), (covers.y / size.y).max(1.0));
+            part = [
+                part[0] - reach.x,
+                part[1] - reach.y,
+                part[2] + reach.x,
+                part[3] + reach.y,
+            ];
         }
         self.within_panel(self.on_panel(part))
     }
@@ -227,7 +235,7 @@ impl Screen {
             .as_ref()
             .is_none_or(|changed| !changed.is_empty())
             || self.cursor
-            || self.settling != Drawn::Nothing
+            || self.settling != Extent::Nothing
     }
 
     pub fn draw(
@@ -279,7 +287,7 @@ impl Screen {
         }
         self.drawn_cursor = cursor;
         self.cursor = false;
-        self.last = Drawn::of(&damage);
+        self.last = Extent::of(&damage);
         if let Some(hurried) = &mut self.hurried {
             *hurried = hurried.union(self.last);
         }
