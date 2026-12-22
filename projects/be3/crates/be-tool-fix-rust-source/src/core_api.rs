@@ -1,24 +1,17 @@
 use ra_ap_syntax::ast::{self, AstNode, HasAttrs, HasModuleItem, HasName, HasVisibility};
 use ra_ap_syntax::{SourceFile, SyntaxNode};
 
-pub(crate) const CORE_FILES: [&str; 8] = [
+pub(crate) const CORE_FILES: [&str; 4] = [
     "projects/be3/crates/beui-view/src/native/",
     "projects/be3/crates/beui-view/src/native.rs",
     "projects/be3/crates/beui-view/src/html/",
     "projects/be3/crates/beui-view/src/html.rs",
-    "projects\\be3\\crates\\beui-view\\src\\native\\",
-    "projects\\be3\\crates\\beui-view\\src\\native.rs",
-    "projects\\be3\\crates\\beui-view\\src\\html\\",
-    "projects\\be3\\crates\\beui-view\\src\\html.rs",
 ];
 
-const FACADES: [&str; 6] = [
+const FACADES: [&str; 3] = [
     "projects/be3/crates/beui/src/",
     "projects/be3/crates/beui-documents/src/",
     "projects/be3/crates/beui-view/src/",
-    "projects\\be3\\crates\\beui\\src\\",
-    "projects\\be3\\crates\\beui-documents\\src\\",
-    "projects\\be3\\crates\\beui-view\\src\\",
 ];
 
 const ONE_CORE_MODULES: [(&str, &str, &str); 4] = [
@@ -48,8 +41,6 @@ pub(crate) fn core_api_violations(tree: &SourceFile, source: &str, relative: &st
     if !FACADES.iter().any(|facade| relative.starts_with(facade))
         || relative.contains("/tests/")
         || relative.ends_with("/tests.rs")
-        || relative.contains("\\tests\\")
-        || relative.ends_with("\\tests.rs")
     {
         return Vec::new();
     }
@@ -77,9 +68,8 @@ fn visit(
     for item in items {
         let chosen = chosen || chooses_core(&item);
         let name = item_name(&item);
-        let normalized = relative.replace('\\', "/");
         if ONE_CORE_MODULES.iter().any(|(file, allowed, _)| {
-            *file == normalized && exported(&item).as_deref() == Some(*allowed)
+            *file == relative && exported(&item).as_deref() == Some(*allowed)
         }) {
             continue;
         }

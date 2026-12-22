@@ -1,3 +1,4 @@
+use beui::canvas::Overlay;
 use beui::pos2;
 use beui::styled::LayerPolicy;
 use beui::styled::Root;

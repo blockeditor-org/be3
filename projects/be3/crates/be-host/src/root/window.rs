@@ -17,6 +17,7 @@ use be_wasm_host::PresentedTexture;
 use be_wasm_root_host::Root;
 use beui::LayerLevel;
 use beui::WindowHandle;
+use beui::canvas::Drawing;
 use beui::native::painting::{Painting, Paints, Pixels};
 use beui::native::texture_quad::{Pipelines, Quad, Quads};
 use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};

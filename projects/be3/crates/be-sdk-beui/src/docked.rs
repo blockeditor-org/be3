@@ -1,4 +1,5 @@
 use be_lib_stable_hash::HashMap;
+use beui::canvas::{Canvas, CanvasItem, Portal};
 use beui::styled::{MenuNode, menu_action};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -315,7 +316,7 @@ pub(crate) fn DockedTabBody(tabs: Rc<DockedTabs>, tab: u64) -> NodeId {
     view! {
         <beui::styled::List spacing=beui::styled::Space::None>
             <ListItem grow=1.0>
-                <beui::styled::Portal node={node} />
+                <beui::canvas::Portal node={node} />
             </ListItem>
         </beui::styled::List>
     }
@@ -580,7 +581,7 @@ impl ProtocolLink {
 
 #[component]
 fn MeasuredBar(body: NodeId, tab: TabId, sizes: Signal<HashMap<TabId, beui::Vec2>>) -> NodeId {
-    use beui::styled::{Canvas, CanvasItem, List, Portal, Space};
+    use beui::styled::{List, Space};
     let measured = measure(body);
     create_effect(move || {
         let Some(size) = measured.get().map(|measured| measured.size) else {

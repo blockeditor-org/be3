@@ -11,12 +11,6 @@ Single widgets are already close to the bar: Checkbox, Switch, Select, Tree, Tab
 `DialogAction` roles, and menus as `MenuNode` data would port almost unchanged. What blocks a port
 is everything around them.
 
-**Primitives and faces leak through styled:**
-- `beui-components-styled/src/lib.rs` re-exports `Canvas`, `CanvasItem`, `Drawing`,
-  `Interactive`, `Layer`, `Overlay`, `Portal`, `Offset`, `VirtualList` and `ListItem`.
-- The source lint rejects only the path `beui::primitives`, so outside crates use those names
-  through `styled::*`: `CanvasItem` 143 times, `Interactive` 76, `Drawing` 55.
-
 **Apps assemble layout by hand,** with `Frame` as a CSS box (width, height, padding, fill,
 radius, border, translate, rotate, opacity):
 - 437 `<Frame`s, 1097 `<List`s, 760 `spacing=`, 128 `Size::Custom` and 221 private token consts;
@@ -33,7 +27,7 @@ radius, border, translate, rotate, opacity):
   `MenuRows`, `TableRow`. Two roles stay apart
   (projects/be3/decisions/an_action_row_and_a_list_row_stay_two_components.md): an action row does something
   (a button shaped as a row), a list row is an item selected in a list or collection. The rest
-  are repeats within one of those roles, or faces;
+  are repeats within one of those roles;
 - 5 toolbars: `ToolPill`, `ActionBar`, `FormatBar`, be-sdk-beui's `Toolbar` and the dock's bar
   surface;
 - 5 single choices: `RadioGroup`, `SegmentedControl`, `Tabs`, `Select`, `Collapsing`.
@@ -50,9 +44,6 @@ radius, border, translate, rotate, opacity):
 
 ## Done means
 
-- Outside beui's crates, `unstyled::` and the primitives are reachable only through `beui::canvas`,
-  enabled per crate; the lint checks it. Canvas, map, game, video timeline and presentation
-  surfaces use it; nothing else needs it.
 - New semantic components replace what apps rebuild, and the app code that rebuilt them is gone:
   - for the list-row role, `ItemList` and `Item` (label, detail, glyph, an accessory: check,
     value; `on_activate`), replacing `ListRow`. A selectable `ItemList` is a `Collection` in its
@@ -132,7 +123,7 @@ radius, border, translate, rotate, opacity):
 9. **`EmptyState`,** and moving be-app-settings onto the settings components left. Depends on:
    step 5.
 10. **Guides.** `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md`
-    describe the API of intent. Depends on: steps 1 to 9.
+    describe the API of intent. Depends on: steps 5 to 9.
 
 ## Kept
 

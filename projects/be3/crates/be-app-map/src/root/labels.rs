@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::CanvasItem;
 use beui::Overflow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

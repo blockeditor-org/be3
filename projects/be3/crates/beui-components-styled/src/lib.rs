@@ -91,10 +91,9 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{
     ChoiceOption, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,
-    MenuThen, PanZoom, PanZoomHandle, PanZoomView, PointerLock, PointerLockHandle, PopoverHandle,
-    Prose, ProseLine, RemoteTextCursor, ScrollAnchor, SliderScale, SyntaxColors, TextAreaColors,
-    TextAreaState, TextWidget, TileDragOver, TileDrop, TreeDragOver, TreeDrop, TreeItem,
-    container_size, narrower_than,
+    MenuThen, PointerLock, PointerLockHandle, PopoverHandle, Prose, ProseLine, RemoteTextCursor,
+    ScrollAnchor, SliderScale, SyntaxColors, TextAreaColors, TextAreaState, TextWidget,
+    TileDragOver, TileDrop, TreeDragOver, TreeDrop, TreeItem, container_size, narrower_than,
 };
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
 pub use beui_components_unstyled::{
@@ -103,7 +102,7 @@ pub use beui_components_unstyled::{
 pub use beui_components_unstyled::{GlideApi, GlideHold};
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back};
-pub use beui_components_unstyled::{Modality, Overlay, use_modal};
+pub use beui_components_unstyled::{Modality, use_modal};
 pub use beui_components_unstyled::{PaletteItem, PaletteItems, PaletteScore};
 pub use beui_components_unstyled::{
     Parting, PartingGap, PartingItem, ReorderHandle, ReorderItemHandle, ReorderMove,
@@ -111,8 +110,7 @@ pub use beui_components_unstyled::{
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
 pub use beui_components_unstyled::{emoji_completer, search_emoji};
 pub use beui_view::primitives::{
-    Backdrop, Break, Canvas, CanvasItem, Drawing, GridCell, Interactive, KeepAlive, Kept, Layer,
-    Layers, ListItem, Offset, Portal, TextChild, TextItem, VirtualList,
+    Break, GridCell, KeepAlive, Kept, Layers, ListItem, TextChild, TextItem, VirtualList,
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;

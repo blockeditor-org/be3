@@ -1,4 +1,5 @@
 use super::*;
+use crate::primitives::Offset;
 
 const ROWS: usize = 10;
 const BELOW: f32 = 1000.0;
