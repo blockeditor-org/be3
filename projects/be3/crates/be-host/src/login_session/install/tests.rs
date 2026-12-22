@@ -15,15 +15,19 @@ fn scratch(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("be-host-{name}-{}", uuid::Uuid::new_v4()))
 }
 
+/// The index of a build whose one app is `notes.wasm`.
+const NOTES: &str = r#"[{"id":"notes","manifest":"{\"entry_point\":\"notes.wasm\"}"}]"#;
+
 fn build(source: &Path) {
     std::fs::create_dir_all(source.join("data/notes/files")).unwrap();
     std::fs::write(source.join(EXECUTABLE), "be-host").unwrap();
-    std::fs::write(source.join("apps.json"), "[]").unwrap();
+    std::fs::write(source.join(APPS), NOTES).unwrap();
+    std::fs::write(source.join(crate::root::BE_ROOT), "root").unwrap();
     std::fs::write(source.join("notes.wasm"), "notes").unwrap();
     std::fs::write(source.join("data/notes/files/readme.txt"), "hello").unwrap();
     std::fs::write(
         source.join(LIST),
-        "apps.json\nbe-host\ndata/notes/files/readme.txt\nnotes.wasm\n",
+        "apps.json\nbe-host\nbe_root.wasm\ndata/notes/files/readme.txt\nnotes.wasm\n",
     )
     .unwrap();
 }

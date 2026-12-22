@@ -29,7 +29,7 @@ type modules and the wasm app tests. V8 compiles a module when
 it loads (Liftoff, then TurboFan on hot code); each module's bytes are
 compiled once per process and shared between isolates as a
 `v8::CompiledWasmModule`. Libraries are trimmed as they load to the exports
-the staged modules import (`library-imports.txt`, `be_wasm_host::keep_exports`), since V8 wraps
+the staged modules import (`library-imports.txt`) and those the module that links them does, since V8 wraps
 every export of an instance. What TurboFan optimised is kept in a code cache
 (`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`; tests
 run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is

@@ -118,6 +118,9 @@ pub struct Host {
     /// Reaches the page's sound for an instance granted it: natively the grant is the output.
     #[cfg(target_arch = "wasm32")]
     pub sound: web::ReachSound,
+    /// Reaches the files workers for an instance granted files.
+    #[cfg(target_arch = "wasm32")]
+    pub files: be_wasm_guest_host::web::ReachFiles,
 }
 
 /// Reads a file shipped with the host by its path (`shipped_path`).

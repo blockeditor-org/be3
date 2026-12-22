@@ -20,7 +20,7 @@ mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel;
 mod two_be_hosts_in_process_stepped_in_turn_keep_their_notices_apart;
 
-/// The root built on be-sdk-root (projects/be3/crates/be-sdk-root-testing), staged as an app.
+/// The root built on be-sdk-root (projects/be3/crates/be-sdk-root-testing).
 const ROOT: &str = be_sdk_root_testing::ENTRY;
 
 /// Frames the stack's instance is given to start, add the account and open its organization.

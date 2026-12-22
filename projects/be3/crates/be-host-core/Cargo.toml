@@ -29,6 +29,7 @@ be-wasm-host-types = { path = "../be-wasm-host-types" }
 uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [dev-dependencies]
+be-host-staged = { path = "../be-host-staged" }
 be-host-testing = { path = "../be-host-testing" }
 
 [lints]

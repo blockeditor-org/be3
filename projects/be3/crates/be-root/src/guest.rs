@@ -781,11 +781,13 @@ impl Root {
             }
         }
         // What it spawns from here on it finds among the files shipped with its host.
-        if let Err(why) = be_sdk_root::staged::read().await {
-            match background {
-                true => eprintln!("be-root: the staged apps could not be read: {why}"),
-                false => self.toast_failure("The apps could not be found", &why),
+        while let Err(why) = be_sdk_root::staged::read().await {
+            if background {
+                eprintln!("be-root: the staged apps could not be read: {why}");
+                break;
             }
+            self.retry_failure("The apps could not be found", &why)
+                .await;
         }
         be_wasm_ops::guest::spawn(self.clone().run_stack());
         if !background {

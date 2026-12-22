@@ -28,6 +28,10 @@
 // directory of the origin private file system (`directory`), named as each guest
 // sees it (`preopen`, `/data`), so two live guests granted it reach the same
 // files through the same handles, as natively they reach the one directory.
+// A guest that spawns others hands them directories inside its own, so they are
+// answered here too, through a port each spawner reaches this worker by (`nest`):
+// a spawner and what it spawned hold one file open together, as natively, which
+// two workers, each with sync access handles of its own, could not.
 // Since a guest's memory is never shared, what its calls point at is in a
 // window of shared memory its wasi.js copies through (guestForward), which this
 // worker makes for each guest in the memory's place. Each caller has its own
@@ -68,6 +72,9 @@ const PREOPEN = 3;
 // preopened directory by, its memory (or the window standing in for it), and its
 // descriptors.
 let preopenName = new TextEncoder().encode("/");
+// How many of a path's parts name its preopened directory, which `..` does not
+// leave.
+let own = 0;
 
 // Sync access handles kept open with no descriptor on them. Each holds the
 // file open, so the least recently used are closed beyond this many.
@@ -76,14 +83,20 @@ const IDLE_HANDLES = 256;
 /** @type {WebAssembly.Memory | {buffer: SharedArrayBuffer} | null} */
 let memory = null;
 
-// One caller this worker answers: be-host's own worker, or a guest.
+// One caller this worker answers: be-host's own worker, or a guest, whose
+// preopened directory is at `parts` under the root.
 class Caller {
-    constructor(preopen) {
+    constructor(preopen, parts = []) {
+        this.own = parts.length;
+        // The guests it spawned, by the id it names each by, and the ports it asks
+        // for them through.
+        this.guests = new Map();
+        this.ports = [];
         this.preopenName = new TextEncoder().encode(preopen);
         this.memory = null;
         this.ready = new Promise((resolve) => (this.bound = resolve));
         // Descriptors from 4 up; 3 is the preopened root.
-        this.descriptors = new Map([[PREOPEN, { kind: "directory", parts: [] }]]);
+        this.descriptors = new Map([[PREOPEN, { kind: "directory", parts }]]);
         this.next = PREOPEN + 1;
         this.gone = false;
     }
@@ -94,7 +107,7 @@ class Caller {
     }
 }
 
-// The guests served, by the id the page names each by.
+// The guests the page started, by the id it names each by.
 /** @type {Map<number, {caller: Caller, control: Int32Array}>} */
 const guests = new Map();
 
@@ -234,14 +247,18 @@ let nextDescriptor = PREOPEN + 1;
 // Makes `caller` the one the calls answer.
 function enter(caller) {
     preopenName = caller.preopenName;
+    own = caller.own;
     memory = caller.memory;
     descriptors = caller.descriptors;
     nextDescriptor = caller.next;
 }
 
-// `caller` left (its guest stopped): what it held open is let go of.
-function leave(caller) {
+// A guest left (it stopped): what it and those it spawned held open is let go of.
+function leave({ caller, control }) {
     caller.gone = true;
+    for (const port of caller.ports) port.close();
+    for (const spawned of caller.guests.values()) leave(spawned);
+    caller.guests.clear();
     for (const found of caller.descriptors.values()) {
         if (found.kind === "file") {
             found.held.open -= 1;
@@ -249,6 +266,7 @@ function leave(caller) {
     }
     caller.descriptors.clear();
     closeIdle();
+    Atomics.notify(control, CONTROL.STATE);
 }
 
 function keyOf(parts) {
@@ -270,7 +288,7 @@ function resolved(base, path) {
             continue;
         }
         if (part === "..") {
-            parts.pop();
+            if (parts.length > own) parts.pop();
         } else {
             parts.push(part);
         }
@@ -473,7 +491,7 @@ const calls = {
             return EEXIST;
         }
         if (!found) {
-            if (!(oflags & OFLAGS_CREAT) || oflags & OFLAGS_DIRECTORY || parts.length === 0) {
+            if (!(oflags & OFLAGS_CREAT) || oflags & OFLAGS_DIRECTORY || parts.length === own) {
                 return ENOENT;
             }
             const parent = await directory(parts.slice(0, -1));
@@ -689,7 +707,7 @@ const calls = {
 
     async path_create_directory(fd, path, pathLength) {
         const parts = pathAt(fd, path, pathLength);
-        if (parts.length === 0 || (await entry(parts))) {
+        if (parts.length === own || (await entry(parts))) {
             return EEXIST;
         }
         await (await directory(parts.slice(0, -1))).getDirectoryHandle(parts[parts.length - 1], {
@@ -704,7 +722,7 @@ const calls = {
         if (!found) {
             return ENOENT;
         }
-        if (found.kind !== "directory" || parts.length === 0) {
+        if (found.kind !== "directory" || parts.length === own) {
             return ENOTDIR;
         }
         await (await directory(parts.slice(0, -1))).removeEntry(parts[parts.length - 1]);
@@ -728,7 +746,7 @@ const calls = {
     async path_rename(fd, path, pathLength, toFd, toPath, toPathLength) {
         const from = pathAt(fd, path, pathLength);
         const to = pathAt(toFd, toPath, toPathLength);
-        if (from.length === 0 || to.length === 0) {
+        if (from.length === own || to.length === own) {
             return EBUSY;
         }
         const found = await entry(from);
@@ -863,15 +881,16 @@ async function openRoot() {
     }
 }
 
-// The root, then `directory` under it (path components joined by "/", made if
-// need be).
-async function openDirectory(directory) {
+function split(path) {
+    return path.split("/").filter((part) => part !== "");
+}
+
+// Opens the root at `parts` of the origin private file system, made if need be.
+async function openDirectory(parts) {
     const opened = await openRoot();
-    let at = opened.root;
-    for (const part of directory.split("/").filter((part) => part !== "")) {
-        at = await at.getDirectoryHandle(part, { create: true });
-    }
-    return { root: at, persistent: opened.persistent };
+    root = opened.root;
+    root = await directory(parts, true);
+    return opened.persistent;
 }
 
 // be-host's own worker's caller: the page hands this worker its channel and,
@@ -879,55 +898,73 @@ async function openDirectory(directory) {
 let host = null;
 const hostCaller = () => (host ??= new Caller("/"));
 // Whether `root` was opened, or why it could not be, once the first message said
-// which directory.
+// which directory, and its parts.
 let opening = null;
+let rootParts = [];
+
+// be-host's page hands this worker the channel it made (`control` and `args`) and
+// its memory.
+async function serveHost({ control, args }) {
+    opening ??= openDirectory(rootParts);
+    const persistent = await opening;
+    self.postMessage({ ready: true, persistent });
+    serve(hostCaller(), new Int32Array(control), new BigInt64Array(args));
+}
+
+// Whoever starts guests, the page or, for those it spawned, a guest, asks for them by the ids
+// it names them by among its `guests`: to answer one's calls (`port`), to answer those of the
+// guests it spawns, which its worker asks for through `nest`, or to let go of one (`leave`).
+async function serveGuests(guests, { port, nest, leave: left, guest, directory: path, preopen }) {
+    if (left !== undefined) {
+        const found = guests.get(left);
+        guests.delete(left);
+        if (found) {
+            await turn;
+            leave(found);
+        }
+        return;
+    }
+    if (nest) {
+        const caller = guests.get(guest)?.caller;
+        caller?.ports.push(nest);
+        nest.onmessage = (event) => caller && serveGuests(caller.guests, event.data);
+        return;
+    }
+    // The first names the directory this worker's root is; every other names it, or one inside
+    // it. `port` reaches the guest's worker, which the channel made here goes through, with the
+    // window that stands in for the guest's memory: only once the directory is open, or the
+    // reason it cannot be, which fails the guest's start rather than leave its first file call
+    // waiting for a worker that never serves it.
+    if (opening === null) {
+        rootParts = split(path);
+        opening = openDirectory(rootParts);
+    }
+    const parts = split(path).slice(rootParts.length);
+    const caller = new Caller(preopen, parts);
+    const control = new Int32Array(new SharedArrayBuffer(CONTROL.WORDS * 4));
+    const args = new BigInt64Array(new SharedArrayBuffer(CONTROL.ARGUMENTS * 8));
+    guests.set(guest, { caller, control });
+    try {
+        await opening;
+        await directory(parts, true);
+    } catch (error) {
+        port.postMessage({ error: `the directory ${path} could not be opened: ${error?.message ?? error}` });
+        port.close();
+        return;
+    }
+    const window = new SharedArrayBuffer(WINDOW);
+    port.postMessage({ control: control.buffer, args: args.buffer, window });
+    port.close();
+    caller.bind({ buffer: window });
+    serve(caller, control, args);
+}
 
 self.onmessage = async (event) => {
     if (event.data.memory) {
         hostCaller().bind(event.data.memory);
-        return;
+    } else if (event.data.control) {
+        await serveHost(event.data);
+    } else {
+        await serveGuests(guests, event.data);
     }
-    if (event.data.leave !== undefined) {
-        const guest = guests.get(event.data.leave);
-        guests.delete(event.data.leave);
-        if (guest) {
-            await turn;
-            leave(guest.caller);
-            Atomics.notify(guest.control, CONTROL.STATE);
-        }
-        return;
-    }
-    // be-host's page hands this worker the channel it made (control and args); a guest's page
-    // side hands it a port to the guest's worker instead (`guest`, its id), through which it
-    // sends the channel it makes, with the window that stands in for the guest's memory. Every
-    // message names the same directory, which the first opens.
-    // The channel goes to a guest only once the directory is open, or the reason
-    // it cannot be, which fails the guest's start rather than leave its first
-    // file call waiting for a worker that never serves it.
-    const { port, guest, directory = "", preopen = "/" } = event.data;
-    opening ??= openDirectory(directory);
-    let opened;
-    try {
-        opened = await opening;
-    } catch (error) {
-        const message = `the directory ${directory} could not be opened: ${error?.message ?? error}`;
-        if (!port) throw new Error(message);
-        port.postMessage({ error: message });
-        port.close();
-        return;
-    }
-    root = opened.root;
-    const caller = port ? new Caller(preopen) : hostCaller();
-    let { control, args } = event.data;
-    if (port) {
-        control = new SharedArrayBuffer(CONTROL.WORDS * 4);
-        args = new SharedArrayBuffer(CONTROL.ARGUMENTS * 8);
-        const window = new SharedArrayBuffer(WINDOW);
-        port.postMessage({ control, args, window });
-        port.close();
-        caller.bind({ buffer: window });
-        guests.set(guest, { caller, control: new Int32Array(control) });
-    }
-    self.postMessage({ ready: true, persistent: opened.persistent });
-    serve(caller, new Int32Array(control), new BigInt64Array(args));
 };

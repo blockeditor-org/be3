@@ -14,8 +14,9 @@ module's, and a module from bytes may be granted what any other is.
   app's files lie is be-sdk-manifest's `staged`, which `be`, whose host components run natively,
   reads them by too (be-host-staged).
 - **A root is any module.** It has no flag and be-host checks none: one that is no root is refused
-  as it links or starts. A root that is staged as an app is (be-root, a test's) has a manifest that
-  declares no editor and no block type, as an app may.
+  as it links or starts. be-root, the block stack's instance and a test's root are staged as
+  modules (be-tool-package's `--module`), with no manifest: an app is one that declares an editor
+  or a block type, and a manifest that declares neither is reported as one that does not parse is.
 - **A name stands for bytes the host reads itself.** The instance's host reads the module and its
   libraries, by hash once per process natively. On the web the name is a URL, which the instance's
   own worker fetches and compiles with `compileStreaming`: nothing of it crosses the page's thread,
@@ -29,8 +30,9 @@ module's, and a module from bytes may be granted what any other is.
 - **The native host trims libraries as it loads them**, to the names `library-imports.txt` lists,
   which the build's stage writes from the modules it staged: V8 makes an object for every export of
   every instance, and the base library exports tens of thousands. A shipped module's imports are
-  all in the list. One from bytes that needs a name outside it is told which when it links. The
-  web, which never trimmed, still does not.
+  all in the list, so all share one compile of a library. One from bytes that needs a name outside
+  it links too, against a compile of its own with that name kept. The web, which never trimmed,
+  still does not.
 
 ## Why
 
@@ -38,6 +40,17 @@ module's, and a module from bytes may be granted what any other is.
   host that finds apps and reads manifests is one that runs only be3's.
 - One kind of source is one path to load, cap, grant and test. A download, a generator or a file
   gives bytes, and what runs them asks for no loader the host plugs in.
+
+## What it costs
+
+Nothing measurable against the host that found and read the apps itself, release builds in the dev
+workspace (December 2026):
+
+- Natively, 11 restarts each: settled at a median of 4.9 s (4.8 s before), 795 MB of anonymous
+  memory once settled (800 MB before) and a peak of 1060 MB (as before), for 8.6 to 10.1 s of CPU.
+- On the web, 13 reloads each, side by side: 8 s to settle alone and 22 s with both pages at once,
+  as before; the renderer and its workers held 449 to 482 MB (450 to 496 MB before). The compile
+  cache and the page's own thread were not measured apart.
 
 ## Rejected
 

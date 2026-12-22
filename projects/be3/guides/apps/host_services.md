@@ -377,9 +377,8 @@ which an editor makes a block of the type that takes it with
 `be_host_stack::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
-(`list-data`, `read-data`; `host.read-data`, which the host reads with
-be-host-staged's `read_data`, as its own editors' are: a guest fetches
-no app). The instance asks it for what an
+(`list-data`, `read-data`, which the root reads among the files shipped with
+the host, `host.read-file`). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
 export saved, an import picked), each step (`StackEditors::ask_platform`, from
 `instance_services::Services`). The host works out the app a dialog is for from

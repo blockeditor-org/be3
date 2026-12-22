@@ -1755,6 +1755,7 @@ dependencies = [
  "be-host-base",
  "be-host-settings",
  "be-host-stack",
+ "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
  "be-sdk-manifest",

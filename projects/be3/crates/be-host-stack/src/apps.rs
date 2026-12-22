@@ -212,6 +212,19 @@ pub fn offered_levels(content_type: Uuid) -> Vec<be_sdk_manifest::OfferedLevel> 
         .unwrap_or_default()
 }
 
+/// Whether the app `app` remaps input: it has an editor for the remapper block, which names the
+/// module among its data files that does.
+pub fn remaps_input(app: &str) -> bool {
+    let remapper = InputRemapperContent::CONTENT_TYPE.into_bytes();
+    apps().manifests.iter().any(|manifest| {
+        manifest.identity.id == app
+            && manifest
+                .editors
+                .iter()
+                .any(|editor| editor.edits.block_type() == Some(remapper))
+    })
+}
+
 fn described(content_type: Uuid, name: &str, icon: &str, color: [u8; 3]) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
         block_type: content_type.into_bytes(),

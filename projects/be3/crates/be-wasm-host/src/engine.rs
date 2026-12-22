@@ -642,6 +642,20 @@ pub(crate) fn capped_maximum(memory: &Memory, cap: u64) -> Result<u64, String> {
     Ok(memory.maximum.map_or(cap, |maximum| maximum.min(cap)))
 }
 
+/// `bytes` with the memory the module defines, if any, held to `limit` bytes. One it imports is
+/// held to it as it is made (`capped_maximum`).
+pub(crate) fn limited(bytes: Vec<u8>, limit: usize) -> Result<Vec<u8>, String> {
+    for payload in Parser::new(0).parse_all(&bytes) {
+        match payload.map_err(|error| format!("the module is not valid: {error}"))? {
+            Payload::MemorySection(_) => return capped(&bytes, pages(limit)),
+            // The memories come before the exports, and those before the code.
+            Payload::ExportSection(_) | Payload::CodeSectionStart { .. } => break,
+            _ => {}
+        }
+    }
+    Ok(bytes)
+}
+
 fn capped(bytes: &[u8], cap: u64) -> Result<Vec<u8>, String> {
     let invalid =
         |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
