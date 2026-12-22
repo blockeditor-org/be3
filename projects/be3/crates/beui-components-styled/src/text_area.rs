@@ -82,6 +82,7 @@ pub fn TextArea(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] read_only: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
+    #[prop(default = true)] keyboard_on_focus: bool,
     #[prop(default = true)] line_numbers: Prop<bool>,
     #[prop(default = false)] scroll_past_end: bool,
     #[prop(default = true)] find: bool,
@@ -130,6 +131,7 @@ pub fn TextArea(
                             disabled
                             read_only
                             focused
+                            keyboard_on_focus
                             line_numbers
                             scroll_past_end
                             find
