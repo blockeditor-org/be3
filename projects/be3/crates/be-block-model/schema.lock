@@ -393,6 +393,12 @@ struct Session
 struct Sheet
   1 cells
 
+struct Shelf
+  1 size
+  2 label
+  3 owner
+  4 under
+
 struct SnapshotNote
   1 body
 

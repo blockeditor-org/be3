@@ -452,9 +452,14 @@ impl<R: Model> Document<R> {
             return;
         }
         match change {
-            Change::Set { object, field, .. }
-            | Change::SetIf { object, field, .. }
-            | Change::Put { object, field, .. }
+            Change::Set { object, field, .. } | Change::SetIf { object, field, .. } => {
+                index.refresh_field(&self.tree, *object, *field);
+                // A value its type does not read is kept instead.
+                if self.tree.object(*object).is_some_and(Object::is_locked) {
+                    index.refresh(&self.tree, *object);
+                }
+            }
+            Change::Put { object, field, .. }
             | Change::PutIf { object, field, .. }
             | Change::Stamp { object, field, .. } => {
                 index.refresh_field(&self.tree, *object, *field)
