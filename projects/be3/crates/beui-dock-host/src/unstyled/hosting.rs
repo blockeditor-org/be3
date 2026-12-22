@@ -32,12 +32,6 @@ pub use manager::{DockArea, DockWindowActions, holding_area};
 pub use snap::DockSnap;
 use snap::Snapped;
 
-/// Every tab `declaration` describes: its own, then those that host joined docks.
-fn described(declaration: &DockDeclaration) -> impl Iterator<Item = &DockDeclaredTab> {
-    let hosts = declaration.hosts.iter().map(|host| &host.tab);
-    declaration.tabs.iter().chain(hosts)
-}
-
 #[derive(PartialEq)]
 struct Declared {
     declaration: DockDeclaration,
@@ -56,7 +50,7 @@ impl Declared {
                 .collect::<HashMap<_, _>>()
         };
         Self {
-            tabs: described(&declaration).map(|tab| tab.tab).collect(),
+            tabs: declaration.described().map(|tab| tab.tab).collect(),
             dialogs: index(
                 declaration
                     .dialogs
@@ -589,7 +583,7 @@ impl DockHostLink for LocalLink {
         if !changed {
             return;
         }
-        let tabs = described(&declared.declaration);
+        let tabs = declared.declaration.described();
         self.layout.tabs.reconcile(tabs.map(|tab| (tab.tab, tab)));
         self.layout.declared.set(Some(declared));
     }

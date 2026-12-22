@@ -94,6 +94,7 @@ impl Mapping<'_> {
             DockEntry::Group { group, root } => Some(DockEntry::Group {
                 group: DockGroup {
                     key: (self.key)(&group.key),
+                    host: group.host.as_ref().and_then(|host| (self.tab)(host)),
                     ..group.clone()
                 },
                 root: Box::new(self.node(root)),
@@ -284,18 +285,13 @@ impl DockDeclaration {
             .as_ref()
             .map(|main| inward.node(main))
             .unwrap_or_else(|| empty_pane(format!("{prefix}/")));
-        let title = self
-            .tabs
-            .iter()
-            .find(|tab| tab.tab == host)
-            .map(|tab| tab.title.clone())
-            .unwrap_or_default();
         let group = DockEntry::Group {
             group: DockGroup {
                 key: prefix.to_owned(),
                 pinned: true,
+                host: Some(host.clone()),
                 child: Some(child),
-                title,
+                title: String::new(),
             },
             root: Box::new(root),
         };
@@ -319,7 +315,6 @@ impl DockDeclaration {
             false => self.tree.focus.clone(),
         };
         self.tree = DockTree::flatten(&spliced, focus);
-        self.tabs.retain(|tab| tab.tab != host);
         self.tabs.extend(inner.tabs.iter().map(|tab| DockTab {
             tab: tab.tab.clone().through(child),
             key: prefixed(prefix, &tab.key),

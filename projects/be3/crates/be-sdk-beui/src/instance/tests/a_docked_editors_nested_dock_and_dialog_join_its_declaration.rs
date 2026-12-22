@@ -76,11 +76,19 @@ fn a_docked_editors_nested_dock_and_dialog_join_its_declaration() {
         titles.contains(&"Inner 10") && titles.contains(&"Inner 11"),
         "the nested dock's tabs are declared: {titles:?}"
     );
-    assert!(
-        !titles.contains(&"One"),
-        "the tab that holds the nested dock gives way to it: {titles:?}"
-    );
     let nodes = joined.nest().expect("the declaration is valid");
+    let host = DockTabPath::own(1);
+    assert!(
+        !nodes.tabs().contains(&&host),
+        "the tab that holds the nested dock gives way to it"
+    );
+    assert!(
+        nodes
+            .groups()
+            .iter()
+            .any(|group| group.host.as_ref() == Some(&host)),
+        "whose group names it"
+    );
     assert!(
         nodes
             .panes()
