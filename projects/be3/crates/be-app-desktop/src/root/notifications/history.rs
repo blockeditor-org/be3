@@ -25,7 +25,7 @@ pub(crate) fn NotificationList(
     notifications: DesktopNotifications,
     listed: ReadSignal<Vec<Listed>>,
     height: Memo<f32>,
-    popover: PopoverHandle,
+    popover: PopupHandle,
 ) -> NodeId {
     let empty = create_memo(move || listed.with(Vec::is_empty));
     let clear = move || {
@@ -70,7 +70,7 @@ fn NotificationRows(
     notifications: DesktopNotifications,
     listed: ReadSignal<Vec<Listed>>,
     height: Memo<f32>,
-    popover: PopoverHandle,
+    popover: PopupHandle,
 ) -> NodeId {
     view! {
         <Scroll max_length={move || Size::Custom(height.get())}>
@@ -85,7 +85,7 @@ fn NotificationRows(
 fn NotificationRow(
     notifications: DesktopNotifications,
     shown: Listed,
-    popover: PopoverHandle,
+    popover: PopupHandle,
 ) -> NodeId {
     let id = shown.id;
     let activates = shown.activates;

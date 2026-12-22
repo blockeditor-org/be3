@@ -2,9 +2,7 @@ use beui_text_editor_core::{CopyMode, EditorCommand};
 
 use crate::ContextMenu;
 use crate::MenuItem;
-use crate::menu_popup::MenuStyle;
 use crate::{Cursors, TextAreaState};
-use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Rect;
@@ -28,24 +26,18 @@ impl MenuAction {
     }
 }
 
+/// The context menu of the text `state` holds: a `ContextMenu` whose items copy, cut, paste and
+/// select all. What it builds is given what asks for the menu's toolbar over a selection, or
+/// with `None` takes it back; place the menu's popup with `SheetWhen::Never`, as a sheet would
+/// cover the text.
 #[component]
 pub fn TextContextMenu(
     state: TextAreaState,
-    menu: Option<MenuStyle>,
     #[prop(default = false)] masked: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] read_only: Prop<bool>,
-    #[prop(default = 0.0)] child_grow: Prop<f32>,
     #[prop(children)] content: Render<Callback<Option<Rect>>, NodeId>,
 ) -> NodeId {
-    let Some(menu) = menu else {
-        let content = content.call(Callback::new(|_: Option<Rect>| ()));
-        return view! {
-            <List spacing=0.0>
-                <ListItem grow=child_grow>{content}</ListItem>
-            </List>
-        };
-    };
     // A request is for the cursors it was made at, and lapses once they move.
     let requested = create_signal(None::<(Rect, Cursors)>);
     let cursors = state.cursors();
@@ -80,10 +72,7 @@ pub fn TextContextMenu(
     });
     view! {
         <ContextMenu
-            menu
-            child_grow
             disabled={off}
-            selection=true
             toolbar_at
             opens_on_hold=false
             on_toolbar_close={move || requested.set(None)}
@@ -98,9 +87,9 @@ pub fn TextContextMenu(
                     />
                 </ForEach>
             }}
-        >
-            {content.call(open)}
-        </ContextMenu>
+        >|| {
+            content.call(open)
+        }</ContextMenu>
     }
 }
 

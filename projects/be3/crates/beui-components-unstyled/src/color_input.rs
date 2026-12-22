@@ -2,11 +2,12 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color32;
 
-use crate::anchored::AnchoredStyle;
+use crate::anchored::{PopupContent, PopupHandle};
 use crate::color_picker::HexText;
-use crate::popover::{Popover, PopoverHandle};
+use crate::popover::{Popover, PopoverPanel, PopoverPopup, PopoverTrigger};
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::value_drag::ValueDrag;
+use beui_view::primitives::*;
 
 pub struct ColorInputHandle {
     pub swatch: NodeId,
@@ -42,7 +43,7 @@ pub fn ColorInput(
     #[prop(default = true)] alpha: bool,
     on_drag_change: Callback<ValueDrag>,
     swatch: Render<ColorInputSwatchHandle, NodeId>,
-    surface: AnchoredStyle,
+    popup: RenderFn<PopupContent, NodeId>,
     picker: RenderFn<ColorInputPickerHandle, NodeId>,
     field: Render<ColorInputFieldHandle, NodeId>,
     #[prop(children)] content: Render<ColorInputHandle, NodeId>,
@@ -57,21 +58,29 @@ pub fn ColorInput(
                 label if label.is_empty() => "Choose a color".to_owned(),
                 label => format!("Choose {label}"),
             }}
-            icon_only=true
             disabled={disabled}
-            surface
-            trigger={move |trigger: PopupTriggerHandle| swatch.call(ColorInputSwatchHandle {
-                trigger,
-                color: shown,
-            })}
-        >|popover: PopoverHandle| {
-            picker.call(ColorInputPickerHandle {
-                value,
-                alpha,
-                shown: popover.shown,
-                on_drag_change,
-            })
-        }</Popover>
+        >||
+            <List spacing=0.0>
+                <PopoverTrigger icon_only=true>|trigger: PopupTriggerHandle| {
+                    swatch.call(ColorInputSwatchHandle { trigger, color: shown })
+                }</PopoverTrigger>
+                <PopoverPopup>|handle: PopupHandle| {
+                    popup.call(PopupContent {
+                        popup: handle,
+                        content: BuildFn::new(move || view! {
+                            <PopoverPanel>
+                                {picker.call(ColorInputPickerHandle {
+                                    value,
+                                    alpha,
+                                    shown: handle.shown,
+                                    on_drag_change,
+                                })}
+                            </PopoverPanel>
+                        }),
+                    })
+                }</PopoverPopup>
+            </List>
+        </Popover>
     };
     let field_node = field.call(ColorInputFieldHandle {
         hex,

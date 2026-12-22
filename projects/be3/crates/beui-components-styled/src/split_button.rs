@@ -1,13 +1,14 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use accesskit::Role;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
 
 use crate::button::ButtonVariant;
-use crate::context_menu::menu_style;
+use crate::context_menu::MenuFace;
 use crate::text::{Icon, Text};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ButtonHandle, MenuItem, PopupTriggerHandle};
+use beui_components_unstyled::{ButtonHandle, MenuItem, PopupHandle, PopupTriggerHandle};
 use beui_view::reactive::NodeId;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
@@ -35,7 +36,13 @@ pub fn SplitButton(
     items: Children<MenuItem>,
     on_click: Callback<()>,
 ) -> NodeId {
+    let label = create_memo(move || label.get());
     let disabled = create_memo(move || disabled.get());
+    component_accessibility(unstyled::labelled_node(
+        Role::Group,
+        None,
+        label.into_prop(),
+    ));
     let fill = create_memo(move || variant.fill(disabled.get(), false, false));
     view! {
         <Frame
@@ -44,21 +51,30 @@ pub fn SplitButton(
             radius=Radius::Md
             padding=INSET
         >
-            <unstyled::SplitButton
-                label
-                glyph
-                menu_label
-                disabled
-                items
-                menu={menu_style()}
-                main={move |handle: ButtonHandle| view! {
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <unstyled::Button
+                    label={label}
+                    glyph
+                    disabled={disabled}
+                    on_click={on_click}
+                >|handle: ButtonHandle|
                     <MainFace handle variant />
-                }}
-                arrow={move |handle: PopupTriggerHandle| view! {
-                    <ArrowFace handle variant />
-                }}
-                on_click={on_click}
-            />
+                </unstyled::Button>
+                <unstyled::Menu items>||
+                    <List spacing=Space::None>
+                        <unstyled::MenuTrigger
+                            label={menu_label}
+                            icon_only=true
+                            disabled={disabled}
+                        >|handle: PopupTriggerHandle|
+                            <ArrowFace handle variant />
+                        </unstyled::MenuTrigger>
+                        <unstyled::MenuPopup>|popup: PopupHandle|
+                            <MenuFace popup />
+                        </unstyled::MenuPopup>
+                    </List>
+                </unstyled::Menu>
+            </List>
         </Frame>
     }
 }

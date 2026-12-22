@@ -10,7 +10,7 @@ use crate::theme::field_border;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    AnchoredStyle, ChoiceOption, Dropdown, SelectOptionHandle, SelectTriggerHandle, TextInputHandle,
+    ChoiceOption, PopupContent, SelectOptionHandle, SelectTriggerHandle, TextInputHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -77,16 +77,9 @@ where
             option={|handle| view! {
                 <SelectOption handle />
             }}
-            surface={AnchoredStyle::new(
-                |dropdown: Dropdown| view! {
-                    <SelectPopup trigger_width={dropdown.anchor_width()}>
-                        {dropdown.content}
-                    </SelectPopup>
-                },
-                |handle| view! {
-                    <AnchoredSheet handle padding=POPUP_PADDING />
-                },
-            )}
+            popup={|handle: PopupContent| view! {
+                <SelectPopup handle />
+            }}
         />
     }
 }
@@ -199,23 +192,27 @@ where
     }
 }
 
-/// At least `POPUP_WIDTH` wide, and as wide as its trigger where that is wider.
+/// The options in a panel at least `POPUP_WIDTH` wide, and as wide as the trigger where that is
+/// wider, or in a sheet.
 #[component]
-fn SelectPopup(trigger_width: Memo<Option<f32>>, children: Child) -> NodeId {
-    let width = create_memo(move || {
-        let trigger = trigger_width.get().unwrap_or(0.0);
-        Length::Size(Size::Custom(trigger.max(POPUP_WIDTH.px())))
-    });
+fn SelectPopup(handle: PopupContent) -> NodeId {
+    let PopupContent { popup, content } = handle;
+    if popup.sheet {
+        return view! {
+            <AnchoredSheet popup padding=POPUP_PADDING content />
+        };
+    }
+    let width = popup.width(POPUP_WIDTH.px());
     view! {
         <Frame
             @test_id="select.list"
-            width={width}
+            width={move || Length::Size(Size::Custom(width.get()))}
             fill=ColorRole::Surface
             border={Border::DEFAULT}
             radius=Radius::Md
             padding=POPUP_PADDING
         >
-            {children}
+            {content.call()}
         </Frame>
     }
 }

@@ -2878,7 +2878,7 @@ fn FiltersButton() -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
             <KeepAlive>
-                <Popover label="Filters" @test_id="demo.filters">|handle: PopoverHandle|
+                <Popover label="Filters" @test_id="demo.filters">|handle: PopupHandle|
                     <Kept>
                         <FilterPopover handle />
                     </Kept>
@@ -2901,7 +2901,7 @@ fn ShareButton() -> NodeId {
                 .gap(POINTER_REACH as u16)
                 .margin(Space::Md.px() as u16)}
                 @test_id="demo.share"
-            >|_: PopoverHandle|
+            >|_: PopupHandle|
                 <List spacing=Space::Sm>
                     <Text style=TextStyle::HEADING>"Share"</Text>
                     <Text>"Anyone with the link can view."</Text>
@@ -2913,7 +2913,7 @@ fn ShareButton() -> NodeId {
 
 #[sample]
 #[component]
-fn FilterPopover(handle: PopoverHandle) -> NodeId {
+fn FilterPopover(handle: PopupHandle) -> NodeId {
     let close = handle.close;
     view! {
         <List spacing=SECTION_SPACING>

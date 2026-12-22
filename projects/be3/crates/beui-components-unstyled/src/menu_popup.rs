@@ -1,185 +1,150 @@
-use crate::anchored::{
-    Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Dropdown, SheetWhen,
-};
-use crate::button::ButtonHandle;
-use crate::menu::{MenuItem, MenuList, MenuRowHandle, MenuThen};
+use crate::anchored::{Anchored, PopupHandle, SheetWhen};
+use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
+use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
 use beui_view::types::{Pos2, Rect};
 
-#[derive(Clone, Copy)]
-pub struct MenuStyle {
-    spacing: f32,
-    row: RenderFn<MenuRowHandle, NodeId>,
-    panel: RenderFn<NodeId, NodeId>,
-    sheet: Option<(
-        RenderFn<MenuRowHandle, NodeId>,
-        RenderFn<AnchoredSheetHandle, NodeId>,
-    )>,
-    toolbar: Option<(RenderFn<ButtonHandle, NodeId>, RenderFn<NodeId, NodeId>)>,
+/// What the parts of one menu share, found through context: its root is a [`Menu`] or a
+/// `ContextMenu`.
+#[derive(Clone)]
+pub(crate) struct MenuRoot {
+    pub(crate) items: Run<MenuItem>,
+    pub(crate) open: Binding<bool>,
+    pub(crate) at: Binding<Option<Pos2>>,
+    /// What the popup hangs from: the trigger, or what a context menu opens over.
+    pub(crate) anchor: NodeRef,
+    /// Whether that is a trigger, whose presses toggle the menu themselves.
+    pub(crate) triggered: StoredCell<bool>,
+    /// Whether the open menu takes the focus.
+    pub(crate) focusing: Signal<bool>,
+    pub(crate) overlay: NodeRef,
+    pub(crate) list: NodeRef,
 }
 
-impl MenuStyle {
-    pub fn new(
-        spacing: f32,
-        row: impl Fn(MenuRowHandle) -> NodeId + 'static,
-        panel: impl Fn(NodeId) -> NodeId + 'static,
+impl MenuRoot {
+    pub(crate) fn new(
+        items: Children<MenuItem>,
+        open: Binding<bool>,
+        at: Binding<Option<Pos2>>,
     ) -> Self {
         Self {
-            spacing,
-            row: RenderFn::new(row),
-            panel: RenderFn::new(panel),
-            sheet: None,
-            toolbar: None,
+            items: items.into_run(),
+            open,
+            at,
+            anchor: NodeRef::new(),
+            triggered: StoredCell::new(false),
+            focusing: create_signal(true),
+            overlay: NodeRef::new(),
+            list: NodeRef::new(),
         }
     }
 
-    pub fn with_sheet(
-        self,
-        row: impl Fn(MenuRowHandle) -> NodeId + 'static,
-        sheet: impl Fn(AnchoredSheetHandle) -> NodeId + 'static,
-    ) -> Self {
-        Self {
-            sheet: Some((RenderFn::new(row), RenderFn::new(sheet))),
-            ..self
-        }
+    pub(crate) fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a menu"))
     }
 
-    pub fn with_toolbar(
-        self,
-        button: impl Fn(ButtonHandle) -> NodeId + 'static,
-        panel: impl Fn(NodeId) -> NodeId + 'static,
-    ) -> Self {
-        Self {
-            toolbar: Some((RenderFn::new(button), RenderFn::new(panel))),
-            ..self
-        }
-    }
-
-    pub(crate) fn toolbar(
-        &self,
-    ) -> Option<(RenderFn<ButtonHandle, NodeId>, RenderFn<NodeId, NodeId>)> {
-        self.toolbar
-    }
-
-    pub(crate) fn spacing(&self) -> f32 {
-        self.spacing
-    }
-
-    pub(crate) fn parts(&self) -> (RenderFn<MenuRowHandle, NodeId>, RenderFn<NodeId, NodeId>) {
-        (self.row, self.panel)
-    }
-
-    fn sheet(
-        &self,
-    ) -> Option<(
-        RenderFn<MenuRowHandle, NodeId>,
-        RenderFn<AnchoredSheetHandle, NodeId>,
-    )> {
-        self.sheet
+    /// The menu's own items as a level, whose list has the keyboard while `active`.
+    fn level(&self, active: Prop<bool>) -> Level {
+        let open = self.open;
+        let choose = Callback::new(move |then: MenuThen| {
+            if then == MenuThen::Close {
+                open.set(false);
+            }
+        });
+        Level::new(self.items.clone(), active, choose)
     }
 }
 
+/// The root of a menu of `items`, which lays out nothing itself. Among what it builds are a
+/// `MenuTrigger` and a [`MenuPopup`], whose face places a `MenuList`; or, for a menu laid out in
+/// place, the `MenuList` itself, which has the keyboard while `open`.
+///
+/// Opened `at` a point, the popup lies there rather than beside the trigger. Choosing an item
+/// closes every level (unless its `MenuThen` says otherwise), as a press outside does.
 #[component]
-pub fn MenuPopup(
-    items: Run<MenuItem>,
-    menu: MenuStyle,
-    anchor: Prop<OverlayAnchor>,
+pub fn Menu(
+    items: Children<MenuItem>,
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
-    #[prop(default = Placement::Menu)] placement: Prop<Placement>,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId {
+    let root = MenuRoot::new(items, open, at);
+    provide_context(root.level(open.into_prop()));
+    provide_context(root);
+    content.call()
+}
+
+/// What the menu it is placed in opens, as `Anchored` places it beside `anchor` (without one, the
+/// trigger, or what a context menu opens over). Its face frames a `MenuList`, in a sheet where
+/// the handle says so. It is built when the menu opens and dropped once its close has finished
+/// leaving, so a closed menu costs nothing.
+#[component]
+pub fn MenuPopup(
+    anchor: Option<Prop<OverlayAnchor>>,
+    /// `Placement::BELOW_START` for a menu that must keep clear of what it opened from, such as a
+    /// bar or its grip.
+    #[prop(default = Placement::Menu)]
+    placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
-    #[prop(default = true)] focusing: Prop<bool>,
-    #[prop(default = NodeRef::new())] overlay: NodeRef,
-    #[prop(default = NodeRef::new())] content: NodeRef,
-    trigger: Option<NodeRef>,
-    #[prop(default = Callback::default())] on_gone: Callback<()>,
-) -> NodeId {
-    let (row, panel) = menu.parts();
-    let spacing = menu.spacing();
-    let bounds = create_memo(move || bounds.get());
-    let dropdown = RenderFn::new(move |dropdown: Dropdown| panel.call(dropdown.content));
-    let (sheet_row, style, sheet) = match menu.sheet() {
-        Some((sheet_row, sheet_panel)) => (
-            sheet_row,
-            AnchoredStyle {
-                dropdown,
-                sheet: sheet_panel,
-            },
-            sheet,
-        ),
-        None => (
-            row,
-            AnchoredStyle {
-                dropdown,
-                sheet: RenderFn::new(|handle: AnchoredSheetHandle| handle.content.call()),
-            },
-            Prop::Static(SheetWhen::Never),
-        ),
-    };
-    let choose = Callback::new(move |then: MenuThen| {
-        if then == MenuThen::Close {
-            open.set(false);
+    /// Filled with the popup's overlay while the menu is built.
+    overlay: Option<NodeRef>,
+    #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
+) -> DynamicSegment<ListItem> {
+    let root = MenuRoot::of("MenuPopup");
+    let MenuRoot {
+        open,
+        at,
+        triggered,
+        focusing,
+        ..
+    } = root;
+    let overlay = overlay.unwrap_or(root.overlay);
+    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(root.anchor)));
+    let trigger = triggered.get().then_some(root.anchor);
+    let built = create_signal(false);
+    create_effect(move || {
+        if open.get() {
+            untrack(|| built.set(true));
+        }
+    });
+    let gone = Callback::new(move |()| {
+        if built.is_alive() && !open.get_untracked() {
+            built.set(false);
         }
     });
     view! {
-        <Anchored
-            style
-            anchor
-            at
-            placement
-            bounds
-            open
-            sheet
-            contains_focus={focusing}
-            trigger
-            overlay
-            on_gone={on_gone}
-        >|handle: AnchoredHandle| {
-            let items = items.clone();
-            let shown = handle.shown;
-            match handle.sheet {
-                false => view! {
-                    <MenuList
-                        @node_ref=&content
-                        items
-                        spacing
-                        row
-                        panel
-                        active={move || shown.get() && focusing.get()}
-                        bounds
-                        on_select={choose}
-                    />
-                },
-                true => view! {
-                    <MenuList
-                        items
-                        spacing
-                        row={sheet_row}
-                        panel
-                        active={shown}
-                        pages=true
-                        on_select={choose}
-                    />
-                },
+        <Show value={built}>|| {
+            let (root, anchor) = (root.clone(), anchor.clone());
+            let (placement, bounds, sheet) = (placement.clone(), bounds.clone(), sheet.clone());
+            let level_bounds = bounds.clone();
+            view! {
+                <Anchored
+                    anchor={anchor}
+                    at
+                    placement
+                    bounds
+                    open
+                    sheet
+                    contains_focus={focusing}
+                    trigger={trigger}
+                    overlay
+                >|popup: PopupHandle| {
+                    if !popup.sheet {
+                        on_cleanup(move || gone.call(()));
+                    }
+                    let mut level =
+                        root.level(Prop::dynamic(move || popup.shown.get() && focusing.get()));
+                    level.bounds = level_bounds.clone();
+                    level.list = root.list;
+                    view! {
+                        <MenuLevel level face={move || face.call(popup)} />
+                    }
+                }</Anchored>
             }
-        }</Anchored>
+        }</Show>
     }
-}
-
-#[component]
-pub fn MenuRows(
-    items: Run<MenuItem>,
-    menu: MenuStyle,
-    #[prop(default = false)] active: Prop<bool>,
-) -> NodeId {
-    let (row, panel) = menu.parts();
-    let spacing = menu.spacing();
-    let list = view! {
-        <MenuList items spacing row panel active on_select={Callback::empty()} />
-    };
-    panel.call(list)
 }

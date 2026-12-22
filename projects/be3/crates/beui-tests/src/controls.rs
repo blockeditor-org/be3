@@ -198,7 +198,7 @@ pub fn PopupsFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Popover label="Filters" @test_id="popups.filters">|handle: PopoverHandle| {
+                <Popover label="Filters" @test_id="popups.filters">|handle: PopupHandle| {
                     let close = handle.close;
                     view! {
                         <List spacing=Space::Md>

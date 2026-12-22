@@ -7,7 +7,8 @@ use accesskit::{Node, Role};
 
 use crate::button::{Button, ButtonHandle};
 use crate::floating::{Edge, Floating};
-use crate::menu_button::MenuButton;
+use crate::menu_popup::{Menu, MenuPopup};
+use crate::menu_trigger::MenuTrigger;
 use crate::parting::{Parting, PartingGap, PartingItem};
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::roving::{
@@ -380,17 +381,20 @@ pub fn TreeRowMenuButton(
     #[prop(default = String::from("More actions"))] label: Prop<String>,
     #[prop(children)] trigger: Render<PopupTriggerHandle, NodeId>,
 ) -> NodeId {
-    let ItemContextMenu { items, style } = menu;
+    let ItemContextMenu { items, popup } = menu;
     view! {
-        <MenuButton
-            items={Children::from(items)}
-            trigger
-            menu=style
-            label
-            icon_only=true
-            tab_stop=false
-            capture_presses=true
-        />
+        <Menu items={Children::from(items)}>||
+            <List spacing=0.0>
+                <MenuTrigger
+                    label
+                    icon_only=true
+                    tab_stop=false
+                    capture_presses=true
+                    content={trigger}
+                />
+                <MenuPopup face=popup />
+            </List>
+        </Menu>
     }
 }
 

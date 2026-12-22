@@ -10,7 +10,7 @@ Today unstyled mixes seven patterns:
 
 - handles passed to a face;
 - several named render slots on one component;
-- look bundles: `MenuStyle`, `AnchoredStyle`, `TextInputStyle`, `TextAreaLook`
+- look bundles: `TextInputStyle`, `TextAreaLook`
   with `TextAreaGeometry`, `SlideCurves`;
 - colour props: `scrim` on `Modal`, `Dialog`, `Window` and the command palette, the
   colours of `TextInputStyle` and of native `Selectable`'s selection and handles;
@@ -31,15 +31,8 @@ face. The rest still draw from parameters.
   components. No component takes another's look.
 - Motion: unstyled exposes presence, targets and whether a finger holds or a value is settling;
   styled picks the curve or spring, around the part or in its face.
-- The rules found only in styled faces move into parts' behaviour or handles:
-  - a menu row's leading and trailing marks (`row_marks` in `beui-components-styled/src/context_menu.rs`);
-  - a popup at least as wide as its trigger;
-  - a roving-focus `Toolbar` around `arrow_focus` (the menu's private `Toolbar` in
-    `context_menu.rs` today);
-  - a sheet's room from its stops and its grip's measured height;
-  - the minimum hit size of an icon-only button.
-- `MenuList` is public (only `MenuListApi` is today), so a face can lay items out other than as
-  rows in a panel.
+- A sheet's room, from its stops and its grip's measured height, is on a handle rather than found
+  only in the styled face.
 - One suffix and one prop name per concept, and `lib.rs`'s 79 flat modules grouped into
   behaviour primitives and widgets.
 - `projects/be3/guides/beui/components.md`'s unstyled sections describe parts.
@@ -55,12 +48,6 @@ with one collection model built from parts.
 Each step converts the components named, rewrites their styled faces as compositions, and
 accepts the paintings that change.
 
-2. **Anchored popups and menus.**
-   - `Popover`, `PopoverTrigger`, `PopoverPanel`;
-   - `Menu`, `MenuTrigger`, `MenuItems`, `MenuItem`, `MenuSeparator`, `MenuSub`, and `MenuList`
-     public;
-   - the touch sheet and toolbar forms of a menu as parts too, with the roving-focus `Toolbar`.
-   `MenuStyle` and `AnchoredStyle` go.
 3. **Modal, Dialog and Sheet.** `DialogBackdrop`, `DialogPanel`, `DialogTitle`,
    `DialogDescription`. The `scrim` colours go, `Window`'s too.
 4. **TextInput and TextArea.**
@@ -71,12 +58,12 @@ accepts the paintings that change.
    - `TextAreaGeometry` shrinks to what layout needs, and the em ratios become fields.
    - A single-line field needs no block, chip or widget geometry.
    `TextInputStyle` and `TextAreaLook` go.
-5. **Select, the search list and Choice**, composed from the parts above; their `scroll` slots go. Depends on: steps 2
-   and 4.
+5. **Select, the search list and Choice**, composed from the parts above; their `scroll` slots go. Depends on:
+   step 4.
 6. **The remaining look-taking components** (`SlideCurves`, `Selectable`'s colours and the
    rest), found with
    `grep -rn "Style\|Look\|Curves\|: Prop<Color>" projects/be3/crates/beui-components-unstyled/src`.
 7. **Names, modules, guide and the second brand.** One suffix and one prop name per concept,
    `lib.rs` grouped, `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look
-   demo page. Depends on: steps 2 to 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
+   demo page. Depends on: steps 3 to 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
    step 2.

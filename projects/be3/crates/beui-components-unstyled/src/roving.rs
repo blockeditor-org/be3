@@ -11,9 +11,10 @@ use std::hash::Hash;
 
 use accesskit::{Node, Role, Toggled};
 
+use crate::anchored::PopupHandle;
 use crate::context_menu::ContextMenu;
 use crate::menu::MenuItem;
-use crate::menu_popup::MenuStyle;
+use crate::menu_popup::MenuPopup;
 use crate::typeahead::Typeahead;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -752,13 +753,14 @@ where
 
 /// A keyed collection's menus, one per item (a tree's rows, a tile grid's tiles).
 pub struct ItemMenus<K> {
-    pub(crate) style: MenuStyle,
+    pub(crate) popup: RenderFn<PopupHandle, NodeId>,
     pub(crate) menu: Func<K, Option<ItemMenu>>,
 }
 
 impl<K> ItemMenus<K> {
-    pub fn new(style: MenuStyle, menu: Func<K, Option<ItemMenu>>) -> Self {
-        Self { style, menu }
+    /// `popup` is the face of each item's `MenuPopup`.
+    pub fn new(popup: RenderFn<PopupHandle, NodeId>, menu: Func<K, Option<ItemMenu>>) -> Self {
+        Self { popup, menu }
     }
 }
 
@@ -781,7 +783,7 @@ impl ChildValue for ItemMenu {}
 #[derive(Clone)]
 pub struct ItemContextMenu {
     pub(crate) items: Run<MenuItem>,
-    pub(crate) style: MenuStyle,
+    pub(crate) popup: RenderFn<PopupHandle, NodeId>,
 }
 
 /// Item `key`'s menu, from its collection's `menu`.
@@ -793,7 +795,7 @@ pub(crate) fn menu_of<K: Clone + 'static>(
     let ItemMenu { items } = menus.menu.call(key.clone())?;
     Some(ItemContextMenu {
         items: items.into_run(),
-        style: menus.style,
+        popup: menus.popup,
     })
 }
 
@@ -802,8 +804,13 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
     match menu {
         None => face,
-        Some(ItemContextMenu { items, style }) => view! {
-            <ContextMenu items={Children::from(items)} menu=style>{face}</ContextMenu>
+        Some(ItemContextMenu { items, popup }) => view! {
+            <ContextMenu items={Children::from(items)}>||
+                <List spacing=0.0>
+                    {face}
+                    <MenuPopup face=popup />
+                </List>
+            </ContextMenu>
         },
     }
 }

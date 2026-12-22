@@ -1,12 +1,12 @@
 use std::hash::Hash;
 
-use crate::context_menu::menu_style;
+use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::scroll::{Bleed, Scroll};
 use crate::tokens::{Movement, Padding, Space, Stroke};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ItemMenu, TileHandle, TileItem};
+use beui_components_unstyled::{ItemMenu, PopupHandle, TileHandle, TileItem};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::ClipItem;
@@ -67,7 +67,12 @@ where
                     selected
                     spacing
                     tile_test_id
-                    menu={menu.map(|menu| unstyled::ItemMenus::new(menu_style(), menu))}
+                    menu={menu.map(|menu| unstyled::ItemMenus::new(
+                        RenderFn::new(|popup: PopupHandle| view! {
+                            <MenuFace popup />
+                        }),
+                        menu,
+                    ))}
                     reorder={reorder.then(|| Movement::Settle.spring())}
                     pastes
                     on_paste={on_paste}

@@ -149,7 +149,7 @@ pub(crate) fn ProgramsPanelButton(
             width=PANEL_WIDTH
             open={programs_panel.shown_on(display)}
             @test_id={"desktop.apps"}
-        >|handle: PopoverHandle|
+        >|handle: PopupHandle|
             <ProgramsPanelContent
                 programs_panel
                 display
@@ -171,7 +171,6 @@ pub(crate) fn ProgramsPanelOverlay(
 ) -> NodeId {
     let open = programs_panel.open;
     let buttoned = programs_panel.has_button(display);
-    let surface = popover_surface(Some(PANEL_WIDTH));
     let close = Callback::new(move |()| programs_panel.close(display));
     let shown = create_memo(move || open.get() == Some(display) && !buttoned.get());
     let shown = Binding::new(shown, move |now: bool| {
@@ -181,20 +180,21 @@ pub(crate) fn ProgramsPanelOverlay(
     });
     view! {
         <Anchored
-            style={surface}
             anchor={move || OverlayAnchor::Rect(area.get())}
             placement=Placement::CenterOn
             policy=LayerPolicy::Pass
             open={shown}
-        >|handle: AnchoredHandle|
-            <ProgramsPanelContent
-                programs_panel
-                display
-                layout
-                shown={handle.shown}
-                close
-                menu={PickAnchor::Centre}
-            />
+        >|popup: PopupHandle|
+            <PopupFace popup max_width={Some(PANEL_WIDTH)}>||
+                <ProgramsPanelContent
+                    programs_panel
+                    display
+                    layout
+                    shown={popup.shown}
+                    close
+                    menu={PickAnchor::Centre}
+                />
+            </PopupFace>
         </Anchored>
     }
 }

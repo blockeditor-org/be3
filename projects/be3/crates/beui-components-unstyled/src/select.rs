@@ -1,5 +1,5 @@
 use crate::ChoiceOption;
-use crate::anchored::{Anchored, AnchoredHandle, AnchoredStyle};
+use crate::anchored::{Anchored, PopupContent, PopupHandle};
 use crate::choice::{keyed, option_key};
 use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::form::Posted;
@@ -82,7 +82,7 @@ pub fn Select<T>(
     spacing: f32,
     trigger: Render<SelectTriggerHandle, NodeId>,
     option: RenderFn<SelectOptionHandle<T>, NodeId>,
-    surface: AnchoredStyle,
+    popup: RenderFn<PopupContent, NodeId>,
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
@@ -199,21 +199,20 @@ where
                 on_step={move |key: Key| step(state, key)}
             />
             <Anchored
-                style={surface}
                 anchor={state.trigger}
                 at
                 placement
                 bounds
                 trigger={Some(state.trigger)}
                 open
-            >|handle: AnchoredHandle| {
-                let AnchoredHandle { sheet, shown } = handle;
+            >|handle: PopupHandle| {
+                let PopupHandle { sheet, shown, .. } = handle;
                 create_effect(move || {
                     if shown.get() {
                         state.sheet.set(sheet);
                     }
                 });
-                view! {
+                let content = BuildFn::new(move || view! {
                     <SearchList
                         api={state.lists[usize::from(sheet)]}
                         query={state.query}
@@ -234,7 +233,11 @@ where
                         row_selected={Some(Func::new(row_selected))}
                         row
                     />
-                }
+                });
+                popup.call(PopupContent {
+                    popup: handle,
+                    content,
+                })
             }</Anchored>
         </List>
     };

@@ -8,7 +8,7 @@ use be_lib_window_system::clip::Clip;
 use crate::button::ButtonVariant;
 use crate::button::{Button, ButtonSize};
 use crate::checkbox::Checkbox;
-use crate::context_menu::menu_style;
+use crate::context_menu::TextMenuParts;
 use crate::frame::ColorRole;
 use crate::scroll::Scroll;
 use crate::text::{Text, TextColor, TextSize};
@@ -173,51 +173,54 @@ pub fn TextArea(
             <ListItem grow=1.0>
                 <unstyled::TextContextMenu
                     state={state}
-                    menu={Some(menu_style())}
                     masked={password}
                     disabled
                     read_only
-                    child_grow=1.0
                 >|open_menu: Callback<Option<Rect>>|
-                    <unstyled::TextArea
-                        @node_ref=&surface
-                        state={state}
-                        widgets
-                        colors
-                        font_size
-                        padding
-                        prose
-                        disabled
-                        read_only
-                        focused
-                        line_numbers
-                        scroll_past_end
-                        find
-                        on_content_size
-                        remote_cursors
-                        drop_caret
-                        placeholder
-                        password
-                        show_runs
-                        client_colors
-                        scroll={|scroll: TextAreaScroll| {
-                            let TextAreaScroll { offset, on_change, content } = scroll;
-                            view! {
-                                <Scroll offset on_change>{content}</Scroll>
-                            }
+                    <TextMenuParts
+                        grow=1.0
+                        field={view! {
+                            <unstyled::TextArea
+                                @node_ref=&surface
+                                state={state}
+                                widgets
+                                colors
+                                font_size
+                                padding
+                                prose
+                                disabled
+                                read_only
+                                focused
+                                line_numbers
+                                scroll_past_end
+                                find
+                                on_content_size
+                                remote_cursors
+                                drop_caret
+                                placeholder
+                                password
+                                show_runs
+                                client_colors
+                                scroll={|scroll: TextAreaScroll| {
+                                    let TextAreaScroll { offset, on_change, content } = scroll;
+                                    view! {
+                                        <Scroll offset on_change>{content}</Scroll>
+                                    }
+                                }}
+                                on_widget_press={on_widget_press}
+                                on_focus_change={on_focus_change}
+                                on_image_paste={on_image_paste}
+                                on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
+                                block={block}
+                                selected_widget={selected_widget}
+                                look
+                                completer={match emoji {
+                                    true => unstyled::emoji_completer(),
+                                    false => Completer::none(),
+                                }}
+                                completion_menu={emoji_menu()}
+                            />
                         }}
-                        on_widget_press={on_widget_press}
-                        on_focus_change={on_focus_change}
-                        on_image_paste={on_image_paste}
-                        on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
-                        block={block}
-                        selected_widget={selected_widget}
-                        look
-                        completer={match emoji {
-                            true => unstyled::emoji_completer(),
-                            false => Completer::none(),
-                        }}
-                        completion_menu={emoji_menu()}
                     />
                 </unstyled::TextContextMenu>
             </ListItem>

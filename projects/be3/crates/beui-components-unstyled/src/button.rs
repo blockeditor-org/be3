@@ -11,6 +11,9 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::{CORE, Core};
 
+/// The least an icon-only button's face measures each way, so it can be hit.
+pub const ICON_BUTTON_HIT: f32 = 24.0;
+
 #[derive(Clone, Copy)]
 pub struct ButtonHandle {
     pub hovered: ReadSignal<bool>,

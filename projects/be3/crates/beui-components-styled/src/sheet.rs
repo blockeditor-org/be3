@@ -7,7 +7,7 @@ use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    AnchoredSheetHandle, ModalSheetHandle, ScrollHandle, SheetGripHandle, SheetHandle,
+    ModalSheetHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle,
 };
 use beui_view::primitives::{Backdrop, Layers, Spacer};
 use beui_view::reactive::NodeId;
@@ -99,15 +99,15 @@ pub fn ModalSheet(
     }
 }
 
+/// The sheet a popup's face builds where `PopupHandle::sheet` says so.
 #[component]
-pub(crate) fn AnchoredSheet(handle: AnchoredSheetHandle, padding: Space) -> NodeId {
-    let AnchoredSheetHandle {
-        open,
-        on_close,
-        content,
-    } = handle;
+pub(crate) fn AnchoredSheet(
+    popup: PopupHandle,
+    padding: Space,
+    #[prop(children)] content: BuildFn<NodeId>,
+) -> NodeId {
     view! {
-        <ModalSheet open={open} fit=true on_close={on_close}>||
+        <ModalSheet open={popup.shown} fit=true on_close={popup.close}>||
             <Frame padding>{content.call()}</Frame>
         </ModalSheet>
     }

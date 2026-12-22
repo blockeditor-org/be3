@@ -2,10 +2,11 @@ use crate::card::Card;
 use beui_view::types::icons::Glyph;
 
 use crate::button::{ButtonSize, ButtonVariant};
+use crate::list::List;
 use crate::menu_button::PopupButtonFace;
 use crate::sheet::AnchoredSheet;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{AnchoredStyle, Dropdown, PopoverHandle, PopupTriggerHandle};
+use beui_components_unstyled::{PopupHandle, PopupTriggerHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
@@ -35,50 +36,42 @@ pub fn Popover(
     arrow: Prop<bool>,
     band: Option<NodeRef>,
     leading: Option<Child>,
-    #[prop(children)] content: RenderFn<PopoverHandle, NodeId>,
+    #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let max_width = create_memo(move || Some(max_width.get()));
-    let surface = popover_surface(max_width);
     let beak = create_memo(move || match arrow.get() {
         true => POINTER_REACH,
         false => 0.0,
     });
     view! {
-        <unstyled::Popover
-            label
-            glyph
-            icon_only
-            disabled
-            open
-            at
-            placement
-            bounds
-            beak={beak}
-            band
-            surface
-            trigger={move |handle: PopupTriggerHandle| view! {
-                <PopupButtonFace handle variant size leading />
-            }}
-        >|handle: PopoverHandle| {
-            content.call(handle)
-        }</unstyled::Popover>
+        <unstyled::Popover label disabled open at>||
+            <List spacing=Space::None>
+                <unstyled::PopoverTrigger glyph icon_only>|handle: PopupTriggerHandle|
+                    <PopupButtonFace handle variant size leading />
+                </unstyled::PopoverTrigger>
+                <unstyled::PopoverPopup placement bounds beak={beak} band>|popup: PopupHandle|
+                    <PopupFace popup max_width={max_width}>||
+                        <unstyled::PopoverPanel>{content.call(popup)}</unstyled::PopoverPanel>
+                    </PopupFace>
+                </unstyled::PopoverPopup>
+            </List>
+        </unstyled::Popover>
     }
 }
 
-pub fn popover_surface<M1>(max_width: impl IntoPropValue<Prop<Option<Size>>, M1>) -> AnchoredStyle {
-    let max_width = max_width.into_prop_value();
-    AnchoredStyle::new(
-        move |dropdown: Dropdown| {
-            view! {
-                <Card padding=PANEL_PADDING pointer={dropdown.pointer} max_width={max_width}>
-                    {dropdown.content}
-                </Card>
-            }
+/// The face of a popup holding a panel of anything: a card, or a sheet.
+#[component]
+pub fn PopupFace(
+    popup: PopupHandle,
+    #[prop(default = None)] max_width: Prop<Option<Size>>,
+    #[prop(children)] content: BuildFn<NodeId>,
+) -> NodeId {
+    match popup.sheet {
+        true => view! {
+            <AnchoredSheet popup padding=PANEL_PADDING content />
         },
-        |handle| {
-            view! {
-                <AnchoredSheet handle padding=PANEL_PADDING />
-            }
+        false => view! {
+            <Card padding=PANEL_PADDING pointer={popup.pointer} max_width>{content.call()}</Card>
         },
-    )
+    }
 }

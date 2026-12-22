@@ -225,7 +225,7 @@ fn FilterChip(data: Data, id: ObjectId) -> NodeId {
                     size=ButtonSize::Compact
                     max_width=EDITOR_POPOVER_WIDTH
                     @test_id={format!("database-view.filter.{}", id.as_uuid())}
-                >|_: PopoverHandle|
+                >|_: PopupHandle|
                     <FilterEditor data={data} id={id} />
                 </Popover>
                 <Button
@@ -264,7 +264,7 @@ fn AddFilter(data: Data) -> NodeId {
             max_width=EDITOR_POPOVER_WIDTH
             @test_id={"database-view.filters.add"}
             open
-        >|_: PopoverHandle|
+        >|_: PopupHandle|
             <List spacing=Space::None>
                 <Dynamic
                     value={adding}

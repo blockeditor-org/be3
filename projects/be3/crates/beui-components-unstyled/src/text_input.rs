@@ -22,7 +22,6 @@ use crate::TextAreaGeometry;
 use crate::TextAreaLook;
 use crate::TextAreaState;
 use crate::form::Posted;
-use crate::menu_popup::MenuStyle;
 use crate::text_menu::TextContextMenu;
 use beui_view::reactive::NodeId;
 
@@ -54,7 +53,9 @@ pub struct TextInputStyle {
     pub padding_vertical: Prop<f32>,
     pub prose: Prop<Option<Prose>>,
     pub geometry: Prop<TextAreaGeometry>,
-    pub menu: Option<MenuStyle>,
+    /// Places the menu's popup and toolbar beside the field it is given, in a list where that
+    /// grows by the weight it is given.
+    pub menu: Option<RenderFn<(NodeId, f32), NodeId>>,
 }
 
 /// The kind of a single-line field: the `<input type>` on the HTML core.
@@ -266,32 +267,39 @@ pub fn TextInput(
             },
             false => field,
         };
-        view! {
-            <TextContextMenu
-                @node_ref=&menu_node
-                state={state}
-                menu
-                masked={masked}
-                disabled={disabled}
-                child_grow={match padded {
-                    true => 0.0,
-                    false => 1.0,
-                }}
-            >|open: Callback<Option<Rect>>| {
-                opener.set(Some(open));
-                match content {
-                    Some(build) => build.call(TextInputHandle {
-                        field,
-                        hovered: hovered.read_only(),
-                        focused: is_focused.read_only(),
-                        disabled,
-                        empty,
-                        clear,
-                        copy,
-                    }),
-                    None => field,
-                }
-            }</TextContextMenu>
+        let grow = match padded {
+            true => 0.0,
+            false => 1.0,
+        };
+        let face = match content {
+            Some(build) => build.call(TextInputHandle {
+                field,
+                hovered: hovered.read_only(),
+                focused: is_focused.read_only(),
+                disabled,
+                empty,
+                clear,
+                copy,
+            }),
+            None => field,
+        };
+        match menu {
+            Some(menu) => view! {
+                <TextContextMenu
+                    @node_ref=&menu_node
+                    state={state}
+                    masked={masked}
+                    disabled={disabled}
+                >|open: Callback<Option<Rect>>| {
+                    opener.set(Some(open));
+                    menu.call((face, grow))
+                }</TextContextMenu>
+            },
+            None => view! {
+                <List spacing=0.0>
+                    <ListItem grow>{face}</ListItem>
+                </List>
+            },
         }
     };
     let surround = store(RefCell::new(Some(surround)));

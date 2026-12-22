@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::PopoverHandle;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn a_kept_popover_gives_the_focus_back_to_its_trigger_through_its_layer() {
@@ -11,7 +11,7 @@ fn a_kept_popover_gives_the_focus_back_to_its_trigger_through_its_layer() {
     let inside = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <Popover @node_ref=&popover label="Filters">|handle: PopoverHandle|
+            <Popover @node_ref=&popover label="Filters">|handle: PopupHandle|
                 <unstyled::Button
                     @node_ref=&inside
                     label="Apply"

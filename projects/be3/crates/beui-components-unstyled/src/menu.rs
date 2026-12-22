@@ -7,7 +7,6 @@ use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
 use beui_view::types::Placement;
 use beui_view::types::Rect;
-use beui_view::types::Track;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
@@ -32,9 +31,23 @@ pub const SUBMENU_GRACE: Duration = Duration::from_millis(300);
 pub enum MenuRowKind {
     Row,
     Caption,
+    /// A grid of this many columns, whose face places a [`MenuTiles`] in its own grid.
+    Grid(usize),
     Tile,
     Back,
-    Separator,
+}
+
+/// What a row shows before its label.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuMark {
+    None,
+    /// Nothing, in the room the marks of the rows around it take.
+    Blank,
+    /// The way back, on a page's back row.
+    Back,
+    Glyph(Glyph),
+    /// The item's check or radio mark, in the place of the icon it has none of.
+    Checked,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -54,7 +67,10 @@ pub struct MenuRowHandle {
     pub detail: Prop<String>,
     pub checked: Prop<Option<bool>>,
     pub radio: bool,
-    pub glyphs: Prop<bool>,
+    pub mark: Memo<MenuMark>,
+    /// Whether its check or radio mark is shown at its end, as its icon has the place before
+    /// its label.
+    pub end_mark: Memo<bool>,
     pub shortcut: Prop<String>,
     pub disabled: Prop<bool>,
     pub danger: Prop<bool>,
@@ -310,6 +326,51 @@ struct Intent {
     timer: Option<Timer>,
 }
 
+/// One level of a menu, which the [`MenuList`] placed in it lists: a menu's own items, a
+/// submenu's or a page's.
+#[derive(Clone)]
+pub(crate) struct Level {
+    pub(crate) items: Run<MenuItem>,
+    /// Whether the keyboard is in the list.
+    pub(crate) active: Prop<bool>,
+    /// Whether it starts on the first item however it opened, rather than on the list itself
+    /// when the pointer opened it.
+    focus_first: bool,
+    /// A page's title and its back row's test id.
+    title: Option<(Memo<String>, Prop<String>)>,
+    parent: MenuParent,
+    pub(crate) bounds: Prop<Option<Rect>>,
+    pub(crate) on_select: Callback<MenuThen>,
+    /// Filled with the list.
+    pub(crate) list: NodeRef,
+}
+
+impl Level {
+    pub(crate) fn new(
+        items: Run<MenuItem>,
+        active: Prop<bool>,
+        on_select: Callback<MenuThen>,
+    ) -> Self {
+        Self {
+            items,
+            active,
+            focus_first: false,
+            title: None,
+            parent: MenuParent::default(),
+            bounds: Prop::Static(None),
+            on_select,
+            list: NodeRef::new(),
+        }
+    }
+}
+
+/// `face` with `level` as the level the `MenuList` it places lists.
+#[component]
+pub(crate) fn MenuLevel(level: Level, face: Build<NodeId>) -> NodeId {
+    provide_context(level);
+    face.call()
+}
+
 #[derive(Clone, Copy)]
 struct State {
     rows: Stored<RefCell<Vec<Row>>>,
@@ -322,16 +383,26 @@ struct State {
     roving: Roving<Focus>,
     page: Signal<Option<usize>>,
     parent: MenuParent,
-    titled: bool,
-    pages: bool,
+    title: Option<Memo<String>>,
+    title_test_id: Stored<Prop<String>>,
+    /// The face of a submenu beside its row, once `MenuItems` is given one.
+    sub: StoredCell<Option<BuildFn<NodeId>>>,
     glyphs: Memo<bool>,
-    spacing: f32,
     bounds: Memo<Option<Rect>>,
     on_select: Callback<MenuThen>,
     intent: Stored<RefCell<Intent>>,
     typeahead: Stored<RefCell<Typeahead>>,
 }
 
+impl State {
+    fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuList`"))
+    }
+}
+
+/// The items of the menu it is placed in, or of the submenu or page: its face lays out a
+/// [`MenuBack`] and a [`MenuItems`], and is built again for each page.
+///
 /// The keyboard of every menu, popup and submenu: one Tab stop, which Tab stays
 /// on while the menu is open. Up/Down move between items and wrap; Home/End
 /// reach the first and last. In a grid of tiles the arrows move by a tile and a
@@ -347,28 +418,26 @@ struct State {
 /// open submenu (each move stays inside the triangle from where it was to the
 /// submenu's near edge) the rows it crosses wait for it to rest `SUBMENU_GRACE`.
 #[component]
-pub(crate) fn MenuList(
+pub fn MenuList(
     #[prop(default = ComponentRef::new())] api: ComponentRef<MenuListApi>,
-    items: Run<MenuItem>,
-    row: Option<RenderFn<MenuRowHandle, NodeId>>,
-    panel: Option<RenderFn<NodeId, NodeId>>,
-    spacing: f32,
-    #[prop(default = MenuParent::default())] parent: MenuParent,
-    title: Option<Memo<String>>,
-    #[prop(default = String::new())] title_test_id: Prop<String>,
-    active: Prop<bool>,
-    #[prop(default = false)] focus_first: bool,
-    #[prop(default = false)] pages: bool,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    on_select: Callback<MenuThen>,
+    #[prop(children)] face: BuildFn<NodeId>,
 ) -> NodeId {
-    let row = row.expect("menu_list requires a `row` builder");
-    let panel = panel.expect("menu_list requires a `panel` builder");
+    let Level {
+        items,
+        active,
+        focus_first,
+        title,
+        parent,
+        bounds,
+        on_select,
+        list,
+    } = use_context::<Level>().expect("a `MenuList` is placed in a `Menu`");
+    let titled = title.is_some();
+    let (title, title_test_id) = title.unzip();
     let page = create_signal(None::<usize>);
     let rows: Stored<RefCell<Vec<Row>>> = store(RefCell::default());
     let stops = {
         let items = items.clone();
-        let titled = title.is_some();
         create_memo(move || {
             let items = items.items();
             let mut stops = vec![Focus::Root];
@@ -407,25 +476,22 @@ pub(crate) fn MenuList(
         roving,
         page,
         parent,
-        titled: title.is_some(),
-        pages,
-        glyphs: {
-            let items = items.clone();
-            create_memo(move || {
-                title.is_some()
-                    || items.items().iter().any(|item| {
-                        item.is_row()
-                            && (item.glyph.with(Option::is_some)
-                                || item.checked.with(Option::is_some))
-                    })
-            })
-        },
-        spacing,
+        title,
+        title_test_id: store(title_test_id.unwrap_or(Prop::Static(String::new()))),
+        sub: StoredCell::new(None),
+        glyphs: create_memo(move || {
+            titled
+                || items.items().iter().any(|item| {
+                    item.is_row()
+                        && (item.glyph.with(Option::is_some) || item.checked.with(Option::is_some))
+                })
+        }),
         bounds: create_memo(move || bounds.get()),
         on_select,
         intent: store(RefCell::default()),
         typeahead: store(RefCell::default()),
     };
+    provide_context(state);
     let timer = create_timer(move || {
         settle_intent(state);
         None
@@ -445,43 +511,15 @@ pub(crate) fn MenuList(
     });
     let root_is_stop = roving.is_tab_stop(&Focus::Root);
     let root_tab_stop = create_memo(move || root_is_stop.get() && page.with(Option::is_none));
-
-    let lines = move || {
-        items.build_each(
-            state.rows,
-            |_, item| Row {
-                button: NodeRef::new(),
-                item,
-                submenu: Submenu::new(),
-                tiles: store(RefCell::default()),
-            },
-            move |index| {
-                let kind = state.rows.value().borrow()[index].item.kind;
-                match kind {
-                    Kind::Row => view! {
-                        <MenuRow state={state} index row={row} panel={panel} />
-                    },
-                    Kind::Caption => view! {
-                        <MenuCaptionRow state={state} index row={row} />
-                    },
-                    Kind::Grid(columns) => view! {
-                        <MenuGridRow state={state} index columns row={row} />
-                    },
-                }
-            },
-        )
-    };
-    let title = title.unwrap_or_else(|| create_memo(String::new));
-    let titled = state.titled;
-    component_accessibility(create_memo(move || match titled {
-        true => {
+    component_accessibility(create_memo(move || match title {
+        Some(title) => {
             let mut node = Node::new(Role::Group);
             node.set_label(title.get());
             node
         }
-        false => Node::new(Role::Menu),
+        None => Node::new(Role::Menu),
     }));
-    view! {
+    let built = view! {
         <List spacing=0.0>
             <Interactive
                 focusable=true
@@ -498,39 +536,18 @@ pub(crate) fn MenuList(
                 on_key={move |press: KeyPress| key(state, Focus::Root, press)}
                 on_text={move |text: String| typeahead(state, Focus::Root, &text)}
             />
-            <Show
-                value={page}
-                fallback={move || {
-                    let title_test_id = title_test_id.clone();
-                    let lines = lines();
-                    view! {
-                        <List spacing={state.spacing}>
-                            {state.titled.then(|| view! {
-                                <MenuBackRow
-                                    state={state}
-                                    title
-                                    test_id={title_test_id.clone()}
-                                    row={row}
-                                />
-                            })}
-                            {lines}
-                        </List>
-                    }
-                }}
-            >|index: ReadSignal<usize>|
-                <MenuPage state={state} index={index.get_untracked()} row={row} panel={panel} />
+            <Show value={page} fallback={move || face.call()}>|index: ReadSignal<usize>|
+                <MenuPage state={state} index={index.get_untracked()} face />
             </Show>
         </List>
-    }
+    };
+    list.fill(built);
+    built
 }
 
+/// Item `index`'s children in the list's place, until the way back is taken.
 #[component]
-fn MenuPage(
-    state: State,
-    index: usize,
-    row: RenderFn<MenuRowHandle, NodeId>,
-    panel: RenderFn<NodeId, NodeId>,
-) -> NodeId {
+fn MenuPage(state: State, index: usize, face: BuildFn<NodeId>) -> NodeId {
     let item = state.rows.value().borrow()[index].item.clone();
     let leave = MenuParent(Some(Callback::new(move |()| {
         state.page.set(None);
@@ -541,45 +558,51 @@ fn MenuPage(
         Some(Prop::Static(id)) => Prop::Static(format!("{id}.back")),
         Some(id) => Prop::dynamic(move || format!("{}.back", id.get())),
     };
+    let level = Level {
+        items: item.children.clone(),
+        active: Prop::Static(true),
+        focus_first: true,
+        title: Some((item.spoken(), title_test_id)),
+        parent: leave,
+        bounds: state.bounds.into_prop(),
+        on_select: state.on_select,
+        list: state.page_content,
+    };
     view! {
-        <MenuList
-            @node_ref={&state.page_content}
-            items={item.children.clone()}
-            row
-            panel
-            spacing={state.spacing}
-            parent={leave}
-            title={Some(item.spoken())}
-            title_test_id
-            active=true
-            focus_first=true
-            pages={state.pages}
-            bounds={state.bounds}
-            on_select={state.on_select}
+        <MenuLevel
+            level
+            face={move || view! {
+                <MenuList face />
+            }}
         />
     }
 }
 
-fn quiet() -> ReadSignal<bool> {
-    create_signal(false).read_only()
+/// The row that leads back from the page its [`MenuList`] shows, named for it; nothing in a
+/// list that is no page.
+#[component]
+pub fn MenuBack(
+    #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
+) -> DynamicSegment<ListItem> {
+    let state = State::of("MenuBack");
+    view! {
+        <Show value={move || state.title}>|title: ReadSignal<Memo<String>>|
+            <MenuBackRow state title={title.get_untracked()} face />
+        </Show>
+    }
 }
 
 #[component]
-fn MenuBackRow(
-    state: State,
-    title: Memo<String>,
-    test_id: Prop<String>,
-    row: RenderFn<MenuRowHandle, NodeId>,
-) -> NodeId {
+fn MenuBackRow(state: State, title: Memo<String>, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let content = move |handle: CompositeItemHandle| {
         watched.watch(state, Focus::Back, handle.pointed);
-        row.call(MenuRowHandle {
-            kind: MenuRowKind::Back,
+        face.call(MenuRowHandle {
             pointed: handle.pointed,
             active: handle.active,
             focused: handle.focused,
+            mark: create_memo(|| MenuMark::Back),
             ..quiet_handle(MenuRowKind::Back, title.into_prop())
         })
     };
@@ -596,10 +619,15 @@ fn MenuBackRow(
             on_text={move |text: String| typeahead(state, Focus::Back, &text)}
         />
     };
+    let test_id = (*state.title_test_id.value()).clone();
     if !matches!(&test_id, Prop::Static(id) if id.is_empty()) {
         bind_test_id(built, test_id);
     }
     built
+}
+
+fn quiet() -> ReadSignal<bool> {
+    create_signal(false).read_only()
 }
 
 fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
@@ -612,7 +640,8 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
         detail: Prop::Static(String::new()),
         checked: Prop::Static(None),
         radio: false,
-        glyphs: Prop::Static(false),
+        mark: create_memo(|| MenuMark::None),
+        end_mark: create_memo(|| false),
         shortcut: Prop::Static(String::new()),
         disabled: Prop::Static(false),
         danger: Prop::Static(false),
@@ -627,22 +656,32 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
     }
 }
 
+/// `item`'s handle, in a list whose rows leave room for marks if `marks`.
 fn item_handle(
     kind: MenuRowKind,
     item: &Rc<MenuItem>,
     handle: &CompositeItemHandle,
+    marks: Prop<bool>,
 ) -> MenuRowHandle {
     let toggled = item.clone();
+    let (glyph, checked) = (item.glyph, item.checked);
     MenuRowHandle {
         kind,
         label: item.label.into_prop(),
         lead: item.lead.into_prop(),
-        glyph: item.glyph.into_prop(),
+        glyph: glyph.into_prop(),
         glyph_color: item.glyph_color.into_prop(),
         detail: item.detail.into_prop(),
-        checked: item.checked.into_prop(),
+        checked: checked.into_prop(),
         radio: item.radio,
-        glyphs: Prop::Static(false),
+        mark: create_memo(move || match (glyph.get(), checked.get()) {
+            (Some(glyph), _) => MenuMark::Glyph(glyph),
+            (None, Some(true)) => MenuMark::Checked,
+            (None, Some(false)) => MenuMark::Blank,
+            (None, None) if marks.get() => MenuMark::Blank,
+            (None, None) => MenuMark::None,
+        }),
+        end_mark: create_memo(move || checked.get() == Some(true) && glyph.with(Option::is_some)),
         shortcut: item.shortcut.into_prop(),
         disabled: item.disabled.into_prop(),
         danger: item.danger.into_prop(),
@@ -657,56 +696,86 @@ fn item_handle(
     }
 }
 
+/// The items of the [`MenuList`] it is placed in, each drawn by `face`: rows, captions, and
+/// grids whose face places their [`MenuTiles`]. `sub` is the face of a row's submenu, opened
+/// beside the row, which places a `MenuList` of its own; without one every submenu opens as a
+/// page in the list's place, as in a sheet.
 #[component]
-fn MenuCaptionRow(state: State, index: usize, row: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
-    let item = state.rows.value().borrow()[index].item.clone();
-    row.call(MenuRowHandle {
-        separated: item.separated.into_prop(),
-        ..quiet_handle(MenuRowKind::Caption, item.label.into_prop())
-    })
+pub fn MenuItems(
+    sub: Option<BuildFn<NodeId>>,
+    #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
+) -> DynamicSegment<ListItem> {
+    let state = State::of("MenuItems");
+    state.sub.set(sub);
+    state.items.value().build_each(
+        state.rows,
+        |_, item| Row {
+            button: NodeRef::new(),
+            item,
+            submenu: Submenu::new(),
+            tiles: store(RefCell::default()),
+        },
+        move |index| {
+            let kind = state.rows.value().borrow()[index].item.kind;
+            match kind {
+                Kind::Row => view! {
+                    <MenuRow state={state} index face />
+                },
+                Kind::Caption | Kind::Grid(_) => view! {
+                    <MenuStill state={state} index face />
+                },
+            }
+        },
+    )
 }
 
+/// Which grid a [`MenuTiles`] is placed in.
+#[derive(Clone, Copy)]
+struct GridAt(usize);
+
+/// A caption or a grid, which takes no focus itself.
 #[component]
-fn MenuGridRow(
-    state: State,
-    index: usize,
-    columns: usize,
-    row: RenderFn<MenuRowHandle, NodeId>,
-) -> NodeId {
+fn MenuStill(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
+    let item = state.rows.value().borrow()[index].item.clone();
+    let kind = match item.kind {
+        Kind::Grid(columns) => MenuRowKind::Grid(columns),
+        Kind::Row | Kind::Caption => MenuRowKind::Caption,
+    };
+    provide_context(GridAt(index));
+    let built = face.call(MenuRowHandle {
+        separated: item.separated.into_prop(),
+        ..quiet_handle(kind, item.label.into_prop())
+    });
+    if let Some(test_id) = item.test_id.clone() {
+        bind_test_id(built, test_id);
+    }
+    built
+}
+
+/// The tiles of the grid whose face it is placed in, each drawn by `face`.
+#[component]
+pub fn MenuTiles(
+    #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
+) -> DynamicSegment<GridCell> {
+    let state = State::of("MenuTiles");
+    let GridAt(index) =
+        use_context().expect("a `MenuTiles` is placed in the face of a `MenuRowKind::Grid`");
     let (item, tiles) = {
         let rows = state.rows.value();
         let rows = rows.borrow();
         (rows[index].item.clone(), rows[index].tiles)
     };
-    let separated = item.separated;
-    let cells = item.children.build_each(
+    item.children.build_each(
         tiles,
         |_, _| Tile {
             button: NodeRef::new(),
         },
         move |tile| {
             view! {
-                <MenuTile state={state} index tile row={row} />
+                <MenuTile state={state} index tile face />
             }
         },
-    );
-    let built = view! {
-        <List spacing={state.spacing}>
-            <Show value={separated}>
-                {row.call(quiet_handle(MenuRowKind::Separator, Prop::Static(String::new())))}
-            </Show>
-            <Grid
-                columns={vec![Track::Fraction(1.0); columns]}
-                column_spacing={state.spacing}
-                row_spacing={state.spacing}
-                children={cells}
-            />
-        </List>
-    };
-    if let Some(test_id) = item.test_id.clone() {
-        bind_test_id(built, test_id);
-    }
-    built
+    )
 }
 
 #[component]
@@ -714,7 +783,7 @@ fn MenuTile(
     state: State,
     index: usize,
     tile: usize,
-    row: RenderFn<MenuRowHandle, NodeId>,
+    face: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
     let (grid, button) = {
         let rows = state.rows.value();
@@ -726,12 +795,13 @@ fn MenuTile(
     let item = grid.children.get_untracked()[tile].clone();
     let at = Focus::Tile(index, tile);
     let test_id = item.test_id.clone();
-    let face = item.clone();
+    let shown = item.clone();
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let content = move |handle: CompositeItemHandle| {
         watched.watch(state, at, handle.pointed);
-        row.call(item_handle(MenuRowKind::Tile, &face, &handle))
+        let kind = MenuRowKind::Tile;
+        face.call(item_handle(kind, &shown, &handle, Prop::Static(false)))
     };
     let chosen = item.clone();
     let built = view! {
@@ -759,12 +829,7 @@ fn MenuTile(
 }
 
 #[component]
-fn MenuRow(
-    state: State,
-    index: usize,
-    row: RenderFn<MenuRowHandle, NodeId>,
-    panel: RenderFn<NodeId, NodeId>,
-) -> NodeId {
+fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
     let (item, button, open, content_ref) = {
         let rows = state.rows.value();
         let rows = rows.borrow();
@@ -780,20 +845,20 @@ fn MenuRow(
     let spoken = item.spoken();
     let test_id = item.test_id.clone();
     let children = item.children.clone();
-    let cascades = !(item.page || state.pages);
+    let sub = state.sub.get().filter(|_| !item.page);
     let has_children = create_memo({
         let children = children.clone();
         move || !children.is_empty()
     });
-    let face = item.clone();
+    let shown = item.clone();
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let content = move |handle: CompositeItemHandle| {
         watched.watch(state, at, handle.pointed);
-        row.call(MenuRowHandle {
+        let kind = MenuRowKind::Row;
+        face.call(MenuRowHandle {
             has_submenu: has_children.into_prop(),
-            glyphs: state.glyphs.into_prop(),
-            ..item_handle(MenuRowKind::Row, &face, &handle)
+            ..item_handle(kind, &shown, &handle, state.glyphs.into_prop())
         })
     };
     let chosen = item.clone();
@@ -827,12 +892,23 @@ fn MenuRow(
                 on_key={move |press: KeyPress| key(state, at, press)}
                 on_text={move |text: String| typeahead(state, at, &text)}
             />
-            <Show value={move || cascades && has_children.get()}>|| {
-                let children = children.clone();
-                let leave = MenuParent(Some(Callback::new(move |()| {
-                    open.set(false);
-                    set_focus(state, Focus::Row(index));
-                })));
+            <Show
+                value={move || sub.filter(|_| has_children.get())}
+            >|sub: ReadSignal< BuildFn<NodeId>, >| {
+                let sub = sub.get_untracked();
+                let level = Level {
+                    items: children.clone(),
+                    active: open.into_prop(),
+                    focus_first: true,
+                    title: None,
+                    parent: MenuParent(Some(Callback::new(move |()| {
+                        open.set(false);
+                        set_focus(state, Focus::Row(index));
+                    }))),
+                    bounds: state.bounds.into_prop(),
+                    on_select: state.on_select,
+                    list: content_ref,
+                };
                 view! {
                     <Overlay
                         anchor=button
@@ -840,23 +916,8 @@ fn MenuRow(
                         bounds={state.bounds}
                         open={open}
                         on_dismiss={move |_: Dismiss| open.set(false)}
-                        content={move || {
-                            let children = children.clone();
-                            let list = view! {
-                                <MenuList
-                                    @node_ref={&content_ref}
-                                    items={children}
-                                    row
-                                    panel={panel}
-                                    spacing={state.spacing}
-                                    parent={leave}
-                                    active={open}
-                                    focus_first=true
-                                    bounds={state.bounds}
-                                    on_select={state.on_select}
-                                />
-                            };
-                            panel.call(list)
+                        content={move || view! {
+                            <MenuLevel level={level.clone()} face={move || sub.call()} />
                         }}
                     />
                 }
@@ -1001,7 +1062,7 @@ fn cascades(state: State, at: Focus) -> bool {
         .value()
         .borrow()
         .get(index)
-        .is_some_and(|row| row.has_children() && !row.item.page && !state.pages)
+        .is_some_and(|row| row.has_children() && !row.item.page && state.sub.get().is_some())
 }
 
 /// Whether the pointer, moving from `from` to where `press` is, stays inside the
@@ -1047,7 +1108,8 @@ fn open_submenu(state: State, index: usize) -> bool {
         return false;
     }
     let enabled = !row.item.disabled.get_untracked();
-    let (page, submenu) = (row.item.page || state.pages, row.submenu.open);
+    let page = row.item.page || state.sub.get().is_none();
+    let submenu = row.submenu.open;
     drop(rows);
     match (enabled, page) {
         (false, _) => {}

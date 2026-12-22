@@ -4,7 +4,7 @@ use super::*;
 use crate::primitives::{List, Text};
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::PopoverHandle;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn a_dialog_is_modal_to_accessibility_and_a_popover_is_not() {
@@ -14,7 +14,7 @@ fn a_dialog_is_modal_to_accessibility_and_a_popover_is_not() {
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-                <Popover @node_ref=&popover label="Filters">|_: PopoverHandle|
+                <Popover @node_ref=&popover label="Filters">|_: PopupHandle|
                     <Text>"inside"</Text>
                 </Popover>
                 <Dialog open={open} title="Discard" on_dismiss={move || open.set(false)}>

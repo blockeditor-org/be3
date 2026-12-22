@@ -21,7 +21,7 @@ pub const INNER_RADIUS: Radius = Radius::Custom(RADIUS.px() - BORDER.width.px())
 /// border and a large radius. `padding` is a page's card's by default (a popover's is
 /// `PANEL_PADDING`, a dialog's body pads itself), `max_width` caps it and otherwise it is as
 /// wide as its content, and an overlay with a `beak` points it from the frame bound to
-/// `pointer` (`Dropdown::pointer`, `DialogCardHandle::pointer`).
+/// `pointer` (`PopupHandle::pointer`, `DialogCardHandle::pointer`).
 #[component]
 pub fn Card(
     #[prop(default = Padding::all(PADDING))] padding: Prop<Padding>,

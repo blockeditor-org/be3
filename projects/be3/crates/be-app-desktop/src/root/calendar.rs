@@ -42,7 +42,7 @@ fn today() -> Date {
 }
 
 #[component]
-pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopoverHandle) -> NodeId {
+pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> NodeId {
     let editor = workspace.editor();
     let block = calendar_block(editor);
     let today = today();

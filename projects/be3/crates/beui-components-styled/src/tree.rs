@@ -2,7 +2,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use std::hash::Hash;
 
 use crate::button::{Button, ButtonVariant};
-use crate::context_menu::menu_style;
+use crate::context_menu::MenuFace;
 use crate::list::List;
 use crate::list::Spacer;
 use crate::scroll::{Bleed, Scroll};
@@ -13,8 +13,8 @@ use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, Edge, ItemMenu, PopupTriggerHandle, TextInputHandle, TreeItem, TreeRevealHandle,
-    TreeRowEdit, TreeRowHandle, TreeToggleHandle,
+    ButtonHandle, Edge, ItemMenu, PopupHandle, PopupTriggerHandle, TextInputHandle, TreeItem,
+    TreeRevealHandle, TreeRowEdit, TreeRowHandle, TreeToggleHandle,
 };
 use beui_view::primitives::{KeepAlive, Kept};
 use beui_view::reactive::NodeId;
@@ -138,7 +138,12 @@ where
                             reorder={reorder.then(|| Movement::Settle.spring())}
                             pastes
                             on_paste={on_paste}
-                            menu={menu.map(|menu| unstyled::ItemMenus::new(menu_style(), menu))}
+                            menu={menu.map(|menu| unstyled::ItemMenus::new(
+                                RenderFn::new(|popup: PopupHandle| view! {
+                                    <MenuFace popup />
+                                }),
+                                menu,
+                            ))}
                             on_select={on_select}
                             on_open={on_open}
                             on_expand={on_expand}
