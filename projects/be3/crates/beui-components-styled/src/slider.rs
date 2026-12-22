@@ -1,4 +1,5 @@
 use crate::frame::{ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 
 use crate::list::{List, Spacer};
 use crate::theme::{knob_border, use_theme};
@@ -103,7 +104,7 @@ fn SliderTrack(handle: SliderHandle, mark: Prop<Option<f32>>) -> NodeId {
 fn knob_fill_color(dragging: bool, disabled: bool) -> ColorRole {
     match (disabled, dragging) {
         (true, _) => ColorRole::Control,
-        (false, true) => ColorRole::AccentHover,
+        (false, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Knob,
     }
 }

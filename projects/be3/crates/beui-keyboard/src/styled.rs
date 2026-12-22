@@ -3,6 +3,7 @@ use crate::unstyled::{
     EMOJI_GROUPS, Face, KeyCapHandle, KeyboardHandle, Latch, Layer, Preview, Role, Slot, Value,
     composed_face, emojis_in, face,
 };
+use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
 use beui_view::primitives::Layers;
 use beui_view::reactive::*;
@@ -100,7 +101,7 @@ fn KeyboardBar() -> NodeId {
 
 fn key_fill(pressed: bool, latch: Latch, active: bool, faded: bool, role: Role) -> ColorRole {
     match (pressed, latch, active) {
-        (true, _, _) => ColorRole::Pressed,
+        (true, _, _) => ColorRole::State(StateShade::Pressed),
         _ if faded => ColorRole::None,
         (_, Latch::Locked, _) => ColorRole::Accent,
         (_, Latch::Latched, _) | (_, _, true) => ColorRole::AccentSoft,
@@ -334,7 +335,7 @@ fn EmojiTab(
                     <Frame
                         fill={move || match (selected.get(), button.hovered.get()) {
                             (true, _) => ColorRole::AccentSoft,
-                            (false, true) => ColorRole::Hover,
+                            (false, true) => ColorRole::State(StateShade::Hover),
                             (false, false) => ColorRole::None,
                         }}
                         radius=Radius::Sm
@@ -363,7 +364,7 @@ fn EmojiKey(emoji: &'static str, keyboard: KeyboardHandle) -> NodeId {
                         height={Size::Custom(EMOJI_SIZE)}
                         align=Align2::CENTER
                         fill={move || match button.active.get() {
-                            true => ColorRole::Pressed,
+                            true => ColorRole::State(StateShade::Pressed),
                             false => ColorRole::None,
                         }}
                         radius=Radius::Sm
@@ -391,7 +392,7 @@ fn PanelKey(keyboard: KeyboardHandle, value: Value) -> NodeId {
                     <Frame padding=GAP>
                         <Frame
                             fill={move || match button.active.get() {
-                                true => ColorRole::Pressed,
+                                true => ColorRole::State(StateShade::Pressed),
                                 false => ColorRole::Surface,
                             }}
                             radius=Radius::Sm

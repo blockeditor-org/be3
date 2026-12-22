@@ -23,6 +23,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -31,6 +32,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -48,6 +50,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -56,6 +59,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -73,6 +77,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -81,6 +86,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -98,6 +104,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -106,6 +113,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -123,6 +131,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -131,6 +140,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -149,6 +159,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
@@ -165,6 +176,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -173,6 +185,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -190,6 +203,7 @@ write_package_value("rust.crate", {
             "binaries": {
                 "beui-shared-tests": [
                     "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                    "//projects/be3/crates/beui-components-styled:beui-components-styled",
                     "//projects/be3/crates/beui-host-window:beui-host-window",
                     "//projects/be3/crates/beui-host:beui-host",
                     "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
@@ -198,6 +212,7 @@ write_package_value("rust.crate", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host-window:beui-host-window",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",

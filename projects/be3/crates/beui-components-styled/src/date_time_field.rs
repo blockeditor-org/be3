@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::button::{Button, ButtonVariant};
@@ -194,8 +195,8 @@ fn PickerTrigger(handle: DateTimeTriggerHandle, parts: DateTimeParts) -> NodeId 
         create_memo(
             move || match (disabled.get(), active.get() || open.get(), hovered.get()) {
                 (true, _, _) => ColorRole::None,
-                (false, true, _) => ColorRole::Pressed,
-                (false, false, true) => ColorRole::Hover,
+                (false, true, _) => ColorRole::State(StateShade::Pressed),
+                (false, false, true) => ColorRole::State(StateShade::Hover),
                 (false, false, false) => ColorRole::None,
             },
         );
@@ -468,8 +469,8 @@ fn TimeOptionFace(handle: TimeOptionHandle, centred: bool) -> NodeId {
     let fill = create_memo(
         move || match (selected.get(), active.get(), hovered.get()) {
             (true, _, _) => ColorRole::Accent,
-            (false, true, _) => ColorRole::Pressed,
-            (false, false, true) => ColorRole::Hover,
+            (false, true, _) => ColorRole::State(StateShade::Pressed),
+            (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
         },
     );

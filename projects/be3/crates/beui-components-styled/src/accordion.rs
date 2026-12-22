@@ -1,4 +1,5 @@
 use crate::frame::{ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::icons::Glyph;
 
 use crate::list::List;
@@ -106,7 +107,7 @@ fn glyph(open: bool) -> Glyph {
 
 fn header_fill(hovered: bool) -> ColorRole {
     if hovered {
-        ColorRole::Hover
+        ColorRole::State(StateShade::Hover)
     } else {
         ColorRole::None
     }
