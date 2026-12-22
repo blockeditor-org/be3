@@ -43,15 +43,17 @@ use smithay::reexports::input::{Device as Libdevice, DeviceCapability, Libinput}
 use smithay::utils::{Clock, DeviceFd, Monotonic};
 
 use crate::cursors::Handed;
-use crate::display::{DisplayConfig, DisplayControl, DisplayUse};
+use crate::display::{
+    DisplayConfig, DisplayControl, DisplayUse, chosen_place, chosen_scale, same_arrangement,
+};
 use crate::epaper::{Change, Epaper, Panel};
 use crate::escape::{Escape, FINGERS as ESCAPE_FINGERS, HOLD as ESCAPE_HOLD};
 use crate::flips::Flip;
 use crate::gpu::{Gpu, SoftwareCursor};
 use crate::hardware::{Card, Hardware, open_display};
 use crate::input::{
-    InputConfig, InputControl, InputDevice, PointerDevice, PointerSettings, PointerSpeed, Pointing,
-    RawInput, SharedFilter,
+    InputConfig, InputControl, InputDevice, KeyboardConfig, PointerDevice, PointerSettings,
+    PointerSpeed, Pointing, RawInput, SharedFilter,
 };
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
@@ -98,6 +100,8 @@ pub struct Session {
     escape: Escape,
     escape_timer: Option<RegistrationToken>,
     input: InputConfig,
+    /// The layout of the keymap typed with (`InputControl::set_layout`).
+    layout: u32,
     display_config: DisplayConfig,
     config_pending: bool,
     rearranged: bool,
@@ -342,8 +346,9 @@ impl Session {
             signal: event_loop.get_signal(),
             escape: Escape::default(),
             escape_timer: None,
-            keyboard: Keyboard::new(&input).ok_or("the keymap could not be compiled")?,
+            keyboard: Keyboard::new(&input.keyboard).ok_or("the keymap could not be compiled")?,
             input,
+            layout: 0,
             display_config: seat.display.take().unwrap_or_default(),
             seat,
             config_pending: false,
@@ -381,9 +386,16 @@ impl Session {
         if let Some(config) = self.seat.input.take() {
             self.configure(config);
         }
+        if let Some(layout) = self.seat.input.take_layout()
+            && layout != self.layout
+        {
+            self.layout = layout;
+            self.stop_repeat();
+            self.keyboard.set_layout(layout);
+        }
         self.drain_filter();
         if let Some(config) = self.seat.display.take() {
-            self.rearranged |= !config.same_arrangement(&self.display_config);
+            self.rearranged |= !same_arrangement(&config, &self.display_config);
             self.display_config = config;
             self.config_pending = true;
         }
@@ -478,10 +490,8 @@ impl Session {
                     waiting = true;
                     continue;
                 }
-                let wanted = self.display_config.mode(output.id());
-                let rotation = self.display_config.rotation(output.id());
-                let scale = self.display_config.scale(output.id());
-                changed |= output.configure(wanted, rotation, scale);
+                let setup = self.display_config.display(output.id());
+                changed |= output.configure(setup.mode, setup.rotation, chosen_scale(&setup));
             }
         }
         self.config_pending = waiting;
@@ -752,7 +762,7 @@ impl Session {
                 (
                     output.screen.picture(),
                     output.screen.scale,
-                    self.display_config.place(output.id()),
+                    chosen_place(&self.display_config.display(output.id())),
                 )
             })
             .collect();
@@ -1012,9 +1022,10 @@ impl Session {
         if config == self.input {
             return;
         }
-        if !config.same_keymap(&self.input) {
-            match Keyboard::new(&config) {
+        if !config.keyboard.same_keymap(&self.input.keyboard) {
+            match Keyboard::new(&config.keyboard) {
                 Some(mut keyboard) => {
+                    keyboard.set_layout(self.layout);
                     let changed = keyboard.carry(&self.keyboard);
                     self.keyboard = keyboard;
                     if let Some(input) = changed {
@@ -1024,16 +1035,15 @@ impl Session {
                 None => {
                     self.seat.problems.report(format!(
                         "The keyboard layout {:?} ({:?}, {:?}) could not be compiled, so the last one stays.",
-                        config.layout, config.variant, config.options
+                        config.keyboard.layout, config.keyboard.variant, config.keyboard.options
                     ));
-                    config.layout.clone_from(&self.input.layout);
-                    config.variant.clone_from(&self.input.variant);
-                    config.options.clone_from(&self.input.options);
-                    config.active_layout = self.input.active_layout;
+                    config.keyboard = KeyboardConfig {
+                        repeat_delay: config.keyboard.repeat_delay,
+                        repeat_rate: config.keyboard.repeat_rate,
+                        ..self.input.keyboard.clone()
+                    };
                 }
             }
-        } else if config.active_layout != self.input.active_layout {
-            self.keyboard.set_layout(config.active_layout);
         }
         self.stop_repeat();
         self.input = config;
@@ -1061,17 +1071,17 @@ impl Session {
             if defaults == PointerSettings::default() && pointing.is_none() {
                 continue;
             }
-            let id = device_id(device);
-            if pointers.iter().any(|pointer| pointer.id == id) {
+            let device_id = device_id(device);
+            if pointers.iter().any(|pointer| pointer.device == device_id) {
                 continue;
             }
             pointers.push(PointerDevice {
-                id,
+                device: device_id,
                 defaults,
                 pointing,
             });
         }
-        pointers.sort_by(|left, right| left.id.cmp(&right.id));
+        pointers.sort_by(|left, right| left.device.cmp(&right.device));
         self.seat.input.set_devices(pointers);
         let typing = self.devices.iter().any(|device| {
             device.has_capability(DeviceCapability::Keyboard)
@@ -1490,9 +1500,14 @@ impl Session {
 
     fn start_repeat(&mut self, code: u32, repeated: Keystroke) {
         self.stop_repeat();
-        let interval = self.input.repeat_interval;
+        let KeyboardConfig {
+            repeat_delay,
+            repeat_rate,
+            ..
+        } = self.input.keyboard;
+        let interval = Duration::from_millis((1000 / repeat_rate.max(1)).into());
         let token = self.handle.insert_source(
-            Timer::from_duration(self.input.repeat_delay),
+            Timer::from_duration(Duration::from_millis(repeat_delay.into())),
             move |_, _, session| {
                 session.typed(Input::Key(repeated.clone()));
                 TimeoutAction::ToDuration(interval)

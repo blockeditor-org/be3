@@ -12,6 +12,7 @@ be-lib-dmabuf = { path = "../be-lib-dmabuf" }
 be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 gvdb.workspace = true

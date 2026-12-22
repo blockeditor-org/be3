@@ -53,7 +53,8 @@ impl Session {
         for input in self.keyboard.release_all() {
             self.typed(input);
         }
-        if let Some(keyboard) = Keyboard::new(&self.input) {
+        if let Some(mut keyboard) = Keyboard::new(&self.input.keyboard) {
+            keyboard.set_layout(self.layout);
             self.keyboard = keyboard;
         }
         if self.blanked {

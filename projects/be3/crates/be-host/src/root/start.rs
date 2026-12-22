@@ -100,6 +100,8 @@ pub struct RootStart {
     pub stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
     pub warm_apps: Vec<String>,
+    /// What it last had its host keep on the device (`host.kept`).
+    pub kept: Vec<u8>,
 }
 
 /// Starts the root guest whose module is `root` among the files shipped with the host, on the
@@ -128,5 +130,5 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
     if let Some(stack_start) = start.stack_start {
         root = root.with_stack_start(stack_start);
     }
-    Ok(root.with_warm_apps(start.warm_apps))
+    Ok(root.with_warm_apps(start.warm_apps).with_kept(start.kept))
 }

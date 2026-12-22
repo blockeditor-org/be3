@@ -1,11 +1,12 @@
-//! The input remaps the stack's instance holds (`be3:stack`'s `remap-run`): the remapper block
+//! The input remaps the device runs (be-lib-ui-types' `InputRemap`): the remapper block
 //! the input settings name (be-block-input's `InputRemapper`), read as it changes, and what it
 //! runs.
 
 use be_block_content::be_block_model::Document;
 use be_block_content::{BlockContent, Root};
 use be_block_input::InputRemapper;
-use be_wasm_host_types::RemapRun;
+use be_lib_ui_types::InputRemap;
+use be_sdk_manifest::staged::data_file;
 use uuid::Uuid;
 
 use crate::held_settings::LayerBlocks;
@@ -18,7 +19,7 @@ pub struct Remap {
     due: bool,
     /// Whether the input settings, and the block they name, were read since they last changed.
     read: bool,
-    run: Option<RemapRun>,
+    run: Option<InputRemap>,
 }
 
 impl Remap {
@@ -29,7 +30,7 @@ impl Remap {
 
     /// What the remapper block runs: none while the settings name none, or it names nothing or an
     /// app that remaps no input.
-    pub fn run(&self) -> Option<&RemapRun> {
+    pub fn run(&self) -> Option<&InputRemap> {
         self.run.as_ref()
     }
 
@@ -45,7 +46,7 @@ impl Remap {
             return;
         };
         if chosen != self.block {
-            // Another block: unread until it is, so the host keeps what it runs meanwhile.
+            // Another block: unread until it is, so the device keeps what it runs meanwhile.
             self.block = chosen;
             self.read = false;
             self.due = true;
@@ -68,7 +69,7 @@ impl Remap {
             return;
         };
         self.read = true;
-        self.run = Document::<InputRemapper>::decode(content.bytes())
+        let run = Document::<InputRemapper>::decode(content.bytes())
             .ok()
             .and_then(|document| {
                 let remapper = document.root();
@@ -79,12 +80,13 @@ impl Remap {
                     ));
                     return None;
                 }
-                Some(RemapRun {
+                Some(InputRemap {
                     app: app.to_owned(),
-                    module: module.to_owned(),
+                    module: data_file(app, Some(module)),
                     config: config.to_vec(),
                 })
             });
+        self.run = run;
     }
 }
 

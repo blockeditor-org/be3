@@ -48,10 +48,10 @@ enum Run {
     Open(OpenableBlock),
     /// Asks the block stack to do one of its own (`stack.ask-core`), the command this makes.
     Core(fn() -> CoreCommand),
-    /// Asks the host to do one of its own (`host.ask-host`), the command this makes.
-    Host(fn() -> HostCommand),
     /// Locks the session (`host.lock-session`), as Super+L does.
     Lock,
+    /// Moves the person's theme on (`be_sdk_root::settings::cycle_theme`).
+    Theme,
 }
 
 /// Quick open while the palette shows it: what is typed, the rows it shows, the editor it was
@@ -318,7 +318,7 @@ impl Root {
                 "Switch between system, light and dark theme",
                 beui::icons::ICON_SUN_MOON,
                 true,
-                Run::Host(|| HostCommand::CycleTheme),
+                Run::Theme,
             ),
         ];
         if self.lockable.get() {
@@ -427,8 +427,8 @@ impl Root {
                         },
                         Run::Open(block) => Run::Open(block.clone()),
                         Run::Core(command) => Run::Core(*command),
-                        Run::Host(command) => Run::Host(*command),
                         Run::Lock => Run::Lock,
+                        Run::Theme => Run::Theme,
                     },
                 )),
                 (None, true) => Some(None),
@@ -461,8 +461,8 @@ impl Root {
         }
         match &run {
             Some(Run::Core(command)) => ask_core(command()),
-            Some(Run::Host(command)) => ask_host(command()),
             Some(Run::Lock) => lock_session(),
+            Some(Run::Theme) => self.cycle_theme(),
             _ => {}
         }
         // The block chosen opens as the editor that asked for quick open asked to.

@@ -1,16 +1,19 @@
 //! What the host keeps of the platform that the root shows (projects/be3/plans/host_as_platform_adapter.md,
 //! What the host keeps), each answering the capability `be3:root` gives it: the session's screen
 //! lock with its password check and power actions (`host.lock`), the displays' keep changes
-//! (`host.displays`), and the program windows the desktop host shows (`host.windows`,
-//! `host.close-window`). The lock is the login session's (`login_session::ScreenLock`, PAM),
-//! which runs in a login session and under `--desktop`. Its triggers lock it (idle, logind, a
-//! suspend, Quick settings' Lock), and Super+L through the root (`host.lock-session`), which
-//! takes every key.
+//! (`host.displays`), how the root sets the displays and the input devices up
+//! (`host.configure-displays`, `host.configure-input`), and the program windows the desktop host
+//! shows (`host.windows`, `host.close-window`). The lock is the login session's
+//! (`login_session::ScreenLock`, PAM), which runs in a login session and under `--desktop`. Its
+//! triggers lock it (logind, a suspend, Quick settings' Lock), and the root (`host.lock-session`,
+//! at Super+L and once idle), which takes every key.
 
 use std::time::Duration;
 
 use super::nanos;
 use be_host_base::notices;
+#[cfg(not(target_arch = "wasm32"))]
+use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_ui_types::ClipItem;
 use be_lib_window_system::clip::Clip;
 use be_wasm_host_types::Notice;
@@ -18,7 +21,6 @@ use be_wasm_root_api::{CoreFailure, DisplayQuestion, HostView, StatisticRow};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
-use be_wasm_stack_api::SettingsKind;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::host_platform::Platform;
@@ -54,6 +56,19 @@ impl Shown {
         // The web runs no desktop.
         #[cfg(not(target_arch = "wasm32"))]
         serve_windows(core, root);
+        // Neither does the page set up displays or input devices, or tell when nobody uses it.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let state = &core.host_state;
+            root.configure_input(|config| crate::input::configure(state, config));
+            root.configure_displays(|config| crate::display::configure(state, config));
+            if let Some(idle) = Host::idle_for() {
+                self.need(root.show_idle(host_now, idle));
+            }
+            if root.take_displays_off() {
+                Host::turn_displays_off();
+            }
+        }
         let revert = serve_displays(core, root, on_roots);
         self.need(revert.map(|at| at.saturating_sub(host_now)));
     }
@@ -237,6 +252,11 @@ fn serve_displays(
         crate::display::Prompt::Settled | crate::display::Prompt::Expired => (None, None),
     };
     root.show_displays(asking);
+    // The web sets up no display, so it changes none.
+    #[cfg(not(target_arch = "wasm32"))]
+    for change in core.display_changes.drain(..) {
+        root.change_displays(change);
+    }
     revert
 }
 
@@ -309,25 +329,13 @@ impl PushRelay {
 }
 
 /// Does what the root asked of the host itself since the last frame: the pages it opens
-/// (`host.open-page`), its commands of the host (`ask-host`), and the settings the host applies
-/// itself as the stack the root reaches holds them (`apply-settings`), and the input remaps it
-/// holds (`apply-remap`).
+/// (`host.open-page`) and its commands of the host (`ask-host`).
 pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
     for page in root.take_pages() {
         core.open_root_page(&page);
     }
     for command in root.take_host_commands() {
         core.ask_host(context, command);
-    }
-    let platform: &mut Platform = core;
-    for (kind, held) in root.take_applied_settings() {
-        match kind {
-            SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
-            SettingsKind::Input => platform.input.apply_held(&platform.host_state, held),
-        }
-    }
-    if let Some(run) = root.take_applied_remap() {
-        be_host_desktop::remap::apply(run.map(|run| (run.app, run.module, run.config)));
     }
 }
 

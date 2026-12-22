@@ -348,14 +348,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`opens-pages-only-in-a-press`, the web's page), where the person presses Open browser
   instead, and a login session's (`host-view.login-session`), which has no browser of the
   person's: its sign-in shows the link and code. The
-  settings the host applies itself (projects/be3/guides/blocks/workspaces.md) go between the host and a
-  stack's instance through the root, which holds the layer blocks it names itself:
-  `host.apply-settings` hands the host each layer's
-  settings as the instance holds them, to layer, apply and keep (`Root::take_applied_settings`),
-  and `host.settings-writes` hands the root the host's writes to them, once there are some
-  (`Root::write_settings`); `host.apply-remap` hands it the input remaps the instance reads
-  from the remapper block those settings name (`be3:stack`'s `remap-run`,
-  `Root::take_applied_remap`).
+  settings for the device itself reach the host through the root as plain configuration
+  (`host.configure-displays`, `host.configure-input`), and its changes to the displays come back
+  so (`host.display-changes`; projects/be3/guides/blocks/workspaces.md, "Settings for the device
+  itself").
   A secret the stack hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own, `be3:stack`'s `make-secret`,
@@ -457,7 +453,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   paint` asks the root for its paintings and places each where its layer
   shows it.
   It keeps the platform alone (`host_platform::Platform`: its data
-  directory and state, the settings it applies itself, the displays, input, the
+  directory and state, the displays, input, the
   lock and power, and under `--desktop` the desktop's OS services, as be-host's own
   UI keeps them, `Platform::start_platform`, the host's frame begun before the
   root's for its clock), so it runs as a login session too, and fills `host.core`

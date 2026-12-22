@@ -13,16 +13,15 @@ use std::{
     task::{Poll, Waker},
 };
 
-use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
+use be_lib_ui_types::ThemeKind;
+use be_wasm_host_types::{DisplayChange, InStep, ShownNotices, ViewSize};
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
-use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
-    ShownChild, StackStateShown, StartConfig, services::embed::Call as services_call,
-    stack::embed as stack,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, Shown, ShownChild, StackStateShown,
+    StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
@@ -639,7 +638,7 @@ pub const NO_STACK: &str = "the root reaches no block stack's instance yet";
 
 /// Reaches the block stack through the instance `stack` from now on: set before anything asks it,
 /// since what was asked already stays with the way it went, and set again for an instance
-/// spawned in place of one, whose watches the root then starts afresh (`relay_settings`). The
+/// spawned in place of one, whose watches the root then starts afresh (`follow`). The
 /// instance reached before is let go of: every call of it waiting, and every call after, fails
 /// as though it stopped, so the watches of it end and let go of it, and it is dropped once the
 /// root lets go of its own handles.
@@ -746,24 +745,23 @@ impl Stack {
         self.ask(stack::sign_in_pages)
     }
 
-    /// `kind` as the stack holds it, once it differs from the generation `seen`, which the root
-    /// hands its host to apply.
-    pub fn held_settings(&self, kind: SettingsKind, seen: u64) -> Answer<HeldLayers> {
-        self.ask(|connection| stack::held_settings(connection, kind, seen))
+    /// What the account's settings have this device do, once it differs from the generation
+    /// `seen`.
+    pub fn device_settings(&self, seen: u64) -> Answer<DeviceSettings> {
+        self.ask(|connection| stack::device_settings(connection, seen))
     }
 
-    /// The input remaps as the instance holds them, once they differ from the generation `seen`.
-    pub fn remap_run(&self, seen: u64) -> Answer<HeldRemap> {
-        self.ask(|connection| stack::remap_run(connection, seen))
+    /// Writes a change the host's platform made to its displays, or says why the stack refused
+    /// it.
+    pub fn change_displays(&self, change: DisplayChange) -> Answer<Result<(), String>> {
+        self.ask(|connection| stack::change_displays(connection, change))
     }
 
-    /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
-    pub fn write_settings(
-        &self,
-        kind: SettingsKind,
-        writes: Vec<SettingsWrite>,
-    ) -> Answer<Result<(), String>> {
-        self.ask(|connection| stack::write_settings(connection, kind, writes))
+    /// Writes the theme the person chose, none for the system's, or says why the stack refused
+    /// it.
+    pub fn set_theme(&self, theme: Option<ThemeKind>) -> Answer<Result<(), String>> {
+        let theme = theme.map(|theme| be_wasm_ops::encode(&theme));
+        self.ask(|connection| stack::set_theme(connection, theme))
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
@@ -1042,66 +1040,6 @@ pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::S
     }
 }
 
-/// Relays the settings the host applies itself from the stack's instance `stack` to the host
-/// (projects/be3/guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
-/// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
-/// as the instance counts its own, and the input remaps it holds (`remap-run`) the host runs
-/// (`host.apply-remap`) once it read them, each named by its path among the files shipped with the host. Called for each instance the root reaches the stack through,
-/// right after `reach_through`; the watches end once it is let go of. The host's writes are
-/// relayed apart (`relay_settings_writes`).
-pub fn relay_settings(stack: &Stack) {
-    for kind in [SettingsKind::Display, SettingsKind::Input] {
-        // Its calls of the instance fail once it is let go of, which ends it.
-        let instance = stack.clone();
-        be_wasm_ops::guest::spawn(async move {
-            let mut seen = 0;
-            while let Ok(held) = instance.held_settings(kind, seen).await {
-                seen = held.generation;
-                if let Some(read) = held.read
-                    && host::apply_settings(kind, read).await.is_err()
-                {
-                    return;
-                }
-            }
-        });
-    }
-    let instance = stack.clone();
-    be_wasm_ops::guest::spawn(async move {
-        let mut seen = 0;
-        while let Ok(held) = instance.remap_run(seen).await {
-            seen = held.generation;
-            if !held.read {
-                continue;
-            }
-            let run = held.run.map(|run| be_wasm_host_types::RemapRun {
-                module: be_sdk_manifest::staged::data_file(&run.app, Some(&run.module)),
-                ..run
-            });
-            if host::apply_remap(run).await.is_err() {
-                return;
-            }
-        }
-    });
-}
-
-/// Relays the host's writes to the settings it applies itself (`host.settings-writes`) for the
-/// root's life, each to the instance the root reaches when it comes (`write-settings`):
-/// `refused` says why one was not written, the instance having refused it or being gone. One
-/// an instance took before the root let go of it reaches its blocks only if that instance wrote
-/// it before it was dropped; it is not sent to the next. Called once, at start.
-pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
-    be_wasm_ops::guest::spawn(async move {
-        while let Ok(writes) = host::settings_writes().await {
-            for kind in writes {
-                match reached(|stack| stack.write_settings(kind.kind, kind.writes)).await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(why)) | Err(why) => refused(why),
-                }
-            }
-        }
-    });
-}
-
 /// Relays what the host's platform asks of the block stack for this device's pushes
 /// (`host.push-asks`: the web page's subscription, Android's distributor, a push received) for
 /// the root's life, each to the stack's instance the root reaches, answering the host as the
@@ -1242,12 +1180,12 @@ pub fn relay_lifecycle() {
     });
 }
 
-/// Answers `be3:root`'s `stack-state.in-step`, which every root built on be-sdk-root exports:
-/// which stack the root reaches and what drive waits on of its instance (`Stack::in_step`), once
+/// Answers `be3:root`'s `status.in-step`, which every root built on be-sdk-root exports: how the
+/// stack's instance the root reaches stands (`Stack::in_step`), once
 /// it differs from the generation `seen`, the root's own counting, as a watch answers. One task
 /// relays it for the root's life, starting its watch afresh as the root reaches another stack; an
 /// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
-pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
+pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
     if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
         relay_in_step();
     }
@@ -1267,7 +1205,7 @@ pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
 #[derive(Default)]
 struct InStepRelay {
     /// What it answers, in the root's own generations.
-    value: Option<StackInStep>,
+    value: Option<InStep>,
     /// Whether the task relaying it runs.
     running: bool,
     /// Counts each change of the reach, which starts the relay's watch, and `relay_editor_asks`'s,
@@ -1307,41 +1245,46 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
 
 /// Takes in what the stack the root reached in `epoch` said, unless it reaches another since,
 /// counting a change in the root's generations.
-fn publish_in_step(instance: Option<InStep>) {
+fn publish_in_step(said: InStep) {
     change_in_step(|relay| {
         let generation = relay.value.as_ref().map_or(0, |value| value.generation);
-        let now = StackInStep {
-            generation,
-            instance,
-        };
-        if relay.value.as_ref() != Some(&now) {
-            relay.value = Some(StackInStep {
+        if relay.value.as_ref()
+            != Some(&InStep {
+                generation,
+                ..said.clone()
+            })
+        {
+            relay.value = Some(InStep {
                 generation: generation + 1,
-                ..now
+                ..said
             });
         }
     });
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change (`follow`): none while it reaches no instance yet.
+/// publishing each change (`follow`): out of step, with nothing to lose, while it reaches no
+/// instance yet.
 fn relay_in_step() {
     follow(
         |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |said| said.generation,
         |heard| match heard {
-            Heard::Reached(None) => publish_in_step(None),
+            Heard::Reached(None) => publish_in_step(InStep {
+                unsynced: vec!["the root reaches no block stack yet".to_owned()],
+                ..InStep::default()
+            }),
             // Reached, it is busy and out of step until it first says, rather than taken to be
             // the stack the root reached before.
-            Heard::Reached(Some(_)) => publish_in_step(Some(unknown_in_step(
+            Heard::Reached(Some(_)) => publish_in_step(unknown_in_step(
                 "the block stack's instance has yet to say whether it is busy",
                 "the block stack's instance has yet to say whether it is in step",
-            ))),
-            Heard::Said(said) => publish_in_step(Some(said)),
-            Heard::Failed(why) => publish_in_step(Some(unknown_in_step(
+            )),
+            Heard::Said(said) => publish_in_step(said),
+            Heard::Failed(why) => publish_in_step(unknown_in_step(
                 &format!("the block stack's instance did not say whether it is busy: {why}"),
                 &format!("the block stack's instance did not say whether it is in step: {why}"),
-            ))),
+            )),
         },
     )
     .detach();

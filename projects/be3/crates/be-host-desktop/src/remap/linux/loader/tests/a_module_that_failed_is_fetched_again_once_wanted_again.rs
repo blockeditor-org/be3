@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_module_that_failed_is_fetched_again_with_the_next_change() {
+fn a_module_that_failed_is_fetched_again_once_wanted_again() {
     let mut loader = Loader::default();
     let fetch = Step::Fetch {
         app: "be3.settings".to_owned(),
@@ -11,7 +11,7 @@ fn a_module_that_failed_is_fetched_again_with_the_next_change() {
     assert!(loader.fetching("be3.settings", "remapper.wasm"));
     loader.failed();
     assert_eq!(
-        loader.want(Some(wanted("remapper.wasm", b"b"))),
+        loader.want(Some(wanted("remapper.wasm", b"a"))),
         fetch,
         "a module that never arrived is asked for again, not waited on forever"
     );

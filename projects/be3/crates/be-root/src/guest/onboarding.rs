@@ -379,7 +379,7 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
                 actions={vec![
                     DialogAction::destructive("Delete", move || {
                         asking.set(false);
-                        ask_host(HostCommand::DeleteClientDatabase);
+                        ask_host(HostCommand::DeleteHostState);
                     }),
                     DialogAction::cancel("Cancel"),
                 ]}

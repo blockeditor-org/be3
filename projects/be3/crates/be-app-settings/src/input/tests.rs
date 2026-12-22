@@ -2,8 +2,8 @@ use be_block_input::InputSettingsContent;
 use be_block_input::input_settings::{InputDevice, PointerSettings, PointerSpeed};
 use be_sdk_beui::beui::{Key, Modifiers};
 use be_sdk_beui::{
-    DisplayMode, DisplaysWatch, EditorHost, HostDisplay, HostInputDevice, InputDevicesWatch,
-    InputReach, InputReachWatch, OwnedEditor, Pointing, Rotation,
+    DisplayMode, DisplaysWatch, EditorHost, HostDisplay, InputDevicesWatch, InputReach,
+    InputReachWatch, OwnedEditor, PointerDevice, Pointing, Rotation,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -24,7 +24,7 @@ mod outside_a_session_input_is_not_offered;
 mod resetting_a_layout_returns_it_to_the_default;
 mod typing_a_layout_stores_it;
 
-fn editor(devices: Vec<HostInputDevice>) -> BeuiTest<InputSettingsRoot> {
+fn editor(devices: Vec<PointerDevice>) -> BeuiTest<InputSettingsRoot> {
     let host = EditorHost::default();
     host.set_watched::<InputDevicesWatch>(&devices);
     host.set_watched::<InputReachWatch>(&InputReach {
@@ -60,8 +60,8 @@ fn choose_pointer(editor: &mut BeuiTest<InputSettingsRoot>, index: usize) {
     editor.key(Key::Enter, Modifiers::NONE);
 }
 
-fn mouse() -> HostInputDevice {
-    HostInputDevice {
+fn mouse() -> PointerDevice {
+    PointerDevice {
         device: InputDevice {
             name: "Mouse".to_owned(),
             vendor: 0x046d,
@@ -76,8 +76,8 @@ fn mouse() -> HostInputDevice {
     }
 }
 
-fn touchpad() -> HostInputDevice {
-    HostInputDevice {
+fn touchpad() -> PointerDevice {
+    PointerDevice {
         device: InputDevice {
             name: "Touchpad".to_owned(),
             vendor: 0x06cb,
@@ -100,8 +100,8 @@ fn touchpad_identity() -> InputDevice {
     }
 }
 
-fn touchscreen() -> HostInputDevice {
-    HostInputDevice {
+fn touchscreen() -> PointerDevice {
+    PointerDevice {
         device: touchscreen_identity(),
         defaults: PointerSettings::default(),
         pointing: Some(Pointing {

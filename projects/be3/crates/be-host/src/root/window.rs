@@ -1117,13 +1117,14 @@ const NO_RENDERER: &str = "the window has no GPU renderer";
 /// It holds the network, timers on the frame clock, sound, and directories under `granted`, one per
 /// name, such as the block stack's instance's own (projects/be3/plans/host_as_platform_adapter.md, The block stack),
 /// which it spawns to start as `stack_start` says, if given, and starts the apps `warm_apps`
-/// ahead of their first use. Under `sim` the network and the clock are the test's and the root
-/// runs in its rounds (`Root::start`).
+/// ahead of their first use, and from what it had this device keep for it (`kept`). Under `sim`
+/// the network and the clock are the test's and the root runs in its rounds (`Root::start`).
 pub(super) fn start(
     root: &str,
     granted: std::path::PathBuf,
     stack_start: Option<be_wasm_root_api::StackStart>,
     warm_apps: Vec<String>,
+    kept: Vec<u8>,
     sim: Option<&super::Sim>,
     background: bool,
 ) -> Result<(Root, be_wasm_host::Display), String> {
@@ -1144,6 +1145,7 @@ pub(super) fn start(
         platform: Arc::new(be_host_grants::platform_grant::platform()),
         stack_start,
         warm_apps,
+        kept,
     };
     let start = || super::start::start_root(root, start);
     let mut started = match sim {

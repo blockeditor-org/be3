@@ -14,17 +14,14 @@ pub use be_wasm_ops as ops;
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
+    use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
-    use be_wasm_host_types::RemapRun;
     use be_wasm_host_types::ShownNotices;
     use be_wasm_host_types::WindowState;
     use be_wasm_schema::Schema;
-    use be_wasm_stack_api::types::LayerSettings;
-    use be_wasm_stack_api::types::SettingsKind;
-    use be_wasm_stack_api::types::SettingsWrite;
 
     use super::input::DroppedFile;
 
@@ -197,23 +194,15 @@ pub mod host {
         pub retry_at: Option<u64>,
     }
 
-    // Whether the person's changes are saved, how the block stack's sync stands, its accounts
-    // and adding one, as the stack's instance says (`be3:stack`), which defines them.
-
-    // The block stack as the person deals with it, as the stack's instance says it
-    // (`be3:stack`), which defines it.
-
-    /// The block stack failed and cannot go on as it is.
+    /// The host failed and cannot go on as it is.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CoreFailure {
-        /// What failed, in words. What deleting this device's copy of the
-        /// blocks loses is `saving.losing`.
+        /// What failed, in words.
         pub message: String,
     }
 
-    /// What the root is shown of the host itself, beside the block stack its instance shows
-    /// (`be3:stack`'s `core`).
+    /// What the root is shown of the host itself (`core`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HostView {
@@ -221,7 +210,7 @@ pub mod host {
         /// `seen`: never 0.
         pub generation: u64,
         /// The host's failure, while it has failed: the root shows it in
-        /// place of what the stack waits for.
+        /// place of what it runs.
         pub failure: Option<CoreFailure>,
         /// The host's version, as its About says it.
         pub version: String,
@@ -243,23 +232,19 @@ pub mod host {
         pub login_session: bool,
     }
 
-    /// What the person asked of the host itself, beside its block stack
-    /// (`ask-host`).
+    /// What the person asked of the host itself, (`ask-host`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
-        /// Switch the host's theme to the next of following the system's, light and
-        /// dark, on this device.
-        CycleTheme,
-        /// Start the block stack again after it failed.
+        /// Start the host again after it failed.
         Restart,
-        /// Delete this device's copy of the blocks, losing the changes not
-        /// saved, after it failed: the root asks the person first.
-        DeleteClientDatabase,
+        /// Delete what the host itself keeps on this device and start again,
+        /// after it failed: the root asks the person first.
+        DeleteHostState,
         /// Quit, after it failed.
         Exit,
         /// Close the host now: the root asked the person first about the
-        /// changes not saved yet (`saving`), as it does when its host asks to
+        /// changes not saved yet, as it does when its host asks to
         /// close (`close-asked`).
         Close,
         /// Open the host's inspector over its window, as its menu's Inspector
@@ -384,14 +369,6 @@ pub mod host {
         Subscribe,
         /// Drops the subscription.
         Unsubscribe,
-    }
-
-    /// The host's writes to a kind of its settings, in order (`settings-writes`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct KindWrites {
-        pub kind: SettingsKind,
-        pub writes: Vec<SettingsWrite>,
     }
 
     /// A rectangle in a view's points.
@@ -592,24 +569,36 @@ pub mod host {
         /// the browser blocked it offers in a notice of its own, and why it could not open one
         /// it says in a notice. It answers at once.
         async fn open_page(url: String);
-        /// Applies `kind` as the stack's instance holds it (`be3:stack`'s
-        /// `held-settings`, which a root that reaches the stack through its
-        /// instance watches and hands on): the host layers each layer's
-        /// settings, applies them and keeps them on the device. It answers at
-        /// once.
-        async fn apply_settings(kind: SettingsKind, held: LayerSettings);
-        /// Runs the input remaps the stack's instance holds (`be3:stack`'s
-        /// `remap-run`, which a root that reaches the stack through its
-        /// instance watches and hands on once it read them), or none. It
-        /// answers at once.
-        async fn apply_remap(run: Option<RemapRun>);
-        /// The host's writes to the settings it applies itself since this was
-        /// last answered (keeping or reverting a display mode, cycling the
-        /// theme), each kind's in order, once there are some, which a root that
-        /// reaches the stack through its instance sends on (`be3:stack`'s
-        /// `write-settings`).
+        /// Sets up the platform's displays as `config` says, be-lib-ui-types' `DisplayConfig` in
+        /// its encoding (`DisplayConfig::encode`), and keeps it on the device, which has them so
+        /// before the root next runs. One that changes what a display shows or is used for the
+        /// person is asked to keep (`displays`), and is kept on the device once they do. Answers
+        /// whether the platform sets up displays.
+        async fn configure_displays(config: Vec<u8>) -> bool;
+        /// The changes the host made to the displays' setup itself since this was last answered
+        /// (one the person did not keep put back, a mode this device showed kept), oldest first,
+        /// once there are some: the setup the root configured last changed so.
         #[standing]
-        async fn settings_writes() -> Vec<KindWrites>;
+        async fn display_changes() -> Vec<DisplayChange>;
+        /// Reads the platform's input devices as `config` says, be-lib-ui-types' `InputConfig`
+        /// in its encoding (`InputConfig::encode`), and keeps it on the device, which reads them
+        /// so before the root next runs. Answers whether the platform takes any of it.
+        async fn configure_input(config: Vec<u8>) -> bool;
+        /// Answered once nobody has used the session, and nothing it shows kept it awake (a
+        /// video playing), for `after` seconds, counted from this call at the earliest. Never
+        /// where the platform cannot tell.
+        #[standing]
+        async fn idle(after: u64);
+        /// Turns the platform's displays off until somebody uses the session or something it
+        /// shows keeps it awake. A platform that cannot changes nothing. It answers at once.
+        async fn displays_off();
+        /// What the root last had the host keep on this device for it (`keep`), as it was when
+        /// the root started: empty for nothing.
+        async fn kept() -> Vec<u8>;
+        /// Keeps `kept` on this device in place of what it kept, for the root to read as it next
+        /// starts, before it reaches the block stack: the host never reads it. It answers at
+        /// once.
+        async fn keep(kept: Vec<u8>);
         /// What happened to the app since this was last answered, in order, as the platform told
         /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
         /// hurried frame), once there is some, a change the same as the one before it told once:
@@ -800,11 +789,11 @@ pub mod frames {
         /// The host's time zone at `wall-clock`: seconds east of UTC, which a
         /// root adds to it to show the person's local time.
         pub utc_offset: i32,
-        /// The person's preferences as the host resolves them (its display
-        /// settings, the theme among them, over the system's), which the root
-        /// draws in and tells the apps it embeds: be-sdk-api's `Preferences`
-        /// in be-wasm-ops' encoding (`be_wasm_ops::encode`), as `host.fonts`
-        /// answers its record; the defaults for empty.
+        /// The preferences the platform has, which the person's go over, and
+        /// those the host's inspector sets over them: be-sdk-api's
+        /// `HostPreferenceSources` in be-wasm-ops' encoding
+        /// (`be_wasm_ops::encode`), as `host.fonts` answers its record; none
+        /// of either for empty.
         pub preferences: Vec<u8>,
         /// Each window as it is drawn this frame, which the root lays its
         /// surfaces out in: the host's own (`window` none) first, then each the
@@ -1036,32 +1025,18 @@ pub mod frames {
     }
 }
 
-/// What drive waits on of the block stack the root reaches, which the host asks
-/// the root for beside the frames (projects/be3/guides/running/drive.md's `busy`, `synced`
-/// and `offline`).
+/// How the root says what it runs stands, which the host asks it for beside the frames: what
+/// drive waits on (projects/be3/guides/running/drive.md's `busy`, `synced` and `offline`), and
+/// whether a close would lose anything.
 #[be_wasm_ops::interface(package = "be3:root", export)]
-pub mod stack_state {
+pub mod status {
     use be_wasm_host_types::InStep;
-    use be_wasm_schema::Schema;
 
-    /// Which block stack the root reaches, and what drive waits on of it.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct StackInStep {
-        /// Which change of it this is, which the next `in-step` call names as
-        /// `seen`: never 0.
-        pub generation: u64,
-        /// What the stack's instance the root reaches says (be3:stack's
-        /// `in-step`); none until the root reaches one.
-        pub instance: Option<InStep>,
-    }
-
-    pub trait StackState {
-        /// Which block stack the root reaches, and what drive waits on of its
-        /// instance's, once it differs from the generation `seen`, the root's own
-        /// counting: at once for any other generation, such as 0.
+    pub trait Status {
+        /// How what the root runs stands, once it differs from the generation `seen`, the
+        /// root's own counting: at once for any other generation, such as 0.
         #[standing]
-        async fn in_step(seen: u64) -> StackInStep;
+        async fn in_step(seen: u64) -> InStep;
     }
 }
 
@@ -1092,13 +1067,13 @@ pub mod paintings {
     }
 }
 
-/// What runs the root guest: its exports (`frames`, `input`, `paintings` and `stack-state`),
+/// What runs the root guest: its exports (`frames`, `input`, `paintings` and `status`),
 /// served by `guest`.
 pub fn executor<
     G: frames::exports::Guest
         + input::exports::Guest
         + paintings::exports::Guest
-        + stack_state::exports::Guest,
+        + status::exports::Guest,
 >(
     guest: G,
 ) -> ops::guest::Executor {
@@ -1114,7 +1089,7 @@ pub fn executor<
         if let Some(served) = paintings::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        stack_state::exports::dispatch(&guest, resources, &mut started).unwrap_or(
+        status::exports::dispatch(&guest, resources, &mut started).unwrap_or(
             ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
         )
     }))
@@ -1155,8 +1130,7 @@ impl FrameDone {
 }
 pub use host::{
     CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
-    HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,
-    MemoryPressure, PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind,
-    PushSync, ShownNotification, StackStart, StatisticRow, ViewRect,
+    HostStatistics, HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure,
+    PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
+    ShownNotification, StackStart, StatisticRow, ViewRect,
 };
-pub use stack_state::StackInStep;

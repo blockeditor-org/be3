@@ -24,7 +24,7 @@ use be_wasm_password::Password;
 use be_wasm_root_api::{
     DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView, LockState,
     MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host, input,
-    paintings, stack_state,
+    paintings, status,
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
@@ -612,7 +612,7 @@ impl Root {
         self.beui.borrow().as_ref().is_none_or(BeuiRoot::draws)
     }
 
-    /// Draws its own surfaces in the person's preferences as the host resolves them: each draws
+    /// Draws its own surfaces in `preferences`: each draws
     /// again once they change.
     fn prefer(&self, preferences: be_lib_ui_types::Preferences) {
         let Some(beui) = &*self.beui.borrow() else {
@@ -621,6 +621,17 @@ impl Root {
         if beui.set_preferences(preferences) {
             self.each_surface(&mut |surface| surface.enter(|| ()));
         }
+    }
+
+    /// Moves the person's theme on (`be_sdk_root::settings::cycle_theme`).
+    fn cycle_theme(&self) {
+        let guest = self.clone();
+        self.waker.wake();
+        be_wasm_ops::guest::spawn(async move {
+            if let Err(why) = be_sdk_root::settings::cycle_theme().await {
+                guest.toast_failure(NOT_SAVED, &why);
+            }
+        });
     }
 
     /// Hands beui the host's clocks for the frame, and makes its surfaces the first time: its
@@ -769,32 +780,28 @@ impl Root {
     /// before its window exists (projects/be3/decisions/host_startup_overlaps_app_loading.md): it relays
     /// what its host asks of the block stack to whichever instance it reaches, starts that
     /// instance, and, with a UI, the apps in use last time, so each loads and links while the
-    /// window opens. Without a UI (`host.background`) it relays only the host's pushes, what
-    /// happened to the app and its writes to its settings.
+    /// window opens. Without a UI (`host.background`) it relays only the host's pushes and
+    /// what happened to the app.
     async fn begin(self) {
         let background = self.in_background().await;
         be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_push();
         be_sdk_root::stack::relay_push_sync();
-        // The host's writes to its settings go to whichever instance the root reaches then.
-        match background {
-            true => be_sdk_root::stack::relay_settings_writes(|why| {
-                eprintln!("be-root: settings were not saved: {why}");
-            }),
-            false => {
-                // The session's editor closing itself closes the host, as the root's own Close
-                // does, and an editor the shell or a placer closed goes from its place.
-                let closes = self.clone();
-                let lets_go = self.clone();
-                be_sdk_root::stack::relay_editor_asks(
-                    move || closes.ask_close(),
-                    move |instance, editor| lets_go.let_go_of_editor(instance, editor),
-                );
-                let guest = self.clone();
-                be_sdk_root::stack::relay_settings_writes(move |why| {
-                    guest.toast_failure("Settings were not saved", &why)
-                });
-            }
+        if !background {
+            // The session's editor closing itself closes the host, as the root's own Close
+            // does, and an editor the shell or a placer closed goes from its place.
+            let closes = self.clone();
+            let lets_go = self.clone();
+            be_sdk_root::stack::relay_editor_asks(
+                move || closes.ask_close(),
+                move |instance, editor| lets_go.let_go_of_editor(instance, editor),
+            );
+            let waker = self.waker.clone();
+            let guest = self.clone();
+            be_sdk_root::settings::relay(
+                move || waker.wake(),
+                move |why| guest.toast_failure(NOT_SAVED, &why),
+            );
         }
         // What it spawns from here on it finds among the files shipped with its host.
         while let Err(why) = be_sdk_root::staged::read().await {
@@ -890,8 +897,7 @@ impl Root {
     /// Reaches the block stack through its instance `stack` from now on
     /// (`be_sdk_root::stack::reach_through`), and watches what the instance shows and asks,
     /// each from its generation 0, as the instance counts its own: its view and notices, shown
-    /// in place of those the host carries, its sign-in pages, and the settings the host applies
-    /// itself, relayed between them. A stack spawned again in place of one that stopped is
+    /// in place of those the host carries, and its sign-in pages. A stack spawned again in place of one that stopped is
     /// reached the same way, the watches of the one before ending.
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
         be_sdk_root::stack::reach_through(stack.clone());
@@ -899,8 +905,7 @@ impl Root {
         self.show_notices();
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
-        be_wasm_ops::guest::spawn(self.clone().hear_sign_in_pages(stack.clone()));
-        be_sdk_root::stack::relay_settings(&stack);
+        be_wasm_ops::guest::spawn(self.clone().hear_sign_in_pages(stack));
     }
 
     /// Stores each file of `dropped` as a part of `block`, the block of the editor it was
@@ -2282,12 +2287,7 @@ impl frames::exports::Guest for Root {
                 Duration::from_nanos(request.wall_clock),
                 request.utc_offset,
             );
-            // Empty for the defaults; anything else is the host's encoding of its preferences.
-            let preferences = match request.preferences.is_empty() {
-                true => be_lib_ui_types::Preferences::default(),
-                false => be_wasm_ops::decode(&request.preferences)
-                    .expect("the host hands the root be-sdk-api's preferences, encoded"),
-            };
+            let preferences = be_sdk_root::settings::preferences(&request.preferences);
             be_sdk_root::set_preferences(preferences);
             if root.in_background().await {
                 return background_frame();
@@ -2789,10 +2789,9 @@ impl Root {
     }
 }
 
-impl stack_state::exports::Guest for Root {
-    /// Which block stack the root reaches and what drive waits on of its instance
-    /// (`be_sdk_root::stack::in_step`).
-    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
+impl status::exports::Guest for Root {
+    /// How the stack's instance the root reaches stands (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_host_types::InStep> {
         be_sdk_root::stack::in_step(seen)
     }
 }
@@ -2941,6 +2940,9 @@ impl paintings::exports::Guest for Root {
         Box::pin(async move { reached })
     }
 }
+
+/// What a toast says when a setting changed on the device was not saved.
+const NOT_SAVED: &str = "Settings were not saved";
 
 /// How many levels of previews inside previews a painting shows.
 const NESTED_PICTURES: usize = 8;

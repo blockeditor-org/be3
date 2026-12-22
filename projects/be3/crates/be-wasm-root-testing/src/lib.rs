@@ -49,8 +49,7 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AskedOfWindow, FrameDone, FrameRequest, frames, host::guest as host, input, paintings,
-    stack_state,
+    AskedOfWindow, FrameDone, FrameRequest, frames, host::guest as host, input, paintings, status,
 };
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, guest::Instance};
 
@@ -356,12 +355,12 @@ impl input::exports::Guest for Frames {
     }
 }
 
-impl stack_state::exports::Guest for Frames {
-    /// It reaches only its host's own block stack, which never changes: answered once.
-    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
-        let only = be_wasm_root_api::StackInStep {
+impl status::exports::Guest for Frames {
+    /// It runs nothing that could be out of step: answered once.
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_host_types::InStep> {
+        let only = be_wasm_host_types::InStep {
             generation: 1,
-            instance: None,
+            ..Default::default()
         };
         match seen == only.generation {
             true => Box::pin(std::future::pending()),

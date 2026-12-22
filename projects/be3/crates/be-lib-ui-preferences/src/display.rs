@@ -1,4 +1,4 @@
-pub use crate::types::{DisplayMode, Rotation};
+pub use crate::types::{DisplayMode, DisplayUse, Rotation};
 
 impl Rotation {
     pub const ALL: [Self; 4] = [
