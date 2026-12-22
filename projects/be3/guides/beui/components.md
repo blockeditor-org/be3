@@ -41,7 +41,7 @@ Colours on primitives are `beui::Color`: a literal, or a reference to a `ColorVa
 
 ## Pages and forms
 
-An app's page is a `Page`: a title, a description and `actions` beside them over its sections, padded, no wider than reads well (`narrow` for one short form, such as a sign-in) and scrolling as a whole, so it holds no page padding, `Scroll` or width of its own, and a pane as narrow as a side panel shows it too. A `Section` is a titled part of it; `grouped` puts its rows (`SettingsRow`, `Table`) on one bordered surface. A `Form` holds `Field`s, each with its label (and `description`) beside its control once the form is wide enough and above it until then, and its `error` under the control. A part shown only sometimes is a component returning `DynamicSegment<ListItem>` ([core.md](core.md)), not one whose root is a `List` left empty, which still takes the page's gap.
+An app's page is a `Page`: a title and a description over its sections, padded, no wider than reads well (`narrow` for one short form, such as a sign-in) and scrolling as a whole, so it holds no page padding, `Scroll` or width of its own, and a pane as narrow as a side panel shows it too. A `Section` is a titled part of it; `grouped` puts its rows (`SettingsRow`, `Table`) on one bordered surface. A `Form` holds `Field`s, each with its label (and `description`) beside its control once the form is wide enough and above it until then, and its `error` under the control. A part shown only sometimes is a component returning `DynamicSegment<ListItem>` ([core.md](core.md)), not one whose root is a `List` left empty, which still takes the page's gap.
 
 ## Controls
 
