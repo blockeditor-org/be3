@@ -227,13 +227,42 @@ pub(crate) fn UnreadableBarsDialog(editor: Editor) -> NodeId {
 #[derive(Clone, Copy)]
 pub(crate) struct BarArea(pub(crate) Memo<Rect>);
 
+/// Where what opens from the bar goes: the larger side of the windows' area across the bar, clear
+/// of all of it. A docked bar leaves the whole area on one side.
 pub(crate) fn bar_bounds() -> Memo<Option<Rect>> {
     let bar = use_dock_bar();
     let area = use_context::<BarArea>();
-    create_memo(move || match (bar, area) {
-        (Some(bar), Some(BarArea(area))) if !bar.placement().is_window() => Some(area.get()),
-        _ => None,
+    create_memo(move || {
+        let (bar, BarArea(area)) = (bar?, area?);
+        let area = area.get();
+        let surface = bar
+            .surface()
+            .try_get()
+            .and_then(|surface| measure(surface).get());
+        Some(surface.map_or(area, |surface| {
+            beside_bar(area, surface.rect, bar.direction())
+        }))
     })
+}
+
+fn beside_bar(area: Rect, bar: Rect, direction: Direction) -> Rect {
+    let (mut before, mut after) = (area, area);
+    let before_is_larger = match direction {
+        Direction::Horizontal => {
+            before.max.y = area.max.y.min(bar.top());
+            after.min.y = area.min.y.max(bar.bottom());
+            before.height() > after.height()
+        }
+        Direction::Vertical => {
+            before.max.x = area.max.x.min(bar.left());
+            after.min.x = area.min.x.max(bar.right());
+            before.width() > after.width()
+        }
+    };
+    match before_is_larger {
+        true => before,
+        false => after,
+    }
 }
 
 pub(crate) fn bar_direction() -> Memo<Direction> {
