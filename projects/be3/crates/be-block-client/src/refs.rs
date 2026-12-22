@@ -4016,7 +4016,9 @@ impl Refs {
                 if pending.commit != commit && !pending.goes_on(&commits) {
                     continue;
                 }
-                if pending.journal.is_none() {
+                // A merge may start the journal from a seal below it (`Write::trims_journal_to`).
+                let sealed = pending.journal.as_ref().and_then(|seal| seal.base.commit);
+                if sealed != Some(pending.commit) {
                     return Ok(false);
                 }
                 commits.insert(pending.commit);

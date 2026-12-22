@@ -15,6 +15,7 @@ mod discarding_puts_the_head_back_on_the_servers;
 mod every_record_reads_back_with_each_option_none_and_some;
 mod local_thumbnails_keep_within_their_room_and_go_with_access;
 mod more_set_aside_onto_an_unsent_block_moves_its_revision;
+mod only_a_seal_the_servers_journal_holds_is_taken_back;
 mod what_search_let_go_is_kept_across_a_reopen;
 
 /// Writes `value` as a refs row holds it and reads it back, failing unless it reads back to the
