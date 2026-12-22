@@ -13,7 +13,7 @@ async fn a_put_sends_its_headers_and_body() {
         ("Content-Length", "99"),
     ]
     .map(|(name, value)| (name.to_owned(), value.to_owned()));
-    put(&format!("{url}/bucket/object"), &headers, b"bytes".to_vec())
+    put(&format!("{url}/bucket/object"), &headers, b"bytes".to_vec(), None)
         .await
         .unwrap();
     let sent = served.await.unwrap();
@@ -38,7 +38,7 @@ async fn a_put_sends_its_headers_and_body() {
     // A header that would split the request is never sent.
     let split = [("x-amz-meta".to_owned(), "a\r\nInjected: yes".to_owned())];
     assert!(matches!(
-        put(&url, &split, Vec::new()).await,
+        put(&url, &split, Vec::new(), None).await,
         Err(Error::Invalid(_))
     ));
 }

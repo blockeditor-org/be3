@@ -63,13 +63,14 @@ impl<S: ObjectStore> Peer<S> {
         }
         for batch in missing.chunks(MAX_OBJECT_URLS) {
             let urls = self.download_urls(batch, holder).await?;
+            let dial = self.dial.as_ref();
             let mut downloads =
                 // Owned hashes, so the stream's future is sent between threads whatever lifetimes
                 // its callers hold it with.
                 futures_util::stream::iter(batch.iter().copied().zip(urls).map(
                     |(hash, url)| async move {
                         match url {
-                            Some(url) => download(hash, &url).await.map(|bytes| (hash, bytes)),
+                            Some(url) => download(hash, &url, dial).await.map(|bytes| (hash, bytes)),
                             None => Ok((hash, None)),
                         }
                     },
@@ -142,6 +143,7 @@ impl<S: ObjectStore> Peer<S> {
                     return Err(ClientError::Outdated(block));
                 }
             }
+            let dial = self.dial.as_ref();
             let mut uploads =
                 futures_util::stream::iter(wanted.into_iter().map(|(hash, url)| async move {
                     let bytes = store.get(hash)?.ok_or(ClientError::MissingObject(hash))?;
@@ -150,7 +152,7 @@ impl<S: ObjectStore> Peer<S> {
                         .into_iter()
                         .map(|header| (header.name, header.value))
                         .collect();
-                    http::put(&url.url, &headers, bytes)
+                    http::put(&url.url, &headers, bytes, dial)
                         .await
                         .map_err(transfer_failed)
                 }))
@@ -185,8 +187,12 @@ impl<S: ObjectStore> Peer<S> {
 
 /// The object `hash` from `url`, checked against its hash; None when the store does not have
 /// it.
-async fn download(hash: Hash, url: &str) -> Result<Option<Vec<u8>>, ClientError> {
-    match http::get(url, MAX_OBJECT_BYTES).await {
+async fn download(
+    hash: Hash,
+    url: &str,
+    dial: Option<&http::Dial>,
+) -> Result<Option<Vec<u8>>, ClientError> {
+    match http::get(url, MAX_OBJECT_BYTES, dial).await {
         Ok(bytes) if Hash::of(&bytes) == hash => Ok(Some(bytes)),
         Ok(_) | Err(be_lib_net::http::Error::TooLarge { .. }) => Err(ClientError::Tampered(hash)),
         Err(be_lib_net::http::Error::NotFound) => Ok(None),

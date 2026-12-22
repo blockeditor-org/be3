@@ -113,8 +113,9 @@ pub struct PeerConfig {
     pub organization_name: String,
     pub chunker: ChunkerConfig,
     pub refs: RefsDb,
-    /// What makes its connections' streams, in place of a socket to `url`'s host: a server in
-    /// process, over streams in memory (`Connection::connect_dialed`).
+    /// What makes its connections' streams, and those of its objects' transfers, in place of a
+    /// socket to `url`'s host: a server in process, over streams in memory
+    /// (`Connection::connect_dialed`).
     #[cfg(not(target_arch = "wasm32"))]
     pub dial: Option<be_lib_net::Dial>,
 }
@@ -460,6 +461,8 @@ impl ListedHistories {
 
 pub struct Peer<S: ObjectStore> {
     connection: Arc<Mutex<Arc<Connection>>>,
+    /// What makes its transfers' streams (`PeerConfig::dial`).
+    dial: Option<crate::http::Dial>,
     commits: CommitStore<S>,
     token: Mutex<String>,
     account: Uuid,
@@ -903,6 +906,10 @@ impl<S: ObjectStore> Peer<S> {
         let unnamed = config.refs.unnamed(store.identity())?;
         let peer = Self {
             connection: Arc::new(Mutex::new(connection)),
+            #[cfg(not(target_arch = "wasm32"))]
+            dial: config.dial,
+            #[cfg(target_arch = "wasm32")]
+            dial: None,
             commits: CommitStore::new(
                 Vault::new(store, ring)
                     .with_chunker(config.chunker)

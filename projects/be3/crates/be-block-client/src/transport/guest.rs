@@ -83,6 +83,7 @@ pub(crate) async fn request(
     headers_sent: &[(String, String)],
     body: &[u8],
     limit: usize,
+    _: Option<&crate::http::Dial>,
 ) -> Result<Vec<u8>, be_lib_net::http::Error> {
     use be_lib_net::http::Error;
     let answered = fetch(Request {

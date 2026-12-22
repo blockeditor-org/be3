@@ -73,6 +73,7 @@ pub(crate) async fn request(
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
+    _: Option<&crate::http::Dial>,
 ) -> Result<Vec<u8>, be_lib_net::http::Error> {
     use be_lib_net::http::Error;
     let init = web_sys::RequestInit::new();

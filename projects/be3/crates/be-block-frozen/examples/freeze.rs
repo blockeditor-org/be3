@@ -813,7 +813,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .into_iter()
         .map(|header| (header.name, header.value))
         .collect();
-    be_block_client::http::put(&upload.url, &headers, scene::PENDING_UPLOAD.to_vec())
+    be_block_client::http::put(&upload.url, &headers, scene::PENDING_UPLOAD.to_vec(), None)
         .await
         .map_err(text)?;
     let (used_invite, _) =

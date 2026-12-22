@@ -198,8 +198,9 @@ pub(crate) async fn request(
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
+    dial: Option<&be_lib_net::Dial>,
 ) -> Result<Vec<u8>, be_lib_net::http::Error> {
     let mut sent: Vec<_> = crate::gateway_header(url).into_iter().collect();
     sent.extend_from_slice(headers);
-    be_lib_net::http::request(method, url, &sent, body, limit).await
+    be_lib_net::http::request(method, url, &sent, body, limit, dial).await
 }

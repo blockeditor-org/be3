@@ -6,11 +6,11 @@ async fn an_unreachable_server_fails() {
     let address = listener.local_addr().unwrap();
     drop(listener);
     assert!(matches!(
-        get(&format!("http://{address}/object"), 1024).await,
+        get(&format!("http://{address}/object"), 1024, None).await,
         Err(Error::Failed(_))
     ));
     assert!(matches!(
-        get("ftp://example.com/object", 1024).await,
+        get("ftp://example.com/object", 1024, None).await,
         Err(Error::Invalid(_))
     ));
 }

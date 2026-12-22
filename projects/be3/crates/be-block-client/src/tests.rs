@@ -67,7 +67,7 @@ async fn upload(peer: &Peer<MemoryStore>, objects: Vec<Vec<u8>>) -> Result<(), C
             .into_iter()
             .map(|header| (header.name, header.value))
             .collect();
-        crate::http::put(&url.url, &headers, bytes)
+        crate::http::put(&url.url, &headers, bytes, None)
             .await
             .map_err(|error| ClientError::Disconnected(error.to_string()))?;
     }

@@ -413,15 +413,16 @@ const REFUSAL_BYTES: usize = 16 * 1024;
 /// Sends one `method` request to `url` with `headers` and `body`, on a connection of its own,
 /// and answers the body of a 2xx answer, refusing one longer than `limit`. `Host`,
 /// `Content-Length`, `Connection` and `Transfer-Encoding` are the request's own and are dropped
-/// from `headers`.
+/// from `headers`. The connection is one `dial` makes, if given.
 pub async fn request(
     method: &str,
     url: &str,
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
+    dial: Option<&Dial>,
 ) -> Result<Vec<u8>, Error> {
-    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES, None).await?;
+    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES, dial).await?;
     if (200..300).contains(&status) {
         return answer;
     }
