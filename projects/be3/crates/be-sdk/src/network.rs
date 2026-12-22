@@ -5,14 +5,13 @@ use be_sdk_api::Failure;
 use be_sdk_api::network::guest as wit;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::guest::Stream;
-use be_sdk_api::ops::wire;
 use serde::de::DeserializeOwned;
 
 pub use be_sdk_api::network::{Header, Request, ResponseHead};
 
 use crate::Asked;
 
-type Body = Stream<Result<Vec<u8>, Failure>, wire::Schema>;
+type Body = Stream<Result<Vec<u8>, Failure>>;
 
 /// A response `EditorHost::fetch` answered with: its status and headers (`head`), whatever
 /// the status, and its body, read as it arrives (`chunk`) or whole (`bytes`, `text`,

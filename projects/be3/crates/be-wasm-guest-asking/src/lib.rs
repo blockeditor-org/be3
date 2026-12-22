@@ -9,10 +9,9 @@ use be_wasm_ops::{
     Method, OpError, OpKind, Outcome,
     guest::{Executor, Serve},
     method_id,
-    wire::Plain,
 };
 
-/// What its spawner asks it, with a name (a postcard string): answered with a postcard string.
+/// What its spawner asks it, with a name (a string): answered with a string.
 pub const GREET: Method = Method {
     id: method_id("be3:guest-asking/greet"),
     name: "be3:guest-asking/greet",
@@ -20,7 +19,7 @@ pub const GREET: Method = Method {
 };
 
 /// What it asks its spawner while it greets, with the name it was asked to greet: answered with
-/// the full name (a postcard string).
+/// the full name (a string).
 pub const NAME_OF: Method = Method {
     id: method_id("be3:guest-asking/name-of"),
     name: "be3:guest-asking/name-of",
@@ -46,9 +45,9 @@ impl Guest for Asking {
             let Some(name) = be_wasm_ops::decode::<String>(started.args()) else {
                 return Serve::Done(Outcome::Err(OpError::Unsupported));
             };
-            let asked = be_wasm_ops::guest::call::<String, Plain, _>(NAME_OF, &name);
+            let asked = be_wasm_ops::guest::call::<String, _>(NAME_OF, &name);
             Serve::Later(Box::pin(async move {
-                Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&match asked.await {
+                Outcome::returned(&match asked.await {
                     Ok(full) => format!("{GREETING}{full}"),
                     Err(error) => format!("{UNANSWERED}{error:?}"),
                 })

@@ -12,7 +12,7 @@ fn an_op_is_canceled_when_its_parent_ends() {
     deliver(&mut guest, &mut host);
     assert_eq!(events(&mut host).len(), 1);
 
-    guest.complete(resource, Outcome::returned_as::<wire::Plain, _>(&()));
+    guest.complete(resource, Outcome::returned(&()));
     assert_eq!(events(&mut guest), vec![Incoming::Canceled { op: called }]);
     deliver(&mut guest, &mut host);
     assert_eq!(
@@ -20,7 +20,7 @@ fn an_op_is_canceled_when_its_parent_ends() {
         vec![
             Incoming::Completed {
                 op: resource,
-                outcome: Outcome::returned_as::<wire::Plain, _>(&()),
+                outcome: Outcome::returned(&()),
             },
             Incoming::Canceled { op: import },
         ]

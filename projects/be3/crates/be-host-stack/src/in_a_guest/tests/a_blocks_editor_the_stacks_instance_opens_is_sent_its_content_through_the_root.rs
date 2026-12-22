@@ -106,13 +106,12 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
             )
         });
         let mut frames = replica.frames();
-        let resend = replica.send(be_sdk_type_api::encode_frame(&FromEditor::Resend));
+        let resend = replica.send(FromEditor::Resend.encode());
         spawn(async move {
             let _held = replica;
             let _ = resend.await;
             while let Some(frame) = frames.recv().await {
-                into.borrow_mut()
-                    .extend(crate::unframe(&frame).and_then(|bytes| ToEditor::decode(&bytes)));
+                into.borrow_mut().extend(ToEditor::decode(&frame));
             }
         });
     });

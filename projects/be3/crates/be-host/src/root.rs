@@ -1001,9 +1001,7 @@ impl RootShell {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
             utc_offset,
-            preferences: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
-                &crate::frame::preference_sources(context),
-            ),
+            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(context)),
             windows,
             reports: WindowReport::encode_all(&std::mem::take(&mut self.window_reports)),
             describe: describing,

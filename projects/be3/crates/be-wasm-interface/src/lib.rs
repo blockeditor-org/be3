@@ -26,7 +26,7 @@
 //! for as long as the resource lives, and a `*Watch` resource's `next`, which are standing by
 //! what they are. An op's `Start` frame carries its kind, which a host relaying frames reads
 //! (`be_wasm_ops::open`). Arguments and answers travel in
-//! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
+//! be-wasm-schema's format.
 //!
 //! `#[interface(package = "...", export)]` marks one a guest exports, as a world exports it:
 //! in place of `guest` and `embed::Call` it adds `exports` (the `Guest` trait the guest
@@ -521,7 +521,7 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
                             Self::new()
                         }
 
-                        fn next(&self) -> ::be_wasm_ops::guest::Pending<#value, ::be_wasm_ops::wire::Schema> {
+                        fn next(&self) -> ::be_wasm_ops::guest::Pending<#value> {
                             #resource::next(self)
                         }
                     }
@@ -688,14 +688,11 @@ fn construct(method: &Method) -> TokenStream {
     let args = &method.args;
     let names = method.params.iter().map(|param| &param.name);
     quote! {
-        ::be_wasm_ops::wire::Encoded::<::be_wasm_ops::wire::Schema, _>::new(
-            &__args::#args { #(#names),* }
-        )
+        __args::#args { #(#names),* }
     }
 }
 
 fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
-    let schema = quote!(::be_wasm_ops::wire::Schema);
     let mut free = Vec::new();
     let mut of_resource: Vec<(Ident, Vec<TokenStream>)> = resources
         .iter()
@@ -715,11 +712,11 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 quote!(Self(::be_wasm_ops::guest::open(#described, &#args))),
             ),
             Answer::Call(ty) => (
-                quote!(::be_wasm_ops::guest::Pending<#ty, #schema>),
+                quote!(::be_wasm_ops::guest::Pending<#ty>),
                 quote!(::be_wasm_ops::guest::call(#described, &#args)),
             ),
             Answer::Stream(ty) => (
-                quote!(::be_wasm_ops::guest::Stream<#ty, #schema>),
+                quote!(::be_wasm_ops::guest::Stream<#ty>),
                 quote!(::be_wasm_ops::guest::stream(#described, &#args)),
             ),
         };
@@ -774,7 +771,6 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
 
 /// A network interface's client side: a function per call, taking the connection it goes over.
 fn client(methods: &[Method]) -> syn::Result<TokenStream> {
-    let schema = quote!(::be_wasm_ops::wire::Schema);
     let calls = methods
         .iter()
         .map(|method| {
@@ -786,11 +782,11 @@ fn client(methods: &[Method]) -> syn::Result<TokenStream> {
             }
             let (answer, start) = match &method.answer {
                 Answer::Call(ty) => (
-                    quote!(::be_wasm_ops::net::Pending<#ty, #schema>),
+                    quote!(::be_wasm_ops::net::Pending<#ty>),
                     quote!(::be_wasm_ops::net::call),
                 ),
                 Answer::Stream(ty) => (
-                    quote!(::be_wasm_ops::net::Stream<#ty, #schema>),
+                    quote!(::be_wasm_ops::net::Stream<#ty>),
                     quote!(::be_wasm_ops::net::stream),
                 ),
                 Answer::Made => unreachable!("only a resource has a constructor"),
@@ -821,7 +817,6 @@ fn client(methods: &[Method]) -> syn::Result<TokenStream> {
 }
 
 fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
-    let schema = quote!(::be_wasm_ops::wire::Schema);
     let mut cases = Vec::new();
     let mut arms = Vec::new();
     let mut refusals = Vec::new();
@@ -857,13 +852,13 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                     quote!(Call::#case { resource, .. } => resource.op()),
                 ),
                 (Answer::Call(ty), _) => (
-                    quote!(reply: ::be_wasm_ops::Reply<#ty, #schema>),
+                    quote!(reply: ::be_wasm_ops::Reply<#ty>),
                     quote!(reply: ::be_wasm_ops::Reply::new(connection, op)),
                     quote!(Call::#case { reply, .. } => reply.op()),
                     quote!(Call::#case { reply, .. } => reply.into_op()),
                 ),
                 (Answer::Stream(ty), _) => (
-                    quote!(stream: ::be_wasm_ops::Producer<#ty, #schema>),
+                    quote!(stream: ::be_wasm_ops::Producer<#ty>),
                     quote!(stream: ::be_wasm_ops::Producer::new(op)),
                     quote!(Call::#case { stream, .. } => stream.op()),
                     quote!(Call::#case { stream, .. } => stream.op()),
@@ -910,10 +905,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
             __args::#constant => {
                 #(#zeroes)*
                 #parent
-                let decoded = ::be_wasm_ops::decode::<
-                    ::be_wasm_ops::wire::Decoded<#schema, __args::#args>,
-                >(started.args())
-                .map(|decoded| decoded.0);
+                let decoded = ::be_wasm_ops::decode::<__args::#args>(started.args());
                 #scrub
                 match decoded {
                     ::core::option::Option::Some(__args::#args { #(#names: #bound),* }) => {
@@ -1052,10 +1044,7 @@ fn decoding(method: &Method, body: TokenStream) -> TokenStream {
         .then(|| quote!(started.scrub_args();));
     quote! {
         __args::#constant => ::core::option::Option::Some({
-            let decoded = ::be_wasm_ops::decode::<
-                ::be_wasm_ops::wire::Decoded<::be_wasm_ops::wire::Schema, __args::#args>,
-            >(started.args())
-            .map(|decoded| decoded.0);
+            let decoded = ::be_wasm_ops::decode::<__args::#args>(started.args());
             #scrub
             match decoded {
                 ::core::option::Option::Some(__args::#args { #(#names: #bound),* }) => { #body }
@@ -1094,10 +1083,7 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
             quote! {
                 let future = #call;
                 ::be_wasm_ops::guest::Serve::Later(::std::boxed::Box::pin(async move {
-                    ::be_wasm_ops::Outcome::Ok(::be_wasm_ops::wire::encode::<
-                        ::be_wasm_ops::wire::Schema,
-                        _,
-                    >(&future.await).into())
+                    ::be_wasm_ops::Outcome::returned(&future.await)
                 }))
             }
         };
@@ -1191,7 +1177,6 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
 /// An exported interface's host side: a function per call into the guest, answering a
 /// `Ticket`, and a handle per resource with its constructor and methods.
 fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
-    let schema = quote!(::be_wasm_ops::wire::Schema);
     let mut free = Vec::new();
     let mut of_resource: Vec<(Ident, Vec<TokenStream>)> = resources
         .iter()
@@ -1214,7 +1199,7 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
                     pub fn #ident(
                         connection: &mut ::be_wasm_ops::Connection,
                         #(#params),*
-                    ) -> ::be_wasm_ops::Ticket<#ty, #schema> {
+                    ) -> ::be_wasm_ops::Ticket<#ty> {
                         ::be_wasm_ops::Ticket::new(#start)
                     }
                 });
@@ -1239,7 +1224,7 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
                             self,
                             connection: &mut ::be_wasm_ops::Connection,
                             #(#params),*
-                        ) -> ::be_wasm_ops::Ticket<#ty, #schema> {
+                        ) -> ::be_wasm_ops::Ticket<#ty> {
                             ::be_wasm_ops::Ticket::new(#start)
                         }
                     });

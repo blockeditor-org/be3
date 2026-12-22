@@ -9,12 +9,12 @@ fn a_guest_stream_grants_credit_as_it_takes_items() {
     let executor = guest::Executor::new(Box::new(move |_, _| {
         let taken = Rc::clone(&kept);
         guest::spawn(async move {
-            let mut items = guest::stream::<u32, wire::Plain, _>(method("test#items"), &());
+            let mut items = guest::stream::<u32, _>(method("test#items"), &());
             while let Some(item) = items.recv().await {
                 taken.borrow_mut().push(item);
             }
         });
-        guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
+        guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(None, method("test#run"), encode(&()));
@@ -29,7 +29,7 @@ fn a_guest_stream_grants_credit_as_it_takes_items() {
     else {
         panic!("the guest opened no stream");
     };
-    let producer = Producer::<u32, wire::Plain>::new(started.op);
+    let producer = Producer::<u32>::new(started.op);
     let sent = STREAM_WINDOW * 3;
     let mut next = 0;
     let mut credited = 0;

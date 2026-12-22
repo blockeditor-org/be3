@@ -209,8 +209,8 @@ pub fn within(received: &mut Vec<Vec<u8>>) -> Vec<Vec<u8>> {
 
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
 
-/// How much of a frame's start `Serving::claims` needs: its length, its kind, and up to two op
-/// ids and a method, each a varint of at most ten bytes.
+/// How much of a frame's start `Serving::claims` needs: its head, of at most two op ids,
+/// a method and a flag.
 pub const CLAIM_HEAD: usize = 64;
 
 /// A socket as its instance holds it.
@@ -576,7 +576,7 @@ impl Serving {
                         .iter()
                         .any(|(_, interface)| interface.accepts(&started))
             }
-            FrameHead::Cancel { op } | FrameHead::Credit { op } => {
+            FrameHead::Cancel { op } | FrameHead::Credit { op, .. } => {
                 self.serves(op)
                     || starting.contains(&op)
                     || self.claimed.contains(&op)
@@ -651,7 +651,7 @@ impl Serving {
     /// A call it claims counts as its own for the frames claimed after it, before `route` takes
     /// them (a call the guest cancels in the step that started it).
     pub fn claims(&mut self, head: &[u8]) -> bool {
-        let Ok(head) = FrameHead::of_start(head) else {
+        let Ok(head) = FrameHead::of(head) else {
             return false;
         };
         if self.ours(head, &[]) {
@@ -676,7 +676,7 @@ impl Serving {
         // socket and its first calls), before `serve` holds them.
         let mut starting = Vec::new();
         for frame in outbound {
-            let Ok(head) = FrameHead::of_start(&frame) else {
+            let Ok(head) = FrameHead::of(&frame) else {
                 onward.push(frame);
                 continue;
             };
@@ -729,7 +729,7 @@ impl Serving {
             .ready
             .iter()
             .filter_map(|frame| match FrameHead::of(frame) {
-                Ok(FrameHead::Complete { op }) => Some(op),
+                Ok(FrameHead::Complete { op, .. }) => Some(op),
                 _ => None,
             });
         self.told.extend(ended);
@@ -742,7 +742,7 @@ impl Serving {
         self.ready.iter().any(|frame| {
             !matches!(
                 FrameHead::of(frame),
-                Ok(FrameHead::Complete { op }) if self.forgotten.contains(&op)
+                Ok(FrameHead::Complete { op, .. }) if self.forgotten.contains(&op)
             )
         })
     }

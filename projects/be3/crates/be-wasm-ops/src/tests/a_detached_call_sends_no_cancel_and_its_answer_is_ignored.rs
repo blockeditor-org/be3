@@ -5,7 +5,7 @@ fn a_detached_call_sends_no_cancel_and_its_answer_is_ignored() {
     let executor = guest::Executor::new(Box::new(|_, _| {
         guest::Serve::Done(Outcome::Err(OpError::Unsupported))
     }));
-    executor.enter(|| guest::call::<(), wire::Plain, _>(method("test#note"), &()).detach());
+    executor.enter(|| guest::call::<(), _>(method("test#note"), &()).detach());
     let mut host = Connection::new(Side::Host);
     let mut outbound = Vec::new();
     executor.step(Vec::new(), &mut outbound).unwrap();
@@ -16,7 +16,7 @@ fn a_detached_call_sends_no_cancel_and_its_answer_is_ignored() {
     let [Incoming::Started(noted)] = received.as_slice() else {
         panic!("the host heard the call and nothing else, got {received:?}");
     };
-    host.complete(noted.op, Outcome::returned_as::<wire::Plain, _>(&()));
+    host.complete(noted.op, Outcome::returned(&()));
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     assert!(
         outbound.is_empty(),
