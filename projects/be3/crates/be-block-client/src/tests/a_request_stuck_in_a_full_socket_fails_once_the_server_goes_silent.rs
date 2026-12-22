@@ -25,7 +25,7 @@ async fn a_request_stuck_in_a_full_socket_fails_once_the_server_goes_silent() {
             block: uuid::Uuid::nil(),
             expected: None,
             commit: Some(be_block_protocol::NewCommit {
-                id: be_block_commit::CommitId::from_hash(be_block_store::Hash::of(b"a commit")),
+                id: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"a commit")),
                 parents: Vec::new(),
                 held: be_block_protocol::ObjectChange::default(),
                 time: 0,

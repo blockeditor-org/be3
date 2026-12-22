@@ -10,6 +10,7 @@ beui-devtools = { path = "../beui-devtools" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-session = { path = "../be-block-session" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 beui-core = { path = "../beui-core" }

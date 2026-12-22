@@ -18,6 +18,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-server = { path = "../be-server" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-type-database = { path = "../be-type-database" }

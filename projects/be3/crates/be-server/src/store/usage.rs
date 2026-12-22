@@ -8,7 +8,8 @@ use std::{collections::BTreeSet, time::Duration};
 use be_block_commit::CommitId;
 use be_block_graph::{BlockGraph, BlockParent};
 use be_block_protocol::{AccountStorage, ErrorCode};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 

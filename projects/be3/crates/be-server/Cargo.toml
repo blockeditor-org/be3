@@ -20,6 +20,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-block-session = { path = "../be-block-session" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 bytes.workspace = true
 futures-util = { workspace = true, features = ["default"] }

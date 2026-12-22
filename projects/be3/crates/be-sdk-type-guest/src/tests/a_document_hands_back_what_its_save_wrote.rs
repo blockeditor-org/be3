@@ -29,6 +29,6 @@ fn a_document_hands_back_what_its_save_wrote() {
     content.saved(&saved);
     assert_eq!(
         content.parts(),
-        be_block_store::Part::Reused(outline.reference)
+        be_lib_parts::Part::Reused(outline.reference)
     );
 }

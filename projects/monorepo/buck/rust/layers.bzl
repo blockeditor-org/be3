@@ -15,6 +15,11 @@
 #   entry or starts with it followed by "-"; a family not named may depend on anything;
 # - extras: crates that may depend on more than their family, by name;
 # - deny: crates that may depend on less than their family, by name;
+# - deny_reaching: crates that may come to depend on less than their family at any depth, by name.
+#   Each first-party crate one depends on is itself denied reaching as much, or is of a family
+#   whose layer leads to none of it, so checking each crate's own dependencies checks all under
+#   them;
+# - users: crates only some may depend on, by name: the families and crates that may;
 # - exempt_suffixes: endings of the names of crates not checked;
 # - spellings: crates others depend on under one name only, each
 #   {"crate", "name", "outside", "why"}: outside family `outside`, `crate` is depended on as
@@ -71,6 +76,48 @@ def _check_spellings(crate, layers):
             if aliases and spelling["name"] in plain:
                 fail("{} depends on both {} and {}; depend on one ({})".format(name, spelling["name"], spelling["crate"], spelling["why"]))
 
+def _any_matches(name, entries):
+    return any([_matches(name, entry) for entry in entries])
+
+# Whether a crate that may depend on `entry` may depend on one of `denied`, `family`'s crates being
+# the ones that may.
+def _names_denied(entry, family, denied, users):
+    for denies in denied:
+        if _matches(entry, denies):
+            return True
+        if _matches(denies, entry) and (denies not in users or any([_matches(user, family) for user in users[denies]])):
+            return True
+    return False
+
+# Whether the crate `name` can come to depend on none of `denied`, at any depth: it is denied
+# reaching as much itself, or its family's layer, extras included, and those of the families that
+# names lead to none.
+def _reaches_none(name, denied, layers):
+    own = layers.get("deny_reaching", {}).get(name, [])
+    if not [entry for entry in denied if entry not in own]:
+        return True
+    allows = layers["layers"]
+    reached = {family: True for family in layers["families"] if _matches(name, family)}
+
+    # As many rounds as there are families reach every one there is to reach.
+    for _ in layers["families"]:
+        for family in list(reached):
+            if family not in allows:
+                return False
+            named = allows[family] + [
+                entry
+                for crate, entries in layers.get("extras", {}).items()
+                if _matches(crate, family)
+                for entry in entries
+            ]
+            for entry in named:
+                if _names_denied(entry, family, denied, layers.get("users", {})):
+                    return False
+                for other in layers["families"]:
+                    if _matches(entry, other):
+                        reached[other] = True
+    return True
+
 def check_layers(crate):
     name = crate["name"]
     settings = project_settings()
@@ -107,8 +154,14 @@ def check_layers(crate):
     if family not in layers["layers"] or any([name.endswith(suffix) for suffix in layers.get("exempt_suffixes", [])]):
         return
     allowed = layers["layers"][family] + layers.get("extras", {}).get(name, [])
-    denied = layers.get("deny", {}).get(name, [])
+    far = layers.get("deny_reaching", {}).get(name, [])
+    denied = layers.get("deny", {}).get(name, []) + far
     for dep in deps.keys():
+        users = layers.get("users", {}).get(dep)
+        if users != None and not _any_matches(name, users):
+            fail(
+                "{} depends on {}, which only {} may ({}).".format(name, dep, ", ".join([entry + "-*" for entry in users]), layers["why"]),
+            )
         if any([_matches(dep, entry) for entry in denied]) or not any([_matches(dep, entry) for entry in allowed]):
             fail(
                 (
@@ -121,6 +174,16 @@ def check_layers(crate):
                     denied = "".join([", and not on " + entry + "-*" for entry in denied]),
                     dep = dep,
                     family = family,
+                    project = project,
+                    why = layers["why"],
+                ),
+            )
+        if far and not _reaches_none(dep, far, layers):
+            fail(
+                "{name} depends on {dep}, through which it may come to depend on what it is denied: {denied} (rust_layers in projects/{project}/PACKAGE, {why}). Deny {dep} reaching as much in `deny_reaching`, or have {name} do without it.".format(
+                    name = name,
+                    denied = ", ".join([entry + "-*" for entry in far]),
+                    dep = dep,
                     project = project,
                     why = layers["why"],
                 ),

@@ -222,7 +222,7 @@ So the ABI's wgpu conversions are `projects/be3/crates/be-wasm-gpu-convert`, apa
 | be-block-content | the traits, metadata, `Root`, blobs |
 | be-block-model, be-lib-sequence | `Document<R>`, text and lists |
 | be-block-commit, `similar` | `MergeResult`; `similar` is the line diff under be-block-model's sequence merge (`merge_lines`; projects/be3/decisions/type_modules_keep_similar.md) |
-| be-block-store, sha2, ciborium | `Part`/`PartRef`/`Hash`/`Manifest`, CBOR of the model |
+| be-lib-parts, be-block-store, sha2, ciborium | `Part`/`PartRef`/`Hash`, `Manifest`, CBOR of the model |
 | be-block-session | the order (`Sequencer`) and `SessionMessage` the replica runs |
 | be-block-protocol, be-block-graph | `SessionState`, `ClientId`, `RelayKind`; graph only for `Access`/`BlockParent` in the protocol, and `WORKSPACE_TYPE` |
 | be-sdk-type-api, be-wasm-ops, be-wasm-guest-abi | the protocol and the guest ABI |

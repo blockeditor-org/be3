@@ -4,7 +4,7 @@ fn name(part: &[u8]) -> Stored {
     Stored::Tag(
         PART,
         Box::new(Stored::Bytes(
-            be_block_store::Hash::of(part).as_bytes().to_vec(),
+            be_lib_parts::Hash::of(part).as_bytes().to_vec(),
         )),
     )
 }

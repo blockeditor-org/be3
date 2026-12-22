@@ -19,7 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -37,7 +37,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -55,7 +55,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -73,7 +73,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -91,7 +91,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -109,7 +109,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -127,7 +127,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -145,7 +145,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",
@@ -163,7 +163,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-model:be-block-model",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
                 "//third-party/rust:postcard-1.1.3",

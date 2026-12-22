@@ -76,7 +76,7 @@ fn a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_rea
         harness.outside_config().organization(Some(personal)),
     ));
     let objects = |peer: &be_block_client::Peer<be_block_store::MemoryStore>,
-                   known: &std::collections::HashSet<be_block_store::Hash>| {
+                   known: &std::collections::HashSet<be_lib_parts::Hash>| {
         runtime.block_on(async {
             let head = peer
                 .remote_head(thumbnail)

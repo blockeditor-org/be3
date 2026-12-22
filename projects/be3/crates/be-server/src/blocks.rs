@@ -8,7 +8,7 @@ use be_block_protocol::{
     HistoryEntry, HistoryPage, Hold, Listed, Listing, ObjectChange, OrganizationRole,
     ReferenceChange,
 };
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use uuid::Uuid;

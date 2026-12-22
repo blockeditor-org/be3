@@ -3,7 +3,7 @@
 
 use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
 
 use crate::{

@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use be_block_store::{ChunkerConfig, ContentKey, Hash, Keyring, Manifest, MemoryStore, Vault};
+use be_block_store::{ChunkerConfig, ContentKey, Keyring, Manifest, MemoryStore, Vault};
+use be_lib_parts::Hash;
 use be_sdk_api::{BlockCommand, EditorInstanceId, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, SeededContent};
@@ -326,7 +327,7 @@ impl Inner {
         &mut self,
         content_type: Uuid,
         bytes: Vec<u8>,
-        parts: &[be_block_store::WrittenPart],
+        parts: &[be_lib_parts::WrittenPart],
     ) -> CommitId {
         if parts.is_empty() {
             return self.write(bytes);
@@ -336,7 +337,7 @@ impl Inner {
             .write(
                 SEALING,
                 content_type,
-                be_block_store::written_parts(&bytes, parts),
+                be_lib_parts::written_parts(&bytes, parts),
             )
             .expect("a commit's parts are written");
         let whole = self.vault.read(&manifest).expect("a commit reads whole");
@@ -478,7 +479,7 @@ impl Inner {
                             .write(
                                 SEALING,
                                 Uuid::nil(),
-                                be_block_store::written_parts(&content.bytes, &content.parts),
+                                be_lib_parts::written_parts(&content.bytes, &content.parts),
                             )
                             .ok()
                             .and_then(|manifest| self.vault.read(&manifest).ok()),
@@ -1106,7 +1107,7 @@ impl Inner {
         block: Uuid,
         content_type: Uuid,
         bytes: Vec<u8>,
-        parts: &[be_block_store::WrittenPart],
+        parts: &[be_lib_parts::WrittenPart],
     ) {
         let same_type = self
             .blocks
@@ -1417,7 +1418,7 @@ impl ContentStore {
     ) {
         let key = self.key(block);
         self.know::<C>();
-        let (bytes, parts) = be_block_store::written_shape(&content.parts())
+        let (bytes, parts) = be_lib_parts::written_shape(&content.parts())
             .unwrap_or_else(|| (content.encode(), Vec::new()));
         self.0
             .borrow_mut()
@@ -1923,7 +1924,7 @@ impl ContentStore {
         &self,
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
         replace: bool,
     ) {
         let mut inner = self.0.borrow_mut();
@@ -1985,7 +1986,7 @@ impl ContentStore {
 
     /// Stores `bytes` as a part, as the host stores a file dropped on an editor
     /// (`stack.store-dropped`): the editor makes a block of it by that part.
-    pub fn store_dropped(&self, bytes: &[u8]) -> be_block_store::PartRef {
+    pub fn store_dropped(&self, bytes: &[u8]) -> be_lib_parts::PartRef {
         let inner = self.0.borrow();
         let mut writer = inner
             .vault
@@ -2003,7 +2004,7 @@ impl ContentStore {
         &self,
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
         replace: bool,
     ) {
         self.seed(block, content_type, content, replace);
@@ -2015,7 +2016,7 @@ impl ContentStore {
         content_type: [u8; 16],
         parent: be_sdk_api::BlockLocation,
         defined: be_sdk_api::MetadataEntries,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         owner_only: bool,
         author: Uuid,
     ) {

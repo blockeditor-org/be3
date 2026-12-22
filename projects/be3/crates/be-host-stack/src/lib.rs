@@ -327,7 +327,7 @@ pub fn reset(block: Uuid) {
     replace(
         block,
         node.content_type,
-        be_block_store::WrittenContent::whole(kind.blank.to_vec()),
+        be_lib_parts::WrittenContent::whole(kind.blank.to_vec()),
     );
 }
 
@@ -1767,7 +1767,7 @@ pub fn store_dropped(
     writer: u64,
     chunk: Vec<u8>,
     last: bool,
-    reply: impl FnOnce(Result<Option<be_block_store::PartRef>, String>) + Send + 'static,
+    reply: impl FnOnce(Result<Option<be_lib_parts::PartRef>, String>) + Send + 'static,
 ) {
     send(Command::StoreDropped {
         block,
@@ -1778,7 +1778,7 @@ pub fn store_dropped(
     });
 }
 
-pub fn replace(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
+pub fn replace(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
     send(Command::Replace {
         block,
         content_type,
@@ -1786,7 +1786,7 @@ pub fn replace(block: Uuid, content_type: Uuid, content: be_block_store::Written
     });
 }
 
-pub fn seed(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
+pub fn seed(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
     send(Command::Seed {
         block,
         content_type,
@@ -2927,7 +2927,7 @@ pub fn create(
     content_type: Uuid,
     parent: be_block_graph::BlockParent,
     mut metadata: be_block_content::BlockMetadata,
-    content: Option<be_block_store::WrittenContent>,
+    content: Option<be_lib_parts::WrittenContent>,
     owner_only: bool,
 ) {
     // Everything a guest makes lies in its own settings, which only it reads already: nothing
@@ -3627,7 +3627,7 @@ pub fn import_stored(
         name,
         part,
         reply: replies::expect_or(
-            move |made: Result<(Uuid, be_block_store::WrittenContent), String>| {
+            move |made: Result<(Uuid, be_lib_parts::WrittenContent), String>| {
                 reply(made.map(|(content_type, content)| {
                     create(block, content_type, parent, metadata, Some(content), false);
                     content_type

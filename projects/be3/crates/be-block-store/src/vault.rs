@@ -14,11 +14,12 @@ mod unnamed;
 use unnamed::Claim;
 pub use unnamed::{Ledger, Noted, Pins, Unnamed, VaultStore, WeakUnnamed, Written};
 
+use be_lib_parts::{ChunkRef, Hash, LoadedPart, NodeRef, Part, PartRef, Stored};
+
 use crate::{
     StoreError,
     chunker::{ChunkerConfig, Splitter},
-    hash::Hash,
-    manifest::{ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored},
+    manifest::{Manifest, Node},
     store::ObjectStore,
 };
 

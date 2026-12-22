@@ -4,8 +4,8 @@ use super::*;
 fn a_blob_made_of_a_stored_part_reuses_it_without_its_bytes() {
     // A file its host streamed into the store: the blob holds the part, not its bytes, and
     // saves it as it is, after its own header.
-    let payload = PartRef::Chunk(be_block_store::ChunkRef {
-        hash: be_block_store::Hash::of(b"a dropped file"),
+    let payload = PartRef::Chunk(be_lib_parts::ChunkRef {
+        hash: be_lib_parts::Hash::of(b"a dropped file"),
         length: 70_000,
     });
     let content = BytesContent::stored(header("dropped.png"), payload);

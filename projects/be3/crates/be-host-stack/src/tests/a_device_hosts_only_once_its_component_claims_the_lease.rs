@@ -9,7 +9,7 @@ fn host_heard_by(member: &Member, block: Uuid) -> Option<Uuid> {
             .join(
                 peer.organization(),
                 block,
-                be_block_store::Hash::from_bytes([3; 32]),
+                be_lib_parts::Hash::from_bytes([3; 32]),
             )
             .await
             .expect("the member joins")

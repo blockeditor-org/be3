@@ -14,7 +14,7 @@ fn a_head_change_hands_over_one_node_not_the_graph() {
     let remote = Uuid::from_u128(19_000);
     graph.set_head(
         remote,
-        Some(CommitId::from_hash(be_block_store::Hash::of(b"published"))),
+        Some(CommitId::from_hash(be_lib_parts::Hash::of(b"published"))),
     );
     let delta = Diff::diff(&handed, &graph).expect("the head changed");
     let sent = postcard::to_stdvec(&delta).expect("it encodes");

@@ -77,7 +77,7 @@ LAYER_EXTRAS = {
     "be-wasm-link": ["be-lib-wasm-ld"],
 }
 
-# What be-host's platform crates never depend on: the blocks, the block types, the server, the
+# What be-host's platform crates never depend on, however far down: the blocks, the block types, the server, the
 # block stack, and the interfaces the stack and the type modules speak. be-host runs wasm and
 # serves the interfaces granted, knowing nothing of be3's types or stack
 # (projects/be3/plans/host_as_platform_adapter.md).
@@ -122,16 +122,25 @@ HOST_PLATFORM = [
 
 # Crates that may depend on less than their family by their own rule: the app protocols stay
 # independent of any GUI framework.
-_OWN_DENY = {
+LAYER_DENY = {
     "be-sdk-api": ["beui"],
     "be-sdk-app-host": ["beui", "be-block"],
     "be-sdk-root": ["beui", "be-block"],
     "be-sdk-type-api": ["beui"],
 }
 
-# What each crate may not depend on: its own rule, and for be-host's platform crates the stack
-# besides.
-LAYER_DENY = _OWN_DENY | {crate: _OWN_DENY.get(crate, []) + HOST_PLATFORM_DENY for crate in HOST_PLATFORM}
+# What these may never come to depend on, at any depth: what be-host's platform crates may not, for
+# them and for the crates of families that may reach it which they depend on.
+LAYER_DENY_REACHING = {
+    crate: HOST_PLATFORM_DENY
+    for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-manifest"]
+}
+
+# Who may depend on what only some may: the block stack's interface is for the stack, what
+# serves it, and the roots that reach it.
+LAYER_USERS = {
+    "be-wasm-stack-api": ["be-host", "be-root", "be-sdk", "be-sim", "be-tool"],
+}
 
 # One spelling for each of beui's items: a crate outside beui that needs beui without the
 # components depends on beui-documents under the name `beui`, so it writes `beui::Pos` as every
@@ -151,10 +160,12 @@ EXEMPT_SUFFIXES = ["-bench", "-tests", "-testing"]
 
 LAYERS_SETTINGS = {
     "deny": LAYER_DENY,
+    "deny_reaching": LAYER_DENY_REACHING,
     "exempt_suffixes": EXEMPT_SUFFIXES,
     "extras": LAYER_EXTRAS,
     "families": FAMILIES,
     "layers": LAYERS,
     "spellings": SPELLINGS,
+    "users": LAYER_USERS,
     "why": "projects/be3/guides/repository.md",
 }

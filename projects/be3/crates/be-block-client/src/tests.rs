@@ -22,7 +22,7 @@ async fn put_part<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     bytes: &[u8],
-) -> Result<be_block_store::PartRef, ClientError> {
+) -> Result<be_lib_parts::PartRef, ClientError> {
     let mut writer = peer.part_writer(block).await?;
     writer.write(bytes)?;
     let written = writer.finish()?;
@@ -39,7 +39,7 @@ async fn upload(peer: &Peer<MemoryStore>, objects: Vec<Vec<u8>>) -> Result<(), C
     let lengths = objects
         .iter()
         .map(|bytes| be_block_protocol::ObjectLength {
-            hash: be_block_store::Hash::of(bytes),
+            hash: be_lib_parts::Hash::of(bytes),
             length: Some(bytes.len() as u64),
         })
         .collect();
@@ -947,7 +947,7 @@ impl Drop for RefsFile {
 }
 
 /// The build of a block's type the test peers run.
-const BUILD: be_block_store::Hash = be_block_store::Hash::from_bytes([3; 32]);
+const BUILD: be_lib_parts::Hash = be_lib_parts::Hash::from_bytes([3; 32]);
 
 /// Two notes `peer` saved, each in a workspace of its own: one whose readers are many, say, and
 /// one whose readers are few. A server that holds both could serve what was sealed in the open

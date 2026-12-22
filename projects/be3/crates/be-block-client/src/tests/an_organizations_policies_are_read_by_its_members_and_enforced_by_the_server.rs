@@ -156,7 +156,7 @@ async fn an_organizations_policies_are_read_by_its_members_and_enforced_by_the_s
     let mut backdated_commit = None;
     for (seed, time) in [(7, 0), (8, 1)] {
         let backdated = pseudorandom(64, seed);
-        let commit = be_block_commit::CommitId::from_hash(be_block_store::Hash::of(&backdated));
+        let commit = be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(&backdated));
         let expected = backdated_commit.or(current);
         crate::ask(be_block_protocol::write::<
             be_block_protocol::PublishOutcome,
@@ -197,7 +197,7 @@ async fn an_organizations_policies_are_read_by_its_members_and_enforced_by_the_s
     );
 
     let early = pseudorandom(64, 6);
-    let early_hash = be_block_store::Hash::of(&early);
+    let early_hash = be_lib_parts::Hash::of(&early);
     super::upload(&admin, vec![early]).await.unwrap();
     let mut policies = OrganizationPoliciesContent::default();
     policies.apply(&OrganizationPolicies::set_storage_quota(Some(1)));

@@ -14,7 +14,7 @@ mod the_order_numbers_each_submission_and_carries_its_floor;
 const CONTENT: Uuid = Uuid::from_u128(0x7465_7874);
 const AUTHOR: Uuid = Uuid::from_u128(0xa170);
 const KEY: Uuid = Uuid::from_u128(0x6b65);
-const TAG: be_block_store::Hash = be_block_store::Hash::from_bytes([7; 32]);
+const TAG: be_lib_parts::Hash = be_lib_parts::Hash::from_bytes([7; 32]);
 
 fn commits() -> CommitStore<MemoryStore> {
     CommitStore::new(
@@ -64,7 +64,7 @@ fn merged(
         .unwrap()
 }
 
-fn joined(may_edit: bool, tag: be_block_store::Hash) -> be_block_protocol::MembershipChange {
+fn joined(may_edit: bool, tag: be_lib_parts::Hash) -> be_block_protocol::MembershipChange {
     be_block_protocol::MembershipChange::Joined(be_block_protocol::JoinedParticipant {
         tag,
         may_edit,

@@ -20,7 +20,7 @@ async fn a_head_another_account_made_up_leaves_the_log_writable() {
         account: bo.account(),
         head: be_block_protocol::LogHead {
             size,
-            root: be_block_store::Hash::from_bytes(root),
+            root: be_lib_parts::Hash::from_bytes(root),
         },
         signature: bo.keys().identity().sign_log_head(
             ada.organization().into_bytes(),
@@ -108,7 +108,7 @@ async fn a_head_another_account_made_up_leaves_the_log_writable() {
         account: ada.account(),
         head: be_block_protocol::LogHead {
             size: 5,
-            root: be_block_store::Hash::from_bytes(root),
+            root: be_lib_parts::Hash::from_bytes(root),
         },
         signature: ada.keys().identity().sign_log_head(
             ada.organization().into_bytes(),

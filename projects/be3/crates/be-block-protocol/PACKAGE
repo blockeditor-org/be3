@@ -19,7 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -35,7 +35,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -51,7 +51,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -67,7 +67,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -83,7 +83,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -99,7 +99,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -115,7 +115,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -131,7 +131,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",
@@ -147,7 +147,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:serde-1.0.228",

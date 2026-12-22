@@ -7,7 +7,7 @@
 
 use be_block_keys::merkle::{self, Frontier, TreeHash};
 use be_block_protocol::{ErrorCode, LogEntry, LogHead, LogPage, Logged, MAX_FRAME_BYTES, NewEntry};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 

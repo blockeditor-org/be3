@@ -9,7 +9,7 @@ fn a_documents_parts_cross_the_type_protocol_in_their_shape() {
         body: be_block_model::Text::from(body.as_str()),
     });
     let parts = content.parts();
-    let be_block_store::Part::Node {
+    let be_lib_parts::Part::Node {
         parts: children, ..
     } = &parts
     else {
@@ -17,13 +17,13 @@ fn a_documents_parts_cross_the_type_protocol_in_their_shape() {
     };
     assert!(children.len() > 5, "the body splits into parts");
 
-    let (bytes, shape) = be_block_store::written_shape(&parts).expect("nothing is reused");
+    let (bytes, shape) = be_lib_parts::written_shape(&parts).expect("nothing is reused");
     assert_eq!(bytes, content.encode());
-    assert_eq!(be_block_store::written_parts(&bytes, &shape), parts);
+    assert_eq!(be_lib_parts::written_parts(&bytes, &shape), parts);
 
     assert_eq!(
-        be_block_store::written_parts(&bytes, &shape[1..]),
-        be_block_store::Part::from(bytes.as_slice()),
+        be_lib_parts::written_parts(&bytes, &shape[1..]),
+        be_lib_parts::Part::from(bytes.as_slice()),
         "a shape that doesn't match the bytes saves them as one part"
     );
 }

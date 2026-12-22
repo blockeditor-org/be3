@@ -5,12 +5,12 @@ fn retention_keeps_what_it_kept_as_time_passes() {
     let now = 365 * DAY;
     let policy = RetentionPolicy::default();
     let mut summaries = vec![summary(
-        CommitId::from_hash(be_block_store::Hash::of(b"head")),
+        CommitId::from_hash(be_lib_parts::Hash::of(b"head")),
         now,
     )];
     for step in 0..150i64 {
         summaries.push(summary(
-            CommitId::from_hash(be_block_store::Hash::of(&step.to_le_bytes())),
+            CommitId::from_hash(be_lib_parts::Hash::of(&step.to_le_bytes())),
             now - 2 * DAY - step * 40 * MINUTE,
         ));
     }

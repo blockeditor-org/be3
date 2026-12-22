@@ -11,6 +11,7 @@ be-block-client = { path = "../be-block-client" }
 be-block-keys = { path = "../be-block-keys" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 beui-core = { path = "../beui-core" }
 be-host = { path = "../be-host" }
 be-host-server = { path = "../be-host-server" }

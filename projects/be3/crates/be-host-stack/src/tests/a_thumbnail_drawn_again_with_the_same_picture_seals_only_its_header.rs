@@ -1,6 +1,6 @@
 use super::*;
 use be_block::{ThumbnailContent, ThumbnailHeader};
-use be_block_store::{ChunkRef, Hash, LoadedPart, NodeRef, Part, PartRef, Stored};
+use be_lib_parts::{ChunkRef, Hash, LoadedPart, NodeRef, Part, PartRef, Stored};
 
 fn header(source: &[u8]) -> ThumbnailHeader {
     ThumbnailHeader {

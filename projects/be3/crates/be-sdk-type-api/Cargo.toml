@@ -10,7 +10,7 @@ be-block-commit = { path = "../be-block-commit", default-features = false }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-protocol = { path = "../be-block-protocol" }
-be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
 be-block-session = { path = "../be-block-session", default-features = false }
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default", "serde", "v4"] }

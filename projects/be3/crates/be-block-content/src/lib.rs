@@ -6,7 +6,7 @@
 use std::{collections::HashSet, error::Error, fmt};
 
 use be_block_commit::MergeResult;
-pub use be_block_store::{LoadedPart, Part, PartRef, Stored};
+pub use be_lib_parts::{LoadedPart, Part, PartRef, Stored};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -95,22 +95,22 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Part::from(self.encode())
     }
 
-    /// It in the written form an editor hands the host (`be_block_store::WrittenContent`): in
+    /// It in the written form an editor hands the host (`be_lib_parts::WrittenContent`): in
     /// its parts when one is reused by its ref alone (a blob of a dropped file, `Blob::stored`),
     /// else whole, as one part, which a replica loading only the first part reads all of.
-    fn written(&self) -> be_block_store::WrittenContent {
+    fn written(&self) -> be_lib_parts::WrittenContent {
         let parts = self.parts();
         match parts.flatten() {
-            Some(whole) => be_block_store::WrittenContent::whole(whole),
-            None => be_block_store::WrittenContent::of(&parts)
-                .unwrap_or_else(|| be_block_store::WrittenContent::whole(self.encode())),
+            Some(whole) => be_lib_parts::WrittenContent::whole(whole),
+            None => be_lib_parts::WrittenContent::of(&parts)
+                .unwrap_or_else(|| be_lib_parts::WrittenContent::whole(self.encode())),
         }
     }
 
     /// A save of `parts` wrote them as `saved` says, in the tree's pre-order
     /// (`Part::saved_as`): content that hands back unchanged parts as `Reused` keeps them, as
     /// `from_stored` does, so its next save sends only what changed since.
-    fn saved(&mut self, saved: &[be_block_store::SavedPart]) {
+    fn saved(&mut self, saved: &[be_lib_parts::SavedPart]) {
         let _ = saved;
     }
 
@@ -221,7 +221,7 @@ impl SearchDocument {
 }
 
 pub fn schema_fingerprint<C: BlockContent>() -> String {
-    be_block_store::Hash::of(C::schema().as_bytes()).to_hex()[..16].to_owned()
+    be_lib_parts::Hash::of(C::schema().as_bytes()).to_hex()[..16].to_owned()
 }
 
 pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {

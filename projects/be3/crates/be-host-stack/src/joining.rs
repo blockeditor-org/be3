@@ -224,7 +224,7 @@ fn join(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks, blo
     let joined = peer.connection().join(
         peer.organization(),
         block,
-        be_block_store::Hash::from_bytes([0; 32]),
+        be_lib_parts::Hash::from_bytes([0; 32]),
     );
     let (peer, shared, tasks) = (Arc::clone(peer), Arc::clone(shared), tasks.clone());
     tasks.clone().spawn(async move {

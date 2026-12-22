@@ -162,7 +162,7 @@ pub struct Created {
     pub block_type: Uuid,
     pub parent: BlockLocation,
     pub defined: MetadataEntries,
-    pub content: Option<be_sdk_api::WrittenContent>,
+    pub content: Option<be_lib_parts::WrittenContent>,
     pub owner_only: bool,
 }
 
@@ -180,7 +180,7 @@ pub struct CreatedOfFile {
 pub struct Written {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub content: be_sdk_api::WrittenContent,
+    pub content: be_lib_parts::WrittenContent,
     pub replace: bool,
 }
 

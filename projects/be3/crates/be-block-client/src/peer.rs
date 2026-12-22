@@ -15,10 +15,8 @@ use be_block_protocol::{
     HistoryEntry, JournalBase, JournalSeal, KeyKind, KeySet, Listing, ObjectChange,
     OrganizationKind, OrganizationRole, PublishOutcome, ReferenceChange, ServerAccount, WrappedBy,
 };
-use be_block_store::{
-    ChunkerConfig, Hash, Keyring, LoadedPart, Manifest, ObjectStore, Part, StoreError, Stored,
-    Vault,
-};
+use be_block_store::{ChunkerConfig, Keyring, Manifest, ObjectStore, StoreError, Vault};
+use be_lib_parts::{Hash, LoadedPart, Part, Stored};
 use uuid::Uuid;
 
 use crate::{
@@ -2248,7 +2246,7 @@ impl<S: ObjectStore> Peer<S> {
     /// any of it; one the server does not have for `block` is not of it.
     pub async fn is_part_of(
         &self,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
         block: Uuid,
     ) -> Result<bool, ClientError> {
         let hash = part.hash();
@@ -2268,7 +2266,7 @@ impl<S: ObjectStore> Peer<S> {
     /// nothing of another's.
     pub async fn block_of_part(
         &self,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
     ) -> Result<Option<Uuid>, ClientError> {
         let hash = part.hash();
         if !self.commits.vault().store().has(hash)? {
@@ -2281,7 +2279,7 @@ impl<S: ObjectStore> Peer<S> {
     /// A range of a saved part's bytes, fetching only the objects under it.
     pub async fn read_part(
         &self,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
         offset: u64,
         length: u64,
     ) -> Result<Vec<u8>, ClientError> {
@@ -4821,7 +4819,7 @@ impl<S: ObjectStore> Peer<S> {
             .as_ref()
             .map(|head| be_block_protocol::LogHead {
                 size: head.size,
-                root: be_block_store::Hash::from_bytes(head.root),
+                root: be_lib_parts::Hash::from_bytes(head.root),
             });
         let manifest = made.manifest;
         let merging = parents.len() > usize::from(expected.is_some());
@@ -4977,7 +4975,7 @@ impl<S: ObjectStore> Peer<S> {
     pub async fn resealer(
         &self,
         block: Uuid,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
     ) -> Result<Option<(be_block_store::PartWriter<'_, S>, Vec<u32>)>, ClientError> {
         let key = self.sealing_key_kept(block).await?;
         let vault = self.commits.vault();
@@ -4999,7 +4997,7 @@ impl<S: ObjectStore> Peer<S> {
     pub async fn hold_part(
         &self,
         block: Uuid,
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
     ) -> Result<(), ClientError> {
         let objects = self.part_objects(&[part])?;
         self.hold(block, &objects, be_block_protocol::Hold::UntilCommitted)
@@ -5110,10 +5108,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Every object of `parts`, which this device wrote (`part_writer`) or holds: what a journal's
     /// base names so the server keeps them while it names them (`JournalBase::parts`).
-    pub fn part_objects(
-        &self,
-        parts: &[be_block_store::PartRef],
-    ) -> Result<Vec<Hash>, ClientError> {
+    pub fn part_objects(&self, parts: &[be_lib_parts::PartRef]) -> Result<Vec<Hash>, ClientError> {
         let vault = self.commits.vault();
         let mut objects = Vec::new();
         for part in parts {

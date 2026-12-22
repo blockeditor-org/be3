@@ -61,7 +61,7 @@ pub use usage::{DEFAULT_ACCOUNT_QUOTA, DEFAULT_UPLOAD_GRACE, StorageLimits};
 use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockGraph, BlockNode, BlockParent, GraphError, ObjectRefs};
 use be_block_protocol::{Agent, ErrorCode, Organization, OrganizationKind, OrganizationRole};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -130,7 +130,7 @@ pub struct Shared {
     /// Objects a job freed inside a transaction it does not end (`forget_blocks`, from inside
     /// a grant), deleted from the object store once a job ends outside any transaction and the
     /// database agrees nothing holds them (`remove_freed_later`).
-    freed_later: std::sync::Mutex<Vec<be_block_store::Hash>>,
+    freed_later: std::sync::Mutex<Vec<be_lib_parts::Hash>>,
     /// Counts this store on the thread it was opened on while it is seeded
     /// (`outside::current`'s check).
     _seeded: crate::outside::SeededHere,
@@ -1794,7 +1794,7 @@ impl ServerStore {
     }
 
     /// Frees `hashes` from the object store once what freed them is kept (`freed_later`).
-    pub(crate) fn free_later(&self, hashes: Vec<be_block_store::Hash>) {
+    pub(crate) fn free_later(&self, hashes: Vec<be_lib_parts::Hash>) {
         self.freed_later
             .lock()
             .expect("the freed objects are never poisoned")
@@ -1816,7 +1816,7 @@ impl ServerStore {
         if queued.is_empty() {
             return;
         }
-        let unheld: Vec<be_block_store::Hash> = queued
+        let unheld: Vec<be_lib_parts::Hash> = queued
             .into_iter()
             .filter(|hash| {
                 database

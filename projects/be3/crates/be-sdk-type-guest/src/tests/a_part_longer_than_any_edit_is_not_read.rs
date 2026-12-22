@@ -10,7 +10,7 @@ fn a_part_longer_than_any_edit_is_not_read() {
         sim.open(device);
         sim.attach(device, 1, true);
     }
-    let part = be_block_store::PartRef::Chunks(be_block_store::NodeRef {
+    let part = be_lib_parts::PartRef::Chunks(be_lib_parts::NodeRef {
         hash: Hash::of(b"never stored"),
         length: 1 << 40,
     });

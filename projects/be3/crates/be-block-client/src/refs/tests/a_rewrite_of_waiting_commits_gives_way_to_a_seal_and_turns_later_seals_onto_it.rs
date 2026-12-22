@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use be_block_commit::CommitId;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::*;

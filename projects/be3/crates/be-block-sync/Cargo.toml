@@ -11,6 +11,7 @@ be-block-commit = { path = "../be-block-commit" }
 be-block-graph = { path = "../be-block-graph" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-block-vcs = { path = "../be-block-vcs" }
