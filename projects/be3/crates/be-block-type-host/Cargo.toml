@@ -37,6 +37,8 @@ be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-sim = { path = "../be-sim" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-block-keys = { path = "../be-block-keys" }
+be-host-server = { path = "../be-host-server" }
+be-lib-net = { path = "../be-lib-net" }
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 be-server = { path = "../be-server" }
 be-sdk-type-testing = { path = "../be-sdk-type-testing" }
@@ -44,7 +46,7 @@ be-type-checklist = { path = "../be-type-checklist" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-text = { path = "../be-type-text" }
 pollster.workspace = true
-tokio = { workspace = true, features = ["net", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 
 [lints]
 workspace = true

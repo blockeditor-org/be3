@@ -1,0 +1,896 @@
+//! Devices of one account around one server, all in one runtime the test polls until nothing is
+//! ready, over streams in memory: each device opens the same counter and does what the worker's
+//! loop does around its replicas (its connection, its outbox), and the test says what each edits,
+//! what its network carries and when, and when it stops. What runs is fixed by what the test
+//! asks, so a seed names a run.
+
+use std::{
+    pin::Pin,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+
+use be_block_client::{Clock, Connection, Drained, Event, RefsDb, Saved};
+use be_host_server::testing::{Options, Server, Transport};
+use be_sdk_type_guest::editor::{EditorMirror, FromEditor};
+use be_sim::{Polled, Rounds, Run};
+use be_type_example_counter::{Counter, CounterContent};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt, DuplexStream},
+    sync::{mpsc, watch},
+};
+
+use super::*;
+
+/// How much one direction of a device's network carries.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Carries {
+    Everything,
+    /// This many more writes, and then nothing: what comes after waits.
+    Next(u64),
+}
+
+/// A device's network to the server.
+pub(super) struct Wire {
+    away: AtomicBool,
+    cuts: watch::Sender<u64>,
+    /// What it carries to the server, and from it.
+    up: watch::Sender<Carries>,
+    down: watch::Sender<Carries>,
+}
+
+impl Wire {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            away: AtomicBool::new(false),
+            cuts: watch::Sender::new(0),
+            up: watch::Sender::new(Carries::Everything),
+            down: watch::Sender::new(Carries::Everything),
+        })
+    }
+
+    fn connect(self: &Arc<Self>, server: &Server) -> Option<DuplexStream> {
+        if self.away.load(Ordering::SeqCst) {
+            return None;
+        }
+        let far = server.connect()?;
+        let (device, near) = tokio::io::duplex(1 << 20);
+        let mut cuts = self.cuts.subscribe();
+        let wire = Arc::clone(self);
+        tokio::spawn(async move {
+            let (near_reads, near_writes) = tokio::io::split(near);
+            let (far_reads, far_writes) = tokio::io::split(far);
+            tokio::select! {
+                biased;
+                _ = cuts.changed() => {}
+                () = carry(near_reads, far_writes, &wire.up) => {}
+                () = carry(far_reads, near_writes, &wire.down) => {}
+            }
+        });
+        Some(device)
+    }
+}
+
+/// Carries what `from` says to `to`, as `carries` allows.
+async fn carry(
+    mut from: impl tokio::io::AsyncRead + Unpin,
+    mut to: impl tokio::io::AsyncWrite + Unpin,
+    carries: &watch::Sender<Carries>,
+) {
+    let mut bytes = vec![0; 1 << 20];
+    let mut allowed = carries.subscribe();
+    loop {
+        let read = match from.read(&mut bytes).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => read,
+        };
+        if allowed
+            .wait_for(|carries| *carries != Carries::Next(0))
+            .await
+            .is_err()
+        {
+            return;
+        }
+        carries.send_modify(|carries| {
+            if let Carries::Next(left) = carries {
+                *left = left.saturating_sub(1);
+            }
+        });
+        if to.write_all(&bytes[..read]).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// What the test has a device do.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Told {
+    /// Its editor adds this to the counter.
+    Add(i64),
+    /// Offline, a commit adding this is made on the head it holds, beside its replica, as a
+    /// definition is, and waits in its outbox. Online its editor adds it.
+    Keep(i64),
+    Seal,
+    Claim,
+    /// It asks the server for the block's head, as news of the block has it do.
+    Head,
+    Connect,
+    Drain,
+}
+
+/// What a device shows the test.
+#[derive(Default)]
+pub(super) struct Shown {
+    /// Its loop waits for something to do, having done all it was told.
+    pub(super) idle: bool,
+    pub(super) count: Option<i64>,
+    pub(super) clean: bool,
+    /// Whether it is in the server's session.
+    pub(super) joined: bool,
+    pub(super) status: String,
+}
+
+pub(super) struct Device {
+    /// Its process: none while it is stopped.
+    process: Option<(tokio::task::LocalSet, mpsc::UnboundedSender<Told>)>,
+    pub(super) wire: Arc<Wire>,
+    pub(super) shown: Arc<Mutex<Shown>>,
+    pub(super) held: Arc<Mutex<Quiet>>,
+    clock: Clock,
+    /// The build of the block's type it starts with: its own for none.
+    pub(super) build: Option<&'static str>,
+    store: MemoryStore,
+    refs: RefsDb,
+}
+
+pub(super) struct Fleet {
+    pub(super) devices: Vec<Device>,
+    block: Uuid,
+    /// A device with no replicas, always connected, which writes the block's head as another
+    /// app or an import does, and reads what the server holds.
+    elsewhere: Arc<Peer<MemoryStore>>,
+    account: Uuid,
+    phrase: be_block_keys::RecoveryPhrase,
+    token: String,
+    server: Server,
+    rounds: Rounds,
+}
+
+/// The one editor of each device.
+const EDITOR: EditorId = 7;
+
+/// Far more polls than a fleet takes to come to rest.
+const POLLS: usize = 5_000;
+
+const STARTED: &str = "the fleet runs until nothing is ready";
+
+impl Fleet {
+    pub(super) fn new(devices: usize) -> Self {
+        be_lib_build_id::install("test");
+        let rounds = Rounds::new(Run::OneAtATime);
+        rounds.poll(Polled::new());
+        let runtime = rounds.polled().handle().clone();
+        let server = Server::with(Options {
+            starts_at: Some(be_block_commit::now_milliseconds()),
+            transport: Transport::Memory {
+                runtime,
+                polling: rounds.polling(),
+                seed: 1,
+                ticks: rounds.polled().ticks(),
+            },
+            ..Options::default()
+        });
+        let account = server.account("Owner").id;
+        let token = server.token(account);
+        let phrase = be_block_keys::RecoveryPhrase::generate();
+        let config = PeerConfig::new(
+            be_block_client::socket_url(&server.url()),
+            phrase.secret(),
+            Credentials::Token(token.clone()),
+        )
+        .dialing({
+            let server = server.clone();
+            Arc::new(move || server.connect())
+        });
+        let (elsewhere, block) = rounds
+            .polled()
+            .run(async {
+                let peer = Peer::connect(config, MemoryStore::new())
+                    .await
+                    .expect("the peer signs in");
+                let block = peer
+                    .create::<CounterContent>(BlockParent::Root)
+                    .await
+                    .expect("the counter is made");
+                peer.save(block, &CounterContent::default(), None)
+                    .await
+                    .expect("the counter publishes");
+                (Arc::new(peer), block)
+            })
+            .expect(STARTED);
+        let mut fleet = Self {
+            devices: Vec::new(),
+            block,
+            elsewhere,
+            account,
+            phrase,
+            token,
+            server,
+            rounds,
+        };
+        for _ in 0..devices {
+            fleet.devices.push(Device {
+                process: None,
+                wire: Wire::new(),
+                shown: Arc::default(),
+                held: Arc::default(),
+                clock: Clock::manual(),
+                build: None,
+                store: MemoryStore::new(),
+                refs: RefsDb::memory(),
+            });
+            let device = fleet.devices.len() - 1;
+            fleet.start(device, true);
+            fleet.settle();
+        }
+        fleet
+    }
+
+    fn config(&self, device: usize) -> PeerConfig {
+        let (wire, server) = (
+            Arc::clone(&self.devices[device].wire),
+            self.server.clone(),
+        );
+        PeerConfig::new(
+            be_block_client::socket_url(&self.server.url()),
+            self.phrase.secret(),
+            Credentials::Token(self.token.clone()),
+        )
+        .organization(Some(self.elsewhere.organization()))
+        .refs(self.devices[device].refs.clone())
+        .dialing(Arc::new(move || wire.connect(&server)))
+    }
+
+    /// Starts `device`'s process: signed in for the first time, or from what it kept.
+    pub(super) fn start(&mut self, device: usize, first: bool) {
+        assert!(self.devices[device].process.is_none(), "one process at a time");
+        let (config, account, token, block) =
+            (self.config(device), self.account, self.token.clone(), self.block);
+        let dialed = self.config(device).dial.expect("a dialed device");
+        let url = config.url.clone();
+        let held = &mut self.devices[device];
+        held.shown = Arc::default();
+        let build = held.build;
+        let (shown, quiet, clock, store) = (
+            Arc::clone(&held.shown),
+            Arc::clone(&held.held),
+            held.clock.clone(),
+            held.store.clone(),
+        );
+        let (tell, told) = mpsc::unbounded_channel();
+        let local = tokio::task::LocalSet::new();
+        local.spawn_local(async move {
+            let peer = match first {
+                true => Peer::connect(config, store).await.expect("the device signs in"),
+                false => Peer::cached(config, account, store).expect("it kept its session"),
+            };
+            Process {
+                peer: Arc::new(peer),
+                shared: quiet,
+                replicas: Replicas::new(test_modules_of(clock, build).await),
+                block,
+                shown,
+                dial: (url, dialed, token),
+                line: None,
+                told,
+                news: mpsc::unbounded_channel(),
+                draining: false,
+                rejoin: false,
+                arrived: false,
+                mirror: EditorMirror::default(),
+                connecting: false,
+                up: first,
+            }
+            .run()
+            .await;
+        });
+        held.process = Some((local, tell));
+    }
+
+    /// Ends `device`'s process where it stands, as a crash does: what it kept stays.
+    pub(super) fn crash(&mut self, device: usize) {
+        let held = &mut self.devices[device];
+        // Its connection goes with it; what it had sent already still reaches the server.
+        drop(held.process.take());
+        held.wire.cuts.send_modify(|cuts| *cuts += 1);
+    }
+
+    pub(super) fn runs(&self, device: usize) -> bool {
+        self.devices[device].process.is_some()
+    }
+
+    /// Whether `device`'s editor is shown the counter, so takes edits.
+    pub(super) fn shows(&self, device: usize) -> bool {
+        self.runs(device) && self.devices[device].shown.lock().unwrap().count.is_some()
+    }
+
+    pub(super) fn tell(&mut self, device: usize, told: Told) {
+        if let Some((_, tell)) = &self.devices[device].process {
+            let _ = tell.send(told);
+        }
+    }
+
+    /// Takes the server away from `device`, or gives it back.
+    pub(super) fn offline(&mut self, device: usize, offline: bool) {
+        let wire = &self.devices[device].wire;
+        wire.away.store(offline, Ordering::SeqCst);
+        if offline {
+            wire.cuts.send_modify(|cuts| *cuts += 1);
+            wire.up.send_replace(Carries::Everything);
+            wire.down.send_replace(Carries::Everything);
+        }
+    }
+
+    pub(super) fn carries(&mut self, device: usize, up: Carries, down: Carries) {
+        let wire = &self.devices[device].wire;
+        wire.up.send_replace(up);
+        wire.down.send_replace(down);
+    }
+
+    /// Moves every device's clock on, and runs what that makes due. The server's stays, as do
+    /// the connections' (a connection's is the system's), which would ping without end.
+    pub(super) fn advance(&mut self, by: Duration) {
+        for device in &self.devices {
+            device.clock.advance(by);
+        }
+        self.settle();
+    }
+
+    /// Runs everything until nothing is ready.
+    pub(super) fn settle(&mut self) {
+        let devices = &mut self.devices;
+        let mut polls = 0;
+        let _: Option<()> = self
+            .rounds
+            .polled()
+            .run(std::future::poll_fn(|context| {
+                polls += 1;
+                assert!(polls < POLLS, "the fleet never rests");
+                for device in devices.iter_mut() {
+                    if let Some((local, _)) = &mut device.process {
+                        let _ = Pin::new(local).poll(context);
+                    }
+                }
+                std::task::Poll::Pending
+            }));
+    }
+
+    /// Adds `by` to the server's head from outside the block's session; false when the head
+    /// moved first.
+    pub(super) fn publish_elsewhere(&mut self, by: i64) -> bool {
+        let (peer, block) = (Arc::clone(&self.elsewhere), self.block);
+        self.rounds
+            .polled()
+            .run(async move {
+                let head = peer.remote_head(block).await.expect("the head is read");
+                let mut content = read(&peer, head.expect("the counter has a head")).await;
+                be_block_content::LiveEdit::apply(&mut content, &Counter::add(by));
+                match peer.save(block, &content, head).await {
+                    Ok(Saved::Published(_)) => true,
+                    Ok(Saved::Rejected { .. }) => false,
+                    saved => panic!("the head publishes or is refused: {saved:?}"),
+                }
+            })
+            .expect("the server answers the device that is always connected")
+    }
+
+    /// How often each edit counts on each device that shows the counter.
+    pub(super) fn counts(&self, edits: u32) -> Vec<Option<Vec<i64>>> {
+        self.devices
+            .iter()
+            .map(|device| {
+                let shown = device.shown.lock().unwrap();
+                shown.count.map(|count| times(count, edits))
+            })
+            .collect()
+    }
+
+    /// Where each device stands, for a failure to print.
+    pub(super) fn statuses(&self) -> String {
+        let lines: Vec<String> = self
+            .devices
+            .iter()
+            .map(|device| {
+                let shown = device.shown.lock().unwrap();
+                let held = device.held.lock().unwrap();
+                format!(
+                    "idle {} joined {} clean {} {} locked {} errors {:?}",
+                    shown.idle,
+                    shown.joined,
+                    shown.clean,
+                    shown.status,
+                    !held.locked.is_empty(),
+                    held.errors
+                )
+            })
+            .collect();
+        lines.join("\n")
+    }
+
+    /// What the server's head holds.
+    pub(super) fn on_the_server(&mut self) -> i64 {
+        let (peer, block) = (Arc::clone(&self.elsewhere), self.block);
+        self.rounds
+            .polled()
+            .run(async move {
+                let head = peer.remote_head(block).await.expect("the head is read");
+                read(&peer, head.expect("the counter has a head"))
+                    .await
+                    .root()
+                    .value()
+            })
+            .expect("the server answers the device that is always connected")
+    }
+}
+
+async fn read(peer: &Peer<MemoryStore>, head: CommitId) -> CounterContent {
+    let manifest = peer
+        .load_reached(head)
+        .await
+        .expect("the head is read")
+        .manifest;
+    let stored = peer
+        .load_manifest(&manifest)
+        .await
+        .expect("the head's content is read");
+    CounterContent::from_stored(&stored).expect("the counter decodes")
+}
+
+/// What a device's own tasks answer its loop.
+enum News {
+    Connected(Result<Arc<Connection>, ClientError>),
+    Drained(Result<Vec<Drained>, ClientError>),
+    Head(Option<CommitId>),
+}
+
+type Tasks = (mpsc::UnboundedSender<News>, mpsc::UnboundedReceiver<News>);
+
+struct Process {
+    peer: Arc<Peer<MemoryStore>>,
+    shared: Arc<Mutex<Quiet>>,
+    replicas: Replicas<Quiet>,
+    block: Uuid,
+    shown: Arc<Mutex<Shown>>,
+    dial: (String, be_lib_net::Dial, String),
+    line: Option<(
+        Arc<Connection>,
+        tokio::sync::broadcast::Receiver<Event>,
+        watch::Receiver<bool>,
+    )>,
+    told: mpsc::UnboundedReceiver<Told>,
+    news: Tasks,
+    draining: bool,
+    rejoin: bool,
+    arrived: bool,
+    mirror: EditorMirror<CounterContent>,
+    connecting: bool,
+    up: bool,
+}
+
+enum Woken {
+    Told(Told),
+    News(News),
+    Event(Event),
+    Gone,
+    Module,
+    Stopped,
+}
+
+impl Process {
+    fn hold(&mut self, connection: Arc<Connection>) {
+        let (events, closed) = (connection.subscribe(), connection.closed());
+        self.line = Some((connection, events, closed));
+    }
+
+    async fn run(mut self) {
+        if self.up {
+            let connection = self.peer.connection();
+            self.hold(connection);
+        }
+        self.open().await;
+        loop {
+            self.replicas.modules.tick_due();
+            self.replicas.pump((&self.peer, &self.shared)).await;
+            self.settle_outbox().await;
+            if self.arrived && !self.rejoin {
+                self.arrived = false;
+                if !self.replicas.is_open(self.block) {
+                    self.open().await;
+                }
+            }
+            receive_frames(
+                &self.shared,
+                &mut self.replicas,
+                self.block,
+                EDITOR,
+                &mut self.mirror,
+            );
+            self.show();
+            let woken = self.woken().await;
+            self.shown.lock().unwrap().idle = false;
+            match woken {
+                Woken::Told(told) => self.take(told).await,
+                Woken::News(news) => self.hear(news).await,
+                Woken::Event(event) => self.replicas.heard((&self.peer, &self.shared), &event),
+                Woken::Gone => {
+                    self.line = None;
+                    self.rejoin = false;
+                    self.replicas.disconnected();
+                }
+                Woken::Module => {}
+                Woken::Stopped => return,
+            }
+        }
+    }
+
+    /// Opens the counter, its editor with it, as the worker does what is wanted open: as it
+    /// starts, and as it connects again, for one it could not open until then.
+    async fn open(&mut self) {
+        self.replicas
+            .open_beside(
+                (&self.peer, &self.shared),
+                self.block,
+                CounterContent::CONTENT_TYPE,
+                true,
+            )
+            .await
+            .expect("the counter opens");
+        self.replicas.attach(self.block, EDITOR, true);
+        self.relay(&FromEditor::Resend);
+    }
+
+    fn relay(&mut self, message: &FromEditor) {
+        let now = std::time::Instant::now();
+        self.replicas
+            .relay_from_editor(self.block, EDITOR, message.encode(), now);
+    }
+
+    async fn woken(&mut self) -> Woken {
+        let wake_at = self.replicas.modules.wake_at();
+        let clock = self.replicas.modules.clock().clone();
+        let timer = async move {
+            match wake_at {
+                Some(at) => clock.sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        let line = async {
+            match &mut self.line {
+                Some((_, events, closed)) => tokio::select! {
+                    biased;
+                    event = events.recv() => event.map_or(Woken::Gone, Woken::Event),
+                    _ = closed.changed() => Woken::Gone,
+                },
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            biased;
+            woken = line => woken,
+            Some(news) = self.news.1.recv() => Woken::News(news),
+            () = self.replicas.woken() => Woken::Module,
+            () = timer => Woken::Module,
+            told = self.told.recv() => told.map_or(Woken::Stopped, Woken::Told),
+        }
+    }
+
+    fn add(&mut self, by: i64) {
+        let message = self
+            .mirror
+            .operate(None, Counter::add(by))
+            .expect("the editor was shown the counter");
+        self.relay(&message);
+    }
+
+    async fn take(&mut self, told: Told) {
+        match told {
+            Told::Keep(by) if self.line.is_some() => self.add(by),
+            Told::Add(by) => self.add(by),
+            Told::Keep(by) => {
+                let head = self
+                    .peer
+                    .held_head(self.block)
+                    .expect("the device holds the counter it shows");
+                let mut content = read(&self.peer, head).await;
+                be_block_content::LiveEdit::apply(&mut content, &Counter::add(by));
+                match self.peer.save(self.block, &content, Some(head)).await {
+                    Ok(Saved::Kept(kept)) => {
+                        self.replicas.moved_here(self.block, kept);
+                    }
+                    saved => panic!("the commit is kept: {saved:?}"),
+                }
+            }
+            Told::Seal => self.replicas.seal_later(self.block, false),
+            Told::Claim => self.replicas.claim(self.block),
+            Told::Head if self.line.is_some() => {
+                let (peer, block, news) =
+                    (Arc::clone(&self.peer), self.block, self.news.0.clone());
+                tokio::task::spawn_local(async move {
+                    let _ = news.send(News::Head(peer.remote_head(block).await.ok().flatten()));
+                });
+            }
+            Told::Head => {}
+            Told::Connect if self.line.is_none() && !self.connecting => {
+                self.connecting = true;
+                let ((url, dial, token), news) = (self.dial.clone(), self.news.0.clone());
+                let peer = Arc::clone(&self.peer);
+                // Beside the loop, as the host does: what is typed meanwhile is kept.
+                tokio::task::spawn_local(async move {
+                    let connected = async {
+                        let (connection, _) = Connection::connect_dialed(
+                            &url,
+                            &Clock::real(),
+                            &Credentials::Token(token.clone()),
+                            &dial,
+                        )
+                        .await?;
+                        peer.attach(Arc::clone(&connection), token).await?;
+                        Ok(connection)
+                    }
+                    .await;
+                    let _ = news.send(News::Connected(connected));
+                });
+            }
+            Told::Connect => {}
+            Told::Drain => self.drain(),
+        }
+    }
+
+    fn drain(&mut self) {
+        if self.draining || self.line.is_none() {
+            return;
+        }
+        self.draining = true;
+        let (peer, news) = (Arc::clone(&self.peer), self.news.0.clone());
+        tokio::task::spawn_local(async move {
+            let _ = news.send(News::Drained(peer.drain(|_| false).await));
+        });
+    }
+
+    async fn hear(&mut self, news: News) {
+        match news {
+            News::Connected(connected) => {
+                self.connecting = false;
+                let Ok(connection) = connected else {
+                    return;
+                };
+                self.hold(connection);
+                self.rejoin = true;
+                self.arrived = true;
+                self.drain();
+            }
+            News::Head(head) => {
+                if let Some(head) = head
+                    && !self.peer.superseded(self.block, head)
+                {
+                    self.replicas
+                        .heard_head((&self.peer, &self.shared), self.block, head);
+                }
+            }
+            News::Drained(drained) => {
+                self.draining = false;
+                for outcome in drained.unwrap_or_default() {
+                    match outcome {
+                        Drained::Published { block, head } => {
+                            self.replicas.drained(
+                                (&self.peer, &self.shared),
+                                block,
+                                false,
+                                vec![head],
+                            );
+                        }
+                        Drained::Diverged {
+                            block,
+                            local,
+                            remote,
+                        } => {
+                            let waiting = self.peer.pending_commits(block);
+                            if self
+                                .replicas
+                                .merge_diverged((&self.peer, &self.shared), block, remote)
+                                .await
+                                .is_ok()
+                            {
+                                let left = self.peer.pending_commits(block);
+                                let sent: Vec<CommitId> = waiting
+                                    .into_iter()
+                                    .chain([local])
+                                    .filter(|commit| !left.contains(commit))
+                                    .collect();
+                                if !sent.is_empty() {
+                                    self.replicas.drained(
+                                        (&self.peer, &self.shared),
+                                        block,
+                                        false,
+                                        sent,
+                                    );
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    /// What the worker does with its outbox on every pass (`settle_outbox` in be-host-stack).
+    async fn settle_outbox(&mut self) {
+        if !self.draining {
+            self.replicas.created((&self.peer, &self.shared));
+        }
+        for (block, head) in self.peer.take_moved_heads() {
+            if !self.peer.superseded(block, head) {
+                self.replicas
+                    .heard_head((&self.peer, &self.shared), block, head);
+            }
+        }
+        if self.replicas.take_kept() {
+            self.drain();
+        }
+        if self.rejoin && !self.draining {
+            self.rejoin = false;
+            self.replicas.reconnect((&self.peer, &self.shared));
+        }
+    }
+
+    /// Shows the test where it stands.
+    fn show(&mut self) {
+        let status = self.replicas.status(self.block);
+        let mut shown = self.shown.lock().unwrap();
+        *shown = Shown {
+            idle: true,
+            count: self.mirror.content().map(|content| content.root().value()),
+            clean: status.as_ref().is_some_and(|status| status.clean)
+                && self.peer.pending_commits(self.block).is_empty()
+                && self.replicas.settled(self.block),
+            joined: self.line.is_some() && !self.replicas.joining() && !self.rejoin,
+            status: format!(
+                "{} head {:?} pending {:?}",
+                status.map_or_else(
+                    || "not open".to_owned(),
+                    |status| format!(
+                        "holder {} clean {} taken {} journaled {} sealed {} owes {} {:?} {:?}",
+                        status.holder,
+                        status.clean,
+                        status.taken,
+                        status.journaled_taken,
+                        status.sealed_taken,
+                        status.owes_seal,
+                        status.unjournaled,
+                        status.unreadable,
+                    )
+                ),
+                self.peer.local_head(self.block),
+                self.peer.pending_commits(self.block),
+            ),
+        };
+    }
+}
+
+/// A run's draws, from its seed (splitmix64).
+pub(super) struct Draws(pub(super) u64);
+
+impl Draws {
+    pub(super) fn below(&mut self, limit: u64) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut drawn = self.0;
+        drawn = (drawn ^ (drawn >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        drawn = (drawn ^ (drawn >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        (drawn ^ (drawn >> 31)) % limit
+    }
+}
+
+/// How often each of a run's first `edits` edits counts in `count`: edit `n` adds 16 to the
+/// `n`.
+pub(super) fn times(count: i64, edits: u32) -> Vec<i64> {
+    (0..edits).map(|edit| count >> (4 * edit) & 15).collect()
+}
+
+/// How many devices a run has.
+pub(super) const DEVICES: usize = 3;
+/// The most edits of a run: each adds 16 to the power of its number, so the counter says how
+/// often each counts.
+const EDITS: u32 = 15;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Step {
+    /// The device's editor adds an edit, if it is shown the counter.
+    Add(usize),
+    /// As `Add`, but a commit beside its replica if it is offline (`Told::Keep`).
+    Keep(usize),
+    PublishElsewhere,
+    Tell(usize, Told),
+    /// Its server goes, or is there again and it connects.
+    Away(usize, bool),
+    /// Its network carries this to the server, and from it.
+    Carries(usize, Carries, Carries),
+    /// Its process stops, or starts again.
+    Stop(usize),
+    Start(usize),
+    Wait(Duration),
+    /// Everything runs until nothing is ready.
+    Settle,
+}
+
+/// Takes `steps`, brings every device back, and answers how the edits count unless each does
+/// once everywhere.
+pub(super) fn run(steps: &[Step]) -> Result<(), String> {
+    let mut fleet = Fleet::new(DEVICES);
+    let mut edits = 0;
+    for step in steps {
+        let next = 16_i64.pow(edits);
+        match *step {
+            Step::Add(device) if edits < EDITS && fleet.shows(device) => {
+                fleet.tell(device, Told::Add(next));
+                edits += 1;
+            }
+            Step::Keep(device) if edits < EDITS && fleet.shows(device) => {
+                fleet.tell(device, Told::Keep(next));
+                edits += 1;
+            }
+            Step::PublishElsewhere if edits < EDITS => {
+                if fleet.publish_elsewhere(next) {
+                    edits += 1;
+                }
+            }
+            Step::Add(_) | Step::Keep(_) | Step::PublishElsewhere => {}
+            Step::Tell(device, told) => fleet.tell(device, told),
+            Step::Away(device, away) => {
+                fleet.offline(device, away);
+                if !away {
+                    fleet.tell(device, Told::Connect);
+                }
+            }
+            Step::Carries(device, up, down) => fleet.carries(device, up, down),
+            // What it was told, it did: an edit made as it stops is kept or it is not.
+            Step::Stop(device) if fleet.runs(device) => {
+                fleet.settle();
+                fleet.crash(device);
+            }
+            Step::Start(device) if !fleet.runs(device) => fleet.start(device, false),
+            Step::Stop(_) | Step::Start(_) => {}
+            Step::Wait(by) => fleet.advance(by),
+            Step::Settle => fleet.settle(),
+        }
+    }
+    for device in 0..DEVICES {
+        fleet.offline(device, false);
+        fleet.carries(device, Carries::Everything, Carries::Everything);
+        if !fleet.runs(device) {
+            fleet.start(device, false);
+        }
+    }
+    let once = vec![1; edits as usize];
+    let mut ended = String::new();
+    // Each round is a while in which every device reconnects if it must, sends what it kept,
+    // and seals once its editors rest.
+    for _ in 0..12 {
+        for device in 0..DEVICES {
+            fleet.tell(device, Told::Connect);
+            fleet.tell(device, Told::Drain);
+            fleet.tell(device, Told::Head);
+        }
+        fleet.advance(Duration::from_secs(30));
+        let counts = fleet.counts(edits);
+        let server = times(fleet.on_the_server(), edits);
+        if server == once && counts.iter().all(|count| count.as_ref() == Some(&once)) {
+            return Ok(());
+        }
+        ended = format!(
+            "devices {counts:?}\nserver {server:?}\n{}",
+            fleet.statuses()
+        );
+    }
+    Err(ended)
+}
