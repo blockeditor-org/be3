@@ -197,7 +197,7 @@ async fn a_client_speaks_the_protocol_over_http_posts() {
     let (_, session, frames) =
         post_authorized(&mut proxy, None, &[&one_shot_hello()], Some(&authorization)).await;
     assert!(
-        matches!(welcome_of(&frames[0]), Ok(Authenticated { token, .. }) if token.is_empty()),
+        matches!(welcome_of(&frames[0]), Ok(Authenticated { token: be_block_protocol::Secret(token), .. }) if token.is_empty()),
         "the injected header did not sign the greeting in, or its token was told back"
     );
     let session = session.unwrap();

@@ -25,11 +25,12 @@ fn a_debug_print_shows_no_key() {
         public: be_block_keys::RecoveryPublic([0; 32]),
     };
     let greeting = be_block_protocol::Greeting {
-        token: Some("GREETINGTOKEN".into()),
+        token: Some(be_block_protocol::Secret("GREETINGTOKEN".into())),
     };
-    let printed = format!("{carried:?} {offer:?} {kept:?} {greeting:?}");
+    let rotated = be_block_protocol::Done::Token(be_block_protocol::Secret("ROTATEDTOKEN".into()));
+    let printed = format!("{carried:?} {offer:?} {kept:?} {greeting:?} {rotated:?}");
     assert!(
-        !printed.contains("171, 171") && !printed.contains("GREETINGTOKEN"),
+        !printed.contains("171, 171") && !printed.contains("TOKEN"),
         "a key, a code or a token shows in a debug print: {printed}"
     );
 }

@@ -7,7 +7,11 @@ async fn a_removed_agents_blocks_stay_charged_to_its_creator() {
     let account = creator.id();
     let organization = creator.organization("team").await;
     let response = creator.agent(organization, "Helper").await;
-    let Ok(be_block_protocol::CreatedAgent { agent, token }) = response else {
+    let Ok(be_block_protocol::CreatedAgent {
+        agent,
+        token: be_block_protocol::Secret(token),
+    }) = response
+    else {
         panic!("creating an agent failed: {response:?}");
     };
     let mut helper = harness.second_connection(&token, organization).await;

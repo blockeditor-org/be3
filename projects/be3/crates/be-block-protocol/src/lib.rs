@@ -123,7 +123,7 @@ pub const MAX_SUMMARIES_ASKED: usize = 4096;
 pub const FRAME_ENVELOPE_BYTES: usize = 64 * 1024;
 /// The blocks one block references, which its server refuses past (`Op::CreateBlock`,
 /// `Op::Publish`) and a client before it sends them. A publish adding as many still fits a frame:
-/// each is at most 26 bytes (`PlacedReference`). No summary lists them (a reader takes them from
+/// each is at most 27 bytes (`PlacedReference`). No summary lists them (a reader takes them from
 /// the block's content).
 pub const MAX_REFERENCES: usize = 250_000;
 /// The most bytes `value` takes as an item of an answer's list, its length before it: what a
@@ -513,19 +513,21 @@ const HELLO: &[u8] = b"be3 hello\n";
 /// What a client's greeting says after its build: the token it signs in with. None signs in
 /// with the request's Authorization header instead (`be` behind a proxy that injects it), and
 /// is what a one-shot call, which signs nothing in, says.
-#[derive(Clone, Default, Schema)]
+#[derive(Clone, Debug, Default, Schema)]
 #[schema(unfrozen)]
 pub struct Greeting {
-    pub token: Option<String>,
+    pub token: Option<Secret>,
 }
 
-/// Leaves out the token, so no log ever holds it.
-impl std::fmt::Debug for Greeting {
+/// What signs in whoever holds it: a token, or a browser sign-in's secret. Its `Debug` leaves it
+/// out, so no log ever holds it.
+#[derive(Clone, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Greeting")
-            .field("token", &self.token.as_ref().map(|_| ".."))
-            .finish()
+        formatter.write_str("Secret(..)")
     }
 }
 
@@ -674,7 +676,7 @@ answers!(FromDone, from_done, Done {
     Uploads => Vec<Option<UploadUrl>>,
     Organization => Organization,
     Agent => CreatedAgent,
-    Token => String,
+    Token => Secret,
     Logged => Vec<Logged>,
 });
 

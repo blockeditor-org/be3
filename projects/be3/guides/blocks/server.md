@@ -760,7 +760,7 @@ when it reads from a cursor that old; it learns only an id. A size change
 (`size`, `tree_size`) moves no `changed`, so an ancestor's tree size is as new
 as its last change, and `entry_of` makes O(depth) access checks of O(depth)
 each per summary.
-`query.tree(entry, after, limit)` asks about the tree of any
+`Query::Tree { entry, after, limit }` asks about the tree of any
 block the caller may view (an entry point, for its departures to be whole) and
 pages through `blocks_changed` and that entry's departures in one order, oldest
 first: the summaries of blocks in the tree now that changed, and the ids of
@@ -917,7 +917,7 @@ is what its authors add, and only they (or a manager) may take back
   the payload and uncharges it, keeping the leaf, so the head and every proof
   stay as they were. Dropped, not wiped: SQLite may keep the old bytes in its
   WAL and free pages until they are reused.
-- **`query.block-log(block, from, limit, known)`** (View) answers a page from
+- **`Query::BlockLog { block, from, limit, known, .. }`** (View) answers a page from
   `from` (at most `MAX_PAGE_ENTRIES` and half a frame), the head, the range
   proof tying the page to it (`merkle::range_proof`), and with `known`, the
   size of a head the caller holds, a consistency proof from it

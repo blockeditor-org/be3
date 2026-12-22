@@ -581,7 +581,7 @@ impl Harness {
             Connection::connect(&self.url, clock, &Credentials::Token(token))
                 .await
                 .expect("the server signs the device in");
-        peer.attach(connection, signed_in.token).await.unwrap();
+        peer.attach(connection, signed_in.token.0).await.unwrap();
     }
 
     fn database(&self) -> rusqlite::Connection {
@@ -1348,7 +1348,7 @@ impl LostRevocation {
         .await
         .expect("the server signs the device in");
         self.tablet
-            .attach(connection, signed_in.token)
+            .attach(connection, signed_in.token.0)
             .await
             .unwrap();
     }
@@ -1475,7 +1475,7 @@ async fn reconnect_through(
     )
     .await
     .expect("the server signs the device in");
-    device.attach(connection, signed_in.token).await.unwrap();
+    device.attach(connection, signed_in.token.0).await.unwrap();
 }
 
 /// Makes `accepter` and `maker` each other's verified contacts, by a contact link `maker` makes.

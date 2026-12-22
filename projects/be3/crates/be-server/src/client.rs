@@ -9,7 +9,7 @@ use be_block_protocol::{
     AccountStorage, Authenticated, BrowserLogin, BrowserLoginState, Contents, CreatedAgent,
     DeviceLoginAnswer, DeviceLoginStep, Done, Error, ErrorCode, Event, Header, HostChange,
     JoinedSession, LinkKind, Listing, LogRecord, MemberKind, Op, Page, PairingMessage,
-    PushEndpointChange, PutKeys, Query, RecoveryKey, ServerInfo, SessionEvent, SessionSend,
+    PushEndpointChange, PutKeys, Query, RecoveryKey, Secret, ServerInfo, SessionEvent, SessionSend,
     SessionState, Target, Topic, UploadUrl, WriteError, server,
 };
 use be_wasm_ops::{Backlog, Incoming, OpError, OpId, Outlets, Reply, Started, net::Peer};
@@ -1177,13 +1177,13 @@ impl Client {
                     connection.browser_auth.begin(connection.address);
                 Ok(DeviceLoginAnswer::Begun(BrowserLogin {
                     code,
-                    secret,
+                    secret: Secret(secret),
                     interval: seconds(interval),
                     expires: seconds(expires),
                 }))
             }
             DeviceLoginStep::Poll { code, secret } => Ok(DeviceLoginAnswer::Polled(
-                match connection.browser_auth.poll(&code, &secret)? {
+                match connection.browser_auth.poll(&code, &secret.0)? {
                     browser_auth::Polled::Pending => BrowserLoginState::Pending,
                     browser_auth::Polled::Denied => BrowserLoginState::Denied,
                     browser_auth::Polled::Expired => BrowserLoginState::Expired,
@@ -1197,7 +1197,7 @@ impl Client {
                             account: profile.account,
                             email: profile.email,
                             display_name: profile.display_name,
-                            token,
+                            token: Secret(token),
                             client: 0,
                         })
                     }
@@ -1209,13 +1209,14 @@ impl Client {
     /// Signs the connection in with its greeting's token, or with the request's Authorization
     /// header when the greeting carries none: what the server's greeting answers. A connection
     /// it does not sign in is closed before any call.
-    pub(crate) async fn greeted(&mut self, token: Option<String>) -> be_block_protocol::Welcome {
+    pub(crate) async fn greeted(&mut self, token: Option<Secret>) -> be_block_protocol::Welcome {
         self.sign_in(token).await.map_err(wire)
     }
 
-    async fn sign_in(&mut self, token: Option<String>) -> Result<Authenticated, ServerError> {
+    async fn sign_in(&mut self, token: Option<Secret>) -> Result<Authenticated, ServerError> {
         let header = token.is_none();
         let token = token
+            .map(|token| token.0)
             .or_else(|| self.connection.header_token.clone())
             .ok_or_else(|| {
                 ServerError::Refused(
@@ -1226,7 +1227,7 @@ impl Client {
         let profile = self.connection.store.resolve_token(&token).await?;
         let mut authenticated = self.connection.authenticated(profile, token).await?;
         if header {
-            authenticated.token.clear();
+            authenticated.token.0.clear();
         }
         Ok(authenticated)
     }
@@ -2494,16 +2495,19 @@ impl Client {
                 connection
                     .after(After::MailboxChanged(vec![identity.account, agent.account]))
                     .await;
-                Ok(Done::Agent(CreatedAgent { agent, token }))
+                Ok(Done::Agent(CreatedAgent {
+                    agent,
+                    token: Secret(token),
+                }))
             }
             Op::RotateAgentToken(account) => {
                 let identity = admitted.identity()?;
-                Ok(Done::Token(
+                Ok(Done::Token(Secret(
                     connection
                         .store
                         .rotate_agent_token(identity.account, identity.organization, account)
                         .await?,
-                ))
+                )))
             }
             Op::CreateLink {
                 link,
@@ -3181,7 +3185,7 @@ impl Connection {
             account: profile.account,
             email: profile.email,
             display_name: profile.display_name,
-            token,
+            token: Secret(token),
             client: self.client,
         })
     }
