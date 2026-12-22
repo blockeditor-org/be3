@@ -33,12 +33,10 @@ pub struct PaletteItem {
 }
 
 impl PaletteItem {
-    pub fn substring_score(&self, query: &str) -> Option<u32> {
-        be_lib_rank::substring_score(&self.title, query)
-    }
-
-    pub fn fuzzy_score(&self, query: &str) -> Option<u32> {
-        fuzzy_score(&self.title, &self.terms, &self.detail, query)
+    /// How well it answers `query`, higher first: as its source ranked it, or by its text.
+    pub fn score(&self, query: &str) -> Option<u32> {
+        self.ranked
+            .or_else(|| fuzzy_score(&self.title, &self.terms, &self.detail, query))
     }
 
     fn from_action(action: &Action) -> Self {
@@ -66,8 +64,6 @@ impl PaletteItems {
         Self::List(items.into_prop_value())
     }
 }
-
-pub type PaletteScore = fn(&PaletteItem, &str) -> Option<u32>;
 
 pub struct CommandRowHandle {
     pub key: String,
@@ -108,7 +104,6 @@ pub fn CommandPalette(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CommandPaletteApi>,
     open: Binding<bool>,
     #[prop(default = PaletteItems::Actions)] items: PaletteItems,
-    #[prop(default = PaletteItem::substring_score as PaletteScore)] score: PaletteScore,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
     on_choose: Callback<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
@@ -171,12 +166,10 @@ pub fn CommandPalette(
     });
     let ranked = move |query: String| {
         listed.with(|items| {
-            rank(items, &query, |item, query| {
-                item.ranked.or_else(|| score(item, query))
-            })
-            .into_iter()
-            .map(|at| items[at].key.clone())
-            .collect::<Vec<_>>()
+            rank(items, &query, PaletteItem::score)
+                .into_iter()
+                .map(|at| items[at].key.clone())
+                .collect::<Vec<_>>()
         })
     };
     let enabled = move |key: String| state.item(&key).is_some_and(|item| !item.disabled);

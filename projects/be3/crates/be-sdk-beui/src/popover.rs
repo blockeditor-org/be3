@@ -1,6 +1,5 @@
 use be_sdk_api::{ChildLayer, ChildMode};
 use beui::reactive::*;
-use beui::styled::theme::POINTER_REACH;
 use beui::styled::*;
 use beui::unstyled;
 use beui::unstyled::LayerPolicy;
@@ -168,10 +167,7 @@ fn AnchoredPopover(
     let height = create_memo(move || Size::Custom(shown.get().y));
     let at = create_memo(move || placed.get().0);
     let placement = create_memo(move || placed.get().1);
-    let beak = create_memo(move || match placed.get().2 && ready.get() {
-        true => POINTER_REACH,
-        false => 0.0,
-    });
+    let beak = create_memo(move || placed.get().2 && ready.get());
     let fill = move || match drawn.get() {
         true => ColorRole::Surface,
         false => ColorRole::None,

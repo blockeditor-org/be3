@@ -493,7 +493,6 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             at={at}
             blocks={blocking}
             pointer={card}
-            beak={dock.dialog_beak}
             shown_in={shown_in}
             open={windowed}
             on_dismiss={move |reason: Dismiss| match reason {

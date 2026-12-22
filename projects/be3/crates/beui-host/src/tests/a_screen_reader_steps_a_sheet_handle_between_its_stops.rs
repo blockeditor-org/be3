@@ -2,7 +2,6 @@ use accesskit::{Action, ActionRequest, Role, TreeId};
 
 use super::*;
 use crate::primitives::Frame;
-use crate::primitives::List;
 use crate::reactive::*;
 use crate::styled::*;
 
@@ -12,14 +11,9 @@ fn a_screen_reader_steps_a_sheet_handle_between_its_stops() {
     let sheet = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <List spacing=0.0>
-                <ListItem grow=1.0>
-                    <Frame />
-                </ListItem>
-                <Sheet @node_ref=&sheet extent=600.0>
-                    <Frame height=1000.0 />
-                </Sheet>
-            </List>
+            <ModalSheet @node_ref=&sheet open=true rest=0.5 on_close={|| ()}>
+                <Frame height=1000.0 />
+            </ModalSheet>
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(400.0, 600.0));

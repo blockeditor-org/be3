@@ -4,12 +4,11 @@ use beui_view::types::LayerLevel;
 use beui_view::types::icons::ICON_X;
 use beui_view::types::text::Phrase;
 
-use crate::backdrop::{Backdrop, Scrim};
+use crate::backdrop::Backdrop;
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::scroll::{Bleed, Scroll};
 use crate::sheet::{ModalSheet, SHEET_STOPS};
-use crate::text::{Text, TextColor, TextStyle};
-use crate::theme::POINTER_REACH;
+use crate::text::{Text, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ActionRole, DialogAction, DialogAnchor, DialogHandle, DialogKind, DialogLayout,
@@ -31,21 +30,6 @@ pub const DIALOG_WIDTH: Size = Size::Dialog;
 pub const SHEET_BELOW: f32 = 400.0;
 
 #[component]
-pub fn Modal(
-    open: Prop<bool>,
-    #[prop(default = Scrim::Dim)] scrim: Scrim,
-    #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
-    on_dismiss: Callback<()>,
-    #[prop(children)] content: BuildFn<NodeId>,
-) -> NodeId {
-    view! {
-        <unstyled::Modal open level on_dismiss={on_dismiss}>||
-            <Backdrop scrim>{content.call()}</Backdrop>
-        </unstyled::Modal>
-    }
-}
-
-#[component]
 pub fn Dialog(
     open: Prop<bool>,
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
@@ -55,10 +39,6 @@ pub fn Dialog(
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     #[prop(default = String::new())] id: Prop<String>,
     #[prop(default = Vec::new())] actions: Vec<DialogAction>,
-    #[prop(default = true)] scrolls: bool,
-    /// Whether a press on the scrim dismisses it (`unstyled::Dialog`'s).
-    #[prop(default = true)]
-    dismiss_on_outside_press: Prop<bool>,
     /// Its level (`unstyled::Dialog`'s).
     #[prop(default = LayerLevel::Normal)]
     level: Prop<LayerLevel>,
@@ -66,22 +46,12 @@ pub fn Dialog(
     #[prop(children)] content: BuildFn<Children<ListItem>>,
 ) -> NodeId {
     view! {
-        <DialogFrame
-            open
-            kind
-            width
-            size
-            anchor
-            dismiss_on_outside_press
-            level
-            on_dismiss={on_dismiss}
-        >
+        <DialogFrame open kind width size anchor level on_dismiss={on_dismiss}>
             <DialogBody
                 kind
                 title={title.clone()}
                 id={id.clone()}
                 actions={actions.clone()}
-                scrolls
                 on_dismiss={on_dismiss}
             >
                 {content.call()}
@@ -120,7 +90,6 @@ pub fn DialogFrame(
             narrow
             size
             anchor
-            beak=POINTER_REACH
             dismiss_on_outside_press
             level
             on_dismiss={on_dismiss}
@@ -163,15 +132,10 @@ pub fn DialogFrame(
 /// What a dialog or an alert says as a whole, in its body: the alert's question. It describes
 /// the dialog to assistive technology, which reads it out as the dialog opens.
 #[component]
-pub fn DialogMessage(
-    text: Prop<Phrase>,
-    #[prop(default = TextStyle::PARAGRAPH)] style: Prop<TextStyle>,
-    /// Its own colour in place of the style's.
-    color: Option<Prop<TextColor>>,
-) -> NodeId {
+pub fn DialogMessage(text: Prop<Phrase>) -> NodeId {
     view! {
         <unstyled::DialogDescription text>|text: Memo<Phrase>|
-            <Text style color={color}>{text}</Text>
+            <Text style=TextStyle::PARAGRAPH>{text}</Text>
         </unstyled::DialogDescription>
     }
 }
@@ -182,7 +146,6 @@ pub fn DialogBody(
     #[prop(default = Phrase::new())] title: Prop<Phrase>,
     #[prop(default = String::new())] id: Prop<String>,
     #[prop(default = Vec::new())] actions: Vec<DialogAction>,
-    #[prop(default = true)] focuses: Prop<bool>,
     #[prop(default = true)] scrolls: bool,
     on_dismiss: Callback<()>,
     #[prop(children)] content: Build<Children<ListItem>>,
@@ -196,7 +159,6 @@ pub fn DialogBody(
             kind
             actions
             narrow
-            focuses
             on_dismiss={on_dismiss}
         >|handle: DialogPanelHandle|
             <DialogBodyFace handle title id scrolls inset>{content.call()}</DialogBodyFace>

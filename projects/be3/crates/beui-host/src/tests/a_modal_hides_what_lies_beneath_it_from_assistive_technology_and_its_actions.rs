@@ -50,9 +50,9 @@ fn a_modal_hides_what_lies_beneath_it_from_assistive_technology_and_its_actions(
                 <Frame width=80.0 height=40.0>
                     <Embed slot={slot} />
                 </Frame>
-                <Modal open={open}>||
+                <Fullscreen open={open}>||
                     <Button label="Inside" @test_id={"inside"} on_click={|| ()} />
-                </Modal>
+                </Fullscreen>
             </List>
         }
     });

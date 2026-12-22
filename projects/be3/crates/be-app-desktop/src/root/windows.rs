@@ -1,4 +1,3 @@
-use be_sdk_beui::beui::Placement;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::dock_host::styled::{DockArea, holding_area};
 use be_sdk_beui::beui::icons::{
@@ -428,7 +427,6 @@ fn WindowChip(
     view! {
         <ContextMenu
             bounds={bar_bounds()}
-            placement=Placement::BELOW_START
             items={view! {
                 {match waiting {
                     true => view! {

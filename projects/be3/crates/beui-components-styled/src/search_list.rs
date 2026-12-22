@@ -3,9 +3,7 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use be_lib_stable_hash::HashMap;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    CommandRowHandle, PaletteItem, PaletteScore, SearchListApi, SearchRowHandle,
-};
+use beui_components_unstyled::{CommandRowHandle, PaletteItem, SearchListApi, SearchRowHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Overflow, TextAlign};
@@ -30,7 +28,6 @@ const TILE_ICON: Size = Size::Lg;
 pub fn SearchList(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<String>>,
     items: Prop<Vec<PaletteItem>>,
-    #[prop(default = PaletteItem::substring_score as PaletteScore)] score: PaletteScore,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
     #[prop(default = create_signal(None))] highlighted: Signal<Option<String>>,
     #[prop(default = 1)] columns: Prop<usize>,
@@ -60,7 +57,7 @@ pub fn SearchList(
     };
     let ranked = move |query: String| {
         listed.with(|items| {
-            unstyled::rank(items, &query, score)
+            unstyled::rank(items, &query, PaletteItem::score)
                 .into_iter()
                 .map(|at| items[at].key.clone())
                 .collect::<Vec<_>>()

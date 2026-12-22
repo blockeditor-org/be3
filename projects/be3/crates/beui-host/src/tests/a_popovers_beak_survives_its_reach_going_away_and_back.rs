@@ -21,7 +21,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             policy=LayerPolicy::Pass
                             contains_focus=false
                             pointer={pointer}
-                            beak={move || if carded.get() { 10.0 } else { 0.0 }}
+                            beak=carded
                             open=true
                             on_dismiss={|_: Dismiss| {}}
                         >

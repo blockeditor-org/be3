@@ -45,7 +45,7 @@ impl PopupHandle {
         let anchor = self.anchor;
         create_memo(move || {
             let node = match anchor.get() {
-                OverlayAnchor::Node(node) | OverlayAnchor::Band { node, .. } => node.try_get(),
+                OverlayAnchor::Node(node) => node.try_get(),
                 _ => None,
             };
             let width = node.and_then(|node| Some(measure(node).get()?.size.x));
@@ -86,7 +86,7 @@ pub fn Anchored(
     #[prop(default = None)] at: Prop<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    #[prop(default = 0.0)] beak: Prop<f32>,
+    #[prop(default = false)] beak: Prop<bool>,
     open: Binding<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     #[prop(default = true)] contains_focus: Prop<bool>,

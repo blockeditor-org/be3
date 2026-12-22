@@ -258,7 +258,6 @@ pub fn DialogPanel(
     kind: DialogKind,
     actions: Vec<DialogAction>,
     #[prop(default = false)] narrow: Prop<bool>,
-    #[prop(default = true)] focuses: Prop<bool>,
     on_dismiss: Callback<()>,
     #[prop(children)] face: Render<DialogPanelHandle, NodeId>,
 ) -> NodeId {
@@ -272,7 +271,7 @@ pub fn DialogPanel(
     let footer = create_memo(move || actions.with(|actions| footer_order(actions, narrow.get())));
     let shown_now = use_context::<DialogOpen>().map(|open| open.0);
     let focus = create_memo(move || {
-        if kind != DialogKind::Alert || !focuses.get() {
+        if kind != DialogKind::Alert {
             return None;
         }
         // The body stays while the dialog leaves, so the request falls as it
@@ -509,7 +508,6 @@ pub fn Dialog(
     #[prop(default = false)] narrow: Prop<bool>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
-    #[prop(default = 0.0)] beak: f32,
     /// Its layer's level, and where it is a window of its own, the window's: above Normal, it
     /// stays above the document's other windows (`WindowLevel::Above`), for a dialog about the
     /// whole session (the desktop's notices) that must not go under the programs' windows.
@@ -655,7 +653,6 @@ pub fn Dialog(
                 dims={move || placed.get().1}
                 level
                 pointer={pointer}
-                beak={beak}
                 open={as_window}
                 on_dismiss={move |reason: Dismiss| {
                     if reason != Dismiss::OutsidePress || dismisses.get_untracked() {

@@ -2,7 +2,7 @@ use crate::measured_rect;
 use beui::primitives::Interactive;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{place_on, use_drop_site};
+use beui::unstyled::{self, ScrollHandle, place_on, use_drop_site};
 use beui::{Align, Direction, FingerClaim, ScrollPosition};
 use beui::{PointerPress, Pos2, Rect, Vec2};
 
@@ -241,28 +241,34 @@ pub fn WheelLatchFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <Frame @test_id="latch.outer" width=Size::Custom(240.0) height=Size::Custom(200.0)>
-                <Scroll
-                    snaps={vec![0.0]}
-                    on_change={move |at: ScrollPosition| outer.set(at.offset)}
-                >
+                <LatchScroll on_change={move |at: ScrollPosition| outer.set(at.offset)}>
                     <Frame height=Size::Custom(110.0) />
                     <Frame height=Size::Custom(120.0)>
-                        <Scroll
-                            snaps={vec![0.0]}
-                            on_change={move |at: ScrollPosition| inner.set(at.offset)}
-                        >
+                        <LatchScroll on_change={move |at: ScrollPosition| inner.set(at.offset)}>
                             <ForEach value={(1..=20).collect::<Vec<u32>>()}>|row: u32|
                                 <Button label={format!("Inner {row}")} />
                             </ForEach>
-                        </Scroll>
+                        </LatchScroll>
                     </Frame>
                     <ForEach value={(1..=10).collect::<Vec<u32>>()}>|row: u32|
                         <Button label={format!("Outer {row}")} />
                     </ForEach>
-                </Scroll>
+                </LatchScroll>
             </Frame>
             <Text>{report}</Text>
         </List>
+    }
+}
+
+#[component]
+fn LatchScroll(on_change: Callback<ScrollPosition>, children: Children<ListItem>) -> NodeId {
+    let content = view! {
+        <List spacing=Space::None>{children}</List>
+    };
+    view! {
+        <unstyled::Scroll snaps={vec![0.0]} on_change>|_: ScrollHandle|
+            <unstyled::ScrollViewport>{content}</unstyled::ScrollViewport>
+        </unstyled::Scroll>
     }
 }
 
