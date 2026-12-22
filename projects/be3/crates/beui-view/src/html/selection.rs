@@ -13,6 +13,10 @@ pub(crate) fn selection_items(_root: NodeId) -> Vec<SelectionItem> {
     Vec::new()
 }
 
+pub(crate) fn side_by_side(_first: NodeId, _second: NodeId) -> bool {
+    false
+}
+
 pub(crate) fn texts_under(_root: NodeId) -> Vec<NodeId> {
     Vec::new()
 }
