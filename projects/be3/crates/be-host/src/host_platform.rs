@@ -586,9 +586,7 @@ impl Platform {
         self.power_allows_close()
     }
 
-    /// Does the root's command of the host itself (`ask-host`). What only a block stack does
-    /// (stopping hosting) is the stack's instance's, which the root asks itself (`core`): one
-    /// asked here is refused with a notice that says so.
+    /// Does the root's command of the host itself (`ask-host`).
     pub(crate) fn ask_host(
         &mut self,
         context: &beui::native::Context,
@@ -606,7 +604,7 @@ impl Platform {
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
-            HostCommand::DeleteClientDatabase => {
+            HostCommand::DeleteHostState => {
                 let failed = self.delete_host_state();
                 self.restart();
                 if let Some(failed) = failed {
@@ -615,7 +613,7 @@ impl Platform {
             }
             // The host's worker keeps the host state on the web, which it cannot delete yet.
             #[cfg(target_arch = "wasm32")]
-            HostCommand::DeleteClientDatabase => be_host_base::notices::refuse(
+            HostCommand::DeleteHostState => be_host_base::notices::refuse(
                 "The page cannot delete this device's host state yet.".to_owned(),
             ),
             #[cfg(not(target_arch = "wasm32"))]
@@ -673,8 +671,8 @@ impl Platform {
         *self = fresh;
     }
 
-    /// Deletes the host state, answering why it could not: the block stack's database is its
-    /// own (the stack's instance's).
+    /// Deletes the host state, answering why it could not: what the root's instances keep is
+    /// theirs.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn delete_host_state(&mut self) -> Option<String> {
         let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());

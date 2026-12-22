@@ -408,10 +408,9 @@ pub struct RootShell {
     /// Whether a driver holds what the program reads of the clipboard (`drive pastes hold`):
     /// the root's paste waits on the platform, outside the program.
     pastes_held: bool,
-    /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
-    /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
-    /// reaches no instance yet. None until it first answers.
-    in_step: Option<be_wasm_root_api::StackInStep>,
+    /// How the root said last what it runs stands (`status.in-step`), which drive's `busy`,
+    /// `synced` and `offline` wait on. None until it first answers.
+    in_step: Option<be_wasm_host_types::InStep>,
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`, the
     /// page's `?dev-workspace`).
     pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
@@ -992,8 +991,8 @@ impl RootShell {
         root.pin_wall_clock(
             beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
         );
-        // What drive waits on of the block stack: the host watches which stack the root reaches
-        // and its instance's state, asking again once the root answers a change (`served`).
+        // What drive waits on of what the root runs: asked again once the root answers a
+        // change (`served`).
         let seen = self
             .in_step
             .as_ref()
@@ -1411,7 +1410,7 @@ impl RootShell {
             Some(Ok(answer)) => self.in_step = Some(answer),
             Some(Err(why)) => {
                 self.stopped(&format!(
-                    "what it said of the block stack cannot be read: {why}"
+                    "what it said of what it runs cannot be read: {why}"
                 ));
                 return None;
             }
@@ -1506,83 +1505,30 @@ struct RootWindow {
     layers: Vec<u8>,
 }
 
-/// What drive reads of the block stack the root reaches, the stack's instance it spawned: what
-/// the root said of it last (`stack-state.in-step`), and nothing until it first says.
 impl RootShell {
-    /// What the stack's instance the root reaches says, while it reaches one.
-    fn reached_instance(&self) -> Option<&be_wasm_host_types::InStep> {
-        self.in_step.as_ref()?.instance.as_ref()
-    }
-    /// Why the stack keeps a driver waiting, in two parts: the session's own, and the
-    /// instance's, which may all wait behind its server (`stack_on_server`).
-    fn stack_busy(&self) -> (Vec<String>, Vec<String>) {
-        let instance = self
-            .reached_instance()
-            .map(|instance| instance.busy.clone())
-            .unwrap_or_default();
-        let mut busy = Vec::new();
-        if self.core.session_ending() {
-            busy.push("the session waits for its programs' windows to close".to_owned());
-        }
-        (busy, instance)
-    }
-
-    /// Whether all the stack's instance is busy with waits behind its server
-    /// (`InStep::on_server`).
-    fn stack_on_server(&self) -> bool {
-        self.reached_instance()
-            .is_some_and(|instance| instance.on_server)
-    }
-
-    fn stack_out_of_step(&self) -> Vec<String> {
-        match self.reached_instance() {
-            Some(instance) => instance.unsynced.clone(),
-            None => vec!["the root reaches no block stack yet".to_owned()],
-        }
-    }
-
-    /// The editors the stack's instance opened.
-    fn stack_running(&self) -> Vec<String> {
-        self.reached_instance()
-            .map(|instance| instance.running.clone())
-            .unwrap_or_default()
-    }
-
-    fn stack_connected(&self) -> bool {
-        self.reached_instance()
-            .is_some_and(|instance| instance.connected)
-    }
-
-    /// The soonest sleep of the block stack's instance, its own next due work, which a stopped
-    /// clock reaches only as it is moved there: `synced` moves it only that far, not to an
-    /// editor's timer. On the web each guest's worker keeps its own timers.
-    fn stack_due(&self) -> Option<Instant> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return self.root.as_ref().and_then(Root::stack_due);
-        #[cfg(target_arch = "wasm32")]
-        None
-    }
-
-    /// Whether the stack's instance the root reaches has changes not saved yet, as it last said
+    /// Whether what the root runs has changes not saved yet, as it last said
     /// (`InStep::unsaved`): what a close asks the root about, and what the page answers a tab's
     /// close with, which cannot wait on the root.
     fn unsaved_here(&self) -> bool {
-        self.reached_instance()
-            .is_some_and(|instance| instance.unsaved)
+        self.in_step.as_ref().is_some_and(|said| said.unsaved)
     }
 }
 
 impl RootShell {
-    /// What `busy` names, in two parts: the rest, and what the stack's instance and the ops
-    /// awaited between the root's guests name, which may all wait behind the server.
+    /// What `busy` names, in two parts: the rest, and what the root said and the ops awaited
+    /// between its guests name, which may all wait behind a server (`InStep::on_server`).
     fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
-        // The block stack's reasons are those of the stack the root reaches (`stack_busy`).
-        let (mut busy, mut behind) = match self.core.error.is_some() {
-            true => (Vec::new(), Vec::new()),
-            false => self.stack_busy(),
-        };
+        let (mut busy, mut behind) = (Vec::new(), Vec::new());
+        if self.core.error.is_none() {
+            if self.core.session_ending() {
+                busy.push("the session waits for its programs' windows to close".to_owned());
+            }
+            if let Some(said) = &self.in_step {
+                behind.clone_from(&said.busy);
+            }
+        }
         if self.root.is_some() && self.in_step.is_none() {
-            busy.push("the root has yet to say which block stack it reaches".to_owned());
+            busy.push("the root has yet to say how what it runs stands".to_owned());
         }
         busy.extend(Host::busy());
         if let Some(root) = &self.root {
@@ -1894,26 +1840,34 @@ impl beui::native::Program for RootShell {
         busy
     }
 
-    /// While the root reaches the stack's instance and all it is busy with waits behind its
-    /// server (`InStep::on_server`): every other reason is an op awaited between the root, its
-    /// apps and the instance, which once none of them has a step to run (`apps_unsettled`, among
-    /// the rest) waits on the instance in turn. Or while a driver holds the clipboard's reads
+    /// While all the root said it is busy with waits behind a server (`InStep::on_server`):
+    /// every other reason is an op awaited between the root and its guests, which once none of
+    /// them has a step to run (`apps_unsettled`, among the rest) waits on the server in turn. Or while a driver holds the clipboard's reads
     /// (`drive pastes hold`), which the root's paste awaits.
     fn waits_on_outside(&self) -> bool {
         let (rest, behind) = self.busy_parts();
-        rest.is_empty() && !behind.is_empty() && (self.stack_on_server() || self.pastes_held)
+        let on_server = self.in_step.as_ref().is_some_and(|said| said.on_server);
+        rest.is_empty() && !behind.is_empty() && (on_server || self.pastes_held)
     }
 
-    /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
+    /// Whether what the root runs is in step with its server, as it said last.
     fn out_of_step(&self) -> Option<Vec<String>> {
         Some(match &self.core.error {
             Some(error) => vec![format!("the host shows an error: {error:?}")],
-            None => self.stack_out_of_step(),
+            None => match &self.in_step {
+                Some(said) => said.unsynced.clone(),
+                None => vec!["the root has yet to say how what it runs stands".to_owned()],
+            },
         })
     }
 
     fn running(&self) -> Option<Vec<String>> {
-        Some(self.stack_running())
+        Some(
+            self.in_step
+                .as_ref()
+                .map(|said| said.running.clone())
+                .unwrap_or_default(),
+        )
     }
 
     fn opened(&self) -> Option<Vec<String>> {
@@ -1945,19 +1899,25 @@ impl beui::native::Program for RootShell {
     }
 
     fn connected(&self) -> Option<bool> {
-        Some(self.stack_connected())
+        Some(self.in_step.as_ref().is_some_and(|said| said.connected))
     }
 
-    /// The soonest sleep of the instances the root granted timers (`stack_due`).
+    /// The soonest sleep of the instances the root spawned to serve it between its passes, their
+    /// own next due work, which a stopped clock reaches only as it is moved there: `synced` moves
+    /// it only that far, not to an editor's timer. On the web each guest's worker keeps its own
+    /// timers.
     fn in_step_due(&self) -> Option<Instant> {
-        self.stack_due()
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.root.as_ref().and_then(Root::guests_due);
+        #[cfg(target_arch = "wasm32")]
+        None
     }
 
-    /// The root asks the person about the changes not saved yet to the stack it reaches, and closes
+    /// The root asks the person about the changes not saved yet, and closes
     /// the host once they answer (`host.close-asked`, `host-command.close`); with no root running,
     /// the platform decides (`Platform::close_requested`). The login session's power is asked next
     /// on every close, whose log out closes the session's programs (`closing::close_answer`). It closes at once when the
-    /// stack's instance last said nothing is unsaved (`unsaved_here`), which is how the web, whose
+    /// root last said nothing is unsaved (`unsaved_here`), which is how the web, whose
     /// tab close must answer at once, answers.
     fn close_requested(&mut self) -> bool {
         if self.root.is_none() {

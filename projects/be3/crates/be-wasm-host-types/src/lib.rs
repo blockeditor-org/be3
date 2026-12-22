@@ -83,9 +83,9 @@ pub enum PushDeviceState {
     Denied,
 }
 
-/// What drive waits on of the block stack (projects/be3/guides/running/drive.md): why it is
-/// busy (`busy`, `settle`), why it is not in step with its server
-/// (`synced`), and whether it is connected to it (`offline`).
+/// How what a guest runs stands, for its host's drive
+/// (projects/be3/guides/running/drive.md): why it is busy (`busy`, `settle`), why it is not in
+/// step with its server (`synced`), and whether it is connected to it (`offline`).
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct InStep {
@@ -103,12 +103,11 @@ pub struct InStep {
     pub unsynced: Vec<String>,
     /// Whether it is connected to its server.
     pub connected: bool,
-    /// Whether some change is not saved to this device yet, as `saving` says: a
+    /// Whether some change is not saved to this device yet: a
     /// close asks the person first, which a host that must answer at once (a
     /// browser tab's) answers from this.
     pub unsaved: bool,
-    /// Each editor it opened, as drive's `running` lists it (be-host-blocks'
-    /// `child_status::running`).
+    /// Each thing it runs, as drive's `running` lists it.
     pub running: Vec<String>,
 }
 
