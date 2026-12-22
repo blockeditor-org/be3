@@ -32,6 +32,7 @@ pub struct Root {
     /// root lets the surface go: one it configured afresh (a new size) shows its last frame
     /// until it presents again.
     own: BTreeMap<u32, PresentedTexture>,
+    imports: be_wasm_host::Imports,
     /// How long the last frame waited on what the root waits on (`frame`).
     waited: Duration,
     /// The rounds the instances it spawns step in, under `sim` (`start`); none natively. The
@@ -137,7 +138,9 @@ impl Root {
         let draws = holds.display.as_ref().is_some_and(Display::draws);
         let sandbox = Server::new(Arc::new(move || ringer.ring()), holds);
         app.start()?;
+        let imports = app.imports();
         Ok(Self {
+            imports,
             core: Core::new(app, sandbox, draws)?,
             bell,
             own: BTreeMap::new(),
@@ -870,6 +873,16 @@ impl Root {
         self
     }
 
+    /// Has the root import `texture` as `image`, as it names a picture of a window
+    /// (`show_pictures`), until none is given for it.
+    pub fn offer_image(&self, image: u64, texture: Option<wgpu::Texture>) {
+        let mut imports = self.imports.lock().unwrap_or_else(|held| held.into_inner());
+        match texture {
+            Some(texture) => imports.insert(image, texture),
+            None => imports.remove(&image),
+        };
+    }
+
     /// Shows the root the compositor's windows as they are now, and what the compositor's frame
     /// asked of them (be-lib-ui-types' `WindowRequest`s, encoded), if anything.
     pub fn show_pictures(&mut self, windows: Vec<Picture>, requests: Option<Vec<u8>>) {
@@ -1047,6 +1060,11 @@ impl Root {
     /// loaded with no device (`be_wasm_host::Host::with_display`).
     pub fn own_surface(&self, surface: u32) -> Option<&PresentedTexture> {
         self.own.get(&surface)
+    }
+
+    /// Forgets what the root's own surfaces show: each shows nothing until it presents again.
+    pub fn forget_own_surfaces(&mut self) {
+        self.own.clear();
     }
 
     /// Takes what the root let go of and presented during the frame drawn, as the sandbox

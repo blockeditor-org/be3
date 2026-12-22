@@ -6,6 +6,7 @@ use beui_core::drawing::Drawing;
 use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{Painting, Paints};
 use beui_draw::{Draw, DrawAt};
+use beui_renderer_wgpu::mips::{self, Copier, Mips};
 use beui_renderer_wgpu::present::GpuSetup;
 use beui_renderer_wgpu::{Repaint, Repainting, wgpu_color_in};
 use beui_types::Color32;
@@ -197,15 +198,23 @@ struct Pending {
 /// (projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md). Panels sample with
 /// a level-of-detail bias (`SHARPEN` in space.wgsl), so a texture up to 1.4 times
 /// the panel's on-screen size is read from its sharpest level.
+///
+/// A window whose pixels its owner draws (`Compositor::picture`) samples the owner's texture
+/// itself, with the levels the owner gave it, and has nothing of its own to paint it with.
 struct Panel {
-    renderer: beui_renderer_wgpu::Renderer,
+    brush: Option<Brush>,
     size: (u32, u32),
     texture: wgpu::Texture,
     level: wgpu::TextureView,
-    mips: Vec<(wgpu::TextureView, wgpu::BindGroup)>,
     uniform: wgpu::Buffer,
     group: wgpu::BindGroup,
     painted: bool,
+}
+
+/// What paints a panel's own texture.
+struct Brush {
+    renderer: beui_renderer_wgpu::Renderer,
+    mips: Mips,
 }
 
 struct Target {
@@ -237,13 +246,11 @@ struct Gpu {
     resources: beui_renderer_wgpu::Resources,
     shader: wgpu::ShaderModule,
     sampler: wgpu::Sampler,
-    linear: wgpu::Sampler,
     scene_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
-    mip_layout: wgpu::BindGroupLayout,
     blit_layout: wgpu::BindGroupLayout,
     blit_uniform: wgpu::Buffer,
-    mip: wgpu::RenderPipeline,
+    copier: Copier,
     pipelines: HashMap<wgpu::TextureFormat, Pipelines>,
     targets: HashMap<Viewport, Target>,
     panels: HashMap<WindowId, Panel>,
@@ -251,7 +258,7 @@ struct Gpu {
     chrome: HashMap<WindowId, Panel>,
     chrome_pending: HashMap<WindowId, Pending>,
     versions: HashMap<WindowId, u64>,
-    fills: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    fills: HashMap<wgpu::TextureFormat, Copier>,
 }
 
 #[derive(Clone)]
@@ -264,6 +271,13 @@ impl Compositor {
 
     pub fn update(&self, output: &WindowOutput) -> bool {
         let mut gpu = self.0.borrow_mut();
+        if gpu
+            .panels
+            .get(&output.id)
+            .is_some_and(|panel| panel.brush.is_none())
+        {
+            return output.changed;
+        }
         let known = gpu.panels.contains_key(&output.id) || gpu.pending.contains_key(&output.id);
         if known && !output.changed {
             return false;
@@ -278,6 +292,25 @@ impl Compositor {
         );
         *gpu.versions.entry(output.id).or_default() += 1;
         true
+    }
+
+    /// Shows `texture`, which whoever hands it over draws, as the panel of `window` from now on,
+    /// in place of what `update` painted; none shows the panel clear until `update` paints it.
+    pub fn picture(&self, window: WindowId, texture: Option<wgpu::Texture>) {
+        let mut gpu = self.0.borrow_mut();
+        gpu.pending.remove(&window);
+        *gpu.versions.entry(window).or_default() += 1;
+        let Some(texture) = texture else {
+            gpu.panels.remove(&window);
+            return;
+        };
+        let size = (texture.width(), texture.height());
+        let uniform = match gpu.panels.remove(&window) {
+            Some(panel) => panel.uniform,
+            None => uniform_buffer(&gpu.device, "space panel", size_of::<PanelUniform>()),
+        };
+        let panel = gpu.sheet(None, size, texture, uniform);
+        gpu.panels.insert(window, panel);
     }
 
     pub fn content(&self, window: WindowId) -> Option<((u32, u32), u64)> {
@@ -376,7 +409,7 @@ impl Compositor {
     pub(crate) fn drawn(&self, window: WindowId) -> Option<(u64, (u32, u32))> {
         let gpu = self.0.borrow();
         let panel = gpu.panels.get(&window)?;
-        Some((panel.renderer.id(), panel.size))
+        Some((panel.brush.as_ref()?.renderer.id(), panel.size))
     }
 }
 
@@ -573,13 +606,9 @@ impl Gpu {
             label: Some("space panel"),
             entries: &[uniform_entry(0), texture_entry(1), sampler_entry(2)],
         });
-        let mip_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("space mip"),
-            entries: &[texture_entry(1), sampler_entry(2)],
-        });
         let blit_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("space blit"),
-            entries: &[uniform_entry(0), texture_entry(1), sampler_entry(2)],
+            entries: &[uniform_entry(0), texture_entry(1)],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("space panel"),
@@ -589,27 +618,8 @@ impl Gpu {
             anisotropy_clamp: 16,
             ..wgpu::SamplerDescriptor::default()
         });
-        let linear = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("space linear"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..wgpu::SamplerDescriptor::default()
-        });
         let blit_uniform = uniform_buffer(&device, "space blit", size_of::<BlitUniform>());
-        let mip = pipeline(
-            &device,
-            &shader,
-            Stage {
-                label: "space mip",
-                vertex: "mip_vertex",
-                fragment: "mip_fragment",
-                layouts: &[&mip_layout],
-                format: setup.format,
-                samples: 1,
-                depth: None,
-                blend: None,
-            },
-        );
+        let copier = Copier::new(&device, setup.format);
         let resources = beui_renderer_wgpu::Resources::new(&device, setup.format, &setup.lost);
         Self {
             device,
@@ -618,13 +628,11 @@ impl Gpu {
             resources,
             shader,
             sampler,
-            linear,
             scene_layout,
             texture_layout,
-            mip_layout,
             blit_layout,
             blit_uniform,
-            mip,
+            copier,
             pipelines: HashMap::default(),
             targets: HashMap::default(),
             panels: HashMap::default(),
@@ -828,10 +836,6 @@ impl Gpu {
                         binding: 1,
                         resource: wgpu::BindingResource::TextureView(&resolved),
                     },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.linear),
-                    },
                 ],
             });
             (resolved, group)
@@ -877,7 +881,6 @@ impl Gpu {
         {
             return;
         }
-        let levels = 32 - size.0.max(size.1).leading_zeros();
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("space window"),
             size: wgpu::Extent3d {
@@ -885,7 +888,7 @@ impl Gpu {
                 height: size.1,
                 depth_or_array_layers: 1,
             },
-            mip_level_count: levels,
+            mip_level_count: mips::levels(size),
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: self.format,
@@ -895,39 +898,30 @@ impl Gpu {
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: beui_renderer_wgpu::view_formats(self.format),
         });
-        let level = |base: u32| {
-            texture.create_view(&wgpu::TextureViewDescriptor {
-                base_mip_level: base,
-                mip_level_count: Some(1),
-                ..wgpu::TextureViewDescriptor::default()
-            })
-        };
-        let mips = (1..levels)
-            .map(|index| {
-                let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("space mip"),
-                    layout: &self.mip_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&level(index - 1)),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::Sampler(&self.linear),
-                        },
-                    ],
-                });
-                (level(index), group)
-            })
-            .collect();
         let (renderer, uniform) = match self.sheets(chrome).remove(&window) {
-            Some(panel) => (panel.renderer, panel.uniform),
-            None => (
-                beui_renderer_wgpu::Renderer::new(&self.resources),
-                uniform_buffer(&self.device, "space panel", size_of::<PanelUniform>()),
-            ),
+            Some(panel) => (panel.brush.map(|brush| brush.renderer), Some(panel.uniform)),
+            None => (None, None),
         };
+        let renderer =
+            renderer.unwrap_or_else(|| beui_renderer_wgpu::Renderer::new(&self.resources));
+        let uniform = uniform.unwrap_or_else(|| {
+            uniform_buffer(&self.device, "space panel", size_of::<PanelUniform>())
+        });
+        let brush = Brush {
+            renderer,
+            mips: self.copier.mips(&self.device, &texture),
+        };
+        let panel = self.sheet(Some(brush), size, texture, uniform);
+        self.sheets(chrome).insert(window, panel);
+    }
+
+    fn sheet(
+        &self,
+        brush: Option<Brush>,
+        size: (u32, u32),
+        texture: wgpu::Texture,
+        uniform: wgpu::Buffer,
+    ) -> Panel {
         let whole = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("space panel"),
@@ -947,20 +941,15 @@ impl Gpu {
                 },
             ],
         });
-        let level = level(0);
-        self.sheets(chrome).insert(
-            window,
-            Panel {
-                renderer,
-                size,
-                texture,
-                level,
-                mips,
-                uniform,
-                group,
-                painted: false,
-            },
-        );
+        Panel {
+            painted: brush.is_none(),
+            brush,
+            size,
+            level: mips::level(&texture, 0),
+            texture,
+            uniform,
+            group,
+        }
     }
 
     fn paint_windows(&mut self, encoder: &mut wgpu::CommandEncoder) {
@@ -987,12 +976,15 @@ impl Gpu {
             let Some(panel) = sheets.get_mut(&window) else {
                 continue;
             };
+            let Some(brush) = &mut panel.brush else {
+                continue;
+            };
             let background = output.window.appearance.clear_color.into();
             let (repaint, moved) = match pending.whole || !panel.painted {
                 true => (Repaint::Everything, None),
                 false => output.repaint_moving(background),
             };
-            let repaint = panel.renderer.prepare(
+            let repaint = brush.renderer.prepare(
                 &self.device,
                 &self.queue,
                 output,
@@ -1004,38 +996,18 @@ impl Gpu {
                 Repaint::Everything => wgpu::LoadOp::Clear(wgpu_color_in(self.format, background)),
                 Repaint::Region { .. } => {
                     if let Some(moved) = moved {
-                        panel
+                        brush
                             .renderer
                             .shift(&self.device, encoder, &panel.texture, moved, scale);
                     }
                     wgpu::LoadOp::Load
                 }
             };
-            panel
+            brush
                 .renderer
                 .render(&self.device, &self.queue, encoder, &panel.level, size, load);
             panel.painted = true;
-            for (view, group) in &panel.mips {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("space mip"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.mip);
-                pass.set_bind_group(0, group, &[]);
-                pass.draw(0..4, 0..1);
-            }
+            self.copier.draw_mips(encoder, &brush.mips);
         }
     }
 
@@ -1046,62 +1018,15 @@ impl Gpu {
         texture: &wgpu::TextureView,
         format: wgpu::TextureFormat,
     ) {
-        if !self.fills.contains_key(&format) {
-            let fill = pipeline(
-                &self.device,
-                &self.shader,
-                Stage {
-                    label: "space layer",
-                    vertex: "mip_vertex",
-                    fragment: "mip_fragment",
-                    layouts: &[&self.mip_layout],
-                    format,
-                    samples: 1,
-                    depth: None,
-                    blend: None,
-                },
-            );
-            self.fills.insert(format, fill);
-        }
-        let (Some(fill), Some(panel)) = (
-            self.fills.get(&format),
-            self.panels.get(&window).filter(|panel| panel.painted),
-        ) else {
+        let Some(panel) = self.panels.get(&window).filter(|panel| panel.painted) else {
             return;
         };
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("space layer"),
-            layout: &self.mip_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&panel.level),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.linear),
-                },
-            ],
-        });
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("space layer"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: texture,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_pipeline(fill);
-        pass.set_bind_group(0, &group, &[]);
-        pass.draw(0..4, 0..1);
+        let fill = self
+            .fills
+            .entry(format)
+            .or_insert_with(|| Copier::new(&self.device, format));
+        let source = fill.source(&self.device, &panel.level);
+        fill.draw(encoder, &source, texture);
     }
 
     fn render(&mut self, encoder: &mut wgpu::CommandEncoder, frame: &Frame, into: Destination) {
@@ -1114,7 +1039,12 @@ impl Gpu {
             holes,
         } = into;
         self.pipelines(format);
-        self.target(viewport, size, format);
+        // A view is drawn at the top left of a target that may be larger, which its own
+        // attachments match.
+        let attached = resolve.map_or(size, |view| {
+            (view.texture().width(), view.texture().height())
+        });
+        self.target(viewport, attached, format);
         let (Some(pipelines), Some(target)) =
             (self.pipelines.get(&format), self.targets.get(&viewport))
         else {
@@ -1207,6 +1137,7 @@ impl Gpu {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        pass.set_viewport(0.0, 0.0, size.0 as f32, size.1 as f32, 0.0, 1.0);
         pass.set_bind_group(0, &target.scene_group, &[]);
         pass.set_pipeline(&pipelines.background);
         pass.draw(0..4, 0..1);

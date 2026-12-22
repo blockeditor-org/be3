@@ -23,6 +23,9 @@ pub use crate::root::RootShell;
 pub struct Seams {
     /// The module the root is.
     pub app: String,
+    /// The module of the root that shows the root's windows in the host's (`BEUI_LAYERS=space`), if
+    /// any.
+    pub over: Option<String>,
     /// be-host's data directory, which it makes if it is not there.
     pub data_dir: PathBuf,
     /// The network the root grants its instances.
@@ -71,6 +74,15 @@ impl InProcess {
     pub fn start_screen_lock(&mut self) {
         #[cfg(target_os = "linux")]
         self.stepped.program_mut().core.start_screen_lock();
+    }
+
+    /// Locks the session with it, as logind does: its next frame shows the lock.
+    pub fn lock(&mut self) {
+        self.start_screen_lock();
+        #[cfg(target_os = "linux")]
+        if let Some(lock) = &mut self.stepped.program_mut().core.screen_lock {
+            lock.lock(crate::login_session::Trigger::Logind);
+        }
     }
 }
 
@@ -175,6 +187,9 @@ fn start(
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
     shell.dev_workspace = seams.dev_workspace;
+    if let Some(over) = &seams.over {
+        shell.show_in(over);
+    }
     if let Some(asks) = background {
         shell.background = true;
         for ask in asks {

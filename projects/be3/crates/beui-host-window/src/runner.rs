@@ -64,13 +64,16 @@ pub(crate) async fn run_program(
         )),
         _ => Box::new(program),
     };
-    let (DrawnPlatform { platform, load }, layers) =
-        choose_platform(choice, link, open_device.clone(), |index| {
-            match index.checked_sub(1) {
-                Some(other) => others.remove(other),
-                None => native_platform(open_device),
-            }
-        })?;
+    let (DrawnPlatform { platform, load }, layers) = choose_platform(
+        choice,
+        options.shows_space,
+        link,
+        open_device.clone(),
+        |index| match index.checked_sub(1) {
+            Some(other) => others.remove(other),
+            None => native_platform(open_device),
+        },
+    )?;
     let app = Runner::new(beui_host::native::system_context(), program)
         .main_window(MainWindow {
             size: options.size,
@@ -97,6 +100,15 @@ fn from_environment(_natives: &[&str]) -> Result<Option<Choice>, Box<dyn Error>>
     Ok(None)
 }
 
+/// Whether `BEUI_LAYERS` asks for space.
+pub fn asked_for_space() -> bool {
+    std::env::var(beui_runner::environment::LAYERS).is_ok_and(|layers| {
+        layers
+            .split(',')
+            .any(|name| name.trim() == Stacked::Space.name())
+    })
+}
+
 fn application_name(options: &RunOptions) -> String {
     options
         .program_id
@@ -118,6 +130,7 @@ fn link(choice: Option<&Choice>, application: &str) -> Option<Link> {
 #[allow(clippy::type_complexity)]
 fn choose_platform(
     choice: Option<Choice>,
+    shows_space: bool,
     link: Option<Link>,
     open_device: OpenDevice,
     native: impl FnOnce(usize) -> DrawnPlatform,
@@ -178,6 +191,7 @@ fn choose_platform(
     let layers = choice
         .layers
         .iter()
+        .filter(|layer| !(shows_space && **layer == Stacked::Space))
         .filter_map(|layer| stack(*layer, &mut link, &mut taps))
         .collect();
     Ok((platform, layers))
