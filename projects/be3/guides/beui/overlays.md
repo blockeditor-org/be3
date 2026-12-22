@@ -151,7 +151,7 @@ The base `Overlay` takes three mechanisms, which say nothing about why:
   Copy/Paste menu) leaves focus in the field beneath.
 
 Each core turns the two first into a layer kind (`LayerKind::of`). A layer that
-shuts out everything and draws a scrim or sits at `LayerLevel::Lock` is also
+shuts out everything and draws a scrim is also
 modal to assistive technology (`Layer::modal`, `Document::inert`): what it
 covers is hidden, actions aimed into it are refused, and an `Embed` beneath
 hears `EmbedSlot::on_inert` so its host leaves that app out of its description.
@@ -221,8 +221,8 @@ owner alone when it has one, to everything when it has none, and it passes
 input otherwise. Anything else registers with `use_layer`. Closing is
 requested, not done: `on_dismiss` is called with a `Dismiss` reason and the owner closes the
 overlay by writing `open` false, or doesn't (a modal `DockDialog` pressed on
-its parent flashes instead). Without `on_dismiss`, with `dismissable` false, or
-at `LayerLevel::Lock`, a layer can't be dismissed. Each request goes to one
+its parent flashes instead). Without `on_dismiss`, or with `dismissable` false,
+a layer can't be dismissed. Each request goes to one
 layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 
 - Escape nothing on the focus path took: the nearest dismissable layer from the
@@ -319,8 +319,8 @@ points at its anchor or is centred on its frame and blocks it (a window of its
 own where a host opens windows, with no beak), or a
 `ModalSheet` on a phone, an overlay on the bottom edge whose scrim fades as it
 rises. `unstyled::Modal` is only what is not a window and must never move or be
-covered: an overlay over its whole window, on the scrim its content places, which be-host's lock
-screen (at `LayerLevel::Lock`) and `Fullscreen` use. be-host's other host-level
+covered: an overlay over its whole window, on the scrim its content places, which
+`Fullscreen` uses. be-host's other host-level
 dialogs (reauthentication, onboarding, adding a device) are centred `Dialog`s,
 windows that block the host window and are never moved. Escape, back and
 the scrim ask the owner at once

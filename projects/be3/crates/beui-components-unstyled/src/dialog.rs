@@ -1,3 +1,4 @@
+use crate::layer_stack::Beak;
 use accesskit::{Node, Role};
 
 use crate::presence::{Modality, use_modal};
@@ -410,8 +411,8 @@ pub struct DialogHandle {
     /// What a press on a sheet's scrim does: `close`, unless the dialog stays on one
     /// (`dismiss_on_outside_press`).
     pub outside: Callback<()>,
-    /// The frame a card's beak points from.
-    pub pointer: NodeRef,
+    /// What a card's beak points from.
+    pub pointer: Beak,
     /// The room a sheet has, for its `ModalSheet` to say.
     pub room: SheetRoom,
     /// Builds what shows the dialog's body: place it once, in the card or the sheet.
@@ -466,7 +467,7 @@ pub fn use_frame_anchor() -> Memo<Option<Rect>> {
 }
 
 /// The one rule for how a dialog shows. A narrow `Dialog` (or one a finger
-/// opened, which the caller folds into `narrow`) is a sheet. An anchored one
+/// opened) is a sheet. An anchored one
 /// with a lost control falls back to `frame`, and with nothing visible to
 /// point at opens at the top centre with no beak.
 fn dialog_presentation(
@@ -505,7 +506,6 @@ pub fn Dialog(
     open: Prop<bool>,
     kind: DialogKind,
     sheet_below: f32,
-    #[prop(default = false)] narrow: Prop<bool>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     /// Its layer's level, and where it is a window of its own, the window's: above Normal, it
@@ -544,7 +544,7 @@ pub fn Dialog(
             });
         }
     });
-    let narrow = create_memo(move || narrow.get() || narrow_screen.get() || touched.get());
+    let narrow = create_memo(move || narrow_screen.get() || touched.get());
     let frame_anchor = use_frame_anchor();
     let presentation = create_memo(move || {
         dialog_presentation(
@@ -593,7 +593,7 @@ pub fn Dialog(
     let built = create_signal(None::<NodeId>);
     let in_sheet = create_memo(move || sheeted.get().then(|| built.get()).flatten());
     let in_card = create_memo(move || (!sheeted.get()).then(|| built.get()).flatten());
-    let pointer = NodeRef::new();
+    let pointer = Beak::new();
     // The body is built each time the dialog opens, and dropped once it is closed and no
     // surface shows it any more (each counts itself in `showing` while it does). Reopened
     // while its close still lingers, it builds a fresh body and drops the leaving one, so it

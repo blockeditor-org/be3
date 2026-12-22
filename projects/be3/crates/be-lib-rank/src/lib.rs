@@ -1,5 +1,5 @@
 //! Ranking what a person typed against names, as a palette or a quick open lists what matches:
-//! a substring score, and a fuzzy one that weighs a match in the title over one in the search
+//! a fuzzy score that weighs a match in the title over one in the search
 //! terms, and those over one in the detail. Pure, so a host's own quick open (be-host-blocks)
 //! and beui's palettes rank the same way.
 
@@ -22,15 +22,6 @@ pub fn rank<T>(items: &[T], query: &str, score: impl Fn(&T, &str) -> Option<u32>
         .collect();
     scored.sort_by(|(a, first), (b, second)| b.cmp(a).then(first.cmp(second)));
     scored.into_iter().map(|(_, index)| index).collect()
-}
-
-/// Whether every word of `query` is in `text`, ignoring case: 0 if so.
-pub fn substring_score(text: &str, query: &str) -> Option<u32> {
-    let text = text.to_lowercase();
-    query
-        .split_whitespace()
-        .all(|word| text.contains(&word.to_lowercase()))
-        .then_some(0)
 }
 
 /// How well `query` matches an item titled `title`, with search `terms` and a `detail`: each

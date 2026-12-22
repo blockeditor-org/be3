@@ -118,7 +118,7 @@ pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::Calendar;
-pub use card::Card;
+pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
 pub use chip::Chip;
 pub use color_input::ColorInput;

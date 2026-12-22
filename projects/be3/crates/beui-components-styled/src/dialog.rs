@@ -8,7 +8,7 @@ use crate::backdrop::Backdrop;
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::scroll::{Bleed, Scroll};
 use crate::sheet::{ModalSheet, SHEET_STOPS};
-use crate::text::{Text, TextStyle};
+use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ActionRole, DialogAction, DialogAnchor, DialogHandle, DialogKind, DialogLayout,
@@ -70,7 +70,6 @@ pub fn DialogFrame(
     open: Prop<bool>,
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
     #[prop(default = DIALOG_WIDTH)] width: Prop<Size>,
-    #[prop(default = false)] narrow: Prop<bool>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     /// Whether a press on the scrim dismisses it (`unstyled::Dialog`'s).
@@ -87,7 +86,6 @@ pub fn DialogFrame(
             open
             kind
             sheet_below=SHEET_BELOW
-            narrow
             size
             anchor
             dismiss_on_outside_press
@@ -132,10 +130,19 @@ pub fn DialogFrame(
 /// What a dialog or an alert says as a whole, in its body: the alert's question. It describes
 /// the dialog to assistive technology, which reads it out as the dialog opens.
 #[component]
-pub fn DialogMessage(text: Prop<Phrase>) -> NodeId {
+pub fn DialogMessage(
+    text: Prop<Phrase>,
+    /// What went wrong, in the colour of an error.
+    #[prop(default = false)]
+    failed: Prop<bool>,
+) -> NodeId {
+    let color = failed.map(|failed| match failed {
+        true => TextColor::Danger,
+        false => TextColor::Muted,
+    });
     view! {
         <unstyled::DialogDescription text>|text: Memo<Phrase>|
-            <Text style=TextStyle::PARAGRAPH>{text}</Text>
+            <Text style=TextStyle::PARAGRAPH color>{text}</Text>
         </unstyled::DialogDescription>
     }
 }
