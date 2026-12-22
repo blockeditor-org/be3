@@ -50,6 +50,10 @@ use beui::clipboard::{Blocks, CanvasItems, ClipBlock, ClipFormat as _, formats};
 struct Pasting {
     canvas: Uuid,
     entities: Vec<CanvasEntity>,
+    /// Where they are dropped; none pastes them (`paste_center`).
+    at: Option<CanvasPoint>,
+    /// Whether they are taken out of `canvas` once they are here, as a drop that moves does.
+    moves: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2546,6 +2550,30 @@ impl CanvasState {
         }
     }
 
+    /// `entities` as canvas items, for a clip; none, said to the person, where they do not encode.
+    pub(super) fn canvas_items(&self, entities: &[CanvasEntity]) -> Option<CanvasItems> {
+        let mut blank = entities.to_vec();
+        let mut blocks = Vec::new();
+        for entity in &mut blank {
+            for block in entity.blocks_mut() {
+                blocks.push(std::mem::take(block));
+            }
+        }
+        match be_wasm_schema::encode(&blank) {
+            Ok(entities) => Some(CanvasItems {
+                canvas: self.block_id(),
+                blocks,
+                entities,
+            }),
+            Err(error) => {
+                self.editor
+                    .host()
+                    .report_failure(format!("The canvas objects could not be copied. {error}"));
+                None
+            }
+        }
+    }
+
     /// Copies the selection as canvas items, which name this canvas for the
     /// pixels of their raster layers, and as a PNG rendered only when a paste
     /// asks for it.
@@ -2560,26 +2588,8 @@ impl CanvasState {
         if entities.is_empty() {
             return false;
         }
-        let mut blank = entities.clone();
-        let mut blocks = Vec::new();
-        for entity in &mut blank {
-            for block in entity.blocks_mut() {
-                blocks.push(std::mem::take(block));
-            }
-        }
-        let encoded = match be_wasm_schema::encode(&blank) {
-            Ok(encoded) => encoded,
-            Err(error) => {
-                self.editor
-                    .host()
-                    .report_failure(format!("The canvas objects could not be copied. {error}"));
-                return false;
-            }
-        };
-        let items = CanvasItems {
-            canvas: self.block_id(),
-            blocks,
-            entities: encoded,
+        let Some(items) = self.canvas_items(&entities) else {
+            return false;
         };
         let mut clip = Clip::new().with(items.encode());
         let blocks = self.blocks_of(&entities);
@@ -2633,11 +2643,11 @@ impl CanvasState {
         be_sdk_beui::beui::reactive::request_paste();
     }
 
-    /// Pastes canvas items under the pointer, once the canvas they came from
-    /// has loaded the pixels of their raster layers.
+    /// Puts canvas items about `at`, or under the pointer for a paste, once the canvas they
+    /// came from has loaded the pixels of their raster layers; `moves` takes them out of it.
     /// Entities that show blocks wait for the host to say which of those
     /// blocks may be pasted here; the rest are left out.
-    fn paste_items(&self, items: CanvasItems) {
+    fn paste_items(&self, items: CanvasItems, at: Option<CanvasPoint>, moves: bool) {
         match be_wasm_schema::decode::<Vec<CanvasEntity>>(&items.entities) {
             Ok(mut entities) if !entities.is_empty() => {
                 let mut named = entities
@@ -2658,8 +2668,18 @@ impl CanvasState {
                     .iter()
                     .filter_map(|entity| entity.block)
                     .collect::<Vec<_>>();
+                let paste = move |entities| Pasting {
+                    canvas,
+                    entities,
+                    at,
+                    moves,
+                };
                 if blocks.is_empty() {
-                    return pasting.set(Some(Pasting { canvas, entities }));
+                    return pasting.set(Some(paste(entities)));
+                }
+                // As a cut and a paste do: the blocks that are the other canvas's come along.
+                if moves {
+                    self.editor.host().cut_blocks(&blocks, canvas);
                 }
                 let state = *self;
                 let asked = self
@@ -2679,7 +2699,7 @@ impl CanvasState {
                         .filter(|entity| entity.block.is_none_or(|block| allowed.contains(&block)))
                         .collect::<Vec<_>>();
                     if !entities.is_empty() {
-                        pasting.set(Some(Pasting { canvas, entities }));
+                        pasting.set(Some(paste(entities)));
                     }
                 });
             }
@@ -2749,12 +2769,17 @@ impl CanvasState {
             })
     }
 
-    fn place_pasted(&self, entities: Vec<CanvasEntity>, rasters: &Rasters) {
+    fn place_pasted(
+        &self,
+        entities: Vec<CanvasEntity>,
+        rasters: &Rasters,
+        at: Option<CanvasPoint>,
+    ) {
         let Some(bounds) = entities.iter().map(entity_bounds).reduce(WorldRect::union) else {
             return;
         };
         let from = bounds.center();
-        let to = self.paste_center();
+        let to = at.unwrap_or_else(|| self.paste_center());
         let (duplicates, rasters) = duplicate_entities(
             entities,
             CanvasPoint::new(to.x - from.x, to.y - from.y),
@@ -3415,9 +3440,30 @@ impl CanvasState {
     pub(crate) fn watch(self) {
         let state = self;
         let pasting = self.cells.value().pasting;
+        // Whether the canvas a drop takes items out of can be changed: they are copied from one
+        // that cannot.
+        let source = create_memo(move || {
+            let paste = pasting.get().filter(|paste| paste.moves)?;
+            Some(paste.canvas)
+        });
+        let access = create_memo(move || {
+            let blocks = state.editor.watch_blocks(BlockQuery::Block(source.get()?));
+            Some(blocks)
+        });
         create_effect(move || {
             let Some(paste) = pasting.get() else {
                 return;
+            };
+            let taken_from = match access.get().map(|blocks| blocks.get()) {
+                Some(Err(Pending::Loading)) => return,
+                Some(Ok(blocks)) if blocks.iter().any(|block| block.access.can_edit()) => {
+                    let from = state.editor.content_of::<CanvasContent>(paste.canvas);
+                    if let Err(Pending::Loading) = from.read(|_| ()) {
+                        return;
+                    }
+                    Some(from)
+                }
+                _ => None,
             };
             let rasters = match state.rasters_from(paste.canvas, &paste.entities) {
                 Ok(rasters) => rasters,
@@ -3426,7 +3472,23 @@ impl CanvasState {
             };
             untrack(|| {
                 pasting.set(None);
-                state.place_pasted(paste.entities, &rasters);
+                // Whatever could not be brought whole stays where it was.
+                let ids = paste
+                    .entities
+                    .iter()
+                    .filter(|entity| {
+                        entity.shape != CanvasShape::Raster || rasters.contains_key(&entity.id)
+                    })
+                    .map(|entity| entity.id)
+                    .collect();
+                state.place_pasted(paste.entities, &rasters, paste.at);
+                // Added here first, so a move cut short leaves a copy, never nothing.
+                if let Some(from) = taken_from {
+                    let remove = InfiniteCanvasOperation::Remove { ids };
+                    if let Ok(edit) = from.read(|canvas| Canvas::edit_in(canvas, &remove)) {
+                        from.operate(edit);
+                    }
+                }
             });
         });
         if self.preview {
@@ -3526,11 +3588,31 @@ impl CanvasState {
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
         let own = |blocks: Vec<ClipBlock>| blocks.iter().any(|block| block.id == self.block_id());
         self.focused_editor.get_untracked().is_none()
-            && (arrival.files().is_some() || arrival.blocks().is_some_and(|blocks| !own(blocks)))
+            && (arrival.files().is_some()
+                || arrival.blocks().is_some_and(|blocks| !own(blocks))
+                || arrival
+                    .read::<CanvasItems>()
+                    .is_some_and(|items| !items.blocks.contains(&self.block_id())))
+    }
+
+    /// The room what is dragged in from elsewhere takes: what canvas items span, else a card.
+    pub(crate) fn arriving_size(&self, arrival: &Arrival) -> CanvasPoint {
+        let bounds = arrival.read::<CanvasItems>().and_then(|items| {
+            let entities = be_wasm_schema::decode::<Vec<CanvasEntity>>(&items.entities).ok()?;
+            entities.iter().map(entity_bounds).reduce(WorldRect::union)
+        });
+        bounds.map_or_else(new_card_size, |bounds| {
+            let size = bounds.rect().size();
+            CanvasPoint::new(size.x, size.y)
+        })
     }
 
     /// Puts what was dragged in from elsewhere on the canvas about `center`.
     pub(crate) fn take_arrival(&self, arrival: &Arrival, center: CanvasPoint) {
+        if let Some(items) = arrival.read::<CanvasItems>() {
+            let moves = arrival.action() == DropAction::Move;
+            return self.paste_items(items, Some(center), moves);
+        }
         let cascaded = move |index: usize| {
             let offset = IMPORT_CASCADE_OFFSET * index as f32;
             CanvasPoint::new(center.x + offset, center.y + offset)
@@ -3578,7 +3660,7 @@ impl CanvasState {
 
     pub(crate) fn take_paste(&self, pasted: ClipItem) {
         if let Some(items) = pasted.decode::<CanvasItems>() {
-            return self.paste_items(items);
+            return self.paste_items(items, None, false);
         }
         if let Some(blocks) = pasted.decode::<Blocks>() {
             return self.paste_blocks(blocks);

@@ -1,5 +1,5 @@
 //! What an app's editor drags out of itself, drawn by its label beside the pointer that carries
-//! it, over everything the root shows, until it glides to where it was put, or back where it
+//! it, over everything the root shows but that editor, until it glides to where it was put, or back where it
 //! came from (`Embedding::carried`, `Embedding::take_landed`).
 
 use super::*;
@@ -67,11 +67,13 @@ impl Root {
                 ..item
             });
         }
-        if let Some((label, at)) = embedding.carried() {
-            match &mut *shown {
-                Some(item) if item.lands.is_none() => item.at = at + BESIDE,
-                _ => *shown = self.lift_item(&beui, label.to_owned(), at + BESIDE),
+        match (embedding.carried(), &mut *shown) {
+            (Some((_, at)), Some(item)) if item.lands.is_none() => item.at = at + BESIDE,
+            (Some((label, at)), _) => {
+                *shown = self.lift_item(&beui, label.to_owned(), at + BESIDE);
             }
+            // Back over the editor it came from, which draws it.
+            (None, _) => *shown = shown.take().filter(|item| item.lands.is_some()),
         }
         shown.take_if(|item| {
             item.lands

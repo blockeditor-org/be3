@@ -6,8 +6,8 @@ whole move: it takes the item out of its home and puts it at the chosen place, i
 of its own data. The source hears only that its carry was dropped, as it does for any drop.
 
 This covers sites over one app's data, such as two lists in one block. A move between
-blocks is not one edit of one app's data: there the source holds a tentative removal and
-the target writes the insert first (projects/be3/plans/declarative_dragging.md, Between blocks).
+blocks is not one edit, but the receiving side makes it all the same
+(projects/be3/decisions/a_drag_between_apps_is_a_clip_its_target_places.md).
 
 ## Why
 
