@@ -56,7 +56,7 @@ radius, border, translate, rotate, opacity):
   optional `menu` or `popover`, replacing `ButtonVariant`, `ButtonSize`, `MenuButton`,
   `SplitButton` and the button half of `Popover`. Its look follows its role, not where it is
   placed. Density comes from `provide_density`.
-- One `Toolbar` of actions with a placement (top, floating, docked), replacing `ToolPill`,
+- One `Toolbar` of actions, replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
 - `Tabs`, `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
   `unstyled::Choice`. None changes into another with the width
@@ -96,7 +96,7 @@ radius, border, translate, rotate, opacity):
    scroll, and accept the paintings. Touches beui-components-styled, beui-components-unstyled,
    beui-demo, beui-host's tests.
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
-   and the toolbar with a placement; every app moves. `Tabs`, `SegmentedControl` and
+   and the toolbar; every app moves. `Tabs`, `SegmentedControl` and
    `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
    Depends on: step 6.
 8. **Semantic sizes, anchors and detents.** Dialog sizes, detents, anchoring to a node, at the

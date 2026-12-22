@@ -201,6 +201,7 @@ const EVERYTHING: PowerAvailability = PowerAvailability {
     log_out: true,
     session: true,
     ending: None,
+    too_late: false,
 };
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
 const DEFAULT_ACTION: &str = "default";

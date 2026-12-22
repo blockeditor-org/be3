@@ -5249,7 +5249,7 @@ pub mod desktop {
 
         /// Which power actions the session may take now, whether the host runs
         /// the login session (without it only locking is possible), and how the
-        /// session is ending, if it is.
+        /// session is ending, if it is, and whether it can no longer be stopped.
         #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen)]
         pub struct PowerAvailability {
@@ -5260,6 +5260,7 @@ pub mod desktop {
             pub log_out: bool,
             pub session: bool,
             pub ending: Option<SessionEnd>,
+            pub too_late: bool,
         }
 
         #[resource]
