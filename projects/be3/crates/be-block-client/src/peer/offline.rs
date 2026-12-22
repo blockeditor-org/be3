@@ -43,6 +43,12 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.has_pending(block)
     }
 
+    /// Whether `commit` was set aside from `block` and the block's head went back to the
+    /// server's (`set_edit_aside`): nothing more is to go on it.
+    pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
+        self.refs.left_aside(block, commit)
+    }
+
     /// Whether what this device made of the block is set aside (`unsent`).
     pub fn is_unsent(&self, block: Uuid) -> bool {
         self.refs.is_unsent(block)
@@ -716,7 +722,7 @@ impl<S: ObjectStore> Peer<S> {
             // A log's entries wait only behind the block's creation, not behind its content:
             // a diverged or refused publish holds back none of them.
             if let Op::Append(_) | Op::Unsealed(_) = op {
-                if skip(block) || self.refs.creating(block) || self.refs.is_unsent(block) {
+                if skip(block) || self.refs.creating(block) || self.refs.holds_log_back(block) {
                     continue;
                 }
                 match self.send_appends(block).await {
@@ -734,8 +740,15 @@ impl<S: ObjectStore> Peer<S> {
             }
             // What was made since of a block the server refused to make joins it among the
             // unsent: the server would refuse it too, as a block it does not know.
-            if self.refs.refused(block).is_some() {
+            if self.refs.refused_creation(block).is_some() {
                 self.move_to_unsent(block, None)?;
+                continue;
+            }
+            // Made on an edit the server refused, before its maker heard so.
+            if let Op::Publish(pending) = &op
+                && let Some(why) = self.refs.goes_on_refused(pending)
+            {
+                outcomes.push(self.set_edit_aside(sequence, block, why).await?);
                 continue;
             }
             let sent = match op {
@@ -1096,7 +1109,7 @@ impl<S: ObjectStore> Peer<S> {
             // kept to try again (a quota, a missing key), since a hold dropped could let what a
             // commit still to publish uses be collected first.
             Err(ClientError::Refused(code, _)) if self.never_taken(code) => {
-                self.set_edit_aside(block, crate::refs::Aside::Refused(code))
+                self.set_edit_aside(sequence, block, crate::refs::Aside::Refused(code))
                     .await
             }
             Err(error) => Err(error),
@@ -1198,7 +1211,7 @@ impl<S: ObjectStore> Peer<S> {
             // block is set aside with the reason, to be restored or discarded, rather than
             // sent again every round.
             Err(ClientError::Refused(code, _)) if self.never_taken(code) => {
-                self.set_edit_aside(block, crate::refs::Aside::Refused(code))
+                self.set_edit_aside(sequence, block, crate::refs::Aside::Refused(code))
                     .await
             }
             // Sealed offline under a key the log now shows outdated (`send_pending`): the edit
@@ -1227,7 +1240,7 @@ impl<S: ObjectStore> Peer<S> {
                     Err(error) => return Err(error),
                 };
                 self.withheld_drains.lock().unwrap().remove(&block);
-                self.set_edit_aside(block, why).await
+                self.set_edit_aside(sequence, block, why).await
             }
             Err(error) => Err(error),
         }
@@ -1246,14 +1259,17 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Sets an edit to a block the server has aside: the block stays, shown as the server has
-    /// it again (a name the edit gave it is taken back).
+    /// Sets the edit at `sequence`, to a block the server has, aside with what goes on it: the
+    /// block stays, shown as the server has it again (a name the edit gave it is taken back), and
+    /// what else this device made of it is sent.
     async fn set_edit_aside(
         &self,
+        sequence: u64,
         block: Uuid,
         why: crate::refs::Aside,
     ) -> Result<Drained, ClientError> {
-        self.move_to_unsent(block, Some(why))?;
+        self.refs
+            .set_edit_aside(block, sequence, now_milliseconds(), why)?;
         self.unchanged(block).await;
         Ok(Drained::SetAside { block, why })
     }

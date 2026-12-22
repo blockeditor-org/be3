@@ -751,8 +751,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
   an object the server lacks that is sealed under a key the logs show outdated
   is not uploaded (`ClientError::Outdated`), so what was first sealed never
   leaves the device. `write_content`, public, is strict; only the outbox's own
-  writes keep. As for an edit the server refuses, what is made of the block
-  after one set aside waits with it until it is discarded. An object whose block's scope cannot be told
+  writes keep. As for an edit the server refuses, only what goes on one set
+  aside is set aside with it. An object whose block's scope cannot be told
   counts as outdated. A log answer older
   than one this run already took is stale, not withheld (`keys::Served`). A
   local account judges nothing (there is no server). An escrow epoch the organization's log outdates

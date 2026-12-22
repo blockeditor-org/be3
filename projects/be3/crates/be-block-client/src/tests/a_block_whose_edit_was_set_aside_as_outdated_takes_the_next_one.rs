@@ -10,12 +10,12 @@ async fn grant_carol(revoked: &Revoked, access: Access) {
 }
 
 /// An edit set aside as sealed under an outdated key, its author demoted by the time it is
-/// sent so that it is not sealed again, holds back what is made of its block
-/// after it, as an edit the server refuses does, even once its author may write again, until it
-/// is discarded: then the block takes the next edit, under a new epoch of the team Bob never
-/// gets, and its head uploads as before.
+/// sent so that it is not sealed again, holds back nothing made of its block on the server's head
+/// once its author may write again: the block takes the next edit, under a new epoch of the
+/// team Bob never gets. The one set aside stays so until it is discarded, and the head uploads
+/// as before.
 #[tokio::test]
-async fn a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one_once_it_is_discarded() {
+async fn a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one() {
     let harness = Harness::start().await;
     let revoked = revoked(&harness).await;
     let made_up = plant(&harness, &revoked, None);
@@ -36,17 +36,20 @@ async fn a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one_once_it
     assert!(back.is_unsent(revoked.note));
     grant_carol(&revoked, Access::Edit).await;
 
-    // Made while it waits: it waits with it.
-    let waiting = back
+    // Made while it waits, on what the server has: it is sent, under a key Bob lacks.
+    let since = back
         .save(revoked.note, &TextBlock::of("while it waits"), revoked.head)
         .await;
-    assert!(matches!(waiting, Ok(Saved::Kept(_))), "{waiting:?}");
-    back.drain(|_| false).await.unwrap();
-    assert_eq!(text(&revoked.admin, revoked.note).await, "before");
+    let Ok(Saved::Published(since)) = since else {
+        panic!("{since:?}");
+    };
+    assert_eq!(text(&revoked.admin, revoked.note).await, "while it waits");
+    assert_ne!(back.sealing_key(revoked.note).await.unwrap(), made_up);
+    assert!(back.is_unsent(revoked.note));
 
     assert!(back.discard_unsent(revoked.note).unwrap());
     let head = back.summary(revoked.note).await.unwrap().head;
-    assert_eq!(head, revoked.head);
+    assert_eq!(head, Some(since));
     back.hold(
         revoked.note,
         &[head.unwrap().hash()],

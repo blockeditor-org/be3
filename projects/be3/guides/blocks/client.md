@@ -837,7 +837,11 @@ sends it. `Peer::write` does both.
   (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
   sent again every round. The server has that block, so it stays in the files, shown as the
   server has it without the refused edit (`Peer::refused_creation` tells the two apart), and
-  what is made in it is sent. `CommitAhead` first stamps the block's waiting commits again
+  what is made in it is sent. Only what goes on the refused commit is set aside with it
+  (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included
+  (`Refs::goes_on_refused`): the local head goes back to the newest commit still waiting, or
+  the server's, and a move or an edit made beside it is sent. An open replica on such a
+  commit rejoins on the server's head (`Replicas::leave_refused`). `CommitAhead` first stamps the block's waiting commits again
   by the server's clock as measured now (`Peer::restamp`): those too late move back by
   as much as the newest must to be the latest the server takes, keeping order, spacing
   and change ids, through the same rewrite a reseal makes (`Drained::Resealed`,

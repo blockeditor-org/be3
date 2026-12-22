@@ -4838,7 +4838,8 @@ impl<S: ObjectStore> Peer<S> {
         // sending fails as any other does.
         if self.is_attached()
             && (self.refs.has_structural(block)
-                || self.refs.refused(block).is_some()
+                || self.refs.refused_creation(block).is_some()
+                || self.refs.goes_on_refused(&pending).is_some()
                 || self.beside(block, sequence, commit)?)
         {
             return Ok(Saved::Kept(commit));

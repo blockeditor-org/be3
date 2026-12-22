@@ -25,7 +25,7 @@ async fn a_publish_the_server_refuses_as_invalid_is_set_aside_not_sent_again() {
     assert_eq!(text(&laptop, note).await, "kept");
     drop(laptop);
 
-    // A name the server's metadata limit refuses, carried by the commit saved after it.
+    // A name the server's metadata limit refuses, and text saved on the server's own head.
     let offline = harness.offline(&owner, &refs, &store);
     let _ = offline
         .define(note, |metadata| {
@@ -77,7 +77,11 @@ async fn a_publish_the_server_refuses_as_invalid_is_set_aside_not_sent_again() {
         offline.drain(|_| false).await.unwrap().is_empty(),
         "a second drain sent the refused publish again"
     );
-    assert_eq!(text(&owner, note).await, "kept");
+    assert_eq!(
+        text(&owner, note).await,
+        "written while away",
+        "text not made on the refused name was held back with it"
+    );
 
     harness.stop().await;
 }

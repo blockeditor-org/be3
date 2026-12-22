@@ -1348,7 +1348,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
             format!("The server refused it: {why}")
         }
         (Some(SetAside::KeyOutdated), _) => {
-            "It was locked offline with a key someone who lost access may hold: discard it to go on editing".to_owned()
+            "It was locked offline with a key someone who lost access may hold, so it was not sent".to_owned()
         }
         (Some(SetAside::Withheld), _) => {
             "The server did not show who may see it now, so it could not be locked again: restore it later to send it".to_owned()

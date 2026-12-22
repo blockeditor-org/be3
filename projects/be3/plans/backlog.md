@@ -19,15 +19,15 @@ Fixed items are removed as they land.
 
 ## 57. The outbox
 
-- **A move of a block with a refused edit is never sent.** Once the server refused an edit to a
-  block it has (`Drained::SetAside`), the drain sets whatever the device does to the block next
-  aside too (`refs.refused` in `Peer::drain_outbox`), with no message. That is right for a later
-  commit, which goes on the refused one, but the server would take a move. To reproduce, from
-  be-block-client's `a_publish_the_server_refuses_as_invalid_is_set_aside_not_sent_again`: after
-  the drain that sets the publish aside, `keep_move` the block into another folder, drain, and
-  read its parent from the other device: it has not moved. Found by reading, not yet run. Done
-  when: that test is written and the move goes through, while the block's later commits still wait
-  with the refused one.
+- **An edit the server took may show as not sent.** When a drain sends one commit of a block and
+  has another refused, the open replica hears only the refusal: `drain_outbox` (be-host-stack's
+  worker.rs) passes over a published commit of a block it counts among the refused, and
+  `Lacking::drained` (be-sdk-type-guest) marks every kept edit as failed, whatever commit holds
+  it, so a chat message the server has offers to be sent again. Found by reading, not yet run: to
+  reproduce, offline, send a chat message, let it seal, give the chat a name of 70 KB, and
+  reconnect. Marking only the edits of the commits named needs those named as the replica kept
+  them (`Peer::resealed_as`), and be-sdk-test's `drain` to name real commits. Done when: that test
+  is written and only the refused edits are marked.
 
 ## 59. The clipboard
 

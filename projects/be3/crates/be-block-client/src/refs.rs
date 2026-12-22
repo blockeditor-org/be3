@@ -638,7 +638,28 @@ pub(crate) struct Unsent {
     pub refused: Option<Aside>,
 }
 
+impl Pending {
+    /// Whether it goes on or brings in one of `commits`.
+    fn goes_on(&self, commits: &HashSet<CommitId>) -> bool {
+        self.expected
+            .iter()
+            .chain(&self.parents)
+            .any(|commit| commits.contains(commit))
+    }
+}
+
 impl Unsent {
+    /// Its commits.
+    fn commits(&self) -> HashSet<CommitId> {
+        self.ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Publish(pending) => Some(pending.commit),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Whether the creation of `block` is in it, so the server does not have the block.
     fn holds_creation_of(&self, block: Uuid) -> bool {
         self.ops
@@ -1149,6 +1170,17 @@ fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
 }
 
 impl State {
+    /// The commits of `block` that wait in the outbox, in order.
+    fn waiting(&self, block: Uuid) -> Vec<CommitId> {
+        self.outbox
+            .of(block)
+            .filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(pending.commit),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn load(rows: Vec<Row>) -> Self {
         let mut state = Self::default();
         for row in rows {
@@ -3480,7 +3512,7 @@ impl Refs {
     }
 
     /// Why the server does not have `block`, when its creation was refused and set aside: not
-    /// when only an edit to a block the server has was (`refused` answers both).
+    /// when only an edit to a block the server has was.
     pub fn refused_creation(&self, block: Uuid) -> Option<Aside> {
         let state = self.state.lock().unwrap();
         state
@@ -3820,14 +3852,56 @@ impl Refs {
         since: i64,
         refused: Option<Aside>,
     ) -> Result<bool, StoreError> {
+        self.put_aside(block, None, since, refused)
+    }
+
+    /// Sets the edit at `sequence` in the outbox, to a block the server has, aside among the
+    /// unsent with every commit that goes on it, and nothing else of the block. Its local head,
+    /// if that is among them, falls back to the server's, so what is made next is not.
+    pub fn set_edit_aside(
+        &self,
+        block: Uuid,
+        sequence: u64,
+        since: i64,
+        why: Aside,
+    ) -> Result<bool, StoreError> {
+        self.put_aside(block, Some(sequence), since, Some(why))
+    }
+
+    /// Sets what the outbox holds of `block` aside: all of it, or from the edit at `edit` on
+    /// what goes on that (`set_edit_aside`).
+    fn put_aside(
+        &self,
+        block: Uuid,
+        edit: Option<u64>,
+        since: i64,
+        refused: Option<Aside>,
+    ) -> Result<bool, StoreError> {
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
-            let moved: Vec<u64> = state
-                .outbox
-                .of(block)
-                .map(|(sequence, _)| *sequence)
-                .collect();
+            let mut commits = HashSet::new();
+            let mut moved = Vec::new();
+            for (sequence, op) in state.outbox.of(block) {
+                // What a refused hold was to keep, a later commit may use: the commits after it
+                // wait with it.
+                let goes = match (edit, op) {
+                    (None, _) => true,
+                    (Some(edit), _) if *sequence == edit => true,
+                    (Some(edit), Op::Publish(pending)) => {
+                        pending.goes_on(&commits)
+                            || (*sequence > edit
+                                && matches!(state.outbox.get(&edit), Some(Op::Hold(_))))
+                    }
+                    _ => false,
+                };
+                if goes {
+                    moved.push(*sequence);
+                    if let Op::Publish(pending) = op {
+                        commits.insert(pending.commit);
+                    }
+                }
+            }
             if moved.is_empty() {
                 return Ok(false);
             }
@@ -3846,7 +3920,7 @@ impl Refs {
                 self.write(rows)?;
                 return Ok(false);
             }
-            let head = state.heads.get(&block).copied();
+            let mut head = state.heads.get(&block).copied();
             let mut ops = Vec::new();
             for sequence in moved {
                 ops.extend(state.outbox.remove(&sequence));
@@ -3854,6 +3928,13 @@ impl Refs {
                     table: Table::Outbox,
                     key: sequence.to_be_bytes().to_vec(),
                     value: None,
+                });
+            }
+            let falls_back = edit.is_some() && head.is_some_and(|head| commits.contains(&head));
+            if edit.is_some() && !falls_back {
+                head = ops.iter().rev().find_map(|op| match op {
+                    Op::Publish(pending) => Some(pending.commit),
+                    _ => None,
                 });
             }
             state.unsent_revision += 1;
@@ -3868,6 +3949,9 @@ impl Refs {
             // A later setting aside (what was made of it since) keeps why it was first refused.
             unsent.refused = refused.or(unsent.refused.take());
             rows.push(row(Table::Unsent, block.as_bytes().to_vec(), &*unsent));
+            if falls_back {
+                Self::head_falls_back(&mut state, block, &mut rows);
+            }
         }
         self.write(rows)?;
         Ok(true)
@@ -3877,15 +3961,35 @@ impl Refs {
         self.state.lock().unwrap().unsent.contains_key(&block)
     }
 
-    /// Why what this device made of `block` was set aside, when it was refused or outdated
-    /// (`Unsent::refused`).
-    pub fn refused(&self, block: Uuid) -> Option<Aside> {
-        self.state
-            .lock()
-            .unwrap()
+    /// Why the edit `pending` goes on was set aside, when it was refused or outdated: it goes
+    /// aside with it (`set_edit_aside`).
+    pub fn goes_on_refused(&self, pending: &Pending) -> Option<Aside> {
+        let state = self.state.lock().unwrap();
+        let unsent = state.unsent.get(&pending.block)?;
+        unsent
+            .refused
+            .filter(|_| pending.goes_on(&unsent.commits()))
+    }
+
+    /// Whether `commit` was set aside from `block`, and is not the block's head on this device
+    /// any more (`set_edit_aside`).
+    pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
+        let state = self.state.lock().unwrap();
+        state.heads.get(&block) != Some(&commit)
+            && state
+                .unsent
+                .get(&block)
+                .is_some_and(|unsent| unsent.commits().contains(&commit))
+    }
+
+    /// Whether the entries of `block`'s log wait: the server does not have it, or this account
+    /// lost access to it.
+    pub fn holds_log_back(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        state
             .unsent
             .get(&block)
-            .and_then(|unsent| unsent.refused)
+            .is_some_and(|unsent| unsent.refused.is_none() || unsent.holds_creation_of(block))
     }
 
     pub fn unsent(&self) -> Vec<(Uuid, Unsent)> {
@@ -3904,6 +4008,7 @@ impl Refs {
                 return Ok(false);
             };
             state.unsent_revision += 1;
+            let waiting = state.waiting(block);
             let mut rows = vec![Row {
                 table: Table::Unsent,
                 key: block.as_bytes().to_vec(),
@@ -3914,7 +4019,13 @@ impl Refs {
                 rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
                 state.outbox.insert(sequence, op);
             }
-            if let Some(head) = unsent.head {
+            // What this device made since stays its head: what is restored waits beside it, to be
+            // merged as the outbox drains.
+            let since = state
+                .heads
+                .get(&block)
+                .is_some_and(|head| waiting.contains(head));
+            if let Some(head) = unsent.head.filter(|_| !since) {
                 rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
                 state.heads.insert(block, head);
             }
@@ -3935,6 +4046,28 @@ impl Refs {
         self.write(rows)
     }
 
+    /// `block`'s local head is the newest commit of it that still waits in the outbox, or the
+    /// server's with none.
+    fn head_falls_back(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
+        let waiting = state.waiting(block).pop();
+        match waiting.or(state.remotes.get(&block).copied()) {
+            Some(remote) => {
+                if state.heads.insert(block, remote) != Some(remote) {
+                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
+                }
+            }
+            None => {
+                if state.heads.remove(&block).is_some() {
+                    rows.push(Row {
+                        table: Table::Head,
+                        key: block.as_bytes().to_vec(),
+                        value: None,
+                    });
+                }
+            }
+        }
+    }
+
     fn dropping_local_edits(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         state.dropped.insert(block);
         rows.push(row(Table::Dropped, block.as_bytes().to_vec(), &()));
@@ -3952,24 +4085,9 @@ impl Refs {
                 value: None,
             });
         }
-        // What it sealed is discarded, so its head is the server's again: a block kept for
-        // another reason must not build on the discarded commit once it may edit again.
-        match state.remotes.get(&block).copied() {
-            Some(remote) => {
-                if state.heads.insert(block, remote) != Some(remote) {
-                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
-                }
-            }
-            None => {
-                if state.heads.remove(&block).is_some() {
-                    rows.push(Row {
-                        table: Table::Head,
-                        key: block.as_bytes().to_vec(),
-                        value: None,
-                    });
-                }
-            }
-        }
+        // What it sealed is discarded: a block kept for another reason must not build on the
+        // discarded commit once it may edit again.
+        Self::head_falls_back(state, block, rows);
         if let Some(kept) = state.open_edits.remove(&block) {
             state.unsent_changed(block);
             rows.extend(open_edit_rows_gone(block, &kept));
