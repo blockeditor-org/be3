@@ -50,7 +50,7 @@ use crate::{
     DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, FAILURE_TITLE, INVITATIONS_TITLE,
     KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER,
     ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE,
-    RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE,
+    RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_LAYER, ROOT_SURFACE,
     SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE, SLOW_SAVE_TITLE,
     SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE, lock_layer,
     lock_surface,
@@ -117,6 +117,9 @@ struct Root {
     /// Its own surface under everything, which beui fills with the backdrop of the view its
     /// session shows (`settle_backdrop`), made on its first frame.
     own: Rc<RefCell<Option<BeuiSurface>>>,
+    /// The theme's background in its last frame: what its windows show under everything, and its
+    /// own surface while its session shows no view with a backdrop.
+    theme_background: Rc<Cell<beui::color::Color32>>,
     /// The color its own surface is filled with, which `settle_backdrop` sets.
     backdrop: Rc<Cell<Option<Signal<beui::color::Color32>>>>,
     /// Its host's notices as toasts, which beui draws, made on its first frame.
@@ -502,6 +505,7 @@ impl Root {
             fonts: Rc::default(),
             beui: Rc::default(),
             own: Rc::default(),
+            theme_background: Rc::default(),
             backdrop: Rc::default(),
             toasts: Rc::default(),
             menu: Rc::default(),
@@ -652,7 +656,7 @@ impl Root {
     }
 
     /// Hands beui the host's clocks for the frame, and makes its surfaces the first time: its
-    /// own, filled with `ROOT_COLOR`, and its toasts, which beui draws in the host's fonts.
+    /// own, filled with the theme's `background`, and its toasts, which beui draws in the host's fonts.
     async fn own(&self, time: Duration, wall_clock: Duration) -> Result<(), String> {
         if let Some(beui) = &*self.beui.borrow() {
             beui.set_clock(time, wall_clock);
@@ -671,6 +675,7 @@ impl Root {
         // A host that cannot answer has no share sheet: no document offers Share.
         beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
         let waker = self.waker.clone();
+        let background = self.theme_background.get();
         let backdrop = Rc::clone(&self.backdrop);
         let own = BeuiSurface::new(
             &beui,
@@ -678,7 +683,7 @@ impl Root {
             window.pixels_per_point,
             move || waker.wake(),
             move || {
-                let color = create_signal(root_color());
+                let color = create_signal(background);
                 backdrop.set(Some(color));
                 view! {
                     <Root clear_color=ColorRole::None>
@@ -2188,13 +2193,6 @@ impl Presented {
     }
 }
 
-/// `ROOT_COLOR` as beui draws it: what the root's own surface shows while its session shows
-/// no view with a backdrop.
-fn root_color() -> beui::color::Color32 {
-    let [red, green, blue, alpha] = ROOT_COLOR.map(|channel| (channel * 255.0).round() as u8);
-    beui::color::Color32::from_rgba_unmultiplied(red, green, blue, alpha)
-}
-
 /// Fills the root's own surface with `color`, under everything it shows: drawn, not cleared to,
 /// as be-host's `Backdrop` is, so the room the session's view grew into before its app drew it
 /// there shows the view's backdrop rather than the surface's clear color.
@@ -2483,6 +2481,8 @@ impl frames::exports::Guest for Root {
             );
             let preferences = be_sdk_root::settings::preferences(&request.preferences);
             be_sdk_root::set_preferences(preferences);
+            root.theme_background
+                .set(Theme::of(preferences.theme).background);
             if root.in_background().await {
                 // The host components of the blocks its task has the stack host, which run with
                 // no view.
@@ -2801,7 +2801,6 @@ impl frames::exports::Guest for Root {
                 .apps()
                 .iter()
                 .any(be_sdk_root::Embedded::is_presenting);
-            let background = Theme::of(preferences.theme).background;
             let shown = root.windows.borrow().clone();
             let mut sent = root.sent.borrow_mut();
             sent.retain(|window, _| shown.iter().any(|shown| shown.window == *window));
@@ -2835,7 +2834,7 @@ impl frames::exports::Guest for Root {
                     let unchanged = sent.ime.replace(ime.clone()).as_ref() == Some(&ime);
                     be_wasm_root_api::AskedOfWindow {
                         window: shown.window,
-                        background: Some(background.to_array()),
+                        background: Some(root.theme_background.get().to_array()),
                         ime: match unchanged {
                             true => be_wasm_root_api::ImeShown::Unchanged,
                             false => ime,
@@ -3007,7 +3006,7 @@ impl paintings::exports::Guest for Root {
             let backdrop = self
                 .backdrop
                 .get()
-                .map_or_else(root_color, |color| color.get_untracked());
+                .map_or(self.theme_background.get(), |color| color.get_untracked());
             let painting = Painting {
                 frame: PaintFrame {
                     size: [width, height],
