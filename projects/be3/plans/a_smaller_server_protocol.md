@@ -79,6 +79,7 @@ enum Source {
     Entries { item, collections: Vec<CollectionId>, page: Page },
     Log { item, page: Page, known: Option<u64>, redactions_after: Option<u64> },
     Live { item },
+    Reached,                                           // a connection's items and their keys
 }
 
 enum Check {                                           // any that fails refuses the whole write
@@ -100,6 +101,7 @@ enum Change {
     Show { item, topic, to: Role, value: Option<Vec<u8>> },  // gone with the connection
     Tell { item, to: ConnectionId, message: Vec<u8> },       // delivered now or dropped
     Mute { item, mode: NotifyMode },
+    Reach { connection, item, key: Option<Vec<u8>>, because: Because },  // none: no longer
 }
 
 struct Value { bytes: Vec<u8>, objects: ObjectChange /* since a named entry */, pinned: bool }
@@ -107,6 +109,7 @@ struct Wake { item, mentions: Vec<AccountId>, message: Vec<u8> }
 
 enum Principal { Account(AccountId), MembersOf(SpaceId, Role), Link(PublicKey) }
 enum Role { Post, Read, Write, Manage }
+enum Because { OwnType, Grant(SpaceId) }               // the space whose log grants the app
 ```
 
 `Principal` and `Role` are what signed access records name. Collection ids, names, headers and
@@ -126,6 +129,12 @@ values are bytes to the server; the typed collections (`Head`, `Versions`, `Jour
   access records, shortens a `Retain`, takes an item out of the space for one its members cannot
   read, and redacts others' log entries (an author redacts their own). An item the caller may not
   read answers as one that does not exist.
+- **A connected app** (projects/be3/plans/deferred/connected_apps.md) is a caller of its own kind, a
+  connection: it acts as its person, at most at their role, on the items their devices `Reach` for
+  it and those it made in the person's Unfiled, and on nothing else: no members, no space's own
+  item, no other item's existence. The device knows a block's type, so the server need not: one
+  change lets the connection at the item and hands it the item's key. The server drops a `Reach` as
+  what it rests on ends: the person's access, the app's grant, or a manager blocking connected apps.
 - **Retention stays the server's**, as data instead of a table of types: `be_block_commit`'s
   buckets, given per collection. An entry under a retention is dropped by the server or by a
   manager, not by an editor, so nobody with Edit erases history. The organization's own minimum
@@ -220,6 +229,10 @@ must answer:
 - **Rotation** when a space, not an account, is taken out of another.
 - **Bans, owner transfers, share links and `Post`** as records of a space's log, and how someone
   with only `Post` checks the host (projects/be3/guides/blocks/hosted.md).
+- **App records**: a manager's grant to an app's publisher, and one that blocks connected apps in
+  the space, and what a device must check before it `Reach`es an item for either reason. They are
+  designed here, though connected apps come later, so the log has room for them before anything is
+  frozen.
 - **Agents bound to a block** (projects/be3/decisions/a_sandboxs_terminal_host_is_a_block_bound_agent.md)
   as members of a one-item space.
 
@@ -310,9 +323,8 @@ Done when be-server depends on no crate that names a block type, a parent or a c
 
 Revisit each when step 4 lands:
 
-- projects/be3/plans/deferred/connected_apps.md has the server let an app reach blocks by their
-  type and inherit grants down the tree. The server will know neither. Either an item carries a
-  publisher label the server matches without understanding, or an app is a member of spaces.
+- projects/be3/plans/deferred/connected_apps.md is written against this protocol. `Reach`,
+  `Reached` and connections are built with it, not here; step 1 designs its access records.
 - projects/be3/plans/deferred/large_block_history.md: `Value::objects` takes its place, if step 3
   shows a publish costs what changed.
 - projects/be3/plans/deferred/proof_paths_with_inclusion_proofs.md: moot without proof paths.
@@ -332,5 +344,8 @@ Revisit each when step 4 lands:
 - **Everything as entries, chat included**: anyone with Edit could rewrite others' messages. A hash
   chain made by clients does not replace the log's Merkle tree: two people sending at once collide,
   and a page cannot be checked alone.
+- **A readable type or publisher on each item**, for the server to let connected apps at their own
+  types: it tells the server what each block is, does nothing for grants over be3's own types, and
+  saves no wait, since the app needs the key from the person's device anyway.
 - **Access by holding a space's secret**, with no members: removing someone changes the secret of
   every space below, and nothing says who wrote what or whom to notify.
