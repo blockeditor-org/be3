@@ -68,21 +68,21 @@ closing the keyboard, and a text's scroll position across a restart.
    over 14132 px for More blocks. Done when: a host test opens each of them by touch with no
    keyboard attached and sees no on-screen keyboard until the field is tapped. Crates:
    beui-keyboard, be-root, be-app-desktop, be-app-file-tree, be-app-workspace.
-7. **An opening editor draws once.** Making a text or a canvas draws 13 heavy updates in about
-   2.5 s, importing an image up to 20, and showing a chat again 6: an empty pane, "This block is loading…" (be-sdk-shell), "the
-   block's editor is opening" (be-host-blocks), an empty pane again, the header's buttons in two
-   or three pieces, then the editor's own bars. A new session does the same for its side pane
-   (13 heavy updates). Done when: opening a new and an existing block of each kind draws nothing
-   between the last state and the editor's first frame with its header whole. Crates:
-   be-sdk-shell, be-host-blocks, be-app-workspace, be-root.
+7. **An opening editor draws once.** Making a text or a canvas draws 13 heavy updates in about 2.5
+   s, importing an image up to 20, and showing a chat again 6: an empty pane, "This block is
+   loading…" (be-sdk-shell), "the block's editor is opening" (be-host-blocks), an empty pane again,
+   the header's buttons in two or three pieces, then the editor's own bars. A new session does the
+   same for its side pane (13 heavy updates). Done when: opening a new and an existing block of each
+   kind draws nothing between the last state and the editor's first frame with its header whole.
+   Crates: be-sdk-shell, be-host-blocks, be-app-workspace, be-root.
 8. **Hidden editors are kept.** The side pane's editors (Files, Settings) and a chat are opened
    again at every switch to their tab, through step 7's whole chain (4 to 6 heavy updates each
    time), while a text's and a canvas's are kept and draw once. Crates: be-app-workspace,
    be-sdk-shell.
 9. **A loaded editor's tab stays its block's.** Once a text, a canvas or an image has loaded, its
-   tab takes the program editors' icon and loses its close button, and tapping its row in Files
-   no longer brings the tab forward. A chat's tab keeps both, and its row works. Crates: be-app-workspace, beui-dock,
-   be-sdk-shell.
+   tab takes the program editors' icon and loses its close button, and tapping its row in Files no
+   longer brings the tab forward. A chat's tab keeps both, and its row works. Crates:
+   be-app-workspace, beui-dock, be-sdk-shell.
 10. **Renaming ends once.** Enter in a renamed row draws 4 or 5 heavy updates: the typed name, the
     row out of its field, the keyboard closing, the name again with its new weight, then the tab
     (`twice` and `short-lived` within 122 ms). Crates: be-app-file-tree, be-app-workspace.
