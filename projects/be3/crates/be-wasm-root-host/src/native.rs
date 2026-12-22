@@ -33,6 +33,8 @@ pub struct Root {
     imports: be_wasm_host::Imports,
     /// How long the last frame waited on what the root waits on (`frame`).
     waited: Duration,
+    /// Whether the last poll (`poll_frame`) under `sim` left nothing to run, its frame undrawn.
+    ran_dry: bool,
     /// The rounds the instances it spawns step in, under `sim` (`start`); none natively. The
     /// root steps, and so spawns, only in `prepare` and `frame`, which run paced by it: every
     /// other call only leaves the root something to take in with its next frame.
@@ -143,6 +145,7 @@ impl Root {
             bell,
             own: BTreeMap::new(),
             waited: Duration::ZERO,
+            ran_dry: false,
             pacer: be_wasm_guest_host::thread::pacer(),
         })
     }
@@ -826,7 +829,11 @@ impl Root {
 
     /// Asks the root for a frame for `request` without waiting for it: `poll_frame` draws it. As
     /// `frame`, but the root's children have until `deadline` while the host goes on drawing.
+    /// Under `sim` its deadline passes at the poll after one that left nothing to run.
     pub fn begin_frame(&mut self, request: FrameRequest, deadline: Instant) -> Result<(), String> {
+        if let Some(pacer) = self.pacer.clone() {
+            return be_wasm_guest_host::thread::paced(pacer, || self.begin_in_rounds(request));
+        }
         let clock_stopped = request.clock_stopped;
         self.core.begin(request, deadline)?;
         // With the clock stopped, what the block stack's instance sent before this pass is taken
@@ -848,6 +855,21 @@ impl Root {
     /// Steps the root as far as the frame begun (`begin_frame`) goes without waiting. The host
     /// calls it again once woken (`on_wake`), or at the time a pending frame says.
     pub fn poll_frame(&mut self) -> Polled {
+        if let Some(pacer) = self.pacer.clone() {
+            if std::mem::take(&mut self.ran_dry) {
+                self.core.pass_deadline();
+            }
+            let drawn = be_wasm_guest_host::thread::paced(Arc::clone(&pacer), || {
+                self.poll_in_rounds(&*pacer)
+            });
+            self.ran_dry = drawn.is_none();
+            return match drawn {
+                Some(drawn) => Polled::Drawn(drawn),
+                None => Polled::Pending {
+                    until: Instant::now(),
+                },
+            };
+        }
         loop {
             match self.core.advance(None) {
                 Progress::Drawn(drawn) => return Polled::Drawn(self.drawn(drawn)),
@@ -908,11 +930,31 @@ impl Root {
         pacer: &dyn be_wasm_guest_host::thread::Pacer,
         request: FrameRequest,
     ) -> Result<FrameDone, String> {
+        self.begin_in_rounds(request)?;
+        loop {
+            match self.poll_in_rounds(pacer) {
+                Some(drawn) => return drawn,
+                None => self.core.pass_deadline(),
+            }
+        }
+    }
+
+    fn begin_in_rounds(&mut self, request: FrameRequest) -> Result<(), String> {
         // Its deadline passes once nothing is left to run, and its bound is a count of rounds:
         // the wall clock never ends it, short of the root's own patience past a far deadline.
         let far = Instant::now() + Duration::from_secs(24 * 60 * 60);
         self.core.begin(request, far)?;
         self.waited = Duration::ZERO;
+        self.ran_dry = false;
+        Ok(())
+    }
+
+    /// Steps the frame begun until it is drawn, or None once nothing is left to run while its
+    /// deadline has not passed.
+    fn poll_in_rounds(
+        &mut self,
+        pacer: &dyn be_wasm_guest_host::thread::Pacer,
+    ) -> Option<Result<FrameDone, String>> {
         // A seed may give it a deadline in rounds, past which what lands waits for the next
         // frame, as a slow thread's answer does natively.
         let deadline = pacer.frame_rounds();
@@ -923,14 +965,15 @@ impl Root {
                 .sandbox
                 .finish_compiles(be_wasm_guest_host::STEP_TIMEOUT)
             {
-                return self
-                    .core
-                    .fail_frame("a compile the root asked for ran past its time".to_owned());
+                return Some(
+                    self.core
+                        .fail_frame("a compile the root asked for ran past its time".to_owned()),
+                );
             }
             match self.core.advance(None) {
                 Progress::Drawn(drawn) => {
                     let drawn = pacer.frame_done().and(drawn);
-                    return self.drawn(drawn);
+                    return Some(self.drawn(drawn));
                 }
                 Progress::Pending { .. } => {
                     if deadline.is_some_and(|deadline| rounds >= deadline)
@@ -941,26 +984,25 @@ impl Root {
                     }
                     rounds += 1;
                     if rounds > SIM_ROUNDS {
-                        return self.core.fail_frame(format!(
+                        return Some(self.core.fail_frame(format!(
                             "the root's frame ran {SIM_ROUNDS} rounds without an answer"
-                        ));
+                        )));
                     }
                     let ran = match pacer.step_round() {
                         Ok(ran) => ran,
-                        Err(why) => return self.core.fail_frame(why),
+                        Err(why) => return Some(self.core.fail_frame(why)),
                     };
                     if ran {
                         continue;
                     }
                     if !self.core.deadline_passed() {
-                        self.core.pass_deadline();
-                        continue;
+                        return None;
                     }
                     let waits = self.core.awaited(None);
                     let unsettled = self.core.apps_unsettled();
-                    return self.core.fail_frame(format!(
+                    return Some(self.core.fail_frame(format!(
                         "nothing in the rounds can answer the root's frame: it waits on {waits:?}, its apps {unsettled:?}"
-                    ));
+                    )));
                 }
                 Progress::Yielded => {}
             }

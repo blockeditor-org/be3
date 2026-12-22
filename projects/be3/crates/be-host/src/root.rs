@@ -1117,13 +1117,15 @@ impl RootShell {
             (sim.advance)(time);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.over.is_some() && self.sim.is_none() && !context.clock_stopped() {
+        if self.over.is_some() && !context.clock_stopped() {
             let started = since(Instant::now());
             if let Some(window) = self.step_compositor(context, time, area, deadline) {
                 self.show_window(context, window);
             }
             self.publish_trees(context, area);
-            self.clock.settled(started, since(Instant::now()), false);
+            if self.sim.is_none() {
+                self.clock.settled(started, since(Instant::now()), false);
+            }
         } else {
             let mut request = self.request(context, time, area);
             let started = since(Instant::now());
