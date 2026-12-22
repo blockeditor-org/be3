@@ -8,6 +8,7 @@
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
 use be_block_protocol::Organization;
+use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
@@ -84,7 +85,7 @@ const SCHEMA: &str = "
     );
     CREATE TABLE account_settings (
         key   TEXT PRIMARY KEY,
-        value TEXT NOT NULL
+        value BLOB NOT NULL
     );
     CREATE TABLE identity_secrets (
         server_key TEXT NOT NULL,
@@ -103,7 +104,8 @@ const SCHEMA: &str = "
     );
 ";
 
-const ACTIVE: [&str; 2] = ["active_server", "active_account"];
+/// The active account: its server's key and its id.
+const ACTIVE: &str = "active_account";
 /// Set while the active account is open and its run is mid-work (`mark_running`, `mark_clean`,
 /// be-host-core's `StackState::keep_clean_mark`): found at start, the last run ended mid-work
 /// (a panic, a kill, power lost), and the stack starts on the account list rather than open the
@@ -114,13 +116,21 @@ fn organization_key(saved: &SavedAccount) -> String {
     format!("organization {} {}", saved.server.key(), saved.id)
 }
 
+/// What `ACTIVE` holds while `saved` is the active account.
+fn active(saved: &SavedAccount) -> Result<Vec<u8>, HostStateError> {
+    Ok(be_wasm_schema::encode(&(
+        saved.server.key().to_owned(),
+        saved.id,
+    ))?)
+}
+
 /// What `accounts.sqlite3` holds that the stack reads: its saved accounts (in the order they
 /// are listed: by name, ignoring ASCII case, then id), its settings (the open account, each
 /// account's last organization and this device's id) and the identity secrets.
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct AccountsHeld {
     accounts: Vec<SavedAccount>,
-    settings: BTreeMap<String, String>,
+    settings: BTreeMap<String, Vec<u8>>,
     identities: BTreeMap<(String, Uuid), [u8; 32]>,
 }
 
@@ -145,19 +155,8 @@ impl AccountsHeld {
                 self.identities
                     .remove(&(saved.server.key().to_owned(), saved.id));
                 self.settings.remove(&organization_key(saved));
-                let active = (
-                    self.settings.get(ACTIVE[0]).map(String::as_str),
-                    self.settings.get(ACTIVE[1]).map(String::as_str),
-                );
-                if active
-                    == (
-                        Some(saved.server.key()),
-                        Some(saved.id.to_string().as_str()),
-                    )
-                {
-                    for key in ACTIVE {
-                        self.settings.remove(key);
-                    }
+                if self.settings.get(ACTIVE) == active(saved).ok().as_ref() {
+                    self.settings.remove(ACTIVE);
                 }
             }
             AccountWrite::SetSetting(key, value) => {
@@ -191,7 +190,7 @@ pub enum AccountWrite {
     SaveAccount(SavedAccount),
     /// Also forgets its identity and last organization, and stops it being the active one.
     RemoveAccount(SavedAccount),
-    SetSetting(String, String),
+    SetSetting(String, Vec<u8>),
     RemoveSettings(Vec<String>),
     SetLastOrganization(SavedAccount, Option<Uuid>),
     SetIdentity(SavedAccount, [u8; 32]),
@@ -237,10 +236,8 @@ impl AccountWrite {
         match self {
             Self::SaveAccount(saved) => format!("signing in to {}", server(saved)),
             Self::RemoveAccount(saved) => format!("signing out of {}", server(saved)),
-            Self::SetSetting(key, _) if ACTIVE.contains(&key.as_str()) => {
-                "switching accounts".to_owned()
-            }
-            Self::RemoveSettings(keys) if keys.iter().any(|key| ACTIVE.contains(&key.as_str())) => {
+            Self::SetSetting(key, _) if key == ACTIVE => "switching accounts".to_owned(),
+            Self::RemoveSettings(keys) if keys.iter().any(|key| key == ACTIVE) => {
                 "switching accounts".to_owned()
             }
             Self::SetSetting(key, _) if key.starts_with("organization ") => {
@@ -303,12 +300,18 @@ impl AccountStore {
         }
     }
 
-    fn setting(&self, key: &str) -> Option<String> {
-        self.held.borrow().settings.get(key).cloned()
+    fn setting<T: for<'de> Decode<'de>>(&self, key: &str) -> Result<Option<T>, HostStateError> {
+        let held = self.held.borrow();
+        let value = held
+            .settings
+            .get(key)
+            .map(|value| be_wasm_schema::decode(value));
+        Ok(value.transpose()?)
     }
 
-    fn set_setting(&self, key: &str, value: &str) -> Result<(), HostStateError> {
-        self.write(AccountWrite::SetSetting(key.to_owned(), value.to_owned()))
+    fn set_setting<T: Encode>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
+        let value = be_wasm_schema::encode(value)?;
+        self.write(AccountWrite::SetSetting(key.to_owned(), value))
     }
 
     pub fn accounts(&self) -> Result<Vec<SavedAccount>, HostStateError> {
@@ -325,24 +328,20 @@ impl AccountStore {
 
     /// Makes `saved` the active account, open and running (`mark_running`).
     pub fn set_active_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
-        self.set_setting(ACTIVE[0], saved.server.key())?;
-        self.set_setting(ACTIVE[1], &saved.id.to_string())?;
+        self.write(AccountWrite::SetSetting(ACTIVE.to_owned(), active(saved)?))?;
         self.mark_running()
     }
 
     pub fn clear_active_account(&self) -> Result<(), HostStateError> {
-        self.write(AccountWrite::RemoveSettings(
-            ACTIVE
-                .iter()
-                .chain([&UNCLEAN])
-                .map(|key| (*key).to_owned())
-                .collect(),
-        ))
+        self.write(AccountWrite::RemoveSettings(vec![
+            ACTIVE.to_owned(),
+            UNCLEAN.to_owned(),
+        ]))
     }
 
     /// Records that the active account is open in a run that is mid-work.
     pub fn mark_running(&self) -> Result<(), HostStateError> {
-        self.set_setting(UNCLEAN, "1")
+        self.set_setting(UNCLEAN, &true)
     }
 
     /// Records that the run is settled with nothing unsaved, or ended so: the next start opens
@@ -353,14 +352,11 @@ impl AccountStore {
 
     /// Whether the last run with an active account open ended marked running.
     pub fn ran_uncleanly(&self) -> bool {
-        self.setting(UNCLEAN).is_some()
+        self.held.borrow().settings.contains_key(UNCLEAN)
     }
 
     pub fn active_account(&self) -> Result<Option<(String, Uuid)>, HostStateError> {
-        match (self.setting(ACTIVE[0]), self.setting(ACTIVE[1])) {
-            (Some(server), Some(account)) => Ok(Some((server, parse_text_uuid(&account)?))),
-            _ => Ok(None),
-        }
+        self.setting(ACTIVE)
     }
 
     pub fn set_last_organization(
@@ -378,14 +374,9 @@ impl AccountStore {
         &self,
         saved: &SavedAccount,
     ) -> Result<Option<Organization>, HostStateError> {
-        let Some(stored) = self.setting(&organization_key(saved)) else {
-            return Ok(None);
-        };
-        be_wasm_schema_json::from_text(&stored)
-            .map(|stored| Some(stored.value))
-            .map_err(|error| {
-                HostStateError::from(format!("the saved organization is unreadable: {error}"))
-            })
+        self.setting(&organization_key(saved)).map_err(|error| {
+            HostStateError::from(format!("the saved organization is unreadable: {error}"))
+        })
     }
 
     pub fn set_last_organization_details(
@@ -393,9 +384,7 @@ impl AccountStore {
         saved: &SavedAccount,
         organization: &Organization,
     ) -> Result<(), HostStateError> {
-        let stored = be_wasm_schema_json::to_text(organization)
-            .map_err(|error| HostStateError::from(error.to_string()))?;
-        self.set_setting(&organization_key(saved), &stored)
+        self.set_setting(&organization_key(saved), organization)
     }
 
     pub fn identity(&self, saved: &SavedAccount) -> Result<Option<[u8; 32]>, HostStateError> {
@@ -417,11 +406,11 @@ impl AccountStore {
 
     /// This device's id among its account's devices, made the first time it is asked for.
     pub fn client_id(&self) -> Result<Uuid, HostStateError> {
-        if let Some(existing) = self.setting("client_id") {
-            return parse_text_uuid(&existing);
+        if let Some(existing) = self.setting("client_id")? {
+            return Ok(existing);
         }
         let id = Uuid::new_v4();
-        self.set_setting("client_id", &id.to_string())?;
+        self.set_setting("client_id", &id)?;
         Ok(id)
     }
 
@@ -469,10 +458,6 @@ impl AccountStore {
     ) -> Result<bool, HostStateError> {
         self.here()?.first_showing(digest, at, forget_before)
     }
-}
-
-fn parse_text_uuid(value: &str) -> Result<Uuid, HostStateError> {
-    Uuid::parse_str(value).map_err(|error| HostStateError::from(error.to_string()))
 }
 
 /// Reads and writes `accounts.sqlite3`.
@@ -563,7 +548,7 @@ impl AccountKeeper {
             .collect()
     }
 
-    fn setting(&self, key: &str) -> Result<Option<String>, HostStateError> {
+    fn setting(&self, key: &str) -> Result<Option<Vec<u8>>, HostStateError> {
         Ok(self
             .connection
             .query_row(
@@ -574,7 +559,7 @@ impl AccountKeeper {
             .optional()?)
     }
 
-    fn set_setting(&self, key: &str, value: &str) -> Result<(), HostStateError> {
+    fn set_setting(&self, key: &str, value: &[u8]) -> Result<(), HostStateError> {
         self.connection.execute(
             "INSERT INTO account_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -630,14 +615,8 @@ impl AccountKeeper {
                     params![saved.server.key(), saved.id.to_string()],
                 )?;
                 self.remove_setting(&organization_key(saved))?;
-                let active = (
-                    self.setting(ACTIVE[0])?,
-                    self.setting(ACTIVE[1])?.map(parse_uuid).transpose()?,
-                );
-                if active == (Some(saved.server.key().to_owned()), Some(saved.id)) {
-                    for key in ACTIVE {
-                        self.remove_setting(key)?;
-                    }
+                if self.setting(ACTIVE)? == Some(active(saved)?) {
+                    self.remove_setting(ACTIVE)?;
                 }
             }
             AccountWrite::SetSetting(key, value) => self.set_setting(key, value)?,

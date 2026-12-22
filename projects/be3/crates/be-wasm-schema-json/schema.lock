@@ -2,66 +2,25 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct Everything
-  1 flag
-  2 small
-  3 negative
-  4 large
-  5 huge
-  6 lowest
-  7 letter
-  8 ratio
-  9 third
-  10 unbounded
-  11 id
-  12 to
-  13 key
-  14 bytes
-  15 ratios
-  16 letters
-  17 flags
-  18 words
-  19 names
-  20 counts
-  21 seen
-  22 pair
-  23 looks
-  24 place
-  25 maybe
-  26 deeper
-  27 held
-  28 unit
-  29 waited
-  30 nonzero
-  31 result
-  32 chosen
-
-newtype Id
-
 enum Look
   1 Plain
-  2 Named
-  3 Spread
-
-struct Look#Spread
-  1 gap
-  2 columns
-
-struct Newer
-  1 added
-
-enum NewerMode
-  1 Added
-
-struct Older
-
-enum OlderMode
+  2 Wide
 
 struct Place
-  1 x
-  2 y
+  1 left
+  2 look
 
 struct Settings
-  1 size
-  2 places
-  3 look
+  1 fixed
+  2 size
+  3 places
+  4 look
+  5 zoom
+  6 looks
+
+struct Shown
+  1 view
+
+enum View
+  1 Main
+  2 Preview
