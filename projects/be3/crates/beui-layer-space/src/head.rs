@@ -273,10 +273,11 @@ impl Head {
         screen.y.max(1.0) / 2.0 / (FOV_Y / 2.0).tan()
     }
 
-    /// Swings the cursor's ray about `up` (from `tuning::Up`): motion across turns it
-    /// about `up` keeping its height, motion up raises it toward `up`, short of
-    /// `MOST_ELEVATION`, at a fixed angle per pixel (`pixels_per_radian`).
-    pub fn swing(&self, direction: Vec3, angles: glam::Vec2, up: Vec3) -> Vec3 {
+    /// Swings the cursor's ray about the sky: motion across turns it keeping its height,
+    /// motion up raises it toward the sky, short of `MOST_ELEVATION`, at a fixed angle per
+    /// pixel (`pixels_per_radian`).
+    pub fn swing(&self, direction: Vec3, angles: glam::Vec2) -> Vec3 {
+        let up = Vec3::Y;
         let from = direction.dot(up).clamp(-1.0, 1.0).asin();
         let to = (from + angles.y).clamp(-MOST_ELEVATION, MOST_ELEVATION);
         let fallback = (self.rotation() * Vec3::NEG_Z)

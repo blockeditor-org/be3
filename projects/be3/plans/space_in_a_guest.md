@@ -14,21 +14,19 @@ poses as input, a pose latched just before the submit, composition layers, later
 what any XR guest needs, and Space is its first user.
 
 be-host runs Space so in the simulator (projects/be3/guides/beui/space.md, Under be-host), on
-beui-layer-space's `Space` and its painted chrome; what is left is the chrome, the headset, and
-taking the old layer away.
+beui-layer-space's `Space`; what is left is the headset, and taking the old layer away.
 
 ## What Space is today
 
 About 11k lines (18k with tests): beui-layer-space and beui-layer-xr. Space is a
 `beui_runner::Layer` between the platform and the program, serving `WindowHosting::Any`. It
-depends on beui-core, beui-runner, beui-draw, beui-text-layout, beui-font-skrifa,
-beui-renderer-wgpu and wgpu; beui-components-styled, beui-keyboard and beui-host are only its
-tests' dependencies. beui-host-window stacks it (`Stacked::Space`), and be-host-wayland's tests
-use it.
+depends on beui-core, beui-view, beui-components-styled, beui-runner, beui-draw,
+beui-renderer-wgpu and wgpu; beui-keyboard and beui-host are only its tests' dependencies.
+beui-host-window stacks it (`Stacked::Space`), and be-host-wayland's tests use it.
 
 | Part | Where it is | Where it goes |
 |---|---|---|
-| Panel bars, buttons and titles, notices, cursor labels | `chrome.rs`, `notice.rs`, `cursor.rs`: shapes painted directly, with text laid out by a beui `Context`; `cursor.rs` builds its own `Context` over the bundled fonts | the guest, as beui UI |
+| Panel bars, buttons and titles, notices, the cursor | `chrome.rs`, `notice.rs`, `cursor.rs`: beui components on `sheet.rs`'s surfaces | the guest |
 | The on-screen keyboard | a window with the `Keyboard` role, which Space places as a panel | the guest |
 | The 3D view | `render.rs`, `picture/scene.rs`, panels, head, laser, carry, contact, on wgpu | the guest, on be3:gpu |
 | Windows as panels | `space.rs`, serving `WindowHosting::Any` | the guest, serving the compositor the window interface |
@@ -64,7 +62,7 @@ use it.
   Input waits in the host until the first frame drawn locked.
 - **Accessibility.** A panel's tree is placed by an affine fit of the panel on the screen, which is
   only approximate on a curved or steep one. An action reaches the exact node, by id.
-- **Chrome is beui UI.** Bars, buttons, titles, notices and cursor labels are styled components
+- **Chrome is beui UI.** Bars, buttons, titles, notices and the cursor are styled components
   on surfaces of Space's own, placed in 3D as panels are.
 - **The host's part: OpenXR**, as beui-layer-xr without its `Layer` wrapper: the frame loop and
   poses, swapchains, and submitting the quad, cylinder and projection layers Space describes. The
@@ -93,10 +91,6 @@ tested headless through the simulator and a fake XR session on Linux.
 
 ## Steps
 
-2. **Chrome as beui UI.** Bars, buttons, titles, notices and cursor labels become styled
-   components on surfaces of Space's own, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
-   painted shapes and own `Context` go. Done when: paintings of the chrome under two themes, from
-   the simulator.
 3. **Controllers in the shared vocabulary.** Controller poses and buttons, which are
    `be-lib-window-system`'s `controller` and `Event::Controller` already, reach the guest, and the
    host's OpenXR part (beui-layer-xr's frame loop, poses,
@@ -118,4 +112,4 @@ tested headless through the simulator and a fake XR session on Linux.
    Depends on: step 3.
 5. **Remove the old layer.** beui-layer-space and the space half of beui-host-window go, with
    beui-demo's and be-host-wayland's tests that use it moved to the guest or dropped;
-   projects/be3/guides/beui/space.md is rewritten for the guest. Depends on: steps 2 and 4.
+   projects/be3/guides/beui/space.md is rewritten for the guest. Depends on: step 4.

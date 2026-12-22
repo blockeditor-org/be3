@@ -3030,6 +3030,7 @@ dependencies = [
  "beui-paint-format",
  "beui-renderer-wgpu",
  "beui-runner",
+ "beui-types",
  "wgpu",
 ]
 
@@ -4515,7 +4516,6 @@ dependencies = [
  "beui-reactive",
  "beui-renderer-wgpu",
  "beui-runner",
- "beui-text-layout",
  "beui-types",
  "beui-view",
  "bytemuck",
