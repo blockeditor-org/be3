@@ -124,7 +124,10 @@ pub struct Owner {
 
 /// Who may open a share link, as its maker chose within the organization's policy. The server
 /// alone checks it: no device can tell who is on the server or in an organization it is not in.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen, closed)]
 pub enum Admits {
     /// Members of the block's organization (in the personal organization, every account).
     #[default]

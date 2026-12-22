@@ -12,7 +12,7 @@ be-block-graph = { path = "../be-block-graph" }
 be-block-store = { path = "../be-block-store", default-features = false }
 be-lib-search = { path = "../be-lib-search" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-block-store = { path = "../be-block-store" }

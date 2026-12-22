@@ -13,7 +13,7 @@ fn a_canvas_paste_refuses_refs_that_do_not_match_its_blocks() {
         blocks: vec![Uuid::from_u128(5), Uuid::from_u128(6)],
         entities: be_wasm_schema::encode(&vec![shown]).expect("entities encode"),
     };
-    editor.step(vec![Input::Paste(items.encode())]);
+    editor.step(vec![Input::Paste(items.to_item())]);
     editor.run();
     assert!(entities(&editor).is_empty(), "nothing is pasted");
     assert!(

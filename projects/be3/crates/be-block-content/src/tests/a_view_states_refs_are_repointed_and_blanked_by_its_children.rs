@@ -1,8 +1,9 @@
 use crate::{ChildChange, EditorView, LiveEdit, Root, ViewRef, ViewStateKind};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Tabs {
     shown: Vec<ViewRef>,
     focused: Option<ViewRef>,
@@ -44,7 +45,7 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
     );
     assert_eq!(view.root().view_state::<Tabs>(), Some(Ok(tabs)));
     assert_eq!(
-        view.root().stored(Tabs::ID).expect("kept").refs,
+        view.root().stored(Tabs::ID).expect("kept").references(),
         [first, second],
         "a block named twice is one ref"
     );

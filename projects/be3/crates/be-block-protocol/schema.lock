@@ -739,6 +739,12 @@ enum PushEndpointChange
   1 Register
   2 Forget
 
+struct PushMessage
+  1 organization
+  2 block
+  3 sender
+  4 sealed
+
 enum PushService
   1 WebPush
   2 Fcm

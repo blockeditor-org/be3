@@ -237,7 +237,7 @@ fn copy_bytes(state: State, cut: bool) {
     let fragment = TextFragment::chars(bytes);
     beui::reactive::copy(
         Clip::new()
-            .with(fragment.encode())
+            .with(fragment.to_item())
             .with(ClipItem::text(hex)),
     );
     if cut {

@@ -8,8 +8,7 @@ license.workspace = true
 be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-store = { path = "../be-block-store", default-features = false }
 be-wasm-schema = { path = "../be-wasm-schema" }
-serde = { workspace = true, features = ["derive"] }
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-tool-bench = { path = "../be-tool-bench" }

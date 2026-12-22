@@ -989,7 +989,7 @@ impl Embedding {
             let over = DragOver {
                 view,
                 pos: ViewPos2 { x: at.x, y: at.y },
-                items: vec![ClipFormat::encode(&blocks)],
+                items: vec![ClipFormat::to_item(&blocks)],
                 action: DropAction::of(dragged.modifiers),
                 dropped,
             };
@@ -1083,7 +1083,7 @@ impl Embedding {
         let dropped = DragOver {
             view: over.view,
             pos: at,
-            items: vec![ClipFormat::encode(&StoredFiles { files })],
+            items: vec![ClipFormat::to_item(&StoredFiles { files })],
             action: DropAction::Copy,
             dropped: true,
         };
@@ -1169,7 +1169,7 @@ impl Embedding {
             let hovering = DragOver {
                 view,
                 pos,
-                items: vec![ClipFormat::encode(&StoredFiles { files: Vec::new() })],
+                items: vec![ClipFormat::to_item(&StoredFiles { files: Vec::new() })],
                 action: DropAction::Copy,
                 dropped: false,
             };

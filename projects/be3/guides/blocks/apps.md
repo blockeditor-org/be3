@@ -342,7 +342,7 @@ whenever the block is visible.
 sealed with the block's key. A participant hears each sender's messages in
 order and never its own; nothing is kept, so one not in the session never
 hears it. Apps use `editor.send_to_peers(to, &message)` and
-`editor.on_peer_message(|from, message| ..)` over a `ChannelKind` (postcard);
+`editor.on_peer_message(|from, message| ..)` over a `ChannelKind`;
 `to` is a client id from presence. The terminal is built on it
 (projects/be3/guides/terminal.md).
 

@@ -20,7 +20,7 @@ fn pasting_blocks_places_those_the_host_allows_as_editors() {
     let blocks = Blocks {
         blocks: vec![block(1), block(2)],
     };
-    editor.step(vec![Input::Paste(blocks.encode())]);
+    editor.step(vec![Input::Paste(blocks.to_item())]);
     editor.run();
     assert!(
         entities(&editor).is_empty(),

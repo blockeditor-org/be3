@@ -132,7 +132,7 @@ impl<T: Send + 'static> Post<T> {
     }
 }
 
-impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T> {
+impl<T: Send + be_wasm_schema::Encode + for<'de> be_wasm_schema::Decode<'de> + 'static> Post<T> {
     /// The post for another thread to send to this mailbox: its letters travel as bytes, as
     /// they must to a page whose memory the thread does not share
     /// (projects/be3/decisions/the_web_page_never_waits.md). Made on the mailbox's own thread.
@@ -145,7 +145,7 @@ impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T>
         DECODERS.with_borrow_mut(|decoders| {
             decoders.insert(self.mailbox, |bytes| {
                 // Encoded from a `T` by `Across::send`: bytes that do not decode are a bug.
-                Box::new(postcard::from_bytes::<T>(bytes).expect("a letter decodes"))
+                Box::new(be_wasm_schema::decode::<T>(bytes).expect("a letter decodes"))
             })
         });
         Across {
@@ -160,7 +160,7 @@ impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T>
 /// A post another thread sends to a mailbox with (`Post::across`): each letter goes as its
 /// bytes, and the mailbox decodes it as it delivers it. On the web this is the only way a
 /// worker's letter reaches the page, and since only the page makes mailboxes there, an `Across`
-/// is its mailbox's number alone: it travels to a worker as bytes too (its serde form), in
+/// is its mailbox's number alone: it travels to a worker as bytes too (its `Encode`), in
 /// what the worker starts from (be-host's `host_worker::start`).
 pub struct Across<T> {
     mailbox: u64,
@@ -181,9 +181,9 @@ impl<T> Clone for Across<T> {
     }
 }
 
-impl<T: serde::Serialize> Across<T> {
+impl<T: be_wasm_schema::Encode> Across<T> {
     pub fn send(&self, value: T) {
-        let bytes = postcard::to_stdvec(&value).expect("a letter encodes");
+        let bytes = be_wasm_schema::encode(&value).expect("a letter encodes");
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         letters::post_bytes(self.thread, self.mailbox, bytes);
         #[cfg(all(target_arch = "wasm32", not(be_guest)))]
@@ -192,17 +192,28 @@ impl<T: serde::Serialize> Across<T> {
 }
 
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-impl<T> serde::Serialize for Across<T> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_u64(self.mailbox)
+impl<T> be_wasm_schema::Encode for Across<T> {
+    const WIRE: be_wasm_schema::Wire = u64::WIRE;
+    const FROZEN: bool = false;
+
+    fn encode(&self, w: &mut be_wasm_schema::Writer) -> Result<(), be_wasm_schema::Error> {
+        self.mailbox.encode(w)
+    }
+
+    fn describe(d: &mut be_wasm_schema::Describer) -> be_wasm_schema::Shape {
+        u64::describe(d)
+    }
+
+    fn examples(_: u32) -> Vec<Self> {
+        Vec::new()
     }
 }
 
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-impl<'de, T> serde::Deserialize<'de> for Across<T> {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+impl<'de, T> be_wasm_schema::Decode<'de> for Across<T> {
+    fn decode(value: be_wasm_schema::Value<'de>) -> Result<Self, be_wasm_schema::Error> {
         Ok(Self {
-            mailbox: <u64 as serde::Deserialize>::deserialize(deserializer)?,
+            mailbox: u64::decode(value)?,
             kind: PhantomData,
         })
     }

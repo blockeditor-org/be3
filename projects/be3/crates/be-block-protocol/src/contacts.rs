@@ -6,7 +6,6 @@
 
 use be_block_graph::Access;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, BlockId, EntryHash, LinkAdmits, LinkId, OrganizationId, PublicKey};
 
@@ -23,9 +22,7 @@ pub struct Invitation {
 }
 
 /// Where an invitation stands.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum InvitationState {
     /// Made, and nobody read it yet.
@@ -99,7 +96,7 @@ pub struct ShareLink {
 }
 
 /// A share link open on a block, as its managers see it.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ShareLinkRow {
     pub id: LinkId,

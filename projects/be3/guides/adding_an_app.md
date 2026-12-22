@@ -302,7 +302,7 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
 (projects/be3/crates/be-worker-pdf, be-worker-pdf-render) are the examples to copy.
 
 - `be-worker-<app>` holds what the app and its workers share: the types of each
-  worker's job and answer, as serde types (`serde_bytes` for pixels), and a
+  worker's job and answer, as `Schema` types, and a
   constant that names it, `const TILES: Worker<Job, Answer> =
   Worker::new("tiles.wasm")`. The app depends on it alone: an app links
   whatever it depends on, so it must not depend on a worker's work.

@@ -1,8 +1,8 @@
 use super::*;
 use be_block_content::THUMBNAIL;
-use thumbnails::{Answered, Asked};
+use thumbnails::{ThumbnailAnswer, ThumbnailAsk};
 
-fn request(block: Uuid, request: Asked) -> Answered {
+fn request(block: Uuid, request: ThumbnailAsk) -> ThumbnailAnswer {
     let (send, receive) = std::sync::mpsc::channel();
     thumbnails::request(block, request, move |reply| {
         send.send(reply).unwrap();
@@ -11,8 +11,8 @@ fn request(block: Uuid, request: Asked) -> Answered {
 }
 
 fn read(block: Uuid) -> thumbnails::Read {
-    match request(block, Asked::Read) {
-        Answered::Read(Ok(read)) => read,
+    match request(block, ThumbnailAsk::Read) {
+        ThumbnailAnswer::Read(Ok(read)) => read,
         other => panic!("the thumbnail is read: {other:?}"),
     }
 }
@@ -20,7 +20,7 @@ fn read(block: Uuid) -> thumbnails::Read {
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
     let written = request(
         block,
-        Asked::Write {
+        ThumbnailAsk::Write {
             source,
             app: "be3.text".to_owned(),
             width: 2,
@@ -29,7 +29,7 @@ fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
         },
     );
     assert!(
-        matches!(written, Answered::Written(Ok(()))),
+        matches!(written, ThumbnailAnswer::Written(Ok(()))),
         "the thumbnail is written: {written:?}"
     );
     flush_and_send();

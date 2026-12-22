@@ -1,0 +1,67 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Affine
+  1 xx
+  2 xy
+  3 yx
+  4 yy
+  5 x
+  6 y
+
+enum Area
+  1 Whole
+  2 Region
+  3 Nowhere
+
+struct Hole
+  1 corners
+  2 clip
+  3 occluders
+
+struct Layer
+  1 id
+  2 surface
+  3 size
+  4 transform
+  5 clip
+  6 corner_radius
+  7 opacity
+  8 fill
+  9 shown
+  10 input
+
+newtype LayerId
+
+struct LayerInput
+  1 hit
+  2 holes
+  3 gestures
+  4 captures
+  5 focuses
+  6 placer
+  7 claims
+
+struct LayerList
+  1 windows
+
+enum Surface
+  1 Root
+  2 Screen
+  3 Anchored
+  4 Host
+  5 Offscreen
+  6 Fill
+
+struct Surface#Anchored
+  1 instance
+  2 surface
+
+struct Surface#Screen
+  1 instance
+  2 surface
+
+struct WindowLayers
+  1 window
+  2 layers

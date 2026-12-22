@@ -20,6 +20,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-type-boat:be-type-boat",
                 "//projects/be3/crates/be-type-terminal:be-type-terminal",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:serde_json-1.0.150",

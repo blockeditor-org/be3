@@ -676,6 +676,11 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
             }
             syn::Fields::Unit => Ok(vec![plain(name, Kind::Struct, Vec::new())]),
             syn::Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                if schema_with(&unnamed.unnamed[0].attrs).is_some() {
+                    return Err(format!(
+                        "{name}: a struct written as its one unnamed field takes no `with`; hold the type it is written as"
+                    ));
+                }
                 portable(&unnamed.unnamed[0].ty, &name)?;
                 Ok(vec![plain(name, Kind::Newtype, Vec::new())])
             }

@@ -4,7 +4,6 @@ pub use be_block_commit::CommitId;
 pub use be_block_protocol::{ClientId, Participant, SessionState};
 pub use be_block_session::Resume;
 pub use be_wasm_ops::{self as ops, OpError, OpId, Outlets, Reply, Ticket};
-use serde::{Deserialize, Serialize};
 pub use uuid::Uuid;
 
 /// The shapes a host and a type module share.
@@ -65,18 +64,14 @@ pub mod types {
         pub reads: Option<uuid::Uuid>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Description {
         pub derived: crate::Entries,
         pub references: Vec<uuid::Uuid>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PlainFile {
         pub bytes: Vec<u8>,
@@ -87,7 +82,7 @@ pub mod types {
 
     /// Content to write as a commit: references unresolved, derived metadata
     /// computed. The host resolves, seals and uploads.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Written {
         pub bytes: Vec<u8>,
@@ -115,7 +110,7 @@ pub mod types {
 
     /// One part of a loaded stored form, in pre-order: the part, how many
     /// child parts follow it, and the blocks it references itself.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct LoadedPart {
         pub part: be_block_store::PartRef,
@@ -126,7 +121,7 @@ pub mod types {
     /// A commit's stored form as a replica loads it (`be_block_store::Stored`):
     /// its bytes from the start, all of them or only its first part, and the
     /// parts it was saved in.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Loaded {
         pub bytes: Vec<u8>,
@@ -136,7 +131,7 @@ pub mod types {
     /// A submission a replica made of its local edits: its counter under the
     /// replica's origin, the last local edit it holds (`through`), and its
     /// payload as the module wrote it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct KeptSubmission {
         pub counter: u64,
@@ -144,9 +139,7 @@ pub mod types {
         pub payload: Vec<u8>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Status {
         pub head: Option<be_block_commit::CommitId>,
@@ -244,18 +237,7 @@ pub mod types {
 
     /// What keeps a replica's edits out of the journal (`status.unjournaled`),
     /// with the timers that may bring them in, on the replica's clock.
-    #[derive(
-        Clone,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Unjournaled {
         pub loaded: bool,
@@ -282,19 +264,7 @@ pub mod types {
     }
 
     /// What undo and redo can do on this device, and why they cannot.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct UndoState {
         pub can_undo: bool,
@@ -321,7 +291,7 @@ pub mod types {
         pub payload: Vec<u8>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Merged {
         pub bytes: Vec<u8>,
@@ -426,38 +396,14 @@ pub mod host {
 
     /// Where an entry went: its id, and its place and arrival once the server
     /// took it, none while it waits on this device for the server.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Appended {
         pub id: uuid::Uuid,
         pub place: Option<LogPlace>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct LogPlace {
         pub seq: u64,
@@ -639,7 +585,7 @@ pub mod replicas {
     use super::types::TypeInfo;
     use be_wasm_schema::Schema;
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Opening {
         pub block: uuid::Uuid,
@@ -728,38 +674,14 @@ pub mod replicas {
         pub restart_limit: Option<u64>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct SealedHead {
         pub commit: be_block_commit::CommitId,
         pub through: u64,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum KeptCommits {
         /// None: what an earlier replica kept reached the server.
@@ -1038,25 +960,12 @@ impl Loaded {
 
 pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
-/// A type module's hash (`session-tag`), on the wire as the protocol's other hashes are
-/// (`be_block_store::Hash`).
+/// A type module's hash (`session-tag`).
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct SessionTag(pub [u8; 32]);
-
-impl Serialize for SessionTag {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        be_block_store::Hash::from_bytes(self.0).serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for SessionTag {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        be_block_store::Hash::deserialize(deserializer).map(|hash| Self(*hash.as_bytes()))
-    }
-}
 
 #[cfg(test)]
 mod tests;

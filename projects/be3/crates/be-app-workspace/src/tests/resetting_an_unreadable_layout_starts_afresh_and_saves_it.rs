@@ -20,7 +20,10 @@ fn resetting_an_unreadable_layout_starts_afresh_and_saves_it() {
         unreadable_layout(),
         "the fresh layout is saved over it"
     );
-    assert!(layout.refs.is_empty(), "no tab's view is referenced");
+    assert!(
+        layout.references().is_empty(),
+        "no tab's view is referenced"
+    );
     assert!(
         profile(&fixture).stored(FilesView::ID).is_some(),
         "the files view is kept beside the layout"

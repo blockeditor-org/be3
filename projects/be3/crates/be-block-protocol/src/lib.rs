@@ -2,7 +2,6 @@ use std::fmt;
 use std::time::Duration;
 
 use be_wasm_schema::{Decode, Encode, Schema};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Silence after which a client's connection calls `ping` ahead of anything queued
@@ -158,7 +157,8 @@ pub fn told_key(block: Uuid, key: &str) -> be_block_store::Hash {
 /// sender and the block itself, from its own contacts and graph: the sealed part holds only
 /// the text, bound to the organization, block, sender and time it was sent
 /// (`be_block_client::Notification`).
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct PushMessage {
     pub organization: Uuid,
     pub block: Uuid,
@@ -429,7 +429,7 @@ impl BlockSummary {
 /// (`EscrowKey::chained`): a device takes it only from an administrator its checked organization
 /// log names, once that log reaches `head`. Clients seal its bytes too (`encode`: a pinned escrow
 /// key, an invitation's or a link's).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct EscrowKey {
     pub id: Uuid,

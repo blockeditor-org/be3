@@ -3,7 +3,6 @@ use std::time::Duration;
 use be_block_commit::DAY;
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::resolution::{Resolution, SettingsSource};
@@ -176,7 +175,7 @@ pub enum OfflinePolicy {
     Blocked,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Schema, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum LostAccess {
     #[default]
@@ -194,7 +193,8 @@ pub struct OfflineSettings {
     pub grace_days: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct OfflineChoice {
     pub keep: bool,
     pub fixed: bool,

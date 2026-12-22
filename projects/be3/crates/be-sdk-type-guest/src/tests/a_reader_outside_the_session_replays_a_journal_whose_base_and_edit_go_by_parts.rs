@@ -9,7 +9,7 @@ use super::*;
 fn a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_parts() {
     crate::replica::LARGEST_INLINE.with(|largest| largest.set(64));
     let mut sim = Sim::<ProseContent>::new(2, prose_module);
-    sim.largest_base_state = 128;
+    sim.largest_base_state = 192;
     sim.open(0);
     sim.open(1);
     sim.attach(0, 1, true);

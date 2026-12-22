@@ -8,11 +8,10 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-gem-hunt = { path = "../be-type-gem-hunt" }
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]

@@ -1,5 +1,12 @@
 use super::*;
 
+fn read_back(seen: &crate::Seen) -> crate::Seen {
+    let bytes = be_wasm_schema::encode(&seen.whole()).expect("it encodes");
+    be_wasm_schema::decode::<crate::seen::SeenDelta>(&bytes)
+        .expect("it decodes")
+        .whole()
+}
+
 /// What the page reads survives being handed over as bytes, as it will be to a page whose
 /// memory the worker does not share: the graph, an open block's content, its history and the
 /// counts a status is made of read the same from the decoded `Seen`.
@@ -14,7 +21,7 @@ fn a_seen_reads_the_same_from_its_bytes() {
     flush_and_send();
 
     let seen = with_shared(|shared| shared.seen.clone()).expect("the stack runs");
-    let read = crate::Seen::decode(&seen.encode()).expect("it decodes");
+    let read = read_back(&seen);
 
     let nodes = |seen: &crate::Seen| {
         let mut nodes: Vec<Node> = seen.graph.nodes().map(Node::clone).collect();
@@ -66,7 +73,7 @@ fn a_seen_reads_the_same_from_its_bytes() {
     ] {
         let mut held = seen.clone();
         held.modules_due = due;
-        let read = crate::Seen::decode(&held.encode()).expect("it decodes");
+        let read = read_back(&held);
         let (read, due) = (read.modules_due.unwrap(), due.unwrap());
         let off = read.max(due) - read.min(due);
         assert!(

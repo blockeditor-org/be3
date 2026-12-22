@@ -11,10 +11,12 @@ const MAGIC: &[u8] = b"be3 block file\n";
 const VERSION: u32 = 1;
 const TOP: u32 = u32::MAX;
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SavedBlock {
     pub id: Uuid,
     pub block_type: Uuid,
+    #[schema(with = Option<u64>)]
     pub parent: Option<usize>,
     pub metadata: BlockMetadata,
     pub references: Vec<Uuid>,

@@ -10,8 +10,7 @@ be-block-graph = { path = "../be-block-graph" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-store = { path = "../be-block-store", default-features = false }
-serde = { workspace = true, features = ["derive"] }
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

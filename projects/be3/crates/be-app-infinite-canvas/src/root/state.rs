@@ -2581,10 +2581,10 @@ impl CanvasState {
             blocks,
             entities: encoded,
         };
-        let mut clip = Clip::new().with(items.encode());
+        let mut clip = Clip::new().with(items.to_item());
         let blocks = self.blocks_of(&entities);
         if !blocks.blocks.is_empty() {
-            clip = clip.with(blocks.encode());
+            clip = clip.with(blocks.to_item());
         }
         let items: Vec<Uuid> = entities.iter().map(|entity| entity.id).collect();
         let state = *self;

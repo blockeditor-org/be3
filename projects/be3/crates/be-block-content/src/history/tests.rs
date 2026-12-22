@@ -35,12 +35,12 @@ impl BlockContent for Cells {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6365_6c6c_732d_6869_7374_6f72_792d_7465);
 
     fn encode(&self) -> Vec<u8> {
-        postcard::to_allocvec(&self.0.iter().collect::<Vec<_>>()).unwrap()
+        be_wasm_schema::encode(&self.0).unwrap()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
-        postcard::from_bytes::<Vec<(u32, i64)>>(bytes)
-            .map(|cells| Self(cells.into_iter().collect()))
+        be_wasm_schema::decode(bytes)
+            .map(Self)
             .map_err(|_| ContentError::Malformed("cells"))
     }
 }

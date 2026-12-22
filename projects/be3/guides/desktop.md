@@ -84,9 +84,9 @@ start of a frame, so nothing polls. Letters from one thread arrive in the order 
 how they travel is the platform's (on the web, by `postMessage`: projects/be3/guides/running/web.md). A
 thread that may not share the mailbox's memory (the web's workers) sends through
 `Post::across()`, made on the mailbox's thread: an `Across<T>` sends each letter as its bytes
-(postcard), which the mailbox decodes as it delivers it; on the web a worker's letter sent as a
+(be-wasm-schema's), which the mailbox decodes as it delivers it; on the web a worker's letter sent as a
 value is dropped with an error. On the web only the page makes mailboxes, so an `Across` there
-is its mailbox's number and travels to a worker in the bytes it starts from (serde). Dropping the `Mailbox` drops whatever is still on its way. A
+is its mailbox's number and travels to a worker in the bytes it starts from. Dropping the `Mailbox` drops whatever is still on its way. A
 handler that needs `&mut` state its owner holds is made on a `host::Desk<C>` and runs when the owner
 calls `desk.deliver(&mut c)` (the platform's hand-overs and logind, `Programs`, `ScreenLock`).
 

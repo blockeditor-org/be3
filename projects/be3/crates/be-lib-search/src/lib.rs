@@ -54,14 +54,13 @@ mod table;
 mod tokens;
 mod varint;
 
+use be_wasm_schema::Schema;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap},
     future::Future,
     ops::Range,
 };
-
-use serde::{Deserialize, Serialize};
 
 pub use query::{Clause, Hit, Query};
 pub use snippet::Snippet;
@@ -77,7 +76,8 @@ pub type Hash = [u8; 32];
 
 /// A document: a block and a key the block's type gives (empty for a block
 /// that is one document).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct DocId {
     pub block: Vec<u8>,
     pub key: String,
@@ -85,7 +85,8 @@ pub struct DocId {
 
 /// The commit a document was indexed at. The later time is the newer, then
 /// the larger id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct Commit {
     pub time: i64,
     pub id: Hash,
@@ -109,7 +110,8 @@ impl Commit {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum PartKind {
     Dictionary,
     Postings,
@@ -122,7 +124,8 @@ pub enum PartKind {
 }
 
 /// The name of one of the index's parts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct PartName {
     /// The segment, or for deletions and table chunks the batch that wrote it.
     pub origin: Id,
@@ -131,11 +134,11 @@ pub struct PartName {
 
 impl PartName {
     pub fn to_bytes(&self) -> Vec<u8> {
-        postcard::to_allocvec(self).expect("a part name encodes")
+        be_wasm_schema::encode(self).expect("a part name encodes")
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        postcard::from_bytes(bytes).map_err(|_| Error::Corrupt("part name"))
+        be_wasm_schema::decode(bytes).map_err(|_| Error::Corrupt("part name"))
     }
 }
 
@@ -302,7 +305,8 @@ pub struct Batch {
 }
 
 /// A document table entry: what the index holds for a document.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct Entry {
     pub doc: DocId,
     /// The newest commit the index has seen the document at.
@@ -350,7 +354,8 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Schema)]
+#[schema(unfrozen)]
 struct Place {
     segment: Id,
     local: u32,
@@ -361,7 +366,8 @@ const BODY: u8 = 1;
 
 /// A segment compaction replaced, kept so a merge with an index that still
 /// has it does not bring it back, until `Index::forget_before` passes `at`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 struct Retired {
     id: Id,
     /// When it was retired, in milliseconds.
@@ -370,7 +376,8 @@ struct Retired {
 
 /// A block that left the tree, masking its documents at older commits,
 /// those the index never saw too, until `Index::forget_before` passes `at`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 struct RemovedBlock {
     block: Vec<u8>,
     commit: Commit,
@@ -380,7 +387,8 @@ struct RemovedBlock {
 
 /// The header of an index: its segments, its document table's chunks and its
 /// watermark.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Index {
     watermark: u64,
     segments: Vec<segment::Meta>,
@@ -391,7 +399,7 @@ pub struct Index {
 
 impl Index {
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
-        let index: Self = postcard::from_bytes(bytes).map_err(|_| Error::Corrupt("header"))?;
+        let index: Self = be_wasm_schema::decode(bytes).map_err(|_| Error::Corrupt("header"))?;
         for segment in &index.segments {
             segment.check()?;
         }
@@ -406,7 +414,7 @@ impl Index {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_allocvec(self).expect("an index header encodes")
+        be_wasm_schema::encode(self).expect("an index header encodes")
     }
 
     pub fn watermark(&self) -> u64 {

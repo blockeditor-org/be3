@@ -878,6 +878,7 @@ dependencies = [
  "be-sdk-test",
  "be-type-boat",
  "be-type-terminal",
+ "be-wasm-schema",
  "beui",
  "serde",
  "serde_json",
@@ -934,8 +935,8 @@ dependencies = [
  "be-sdk-shell",
  "be-sdk-test",
  "be-type-database",
+ "be-wasm-schema",
  "beui",
- "serde",
  "uuid",
 ]
 
@@ -1016,8 +1017,8 @@ dependencies = [
  "be-sdk-test",
  "be-type-chat",
  "be-type-workspace",
+ "be-wasm-schema",
  "beui",
- "serde",
  "uuid",
 ]
 
@@ -1028,9 +1029,8 @@ dependencies = [
  "be-sdk-beui",
  "be-sdk-test",
  "be-type-gem-hunt",
+ "be-wasm-schema",
  "beui",
- "serde",
- "serde_json",
  "uuid",
 ]
 
@@ -1171,7 +1171,6 @@ dependencies = [
  "beui",
  "beui-text-editor-core",
  "memchr",
- "serde",
  "uuid",
 ]
 
@@ -1208,8 +1207,8 @@ dependencies = [
  "be-sdk-test",
  "be-type-chat",
  "be-type-workspace",
+ "be-wasm-schema",
  "beui",
- "serde",
  "uuid",
 ]
 
@@ -1226,7 +1225,6 @@ dependencies = [
  "be-lib-ui-preferences",
  "be-sdk-manifest",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -1287,8 +1285,7 @@ dependencies = [
  "be-type-workspace",
  "be-wasm-guest-abi",
  "be-wasm-ops",
- "postcard",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -1298,7 +1295,6 @@ version = "0.1.0"
 dependencies = [
  "be-block-store",
  "be-wasm-schema",
- "serde",
  "similar",
  "uuid",
 ]
@@ -1312,9 +1308,6 @@ dependencies = [
  "be-block-store",
  "be-wasm-schema",
  "memchr",
- "postcard",
- "serde",
- "serde_bytes",
  "uuid",
 ]
 
@@ -1360,7 +1353,6 @@ dependencies = [
  "be-block-store",
  "be-tool-bench",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -1427,7 +1419,6 @@ dependencies = [
  "be-block-store",
  "be-wasm-ops",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -1464,8 +1455,6 @@ dependencies = [
  "be-block-protocol",
  "be-block-store",
  "be-wasm-schema",
- "serde",
- "serde_bytes",
  "uuid",
 ]
 
@@ -1544,7 +1533,6 @@ dependencies = [
  "be-wasm-schema",
  "futures-util",
  "pollster",
- "serde",
  "tokio",
  "uuid",
 ]
@@ -1603,6 +1591,7 @@ dependencies = [
  "be-wasm-root-api",
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
+ "be-wasm-schema",
  "be-wasm-stack-api",
  "be-wasm-threads",
  "beui",
@@ -1619,8 +1608,6 @@ dependencies = [
  "image",
  "jni 0.22.4",
  "libc",
- "postcard",
- "serde",
  "serde_json",
  "tokio",
  "uuid",
@@ -1672,10 +1659,7 @@ dependencies = [
  "jni 0.22.4",
  "js-sys",
  "libc",
- "postcard",
  "rusqlite",
- "serde",
- "serde_json",
  "tokio",
  "ureq",
  "uuid",
@@ -1858,8 +1842,6 @@ dependencies = [
  "beui-documents",
  "beui-font-skrifa",
  "pollster",
- "serde",
- "serde_json",
  "uuid",
  "wgpu",
 ]
@@ -1974,10 +1956,7 @@ dependencies = [
  "be-wasm-stack-api",
  "futures-util",
  "imbl",
- "postcard",
  "rusqlite",
- "serde",
- "serde_bytes",
  "serde_json",
  "sha2 0.10.9",
  "tokio",
@@ -2227,8 +2206,7 @@ dependencies = [
  "be-lib-input-router",
  "be-lib-stable-hash",
  "be-lib-ui-types",
- "postcard",
- "serde",
+ "be-wasm-schema",
 ]
 
 [[package]]
@@ -2302,9 +2280,8 @@ name = "be-lib-search"
 version = "0.1.0"
 dependencies = [
  "be-lib-graphemes",
+ "be-wasm-schema",
  "caseless",
- "postcard",
- "serde",
  "sha2 0.10.9",
  "unicode-normalization",
 ]
@@ -2392,7 +2369,6 @@ dependencies = [
  "be-lib-ui-preferences",
  "be-wasm-ops",
  "be-wasm-schema",
- "postcard",
  "serde",
  "uuid",
 ]
@@ -2563,8 +2539,6 @@ dependencies = [
  "be-type-presentation",
  "be-wasm-schema",
  "beui",
- "serde",
- "serde_json",
  "uuid",
 ]
 
@@ -2642,7 +2616,7 @@ dependencies = [
  "be-sdk-api",
  "be-wasm-gpu-guest",
  "be-wasm-ops",
- "postcard",
+ "be-wasm-schema",
  "serde",
  "serde_json",
  "uuid",
@@ -2712,9 +2686,8 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk-beui",
  "be-type-settings",
+ "be-wasm-schema",
  "beui",
- "serde",
- "serde_json",
  "uuid",
 ]
 
@@ -2752,7 +2725,6 @@ dependencies = [
  "beui-devtools",
  "beui-host",
  "beui-paint-snapshot",
- "serde",
  "uuid",
 ]
 
@@ -2789,7 +2761,6 @@ dependencies = [
  "be-block-store",
  "be-wasm-ops",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -2808,9 +2779,6 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-schema",
  "pollster",
- "postcard",
- "serde",
- "serde_bytes",
  "uuid",
 ]
 
@@ -2834,8 +2802,6 @@ dependencies = [
  "be-sdk-type-api",
  "be-sdk-type-guest",
  "be-wasm-schema",
- "postcard",
- "serde",
  "uuid",
 ]
 
@@ -2874,8 +2840,7 @@ dependencies = [
  "be-wasm-guest-abi",
  "be-wasm-ops",
  "be-wasm-sandbox-api",
- "postcard",
- "serde",
+ "be-wasm-schema",
 ]
 
 [[package]]
@@ -3594,7 +3559,6 @@ dependencies = [
  "be-lib-ui-keys",
  "be-sdk-type-guest",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -3841,7 +3805,6 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "rustc-demangle",
- "serde",
  "uuid",
  "v8",
  "wasm-encoder 0.257.1",
@@ -3912,8 +3875,6 @@ name = "be-wasm-password"
 version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
- "serde",
- "serde_bytes",
 ]
 
 [[package]]
@@ -3988,7 +3949,7 @@ dependencies = [
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
- "postcard",
+ "be-wasm-schema",
 ]
 
 [[package]]
@@ -4041,7 +4002,6 @@ dependencies = [
  "be-wasm-pure-wasi",
  "be-wasm-sandbox-api",
  "js-sys",
- "postcard",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -4106,8 +4066,7 @@ name = "be-worker-map"
 version = "0.1.0"
 dependencies = [
  "be-sdk-worker",
- "serde",
- "serde_bytes",
+ "be-wasm-schema",
 ]
 
 [[package]]
@@ -4125,8 +4084,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
  "be-sdk-worker",
- "serde",
- "serde_bytes",
+ "be-wasm-schema",
 ]
 
 [[package]]

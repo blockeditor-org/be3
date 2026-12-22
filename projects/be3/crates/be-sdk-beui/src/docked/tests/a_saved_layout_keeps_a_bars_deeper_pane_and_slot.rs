@@ -50,8 +50,8 @@ fn a_saved_layout_keeps_a_bars_deeper_pane_and_slot() {
     let snapshot = DockingSnapshot::new(state, [host, own.bar, deeper.bar].map(|tab| (tab, tab)));
 
     let saved = SavedDockLayout::of(&snapshot);
-    let text = serde_json::to_string(&saved).expect("a saved layout serializes");
-    let back: SavedDockLayout = serde_json::from_str(&text).expect("and reads back");
+    let bytes = be_wasm_schema::encode(&saved).expect("a saved layout encodes");
+    let back: SavedDockLayout = be_wasm_schema::decode(&bytes).expect("and reads back");
     assert_eq!(back, saved);
     let bars = back.snapshot().state().spec().bars;
     let restored = |bar: TabId| {

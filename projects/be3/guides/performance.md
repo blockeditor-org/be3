@@ -398,7 +398,7 @@ be-host-stack's 290 parts spent 213 execution seconds, of which the launcher, th
 (about 10 ms) and the worker's setup of each action (about 0.01 s, inputs hardlinked) were
 almost nothing; 30 of its tests run one process each and all in one process cost the same CPU
 here. The rest was 120 CPU s of the tests' own work (in debug: the stack's `seen` handover's
-postcard round trips, SQLite) and about 90 s of waiting, most of it in a few tests that waited
+round trips, SQLite) and about 90 s of waiting, most of it in a few tests that waited
 out a real-time limit: grouping parts into fewer processes would save nothing there.
 `flushes_give_up_sooner` in be-host-stack's tests took 29 s of that waiting off seven of them.
 
