@@ -122,9 +122,10 @@ pub use date_time_picker::{
     DateTimePanelLayout, DateTimePicker, DateTimeTimesHandle, DateTimeTriggerHandle,
 };
 pub use dialog::{
-    ActionRole, Dialog, DialogAction, DialogAnchor, DialogBody, DialogBodyHandle, DialogCardHandle,
-    DialogDismissal, DialogKind, DialogLayout, DialogSheetHandle, DialogSize, FooterOrder,
-    FrameAnchor, footer_order, provide_frame_anchor, use_frame_anchor,
+    ActionRole, Dialog, DialogAction, DialogAnchor, DialogBackdrop, DialogDescription,
+    DialogDismissal, DialogForm, DialogHandle, DialogKind, DialogLayout, DialogPanel,
+    DialogPanelHandle, DialogSize, DialogTitle, FooterOrder, FrameAnchor, footer_order,
+    provide_frame_anchor, use_frame_anchor,
 };
 pub use disclosure::{Disclosure, DisclosureApi, DisclosureHandle};
 pub use drag::{Drag, DragEnd};
@@ -178,7 +179,7 @@ pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use selectable::{COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection};
 pub use sheet::{
     ModalSheet, ModalSheetBody, ModalSheetHandle, Sheet, SheetContent, SheetGrip, SheetGripHandle,
-    SheetHandle, SheetPanel,
+    SheetHandle, SheetPanel, SheetRoom,
 };
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use stack::Stack;
@@ -214,7 +215,7 @@ pub use treemap::{
     TreemapTileKey,
 };
 pub use value_drag::{HeldValue, ValueDrag};
-pub use window::{Window, WindowAnchor};
+pub use window::{Window, WindowAnchor, WindowBackdrop, WindowBackdropHandle};
 
 /// The wall clock now, read from the frame clock so tests can pin it.
 pub(crate) fn now() -> be_lib_datetime::DateTime {

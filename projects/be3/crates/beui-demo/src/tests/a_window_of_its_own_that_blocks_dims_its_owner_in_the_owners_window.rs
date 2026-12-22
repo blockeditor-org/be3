@@ -36,9 +36,14 @@ fn a_window_of_its_own_that_blocks_dims_its_owner_in_the_owners_window() {
                         owner={owned}
                         anchor={Some(WindowAnchor::Beside(anchor))}
                         blocks=true
-                        scrim={beui::Color32::from_rgba_unmultiplied(0, 0, 0, 140)}
                     >|_: WindowHandle|
-                        <Text>"A dialog"</Text>
+                        <WindowBackdrop
+                            face={|backdrop: WindowBackdropHandle| view! {
+                                <Scrimmed backdrop />
+                            }}
+                        >
+                            <Text>"A dialog"</Text>
+                        </WindowBackdrop>
                     </Window>
                 </List>
             </Root>

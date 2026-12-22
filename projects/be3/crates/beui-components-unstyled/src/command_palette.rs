@@ -5,7 +5,6 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
@@ -116,7 +115,6 @@ pub fn CommandPalette(
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
     list_height: Prop<f32>,
     spacing: f32,
-    scrim: Prop<Color>,
     search_placeholder: Prop<String>,
     search_content: RenderFn<TextInputHandle, NodeId>,
     search_style: TextInputStyle,
@@ -214,7 +212,6 @@ pub fn CommandPalette(
             own_window=false
             anchor={Some(WindowAnchor::Top)}
             blocks=true
-            scrim
             shown_in
             open={shown}
             on_dismiss={move |_: Dismiss| dismiss(state)}

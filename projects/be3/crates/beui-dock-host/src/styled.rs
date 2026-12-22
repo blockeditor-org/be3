@@ -14,15 +14,16 @@ pub use crate::unstyled::{
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
-    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle,
+    DockDialogBackdropHandle, DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle,
+    DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle,
+    DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::action_bar::{ActionBar, ActionLabels};
 use beui_components_styled::back_slide::SLIDE_CURVES;
 use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
+use beui_components_styled::dialog::Scrimmed;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::theme::{
@@ -159,8 +160,15 @@ pub fn DockHost(
             }}
             dialog_beak=POINTER_REACH
             curves=CURVES
-            dialog_radius={CARD_RADIUS.px()}
-            dialog_scrim={create_memo(move || ColorRole::Scrim.resolve(&theme))}
+            dialog_backdrop={|handle: DockDialogBackdropHandle| view! {
+                <Scrimmed
+                    backdrop={handle.backdrop}
+                    radius={move || match handle.over_dialog.get() {
+                        true => CARD_RADIUS.px(),
+                        false => 0.0,
+                    }}
+                />
+            }}
             window_border=CHROME_BORDER
             tab={move |handle: DockTabHandle| view! {
                 <DockTabFace handle />

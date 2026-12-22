@@ -612,6 +612,41 @@ pub fn SheetContent(children: Child) -> NodeId {
     }
 }
 
+/// The room a sheet has for what it holds: the screen it rises over, less its grip, both as they
+/// were last laid out. Until it is, the screen is its viewport, so what it holds has its height
+/// in the sheet's first layout.
+#[derive(Clone, Copy)]
+pub struct SheetRoom {
+    viewport: Memo<Vec2>,
+    extent: Signal<f32>,
+    grip: Signal<f32>,
+}
+
+impl SheetRoom {
+    pub fn new() -> Self {
+        Self {
+            viewport: use_viewport_size(),
+            extent: create_signal(0.0),
+            grip: create_signal(0.0),
+        }
+    }
+
+    /// The most a sheet standing at `stop`, a share of the screen, shows at once under its grip.
+    pub fn at(self, stop: f32) -> f32 {
+        let extent = match self.extent.get() {
+            0.0 => self.viewport.get().y,
+            extent => extent,
+        };
+        (stop * extent - self.grip.get()).max(0.0)
+    }
+}
+
+impl Default for SheetRoom {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// What a `ModalSheet` tells its face.
 #[derive(Clone, Copy)]
 pub struct ModalSheetHandle {
@@ -627,6 +662,7 @@ struct ModalSheetRoot {
     stops: Stored<Vec<f32>>,
     fit: bool,
     grows: bool,
+    room: SheetRoom,
     on_close: Callback<()>,
     on_outside: Callback<()>,
 }
@@ -640,6 +676,9 @@ pub fn ModalSheet(
     stops: Vec<f32>,
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] grows: bool,
+    /// Told the room it has as it is laid out, for its owner to size what it holds by.
+    #[prop(default = SheetRoom::new())]
+    room: SheetRoom,
     /// A swipe away, Escape and back, and a press outside unless `on_outside` takes it.
     on_close: Callback<()>,
     /// A press outside the sheet, on its scrim, in place of `on_close`: a blocking dialog
@@ -656,6 +695,7 @@ pub fn ModalSheet(
         stops: store(stops),
         fit,
         grows,
+        room,
         on_close,
         on_outside: outside,
     });
@@ -683,6 +723,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
         stops,
         fit,
         grows,
+        room,
         on_close,
         on_outside,
     } = use_context().expect("a `ModalSheetBody` is placed in a `ModalSheet`");
@@ -698,7 +739,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
         presence.linger_while(create_memo(move || !gone.get()));
     }
     let scroll = ComponentRef::<ScrollApi>::new();
-    let extent = create_signal(0.0);
+    let extent = room.extent;
     let highest = match fit && !grows {
         true => rest,
         false => stops.iter().copied().fold(rest, f32::max),
@@ -787,6 +828,14 @@ fn GripControl(face: Render<SheetGripHandle, NodeId>) -> NodeId {
     let children = face.call(SheetGripHandle {
         focused: focused.read_only(),
     });
+    if let Some(ModalSheetRoot { room, .. }) = use_context() {
+        let measured = measure(children);
+        create_effect(move || {
+            if let Some(measured) = measured.get() {
+                room.grip.set(measured.size.y);
+            }
+        });
+    }
     let steps = create_memo(move || placed.with(|placed| placed.stops.len() > 1));
     let accessibility =
         crate::labelled_node(Role::Slider, None, Prop::Static("Sheet height".to_owned()));

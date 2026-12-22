@@ -7,7 +7,7 @@ use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ModalSheetHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle,
+    ModalSheetHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle, SheetRoom,
 };
 use beui_view::primitives::{Backdrop, Layers, Spacer};
 use beui_view::reactive::NodeId;
@@ -23,11 +23,6 @@ const FITTED: f32 = SHEET_STOPS[1];
 const HANDLE_HEIGHT: Size = Size::Md;
 const GRIP_WIDTH: Size = Size::Custom(36.0);
 const GRIP_HEIGHT: Size = Size::Custom(4.0);
-
-pub fn modal_sheet_room(extent: f32) -> f32 {
-    let grip = crate::tokens::Stroke::Hairline.px() + HANDLE_HEIGHT.px();
-    (SHEET_STOPS[2] * extent - grip).max(0.0)
-}
 
 #[component]
 pub fn Sheet(
@@ -66,6 +61,9 @@ pub fn ModalSheet(
     /// holds scrolls: a large form.
     #[prop(default = false)]
     grows: bool,
+    /// Told the room it has (see `unstyled::ModalSheet`).
+    #[prop(default = SheetRoom::new())]
+    room: SheetRoom,
     on_close: Callback<()>,
     /// A press on the scrim, in place of `on_close` (see `unstyled::ModalSheet`).
     on_outside: Option<Callback<()>>,
@@ -84,6 +82,7 @@ pub fn ModalSheet(
             stops
             fit
             grows
+            room
             on_close={on_close}
             on_outside={on_outside}
         >|handle: ModalSheetHandle| {

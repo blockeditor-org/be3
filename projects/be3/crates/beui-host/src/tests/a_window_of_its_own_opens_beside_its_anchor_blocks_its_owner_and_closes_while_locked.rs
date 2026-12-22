@@ -31,10 +31,11 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
                     owner={owned}
                     anchor={Some(WindowAnchor::Beside(anchor))}
                     blocks=true
-                    scrim={SCRIM}
                     on_dismiss={move |_: Dismiss| dismissed.update(|n| *n += 1)}
                 >|_: WindowHandle|
-                    <Frame />
+                    <WindowBackdrop face={dimmed()}>
+                        <Frame />
+                    </WindowBackdrop>
                 </Window>
                 <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
                     <Frame />

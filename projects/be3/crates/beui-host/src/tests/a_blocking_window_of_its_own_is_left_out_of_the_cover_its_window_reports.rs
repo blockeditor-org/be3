@@ -14,7 +14,6 @@ fn a_blocking_window_of_its_own_is_left_out_of_the_cover_its_window_reports() {
                     size={size}
                     anchor={Some(WindowAnchor::Centre)}
                     blocks=true
-                    scrim={SCRIM}
                 >|_: WindowHandle|
                     <Frame />
                 </Window>
