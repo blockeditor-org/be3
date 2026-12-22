@@ -1010,8 +1010,7 @@ impl Root {
         task: &be_wasm_password::Password,
     ) {
         let task: HostTask =
-            be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, _>(task.as_bytes())
-                .expect("the root's task is a block to host");
+            be_wasm_ops::decode(task.as_bytes()).expect("the root's task is a block to host");
         let block = task.block;
         // A stack that stopped says so itself.
         let _ = stack.ask_core(CoreCommand::HostBlock(task)).await;

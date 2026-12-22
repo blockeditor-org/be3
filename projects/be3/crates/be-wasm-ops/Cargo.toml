@@ -9,9 +9,7 @@ license.workspace = true
 be-wasm-interface = { path = "../be-wasm-interface" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 futures-core.workspace = true
-postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
-serde_bytes.workspace = true
 
 [lints]
 workspace = true

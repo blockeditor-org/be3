@@ -100,7 +100,7 @@ trait Inline {
         Self: Sized;
 }
 
-type FileReply = Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>;
+type FileReply = Reply<Result<Vec<u8>, String>>;
 
 /// Where a frame got to.
 enum Progress {
@@ -117,7 +117,7 @@ enum Progress {
 
 /// The frame being drawn.
 struct Drawing {
-    ticket: Ticket<FrameDone, be_wasm_ops::wire::Schema>,
+    ticket: Ticket<FrameDone>,
     deadline: Instant,
     /// When the root itself counts as stopped: its patience past the deadline.
     give_up: Instant,
@@ -126,7 +126,7 @@ struct Drawing {
 }
 
 /// The answer to the root's `host.paste`: a clip item in be-wasm-ops' encoding, or none.
-type PasteReply = Reply<Option<Vec<u8>>, be_wasm_ops::wire::Schema>;
+type PasteReply = Reply<Option<Vec<u8>>>;
 
 /// The name the root's bytes are counted under by a test's pacer, which counts each guest
 /// it paces by its name (`be_sim::Rounds::sent`).
@@ -149,7 +149,7 @@ struct Core<G> {
     ops: be_wasm_ops::open::OpenOps,
     sandbox: Server,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
-    deadlines: Vec<Reply<(), be_wasm_ops::wire::Schema>>,
+    deadlines: Vec<Reply<()>>,
     drawing: Option<Drawing>,
     /// How the frame being drawn ended, once it did.
     drawn: Option<Outcome>,
@@ -162,27 +162,27 @@ struct Core<G> {
     /// What `host.fallbacks` answers: the system's faces for characters, as `Fonts` encoded.
     fallbacks: fn(&[char]) -> Option<Vec<u8>>,
     /// The paintings asked of the root and not answered yet.
-    painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
+    painting: Option<Ticket<Vec<u8>>>,
     /// The hit asked of the root (`paintings.hit`) and not answered yet.
-    hitting: Option<Ticket<Option<u64>, be_wasm_ops::wire::Schema>>,
+    hitting: Option<Ticket<Option<u64>>>,
     /// What the root answered the hit asked of it, until taken (`take_hit`): the layer a press
     /// reaches, or none.
     hit: Option<Option<u64>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
     /// The root's `status.in-step` the host asked and has no answer to yet.
-    in_step: Option<Ticket<be_wasm_host_types::InStep, be_wasm_ops::wire::Schema>>,
+    in_step: Option<Ticket<be_wasm_host_types::InStep>>,
     /// What the root answered it, or why it could not be read, until the host takes it.
     in_step_answered: Option<Result<be_wasm_host_types::InStep, String>>,
     /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
     /// generation counts each change.
     memory_pressure: MemoryPressure,
     /// The root's `host.memory-pressure` calls waiting for it to change from what it saw.
-    memory_pressure_watchers: Vec<Reply<MemoryPressure, be_wasm_ops::wire::Schema>>,
+    memory_pressure_watchers: Vec<Reply<MemoryPressure>>,
     /// The host's notices, which `host.notices` answers: the generation counts each change.
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
-    watching: Vec<Reply<ShownNotices, be_wasm_ops::wire::Schema>>,
+    watching: Vec<Reply<ShownNotices>>,
     /// The notices the root dismissed (`host.dismiss-notice`), until the host takes them.
     dismissed_notices: Vec<u64>,
     /// What the root copied (`host.copy`), each copy's items, until the host takes them.
@@ -214,15 +214,15 @@ struct Core<G> {
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
     statistics: HostStatistics,
     /// The root's `host.statistics` calls waiting for them to change from those it saw.
-    statistics_watchers: Vec<Reply<HostStatistics, be_wasm_ops::wire::Schema>>,
+    statistics_watchers: Vec<Reply<HostStatistics>>,
     /// The host's memory over time, which `host.memory-history` answers.
     memory_history: be_wasm_root_api::MemoryMinutes,
     /// The root's `host.memory-history` calls waiting for it to change from what they saw.
-    memory_watchers: Vec<Reply<be_wasm_root_api::MemoryMinutes, be_wasm_ops::wire::Schema>>,
+    memory_watchers: Vec<Reply<be_wasm_root_api::MemoryMinutes>>,
     /// The session's screen lock, which `host.lock` answers: the generation counts each change.
     lock: LockState,
     /// The root's `host.lock` calls waiting for it to change from what they saw.
-    lock_watchers: Vec<Reply<LockState, be_wasm_ops::wire::Schema>>,
+    lock_watchers: Vec<Reply<LockState>>,
     /// Whether the root asked to lock the session (`host.lock-session`) since the host last took
     /// it.
     lock_asked: bool,
@@ -238,17 +238,17 @@ struct Core<G> {
     /// each change.
     windows: be_wasm_root_api::ProgramWindows,
     /// The root's `host.windows` calls waiting for them to change from what they saw.
-    window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows, be_wasm_ops::wire::Schema>>,
+    window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows>>,
     /// The windows the root asked to close (`host.close-window`), until the host takes them.
     window_closes: Vec<u64>,
     /// How many times the host was asked to close, which `host.close-asked` answers.
     close_asked: u64,
     /// The root's `host.close-asked` calls waiting for it to change from what they saw.
-    close_watchers: Vec<Reply<u64, be_wasm_ops::wire::Schema>>,
+    close_watchers: Vec<Reply<u64>>,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
-    display_watchers: Vec<Reply<be_wasm_root_api::DisplayState, be_wasm_ops::wire::Schema>>,
+    display_watchers: Vec<Reply<be_wasm_root_api::DisplayState>>,
     /// How the root answered the display question asked (`host.answer-display`), each round
     /// and whether kept, until the host takes them: only answers to the round asked when the
     /// answer came.
@@ -256,7 +256,7 @@ struct Core<G> {
     /// What the host and its block stack show the person, which `host.core` answers.
     core: be_wasm_root_api::HostView,
     /// The root's `host.core` calls waiting for it to change from what they saw.
-    core_watchers: Vec<Reply<be_wasm_root_api::HostView, be_wasm_ops::wire::Schema>>,
+    core_watchers: Vec<Reply<be_wasm_root_api::HostView>>,
     /// What the root asked of the host itself (`host.ask-host`), until the host takes it.
     host_commands: Vec<be_wasm_root_api::HostCommand>,
     /// The pages the root asked to open (`host.open-page`), until the host takes them.
@@ -273,8 +273,7 @@ struct Core<G> {
     /// (`host.display-changes`), oldest first.
     display_changes: Vec<be_wasm_host_types::DisplayChange>,
     /// The root's `host.display-changes` call waiting for some, while one does.
-    display_changes_watcher:
-        Option<Reply<Vec<be_wasm_host_types::DisplayChange>, be_wasm_ops::wire::Schema>>,
+    display_changes_watcher: Option<Reply<Vec<be_wasm_host_types::DisplayChange>>>,
     /// The root's `host.idle` calls waiting for the session to idle.
     idling: Vec<Idling>,
     /// How large the root asked the windows and the on-screen keyboard drawn
@@ -290,34 +289,32 @@ struct Core<G> {
     file_asks: Vec<FileAsk>,
     /// The root's file dialog calls the host has yet to answer, by the id it answers them by:
     /// its saves, and its picks (`pick_replies`).
-    file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
-    pick_replies: std::collections::BTreeMap<u64, Reply<PickAnswer, be_wasm_ops::wire::Schema>>,
+    file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>>>,
+    pick_replies: std::collections::BTreeMap<u64, Reply<PickAnswer>>,
     /// The id the next file dialog is asked by.
     next_file: u64,
     /// The reads of dropped files the root asked for that the host has not taken yet.
     dropped_reads: Vec<DroppedRead>,
     /// The root's `host.read-dropped` calls the host has yet to answer, by the id it answers
     /// them by, which counts on from the file dialogs' (`next_file`).
-    dropped_replies:
-        std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
+    dropped_replies: std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>>>,
     /// The dropped files the root let go of that the host has not taken yet.
     dropped_let_go: Vec<u64>,
     /// The switches of the device's notifications the root asked for that the host has not
     /// taken yet, each by the id it answers it by (which counts on from `next_file`) and on.
     push_device_asks: Vec<(u64, bool)>,
     /// The root's `host.set-push-device` calls the host has yet to answer, by their id.
-    push_device_replies:
-        std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
+    push_device_replies: std::collections::BTreeMap<u64, Reply<Result<(), String>>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
-    lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>, be_wasm_ops::wire::Schema>>,
+    lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>>>,
     /// What the host's platform asked of the block stack for its pushes that the root has not
     /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
     next_push: u64,
     /// The root's `host.push-asks` call waiting for one, while none is queued.
-    push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>, be_wasm_ops::wire::Schema>>,
+    push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>>>,
     /// How the root answered them (`host.answer-push`), until the host takes them.
     push_answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
     /// What the program running the root has it do (`host.task`).
@@ -327,13 +324,13 @@ struct Core<G> {
     /// Whether the program has the root end its task (`end_task`), and the root's
     /// `host.task-ends` waiting for it to.
     task_ends: bool,
-    task_ends_watcher: Option<Reply<(), be_wasm_ops::wire::Schema>>,
+    task_ends_watcher: Option<Reply<()>>,
     /// What the root told the host to do of its pushes (`host.sync-push`), until it takes it.
     push_syncs: Vec<be_wasm_root_api::PushSync>,
     /// The links the host was opened at that the root has not heard yet (`host.opened-links`).
     opened_links: Vec<be_wasm_root_api::host::Password>,
     /// The root's `host.opened-links` call waiting for some, while one does.
-    links_watcher: Option<Reply<Vec<be_wasm_root_api::host::Password>, be_wasm_ops::wire::Schema>>,
+    links_watcher: Option<Reply<Vec<be_wasm_root_api::host::Password>>>,
     /// The thumbnails the root asked to offer and the pictures it asked to keep
     /// (`host.offer-thumbnail`, `host.keep-picture`), until the host takes them, and the root's
     /// calls, by their id, until it answers them.
@@ -389,9 +386,9 @@ pub struct ThumbnailKeep {
 
 /// A root's call about thumbnails, waiting for the host's answer.
 enum ThumbnailReply {
-    Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
+    Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>>),
     /// `offer-picture` or `offer-png`, answered with the picture's size, or none.
-    Offer(Reply<Option<be_wasm_host_types::PictureSize>, be_wasm_ops::wire::Schema>),
+    Offer(Reply<Option<be_wasm_host_types::PictureSize>>),
 }
 
 impl ThumbnailReply {
@@ -415,7 +412,7 @@ impl ThumbnailReply {
 #[cfg(not(target_arch = "wasm32"))]
 struct Configuring<T> {
     config: Option<T>,
-    replies: Vec<Reply<bool, be_wasm_ops::wire::Schema>>,
+    replies: Vec<Reply<bool>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -431,7 +428,7 @@ impl<T> Default for Configuring<T> {
 #[cfg(not(target_arch = "wasm32"))]
 impl<T> Configuring<T> {
     /// Only the latest configuration counts: the calls before it are answered with it.
-    fn ask(&mut self, config: T, reply: Reply<bool, be_wasm_ops::wire::Schema>) {
+    fn ask(&mut self, config: T, reply: Reply<bool>) {
         self.config = Some(config);
         self.replies.push(reply);
     }
@@ -465,7 +462,7 @@ struct Idling {
     after: Duration,
     /// The last use the root acted on already, in a frame's `time`.
     past: Option<u64>,
-    reply: Reply<u64, be_wasm_ops::wire::Schema>,
+    reply: Reply<u64>,
 }
 
 impl<G: Inline> Core<G> {

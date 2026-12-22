@@ -9,3 +9,37 @@ enum AccessLevel
   4 View
   5 Edit
   6 Manage
+
+enum FrameHead
+  1 Start
+  2 Yield
+  3 Complete
+  4 Cancel
+  5 Credit
+
+struct FrameHead#Cancel
+  1 op
+
+struct FrameHead#Complete
+  1 op
+  2 error
+
+struct FrameHead#Credit
+  1 op
+  2 items
+  3 bytes
+
+struct FrameHead#Start
+  1 op
+  2 parent
+  3 method
+  4 standing
+
+struct FrameHead#Yield
+  1 op
+
+enum OpError
+  1 Canceled
+  2 Unsupported
+  3 Denied
+  4 Unanswered

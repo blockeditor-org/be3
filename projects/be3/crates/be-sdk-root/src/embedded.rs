@@ -3033,7 +3033,7 @@ impl State {
         };
         self.placing |= changed.placing;
         self.restyled |= changed.restyled;
-        let said = be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(said);
+        let said = be_wasm_ops::encode(said);
         let told =
             crate::stack::reached(|stack| stack.report_editor(self.instance.op(), editor.0, said));
         be_wasm_ops::guest::spawn(async move {

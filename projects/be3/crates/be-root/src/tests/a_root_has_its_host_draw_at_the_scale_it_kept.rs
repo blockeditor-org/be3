@@ -12,7 +12,7 @@ fn a_root_has_its_host_draw_at_the_scale_it_kept() {
         ..SessionSettings::default()
     };
     let mut root = embedding().with_kept(
-        be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(&kept),
+        be_wasm_ops::encode(&kept),
     );
     hand(&mut root, &mut 1, Vec::new());
     let asked = root.take_window_scale().expect("the root asked its host");
