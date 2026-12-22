@@ -53,7 +53,9 @@ different directories, so the two did not match and nothing linked.
   call, so natively such an import is a small wasm function that makes the fast call and an
   ordinary one only when a string or list is owed (be-wasm-host's `owing.rs`). It costs
   about 100 ns, where an ordinary call every time cost 260, and the ABI before this one, which
-  returned 0 or the length of an error to fetch, 60; the other calls cost what they did. What is
+  returned 0 or the length of an error to fetch, 60; in Chromium it went from 83 to 146. That is
+  0.04 to 0.06 ms per thousand calls, accepted as the price of the standard signature; the
+  other calls cost about what they did. What is
   shaped differently (limits and features as resources with a getter each, pipeline
   constants as a resource) runs only when an app starts or creates a pipeline.
 
