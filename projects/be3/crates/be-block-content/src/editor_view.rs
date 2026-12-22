@@ -3,14 +3,13 @@
 //!
 //! Each kind of view state is a type implementing `ViewStateKind`, kept under its id as its own
 //! entry, so two devices writing different kinds merge without overwriting each other. A value
-//! names blocks through `ViewRef`s, stored beside its bytes as the entry's `refs`, so the type can
-//! repoint or blank them (`EditorView::child_edit`) without knowing the value's type.
-
-use std::cell::RefCell;
+//! names blocks through `ViewRef`s, encoded as references, so the type can repoint or blank them
+//! (`EditorView::child_edit`) without knowing the value's type.
 
 use be_block_model::{Document, Edit, LatestMap, Model, ObjectId, Stamp};
-use be_wasm_schema::Schema;
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
+use be_wasm_schema::{
+    Decode, Describer, Encode, Error, Reference, Schema, Shape, Value, Wire, Writer,
+};
 use uuid::Uuid;
 
 use crate::{ChildChange, Root};
@@ -18,14 +17,15 @@ use crate::{ChildChange, Root};
 pub const VIEW_TYPE: Uuid = Uuid::from_u128(0x6564_6974_6f72_2d76_6965_772d_626c_6b31);
 
 /// A kind of view state, kept in the view block under `ID`.
-pub trait ViewStateKind: Serialize + DeserializeOwned + PartialEq + 'static {
+pub trait ViewStateKind: Encode + for<'de> Decode<'de> + PartialEq + 'static {
     const ID: Uuid;
 }
 
-/// A block named by a view state. It is stored as an index into the entry's `refs`, which the
-/// type repoints when the block is replaced by a copy and blanks when it is deleted; a blanked
-/// ref reads back with no block.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+/// A block named by a view state. The type repoints it when the block is replaced by a copy and
+/// blanks it when it is deleted; a blanked ref reads back with no block. It has neither an order
+/// nor a hash, so no map is keyed by it and no set holds it: two of its blocks deleted would be
+/// one key twice, which decoding refuses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ViewRef(Uuid);
 
 impl ViewRef {
@@ -39,59 +39,30 @@ impl ViewRef {
     }
 }
 
-thread_local! {
-    /// The refs of the view state being written or read, while it is.
-    static REFS: RefCell<Option<Vec<Uuid>>> = const { RefCell::new(None) };
-}
+/// As a `Reference`, which whoever holds the encoded view state finds in it.
+impl Encode for ViewRef {
+    const WIRE: Wire = Reference::WIRE;
+    const FROZEN: bool = Reference::FROZEN;
 
-/// Runs `run` with `refs` as the refs of the view state being written or read, and gives them
-/// back with what it returned. The refs held before are put back even if `run` panics.
-fn with_refs<T>(refs: Vec<Uuid>, run: impl FnOnce() -> T) -> (T, Vec<Uuid>) {
-    struct Restore(Option<Option<Vec<Uuid>>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            if let Some(outer) = self.0.take() {
-                REFS.with(|held| held.replace(outer));
-            }
-        }
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        Reference::from(self.0).encode(w)
     }
-    let mut restore = Restore(Some(REFS.with(|held| held.replace(Some(refs)))));
-    let result = run();
-    let outer = restore.0.take().unwrap_or_default();
-    let refs = REFS.with(|held| held.replace(outer)).unwrap_or_default();
-    (result, refs)
-}
 
-impl Serialize for ViewRef {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let index = REFS.with(|held| {
-            let mut held = held.borrow_mut();
-            let refs = held.as_mut()?;
-            let index = refs.iter().position(|id| *id == self.0).unwrap_or_else(|| {
-                refs.push(self.0);
-                refs.len() - 1
-            });
-            u32::try_from(index).ok()
-        });
-        match index {
-            Some(index) => index.serialize(serializer),
-            None => Err(serde::ser::Error::custom(
-                "a ViewRef is only written as part of a view state",
-            )),
-        }
+    fn describe(d: &mut Describer) -> Shape {
+        Reference::describe(d)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        Reference::examples(depth)
+            .into_iter()
+            .map(|reference| Self(reference.into()))
+            .collect()
     }
 }
 
-impl<'de> Deserialize<'de> for ViewRef {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let index = u32::deserialize(deserializer)?;
-        REFS.with(|held| {
-            held.borrow()
-                .as_ref()
-                .and_then(|refs| refs.get(index as usize).copied())
-        })
-        .map(Self)
-        .ok_or_else(|| serde::de::Error::custom("a ViewRef past the view state's refs"))
+impl<'de> Decode<'de> for ViewRef {
+    fn decode(value: Value<'de>) -> Result<Self, Error> {
+        Reference::decode(value).map(|reference| Self(reference.into()))
     }
 }
 
@@ -102,31 +73,48 @@ pub struct EditorView {
     pub state: LatestMap<Uuid, ViewState>,
 }
 
-/// A view state as it is stored: the value's postcard bytes, and the blocks its `ViewRef`s
-/// index. Read and written only through `EditorView::view_state` and `set_view_state`; the
-/// fields are public, and hidden, so a test can store a value that cannot be read.
+/// A view state as it is stored: the value encoded (as an `Option`, so it is a message whatever
+/// the value is), the blocks its `ViewRef`s name in place.
+/// Read and written only through `EditorView::view_state` and `set_view_state`; the field is
+/// public, and hidden, so a test can store a value that cannot be read.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ViewState {
     #[doc(hidden)]
     pub bytes: Vec<u8>,
-    #[doc(hidden)]
-    pub refs: Vec<Uuid>,
 }
 
 impl ViewState {
     fn encode<K: ViewStateKind>(value: &K) -> Result<Self, String> {
-        let (bytes, refs) = with_refs(Vec::new(), || postcard::to_stdvec(value));
-        Ok(Self {
-            bytes: bytes.map_err(|error| error.to_string())?,
-            refs,
-        })
+        let bytes = be_wasm_schema::encode(&Some(value)).map_err(|error| error.to_string())?;
+        Ok(Self { bytes })
     }
 
     fn decode<K: ViewStateKind>(&self) -> Result<K, String> {
-        with_refs(self.refs.clone(), || postcard::from_bytes(&self.bytes))
-            .0
-            .map_err(|error| error.to_string())
+        be_wasm_schema::decode::<Option<K>>(&self.bytes)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "it holds no value".to_owned())
+    }
+
+    /// The blocks its `ViewRef`s name, as they come in it; none if it cannot be read far enough
+    /// to find them.
+    pub fn references(&self) -> Vec<Uuid> {
+        be_wasm_schema::references(Wire::Message, &self.bytes)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Uuid::from)
+            .filter(|id| !id.is_nil())
+            .collect()
+    }
+
+    /// The state with each block it names replaced by what `rewrite` makes of it; none when
+    /// that changes nothing.
+    fn rewritten(&self, rewrite: impl Fn(Uuid) -> Uuid) -> Option<Self> {
+        let bytes = be_wasm_schema::map_references(Wire::Message, &self.bytes, |reference| {
+            rewrite(reference.into()).into()
+        })
+        .ok()?;
+        (bytes != self.bytes).then_some(Self { bytes })
     }
 }
 
@@ -179,15 +167,9 @@ impl EditorView {
             .state
             .iter()
             .filter_map(|(key, state)| {
-                let refs: Vec<Uuid> = state.refs.iter().map(|id| rewrite(*id)).collect();
-                (refs != state.refs).then(|| {
-                    let stamp: Stamp = self.state.next(key, 0, Uuid::nil());
-                    let rewritten = ViewState {
-                        bytes: state.bytes.clone(),
-                        refs,
-                    };
-                    Self::STATE.put(ObjectId::ROOT, key, Some(&rewritten), stamp)
-                })
+                let rewritten = state.rewritten(&rewrite)?;
+                let stamp: Stamp = self.state.next(key, 0, Uuid::nil());
+                Some(Self::STATE.put(ObjectId::ROOT, key, Some(&rewritten), stamp))
             })
             .collect();
         (!edit.0.is_empty()).then_some(edit)
@@ -201,12 +183,7 @@ impl Root for EditorView {
         let mut references: Vec<Uuid> = self
             .content
             .into_iter()
-            .chain(
-                self.state
-                    .values()
-                    .flat_map(|state| state.refs.iter().copied()),
-            )
-            .filter(|id| !id.is_nil())
+            .chain(self.state.values().flat_map(ViewState::references))
             .collect();
         references.sort_unstable();
         references.dedup();

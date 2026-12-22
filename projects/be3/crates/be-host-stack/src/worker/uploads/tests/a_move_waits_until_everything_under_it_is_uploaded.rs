@@ -13,7 +13,11 @@ fn saved(id: Uuid, parent: Option<usize>) -> SavedBlock {
 }
 
 fn edit(block: Uuid) -> Command {
-    Command::Operate(block, Vec::new(), std::time::Instant::now())
+    Command::Operate {
+        block,
+        operation: Vec::new(),
+        at: std::time::Instant::now(),
+    }
 }
 
 fn subjects(commands: Vec<Command>) -> Vec<Option<Uuid>> {

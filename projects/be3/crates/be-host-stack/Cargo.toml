@@ -36,7 +36,6 @@ be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 rusqlite = { workspace = true, features = ["bundled"] }
 futures-util = { workspace = true, features = ["default", "io"] }
 be-sdk-type-host = { path = "../be-sdk-type-host" }
-serde_bytes.workspace = true
 serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 tokio = { workspace = true, features = ["sync"] }
@@ -45,8 +44,6 @@ zeroize.workspace = true
 be-lib-web-push = { path = "../be-lib-web-push" }
 sha2.workspace = true
 imbl = { workspace = true, features = ["serde"] }
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive", "rc"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-host-shipped = { path = "../be-host-shipped" }

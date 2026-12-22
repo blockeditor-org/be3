@@ -4,7 +4,7 @@
 //! The app depends on this crate alone, so it links no rasterizer.
 
 use be_sdk_worker::Worker;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// The rasterizer: a tile, or why it could not be drawn.
 pub const TILES: Worker<Job, Result<TileRaster, String>> = Worker::new("tiles.wasm");
@@ -13,7 +13,8 @@ pub const TILES: Worker<Job, Result<TileRaster, String>> = Worker::new("tiles.wa
 pub const TILE_PIXELS: usize = 512;
 
 /// A tile of the web map pyramid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct TileId {
     pub zoom: u8,
     pub x: u32,
@@ -43,16 +44,17 @@ impl TileId {
 }
 
 /// What the app asks: rasterize `id` from `body`, the tile `source` as the tile source served it.
-#[derive(Serialize, Deserialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub struct Job {
     pub id: TileId,
     pub source: TileId,
-    #[serde(with = "serde_bytes")]
     pub body: Vec<u8>,
 }
 
 /// A label the app draws over a tile, in the tile's pixels.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen)]
 pub struct TileLabel {
     pub text: String,
     pub position: [f32; 2],
@@ -61,9 +63,9 @@ pub struct TileLabel {
 }
 
 /// A rasterized tile: its RGBA pixels, `TILE_PIXELS` square, and its labels.
-#[derive(Serialize, Deserialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub struct TileRaster {
-    #[serde(with = "serde_bytes")]
     pub pixels: Vec<u8>,
     pub labels: Vec<TileLabel>,
 }

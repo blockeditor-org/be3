@@ -605,9 +605,7 @@ impl Op {
 
 /// Why what this device made of a block was set aside among the unsent, short of this account
 /// losing access to it.
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Aside {
     /// The server refused it, with the code it gave (a block it would not make, over a quota
@@ -641,7 +639,8 @@ pub(crate) struct Unsent {
 
 /// Entries set aside because the block's access was refused. Only `Peer::discard_unsent`
 /// deletes anything here.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct UnsentBlock {
     pub block: Uuid,
     pub head: Option<CommitId>,
@@ -653,6 +652,7 @@ pub struct UnsentBlock {
     pub refused: Option<Aside>,
     /// How many local edits a replica of it made that this device keeps and that never became
     /// a commit (`OpenEdits`): discarding drops them too.
+    #[schema(with = u64)]
     pub kept_edits: usize,
     /// Its name as this device has it.
     pub name: Option<String>,

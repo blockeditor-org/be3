@@ -24,7 +24,8 @@ const SCHEMA: &str = "
 /// What the host keeps on the device for the root, as the root handed it over (`be3:root`): how
 /// the displays (`configure-displays`) and the input devices (`configure-input`) are set up, and
 /// what is the root's own (`keep`).
-#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Kept {
     Displays,
     Input,
@@ -42,10 +43,11 @@ impl Kept {
 }
 
 /// A change to the host's state, made to the store's copy at once and kept by its `Keeper`.
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Write {
-    SetSetting(String, Vec<u8>),
-    Keep(Kept, Vec<u8>),
+    SetSetting { key: String, value: Vec<u8> },
+    Keep { kept: Kept, content: Vec<u8> },
 }
 
 impl Write {
@@ -174,14 +176,14 @@ impl Keeper {
 
     pub fn keep(&self, write: &Write) -> Result<(), HostStateError> {
         match write {
-            Write::SetSetting(key, value) => {
+            Write::SetSetting { key, value } => {
                 self.connection.execute(
                     "INSERT INTO host_settings (key, value) VALUES (?1, ?2)
                      ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     params![key, value],
                 )?;
             }
-            Write::Keep(kept, content) => {
+            Write::Keep { kept, content } => {
                 self.connection.execute(
                     "INSERT INTO kept (name, content) VALUES (?1, ?2)
                      ON CONFLICT(name) DO UPDATE SET content = excluded.content",

@@ -7,8 +7,6 @@ license.workspace = true
 
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
-serde.workspace = true
-serde_bytes.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,750 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum AgentChange
+  1 Rotate
+  2 Remove
+
+struct AgentCredentials
+  1 name
+  2 server
+  3 organization
+  4 token
+  5 phrase
+
+newtype Ahead
+
+enum Answered
+  1 Listed
+  2 Previewed
+  3 Restored
+
+enum Asked
+  1 List
+  2 Preview
+  3 Restore
+
+struct Changes
+  1 graph
+  2 contacts
+  3 storage
+  4 stale
+  5 search
+  6 mutes
+  7 blocks
+  8 every_block
+
+enum ChannelNews
+  1 Open
+  2 Closed
+  3 Said
+
+struct Choices
+  1 workspaces
+  2 otherwise
+
+enum Command
+  1 Unsent
+  2 PreviewChild
+  3 Revision
+  4 Thumbnail
+  5 StoreDropped
+  6 ReadStored
+  7 OfStoredFile
+  8 Open
+  9 Close
+  10 Storage
+  11 WantSearches
+  12 Edit
+  13 Operate
+  14 ChangeChild
+  15 FromFile
+  16 Attach
+  17 Detach
+  18 TellMember
+  19 RestartHost
+  20 ReleaseHost
+  21 WantChannels
+  22 TellHost
+  23 FromEditor
+  24 HoldClock
+  25 OfflineChoices
+  26 Reads
+  27 Duplicate
+  28 Seed
+  29 Replace
+  30 Flush
+  31 SealOwed
+  32 History
+  33 Presence
+  34 HearHead
+  35 HearHost
+  36 SendToPeers
+  37 Create
+  38 SetParent
+  39 Define
+  40 SetAccess
+  41 Ban
+  42 TransferOwnership
+  43 AcceptOwnership
+  44 ListAccess
+  45 ShareLink
+  46 ListNames
+  47 SetMute
+  48 ReadHead
+  49 Export
+  50 PlainFile
+  51 FileOfContent
+  52 Import
+  53 Version
+  54 WatchVersion
+  55 UnwatchVersion
+  56 ApprovePairing
+  57 DismissPairing
+  58 Contact
+  59 Leave
+  60 Members
+  61 Push
+  62 Invitations
+  63 CreateAgent
+  64 CreateBlockAgent
+  65 BlockAgent
+  66 Sync
+
+struct Command#AcceptOwnership
+  1 block
+  2 reply
+
+struct Command#ApprovePairing
+  1 from
+  2 code
+  3 reply
+
+struct Command#Attach
+  1 block
+  2 content_type
+  3 editor
+  4 editable
+
+struct Command#Ban
+  1 block
+  2 account
+  3 reply
+
+struct Command#BlockAgent
+  1 agent
+  2 change
+
+struct Command#ChangeChild
+  1 block
+  2 content_type
+  3 change
+  4 copying
+  5 reply
+
+struct Command#Create
+  1 block
+  2 content_type
+  3 parent
+  4 metadata
+  5 content
+  6 owner_only
+
+struct Command#CreateAgent
+  1 name
+  2 reply
+
+struct Command#CreateBlockAgent
+  1 block
+  2 name
+  3 reply
+
+struct Command#Define
+  1 block
+  2 changes
+
+struct Command#Detach
+  1 block
+  2 editor
+
+struct Command#Duplicate
+  1 from
+  2 to
+  3 content_type
+  4 metadata
+
+struct Command#Edit
+  1 number
+  2 edits
+
+struct Command#Export
+  1 block
+  2 reply
+
+struct Command#FileOfContent
+  1 content_type
+  2 content
+  3 name
+  4 reply
+
+struct Command#FromEditor
+  1 block
+  2 editor
+  3 app
+  4 bytes
+  5 at
+
+struct Command#FromFile
+  1 block
+  2 content_type
+  3 name
+  4 bytes
+
+struct Command#HearHead
+  1 block
+  2 head
+
+struct Command#HearHost
+  1 block
+  2 host
+  3 joined
+
+struct Command#History
+  1 block
+  2 redo
+
+struct Command#Leave
+  1 block
+  2 reply
+
+struct Command#ListAccess
+  1 block
+  2 reply
+
+struct Command#ListNames
+  1 block
+  2 reply
+
+struct Command#OfStoredFile
+  1 name
+  2 part
+  3 reply
+
+struct Command#Open
+  1 block
+  2 content_type
+  3 owned
+
+struct Command#Operate
+  1 block
+  2 operation
+  3 at
+
+struct Command#PlainFile
+  1 block
+  2 reply
+
+struct Command#Presence
+  1 block
+  2 kind
+  3 value
+
+struct Command#PreviewChild
+  1 alias
+  2 source
+  3 content_type
+
+struct Command#ReadHead
+  1 block
+  2 commit
+  3 reply
+
+struct Command#ReadStored
+  1 part
+  2 reply
+
+struct Command#Reads
+  1 kind
+  2 layers
+
+struct Command#Replace
+  1 block
+  2 content_type
+  3 content
+
+struct Command#Revision
+  1 block
+  2 request
+  3 reply
+
+struct Command#Seed
+  1 block
+  2 content_type
+  3 content
+
+struct Command#SendToPeers
+  1 block
+  2 to
+  3 channel
+  4 payload
+
+struct Command#SetAccess
+  1 block
+  2 account
+  3 access
+  4 reply
+
+struct Command#SetMute
+  1 block
+  2 mode
+  3 reply
+
+struct Command#SetParent
+  1 block
+  2 parent
+
+struct Command#ShareLink
+  1 block
+  2 change
+
+struct Command#StoreDropped
+  1 block
+  2 writer
+  3 chunk
+  4 last
+  5 reply
+
+struct Command#TellHost
+  1 block
+  2 payload
+
+struct Command#TellMember
+  1 block
+  2 said
+
+struct Command#Thumbnail
+  1 block
+  2 request
+  3 reply
+
+struct Command#TransferOwnership
+  1 block
+  2 account
+  3 reply
+
+struct Command#Unsent
+  1 block
+  2 restore
+
+struct Command#Version
+  1 block
+  2 command
+
+struct Command#WantSearches
+  1 owner
+  2 searches
+
+struct Comparison
+  1 block
+  2 ours
+  3 theirs
+  4 error
+
+enum ContactCommand
+  1 Link
+  2 Open
+  3 Accept
+  4 Remove
+  5 PreviewShare
+  6 OpenShare
+
+struct ContactCommand#Accept
+  1 code
+  2 reply
+
+struct ContactCommand#Link
+  1 offer
+  2 reply
+
+struct ContactCommand#Open
+  1 code
+  2 reply
+
+struct ContactCommand#OpenShare
+  1 code
+  2 expected
+  3 reply
+
+struct ContactCommand#PreviewShare
+  1 code
+  2 reply
+
+struct Content
+  1 content_type
+  2 bytes
+  3 revision
+
+struct Dropped
+  1 child
+  2 parent
+  3 by
+
+enum Edit
+  1 Create
+  2 Node
+  3 Placing
+  4 Parent
+  5 Define
+  6 Derive
+  7 Want
+  8 Stage
+  9 ShowStaged
+  10 Alias
+  11 Requested
+  12 Release
+  13 Collected
+  14 Compare
+  15 StopComparing
+  16 Compared
+  17 KeepFailed
+  18 Dismiss
+  19 TookFrames
+  20 TookMemberNews
+  21 TookChannelNews
+
+struct Edit#Alias
+  1 root
+  2 block
+  3 id
+
+struct Edit#Compared
+  1 block
+  2 theirs
+  3 shown
+
+struct Edit#Define
+  1 block
+  2 metadata
+  3 derived
+
+struct Edit#Derive
+  1 block
+  2 derived
+
+struct Edit#KeepFailed
+  1 block
+  2 error
+
+struct Edit#Parent
+  1 block
+  2 parent
+
+struct Edit#Placing
+  1 block
+  2 placing
+
+struct Edit#Stage
+  1 block
+  2 content_type
+  3 bytes
+
+struct Edit#TookChannelNews
+  1 block
+  2 upto
+
+struct Edit#TookFrames
+  1 editor
+  2 upto
+
+struct Edit#TookMemberNews
+  1 block
+  2 upto
+
+struct Edit#Want
+  1 owner
+  2 queries
+
+enum Fetch
+  1 Wanted
+  2 Fetching
+  3 Loaded
+  4 Failed
+
+struct Frame
+  1 number
+  2 block
+  3 bytes
+
+struct GraphDelta
+  1 revision
+  2 nodes
+  3 wants
+  4 listings
+  5 heard
+  6 pending
+  7 unpublished
+  8 derived
+  9 referenced
+  10 read
+  11 unreadable
+  12 reported
+  13 placing
+  14 organization_settings
+  15 owner_offers
+
+struct Handed
+  1 update
+  2 changes
+  3 answers
+  4 notices
+  5 check
+
+struct History
+  1 can_undo
+  2 can_redo
+  3 restarted_at
+  4 lost_edits
+
+enum InvitationsCommand
+  1 Create
+  2 List
+  3 Revoke
+
+struct InvitationsCommand#Revoke
+  1 link
+  2 reply
+
+struct Invite
+  1 id
+  2 inviter
+  3 link
+  4 state
+  5 accepter
+  6 created
+  7 expires
+  8 opened
+  9 ended
+
+struct Kept
+  1 header
+  2 picture
+  3 current
+
+struct KnownKind
+  1 frozen
+  2 schema
+  3 blank
+  4 derived
+  5 reads
+
+struct Listed
+  1 members
+  2 fetch
+  3 again
+  4 answered
+  5 kept
+
+enum Listing
+  1 Children
+  2 Deleted
+  3 Shared
+  4 Backrefs
+  5 Block
+  6 References
+  7 OpenSettings
+
+struct MapDelta
+  1 put
+  2 removed
+
+struct MemberList
+  1 members
+  2 unsigned
+
+enum MemberNews
+  1 Joined
+  2 Said
+  3 Left
+
+struct MemberNews#Joined
+  1 member
+  2 account
+  3 level
+
+struct MemberNews#Said
+  1 member
+  2 payload
+
+newtype Members
+
+enum MembersCommand
+  1 List
+  2 SetRole
+  3 Remove
+
+struct MembersCommand#Remove
+  1 account
+  2 reply
+
+struct MembersCommand#SetRole
+  1 account
+  2 role
+  3 reply
+
+struct NewsDelta
+  1 news
+  2 held
+  3 queued
+
+struct Node
+  1 id
+  2 content_type
+  3 author
+  4 parent
+  5 access
+  6 references
+  7 metadata
+  8 head
+  9 locked
+  10 held
+  11 sets_access
+  12 size
+  13 tree_size
+  14 changed
+  15 entry
+  16 unread
+
+enum Notice
+  1 Report
+  2 Refused
+  3 Account
+
+enum Owner
+  1 Host
+  2 Open
+  3 Search
+  4 Version
+  5 Organization
+  6 Editor
+  7 Root
+
+struct PairingRequest
+  1 from
+  2 device
+  3 message
+
+struct Preview
+  1 source
+  2 root
+  3 content
+  4 released
+  5 requested
+
+enum PushCommand
+  1 Key
+  2 Register
+  3 Unregister
+  4 Open
+
+struct PushCommand#Open
+  1 message
+  2 reply
+
+struct PushCommand#Register
+  1 endpoint
+  2 reply
+
+struct PushCommand#Unregister
+  1 address
+  2 reply
+
+enum Query
+  1 Roots
+  2 Detached
+  3 Shared
+  4 Children
+  5 References
+  6 Backrefs
+  7 Parents
+  8 Block
+  9 Subtree
+  10 OpenSettings
+  11 OwnerOffers
+
+struct Read
+  1 kept
+  2 source
+
+struct SearchAsk
+  1 text
+  2 within
+
+struct SearchHit
+  1 block
+  2 key
+  3 snippet
+  4 matches
+
+struct Searched
+  1 hits
+  2 complete
+
+struct SetDelta
+  1 added
+  2 removed
+
+enum ShareLinkCommand
+  1 List
+  2 Make
+  3 Revoke
+
+struct ShareLinkCommand#Make
+  1 access
+  2 admits
+  3 reply
+
+struct ShareLinkCommand#Revoke
+  1 link
+  2 reply
+
+struct SharePreview
+  1 organization
+  2 organization_name
+  3 block
+  4 name
+  5 access
+  6 guest
+
+struct Staged
+  1 content_type
+  2 bytes
+
+enum ThumbnailAnswer
+  1 Read
+  2 Written
+
+enum ThumbnailAsk
+  1 Read
+  2 Write
+
+struct ThumbnailAsk#Write
+  1 source
+  2 app
+  3 width
+  4 height
+  5 picture
+
+struct UnlistedHeld
+  1 listing
+  2 blocks
+  3 sequence
+  4 stale
+
+enum Update
+  1 Whole
+  2 Changed
+
+struct VersionState
+  1 revision
+  2 status

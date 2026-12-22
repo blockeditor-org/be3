@@ -14,9 +14,8 @@ use crate::diff::Diff;
 
 /// What the mirror reads from the server: a listing (`be_block_protocol::Listing`), or one
 /// block's own summary.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Listing {
     Children(BlockParent),
     Deleted,
@@ -42,7 +41,8 @@ impl Listing {
     }
 }
 
-#[derive(Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 #[cfg_attr(not(test), derive(Clone))]
 pub struct Node {
     pub id: Uuid,
@@ -147,7 +147,8 @@ pub struct Scope {
     pub mask: u128,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Query {
     Roots,
     Detached,
@@ -164,9 +165,8 @@ pub enum Query {
     OwnerOffers,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Deserialize, serde::Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Owner {
     Host,
     Open,
@@ -179,7 +179,8 @@ pub enum Owner {
     Root,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 enum Fetch {
     #[default]
     Wanted,
@@ -188,8 +189,25 @@ enum Fetch {
     Failed(String),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+/// A listing's members as they travel.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct Members(Vec<Uuid>);
+
+impl be_wasm_schema::Via<imbl::OrdSet<Uuid>> for Members {
+    fn to(members: &imbl::OrdSet<Uuid>) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Self(members.iter().copied().collect()))
+    }
+
+    fn into_value(self) -> Result<imbl::OrdSet<Uuid>, be_wasm_schema::Error> {
+        Ok(self.0.into_iter().collect())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 struct Listed {
+    #[schema(with = Members)]
     members: imbl::OrdSet<Uuid>,
     fetch: Fetch,
     /// Asked for again while a fetch was under way, whose answer may be from before the change
@@ -255,7 +273,7 @@ impl Known<'_> {
     }
 }
 
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Graph {
     /// Counts the changes to the mirror, for the stack's own work to tell whether it moved;
     /// the host hears of each one as a change notice (`Changes::graph`).
@@ -269,33 +287,26 @@ pub struct Graph {
     heard: imbl::OrdMap<Uuid, u64>,
     pending: imbl::OrdMap<Uuid, u32>,
     /// The entry points followed, which only the worker reads.
-    #[serde(skip)]
     follows: imbl::OrdMap<Uuid, Follow>,
     /// Entry points no node lies in any more, to unfollow.
-    #[serde(skip)]
     unfollowed: Vec<Uuid>,
     /// The blocks held that this account may only know exist, each followed as a block it
     /// knows of (`Peer::follow_known`), since no tree tells of them; true once the follow was
     /// asked on this connection.
-    #[serde(skip)]
     known: imbl::OrdMap<Uuid, bool>,
     /// Blocks followed as known that no longer are (viewable now, or gone), to unfollow.
-    #[serde(skip)]
     unknown: Vec<Uuid>,
     /// Blocks made here that the drain has not sent yet (`made`): no listing the server answers
     /// can hold one, so it stays a member of the listings it belongs in until the drain sends
     /// its creation (`relist_around`), and they are asked for again.
     unpublished: imbl::OrdSet<Uuid>,
     /// Nodes added, changed or removed since the worker last took them (`take_nodes_moved`).
-    #[serde(skip)]
     nodes_moved: imbl::OrdSet<Uuid>,
     /// The same, since the unread counts last took them (`take_to_count`).
-    #[serde(skip)]
     to_count: imbl::OrdSet<Uuid>,
     /// Nodes a change copied because a `Seen` handed over still shared them (`node_mut`), for a
     /// test to count.
     #[cfg(test)]
-    #[serde(skip)]
     pub(crate) copied_on_write: u64,
     derived: imbl::OrdMap<Uuid, Entries>,
     referenced: imbl::OrdMap<Uuid, Vec<Uuid>>,
@@ -304,16 +315,13 @@ pub struct Graph {
     /// head takes them, since no summary names them.
     read: imbl::OrdMap<Uuid, (CommitId, Vec<Uuid>)>,
     /// Blocks whose head's references the worker is reading (`take_to_read`).
-    #[serde(skip)]
     reading: imbl::OrdSet<Uuid>,
     /// Whether a node, a want or a read changed since `take_to_read` last looked, so a pass of
     /// the worker with nothing new to read does not scan the nodes.
-    #[serde(skip)]
     to_read_changed: bool,
     /// Reads of a head that failed for a reason that may pass (a fetch cut off, a timeout), with
     /// how many times, and whether it waits for the next answer from the server (a listing or a
     /// tree's page) before it is tried again: at `READ_ATTEMPTS` it is `unreadable`.
-    #[serde(skip)]
     retrying: HashMap<Uuid, Retry>,
     /// Heads whose references could not be read (offline and not kept on this device, or not
     /// opened by a key yet): not read again at that head until a new connection (`relist_all`)
@@ -328,16 +336,13 @@ pub struct Graph {
     /// The last children whose parent's references took them in (`placed`), with that parent,
     /// so a child that drops out of them again while it still names the parent is noticed
     /// (`dropped`): a block that then reads as deleted.
-    #[serde(skip)]
     placed_recently: std::collections::VecDeque<(Uuid, Uuid)>,
     /// Children that dropped out of their parent's references after they were placed there, for
     /// the worker to log with what it knows of the parent (`take_dropped`).
-    #[serde(skip)]
     dropped: Vec<Dropped>,
     /// Blocks a listing's answer left out while this device held them as belonging there, for
     /// the worker to log (`take_unlisted_held`): what makes a list show one entry fewer than it
     /// should.
-    #[serde(skip)]
     unlisted_held: Vec<UnlistedHeld>,
     /// The open organization's settings block (`be_block::organization_settings`), which lies
     /// at the root but is no root block: the server's `Children(Root)` leaves it out, and so do
@@ -351,7 +356,8 @@ pub struct Graph {
 
 /// What the page reads of the graph, by what changed (`diff::Diff`). What only the worker
 /// reads, the moved nodes it works reach out again for and what it logs, stays behind.
-#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[derive(Default, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct GraphDelta {
     revision: Option<u64>,
     nodes: Option<<imbl::OrdMap<Uuid, Arc<Node>> as Diff>::Delta>,
@@ -604,7 +610,8 @@ const PLACED_REMEMBERED: usize = 64;
 
 /// A child that dropped out of its parent's references after they had taken it in, while it
 /// still names that parent: it reads as deleted (`Graph::dropped`).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Dropped {
     pub child: Uuid,
     pub parent: Uuid,
@@ -615,7 +622,8 @@ pub struct Dropped {
 /// Blocks the server's answer to a listing left out while this device held each as belonging
 /// in it, with the sequence the answer was read at and whether it answered a request made
 /// before a change asked for the listing again.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct UnlistedHeld {
     pub listing: Listing,
     pub blocks: Vec<Uuid>,

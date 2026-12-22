@@ -90,8 +90,8 @@ The worker's state is `Shared` (`worker.rs`); the part of it the host's synchron
 `lib.rs` read (the graph mirror, open blocks' content, histories and descriptions, version
 statuses, status counts, contacts, pairing, conflicts, search answers, editors' frames) is its
 `seen: Seen` (`seen.rs`), and `Shared` derefs to it. The host never locks `Shared`: the
-worker hands `Seen` over in bytes (postcard), the whole of it first and then each time what
-changed since the last (`seen::Update`, `diff.rs`), onto a lock-free stack (`Handover`) the
+worker hands `Seen` over in bytes (be-wasm-schema's), the whole of it first (as what changed from an
+empty one) and then each time what changed since the last (`seen::Update`, `diff.rs`), onto a lock-free stack (`Handover`) the
 host takes every update from at once (`take_updates`), and applies in order to its copy.
 Past 64 updates or 4 MiB the host has not taken (a hidden tab runs no frames), the worker
 swaps its whole `Seen` in for them (`Handover::replace`). Neither side waits on the other, as the web's page must not (projects/be3/decisions/the_web_page_never_waits.md). The large
@@ -142,7 +142,7 @@ a `Seen` says the worker applied it (`edits_applied`), the host lays it over eac
 takes, quietly (`changes::quietly`): the host heard of it when it made it.
 Everything else the host asks for is a command;
 `Seen::done` against the commands sent is what is pending. A command is data: the host sends
-it as its bytes (`worker::CommandPost`, postcard) and the worker decodes it as it takes it
+it as its bytes (`worker::CommandPost`) and the worker decodes it as it takes it
 (`worker::Commands`), so nothing in one is a pointer or a callback. A reply is a number
 (`replies::Reply`): the host keeps what it calls back in its stack (`replies::expect`,
 `Stack::waiting`), and the worker answers with the answer's bytes in an update, or drops it
@@ -150,7 +150,7 @@ unanswered, which drops what waits on it; what still waits when the stack stops 
 With no stack running, a command with a reply is answered at once with its refusal
 (`replies::Refusal`: "Open an organization first." for a `Result`), so nothing waits on a stack
 that is not there. A
-`Seen` encodes the same way (`Seen::encode`). What only the worker's `Peer`
+`Seen` crosses as bytes too. What only the worker's `Peer`
 can say is worked out into `Seen` too: offline, which blocks are out of reach
 (`Seen::out_of_reach`, worked out again only for the nodes that moved and the blocks the worker let go of, `Shared::refresh_reach`), so the host holds neither
 the `Peer` nor the connection; stopping drops a oneshot (`Inbox::stopped`) on which the

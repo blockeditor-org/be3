@@ -1509,7 +1509,8 @@ impl Open {
 
 /// An open block that owes a seal, and what its seal may be waiting on: what a host names when
 /// it stays busy sealing.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Owing {
     pub block: Uuid,
     pub content_type: Uuid,
@@ -1532,6 +1533,7 @@ pub struct Owing {
     /// Whether an editor sent it something its module has not reported on yet.
     pub unreported: bool,
     /// Publishes of it not yet answered.
+    #[schema(with = u64)]
     pub publishing: usize,
     pub joining: bool,
     /// While its rejoin's answer is held because no seal can take the journaled edits it would

@@ -1073,7 +1073,7 @@ impl stack::Guest for Stack {
     }
 
     fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<ThumbnailRead> {
-        use crate::thumbnails::{Answered, Asked};
+        use crate::thumbnails::{ThumbnailAnswer, ThumbnailAsk};
         let block = Uuid::from_bytes(block);
         // An editor of it open here draws it live: what that shows may be ahead of any picture
         // kept. (Not content still held: a replica closes some time after its last editor
@@ -1082,10 +1082,10 @@ impl stack::Guest for Stack {
             return Box::pin(async { ThumbnailRead::Live });
         }
         let read = answered(&self.0, |reply| {
-            crate::thumbnails::request(block, Asked::Read, move |answer| {
+            crate::thumbnails::request(block, ThumbnailAsk::Read, move |answer| {
                 reply(match answer {
-                    Answered::Read(read) => read,
-                    Answered::Written(_) => Err("a write answered a read".to_owned()),
+                    ThumbnailAnswer::Read(read) => read,
+                    ThumbnailAnswer::Written(_) => Err("a write answered a read".to_owned()),
                 });
             });
         });
@@ -1115,8 +1115,8 @@ impl stack::Guest for Stack {
         height: u32,
         picture: Vec<u8>,
     ) -> LocalFuture<Result<(), String>> {
-        use crate::thumbnails::{Answered, Asked};
-        let asked = Asked::Write {
+        use crate::thumbnails::{ThumbnailAnswer, ThumbnailAsk};
+        let asked = ThumbnailAsk::Write {
             source,
             app,
             width,
@@ -1126,8 +1126,8 @@ impl stack::Guest for Stack {
         answered(&self.0, |reply| {
             crate::thumbnails::request(Uuid::from_bytes(block), asked, move |answer| {
                 reply(match answer {
-                    Answered::Written(written) => written,
-                    Answered::Read(_) => Err("a read answered a write".to_owned()),
+                    ThumbnailAnswer::Written(written) => written,
+                    ThumbnailAnswer::Read(_) => Err("a read answered a write".to_owned()),
                 });
             });
         })

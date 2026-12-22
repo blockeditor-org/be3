@@ -1,0 +1,30 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Held
+  1 settings
+  2 retired input_settings
+  3 retired display_settings
+  4 retired remapper
+  5 kept
+
+enum Kept
+  1 Displays
+  2 Input
+  3 Root
+
+enum Write
+  1 SetSetting
+  2 retired SetInputSettings
+  3 retired SetDisplaySettings
+  4 retired SetRemapper
+  5 Keep
+
+struct Write#Keep
+  1 kept
+  2 content
+
+struct Write#SetSetting
+  1 key
+  2 value

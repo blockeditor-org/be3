@@ -27,9 +27,9 @@ fn news_is_taken_by_number_and_an_update_carries_only_what_changed() {
     let before = queue.clone();
     queue.push(one, 1000);
     let delta = NewsQueue::diff(&before, &queue).expect("the queue changed");
-    let sent = postcard::to_allocvec(&delta).expect("the delta encodes");
+    let sent = be_wasm_schema::encode(&delta).expect("the delta encodes");
     assert!(
-        sent.len() < 64,
+        sent.len() < 160,
         "the delta carried {} bytes for one news",
         sent.len()
     );

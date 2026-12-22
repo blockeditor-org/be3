@@ -25,8 +25,9 @@ use super::{
 };
 
 /// What is asked of a block's thumbnail.
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
-pub enum Asked {
+#[derive(Clone, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum ThumbnailAsk {
     /// Its picture, if it has one, whether it still shows the block's content, and that
     /// content's `source` now, which a picture drawn from here on shows at least.
     Read,
@@ -43,14 +44,16 @@ pub enum Asked {
     },
 }
 
-#[derive(Debug, serde::Deserialize, serde::Serialize)]
-pub enum Answered {
+#[derive(Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum ThumbnailAnswer {
     Read(Result<Read, String>),
     Written(Result<(), String>),
 }
 
 /// What a read of a block's thumbnail answers.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Read {
     /// Its kept thumbnail, if it has one.
     pub kept: Option<Kept>,
@@ -60,7 +63,8 @@ pub struct Read {
 }
 
 /// A block's thumbnail as it is kept.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Kept {
     pub header: ThumbnailHeader,
     /// The picture, as PNG.
@@ -78,11 +82,15 @@ pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbn
 /// would land under; the picture shown meanwhile is the live one.
 pub const BEING_EDITED: &str = "the block has edits not saved yet";
 
-pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send + 'static) {
+pub fn request(
+    block: Uuid,
+    request: ThumbnailAsk,
+    reply: impl FnOnce(ThumbnailAnswer) + Send + 'static,
+) {
     let refused = crate::replies::NO_STACK.to_owned();
     let refusal = match &request {
-        Asked::Read => Answered::Read(Err(refused)),
-        Asked::Write { .. } => Answered::Written(Err(refused)),
+        ThumbnailAsk::Read => ThumbnailAnswer::Read(Err(refused)),
+        ThumbnailAsk::Write { .. } => ThumbnailAnswer::Written(Err(refused)),
     };
     super::send(Command::Thumbnail {
         block,
@@ -91,16 +99,18 @@ pub fn request(block: Uuid, request: Asked, reply: impl FnOnce(Answered) + Send 
     });
 }
 
-/// Answers a read (`Asked::Read`), which needs only the peer, beside the loop.
+/// Answers a read (`ThumbnailAsk::Read`), which needs only the peer, beside the loop.
 pub(super) async fn read_only(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
-    request: Asked,
-) -> Answered {
+    request: ThumbnailAsk,
+) -> ThumbnailAnswer {
     match request {
-        Asked::Read => Answered::Read(read(peer, shared, block).await),
-        Asked::Write { .. } => Answered::Written(Err("a write is no read".to_owned())),
+        ThumbnailAsk::Read => ThumbnailAnswer::Read(read(peer, shared, block).await),
+        ThumbnailAsk::Write { .. } => {
+            ThumbnailAnswer::Written(Err("a write is no read".to_owned()))
+        }
     }
 }
 
@@ -111,10 +121,10 @@ pub(super) async fn run(
     shared: &Arc<Mutex<Shared>>,
     tasks: &Tasks,
     block: Uuid,
-    request: Asked,
-) -> Answered {
+    request: ThumbnailAsk,
+) -> ThumbnailAnswer {
     match request {
-        Asked::Write {
+        ThumbnailAsk::Write {
             source,
             app,
             width,
@@ -128,7 +138,9 @@ pub(super) async fn run(
                 width,
                 height,
             };
-            Answered::Written(write(peer, replicas, shared, tasks, block, header, picture).await)
+            ThumbnailAnswer::Written(
+                write(peer, replicas, shared, tasks, block, header, picture).await,
+            )
         }
         read => read_only(peer, shared, block, read).await,
     }

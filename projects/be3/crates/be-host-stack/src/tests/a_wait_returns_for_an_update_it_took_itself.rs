@@ -10,7 +10,8 @@ fn a_wait_returns_for_an_update_it_took_itself() {
     harness.connect();
     take_updates_in_frame();
     let handover = with_stack(|stack| Arc::clone(&stack.handover)).expect("the stack is running");
-    handover.put(postcard::to_stdvec(&seen::Told::default().handed()).expect("an update encodes"));
+    handover
+        .put(be_wasm_schema::encode(&seen::Told::default().handed()).expect("an update encodes"));
 
     let asked = std::cell::Cell::new(0);
     take_updates_or_wait("an update past the one put", || {

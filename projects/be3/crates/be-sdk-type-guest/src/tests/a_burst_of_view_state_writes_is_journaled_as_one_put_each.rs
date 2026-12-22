@@ -1,16 +1,18 @@
 use be_block_content::{EditorView, EditorViewContent, ViewStateKind};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 use super::*;
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Scrolled(u32);
 
 impl ViewStateKind for Scrolled {
     const ID: Uuid = Uuid::from_u128(1);
 }
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Caret(u32);
 
 impl ViewStateKind for Caret {

@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::{AccountRecords, ClientError, connection::Connection, peer::account_block::answered};
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Contact {
     pub account: Uuid,
     /// The name and email on the card this account verified, never the server's row, which
@@ -37,7 +38,8 @@ pub struct Contact {
 }
 
 /// What was wrong with the record the server served for a contact this device had pinned.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Mismatch {
     /// An older record, as a server bringing back a key the contact replaced would serve.
     Older,
@@ -68,10 +70,7 @@ impl Contact {
 /// card, and when it was verified or its key last changed, a sequence that only grows. The server
 /// cannot read or make one; what it can do is serve an older version of the block, so each device
 /// pins the newest record it has seen and refuses any older (projects/be3/guides/blocks/keys.md, "Contacts").
-/// Kept in be-wasm-schema's format; serde stays for be-host-stack's state, not yet moved.
-#[derive(
-    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct OwnContact {
     pub card: ContactCard,

@@ -68,7 +68,7 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     assert_eq!(kept.head, entries.last().unwrap().hash());
 
     // The device keeps it, as the refs database does, and reads it back.
-    let kept: Checked = postcard::from_bytes(&postcard::to_stdvec(&kept).unwrap()).unwrap();
+    let kept: Checked = be_wasm_schema::decode(&be_wasm_schema::encode(&kept).unwrap()).unwrap();
     let appended = grants(&creator, creator_id, block, reader, kept.head, LENGTH, 1);
     let grown: Vec<Entry> = entries.iter().chain(&appended).cloned().collect();
     let mut resumed = None;

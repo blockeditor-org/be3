@@ -220,7 +220,7 @@ fn paste_into_folder(
         }],
     };
     fixture.test.step(vec![Input::Paste(
-        be_sdk_beui::beui::clipboard::ClipFormat::encode(&copied),
+        be_sdk_beui::beui::clipboard::ClipFormat::to_item(&copied),
     )]);
     fixture.settle();
     let asked = fixture

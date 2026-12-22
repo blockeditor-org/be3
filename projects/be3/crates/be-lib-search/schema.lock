@@ -1,0 +1,71 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct ChunkRef
+  1 first
+  2 part
+
+struct Commit
+  1 time
+  2 id
+
+struct DocId
+  1 block
+  2 key
+
+struct Document
+  1 doc
+  2 commit
+  3 lengths
+
+struct Entry
+  1 doc
+  2 commit
+  3 indexed
+  4 source
+  5 digest
+  6 place
+  7 partial
+
+struct Index
+  1 watermark
+  2 segments
+  3 retired
+  4 removed_blocks
+  5 table
+
+struct Meta
+  1 id
+  2 docs
+  3 deleted
+  4 lengths
+  5 firsts
+  6 max_df
+  7 blocks
+  8 deletions
+
+enum PartKind
+  1 Dictionary
+  2 Postings
+  3 Positions
+  4 Documents
+  5 Deletions
+  6 Table
+
+struct PartName
+  1 origin
+  2 kind
+
+struct Place
+  1 segment
+  2 local
+
+struct RemovedBlock
+  1 block
+  2 commit
+  3 at
+
+struct Retired
+  1 id
+  2 at

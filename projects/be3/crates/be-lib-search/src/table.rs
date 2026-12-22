@@ -1,15 +1,15 @@
 //! The document table: entries sorted by document, in chunks of at most
 //! `CHUNK` entries, each a part named in the header with its first document.
 
+use be_wasm_schema::Schema;
 use std::collections::{BTreeMap, BTreeSet};
-
-use serde::{Deserialize, Serialize};
 
 use crate::{DocId, Entry, Error, Id, PartKind, PartName, Parts, Written};
 
 const CHUNK: usize = 256;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct ChunkRef {
     pub(crate) first: DocId,
     pub(crate) part: PartName,
@@ -17,7 +17,7 @@ pub(crate) struct ChunkRef {
 
 pub(crate) async fn read_chunk(parts: &impl Parts, chunk: &ChunkRef) -> Result<Vec<Entry>, Error> {
     let bytes = parts.read(&chunk.part, 0..u64::MAX).await?;
-    postcard::from_bytes(&bytes).map_err(|_| Error::Corrupt("table chunk"))
+    be_wasm_schema::decode(&bytes).map_err(|_| Error::Corrupt("table chunk"))
 }
 
 /// Writes `entries` (sorted) as new chunks named under `origin`, numbering
@@ -38,7 +38,7 @@ pub(crate) fn write_chunks(
             *next += 1;
             written.added.push((
                 part,
-                postcard::to_allocvec(chunk).expect("a table chunk encodes"),
+                be_wasm_schema::encode(chunk).expect("a table chunk encodes"),
             ));
             ChunkRef {
                 first: chunk[0].doc.clone(),

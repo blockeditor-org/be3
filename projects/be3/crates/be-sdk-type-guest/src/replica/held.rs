@@ -267,7 +267,7 @@ pub(super) struct HeardHeld {
     pub(super) origin: u64,
     pub(super) from: u64,
     pub(super) to: u64,
-    pub(super) operations: Vec<serde_bytes::ByteBuf>,
+    pub(super) operations: Vec<Vec<u8>>,
     pub(super) commits_through: Option<u64>,
 }
 
