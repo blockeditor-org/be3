@@ -195,12 +195,15 @@ impl beui::native::Program for ModuleProgram {
         beui::native::with_reactive_scope(document, || {});
         let drags = self.drags.get_or_insert_with(|| {
             let registry = Rc::clone(&module.registry);
-            Drags::of(document, views.clone(), move |window| registry.view_in(window))
+            Drags::of(document, views.clone(), move |window| {
+                registry.view_in(window)
+            })
         });
         let mut hosts: Vec<(EditorInstanceId, EditorHost)> = Vec::new();
         for (instance, shown) in module.registry.shown.borrow().iter() {
             hosts.push((*instance, shown.host()));
         }
+        drags.let_go_of_closed(document, |instance| module.shown(instance).is_some());
         for (instance, host) in &hosts {
             let modifiers = context.input(|input| input.modifiers);
             drags.hear(document, *instance, host, modifiers, |view| {

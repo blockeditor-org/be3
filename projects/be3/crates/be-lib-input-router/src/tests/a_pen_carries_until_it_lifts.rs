@@ -13,7 +13,7 @@ fn a_pen_carries_until_it_lifts() {
         &test,
         pen(PenPhase::Down(PointerButton::Primary), 250.0, 250.0),
     );
-    router.start_drag(&test, EDITOR, Pointer::Pen);
+    router.start_drag(&test, Pointer::Pen);
     router.route(&test, pen(PenPhase::Move, 150.0, 150.0));
     assert_eq!(router.carried_at(), Some(pos2(150.0, 150.0)));
     assert_eq!(

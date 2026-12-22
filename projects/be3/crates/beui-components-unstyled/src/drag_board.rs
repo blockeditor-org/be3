@@ -311,7 +311,11 @@ impl Driver for Board {
     }
 
     fn release(&self, pointer: PointerId, cancelled: bool, _order: Order) {
-        self.put_down(pointer, !cancelled);
+        let end = match cancelled {
+            true => sites::End::PutDown,
+            false => sites::End::Dropped,
+        };
+        self.end(pointer, end);
     }
 
     fn cancel(&self) -> bool {
@@ -338,7 +342,7 @@ impl Driver for Board {
             .find(|placing| placing.id == carry)
             .map(|placing| placing.pointer);
         if let Some(pointer) = pointer {
-            Board::put_down(self, pointer, false);
+            self.end(pointer, sites::End::PutDown);
         }
     }
 

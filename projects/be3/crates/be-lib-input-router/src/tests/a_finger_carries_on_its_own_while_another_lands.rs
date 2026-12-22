@@ -10,11 +10,11 @@ fn a_finger_carries_on_its_own_while_another_lands() {
     });
     router.route(&test, touch(1, TouchPhase::Start, 250.0, 250.0));
     assert!(
-        router.start_drag(&test, EDITOR, Pointer::Mouse).is_empty(),
+        router.start_drag(&test, Pointer::Mouse).is_empty(),
         "the mouse holds no press"
     );
     assert_eq!(
-        router.start_drag(&test, EDITOR, first),
+        router.start_drag(&test, first),
         vec![
             Routed::Input {
                 target: EDITOR,
@@ -50,7 +50,10 @@ fn a_finger_carries_on_its_own_while_another_lands() {
     );
     assert_eq!(router.carried_at(), Some(pos2(150.0, 150.0)));
     router.route(&test, touch(2, TouchPhase::End, 260.0, 260.0));
-    assert!(router.carrying(), "the other finger's release drops nothing");
+    assert!(
+        router.carrying(),
+        "the other finger's release drops nothing"
+    );
     assert_eq!(
         router.route(&test, touch(1, TouchPhase::End, 150.0, 150.0)),
         vec![Routed::Drag {
@@ -64,7 +67,7 @@ fn a_finger_carries_on_its_own_while_another_lands() {
     assert!(!router.carrying());
 
     router.route(&test, touch(1, TouchPhase::Start, 250.0, 250.0));
-    router.start_drag(&test, EDITOR, first);
+    router.start_drag(&test, first);
     assert_eq!(
         router.route(&test, touch(1, TouchPhase::Cancel, 250.0, 250.0)),
         vec![Routed::Drag {

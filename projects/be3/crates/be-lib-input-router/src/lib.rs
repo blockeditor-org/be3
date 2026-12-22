@@ -813,20 +813,19 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `pointer`, whose press `from` holds, starts carrying something between surfaces: its press
-    /// ends cancelled, and until it lifts the surface under it hears the carry over it, and the
+    /// `pointer`, which holds a press, starts carrying something between surfaces: its press
+    /// ends cancelled where it is held, and until it lifts the surface under it hears the carry over it, and the
     /// one under the release hears the drop. A finger that carries leaves the others to their
-    /// gesture. Nothing where `from` does not hold the press, or something is carried already.
+    /// gesture. Nothing where no surface holds its press, or something is carried already.
     pub fn start_drag<H: HitTest<Target = T>>(
         &mut self,
         test: &H,
-        from: T,
         pointer: Pointer,
     ) -> Vec<Routed<T>> {
         let mut out = Vec::new();
-        if self.carry.is_some() || self.held(pointer) != Some(from) {
+        let Some(from) = self.held(pointer).filter(|_| self.carry.is_none()) else {
             return out;
-        }
+        };
         match pointer {
             Pointer::Touch(id) => {
                 let press = self.presses.iter().find(|press| press.pointer == pointer);

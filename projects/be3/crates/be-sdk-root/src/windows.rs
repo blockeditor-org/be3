@@ -304,10 +304,14 @@ impl Windows {
             let Some(from) = routing.router.held(pointer) else {
                 continue;
             };
-            if routing.layers.layer(from).is_none_or(|layer| layer.surface != surface) {
+            if routing
+                .layers
+                .layer(from)
+                .is_none_or(|layer| layer.surface != surface)
+            {
                 continue;
             }
-            let routed = routing.router.start_drag(&routing.layers, from, pointer);
+            let routed = routing.router.start_drag(&routing.layers, pointer);
             let modifiers = routing.router.modifiers();
             let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
             self.dragged.extend(dragged);

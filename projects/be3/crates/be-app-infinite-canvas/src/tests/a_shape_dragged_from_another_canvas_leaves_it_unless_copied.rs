@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::DropAction;
-use be_sdk_beui::beui::clipboard::CanvasItems;
 use be_sdk_beui::be_sdk::AccessLevel;
+use be_sdk_beui::beui::clipboard::CanvasItems;
 
 /// A shape carried out of its canvas shows at home there while it is away, and lands on another
 /// at the pointer: a plain drop takes it out of the first, one with the copy keys, or from a
@@ -16,7 +16,11 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
     let home = source.rect_of(&item);
     source.down(home.center(), PointerButton::Primary);
     source.hover(home.center() + Vec2::new(40.0, 0.0));
-    assert_ne!(source.rect_of(&item), home, "over its canvas it moves there");
+    assert_ne!(
+        source.rect_of(&item),
+        home,
+        "over its canvas it moves there"
+    );
     assert!(source.take_drags().is_empty(), "and is no one else's");
     source.hover(be_sdk_beui::beui::pos2(-20.0, home.center().y));
     let drags = source.take_drags();
@@ -33,7 +37,11 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
         "back over its canvas it moves there again"
     );
     let items = start.items.clone();
-    let from = items.iter().find_map(|item| item.decode::<CanvasItems>()).unwrap().canvas;
+    let from = items
+        .iter()
+        .find_map(|item| item.decode::<CanvasItems>())
+        .unwrap()
+        .canvas;
 
     let drop = |action: DropAction, access: AccessLevel, snapshot: bool| {
         let mut target = editor(&[]);
@@ -63,9 +71,13 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
     let (owned, read) = (AccessLevel::Manage, AccessLevel::View);
     assert_eq!(drop(DropAction::Move, owned, true), 0, "a move takes it");
     assert_eq!(drop(DropAction::Copy, owned, false), 1, "a copy leaves it");
-    assert_eq!(drop(DropAction::Move, read, false), 1, "as does a canvas only read");
+    assert_eq!(
+        drop(DropAction::Move, read, false),
+        1,
+        "as does a canvas only read"
+    );
 
-    source.drag_ended();
+    source.drag_ended(false);
     source.run();
     assert_eq!(source.rect_of(&item), home, "it goes home when put down");
     assert_eq!(entities(&source), [shape]);

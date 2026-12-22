@@ -3241,7 +3241,8 @@ pub mod shell_types {
         Drag(Option<DragStart>),
         /// Where the editor put what was just dropped on it (`drag-over.dropped`),
         /// in the view it was dropped on; none when it did not take it. Every
-        /// drop is answered.
+        /// drop is answered, in the frame it is heard in: until then what was
+        /// dropped stays shown where it was let go, or until the next press.
         Dropped(Option<be_lib_geometry::Rect>),
         /// The editor asks to leave the frame it is shown in.
         LeaveFrame,
@@ -3310,8 +3311,8 @@ pub mod shell_types {
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
         /// What the editor dragged out of itself (`shell-message.drag`) is carried
-        /// no more, whether or not an editor took it.
-        DragEnded,
+        /// no more: an editor took it (`taken`), or it was put down.
+        DragEnded { taken: bool },
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.
