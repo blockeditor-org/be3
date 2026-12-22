@@ -198,7 +198,14 @@ export function plan(shim, modules, identities, root, memory) {
             ),
         ),
     );
-    const placed = memory.grow(shim.link_pages(described)) * PAGE_SIZE;
+    const pages = shim.link_pages(described);
+    let had;
+    try {
+        had = memory.grow(pages);
+    } catch {
+        throw new Error("the memory could not grow to hold the app");
+    }
+    const placed = had * PAGE_SIZE;
     return JSON.parse(shim.link_plan(described, placed, root.exports[TABLE].length));
 }
 

@@ -96,7 +96,7 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     const resolve = (module) => imports(module, (wanted) => answer(wanted, current, shim, answering));
     const runtime = await WebAssembly.instantiate(first, resolve(first));
     let exports = runtime.exports;
-    guest.realloc = exports.cabi_realloc;
+    guest.bindRealloc(exports.cabi_realloc);
     shimModule.bind_realloc(guest.realloc);
     if (first !== app) {
         initialize(runtime.exports);

@@ -926,8 +926,12 @@ async function serveGuests(guests, { port, nest, leave: left, guest, directory: 
     }
     if (nest) {
         const caller = guests.get(guest)?.caller;
-        caller?.ports.push(nest);
-        nest.onmessage = (event) => caller && serveGuests(caller.guests, event.data);
+        if (!caller) {
+            nest.close();
+            return;
+        }
+        caller.ports.push(nest);
+        nest.onmessage = (event) => serveGuests(caller.guests, event.data);
         return;
     }
     // The first names the directory this worker's root is; every other names it, or one inside

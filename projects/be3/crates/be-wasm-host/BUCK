@@ -35,8 +35,8 @@ genrule(
     srcs = ["src/tests/standalone.wat"],
 )
 
-# The pure guests every host of one is held to (src/tests/pure_wasi.wat), and one that would read
-# a file, assembled for be-wasm-root-web-testing's page, which runs them in the browser.
+# The pure guests every host of one is held to (src/tests/pure_wasi.wat and unruly.wat), and one
+# that would read a file, assembled for be-wasm-root-web-testing's page, which runs them in the browser.
 [
     genrule(
         name = name + ".wasm",
@@ -44,7 +44,7 @@ genrule(
         out = name + ".wasm",
         srcs = ["src/tests/{}.wat".format(name)],
     )
-    for name in ["pure_wasi", "reads_a_file"]
+    for name in ["pure_wasi", "reads_a_file", "unruly"]
 ]
 
 program(

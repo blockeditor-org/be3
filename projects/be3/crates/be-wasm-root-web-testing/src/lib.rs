@@ -44,6 +44,9 @@ const ECHO: &str = checks::PURE;
 const PURE_WASI: &str = "../pure-wasi.wasm";
 const READS_A_FILE: &str = "../reads-a-file.wasm";
 
+/// One that breaks the canonical ABI, which they run too (its src/tests/unruly.wat).
+const UNRULY: &str = "../unruly.wasm";
+
 /// be-root, linked against the base and beui libraries, staged in the bundle beside app.js and the
 /// libraries it links.
 const BE_ROOT: &str = "be_root.wasm";
@@ -67,6 +70,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(a_module_that_imports_more_than_a_pure_guest_may_runs_as_none().await?);
             passed.push(a_module_that_cannot_be_fetched_fails_to_start().await?);
             passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
+            passed.push(a_guest_that_breaks_the_abi_is_stopped_with_why().await?);
             passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
@@ -398,6 +402,38 @@ async fn a_module_that_imports_more_than_a_pure_guest_may_runs_as_none() -> Resu
         })?;
     }
     Ok("modules that import more than a pure guest may run as none".to_owned())
+}
+
+/// As be-wasm-host's native test of it.
+async fn a_guest_that_breaks_the_abi_is_stopped_with_why() -> Result<String, JsValue> {
+    use be_wasm_canonical::unruly;
+    let bytes = fetch(UNRULY).await?;
+    let answers = Pump::new()
+        .run(async move {
+            let module = guest::compile(bytes)
+                .await
+                .map_err(|error| error.to_string())??;
+            let rules = unruly::STOPPED.map(|(rule, _)| rule);
+            let mut answers = Vec::new();
+            for rule in rules.into_iter().chain([unruly::GROWS]) {
+                let instance = guest::Instance::new(Module::Compiled(module), checks::pure());
+                instance
+                    .send(vec![vec![rule], vec![7, 8]])
+                    .await
+                    .map_err(|error| error.to_string())?;
+                answers.push(instance.next().await.map_err(|error| error.to_string())?);
+            }
+            Ok::<_, String>(answers)
+        })
+        .await?;
+    for ((rule, why), answer) in unruly::STOPPED.iter().zip(&answers) {
+        let stopped = matches!(answer, Err(failure) if failure.contains(why));
+        check(stopped, || format!("the rule {rule} broken: {answer:?}"))?;
+    }
+    check(answers.last() == Some(&Ok(vec![vec![7, 8]])), || {
+        format!("a guest whose memory grew: {:?}", answers.last())
+    })?;
+    Ok("a guest that breaks the canonical ABI is stopped with why".to_owned())
 }
 
 /// A shipped module that is not there, and one whose connection drops partway.

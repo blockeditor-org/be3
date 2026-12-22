@@ -69,6 +69,7 @@ PAGE = {
     "index.html": "web/index.html",
     "pure-wasi.wasm": "//projects/be3/crates/be-wasm-host:pure_wasi.wasm",
     "reads-a-file.wasm": "//projects/be3/crates/be-wasm-host:reads_a_file.wasm",
+    "unruly.wasm": "//projects/be3/crates/be-wasm-host:unruly.wasm",
 }
 
 [
