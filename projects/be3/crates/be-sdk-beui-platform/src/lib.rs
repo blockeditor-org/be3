@@ -1069,7 +1069,7 @@ impl Regions for ModuleRunner {
         self.runner
             .set_occluded(!regions.iter().any(|region| region.seen));
         if let Some(now) = be_sdk::frame_time() {
-            self.runner.context().set_clock(now);
+            self.runner.context().clock().set(now);
             beui_core::timer::pin_wall_clock(Some((now, be_sdk::wall_clock())));
         }
         self.describe_views(regions);

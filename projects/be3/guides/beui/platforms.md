@@ -85,8 +85,8 @@ region's) reports `WindowReport::Rastered`. The runner applies reports at the
 start of the next frame, resizing renderers and setting the context's pixels
 per point before layout, so platforms never resize a renderer or pass a scale
 themselves. Fullscreen goes both ways: the program asks with
-`Context::set_fullscreen`, and reads what the window did with
-`Context::fullscreen`.
+`Windows::set_fullscreen`, and reads what the window did with
+`Windows::fullscreen`.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
 circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors

@@ -408,7 +408,7 @@ impl Document {
         if (changed || (reattached && locked))
             && let Some(context) = self.context()
         {
-            context.set_pointer_locked(locked);
+            context.pointer().set_locked(locked);
         }
     }
 

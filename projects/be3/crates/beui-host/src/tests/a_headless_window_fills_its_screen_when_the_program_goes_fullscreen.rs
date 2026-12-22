@@ -4,7 +4,7 @@ struct Fullscreen(ReadSignal<bool>);
 
 impl Program for Fullscreen {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        context.set_fullscreen(self.0.get_untracked());
+        context.windows().set_fullscreen(self.0.get_untracked());
     }
 }
 

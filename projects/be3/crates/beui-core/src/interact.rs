@@ -73,7 +73,7 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         }
         doc.validate_focus();
         forward::route(doc, ctx, rects, &events, &keep);
-        if ctx.pointer_locked() && !forward::takes_keys(doc) {
+        if ctx.pointer().locked() && !forward::takes_keys(doc) {
             let motion = ctx.input(|input| input.pointer.motion);
             if motion != Vec2::ZERO {
                 doc.motion_focused(motion);
@@ -110,11 +110,11 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             doc.pointers.space = false;
             doc.keys.held.clear();
             doc.cancel_focus_activation();
-            if ctx.pointer_locked() {
+            if ctx.pointer().locked() {
                 doc.update_focus(None);
             }
         }
-        Event::PointerUnlocked if ctx.pointer_locked() => doc.update_focus(None),
+        Event::PointerUnlocked if ctx.pointer().locked() => doc.update_focus(None),
         Event::Back(gesture) => doc.back(*gesture),
         Event::InterceptedKey(press) => {
             from_program(doc, KeyInput::Press(*press));

@@ -522,7 +522,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     source.end_frame(document, window);
                 }
                 if self.dialog_control.get().is_some() {
-                    context.want_keyboard();
+                    context.text_input().want_keyboard();
                 }
                 Report {
                     content: measured(document, context, self.dialog.get(), view.size.x),
@@ -563,7 +563,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                         .unwrap_or_else(|| artifacts.settings().get_untracked());
                     self.host.set_settings_draft(draft);
                 }
-                context.want_keyboard();
+                context.text_input().want_keyboard();
                 Report {
                     content: measured(document, context, self.settings.get(), view.size.x),
                     ..Report::default()

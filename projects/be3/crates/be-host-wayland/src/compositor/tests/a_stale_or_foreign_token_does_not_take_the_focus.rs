@@ -14,7 +14,7 @@ fn a_stale_or_foreign_token_does_not_take_the_focus() {
     harness.client.request_token(serial, Some(&first.surface));
     harness.settle();
     let stale = harness.client.received.token.take().expect("a token");
-    harness.context().advance_clock(TOKEN_LIFETIME);
+    harness.context().clock().advance(TOKEN_LIFETIME);
     harness.settle();
     harness.client.activate(&stale, &second.surface);
     harness.settle();

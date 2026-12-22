@@ -435,8 +435,7 @@ each an `impl Document`: `document/frame.rs` (a frame's phases,
 `document/arena.rs` (removing subtrees) and `document/paint_check.rs` (the
 core's half of checking paint).
 
-`Context` is split the same way, each a crate-private field of its inner state
-behind `Context`'s methods:
+`Context` is split the same way, each a crate-private field of its inner state:
 
 - `SimulationState` (`simulation.rs`): what it simulates for development and tests
   (touch with the mouse, the inspector's input simulation, another screen's
@@ -462,15 +461,16 @@ behind `Context`'s methods:
 - `PacingState` (`pacing.rs`): whether its window is seen, the refresh interval,
   the next present and the last prepared frame: display pacing only.
 
-Each of these concerns a platform or host reaches is a handle `Context` lends
-(`ctx.windows()`, `requests()`, `accessibility()`, `simulation()`, `pacing()`,
-`drive()`, `actions()`, `software_keyboard()`), a thin value borrowing the context that holds all of the
-concern's methods, those that ask for a frame included; nothing stays on
-`Context` only because it asks for a frame. `Context` keeps the frame's own
-request API (fullscreen, closing and raising a window, the cursor, the input
-method's area, pointer lock, `want_*`, `accept_pastes`, `request_window`,
-`show_window`, `window_painter`) and what belongs to no
-concern.
+A concern is reached one way: a handle `Context` lends, a thin value borrowing
+it that holds all of the concern's methods, those that ask for a frame included.
+They are `ctx.clock()`, `preferences()`, `windows()` (what the program asks of
+its windows and what they report), `pointer()` (the cursor and its lock),
+`text_input()`, `requests()`, `accessibility()`, `simulation()`, `pacing()`,
+`drive()`, `actions()` and `software_keyboard()`. `Context` itself keeps running
+a frame, drawing in one (`painter`, `push`, `layout`, `clipped`, `scaled`,
+damage), its input, its pixels per point, asking for a frame
+(`request_repaint`), and what it is told once (its fonts, renderer and waker,
+whether a touchscreen is attached). What only beui-core calls is crate-private.
 
 What a frame produces (`FrameOutput`, `WindowOutput`, `EscapedOutput`,
 `Moved`) is `beui_core::frame_output`.

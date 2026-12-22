@@ -4,7 +4,7 @@ struct Animating(Signal<Option<std::time::Instant>>);
 
 impl Program for Animating {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        self.0.set(Some(context.now()));
+        self.0.set(Some(context.clock().now()));
         context.request_repaint();
     }
 }

@@ -18,7 +18,7 @@ fn instant_indicators_hold_still_and_resume() {
     });
     let mut test = DocumentTest::new(document, Vec2::new(400.0, 200.0));
     test.click("instant.input");
-    test.context().set_preference_layer(
+    test.context().preferences().set_layer(
         PreferenceSource::System,
         PreferenceLayer {
             motion: Some(Motion::Instant),
@@ -30,7 +30,7 @@ fn instant_indicators_hold_still_and_resume() {
     test.advance(Duration::from_secs(2));
     test.frame(Vec::new());
     test.snapshot("instant_indicators_after_waiting");
-    test.context().set_preference_layer(
+    test.context().preferences().set_layer(
         PreferenceSource::System,
         PreferenceLayer {
             motion: Some(Motion::Animated),

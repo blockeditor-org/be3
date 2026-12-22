@@ -9,7 +9,7 @@ fn displays_turned_off_come_back_once_the_session_is_used() {
     let mut document = started();
     let context = Context::new(SkrifaFonts::default());
     let mut frame = |used: bool| {
-        context.advance_clock(std::time::Duration::from_secs(1));
+        context.clock().advance(std::time::Duration::from_secs(1));
         if used {
             Linux::used();
         }

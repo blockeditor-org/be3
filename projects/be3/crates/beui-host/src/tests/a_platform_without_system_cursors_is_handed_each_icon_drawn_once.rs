@@ -53,7 +53,7 @@ struct Pointing(Rc<Cell<CursorIcon>>);
 
 impl Program for Pointing {
     fn update(&mut self, context: &Context, _rect: crate::Rect) {
-        context.set_cursor_icon(self.0.get());
+        context.pointer().set_icon(self.0.get());
     }
 }
 

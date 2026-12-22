@@ -464,7 +464,7 @@ impl Document {
         layer: beui_types::PreferenceLayer,
     ) {
         if let Some(context) = self.context() {
-            context.set_preference_layer(source, layer);
+            context.preferences().set_layer(source, layer);
         }
     }
 
@@ -616,7 +616,7 @@ impl Document {
         let fullscreen = self
             .viewport
             .as_ref()
-            .is_some_and(|(ctx, _, _)| ctx.fullscreen());
+            .is_some_and(|(ctx, _, _)| ctx.windows().fullscreen());
         self.fullscreen.set(fullscreen);
         let share_sheet = self
             .viewport
@@ -807,7 +807,7 @@ impl Document {
     /// The motion the document's preferences ask for now: the common read, as a component that
     /// starts an animation reads it, so it stays on `Document`; following it as it changes is
     /// `preference_state().watch_motion()`. A platform reads the motion of the preferences it
-    /// gives every document on `Context::motion`.
+    /// gives every document on `Context::preferences`.
     pub fn motion(&self) -> beui_types::Motion {
         self.preferences.motion()
     }
@@ -978,7 +978,7 @@ impl Document {
             return;
         }
         self.flashes = None;
-        let content = trim_bottom(rect, ctx.measure_mouse_simulation(rect)).0;
+        let content = trim_bottom(rect, ctx.simulation().measure_mouse(rect)).0;
         crate::software_keyboard::show_with_keyboard(self, ctx, content, |document, content| {
             document.show_screen(ctx, content)
         });
@@ -1088,10 +1088,10 @@ impl Document {
     }
 
     /// The frame's time as the document sees it. Outside beui-core, views read it with
-    /// `timer::now` and platforms with `Context::now`.
+    /// `timer::now` and platforms with `Context::clock`.
     pub(crate) fn now(&self) -> Instant {
         self.context()
-            .map_or(self.now, |context| context.now().max(self.now))
+            .map_or(self.now, |context| context.clock().now().max(self.now))
     }
 
     pub(crate) fn name_component(

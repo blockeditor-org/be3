@@ -47,12 +47,14 @@ struct Typing {
 
 impl Program for Typing {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        context.set_cursor_icon(CursorIcon::Text);
+        context.pointer().set_icon(CursorIcon::Text);
         if self.frames == 0 {
             context.requests().copy(Clip::text("copied"));
             context.requests().request_paste();
         }
-        context.accept_pastes(&[formats::TEXT.to_owned()]);
+        context
+            .requests()
+            .accept_pastes(&[formats::TEXT.to_owned()]);
         context.input(|input| {
             for event in &input.events {
                 if let Event::Paste(item) = event {

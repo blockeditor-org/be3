@@ -14,7 +14,7 @@ fn only_an_input_idle_notification_ignores_inhibitors() {
         .idle_notification(TIMEOUT.as_millis() as u32, false);
     harness.settle();
 
-    harness.context().advance_clock(TIMEOUT * 2);
+    harness.context().clock().advance(TIMEOUT * 2);
     harness.frame(Vec::new());
     assert!(
         harness.client.received.idle.is_empty(),
@@ -25,7 +25,7 @@ fn only_an_input_idle_notification_ignores_inhibitors() {
         .client
         .idle_notification(TIMEOUT.as_millis() as u32, true);
     harness.settle();
-    harness.context().advance_clock(TIMEOUT);
+    harness.context().clock().advance(TIMEOUT);
     harness.frame(Vec::new());
     assert_eq!(
         harness.client.received.idle,

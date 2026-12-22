@@ -136,7 +136,11 @@ impl State {
             color_vision: Cell::new(ColorVision::Typical),
             commands: RefCell::new(Vec::new()),
             back_gestures: RefCell::new(Vec::new()),
-            developer: Cell::new(ctx.preference_layer(PreferenceSource::Developer)),
+            developer: Cell::new(
+                ctx.preferences()
+                    .layers()
+                    .layer(PreferenceSource::Developer),
+            ),
             requested_developer: Cell::new(None),
             revision: Cell::new(0),
             reset_performance: Cell::new(false),
@@ -433,7 +437,7 @@ impl Inspector {
             tools: panel.tools,
             synced_shown: [false; 3],
             state,
-            reader: ScreenReader::new(ctx.now()),
+            reader: ScreenReader::new(ctx.clock().now()),
             summary: panel.summary,
             performance: panel.performance,
             renderer: panel.renderer,
@@ -705,7 +709,8 @@ impl Inspector {
             .set_touch_emulation(self.state().touch_emulation.get());
         crate::mouse_simulation::simulate(ctx, self.state().mouse_simulation.get());
         if let Some(layer) = self.state().requested_developer.take() {
-            ctx.set_preference_layer(PreferenceSource::Developer, layer);
+            ctx.preferences()
+                .set_layer(PreferenceSource::Developer, layer);
         }
         ctx.accessibility()
             .set_active(self.state().accessibility.get());
@@ -837,7 +842,7 @@ impl Inspector {
             }
         });
         if let Some(handle) = self.handle {
-            ctx.set_cursor_icon(handle.cursor());
+            ctx.pointer().set_icon(handle.cursor());
         }
         ctx.report_damage(painted.union(self.handle_bounds.replace(painted)));
     }
@@ -1103,7 +1108,7 @@ impl Inspector {
         let Some(pointer) = pointer.filter(|pointer| content.contains(*pointer)) else {
             return;
         };
-        ctx.set_cursor_icon(CursorIcon::Crosshair);
+        ctx.pointer().set_icon(CursorIcon::Crosshair);
         if let Some(id) = under(pointer) {
             self.state().hovered.set(Some(id));
         }
@@ -1208,7 +1213,7 @@ fn draw_drags(painter: &Painter, target: &Document, scale: f32) {
 }
 
 fn flashes(painter: &Painter, target: &Document, flashes: &Flashes, scale: f32) {
-    let now = painter.ctx().now();
+    let now = painter.ctx().clock().now();
     for (id, at) in flashes.changes() {
         let Some(rect) = target.node_rect(id) else {
             continue;
@@ -1368,7 +1373,7 @@ pub fn install(document: &mut Document) {
 impl Tools for InspectorTools {
     fn show(&mut self, document: &mut Document, ctx: &Context, rect: Rect) {
         let viewport = rect;
-        let rect = trim_bottom(rect, ctx.measure_mouse_simulation(viewport)).0;
+        let rect = trim_bottom(rect, ctx.simulation().measure_mouse(viewport)).0;
         let open = || Box::new(Inspector::new(ctx));
         let focused = self
             .inspector

@@ -462,7 +462,7 @@ impl Runner {
             &mut self.intake.incoming,
         );
         if let Some(fullscreen) = self.windows[0].reports.take_fullscreen() {
-            self.context.fullscreen_changed(fullscreen);
+            self.context.windows().fullscreen_changed(fullscreen);
         }
         if let Some((width, height)) = self.windows[0].reports.take_size() {
             rendering.resize(width, height);
@@ -485,7 +485,7 @@ impl Runner {
             self.context.set_touchscreen_attached(attached);
         }
         if let Some(preferences) = self.windows[0].reports.take_system_preferences() {
-            self.context.set_preference_layer(
+            self.context.preferences().set_layer(
                 beui_types::preferences::PreferenceSource::System,
                 preferences,
             );
@@ -526,12 +526,12 @@ impl Runner {
                 .map(|interval| started + interval)
         }));
         let mut now = match paced {
-            Some(at) if !self.context.clock_stopped() => {
+            Some(at) if !self.context.clock().stopped() => {
                 let at = self.paced.map_or(at, |last| at.max(last));
                 self.paced = Some(at);
                 at
             }
-            _ => self.context.frame_time(),
+            _ => self.context.clock().frame_time(),
         };
         for layer in &mut self.layers {
             now = layer.now(now);
@@ -737,7 +737,7 @@ impl Runner {
         track_windows(&mut self.windows, &mut self.beside, placed, &output);
         self.background = shown.window.appearance.clear_color.into();
         if let Some(fullscreen) = output.fullscreen
-            && fullscreen != self.context.fullscreen()
+            && fullscreen != self.context.windows().fullscreen()
         {
             services(&mut self.layers, platform).set_fullscreen(fullscreen);
         }

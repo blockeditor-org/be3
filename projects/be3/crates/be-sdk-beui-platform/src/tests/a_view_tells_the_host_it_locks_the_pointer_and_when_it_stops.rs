@@ -2,9 +2,9 @@ use super::*;
 
 fn locking(step: Rc<Cell<u8>>) -> Windowed {
     Windowed::empty().hooked(move |context| match step.get() {
-        0 => context.set_pointer_locked(true),
-        1 => context.set_pointer_locked(false),
-        2 => context.close_window(),
+        0 => context.pointer().set_locked(true),
+        1 => context.pointer().set_locked(false),
+        2 => context.windows().close(),
         _ => panic!("out of cheese"),
     })
 }

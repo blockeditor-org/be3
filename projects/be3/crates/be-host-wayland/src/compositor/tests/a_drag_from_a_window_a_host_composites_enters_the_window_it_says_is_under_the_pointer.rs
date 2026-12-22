@@ -35,7 +35,7 @@ fn a_drag_from_a_window_a_host_composites_enters_the_window_it_says_is_under_the
 
     let mut catch = beui::Catch::default();
     let mut deliver = |inputs: Vec<beui::Input>, over: Option<WindowId>, harness: &mut Harness| {
-        let now = harness.context().now();
+        let now = harness.context().clock().now();
         let caught = catch.caught(
             inputs.into_iter().map(|input| (input, now)),
             beui::WindowId::MAIN,

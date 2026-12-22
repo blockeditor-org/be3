@@ -25,7 +25,7 @@ fn the_theme_follows_the_preferences_after_the_first_component_that_asked_for_it
     harness.frame(Vec::new());
 
     for kind in [ThemeKind::Dark, ThemeKind::Light] {
-        harness.context().set_preference_layer(
+        harness.context().preferences().set_layer(
             PreferenceSource::System,
             PreferenceLayer {
                 theme: Some(kind),

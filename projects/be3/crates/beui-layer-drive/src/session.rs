@@ -392,14 +392,14 @@ impl<'a> View<'a> {
         Self {
             accessibility,
             pixels_per_point,
-            now: frame.context.now(),
+            now: frame.context.clock().now(),
             platform,
             program: frame
                 .context
                 .windows()
                 .size(WindowId::MAIN)
                 .unwrap_or(platform),
-            fullscreen: frame.context.fullscreen(),
+            fullscreen: frame.context.windows().fullscreen(),
         }
     }
 
@@ -736,8 +736,8 @@ impl Session {
             && self.clock_stopped
             && (self.quiet || self.outside)
         {
-            let step = pause_step(until.saturating_duration_since(context.now()));
-            context.advance_clock(step);
+            let step = pause_step(until.saturating_duration_since(context.clock().now()));
+            context.clock().advance(step);
             return now + step;
         }
         // Quiet but out of step, the program waits on its own timers (a save after a quiet
@@ -750,8 +750,8 @@ impl Session {
             && self.quiet
             && let Some(due) = self.in_step_due
         {
-            let step = due.saturating_duration_since(context.now());
-            context.advance_clock(step);
+            let step = due.saturating_duration_since(context.clock().now());
+            context.clock().advance(step);
             return now + step;
         }
         now
@@ -1496,8 +1496,8 @@ impl Session {
             drive::Command::Settle => Ok(Started::Phase(Phase::Settling { before: None })),
             drive::Command::Clock(running) => {
                 match running {
-                    true => frame.context.run_clock(),
-                    false => frame.context.stop_clock(),
+                    true => frame.context.clock().run(),
+                    false => frame.context.clock().stop(),
                 }
                 self.clock_stopped = !running;
                 Ok(Started::Phase(Phase::Settling { before: None }))
