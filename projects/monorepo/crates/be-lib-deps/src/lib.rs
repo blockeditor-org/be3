@@ -4,7 +4,7 @@
 //! A file is uploaded before anything pins it: each tool that writes a pin (the bootstrap's
 //! `./scripts/deps` and crate lock step, projects/monorepo/crates/be-tool-verify for the sysroots' packages and
 //! projects/monorepo/crates/be-tool-buck for PDFium's repositories) uploads the files it newly pins with
-//! [`upload`] or [`publish`] and writes the pin only once they are there, so every file a pin
+//! [`Cdn::upload`] or [`Cdn::publish`] and writes the pin only once they are there, so every file a pin
 //! names is on the CDN and no build has to ask.
 //!
 //! The zone is spoken to with curl, as every download here is. Its API takes the zone's password
@@ -17,10 +17,18 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-/// Where a hosted file is served, by its SHA-256, as third-party/dependencies.bzl's `CDN` says.
-pub const CDN: &str = "https://be-deps.b-cdn.net/";
-/// The storage zone behind [`CDN`].
-pub const STORAGE: &str = "https://ny.storage.bunnycdn.com/be-dependencies/";
+/// Where a hosted file is served, by its SHA-256, and the storage zone it is uploaded to.
+pub struct Cdn<'a> {
+    pub url: &'a str,
+    pub storage: &'a str,
+}
+
+/// Our CDN, as third-party/dependencies.bzl's `CDN` says.
+pub const CDN: Cdn<'static> = Cdn {
+    url: "https://be-deps.b-cdn.net/",
+    storage: "https://ny.storage.bunnycdn.com/be-dependencies/",
+};
+
 /// The sysroots' Ubuntu packages, which ./scripts/verify resolves.
 pub const PACKAGES: &str = "third-party/sysroot/packages.bzl";
 /// PDFium's repositories, which `./scripts/buck run //:pdfium` writes.
@@ -234,8 +242,8 @@ fn curl(key: &str, arguments: &[&str]) -> Result<std::process::Output, String> {
         .map_err(|error| format!("could not run curl: {error}"))
 }
 
-fn upload_one(key: &str, file: &Local) -> Result<(), String> {
-    let actual = sha256_file(&file.path)?;
+fn upload_one(storage: &str, key: &str, file: &Local) -> Result<(), String> {
+    let actual = sha256_file(file.path)?;
     if actual != file.sha256 {
         return Err(format!(
             "{} hashes to {actual}, not the {} it is pinned as; not uploading it",
@@ -243,7 +251,7 @@ fn upload_one(key: &str, file: &Local) -> Result<(), String> {
             file.sha256
         ));
     }
-    let url = format!("{STORAGE}{}", file.sha256);
+    let url = format!("{storage}{}", file.sha256);
     let checksum = format!("Checksum: {}", file.sha256.to_ascii_uppercase());
     let path = file.path.to_string_lossy();
     let output = curl(
@@ -272,69 +280,169 @@ fn upload_one(key: &str, file: &Local) -> Result<(), String> {
     Ok(())
 }
 
-/// Uploads each of `files`, several at once, asking for the zone's key only when there are any.
-/// The zone checks each one's bytes against its SHA-256.
-pub fn upload(checkout: &Path, files: &[Local]) -> Result<(), String> {
-    if files.is_empty() {
-        return Ok(());
-    }
-    let key = key(checkout)?;
-    let total = files.len();
-    eprintln!("Uploading {total} files to {STORAGE}...");
-    let queue = Mutex::new(files.iter().enumerate());
-    let failures = Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for _ in 0..8 {
-            scope.spawn(|| {
-                loop {
-                    let next = queue.lock().map(|mut queue| queue.next());
-                    let Ok(Some((index, file))) = next else {
-                        break;
-                    };
-                    match upload_one(&key, file) {
-                        Ok(()) => eprintln!("[{}/{total}] {}", index + 1, file.what),
-                        Err(error) => {
-                            eprintln!("[{}/{total}] {error}", index + 1);
-                            if let Ok(mut failures) = failures.lock() {
-                                failures.push(error);
+impl Cdn<'_> {
+    /// Uploads each of `files`, several at once, asking for the zone's key only when there are any.
+    /// The zone checks each one's bytes against its SHA-256.
+    pub fn upload(&self, checkout: &Path, files: &[Local]) -> Result<(), String> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let key = key(checkout)?;
+        let total = files.len();
+        eprintln!("Uploading {total} files to {}...", self.storage);
+        let queue = Mutex::new(files.iter().enumerate());
+        let failures = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    loop {
+                        let next = queue.lock().map(|mut queue| queue.next());
+                        let Ok(Some((index, file))) = next else {
+                            break;
+                        };
+                        match upload_one(self.storage, &key, file) {
+                            Ok(()) => eprintln!("[{}/{total}] {}", index + 1, file.what),
+                            Err(error) => {
+                                eprintln!("[{}/{total}] {error}", index + 1);
+                                if let Ok(mut failures) = failures.lock() {
+                                    failures.push(error);
+                                }
                             }
                         }
                     }
-                }
-            });
+                });
+            }
+        });
+        let failures = failures.into_inner().unwrap_or_default();
+        if let Some(first) = failures.first() {
+            return Err(format!(
+                "{} of {total} uploads failed; the first: {first}",
+                failures.len()
+            ));
         }
-    });
-    let failures = failures.into_inner().unwrap_or_default();
-    if let Some(first) = failures.first() {
-        return Err(format!(
-            "{} of {total} uploads failed; the first: {first}",
-            failures.len()
-        ));
+        Ok(())
     }
-    Ok(())
-}
 
-/// Downloads each of `pinned` from upstream ([`fetch`]) and uploads it, then lets the cache go,
-/// as the CDN serves it from then on.
-pub fn publish(checkout: &Path, pinned: &[Pinned]) -> Result<(), String> {
-    let mut paths = Vec::new();
-    for each in pinned {
-        paths.push(fetch(checkout, each).map_err(|error| format!("{}: {error}", each.what))?);
+    /// Downloads each of `pinned` from upstream ([`fetch`]) and uploads it, then lets the cache go,
+    /// as the CDN serves it from then on.
+    pub fn publish(&self, checkout: &Path, pinned: &[Pinned]) -> Result<(), String> {
+        let mut paths = Vec::new();
+        for each in pinned {
+            paths.push(fetch(checkout, each).map_err(|error| format!("{}: {error}", each.what))?);
+        }
+        let files: Vec<Local> = pinned
+            .iter()
+            .zip(&paths)
+            .map(|(each, path)| Local {
+                what: &each.what,
+                sha256: &each.sha256,
+                path,
+            })
+            .collect();
+        self.upload(checkout, &files)?;
+        for path in &paths {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(())
     }
-    let files: Vec<Local> = pinned
-        .iter()
-        .zip(&paths)
-        .map(|(each, path)| Local {
-            what: &each.what,
-            sha256: &each.sha256,
-            path,
-        })
-        .collect();
-    upload(checkout, &files)?;
-    for path in &paths {
-        let _ = std::fs::remove_file(path);
+
+    /// Which of `pinned` it serves, by SHA-256: one curl asks about all of them, many at once.
+    fn served(&self, pinned: &[Pinned]) -> Result<BTreeSet<String>, String> {
+        let mut child = Command::new("curl")
+            .args([
+                "--silent",
+                "--head",
+                "--parallel",
+                "--parallel-max",
+                "64",
+                "--retry",
+                "2",
+            ])
+            .args([
+                "--connect-timeout",
+                "30",
+                "--write-out",
+                "%{http_code} %{url}\\n",
+                "--config",
+                "-",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(curl_error)?;
+        let config: String = pinned
+            .iter()
+            .map(|each| {
+                format!(
+                    "url = \"{}{}\"\noutput = \"/dev/null\"\n",
+                    self.url, each.sha256
+                )
+            })
+            .collect();
+        let mut stdin = child.stdin.take().ok_or("could not run curl")?;
+        // Written from another thread, as curl writes its answers while it reads the list.
+        let writer = std::thread::spawn(move || stdin.write_all(config.as_bytes()));
+        let output = child
+            .wait_with_output()
+            .map_err(|error| format!("could not run curl: {error}"))?;
+        let _ = writer.join();
+        let mut served = BTreeSet::new();
+        let mut answered = 0;
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            let Some((code, url)) = line.split_once(' ') else {
+                continue;
+            };
+            let Some(sha256) = url.strip_prefix(self.url) else {
+                continue;
+            };
+            match code {
+                "200" => {
+                    served.insert(sha256.to_owned());
+                }
+                "404" => {}
+                _ => continue,
+            }
+            answered += 1;
+        }
+        if answered < pinned.len() {
+            return Err(format!(
+                "{} did not answer for {} of the {} files asked about; is the network up?",
+                self.url,
+                pinned.len() - answered,
+                pinned.len()
+            ));
+        }
+        Ok(served)
     }
-    Ok(())
+
+    /// Asks about every one of `pinned`, and unless `check` uploads what it lacks, which only a file
+    /// uploaded by hand going missing leaves: `./scripts/deps check` and `mirror`. What to say of it.
+    pub fn audit(&self, checkout: &Path, pinned: &[Pinned], check: bool) -> Result<String, String> {
+        let served = self.served(pinned)?;
+        let missing: Vec<Pinned> = pinned
+            .iter()
+            .filter(|each| !served.contains(&each.sha256))
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            return Ok(format!("The CDN serves all {} hosted files.", pinned.len()));
+        }
+        if check {
+            let named: Vec<String> = missing
+                .iter()
+                .map(|each| format!("{}{} ({})", self.url, each.sha256, each.what))
+                .collect();
+            return Err(format!(
+                "The CDN lacks {} of {} hosted files (./scripts/deps mirror uploads them):\n  {}",
+                missing.len(),
+                pinned.len(),
+                named.join("\n  ")
+            ));
+        }
+        self.publish(checkout, &missing)?;
+        Ok(format!("Uploaded {} files the CDN lacked.", missing.len()))
+    }
 }
 
 #[cfg(test)]

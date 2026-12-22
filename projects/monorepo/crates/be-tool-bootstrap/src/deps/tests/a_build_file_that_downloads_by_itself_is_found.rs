@@ -3,7 +3,9 @@ use super::*;
 #[test]
 fn a_build_file_that_downloads_by_itself_is_found() {
     let root = std::env::temp_dir().join(format!("be3-direct-downloads-{}", std::process::id()));
-    let write = |path: &str, text: &str| {
+    let mut files = Vec::new();
+    let mut write = |path: &str, text: &str| {
+        files.push(path.to_owned());
         let path = root.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -24,10 +26,19 @@ fn a_build_file_that_downloads_by_itself_is_found() {
         "third-party/dependencies.bzl",
         "native.http_file(name = name)\n",
     );
-    let found = direct_downloads(&root);
+    write(
+        "platforms.bzl",
+        "download = native.http_file\ndownload(name = \"x\")\n",
+    );
+    write("scripts/internal/BUCK", "not_http_file(name = \"x\")\n");
+    let found = direct_downloads(&root, &files);
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(
         found,
-        ["projects/p/crates/a/BUCK", "projects/p/crates/c/defs.bzl"]
+        [
+            "projects/p/crates/a/BUCK",
+            "projects/p/crates/c/defs.bzl",
+            "platforms.bzl"
+        ]
     );
 }

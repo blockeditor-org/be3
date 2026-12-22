@@ -296,7 +296,7 @@ faster by more threads is no cheaper there, and one that waits idle costs little
 - **Other actions.** buck2's event log keeps only wall time, and a cached action's
   `execution_time_us` is the wall time of the run that filled the cache, under that run's load.
   For CPU, run the action here: `./scripts/buck aquery 'all_actions("//projects/be3/crates/x:test[run]")'
-  --output-attribute cmd` gives its command, `./scripts/buck build` of its inputs fetches them,
+  --output-attribute cmd` gives its command, `./scripts/buck build -M all` of its inputs fetches them,
   and the difference in the busy columns of `/proc/stat` around a run counts everything it
   started. bash's `time` misses a browser's processes, which are reparented and never reaped.
 - **Per test in a crate:** run its `:test-harness` here with `RUSTC_BOOTSTRAP=1 HARNESS -Z

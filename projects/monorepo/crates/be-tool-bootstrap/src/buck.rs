@@ -34,11 +34,33 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
             recorded(&buck2, &own, test, quiet)?
         }
         "run" => return run(&buck2, own, arguments),
-        "build" | "bxl" => recorded(&buck2, &own, arguments, false)?,
+        "build" => recorded(
+            &buck2,
+            &own,
+            downloading_only_what_is_asked(arguments),
+            false,
+        )?,
+        "bxl" => recorded(&buck2, &own, arguments, false)?,
         _ => retrying(&buck2, &arguments, false, false, None)?,
     };
     print_captured(&output);
     Ok(exit_code(status))
+}
+
+/// `arguments`, a `build`, with `-M none`, which downloads no output, unless it says what to
+/// download or has buck2 name an output's path, where the caller then reads it.
+pub(crate) fn downloading_only_what_is_asked(mut arguments: Vec<String>) -> Vec<String> {
+    let asks = before_separator(&arguments).any(|argument| {
+        argument.starts_with("-M")
+            || argument.starts_with("--materializations")
+            || argument == "--out"
+            || argument.starts_with("--out=")
+            || (argument.starts_with("--show-") && argument.ends_with("output"))
+    });
+    if !asks {
+        arguments.splice(1..1, ["-M".to_owned(), "none".to_owned()]);
+    }
+    arguments
 }
 
 /// The name of the file a run holds locked in its [`OwnDirectory`], which the system lets go of

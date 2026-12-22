@@ -351,7 +351,7 @@ fn publish(root: &Path, written: &str) -> Result<(), String> {
             path,
         })
         .collect();
-    be_lib_deps::upload(root, &files)
+    be_lib_deps::CDN.upload(root, &files)
 }
 
 fn name(label: &str) -> String {

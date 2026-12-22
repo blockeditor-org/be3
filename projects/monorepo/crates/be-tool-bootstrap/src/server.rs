@@ -2,7 +2,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use be_lib_prompt::{Choice, Saved, choose, config_directory, interactive, save_private, text};
+use be_lib_prompt::{
+    Choice, Saved, choose, config_directory, interactive, save_config, save_private, text,
+};
 
 use crate::{Result, repository};
 
@@ -86,7 +88,8 @@ pub fn configure(buck2: &Path) -> Result<()> {
     if std::fs::read(&path).is_ok_and(|existing| existing == config.as_bytes()) {
         return Ok(());
     }
-    write_private(&path, &config)?;
+    save_private(&path, &config)
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     kill_daemon(buck2);
     Ok(())
 }
@@ -104,10 +107,6 @@ pub fn kill_daemon(buck2: &Path) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
-}
-
-fn write_private(path: &Path, text: &str) -> Result<()> {
-    save_private(path, text).map_err(|error| format!("could not write {}: {error}", path.display()))
 }
 
 fn saved_server_file() -> PathBuf {
@@ -177,8 +176,8 @@ fn ask_for_server(saved: &Path) -> Option<String> {
 }
 
 fn save(path: &Path, text: &str) {
-    if let Err(error) = write_private(path, text) {
-        eprintln!("{error}");
+    if let Err(error) = save_config(path, text) {
+        eprintln!("could not write {}: {error}", path.display());
     }
 }
 

@@ -3,7 +3,7 @@
 //! third-party/dependencies.lock.json pins each of its files by URL, SHA-256 and size, which
 //! third-party/dependencies.bzl turns into downloads. Every file we may redistribute, those and the
 //! crates, packages and PDFium repositories their generators pin, is served from our CDN by its
-//! SHA-256, from the Bunny storage zone [`STORAGE`].
+//! SHA-256, from a Bunny storage zone (projects/monorepo/crates/be-lib-deps).
 //!
 //! [`ensure`], which ./scripts/verify, ./scripts/ci and ./scripts/buckify run before buck2 after the
 //! crates' lock step (lock.rs), pins what the declarations name, uploading each new file before the
@@ -25,7 +25,7 @@ mod pinned;
 
 pub const MANIFEST: &str = "third-party/dependencies.json";
 pub const LOCK: &str = "third-party/dependencies.lock.json";
-pub use be_lib_deps::{CDN, Pinned};
+use be_lib_deps::CDN;
 
 const USAGE: &str = "Usage: ./scripts/deps COMMAND
   lock                     pin what third-party/dependencies.json declares and upload it
@@ -221,7 +221,7 @@ pub fn locked(name: &str, file: &str) -> Result<(Vec<String>, String, u64)> {
         .ok_or_else(|| format!("{LOCK} pins no {file:?} of {name}: run ./scripts/deps lock"))?;
     let mut sources = Vec::new();
     if declared.hosted {
-        sources.push(format!("{CDN}{}", pinned.sha256));
+        sources.push(format!("{}{}", CDN.url, pinned.sha256));
     }
     sources.extend(pinned.url.clone());
     Ok((sources, pinned.sha256.clone(), pinned.size))
@@ -350,61 +350,44 @@ const DOWNLOADERS: [&str; 4] = [
     "third-party/pdfium/BUCK",
 ];
 
-/// Every other build file that downloads something itself rather than through
-/// third-party/dependencies.bzl, which is what declares and hosts it.
-pub fn direct_downloads(repository: &Path) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut pending = vec![repository.join("projects"), repository.join("third-party")];
-    let mut files = vec![repository.join("BUCK.v2")];
-    while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(&directory)
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
-                if !name.starts_with('.') && name != "node_modules" {
-                    pending.push(path);
-                }
-            } else if name == "BUCK" || name.ends_with(".bzl") {
-                files.push(path);
-            }
-        }
-    }
-    for path in files {
-        let relative = path
-            .strip_prefix(repository)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        if DOWNLOADERS.contains(&relative.as_str()) || relative == be_lib_crate_pins::DOWNLOADS_PATH
-        {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let calls = text
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.starts_with('#'))
-            .any(|line| {
-                ["http_archive", "http_file"].iter().any(|rule| {
-                    line.match_indices(rule).any(|(at, _)| {
-                        let before = line[..at].chars().next_back();
-                        let after = line[at + rule.len()..].chars().next();
-                        !before.is_some_and(|character| {
-                            character.is_alphanumeric() || character == '_'
-                        }) && matches!(after, Some('(' | ','))
-                    })
-                })
-            });
-        if calls {
-            found.push(relative);
-        }
-    }
-    found.sort();
-    found
+/// Every file of the checkout, from its root: those git tracks, and those it would.
+fn checkout_files() -> Result<Vec<String>> {
+    let repository = repository().to_string_lossy();
+    let listed = be_lib_git::git(&[
+        "-C",
+        &repository,
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+    ])
+    .ok_or("git could not list the checkout's files")?;
+    Ok(listed.split_terminator('\0').map(str::to_owned).collect())
+}
+
+/// Every other build file among `files` that downloads something itself rather than through
+/// third-party/dependencies.bzl, which is what declares and hosts it: one that names either rule
+/// outside a comment, on whichever line it is called.
+pub fn direct_downloads(repository: &Path, files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| {
+            let name = file.rsplit('/').next().unwrap_or_default();
+            (name == "BUCK" || name == "BUCK.v2" || name.ends_with(".bzl"))
+                && !DOWNLOADERS.contains(&file.as_str())
+                && *file != be_lib_crate_pins::DOWNLOADS_PATH
+        })
+        .filter(|file| {
+            std::fs::read_to_string(repository.join(file))
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| line.split('#').next())
+                .flat_map(|line| line.split(|at: char| !at.is_alphanumeric() && at != '_'))
+                .any(|word| word == "http_archive" || word == "http_file")
+        })
+        .cloned()
+        .collect()
 }
 
 /// The files the lock lacks or pins at another URL than the declarations now name, and the
@@ -469,7 +452,7 @@ pub fn ensure(check: bool) -> Result<()> {
     let manifest_value = read_json(MANIFEST)?;
     let manifest = parse_manifest(&manifest_value)?;
     lint(&manifest)?;
-    let direct = direct_downloads(repository());
+    let direct = direct_downloads(repository(), &checkout_files()?);
     if !direct.is_empty() {
         return Err(format!(
             "These download with http_archive or http_file themselves; declare what they download in \
@@ -520,43 +503,18 @@ fn write_lock(manifest: &BTreeMap<String, Declared>, before: &Lock, lock: &Lock)
             path,
         })
         .collect();
-    be_lib_deps::upload(repository(), &files)?;
+    CDN.upload(repository(), &files)?;
     write_if_changed(&repository().join(LOCK), render_lock(lock).as_bytes())?;
     eprintln!("Updated {LOCK}.");
     Ok(())
 }
 
-/// `./scripts/deps check` and `mirror`: asks the CDN about every hosted file pinned anywhere, and
-/// unless `check` uploads what it lacks, which only a file uploaded by hand going missing leaves.
+/// `./scripts/deps check` and `mirror`, of every hosted file pinned anywhere (`Cdn::audit`).
 fn audit(check: bool) -> Result<ExitCode> {
     let manifest = read_manifest()?;
     let lock = read_lock()?;
     let pinned = pinned::all(&manifest, &lock)?;
-    let wanted: Vec<&Pinned> = pinned.iter().collect();
-    let served = check::served(&wanted)?;
-    let missing: Vec<Pinned> = pinned
-        .iter()
-        .filter(|each| !served.contains(&each.sha256))
-        .cloned()
-        .collect();
-    if missing.is_empty() {
-        println!("The CDN serves all {} hosted files.", pinned.len());
-        return Ok(ExitCode::SUCCESS);
-    }
-    let named: Vec<String> = missing
-        .iter()
-        .map(|each| format!("{CDN}{} ({})", each.sha256, each.what))
-        .collect();
-    if check {
-        return Err(format!(
-            "The CDN lacks {} of {} hosted files (./scripts/deps mirror uploads them):\n  {}",
-            missing.len(),
-            pinned.len(),
-            named.join("\n  ")
-        ));
-    }
-    be_lib_deps::publish(repository(), &missing)?;
-    println!("Uploaded {} files the CDN lacked.", missing.len());
+    println!("{}", CDN.audit(repository(), &pinned, check)?);
     Ok(ExitCode::SUCCESS)
 }
 

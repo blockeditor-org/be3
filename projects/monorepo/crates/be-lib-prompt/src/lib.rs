@@ -345,7 +345,7 @@ impl Saved<'_> {
         eprintln!("{why}");
         let value = secret(&format!("{}:", self.what))?;
         let path = self.path();
-        match save_private(&path, &format!("{value}\n")) {
+        match save_config(&path, &format!("{value}\n")) {
             Ok(()) => eprintln!(
                 "Saved it to {}; {} overrides it.",
                 path.display(),
@@ -363,24 +363,42 @@ impl Saved<'_> {
     pub fn require(&self, why: &str) -> Result<String, String> {
         self.stored().or_else(|| self.ask(why)).ok_or_else(|| {
             format!(
-                "{why}\nSet {}, or save {} in {}, or run this at a terminal to be asked for it.",
-                self.variable,
+                "{why}\nSet {variable}, or save {} in {}, or run this at a terminal to be asked for it. \
+                 In a cloud session whose proxy adds the real one, any value does: {variable}=proxy-injected.",
                 self.what,
-                self.path().display()
+                self.path().display(),
+                variable = self.variable,
             )
         })
     }
 
     /// Saves `value` where [`Saved::ask`] would.
     pub fn save(&self, value: &str) -> std::io::Result<()> {
-        save_private(&self.path(), &format!("{}\n", value.trim()))
+        save_config(&self.path(), &format!("{}\n", value.trim()))
     }
 }
 
+/// Makes `directory`, or tightens it, so that only its owner opens it. The directories above it are
+/// made as any are, and left as they are.
+fn make_private(directory: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(directory)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(
+        directory,
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )?;
+    Ok(())
+}
+
+/// Saves `text` as `path`, a file only its owner reads in [`config_directory`], which only its owner
+/// opens.
+pub fn save_config(path: &Path, text: &str) -> std::io::Result<()> {
+    make_private(&config_directory())?;
+    save_private(path, text)
+}
+
+/// Writes a file only its owner reads, in a directory that is there.
 pub fn save_private(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let mut partial = path.as_os_str().to_owned();
     partial.push(format!(".{}.partial", std::process::id()));
     let partial = PathBuf::from(partial);
