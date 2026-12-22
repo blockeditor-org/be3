@@ -52,8 +52,8 @@ Displays under beui-platform-drm), which be-host reads from the platform's `Disp
 
 **Scale.** Each display's scale is the one chosen in Settings > Display
 (`DisplaySettings::screen_scale_percents`, keyed by `HostDisplay::id` like its mode and rotation, handed to
-the platform as `DisplayConfig::scales`), else `HostDisplay::default_scale`: `BEUI_SCALE` when set,
-else one from its pixel density (beui-platform-drm's `density.rs`).
+the platform as `DisplayConfig::scales`), else `HostDisplay::default_scale`, from its pixel density
+(beui-platform-drm's `density.rs`).
 
 **Arrangement.** With several displays, Settings > Display arranges them (`display/arrangement.rs`
 in be-app-settings; `touching::settle` snaps them edge to edge) and sets each display's use (part of

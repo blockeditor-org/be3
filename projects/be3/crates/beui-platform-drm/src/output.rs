@@ -34,7 +34,6 @@ pub struct Output {
     chosen: usize,
     id: String,
     name: String,
-    forced_scale: Option<f32>,
     state: State,
     damage: Damage,
     generation: u64,
@@ -97,7 +96,6 @@ impl Output {
         plugged: Plugged,
         taken: &[crtc::Handle],
         config: &DisplayConfig,
-        forced_scale: Option<f32>,
         generation: u64,
     ) -> Result<Self, String> {
         let id = monitor_id(plugged.identity.as_ref(), &plugged.name);
@@ -114,7 +112,6 @@ impl Output {
             chosen,
             id,
             name,
-            forced_scale,
             state: State::Idle,
             damage: None,
             generation,
@@ -172,13 +169,11 @@ impl Output {
     }
 
     fn default_scale(&self, chosen: usize) -> f32 {
-        self.forced_scale.unwrap_or_else(|| {
-            natural_scale(
-                size_of(&self.plugged, chosen),
-                self.plugged.millimetres,
-                self.plugged.held,
-            )
-        })
+        natural_scale(
+            size_of(&self.plugged, chosen),
+            self.plugged.millimetres,
+            self.plugged.held,
+        )
     }
 
     pub fn drawing(&self) -> bool {

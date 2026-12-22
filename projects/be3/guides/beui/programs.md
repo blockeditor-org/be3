@@ -125,8 +125,7 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
 - `busy`, `drawing` and `environment` are read only by a driver (below).
 
 From inside a frame the program asks the window for things through `Context`:
-`set_fullscreen`, `set_ime_area` for an input it draws itself,
-`set_zoom_factor`, `close_window`, and `with_input`, which shows a document
+`set_fullscreen`, `set_ime_area` for an input it draws itself, `close_window`, and `with_input`, which shows a document
 only the input meant for it (how the inspector keeps the program's keys while
 its own panel has the keyboard; projects/be3/guides/beui_keyboard.md, One input path).
 
