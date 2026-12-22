@@ -685,7 +685,7 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
         }
         let kind = row_kind(editor, &row);
         match row.size {
-            None => kind,
+            None | Some(0) => kind,
             Some(bytes) => format!("{kind} · {}", bytes_label(bytes)),
         }
     });
