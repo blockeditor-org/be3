@@ -4845,7 +4845,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         Ok(match self.send_pending(&pending).await? {
             PublishOutcome::Published(head) => {
-                self.settle(sequence, &pending, head)?;
+                self.settle(block, head)?;
                 Saved::Published(head)
             }
             PublishOutcome::Rejected(head) => Saved::Rejected { head },
