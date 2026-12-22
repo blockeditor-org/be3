@@ -194,6 +194,7 @@ fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
     );
 }
 
+mod a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go;
 mod a_closed_instance_withdraws_its_dock_from_the_root;
 mod a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it;
 mod a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab;
@@ -209,7 +210,6 @@ mod a_restore_is_counted_done_once_the_root_says_it_took_it;
 mod a_restore_that_reaches_no_root_is_counted_done_at_once;
 mod a_restore_that_reaches_no_root_tells_a_hosted_asker_at_once;
 mod a_restore_whose_root_starts_joining_is_not_left_waiting;
-mod a_root_that_answers_a_declaration_by_placing_lets_the_child_go_once_unplaced;
 mod a_spliced_childs_ask_for_details_reaches_its_placer;
 mod a_tab_the_root_closes_is_closed_at_its_owner;
 mod a_tab_two_levels_down_is_its_owners_view;

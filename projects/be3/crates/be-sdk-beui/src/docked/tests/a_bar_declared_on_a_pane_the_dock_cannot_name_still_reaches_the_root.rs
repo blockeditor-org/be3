@@ -1,5 +1,18 @@
 use super::*;
 
+/// Names tab 5 alone.
+struct OnlyFive;
+
+impl Names for OnlyFive {
+    fn path(&self, tab: TabId) -> Option<DockTabPath> {
+        (tab == TabId::new(5)).then(|| DockTabPath::own(5))
+    }
+
+    fn joined(&self, host: TabId) -> (String, Option<ChildId>) {
+        Own.joined(host)
+    }
+}
+
 #[test]
 fn a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root() {
     let declaration = DockDeclaration {
@@ -17,10 +30,9 @@ fn a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root() {
         groups: Vec::new(),
         hosts: Vec::new(),
     };
-    let path = |tab: TabId| (tab == TabId::new(5)).then(|| DockTabPath::own(5));
     let declared = declaration_to_api(
         &declaration,
-        &path,
+        &OnlyFive,
         &|_| None,
         &|_| beui::vec2(160.0, 32.0),
         &|kind| kind.to_owned(),
