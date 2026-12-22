@@ -879,7 +879,11 @@ impl Serving {
                 be_host_stack::create_block_agent(Uuid::from_bytes(block), name, move |made| {
                     answering.send_or_fail(made.map(|(agent, credentials)| BlockAgent {
                         agent: agent.into_bytes(),
-                        credentials: credentials.bundle(false),
+                        credentials: credentials
+                            .bundle(false)
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned(),
                     }))
                 });
             }

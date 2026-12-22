@@ -1916,6 +1916,7 @@ dependencies = [
  "be-wasm-host",
  "be-wasm-host-types",
  "be-wasm-ops",
+ "be-wasm-password",
  "be-wasm-sandbox-host",
  "be-wasm-schema",
  "be-wasm-stack-api",
