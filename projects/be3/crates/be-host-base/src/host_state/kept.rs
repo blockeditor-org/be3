@@ -13,7 +13,7 @@ use super::{HostStateError, store::Held};
 const SCHEMA: &str = "
     CREATE TABLE host_settings (
         key   TEXT PRIMARY KEY,
-        value TEXT NOT NULL
+        value BLOB NOT NULL
     );
     CREATE TABLE input_settings (
         id      INTEGER PRIMARY KEY CHECK (id = 0),
@@ -32,7 +32,7 @@ const SCHEMA: &str = "
 /// A change to the host's state, made to the store's copy at once and kept by its `Keeper`.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub enum Write {
-    SetSetting(String, String),
+    SetSetting(String, Vec<u8>),
     SetInputSettings(Vec<u8>),
     SetDisplaySettings(Vec<u8>),
     SetRemapper(Option<Vec<u8>>),
@@ -110,11 +110,11 @@ pub fn open_or_clear(
     }
 }
 
-/// The settings `table` holds, by key.
+/// The settings `table` holds, by key, each value as `be_wasm_schema` encodes it.
 pub fn settings(
     connection: &Connection,
     table: &str,
-) -> Result<BTreeMap<String, String>, HostStateError> {
+) -> Result<BTreeMap<String, Vec<u8>>, HostStateError> {
     let mut statement = connection.prepare(&format!("SELECT key, value FROM {table}"))?;
     let settings = statement
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?

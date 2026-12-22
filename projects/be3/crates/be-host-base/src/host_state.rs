@@ -26,6 +26,12 @@ impl From<String> for HostStateError {
     }
 }
 
+impl From<be_wasm_schema::Error> for HostStateError {
+    fn from(error: be_wasm_schema::Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
 impl From<rusqlite::Error> for HostStateError {
     fn from(error: rusqlite::Error) -> Self {
         Self(error.to_string())

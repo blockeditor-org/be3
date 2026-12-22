@@ -6,6 +6,7 @@ fn a_serde_type_holds_a_schema_value() {
         name: "a".into(),
         settings: Settings {
             size: 2,
+            zoom: Some(3),
             ..Settings::default()
         },
     };
