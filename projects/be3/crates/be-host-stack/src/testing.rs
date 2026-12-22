@@ -11,6 +11,9 @@
 use std::sync::OnceLock;
 use std::{path::PathBuf, sync::MutexGuard};
 
+use be_block_client::{Admitted, Event};
+use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
 use crate::types::Source;
@@ -229,9 +232,9 @@ fn runtime() -> tokio::runtime::Runtime {
 /// invitation the harness's stack made, as an editor, and signed in there on a device of its
 /// own: someone who authors blocks and shares them with the harness's account.
 pub struct Member {
-    account: Uuid,
-    runtime: tokio::runtime::Runtime,
-    peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    pub(crate) account: Uuid,
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
 }
 
 impl Harness {
@@ -309,5 +312,102 @@ impl Member {
                 &harness.phrase.secret().identity(),
             ))
             .expect("the member shares its block");
+    }
+}
+
+/// The next message on `block`'s host channel that `events` hear.
+pub(crate) async fn next_hosted(events: &mut Receiver<Event>, block: Uuid) -> (u64, Vec<u8>) {
+    loop {
+        match events.recv().await {
+            Ok(Event::Hosted {
+                block: of,
+                from,
+                payload,
+                ..
+            }) if of == block => return (from, payload),
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(closed) => panic!("the events ended: {closed}"),
+        }
+    }
+}
+
+/// The device as the host of a block's host channel (projects/be3/guides/blocks/hosted.md,
+/// "Hosting").
+impl Member {
+    /// Joins `block`'s session as an editor, claiming its lease if `claim`, and answers what it
+    /// hears there.
+    pub fn join_as_editor(&self, block: Uuid, claim: bool) -> Receiver<Event> {
+        let peer = &self.peer;
+        let organization = peer.organization();
+        self.runtime.block_on(async {
+            let events = peer.connection().subscribe();
+            peer.refresh_keys(None)
+                .await
+                .expect("the host's keys arrive");
+            peer.connection()
+                .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
+                .await
+                .expect("the host joins");
+            if claim {
+                peer.connection()
+                    .claim(block)
+                    .await
+                    .expect("the host claims the lease");
+            }
+            events
+        })
+    }
+
+    /// Admits, holding `block`'s lease, the member that handshakes with it: the member's client
+    /// and the channel to it.
+    pub fn admit(&self, events: &mut Receiver<Event>, block: Uuid) -> (u64, Admitted) {
+        let peer = &self.peer;
+        self.runtime.block_on(async {
+            let (member, first) = next_hosted(events, block).await;
+            let (admitting, answer) = peer.admit(block, &first).await.expect("the member checks");
+            peer.connection()
+                .send_host(block, Some(member), answer)
+                .await
+                .expect("the answer goes");
+            let (from, confirming) = next_hosted(events, block).await;
+            assert_eq!(from, member);
+            let (admitted, said) = admitting
+                .confirm(&confirming)
+                .expect("the member's first message opens");
+            assert!(
+                said.is_empty(),
+                "the first message only confirms the channel"
+            );
+            (member, admitted)
+        })
+    }
+
+    /// Waits for the next message to `block`'s host, which `member` says on its channel
+    /// `admitted`.
+    pub fn hears(
+        &self,
+        events: &mut Receiver<Event>,
+        block: Uuid,
+        member: u64,
+        admitted: &mut Admitted,
+    ) -> Vec<u8> {
+        let (from, sealed) = self.runtime.block_on(next_hosted(events, block));
+        assert_eq!(from, member);
+        admitted
+            .channel
+            .open(&sealed)
+            .expect("it opens on the member's channel")
+    }
+
+    /// Tells `member` of `block` `payload` on its channel `admitted`.
+    pub fn tell(&self, block: Uuid, member: u64, admitted: &mut Admitted, payload: &[u8]) {
+        let sealed = admitted.channel.seal(payload);
+        self.runtime
+            .block_on(
+                self.peer
+                    .connection()
+                    .send_host(block, Some(member), sealed),
+            )
+            .expect("the host's message goes");
     }
 }

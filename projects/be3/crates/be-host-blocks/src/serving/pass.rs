@@ -7,13 +7,11 @@ use be_sdk_api::EditorInstanceId;
 use be_sdk_app_host::calls::{AppCall, Outbound};
 use uuid::Uuid;
 
-use super::{
-    ContentLink, InstanceBlocks, InstanceRole, Serving, ServingHost, Telling, own_content_type,
-};
+use super::{ContentLink, InstanceRole, Serving, ServingHost, Telling, own_content_type};
 
 impl Serving {
     /// One pass over the app's instances: what to send the app, in order. What a host channel
-    /// carried waits in the stack, until the instance `listens` for more.
+    /// carried waits until the instance `listens` for more.
     pub fn pass(
         &mut self,
         host: &impl ServingHost,
@@ -72,7 +70,6 @@ impl Serving {
             let Some((client_id, (account, organization))) = client else {
                 continue;
             };
-            let listening = self.shares_channel(instance).all(listens);
             self.tell(
                 host,
                 Telling {
@@ -80,32 +77,13 @@ impl Serving {
                     client: (client_id, account, organization),
                     graph_moved,
                     contacts_moved,
-                    listening,
+                    listening: listens(instance),
                 },
                 &mut channel_news,
                 &mut opened,
             );
         }
         opened
-    }
-
-    /// `instance`, and every other editor here that joins the host channel it joins: news of it
-    /// is taken once, for all of them.
-    fn shares_channel(
-        &self,
-        instance: EditorInstanceId,
-    ) -> impl Iterator<Item = EditorInstanceId> + '_ {
-        let joins = |blocks: &InstanceBlocks| match blocks.role {
-            InstanceRole::Editor(_, block) if blocks.joined => Some(block.id),
-            _ => None,
-        };
-        let channel = self.blocks.get(&instance).and_then(joins);
-        self.blocks
-            .iter()
-            .filter(move |(other, blocks)| {
-                **other == instance || channel.is_some() && joins(blocks) == channel
-            })
-            .map(|(other, _)| *other)
     }
 
     /// Forgets what a run of the app had of `instance` once the app no longer has it open (it

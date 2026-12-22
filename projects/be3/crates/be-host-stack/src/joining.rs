@@ -7,11 +7,9 @@
 //!
 //! The channel is made again, after `closed`, whenever the host changes (`SessionEvent::Host`), the
 //! session is joined again (a reconnect or a resynchronized connection), or a message on it does
-//! not open. An editor that leaves `EVENTS_KEPT` events untaken hears the channel close after
-//! them, and the session is joined again once it took them. What the editor tells the host leaves
-//! one message at a time, in order: one the server holds back (`ErrorCode::SlowDown`, the host
-//! channel's rate limit) is sent again, the same bytes, before any after it, so none arrives out
-//! of place.
+//! not open. What the editor tells the host leaves one message at a time, in order: one the server holds back
+//! (`ErrorCode::SlowDown`, the host channel's rate limit) is sent again, the same bytes, before
+//! any after it, so none arrives out of place.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -119,9 +117,8 @@ struct Joined {
 }
 
 enum State {
-    /// Not in the session, or done with its channel: joined at the next `step` once its editors
-    /// took what filled their queue, and no replica of the block on this connection is open or
-    /// leaving, whose leave would take the Join member out with it.
+    /// Not in the session: joined at the next `step` once no replica of the block on this
+    /// connection is open or leaving, whose leave would take the Join member out with it.
     Unjoined,
     /// Joining the session, or the session is joined and no host is online.
     Waiting,
@@ -196,25 +193,22 @@ pub fn want(
     }
 }
 
-/// Joins the session of each block not in it whose editors are not too far behind to hear more
-/// (`NewsQueue::full`), unless `busy` says this connection's replica of it is open or leaving: the
-/// replica's leave would take the Join member out too, since the server knows one member per
-/// connection.
+/// Joins the session of each block not in it, unless `busy` says this connection's replica of
+/// it is open or leaving: the replica's leave would take the Join member out too, since the
+/// server knows one member per connection.
 pub fn step(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     tasks: &Tasks,
     busy: impl Fn(Uuid) -> bool,
 ) {
-    let unjoined: Vec<Uuid> = {
-        let held = lock(shared);
-        let joins = held.joining.blocks.iter().filter(|(block, joined)| {
-            matches!(joined.state, State::Unjoined)
-                && !held.seen.channel_news.full(**block)
-                && !busy(**block)
-        });
-        joins.map(|(block, _)| *block).collect()
-    };
+    let unjoined: Vec<Uuid> = lock(shared)
+        .joining
+        .blocks
+        .iter()
+        .filter(|(block, joined)| matches!(joined.state, State::Unjoined) && !busy(**block))
+        .map(|(block, _)| *block)
+        .collect();
     for block in unjoined {
         join(peer, shared, tasks, block);
     }
@@ -550,10 +544,6 @@ fn hosted(
         return;
     };
     let attempt = joined.attempt;
-    // Its editors are too far behind to hear it: the channel ends after what waits for them.
-    if held.seen.channel_news.full(block) {
-        return rejoin(held, block, attempt);
-    }
     match std::mem::replace(&mut joined.state, State::Waiting) {
         unanswering @ (State::Unjoined | State::Waiting) => joined.state = unanswering,
         State::Handshaking(handshaking) => match handshaking.finish(payload) {
