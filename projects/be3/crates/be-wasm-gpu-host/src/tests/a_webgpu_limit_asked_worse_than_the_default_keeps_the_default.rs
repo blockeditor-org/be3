@@ -8,7 +8,11 @@ fn asking(gpu: &mut Gpu, limits: &[(&str, u64)]) -> Result<GpuDevice, RequestDev
     let adapter: Option<GpuAdapter> = settled(gpu, asked);
     let record = gpu.record_option_gpu_size64_new();
     for (name, value) in limits {
-        gpu.record_option_gpu_size64_add(RecordOptionGpuSize64(record.0), name, Some(*value));
+        gpu.record_option_gpu_size64_add(
+            RecordOptionGpuSize64(record.0),
+            (*name).to_owned(),
+            Some(*value),
+        );
     }
     let descriptor = GpuDeviceDescriptor {
         required_features: None,
@@ -43,7 +47,13 @@ fn a_webgpu_limit_asked_worse_than_the_default_keeps_the_default() {
     );
 
     let refused = asking(&mut gpu, &[("minStorageBufferOffsetAlignment", 300)]);
-    assert!(matches!(refused.map_err(|error| error.kind), Err(RequestDeviceErrorKind::OperationError)), "an alignment is a power of two");
+    assert!(
+        matches!(
+            refused.map_err(|error| error.kind),
+            Err(RequestDeviceErrorKind::OperationError)
+        ),
+        "an alignment is a power of two"
+    );
 
     gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
     let _layers = gpu.gpu_device_create_texture(

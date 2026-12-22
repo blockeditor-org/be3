@@ -37,8 +37,8 @@ single-threaded (projects/be3/decisions/guests_are_single_threaded.md) and has a
 its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 
 - **Imports.** The gpu imports are the component model's canonical ABI
-  (be-wasm-canonical), generated from be-wasm-gpu-abi's WIT, and the
-  transport's come from `transport_functions!`; both are V8 fast-API calls,
+  (be-wasm-canonical), generated from be-wasm-gpu-abi's WIT, and so are those every
+  guest has, from be-wasm-guest-abi's; both are V8 fast-API calls,
   reached from wasm code with no JavaScript between
   (`--wasm-unsafe-fast-api-wrapper`). A result that holds a string or a list
   is written by an ordinary call after it, since that calls the guest's
@@ -1004,7 +1004,7 @@ terminal host gets `:terminal-host`'s files uploaded beside it instead (projects
 ## When an app stops
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
-message to the host through `be3_host.host_panic` (a guest's stderr does not
+message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
 reach the host); every view of the app then shows `CrashNotice` with a Reload
 button, and the host shows a toast. A panic in host code working for one app
 (inside `Runtime::contain`), a wasm trap, a failed session, a step not

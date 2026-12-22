@@ -3,26 +3,10 @@ pub mod wasm;
 
 use std::sync::Arc;
 
-pub const HOST_MODULE: &str = "be3_host";
-pub const HOST_SEND: &str = "host_send";
-pub const HOST_RECEIVE: &str = "host_receive";
-pub const HOST_WAKE: &str = "host_wake";
-pub const HOST_PANIC: &str = "host_panic";
-
-pub const START: &str = "app_start";
-pub const STEP: &str = "app_step";
-pub const SHUTDOWN: &str = "app_shutdown";
-
-pub const NO_MESSAGE: i64 = -1;
-
-#[macro_export]
-macro_rules! transport_functions {
-    ($callback:path) => {
-        $callback! {
-            fn host_send(pointer: u32, length: u32);
-            fn host_receive(pointer: u32, capacity: u32) -> i64;
-        }
-    };
+/// The guest's side of the boundary, `be3:guest` (wit/guest.wit), which every host answers.
+#[doc(hidden)]
+pub mod bindings {
+    be_wasm_canonical_bindgen::guest!(path: "wit", world: "guest");
 }
 
 #[derive(Clone)]
@@ -68,21 +52,24 @@ macro_rules! guest {
                     const { ::core::cell::RefCell::new(::core::option::Option::None) };
             }
 
-            #[unsafe(no_mangle)]
-            pub extern "C" fn app_start() {
-                ($before)();
-                $crate::wasm::start(&GUEST);
+            struct Exports;
+
+            impl $crate::bindings::exports::be3::guest::program::Guest for Exports {
+                fn start() {
+                    ($before)();
+                    $crate::wasm::start(&GUEST);
+                }
+
+                fn step() {
+                    $crate::wasm::step(&GUEST);
+                }
+
+                fn shutdown() {
+                    $crate::wasm::shutdown(&GUEST);
+                }
             }
 
-            #[unsafe(no_mangle)]
-            pub extern "C" fn app_step() {
-                $crate::wasm::step(&GUEST);
-            }
-
-            #[unsafe(no_mangle)]
-            pub extern "C" fn app_shutdown() {
-                $crate::wasm::shutdown(&GUEST);
-            }
+    $crate::bindings::export!(Exports with_types_in $crate::bindings);
         };
     };
 }

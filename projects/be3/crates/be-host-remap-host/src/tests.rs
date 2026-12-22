@@ -125,21 +125,20 @@ fn hostile_within(handle: &str, limits: Limits) -> Remaps {
     let module = format!(
         r#"
         (module
-            (import "be3_host" "host_send" (func $send (param i32 i32)))
-            (import "be3_host" "host_receive" (func $receive (param i32 i32) (result i64)))
+            (import "be3:guest/host@0.1.0" "send" (func $send (param i32 i32)))
+            (import "be3:guest/host@0.1.0" "receive" (func $receive (param i32)))
             (memory (export "memory") 1)
+            (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (i32.const 1024))
             (global $calls (mut i32) (i32.const 0))
             (data (i32.const 64) "{empty}")
             (data (i32.const 128) "{press_x}")
-            (func (export "app_start"))
-            (func (export "app_shutdown"))
-            (func (export "app_step") (local $answer i64)
+            (func (export "be3:guest/program@0.1.0#start"))
+            (func (export "be3:guest/program@0.1.0#shutdown"))
+            (func (export "be3:guest/program@0.1.0#step") (local $answer i64)
                 (block $read
                     (loop $requests
-                        (br_if $read
-                            (i64.eq
-                                (call $receive (i32.const 1024) (i32.const 4096))
-                                (i64.const -1)))
+                        (call $receive (i32.const 1000))
+                        (br_if $read (i32.eqz (i32.load8_u (i32.const 1000))))
                         (global.set $calls (i32.add (global.get $calls) (i32.const 1)))
                         (local.set $answer {handle})
                         (call $send

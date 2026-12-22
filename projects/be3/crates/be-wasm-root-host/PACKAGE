@@ -227,6 +227,7 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host-types:be-wasm-host-types",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",

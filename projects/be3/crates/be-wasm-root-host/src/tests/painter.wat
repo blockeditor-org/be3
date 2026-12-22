@@ -3,9 +3,9 @@
 ;; no WASI) that paints through wasi:webgpu and be3:gpu/host, as
 ;; be-wasm-host's standalone.wat does.
 ;;
-;; app_start asks for the adapter and a device, waiting for each through
+;; start asks for the adapter and a device, waiting for each through
 ;; be3:gpu/tickets, takes surface 7's (`PAINTED_SURFACE`) context and gives it a 4 by 4
-;; rgba8unorm target. Its first app_step clears it in a render pass, presents
+;; rgba8unorm target. Its first step clears it in a render pass, presents
 ;; it and sends the frame [1]; later steps drop the surface's context and send
 ;; [2]. Its calls are flattened, and its parameters and results laid out in
 ;; memory, as the component model's canonical ABI says.
@@ -27,7 +27,7 @@
   (import "be3:gpu/host@0.1.0" "resize" (func $resize (param i32 i32 i32)))
   (import "be3:gpu/host@0.1.0" "present" (func $present (param i32 i32 i32 i32)))
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[resource-drop]gpu-canvas-context" (func $drop_context (param i32)))
-  (import "be3_host" "host_send" (func $send (param i32 i32)))
+  (import "be3:guest/host@0.1.0" "send" (func $send (param i32 i32)))
 
   (memory (export "memory") 1)
 
@@ -82,7 +82,7 @@
     (if (i32.ne (i32.load8_u offset=8 (local.get $at)) (local.get $held)) (then unreachable))
     (i32.load offset=12 (local.get $at)))
 
-  (func (export "app_start")
+  (func (export "be3:guest/program@0.1.0#start")
     (local $adapter i32)
     ;; With no options, whose own parts are zero: some adapter.
     (local.set $adapter
@@ -111,7 +111,7 @@
       (i32.const 0) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0)))
 
-  (func (export "app_step")
+  (func (export "be3:guest/program@0.1.0#step")
     (local $encoder i32)
     (if (global.get $painted)
       (then
@@ -134,5 +134,5 @@
     (global.set $painted (i32.const 1))
     (call $send (i32.const 112) (i32.const 1)))
 
-  (func (export "app_shutdown"))
+  (func (export "be3:guest/program@0.1.0#shutdown"))
 )

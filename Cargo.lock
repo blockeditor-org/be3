@@ -3641,6 +3641,9 @@ dependencies = [
 [[package]]
 name = "be-wasm-canonical"
 version = "0.1.0"
+dependencies = [
+ "be-wasm-schema",
+]
 
 [[package]]
 name = "be-wasm-canonical-bindgen"
@@ -3738,8 +3741,6 @@ dependencies = [
  "be-wasm-canonical-bindgen",
  "be-wasm-gpu-abi",
  "be-wasm-gpu-convert",
- "be-wasm-guest-abi",
- "be-wasm-ops",
  "be-wasm-panic",
  "foldhash 0.2.0",
  "pollster",
@@ -3765,6 +3766,10 @@ dependencies = [
 [[package]]
 name = "be-wasm-guest-abi"
 version = "0.1.0"
+dependencies = [
+ "be-wasm-canonical-bindgen",
+ "wit-bindgen 0.64.1",
+]
 
 [[package]]
 name = "be-wasm-guest-asking"
@@ -3785,6 +3790,8 @@ dependencies = [
 name = "be-wasm-guest-host"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-canonical",
+ "be-wasm-canonical-bindgen",
  "be-wasm-guest-abi",
  "be-wasm-guest-echo",
  "be-wasm-ops",
@@ -3822,7 +3829,6 @@ dependencies = [
  "be-wasm-capabilities-host",
  "be-wasm-dylink",
  "be-wasm-gpu-host",
- "be-wasm-guest-abi",
  "be-wasm-guest-echo",
  "be-wasm-guest-host",
  "be-wasm-guest-webgpu",
@@ -3940,6 +3946,7 @@ dependencies = [
  "be-sdk-root",
  "be-sdk-root-testing",
  "be-sim",
+ "be-wasm-canonical",
  "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-guest-echo",
@@ -11571,17 +11578,21 @@ dependencies = [
 name = "tabletop-api"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-canonical-bindgen",
  "bincode",
  "rand 0.9.4",
  "rand_chacha 0.9.0",
  "serde",
  "uuid",
+ "wit-bindgen 0.64.1",
 ]
 
 [[package]]
 name = "tabletop-host"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-canonical",
+ "be-wasm-canonical-bindgen",
  "be-wasm-pure-wasi",
  "bincode",
  "tabletop-api",

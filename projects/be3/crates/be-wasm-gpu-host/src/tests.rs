@@ -122,12 +122,12 @@ mod web {
 
     /// The value that settled for `ticket` in the next poll.
     pub(super) fn settled<T: Answered>(gpu: &mut Gpu, ticket: u32) -> T {
-        answer(&gpu.poll(true, &[]), ticket)
+        answer(&gpu.poll(true, Vec::new()), ticket)
     }
 
     /// The value that settled for `ticket` in a poll that does not wait: what woke the app.
     pub(super) fn settled_now<T: Answered>(gpu: &mut Gpu, ticket: u32) -> T {
-        answer(&gpu.poll(false, &[]), ticket)
+        answer(&gpu.poll(false, Vec::new()), ticket)
     }
 
     pub(super) fn answer<T: Answered>(settled: &[Settled], ticket: u32) -> T {
@@ -151,9 +151,7 @@ mod web {
             default_queue: None,
             label: Some("app".into()),
         };
-        let asked = gpu.request_device(
-            adapter.expect("the host has an adapter"),
-            Some(descriptor));
+        let asked = gpu.request_device(adapter.expect("the host has an adapter"), Some(descriptor));
         settled(gpu, asked)
     }
 

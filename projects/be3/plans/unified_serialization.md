@@ -21,7 +21,7 @@ marker, with every rule an older build relies on already in place.
 - **Protocols are defined in Rust** (projects/be3/decisions/wit_describes_the_wasm_boundary_and_rust_the_frames.md):
   `#[interface]` (be-wasm-interface, re-exported as `be_wasm_ops::interface`) over traits, each
   method's and argument's id in the lockfiles, so an argument list grows as a record does. WIT
-  stays only for the wasm boundary (projects/be3/plans/a_component_model_boundary.md). What it keeps from
+  stays only for the wasm boundary. What it keeps from
   WIT, so the protocols stay describable in any language and close to the component model:
   - async funcs, `Stream<T>` and `Future<T>` as WASI 0.3 has them, as arguments as well as
     results (a stream the caller feeds), back-pressured as the kernel's are;
@@ -112,10 +112,10 @@ examples.
 8. **Transport.** Encode straight into a guest's memory (sized by `encoded_len`), decode
    borrowed in the guest, and forward payloads unopened at hops that only relay; measure first
    which of these matter. The host never decodes in place from memory a guest can write while
-   it reads. The write through the guest's `cabi_realloc` is
-   projects/be3/plans/a_component_model_boundary.md step 1's: build it once, there.
+   it reads. A frame is already written through the guest's `cabi_realloc`
+   (be-wasm-canonical's `Owed::pay`), from a copy the host holds.
    Depends on: projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6 (the block stack an instance the
-   root spawns on the web), which redraw the hops ops take; projects/be3/plans/a_component_model_boundary.md, step 1.
+   root spawns on the web), which redraw the hops ops take.
 9. **Secrets zeroed everywhere they travel.** Not zeroed yet: the bytes a caller encoded its
    arguments into before handing them over; a frame once sent, and the buffers of transports
    that are not into a guest's memory (a socket's, the sandbox's); the keys of a map, which

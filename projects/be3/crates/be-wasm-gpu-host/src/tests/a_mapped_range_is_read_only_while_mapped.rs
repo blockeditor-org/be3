@@ -15,7 +15,7 @@ fn a_mapped_range_is_read_only_while_mapped() {
         },
     );
     let written: Vec<u8> = (1..=16).collect();
-    gpu.gpu_buffer_get_mapped_range_set_with_copy(GpuBuffer(buffer.0), &written, Some(0), Some(16))
+    gpu.gpu_buffer_get_mapped_range_set_with_copy(GpuBuffer(buffer.0), written, Some(0), Some(16))
         .unwrap();
     let read = |gpu: &mut Gpu, offset, size| {
         gpu.gpu_buffer_get_mapped_range_get_with_copy(GpuBuffer(buffer.0), Some(offset), Some(size))
@@ -25,5 +25,9 @@ fn a_mapped_range_is_read_only_while_mapped() {
     assert_eq!(read(&mut gpu, 8, 4), Some(vec![9, 10, 11, 12]));
     assert_eq!(read(&mut gpu, 2, 4), None, "a misaligned read is refused");
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
-    assert_eq!(read(&mut gpu, 0, 8), None, "a read of an unmapped buffer is refused");
+    assert_eq!(
+        read(&mut gpu, 0, 8),
+        None,
+        "a read of an unmapped buffer is refused"
+    );
 }

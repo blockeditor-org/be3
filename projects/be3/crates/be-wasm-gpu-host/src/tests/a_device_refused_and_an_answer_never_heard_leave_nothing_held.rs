@@ -23,7 +23,11 @@ fn a_device_refused_and_an_answer_never_heard_leave_nothing_held() {
     };
     let refused = gpu.new_device(Some(descriptor));
     assert!(refused.is_err(), "{refused:?}");
-    assert_eq!(gpu.objects_held(), held, "the limits asked for are let go of");
+    assert_eq!(
+        gpu.objects_held(),
+        held,
+        "the limits asked for are let go of"
+    );
 
     let instance = gpu.get_gpu();
     let adapter = gpu.request_adapter(instance, None);
@@ -35,7 +39,7 @@ fn a_device_refused_and_an_answer_never_heard_leave_nothing_held() {
     );
     let popped = gpu.pop_error_scope(device);
     assert_ne!(gpu.objects_held(), held);
-    gpu.poll(false, &[adapter, made, popped]);
+    gpu.poll(false, vec![adapter, made, popped]);
     let mut left = gpu.objects_held();
     // The invalid buffer the app holds has a label of its own.
     left[5] = held[5];

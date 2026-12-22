@@ -104,6 +104,7 @@ pub(crate) fn generate(
             }
         });
     }
+    let exports = generator.exports()?;
     let lister = format_ident!("{}_imports", wit.world.to_snake_case());
     let dollar = Punct::new('$', Spacing::Alone);
     Ok(quote! {
@@ -120,6 +121,8 @@ pub(crate) fn generate(
         pub mod glue {
             #glue
         }
+
+        #exports
 
         #[macro_export]
         macro_rules! #lister {
@@ -251,7 +254,10 @@ impl<'a> Generator<'a> {
         else {
             return Err("a type has no interface it is named in".to_owned());
         };
-        let (module, name) = (self.module(interface), format_ident!("{}", name.to_upper_camel_case()));
+        let (module, name) = (
+            self.module(interface),
+            format_ident!("{}", name.to_upper_camel_case()),
+        );
         Ok(quote! { super::#module::#name })
     }
 
@@ -269,9 +275,10 @@ impl<'a> Generator<'a> {
                 }
                 TypeDefKind::Record(record) => record.fields.iter().any(|field| within(&field.ty)),
                 TypeDefKind::Tuple(tuple) => tuple.types.iter().any(within),
-                TypeDefKind::Variant(variant) => {
-                    variant.cases.iter().any(|case| case.ty.as_ref().is_some_and(within))
-                }
+                TypeDefKind::Variant(variant) => variant
+                    .cases
+                    .iter()
+                    .any(|case| case.ty.as_ref().is_some_and(within)),
                 TypeDefKind::Result(result) => {
                     [&result.ok, &result.err].into_iter().flatten().any(within)
                 }
@@ -313,9 +320,7 @@ impl<'a> Generator<'a> {
             Type::String => quote! { ::std::string::String },
             Type::ErrorContext => return Err("an error context is not generated".to_owned()),
             Type::Id(id) => match &self.resolve.types[id].kind {
-                TypeDefKind::Handle(Handle::Own(id) | Handle::Borrow(id)) => {
-                    self.resource(*id)?.0
-                }
+                TypeDefKind::Handle(Handle::Own(id) | Handle::Borrow(id)) => self.resource(*id)?.0,
                 TypeDefKind::List(ty) => {
                     let ty = self.rust(ty)?;
                     quote! { ::std::vec::Vec<#ty> }
@@ -371,12 +376,10 @@ impl<'a> Generator<'a> {
             ),
             TypeDefKind::Tuple(tuple) => Shape::Tuple(&tuple.types),
             TypeDefKind::List(ty) => Shape::List(ty),
-            TypeDefKind::Flags(flags) => {
-                match (flags.flags.len(), self.size(&Type::Id(id))) {
-                    (1..=32, size) => Shape::Flags(size),
-                    (count, _) => return Err(format!("{count} flags are not generated")),
-                }
-            }
+            TypeDefKind::Flags(flags) => match (flags.flags.len(), self.size(&Type::Id(id))) {
+                (1..=32, size) => Shape::Flags(size),
+                (count, _) => return Err(format!("{count} flags are not generated")),
+            },
             TypeDefKind::Variant(variant) => {
                 let path = self.path(id)?;
                 Shape::Variant {
@@ -445,7 +448,12 @@ impl<'a> Generator<'a> {
 
     /// How many core values `ty` flattens to.
     fn flat(&self, ty: &Type) -> Generated<usize> {
-        let sum = |types: Vec<&Type>| types.into_iter().map(|ty| self.flat(ty)).sum::<Generated<usize>>();
+        let sum = |types: Vec<&Type>| {
+            types
+                .into_iter()
+                .map(|ty| self.flat(ty))
+                .sum::<Generated<usize>>()
+        };
         Ok(match self.target(ty) {
             Type::String => 2,
             Type::Id(id) => match &self.resolve.types[id].kind {
@@ -642,7 +650,11 @@ impl<'a> Generator<'a> {
             TypeOwner::Interface(interface) => self.module(interface).to_string(),
             _ => String::new(),
         };
-        let name = definition.name.as_deref().unwrap_or_default().to_snake_case();
+        let name = definition
+            .name
+            .as_deref()
+            .unwrap_or_default()
+            .to_snake_case();
         format_ident!("{interface}_{name}")
     }
 
@@ -735,12 +747,17 @@ impl<'a> Generator<'a> {
             Shape::Tuple(types) => {
                 let mut stores = TokenStream::new();
                 for ((index, ty), offset) in types.iter().enumerate().zip(self.offsets(types)) {
-                    let (index, store) = (Literal::usize_unsuffixed(index), self.lower(ty, at + offset)?);
+                    let (index, store) = (
+                        Literal::usize_unsuffixed(index),
+                        self.lower(ty, at + offset)?,
+                    );
                     stores.extend(quote! {{ let value = value.#index; #store }});
                 }
                 stores
             }
-            Shape::Flags(_) => quote! { lowering.put(part, offset + #at, value.bits().to_le_bytes()); },
+            Shape::Flags(_) => {
+                quote! { lowering.put(part, offset + #at, value.bits().to_le_bytes()); }
+            }
             Shape::Variant { cases, size } => {
                 let payload = at + self.payload_offset(&cases, size);
                 let ty = unsigned(size)?;
@@ -812,36 +829,6 @@ impl<'a> Generator<'a> {
         })
     }
 
-    /// The type a parameter is to the host, and how one lifted as `name` is handed over.
-    fn parameter(&self, name: &Ident, ty: &Type) -> Generated<(TokenStream, TokenStream)> {
-        let lent = |ty: &Type| -> Generated<Option<TokenStream>> {
-            Ok(match self.target(ty) {
-                Type::String => Some(quote! { &str }),
-                Type::Id(id) => match &self.resolve.types[id].kind {
-                    TypeDefKind::List(ty) => {
-                        let ty = self.rust(ty)?;
-                        Some(quote! { &[#ty] })
-                    }
-                    _ => None,
-                },
-                _ => None,
-            })
-        };
-        if let Some(lent) = lent(ty)? {
-            return Ok((lent, quote! { &#name }));
-        }
-        if let Type::Id(id) = self.target(ty)
-            && let TypeDefKind::Option(inner) = &self.resolve.types[id].kind
-            && let Some(lent) = lent(inner)?
-        {
-            return Ok((
-                quote! { ::core::option::Option<#lent> },
-                quote! { #name.as_deref() },
-            ));
-        }
-        Ok((self.rust(ty)?, quote! { #name }))
-    }
-
     fn import(&self, id: &str, module: &Ident, function: &Function) -> Generated<Import> {
         let signature = self
             .resolve
@@ -872,13 +859,12 @@ impl<'a> Generator<'a> {
             }
             false => (From::Flat(0), TokenStream::new()),
         };
-        let (mut lifted, mut parameters, mut handed) = (tuple, Vec::new(), Vec::new());
+        let (mut lifted, mut parameters) = (tuple, Vec::new());
         for ((name, ty), from) in names.iter().zip(&types).zip(self.places(&types, from)?) {
             let value = self.lift(ty, from)?;
             lifted.extend(quote! { let #name = #value; });
-            let (ty, hand) = self.parameter(name, ty)?;
+            let ty = self.rust(ty)?;
             parameters.push(quote! { #name: #ty });
-            handed.push(hand);
         }
         let result = function.result.as_ref();
         let returned = result.map(|ty| self.rust(ty)).transpose()?;
@@ -913,7 +899,7 @@ impl<'a> Generator<'a> {
             #[allow(clippy::too_many_arguments)]
             fn #name(&mut self, #(#parameters),*) #arrow;
         };
-        let called = quote! { host.#name(#(#handed),*) };
+        let called = quote! { host.#name(#(#names),*) };
         Ok(self.assembled(Assembled {
             id,
             module,
@@ -930,9 +916,40 @@ impl<'a> Generator<'a> {
         }))
     }
 
+    /// The core names of the functions the world's interfaces export, if any do.
+    fn exports(&self) -> Generated<Option<TokenStream>> {
+        let mut modules = Vec::new();
+        for item in self.resolve.worlds[self.world].exports.values() {
+            let WorldItem::Interface { id: interface, .. } = item else {
+                return Err("the world exports a function of its own".to_owned());
+            };
+            let id = self
+                .resolve
+                .id_of(*interface)
+                .ok_or("an interface has no name")?;
+            let module = self.module(*interface);
+            let functions = self.resolve.interfaces[*interface].functions.keys();
+            let names = functions.map(|function| {
+                let constant = format_ident!("{}", function.to_snake_case().to_uppercase());
+                let name = format!("{id}#{function}");
+                quote! { pub const #constant: &str = #name; }
+            });
+            modules.push(quote! { pub mod #module { #(#names)* } });
+        }
+        Ok((!modules.is_empty()).then(|| {
+            quote! {
+                /// What the guest exports each function of its own by.
+                pub mod exports { #(#modules)* }
+            }
+        }))
+    }
+
     /// A resource's `[resource-drop]` import.
     fn dropping(&self, id: &str, module: &Ident, resource: TypeId, kind: u32) -> Import {
-        let resource = self.resolve.types[resource].name.as_deref().unwrap_or_default();
+        let resource = self.resolve.types[resource]
+            .name
+            .as_deref()
+            .unwrap_or_default();
         let wit = format!("[resource-drop]{resource}");
         let name = format_ident!("{}_drop", resource.to_snake_case());
         let ty = format_ident!("{}", resource.to_upper_camel_case());
@@ -1007,7 +1024,11 @@ impl<'a> Generator<'a> {
         let definition = &self.resolve.types[id];
         let name = format_ident!(
             "{}",
-            definition.name.as_deref().unwrap_or_default().to_upper_camel_case()
+            definition
+                .name
+                .as_deref()
+                .unwrap_or_default()
+                .to_upper_camel_case()
         );
         if let TypeDefKind::Resource = definition.kind {
             let wit = definition.name.as_deref();
@@ -1067,7 +1088,10 @@ impl<'a> Generator<'a> {
             }
             _ => {
                 let kind = &definition.kind;
-                return Err(format!("a named {} of handles is not generated", kind.as_str()));
+                return Err(format!(
+                    "a named {} of handles is not generated",
+                    kind.as_str()
+                ));
             }
         })
     }

@@ -11,12 +11,15 @@ fn an_object_of_one_webgpu_device_is_refused_on_another() {
     let queue = gpu.gpu_device_queue(second);
 
     gpu.gpu_device_push_error_scope(second, GpuErrorFilter::Validation);
-    gpu.gpu_queue_write_buffer_with_copy(queue, GpuBuffer(own.0), 0, &[0; 4], None, None)
+    gpu.gpu_queue_write_buffer_with_copy(queue, GpuBuffer(own.0), 0, vec![0; 4], None, None)
         .unwrap();
-    assert!(matches!(pop(&mut gpu, second), Ok(None)), "its own buffer is written");
+    assert!(
+        matches!(pop(&mut gpu, second), Ok(None)),
+        "its own buffer is written"
+    );
 
     gpu.gpu_device_push_error_scope(second, GpuErrorFilter::Validation);
-    gpu.gpu_queue_write_buffer_with_copy(queue, GpuBuffer(theirs.0), 0, &[0; 4], None, None)
+    gpu.gpu_queue_write_buffer_with_copy(queue, GpuBuffer(theirs.0), 0, vec![0; 4], None, None)
         .unwrap();
     let encoder = gpu.gpu_device_create_command_encoder(second, None);
     gpu.gpu_command_encoder_clear_buffer(encoder, GpuBuffer(theirs.0), None, None);

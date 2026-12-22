@@ -5,7 +5,7 @@ use super::*;
 fn maps(gpu: &mut Gpu, tickets: &[u32]) -> Vec<bool> {
     let mut answers: Vec<Option<bool>> = vec![None; tickets.len()];
     for _ in 0..16 {
-        for settled in gpu.poll(true, &[]) {
+        for settled in gpu.poll(true, Vec::new()) {
             if let Some(at) = tickets.iter().position(|ticket| *ticket == settled.ticket) {
                 let answer: Option<Result<(), MapAsyncError>> = Answered::of(settled.answer);
                 answers[at] = answer.map(|answer| answer.is_ok());
@@ -42,13 +42,7 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
             label: None,
         },
     );
-    let map = |gpu: &mut Gpu| {
-        gpu.map_async(
-            GpuBuffer(buffer.0),
-            GpuMapMode::READ,
-            None,
-            None)
-    };
+    let map = |gpu: &mut Gpu| gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     let state = |gpu: &mut Gpu| gpu.gpu_buffer_map_state(GpuBuffer(buffer.0));
 
     let first = map(&mut gpu);

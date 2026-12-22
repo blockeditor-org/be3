@@ -158,17 +158,18 @@ with no `dylink.0` section and no `__be3_lib_*` export, which the host
 instantiates as it is. `projects/be3/crates/be-wasm-host/src/tests/standalone.wat` is one
 that paints through the gpu.
 
-Every guest speaks the ABI in `projects/be3/crates/be-wasm-guest-abi`. It exports
-`app_start`, `app_step` and `app_shutdown` (no parameters or results),
-optionally `memory` and `_initialize`. It may import,
-each only if used:
+Every guest's boundary is WIT, called in the component model's canonical ABI as any
+wit-bindgen lowers it: the `be3:guest` world
+(`projects/be3/crates/be-wasm-guest-abi/wit/guest.wit`) and the gpu's (The gpu, below).
+`standalone.wat` shows how a module with no generated bindings speaks it. It exports
+`be3:guest/program@0.1.0#start`, `#step` and `#shutdown`,
+optionally `memory` and `_initialize`, and `cabi_realloc` if it calls an import whose result
+holds a list or string, as receiving a frame does: the host writes the answer where that
+finds room. It may import, each only if used:
 
-- `be3_host`: `host_send` and `host_receive` (the frames of its world,
-  postcard, projects/be3/guides/type_modules.md), `host_wake` and `host_panic`;
-- the gpu's imports (The gpu, below) in the component model's canonical ABI, as
-  any wit-bindgen lowers them; one whose results hold lists or strings exports
-  `cabi_realloc` too. `standalone.wat` shows how a module with no generated
-  bindings makes them;
+- `be3:guest/host@0.1.0`: `send` and `receive` (the frames of its world,
+  postcard, projects/be3/guides/type_modules.md), `wake` and `panic`;
+- the gpu's imports;
 - one memory, not shared (a guest is single-threaded,
   projects/be3/decisions/guests_are_single_threaded.md), and `wasi_snapshot_preview1`.
 
@@ -178,7 +179,7 @@ guest implements `be_wasm_guest_abi::Guest` and exports it with
 
 ### Pure guests
 
-A pure guest imports only `be3_host` and the few `wasi_snapshot_preview1` calls
+A pure guest imports only `be3:guest/host` and the few `wasi_snapshot_preview1` calls
 Rust's std makes: no gpu, library, threads, files or clock. Its WASI is
 `projects/be3/crates/be-wasm-pure-wasi`, which every host of one answers through (be-wasm-host,
 tabletop-host's wasmi and be-wasm-root-host on the page; be-wasm-guest-host's
@@ -198,7 +199,7 @@ the smallest. The host refuses any other import and caps its memory. The echo
 guest is also built linked against the base library (`:app`),
 which the sandbox's tests spawn too, with projects/be3/crates/be-sdk-worker-echo as
 its worker. A worker module (`be_sdk_worker::worker!`) is an ordinary guest
-linked as an app is, exporting `app_start` and `app_step` like any other, and so is a root
+linked as an app is, with the same exports as any other, and so is a root
 guest, which links base and beui to draw with beui
 (projects/be3/decisions/a_root_links_beui_as_an_app_does.md).
 

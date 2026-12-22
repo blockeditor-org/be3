@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
+use be_wasm_guest_host::canonical::exports::program;
 use wasmparser::{ExternalKind, Parser, Payload, TypeRef, Validator, WasmFeatures};
 
 /// V8 keeps this many frames of a trap's stack, which is the backtrace an app's failure shows.
@@ -735,9 +736,9 @@ const HOST_ENTRIES: [&str; 7] = [
     "_initialize",
     "_start",
     "wasi_thread_start",
-    "app_start",
-    "app_step",
-    "app_shutdown",
+    program::START,
+    program::STEP,
+    program::SHUTDOWN,
 ];
 
 /// A library's module with only the function and global exports `kept` names, and every export

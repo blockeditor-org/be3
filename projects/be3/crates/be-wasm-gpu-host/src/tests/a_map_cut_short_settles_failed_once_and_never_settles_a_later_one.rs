@@ -14,17 +14,17 @@ fn a_map_cut_short_settles_failed_once_and_never_settles_a_later_one() {
             label: None,
         },
     );
-    let map = |gpu: &mut Gpu| {
-        gpu.map_async(
-            GpuBuffer(buffer.0),
-            GpuMapMode::READ,
-            None,
-            None)
-    };
+    let map = |gpu: &mut Gpu| gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     let cut_short = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     let first: Result<(), MapAsyncError> = settled(&mut gpu, cut_short);
-    assert!(matches!(first.map_err(|error| error.kind), Err(MapAsyncErrorKind::AbortError)), "a map unmapped before it settled fails");
+    assert!(
+        matches!(
+            first.map_err(|error| error.kind),
+            Err(MapAsyncErrorKind::AbortError)
+        ),
+        "a map unmapped before it settled fails"
+    );
 
     let mapping = map(&mut gpu);
     let second: Result<(), MapAsyncError> = settled(&mut gpu, mapping);
@@ -33,7 +33,7 @@ fn a_map_cut_short_settles_failed_once_and_never_settles_a_later_one() {
         "the first map's late callback settles nothing of the second"
     );
     assert!(
-        gpu.poll(false, &[]).is_empty(),
+        gpu.poll(false, Vec::new()).is_empty(),
         "each ticket is answered once"
     );
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
@@ -41,7 +41,7 @@ fn a_map_cut_short_settles_failed_once_and_never_settles_a_later_one() {
     let pending = map(&mut gpu);
     let losing = gpu.lost(device);
     gpu.gpu_device_destroy(device);
-    let settled = gpu.poll(true, &[]);
+    let settled = gpu.poll(true, Vec::new());
     let third: Result<(), MapAsyncError> = answer(&settled, pending);
     assert!(
         third.is_err(),

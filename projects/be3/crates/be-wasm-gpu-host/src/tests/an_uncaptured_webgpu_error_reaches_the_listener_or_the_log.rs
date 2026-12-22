@@ -18,6 +18,9 @@ fn an_uncaptured_webgpu_error_reaches_the_listener_or_the_log() {
     gpu.gpu_device_create_buffer(device, invalid());
     let error: Option<GpuError> = settled(&mut gpu, errors);
     let error = error.expect("the stream goes on");
-    assert!(matches!(gpu.gpu_error_kind(error), GpuErrorKind::ValidationError));
+    assert!(matches!(
+        gpu.gpu_error_kind(error),
+        GpuErrorKind::ValidationError
+    ));
     assert!(gpu.take_logged().is_empty());
 }

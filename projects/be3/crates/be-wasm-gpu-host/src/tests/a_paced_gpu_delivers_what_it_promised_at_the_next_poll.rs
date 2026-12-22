@@ -11,7 +11,7 @@ fn a_paced_gpu_delivers_what_it_promised_at_the_next_poll() {
         gpu.pace();
         let device = device(&mut gpu, Vec::new()).unwrap();
         let module = module(&mut gpu, device, "@compute @workgroup_size(1) fn main() {}");
-        let _ = gpu.poll(false, &[]);
+        let _ = gpu.poll(false, Vec::new());
         let compiling = gpu.create_compute_pipeline_async(
             device,
             GpuComputePipelineDescriptor {
@@ -22,9 +22,10 @@ fn a_paced_gpu_delivers_what_it_promised_at_the_next_poll() {
                 },
                 layout: GpuLayoutMode::Auto,
                 label: None,
-            });
+            },
+        );
         assert_eq!(gpu.outstanding(), 1, "the pipeline is owed until delivered");
-        let settled = gpu.poll(false, &[]);
+        let settled = gpu.poll(false, Vec::new());
         assert!(
             settled.iter().any(|settled| settled.ticket == compiling),
             "the next poll, though it does not wait, delivers the pipeline"

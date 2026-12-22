@@ -6,7 +6,10 @@ fn a_pointer_misaligned_or_past_the_memory_traps() {
     assert_eq!(value::<8>(&mut guest, 56, 8), Ok([0; 8]));
     assert!(value::<8>(&mut guest, 60, 8).is_err(), "misaligned");
     assert!(value::<8>(&mut guest, 60, 4).is_err(), "past the end");
-    assert!(value::<8>(&mut guest, u32::MAX - 7, 8).is_err(), "far past it");
+    assert!(
+        value::<8>(&mut guest, u32::MAX - 7, 8).is_err(),
+        "far past it"
+    );
     assert!(list(&mut guest, 2, 1, 4, 4).is_err(), "misaligned");
     assert!(list(&mut guest, 60, 2, 4, 4).is_err(), "past the end");
     assert!(

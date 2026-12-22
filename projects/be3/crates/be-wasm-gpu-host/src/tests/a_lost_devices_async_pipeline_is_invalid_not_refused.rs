@@ -20,9 +20,7 @@ fn a_lost_devices_async_pipeline_is_invalid_not_refused() {
     let module = module(&mut gpu, device, "@compute @workgroup_size(1) fn main() {}");
 
     // One being made as its device is destroyed.
-    let making = gpu.create_compute_pipeline_async(
-        device,
-        compute(module, "main"));
+    let making = gpu.create_compute_pipeline_async(device, compute(module, "main"));
     gpu.gpu_device_destroy(device);
     let made: Result<GpuComputePipeline, CreatePipelineError> = settled(&mut gpu, making);
     let made = made.expect("a pipeline made as its device was lost is resolved, as in WebGPU");
@@ -32,9 +30,7 @@ fn a_lost_devices_async_pipeline_is_invalid_not_refused() {
     );
 
     // One asked for on the lost device, even one that would be refused on a live one.
-    let asking = gpu.create_compute_pipeline_async(
-        device,
-        compute(module, "missing"));
+    let asking = gpu.create_compute_pipeline_async(device, compute(module, "missing"));
     let asked: Result<GpuComputePipeline, CreatePipelineError> = settled(&mut gpu, asking);
     let asked = asked.expect("a pipeline asked for on a lost device is resolved");
     assert!(gpu.compute_pipelines.get(asked.0, "pipeline").is_err());
@@ -53,9 +49,7 @@ fn a_lost_devices_async_pipeline_is_invalid_not_refused() {
         layout: GpuLayoutMode::Auto,
         label: None,
     };
-    let rendering = gpu.create_render_pipeline_async(
-        device,
-        render);
+    let rendering = gpu.create_render_pipeline_async(device, render);
     let render: Result<GpuRenderPipeline, CreatePipelineError> = settled(&mut gpu, rendering);
     let render = render.expect("a render pipeline asked for on a lost device is resolved");
     assert!(gpu.pipelines.get(render.0, "pipeline").is_err());

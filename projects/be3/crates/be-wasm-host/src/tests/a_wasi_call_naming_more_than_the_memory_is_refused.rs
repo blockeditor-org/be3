@@ -4,9 +4,9 @@ use super::*;
 const OVERSIZED: &str = r#"(module
     (import "env" "memory" (memory 1 4))
     (import "wasi_snapshot_preview1" "fd_write" (func $fd_write (param i32 i32 i32 i32) (result i32)))
-    (func (export "app_start"))
-    (func (export "app_shutdown"))
-    (func (export "app_step")
+    (func (export "be3:guest/program@0.1.0#start"))
+    (func (export "be3:guest/program@0.1.0#shutdown"))
+    (func (export "be3:guest/program@0.1.0#step")
         (i32.store (i32.const 0) (i32.const 64))
         (i32.store (i32.const 4) (i32.const -1))
         (i32.store (i32.const 8) (i32.const 64))

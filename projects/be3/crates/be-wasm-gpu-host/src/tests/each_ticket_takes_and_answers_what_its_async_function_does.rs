@@ -29,7 +29,10 @@ fn words(resolve: &Resolve, ty: &Type) -> String {
         TypeDefKind::Future(ty) => of(ty),
         // Its next item, or its end.
         TypeDefKind::Stream(ty) => format!("option {}", of(ty)),
-        _ => definition.name.clone().expect("every other type has a name"),
+        _ => definition
+            .name
+            .clone()
+            .expect("every other type has a name"),
     }
 }
 
@@ -49,7 +52,10 @@ fn functions<'a>(
         .values()
         .filter(|function| keep(function))
         .map(|function| {
-            let takes = function.params.iter().map(|param| words(resolve, &param.ty));
+            let takes = function
+                .params
+                .iter()
+                .map(|param| words(resolve, &param.ty));
             (function.item_name().to_owned(), (takes.collect(), function))
         })
         .collect()
@@ -91,11 +97,18 @@ fn each_ticket_takes_and_answers_what_its_async_function_does() {
     let settled: BTreeSet<String> = answer
         .cases
         .iter()
-        .map(|case| case.ty.as_ref().map_or("_".to_owned(), |ty| words(&resolve, ty)))
+        .map(|case| {
+            case.ty
+                .as_ref()
+                .map_or("_".to_owned(), |ty| words(&resolve, ty))
+        })
         .collect();
     for (name, (_, function)) in &waiting {
         let result = function.result.as_ref();
         let result = result.map_or("_".to_owned(), |ty| words(&resolve, ty));
-        assert!(settled.contains(&result), "{name} answers {result}, which no ticket settles with: {settled:?}");
+        assert!(
+            settled.contains(&result),
+            "{name} answers {result}, which no ticket settles with: {settled:?}"
+        );
     }
 }

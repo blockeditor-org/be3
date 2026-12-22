@@ -17,6 +17,8 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -31,6 +33,8 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -45,6 +49,8 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -59,6 +65,8 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -73,6 +81,8 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -87,6 +97,8 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -101,6 +113,8 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",
@@ -115,6 +129,8 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
                 "//projects/be3/crates/tabletop-api:tabletop-api",
                 "//third-party/rust:bincode-1.3.3",

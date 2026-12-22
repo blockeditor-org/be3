@@ -19,6 +19,7 @@ use be_wasm_capabilities_host::GivenExtension;
 use be_wasm_dylink::ImportedMemory;
 use be_wasm_guest_host::{
     Presented, Wake, Worker,
+    canonical::host::{MODULE, names},
     web::{Code, Pictures, Runs, Sound, WebGuest},
 };
 use js_sys::{Array, Object, Reflect, Uint8Array, WebAssembly};
@@ -60,7 +61,7 @@ thread_local! {
 /// The only functions a pure guest may import beside its WASI (be_wasm_pure_wasi::ANSWERED): its
 /// transport (be-wasm-guest-abi). The worker answers both itself. Its memory, which compiling
 /// imports, is `env.memory`.
-const TRANSPORT: [&str; 4] = ["host_send", "host_receive", "host_wake", "host_panic"];
+const TRANSPORT: [&str; 4] = [names::SEND, names::RECEIVE, names::WAKE, names::PANIC];
 
 /// A compile under way, which the browser finishes off the page's thread.
 pub struct Compiling {
@@ -156,7 +157,7 @@ fn pure(module: &WebAssembly::Module) -> Result<(), String> {
         };
         let (from, name, kind) = (field("module"), field("name"), field("kind"));
         let transport = kind == "function"
-            && ((from == "be3_host" && TRANSPORT.contains(&name.as_str()))
+            && ((from == MODULE && TRANSPORT.contains(&name.as_str()))
                 || be_wasm_pure_wasi::answers(&from, &name));
         let memory =
             from == be_wasm_dylink::ENV && name == be_wasm_dylink::MEMORY_NAME && kind == "memory";

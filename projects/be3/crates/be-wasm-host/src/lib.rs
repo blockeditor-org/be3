@@ -16,7 +16,6 @@ mod harness;
 mod instance;
 mod interrupt;
 mod owing;
-mod panic;
 pub mod sandbox;
 mod state;
 mod wake;
@@ -37,6 +36,7 @@ use std::{
 
 use be_wasm_guest_host::{
     Produced, StepTime, Wake as HostWake,
+    canonical::exports::program,
     thread::{self, Runnable, Spawn, Threaded},
 };
 
@@ -617,7 +617,8 @@ impl Running {
             owed: None,
             realloc: None,
             reallocating: false,
-            transport: Default::default(),
+            inbox: Default::default(),
+            outbox: Vec::new(),
             interrupt: Arc::clone(&host.interrupt),
             wake: Arc::clone(wake),
             wasi: setup.wasi,
@@ -895,12 +896,13 @@ impl App {
                 return Err(INTERRUPTED.to_owned());
             }
             let state = self.state_mut();
-            if let Some(fatal) = state.fatal.take() {
-                return Err(fatal);
-            }
+            let fatal = state.fatal.take();
             if let Some(message) = state.panicked.take() {
                 eprintln!("be-wasm-host: an app panicked: {message}\n{thrown}");
                 return Err(message);
+            }
+            if let Some(fatal) = fatal {
+                return Err(fatal);
             }
             return Err(format!("the app trapped: {thrown}"));
         }
@@ -912,11 +914,11 @@ impl App {
     }
 
     pub fn deliver(&mut self, frames: Vec<Vec<u8>>) {
-        self.state_mut().transport.inbox.extend(frames);
+        self.state_mut().inbox.extend(frames);
     }
 
     pub fn take_outbound(&mut self) -> Vec<Vec<u8>> {
-        std::mem::take(&mut self.state_mut().transport.outbox)
+        std::mem::take(&mut self.state_mut().outbox)
     }
 
     pub fn take_gpu_time(&mut self) -> (Duration, Duration) {
@@ -1026,9 +1028,9 @@ enum Call {
 impl Call {
     fn export(self) -> &'static str {
         match self {
-            Self::Start => "app_start",
-            Self::Step => "app_step",
-            Self::Shutdown => "app_shutdown",
+            Self::Start => program::START,
+            Self::Step => program::STEP,
+            Self::Shutdown => program::SHUTDOWN,
         }
     }
 }

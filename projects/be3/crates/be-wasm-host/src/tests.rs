@@ -24,8 +24,8 @@ fn reallocating_guest(body: &str, realloc: &str) -> String {
             (import "{tickets}" "request-adapter" (func $request_adapter
                 (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
             (import "{tickets}" "poll" (func $poll (param i32 i32 i32 i32)))
-            (import "be3_host" "host_send" (func $host_send (param i32 i32)))
-            (import "be3_host" "host_receive" (func $host_receive (param i32 i32) (result i64)))
+            (import "be3:guest/host@0.1.0" "send" (func $host_send (param i32 i32)))
+            (import "be3:guest/host@0.1.0" "receive" (func $host_receive (param i32)))
             (data (i32.const 0) "{LEVEL}")
             (global $length i32 (i32.const {length}))
             (func $ask_adapter (param $at i32) (param $length i32) (result i32)
@@ -33,9 +33,9 @@ fn reallocating_guest(body: &str, realloc: &str) -> String {
                     (i32.const 1) (local.get $at) (local.get $length)
                     (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
             (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) {realloc})
-            (func (export "app_start"))
-            (func (export "app_shutdown"))
-            (func (export "app_step") {body})
+            (func (export "be3:guest/program@0.1.0#start"))
+            (func (export "be3:guest/program@0.1.0#shutdown"))
+            (func (export "be3:guest/program@0.1.0#step") {body})
         )"#,
         length = LEVEL.len(),
         webgpu = be_wasm_gpu_host::canonical::webgpu::MODULE,
@@ -50,7 +50,7 @@ const LEVEL: &str = "core";
 fn root() -> &'static str {
     r#"(module
         (import "env" "memory" (memory 2 4))
-        (import "be3_host" "host_send" (func $host_send (param i32 i32)))
+        (import "be3:guest/host@0.1.0" "send" (func $host_send (param i32 i32)))
         (table (export "__indirect_function_table") 2 funcref)
         (elem (i32.const 1) $double)
         (global $stack (export "__stack_pointer") (mut i32) (i32.const 4096))
@@ -84,11 +84,11 @@ fn linked_app(identity: &str) -> String {
         (global (export "__be3_dylink_256_2_1_0") i32 (i32.const 0))
         (func (export "__wasm_apply_data_relocs")
             (i32.store offset=64 (global.get $memory_base) (i32.const 5)))
-        (func (export "app_start")
+        (func (export "be3:guest/program@0.1.0#start")
             (i32.store (global.get $counter) (i32.add (i32.load (global.get $counter)) (i32.const 1)))
             (if (i32.ne (i32.load (i32.const 2048)) (i32.const 1)) (then unreachable)))
-        (func (export "app_shutdown"))
-        (func (export "app_step")
+        (func (export "be3:guest/program@0.1.0#shutdown"))
+        (func (export "be3:guest/program@0.1.0#step")
             (i32.store8 offset=200 (global.get $memory_base)
                 (i32.add
                     (call_indirect (type $doubling) (i32.const 21) (global.get $double))
