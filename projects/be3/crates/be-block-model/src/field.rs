@@ -1,11 +1,18 @@
 use std::{collections::BTreeMap, marker::PhantomData, ops::Deref};
 
-use serde::{Serialize, de::DeserializeOwned};
+use be_wasm_schema::{Decode, Encode, Schema};
 
 use crate::stored::{decode, encode};
 use crate::{Anchor, Change, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema};
 
+/// A field of a `Model`: a register (any `Schema` type with a default), or a collection that
+/// merges item by item.
 pub trait Field: Sized {
+    /// The type its bytes in a document are those of.
+    type Stored: Encode;
+
+    fn from_stored(stored: Self::Stored) -> Self;
+
     fn blank() -> Value;
 
     fn shape() -> Shape;
@@ -19,12 +26,25 @@ pub trait Field: Sized {
     fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value;
 }
 
-pub trait Register: Serialize + DeserializeOwned + Clone + PartialEq + Default {}
+/// A value that changes whole. Where a missing field of it decodes, its `Default` is what that
+/// decodes as.
+pub trait Register: Encode + for<'a> Decode<'a> + Clone + PartialEq + Default {}
 
-impl<T: Serialize + DeserializeOwned + Clone + PartialEq + Default> Register for T {}
+impl<T: Encode + for<'a> Decode<'a> + Clone + PartialEq + Default> Register for T {}
 
 impl<T: Register> Field for T {
+    type Stored = T;
+
+    fn from_stored(stored: T) -> Self {
+        stored
+    }
+
     fn blank() -> Value {
+        debug_assert!(
+            T::absent().is_none_or(|absent| absent == T::default()),
+            "{}: its Default is not what a missing field of it reads as (#[schema(default)])",
+            std::any::type_name::<T>()
+        );
         Value::Register(encode(&T::default()))
     }
 
@@ -56,6 +76,12 @@ impl Count {
 }
 
 impl Field for Count {
+    type Stored = i64;
+
+    fn from_stored(stored: i64) -> Self {
+        Self(stored)
+    }
+
     fn blank() -> Value {
         Value::Count(0)
     }
@@ -76,7 +102,8 @@ impl Field for Count {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Item<T> {
     pub id: ObjectId,
     pub value: T,
@@ -154,6 +181,12 @@ pub trait MergesAppends {}
 impl<T> MergesAppends for List<T> {}
 
 impl<T: Model> Field for List<T> {
+    type Stored = Vec<Item<T>>;
+
+    fn from_stored(items: Vec<Item<T>>) -> Self {
+        Self { items }
+    }
+
     fn blank() -> Value {
         Value::List(Items::default())
     }
@@ -318,7 +351,17 @@ impl<K: Ord, V> FromIterator<(K, V)> for Map<K, V> {
     }
 }
 
-impl<K: Serialize + DeserializeOwned + Ord, V: Serialize + DeserializeOwned> Field for Map<K, V> {
+impl<K, V> Field for Map<K, V>
+where
+    K: Encode + for<'a> Decode<'a> + Ord,
+    V: Encode + for<'a> Decode<'a>,
+{
+    type Stored = BTreeMap<K, V>;
+
+    fn from_stored(entries: BTreeMap<K, V>) -> Self {
+        Self { entries }
+    }
+
     fn blank() -> Value {
         Value::Map(BTreeMap::new())
     }
@@ -347,7 +390,7 @@ impl<K: Serialize + DeserializeOwned + Ord, V: Serialize + DeserializeOwned> Fie
     }
 }
 
-impl<M, K: Serialize, V: Serialize> FieldRef<M, Map<K, V>> {
+impl<M, K: Encode, V: Encode> FieldRef<M, Map<K, V>> {
     pub fn put(self, object: ObjectId, key: &K, value: Option<&V>) -> Change {
         Change::Put {
             object,

@@ -1,0 +1,440 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Amount
+  1 size
+  2 label
+
+enum Anchor
+  1 Start
+  2 After
+  3 Behind
+  4 End
+
+struct BenchNote
+  1 body
+
+struct BenchRow
+  1 values
+  2 page
+
+struct Board
+  1 title
+  2 votes
+  3 columns
+
+struct Book
+  1 pages
+  2 points
+  3 pixels
+  4 caption
+
+struct Bounds
+  1 left
+  2 top
+  3 width
+  4 height
+
+struct Branch
+  1 label
+  2 weight
+  3 under
+
+struct Canvas
+  1 entities
+
+struct Caption
+  1 words
+
+struct Card
+  1 text
+  2 done
+
+enum Change
+  1 Set
+  2 SetIf
+  3 Add
+  4 Insert
+  5 Put
+  6 PutIf
+  7 Paint
+  8 Reshape
+  9 Remove
+  10 RemoveIf
+  11 Move
+  12 MoveRange
+  13 Stamp
+  14 Text
+  15 Mark
+  16 Unmark
+  17 Series
+
+struct Change#Add
+  1 object
+  2 field
+  3 by
+
+struct Change#Insert
+  1 place
+  2 anchor
+  3 client
+  4 objects
+
+struct Change#Mark
+  1 object
+  2 field
+  3 mark
+
+struct Change#Move
+  1 object
+  2 place
+  3 anchor
+  4 client
+
+struct Change#MoveRange
+  1 place
+  2 objects
+  3 anchor
+
+struct Change#Paint
+  1 object
+  2 field
+  3 cells
+
+struct Change#Put
+  1 object
+  2 field
+  3 key
+  4 value
+
+struct Change#PutIf
+  1 object
+  2 field
+  3 key
+  4 expected
+  5 value
+
+struct Change#Remove
+  1 object
+
+struct Change#RemoveIf
+  1 object
+  2 expected
+
+struct Change#Reshape
+  1 object
+  2 field
+  3 expected
+  4 bounds
+  5 cells
+
+struct Change#Series
+  1 object
+  2 field
+  3 op
+
+struct Change#Set
+  1 object
+  2 field
+  3 value
+
+struct Change#SetIf
+  1 object
+  2 field
+  3 expected
+  4 value
+
+struct Change#Stamp
+  1 object
+  2 field
+  3 key
+  4 stamped
+
+struct Change#Text
+  1 object
+  2 field
+  3 op
+
+struct Change#Unmark
+  1 object
+  2 field
+  3 id
+
+struct Checklist
+  1 items
+
+struct ChecklistItem
+  1 text
+  2 done
+
+struct ClippedItem
+  1 name
+  2 clip
+
+struct Color
+  1 red
+  2 green
+  3 blue
+  4 alpha
+
+struct Column
+  1 name
+  2 cards
+
+struct CroppedPicture
+  1 pixels
+
+struct Database
+  1 rows
+
+enum DatabaseValue
+  1 Text
+  2 Number
+  3 Checkbox
+  4 Choice
+
+struct Deck
+  1 cards
+
+struct Drawing
+  1 pixels
+
+newtype Edit
+
+struct EditedLinks
+  1 main
+  2 rows
+
+struct Entity
+  1 center
+  2 size
+  3 rotation
+  4 block
+  5 scale
+  6 points
+  7 pressures
+  8 text
+  9 placeholder
+  10 stroke_color
+  11 fill_color
+  12 stroke_width
+  13 stroke_style
+  14 locked
+
+struct EveryField
+  1 name
+  2 count
+  3 rows
+  4 cells
+  5 pixels
+
+struct Everything
+  1 name
+  2 count
+  3 items
+  4 table
+  5 pixels
+  6 log
+  7 body
+  8 note
+  9 seen
+
+struct Folder
+  1 name
+  2 items
+
+struct FuzzBoard
+  1 columns
+
+struct FuzzCard
+  1 text
+  2 under
+  3 note
+
+struct FuzzColumn
+  1 name
+  2 cards
+
+struct Held
+  1 value
+
+struct Item
+  1 id
+  2 value
+
+struct ItemsState
+  1 state
+  2 hidden
+
+struct Kept
+  1 fields
+
+struct KeptField
+  1 bytes
+  2 locks
+
+struct Layers
+  1 back
+  2 front
+
+struct Line
+  1 words
+
+struct Link
+  1 label
+  2 target
+
+struct Log
+  1 lines
+  2 cards
+
+struct Mentions
+  1 blocks
+
+struct MergedNote
+  1 text
+
+struct NestedRow
+  1 cells
+  2 under
+
+struct NewerFolder
+  1 name
+  2 items
+
+struct Node
+  1 name
+  2 children
+
+struct Note
+  1 body
+  2 lines
+
+struct NoteAsSaved
+  1 text
+
+struct Object
+  1 parent
+  2 fields
+  3 kept
+
+newtype ObjectId
+
+struct OldTrace
+  1 points
+
+struct Older
+  1 rows
+
+struct OlderNote
+  1 text
+
+struct Paint
+  1 x
+  2 y
+  3 expected
+  4 value
+
+struct PartedLinks
+  1 links
+
+struct Picture
+  1 pixels
+
+struct PinnableNote
+  1 text
+  2 pinned
+
+struct PinnedNote
+  1 text
+  2 pinned
+
+struct Place
+  1 object
+  2 field
+
+struct PlacedLinks
+  1 rows
+  2 main
+
+struct PlacedRow
+  1 cells
+
+struct PlainItem
+  1 name
+
+struct Point
+  1 x
+  2 y
+
+struct ResizedPicture
+  1 pixels
+
+struct RichNote
+  1 body
+
+struct Session
+  1 texts
+  2 lists
+  3 riches
+  4 series
+
+struct Sheet
+  1 cells
+
+struct SnapshotNote
+  1 body
+
+struct Stamp
+  1 time
+  2 origin
+
+struct Stamped
+  1 stamp
+  2 value
+
+struct StoredCells
+  1 cell_size
+  2 left
+  3 top
+  4 width
+  5 height
+  6 cells
+
+enum StrokeStyle
+  1 Solid
+  2 Dashed
+
+struct Tagged
+  1 text
+  2 colour
+  3 pinned
+
+struct Trace
+  1 points
+
+enum Value
+  1 Register
+  2 Count
+  3 List
+  4 Map
+  5 Grid
+  6 Latest
+  7 Text
+  8 Rich
+  9 Series
+
+struct View
+  1 scroll
+  2 state
+
+struct Worded
+  1 size
+  2 label
+
+struct Written
+  1 key
+  2 time
+  3 origin
+  4 value

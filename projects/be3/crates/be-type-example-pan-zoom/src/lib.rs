@@ -3,6 +3,7 @@ use be_block_model::{Document, Model};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct PanZoom {}
 
 impl Root for PanZoom {

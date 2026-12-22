@@ -178,6 +178,7 @@ fn copied_value(schema: &dyn Schema, key: &Name, value: &Value) -> Option<MarkVa
             id: Uuid::parse_str(text.as_str()).ok()?,
         },
         Value::Text(text) => MarkValue::Text(text.as_str().to_owned()),
+        Value::Other(_) => return None,
     })
 }
 

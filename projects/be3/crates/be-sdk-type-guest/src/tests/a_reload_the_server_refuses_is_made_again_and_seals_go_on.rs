@@ -15,7 +15,7 @@ fn a_reload_the_server_refuses_is_made_again_and_seals_go_on() {
     sim.type_at(0, 1, 0, "A");
     sim.type_at(0, 1, 2, "B");
     // Every edit goes; a reload carrying a session state does not.
-    sim.largest_submission = 60;
+    sim.largest_submission = 100;
     sim.publish_elsewhere(&prose_of("one\ntwo\nTHREE"));
     sim.unstall();
     assert!(

@@ -11,3 +11,7 @@ cargo_fuzz(extra_features = ["fuzzing"])
 # Decoding and adopting a 1 MB text's snapshot: `./scripts/buck run -m release //projects/be3/crates/be-block-model:example-text-snapshot-bench`.
 
 cargo_example("text-snapshot-bench")
+
+# The size, parts, and encode and decode times of realistic documents: `./scripts/buck run -m release //projects/be3/crates/be-block-model:example-document-bench`.
+
+cargo_example("document-bench")

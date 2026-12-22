@@ -1,4 +1,5 @@
 use super::*;
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 mod a_blob_decoded_without_its_payload_keeps_its_payloads_range_as_its_header_grows;
@@ -17,7 +18,8 @@ mod defined_metadata_merges_key_by_key;
 mod icon_overrides_round_trip_and_merge_independently;
 mod metadata_that_points_to_a_block_lists_it_as_a_reference;
 
-#[derive(Clone, Debug, Default, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Header {
     source_name: String,
     media_type: String,

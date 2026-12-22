@@ -1,5 +1,5 @@
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::Root;
@@ -9,6 +9,7 @@ use be_block_content::Root;
 /// boat's access decides what they see and sharing the block shares no machine's name or
 /// address (projects/be3/decisions/live_data_from_an_outside_service_is_not_block_content.md).
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Boat {
     /// The boat.dev organization, by id or name, empty for the key's own account.
     pub organization: String,
@@ -23,8 +24,8 @@ pub struct Boat {
 }
 
 /// A terminal block whose host runs in a sandbox.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct BoatTerminal {
     /// The sandbox's id, `bx_...`.
     pub sandbox: String,

@@ -3,12 +3,10 @@ use std::{
     ops::Deref,
 };
 
-use be_wasm_schema::{Decode, Describer, Encode, Reference, Wire, Writer};
-use ciborium::tag::Required;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use be_wasm_schema::{Decode, Describer, Encode, Reference, Via, Wire, Writer};
 use uuid::Uuid;
 
-use crate::{ObjectId, Stored, Tree, Value, stored};
+use crate::{ObjectId, Tree, Value};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct BlockRef(pub Uuid);
@@ -24,18 +22,6 @@ impl Deref for BlockRef {
 impl From<Uuid> for BlockRef {
     fn from(id: Uuid) -> Self {
         Self(id)
-    }
-}
-
-impl Serialize for BlockRef {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        block_ref::serialize(&self.0, serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for BlockRef {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        block_ref::deserialize(deserializer).map(Self)
     }
 }
 
@@ -66,38 +52,14 @@ impl<'de> Decode<'de> for BlockRef {
     }
 }
 
-pub mod block_ref {
-    use super::*;
-
-    pub fn serialize<S: Serializer>(id: &Uuid, serializer: S) -> Result<S::Ok, S::Error> {
-        if serializer.is_human_readable() {
-            return id.serialize(serializer);
-        }
-        Required::<&Uuid, { stored::BLOCK_REF }>(id).serialize(serializer)
+/// `#[schema(with = BlockRef)]` on a field that holds a referenced block's id plain.
+impl Via<Uuid> for BlockRef {
+    fn to(id: &Uuid) -> Result<Self, be_wasm_schema::Error> {
+        Ok(Self(*id))
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Uuid, D::Error> {
-        if deserializer.is_human_readable() {
-            return Uuid::deserialize(deserializer);
-        }
-        Required::<Uuid, { stored::BLOCK_REF }>::deserialize(deserializer).map(|held| held.0)
-    }
-
-    pub mod option {
-        use super::*;
-
-        pub fn serialize<S: Serializer>(
-            id: &Option<Uuid>,
-            serializer: S,
-        ) -> Result<S::Ok, S::Error> {
-            id.map(BlockRef).serialize(serializer)
-        }
-
-        pub fn deserialize<'de, D: Deserializer<'de>>(
-            deserializer: D,
-        ) -> Result<Option<Uuid>, D::Error> {
-            Option::<BlockRef>::deserialize(deserializer).map(|held| held.map(|id| id.0))
-        }
+    fn into_value(self) -> Result<Uuid, be_wasm_schema::Error> {
+        Ok(self.0)
     }
 }
 
@@ -125,7 +87,7 @@ impl Index {
             return;
         };
         let mut slots = BTreeMap::new();
-        if object.kept.kind.is_none() {
+        {
             for (slot, value) in object.fields.iter().enumerate() {
                 match value {
                     Value::List(items) => {
@@ -145,8 +107,8 @@ impl Index {
             }
         }
         let mut kept = Vec::new();
-        for held in object.kept.properties.values() {
-            walk_bytes(held, &mut kept);
+        for held in object.kept.fields.values() {
+            walk_bytes(&held.bytes, &mut kept);
         }
         found.extend_from_slice(&kept);
         slots.insert(KEPT, kept);
@@ -182,8 +144,8 @@ impl Index {
             self.refresh_field(tree, id, slot);
         }
         let mut kept = Vec::new();
-        for held in object.kept.properties.values() {
-            walk_bytes(held, &mut kept);
+        for held in object.kept.fields.values() {
+            walk_bytes(&held.bytes, &mut kept);
         }
         self.set(id, KEPT, kept);
     }
@@ -191,7 +153,6 @@ impl Index {
     pub(crate) fn refresh_field(&mut self, tree: &Tree, id: ObjectId, field: u16) {
         let mut found = Vec::new();
         if let Some(object) = tree.object(id)
-            && object.kept.kind.is_none()
             && let Some(value) = object.fields.get(usize::from(field))
         {
             walk_value(value, &mut found);
@@ -200,10 +161,7 @@ impl Index {
     }
 
     pub(crate) fn add(&mut self, tree: &Tree, id: ObjectId, field: u16, items: &[Vec<u8>]) {
-        if tree
-            .object(id)
-            .is_none_or(|object| object.kept.kind.is_some())
-        {
+        if !tree.contains(id) {
             return;
         }
         let mut found = Vec::new();
@@ -291,38 +249,12 @@ fn walk_value(value: &Value, found: &mut Vec<Uuid>) {
 }
 
 fn walk_bytes(bytes: &[u8], found: &mut Vec<Uuid>) {
-    let [_, _, _, _, a, b, c, d] = stored::BLOCK_REF.to_be_bytes();
-    let tagged = [0xda, a, b, c, d];
-    if !bytes.windows(tagged.len()).any(|window| window == tagged) {
-        return;
-    }
-    if let Some(value) = stored::decode::<Stored>(bytes) {
-        walk(&value, found);
-    }
+    let references = be_wasm_schema::references(Wire::Message, bytes).unwrap_or_default();
+    found.extend(references.into_iter().map(Uuid::from));
 }
 
-pub fn walk(value: &Stored, found: &mut Vec<Uuid>) {
-    match value {
-        Stored::Tag(stored::BLOCK_REF, inner) => {
-            if let Some(id) = inner
-                .as_bytes()
-                .and_then(|bytes| Uuid::from_slice(bytes).ok())
-            {
-                found.push(id);
-            }
-        }
-        Stored::Tag(_, inner) => walk(inner, found),
-        Stored::Array(items) => {
-            for item in items {
-                walk(item, found);
-            }
-        }
-        Stored::Map(entries) => {
-            for (key, value) in entries {
-                walk(key, found);
-                walk(value, found);
-            }
-        }
-        _ => {}
-    }
+/// The blocks a value referenced, each once: `contents` of wire type `wire`.
+pub(crate) fn within(wire: Wire, contents: &[u8]) -> Vec<Uuid> {
+    let references = be_wasm_schema::references(wire, contents).unwrap_or_default();
+    distinct(references.into_iter().map(Uuid::from).collect())
 }

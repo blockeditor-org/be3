@@ -2,9 +2,9 @@
 
 use crate::{Error, ErrorKind, MAX_DEPTH};
 
-/// How a value is laid out, which a reader needs to skip it: the key's low four bits. Values 11
+/// How a value is laid out, which a reader needs to skip it: the key's low four bits. Values 12
 /// to 15 are spare, for wire types a later build adds (a reader refuses them as `BadKey`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Wire {
     /// No bytes: a unit variant, or a message whose fields are all left out.
     Empty = 0,
@@ -24,6 +24,10 @@ pub enum Wire {
     List = 9,
     /// A 4-byte length, then the numbers' type (`Number`, 1 byte) and their little-endian bytes.
     Packed = 10,
+    /// A value kept elsewhere: a 4-byte length, then the wire type it stands for (1 byte) and
+    /// the SHA-256 of each part whose contents, one after another, are its own. Whoever splits
+    /// a value so puts it back before it is decoded (be-block-model's parts.rs).
+    Parts = 11,
 }
 
 impl Wire {
@@ -40,6 +44,7 @@ impl Wire {
             8 => Wire::Message,
             9 => Wire::List,
             10 => Wire::Packed,
+            11 => Wire::Parts,
             _ => return None,
         })
     }
@@ -48,7 +53,7 @@ impl Wire {
     pub const fn has_length(self) -> bool {
         matches!(
             self,
-            Wire::Bytes | Wire::Message | Wire::List | Wire::Packed
+            Wire::Bytes | Wire::Message | Wire::List | Wire::Packed | Wire::Parts
         )
     }
 
@@ -209,6 +214,8 @@ pub enum Value<'de> {
     Message(Nested<'de>),
     List(Items<'de>),
     Packed(Packed<'de>),
+    /// What `Wire::Parts` says.
+    Parts(&'de [u8]),
 }
 
 impl<'de> Value<'de> {
@@ -225,6 +232,7 @@ impl<'de> Value<'de> {
             Value::Message(_) => Wire::Message,
             Value::List(_) => Wire::List,
             Value::Packed(_) => Wire::Packed,
+            Value::Parts(_) => Wire::Parts,
         }
     }
 
@@ -253,6 +261,7 @@ impl<'de> Value<'de> {
     pub(crate) fn of_contents(wire: Wire, bytes: &'de [u8], depth: u32) -> Result<Self, Error> {
         Ok(match wire {
             Wire::Bytes => Value::Bytes(bytes),
+            Wire::Parts => Value::Parts(bytes),
             Wire::Message => Value::Message(Nested { bytes, depth }),
             Wire::List => {
                 let header = bytes.get(..5).ok_or(Error::new(ErrorKind::Truncated))?;
@@ -408,16 +417,34 @@ impl<'de> Reader<'de> {
             Wire::Fixed64 => Value::Fixed64(u64::from_le_bytes(self.array()?)),
             Wire::Fixed128 => Value::Fixed128(u128::from_le_bytes(self.array()?)),
             Wire::Reference => Value::Reference(Reference(self.array()?)),
-            _ => {
-                let length = u32::from_le_bytes(self.array()?) as usize;
-                let contents = self.take(length)?;
-                Value::of_contents(wire, contents, self.depth)?
-            }
+            _ => Value::of_contents(wire, self.raw_value(wire)?, self.depth)?,
         })
+    }
+
+    /// A value of wire type `wire` as its bytes alone: its fixed bytes, or what its length
+    /// covers.
+    pub fn raw_value(&mut self, wire: Wire) -> Result<&'de [u8], Error> {
+        let length = match wire.fixed_size() {
+            Some(size) => size,
+            None => u32::from_le_bytes(self.array()?) as usize,
+        };
+        self.take(length)
     }
 
     /// The next field of a message: its key and value.
     pub fn field(&mut self) -> Result<(Key, Value<'de>), Error> {
+        let (key, wire) = self.tag()?;
+        Ok((key, self.value(wire)?))
+    }
+
+    /// The next field of a message as its key, wire type and bytes alone (`raw_value`), for
+    /// what moves values about without knowing their types.
+    pub fn raw_field(&mut self) -> Result<(Key, Wire, &'de [u8]), Error> {
+        let (key, wire) = self.tag()?;
+        Ok((key, wire, self.raw_value(wire)?))
+    }
+
+    fn tag(&mut self) -> Result<(Key, Wire), Error> {
         let key = self.key()?;
         let wire = Wire::of((key & 0xf) as u8).ok_or(Error::new(ErrorKind::BadKey))?;
         let id = u32::try_from(key >> 6).map_err(|_| Error::new(ErrorKind::BadKey))?;
@@ -429,7 +456,7 @@ impl<'de> Reader<'de> {
             critical: key & 0x10 != 0,
             no_copy: key & 0x20 != 0,
         };
-        Ok((key, self.value(wire)?))
+        Ok((key, wire))
     }
 }
 

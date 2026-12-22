@@ -1,32 +1,31 @@
 use super::*;
-use crate::Stored;
+use be_wasm_schema::{Error, Key, Writer};
+
+/// The stored message of a note saying "hello" with one line, "first", stored without an id.
+fn note_whose_line_has_no_id() -> Vec<u8> {
+    let written = |write: &dyn Fn(&mut Writer) -> Result<(), Error>| {
+        let mut w = Writer::new();
+        write(&mut w).expect("it encodes");
+        w.into_bytes()
+    };
+    let line = written(&|w| w.field(Key::new(1), "first"));
+    let item = written(&|w| w.raw_field(Key::new(2), Wire::Message, &line));
+    let lines = written(&|w| {
+        w.list_header(Wire::Message, 1)?;
+        w.raw_value(Wire::Message, &item)
+    });
+    written(&|w| {
+        w.field(Key::new(1), "hello")?;
+        w.raw_field(Key::new(2), Wire::List, &lines)
+    })
+}
 
 /// Loading needs no session state to agree: every replica gives loaded content the same
 /// positions (one reserved client at offsets `0..len`, list slots in stored order) and the same
 /// ids, even for list items stored without one.
 #[test]
 fn replicas_loading_the_same_bytes_share_positions_and_exchange_edits() {
-    let mut stored = note("hello").to_stored();
-    let Stored::Map(entries) = &mut stored else {
-        panic!("a document is a map");
-    };
-    let Some((_, Stored::Map(root))) = entries
-        .iter_mut()
-        .find(|(key, _)| key.as_text() == Some("root"))
-    else {
-        panic!("the root is a map");
-    };
-    let Some((_, Stored::Array(lines))) = root
-        .iter_mut()
-        .find(|(key, _)| key.as_text() == Some("lines"))
-    else {
-        panic!("lines are a list");
-    };
-    let Stored::Map(line) = &mut lines[0] else {
-        panic!("a line is a map");
-    };
-    line.retain(|(key, _)| key.as_text() != Some("$id"));
-    let bytes = crate::stored::encode(&stored);
+    let bytes = part(Wire::Message, &note_whose_line_has_no_id());
 
     let mut first = Document::<Note>::from_bytes(&bytes).expect("the bytes decode");
     let mut second = Document::<Note>::from_bytes(&bytes).expect("the bytes decode");

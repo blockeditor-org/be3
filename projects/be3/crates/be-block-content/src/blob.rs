@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 
 use be_block_commit::MergeResult;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use be_wasm_schema::{Decode, Descriptor, Encode, Schema};
 use uuid::Uuid;
 
 use crate::{
@@ -14,16 +14,12 @@ const HEADER_PREFIX_BYTES: usize = 4;
 pub trait BlobKind: Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
 
-    const FROZEN: bool = false;
-
-    const SCHEMA: u32 = 0;
-
     type Header: Clone
         + Debug
         + Default
         + PartialEq
-        + Serialize
-        + DeserializeOwned
+        + Encode
+        + for<'a> Decode<'a>
         + Send
         + Sync
         + 'static;
@@ -51,7 +47,8 @@ pub struct Blob<K: BlobKind> {
     decoded_start: Option<u64>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum BlobOp<H> {
     SetHeader(H),
 }
@@ -176,12 +173,12 @@ impl<K: BlobKind> Debug for Blob<K> {
 impl<K: BlobKind> BlockContent for Blob<K> {
     const CONTENT_TYPE: Uuid = K::CONTENT_TYPE;
 
-    const FROZEN: bool = K::FROZEN;
+    const FROZEN: bool = <K::Header as Encode>::FROZEN;
 
     const LOADS: Loads = Loads::FirstPart;
 
     fn schema() -> String {
-        format!("blob {}", K::SCHEMA)
+        format!("blob {}", Descriptor::of::<K::Header>())
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -263,8 +260,8 @@ impl<K: BlobKind> Merge for Blob<K> {
 }
 
 /// `[u32 header length][header][payload]`, so a reader takes the header from the start.
-fn encode_streamed<H: Serialize>(header: &H, payload: &[u8]) -> Vec<u8> {
-    let encoded = postcard::to_stdvec(header).unwrap_or_default();
+fn encode_streamed<H: Encode>(header: &H, payload: &[u8]) -> Vec<u8> {
+    let encoded = be_wasm_schema::encode(header).unwrap_or_default();
     let length = u32::try_from(encoded.len()).unwrap_or(u32::MAX);
     let mut bytes = Vec::with_capacity(HEADER_PREFIX_BYTES + encoded.len() + payload.len());
     bytes.extend_from_slice(&length.to_le_bytes());
@@ -273,12 +270,12 @@ fn encode_streamed<H: Serialize>(header: &H, payload: &[u8]) -> Vec<u8> {
     bytes
 }
 
-fn decode_streamed<H: DeserializeOwned>(bytes: &[u8]) -> Result<(H, Vec<u8>), ContentError> {
+fn decode_streamed<H: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<(H, Vec<u8>), ContentError> {
     let start = payload_start(bytes)?;
     if bytes.len() < start {
         return Err(ContentError::Truncated);
     }
-    let header = postcard::from_bytes(&bytes[HEADER_PREFIX_BYTES..start])
+    let header = be_wasm_schema::decode(&bytes[HEADER_PREFIX_BYTES..start])
         .map_err(|_| ContentError::Malformed("header"))?;
     Ok((header, bytes[start..].to_vec()))
 }

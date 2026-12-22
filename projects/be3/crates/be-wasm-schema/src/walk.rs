@@ -7,11 +7,12 @@ use crate::describe::{Definition, Descriptor, Member, Shape};
 use crate::wire::{ItemsReader, Key, Reader, Reference, Value, Wire};
 use crate::{Encode, Error};
 
-/// Every block reference in `message` (an encoded message, as `encode` wrote it), in the order
-/// they are written, wherever they are: in fields and lists, in fields no type knows.
-pub fn references(message: &[u8]) -> Result<Vec<Reference>, Error> {
+/// Every block reference in `bytes` (a value of wire type `wire` alone, as `encode` wrote it),
+/// in the order they are written, wherever they are: in fields and lists, in fields no type
+/// knows.
+pub fn references(wire: Wire, bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     let mut found = Vec::new();
-    walk(Value::outermost(Wire::Message, message)?, &mut |value| {
+    walk(Value::outermost(wire, bytes)?, &mut |value| {
         if let Value::Reference(reference) = value {
             found.push(reference);
         }
@@ -79,10 +80,10 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
             let _ = writeln!(out, ": {value}");
         }
         Value::Fixed32(value) => {
-            let _ = writeln!(out, ": {value} ({})", f32::from_bits(value));
+            let _ = writeln!(out, ": {value} ({:e})", f32::from_bits(value));
         }
         Value::Fixed64(value) => {
-            let _ = writeln!(out, ": {value} ({})", f64::from_bits(value));
+            let _ = writeln!(out, ": {value} ({:e})", f64::from_bits(value));
         }
         Value::Fixed128(value) => {
             let _ = writeln!(out, ": {value:#034x}");
@@ -117,6 +118,9 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
             }
             items.finish()?;
             let _ = writeln!(out, "{:indent$}]", "");
+        }
+        Value::Parts(parts) => {
+            let _ = writeln!(out, ": in parts {}", hex(parts));
         }
         Value::Packed(packed) => {
             let _ = writeln!(

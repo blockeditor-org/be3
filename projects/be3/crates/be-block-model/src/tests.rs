@@ -4,6 +4,7 @@ use crate::{
     Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Map, Model,
     ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
 };
+use be_wasm_schema::Wire;
 
 mod a_block_ref_appended_to_a_series_is_found_and_dropped_with_it;
 mod a_burst_of_sets_to_one_field_undoes_as_one_step;
@@ -24,7 +25,6 @@ mod a_document_round_trips_every_kind_of_field_through_bytes;
 mod a_document_split_into_parts_loads_back_whole;
 mod a_field_added_to_a_type_after_a_document_was_saved_can_be_set;
 mod a_field_changed_on_one_side_merges_to_that_change_from_either_side;
-mod a_frozen_document_keeps_loading_into_a_schema_that_only_adds;
 mod a_gestures_steps_fold_into_one_that_stays_as_small_as_its_last_values;
 mod a_grid_grown_the_same_way_on_both_sides_keeps_both_paints;
 mod a_grid_reshaped_differently_on_each_side_conflicts_and_keeps_ours;
@@ -33,28 +33,25 @@ mod a_key_removed_on_one_side_and_changed_on_the_other_stays_removed;
 mod a_later_stamp_wins_whichever_order_the_writes_arrive_in;
 mod a_line_inserted_with_text_starts_from_fresh_positions;
 mod a_list_that_merges_appends_keeps_the_published_side_and_puts_ours_after_it;
+mod a_model_encodes_as_its_document_is_saved;
 mod a_move_that_changes_nothing_has_no_step;
-mod a_newer_schema_that_only_adds_is_compatible_and_one_that_takes_away_is_not;
 mod a_node_cannot_move_inside_itself;
 mod a_paint_the_other_side_cropped_away_counts_as_a_conflict;
 mod a_peer_edit_under_local_edits_touches_only_what_either_changed;
 mod a_pending_edit_of_any_kind_carries_over_onto_content_loaded_afresh;
 mod a_property_only_a_newer_build_knows_survives_an_older_build_saving;
 mod a_range_someone_split_meanwhile_does_not_move;
-mod a_register_that_cannot_read_without_one_of_its_fields_is_reported;
 mod a_reloaded_document_that_adopts_removals_places_an_insert_after_a_removed_card;
-mod a_renamed_property_still_reads_its_old_name;
 mod a_reshape_keeps_every_cell_at_its_coordinates;
-mod a_saved_document_names_its_kinds_properties_and_list_ids;
+mod a_saved_document_is_its_fields_by_id_and_a_lists_items_beside_theirs;
 mod a_series_appended_on_both_sides_merges_to_both;
 mod a_series_grows_by_sending_only_what_was_appended;
 mod a_series_saves_as_an_array_and_reads_a_list_saved_as_a_register;
 mod a_stored_grid_whose_size_overflows_reads_as_blank;
-mod a_stored_value_with_bytes_after_it_is_not_read;
 mod a_stream_that_repeats_its_parts_without_end_is_refused;
 mod a_text_field_keeps_bytes_that_are_not_utf8;
 mod a_text_field_saves_its_bytes_and_reloads_with_fresh_positions;
-mod a_text_value_travels_as_one_byte_string;
+mod a_value_this_build_cannot_read_locks_its_object_and_is_saved_as_it_was;
 mod adopting_session_state_carries_marks_to_a_reloaded_document;
 mod adopting_session_state_carries_series_positions_to_a_reloaded_document;
 mod adopting_session_state_carries_text_positions_to_a_reloaded_document;
@@ -69,12 +66,10 @@ mod an_edit_touches_its_field_and_what_holds_it;
 mod an_insert_into_a_removed_column_changes_nothing;
 mod an_insert_reusing_an_id_already_in_the_document_is_refused;
 mod an_insert_whose_subtree_lists_an_object_twice_or_itself_is_refused;
-mod an_older_format_is_migrated_and_a_newer_one_is_refused;
 mod an_unknown_critical_property_locks_only_its_object_and_only_when_set;
 mod block_refs_are_found_wherever_they_are_kept;
 mod block_refs_kept_through_edits_match_a_fresh_walk;
 mod both_sides_setting_a_field_to_the_same_value_merge_without_a_conflict;
-mod bytes_are_stored_as_a_byte_string;
 mod cards_inserted_at_the_same_place_on_both_sides_merge_to_both_in_that_place;
 mod cards_inserted_at_the_start_and_the_end_at_once_keep_their_ends;
 mod changes_to_carries_a_count_across_its_whole_range;
@@ -154,6 +149,7 @@ mod undoing_paint_and_a_crop_restores_only_what_nobody_changed_since;
 mod undoing_the_removal_of_several_cards_restores_their_order;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Board {
     title: String,
     votes: Count,
@@ -161,24 +157,28 @@ struct Board {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Column {
     name: String,
     cards: List<Card>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Card {
     text: String,
     done: bool,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Node {
     name: String,
     children: List<Node>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Sheet {
     cells: Map<u32, String>,
 }
@@ -297,6 +297,7 @@ fn put(document: &Document<Sheet>, cells: &[(u32, Option<&str>)]) -> Document<Sh
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Picture {
     pixels: Grid<[u8; 1]>,
 }
@@ -325,6 +326,7 @@ fn pixel(document: &Document<Picture>, x: i32, y: i32) -> Option<u8> {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct View {
     scroll: Latest<u32>,
     state: LatestMap<String, u32>,
@@ -340,12 +342,14 @@ fn stamp(time: u64, origin: u128) -> Stamp {
 const ALICE: u64 = 1;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Note {
     body: Text,
     lines: List<Line>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Line {
     words: Text,
 }
@@ -389,6 +393,7 @@ fn typed_into(document: &mut Document<Note>, index: usize, typed: &str) -> Edit 
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Caption {
     words: RichText,
 }
@@ -462,11 +467,12 @@ fn type_into(document: &Document<Caption>, client: u64, index: usize, typed: &st
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Trace {
     points: Series<f32>,
 }
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "trace")]
+#[schema(unfrozen)]
 struct OldTrace {
     points: Vec<f32>,
 }
@@ -485,6 +491,7 @@ fn grown(document: &Document<Trace>, points: &[f32]) -> Change {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Deck {
     cards: List<Card>,
 }
@@ -558,6 +565,7 @@ fn card_ids(document: &Document<Board>, texts: &[&str]) -> Vec<ObjectId> {
 
 /// A document of every kind of field, for `changes_to`'s property tests.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Everything {
     name: String,
     count: Count,
@@ -571,6 +579,7 @@ struct Everything {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Branch {
     label: String,
     weight: Count,
@@ -616,4 +625,27 @@ fn changed_to(
     let mut changed = document.clone();
     changed.apply(&Edit(document.changes_to(wanted)));
     changed
+}
+
+/// A part as it is stored: its wire type, its length, and its contents.
+fn part(wire: Wire, contents: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(contents.len()).expect("a small part");
+    [&[wire as u8], &length.to_le_bytes()[..], contents].concat()
+}
+
+/// What a `Wire::Parts` value standing for one of `wire` holds: the hashes of `parts`.
+fn names(wire: Wire, parts: &[&[u8]]) -> Vec<u8> {
+    let mut names = vec![wire as u8];
+    for part in parts {
+        names.extend_from_slice(be_block_store::Hash::of(part).as_bytes());
+    }
+    names
+}
+
+/// A document's root part whose one field is in the parts `names` name.
+fn root_of(names: Vec<u8>) -> Vec<u8> {
+    let mut root = be_wasm_schema::Writer::new();
+    root.raw_field(be_wasm_schema::Key::new(1), Wire::Parts, &names)
+        .expect("it encodes");
+    part(Wire::Message, &root.into_bytes())
 }

@@ -89,7 +89,7 @@ implement the traits by hand (blobs, below); content that is a document but
 needs traits of its own (a signed log's `LogFold`, `Unread`) wraps one and
 forwards them to it (`ChatContent` in `projects/be3/crates/be-type-chat`).
 
-A field is a **register** (any serde value, set whole; setting it on both
+A field is a **register** (any `Schema` value, set whole; setting it on both
 sides offline conflicts), `Count`, `Grid<T>` (dense cells for pixels; bounds
 are part of the value), `List<T>` of `Model` objects, `Map<K, V>` (each key a
 register), `Latest<T>`/`LatestMap<K, V>` (the highest `Stamp` wins: never
@@ -210,32 +210,35 @@ copy.
 
 ## The stored form
 
-A document's stored form is the CBOR `{"format": N, "root": object}`
-(`Document::to_stored`) holding nothing a session needs. An object is a map by
-field name plus `$kind` (`#[model(kind = "...")]` or the struct's snake-case
-name) and, in a `List`, `$id` (tag 37 UUID; an item stored without one, or
-with a repeated one, gets an id derived from its place and index, so every
-replica agrees on it). A register is its serde form in CBOR, and that same
-CBOR is what registers hold in memory and what `set` sends. A `Text` is stored
-as its bytes and reloads as fresh `LOADED` items, so a sequence `Pos` kept
-beyond its session means only a byte offset.
+A document's stored form is one be-wasm-schema message, its root's fields by
+the ids `schema.lock` gives them, holding nothing a session needs: a `Model` is
+a `Schema` type (`#[schema(frozen)]` or `#[schema(unfrozen)]`), encoded through
+its tree. An object in a `List` holds its id as the list's item's first field
+(one stored without an id, or with a repeated one, gets an id derived from its
+place and index, so every replica agrees on it). A register is any type that is
+`Schema`; its bytes are what registers hold in memory and what `set` sends. A
+register enum is `#[schema(closed)]`, so a variant this build does not know
+makes the register undecodable, which keeps its bytes. A `Text` is stored as its
+bytes and reloads as fresh `LOADED` items, so a sequence `Pos` kept beyond its
+session means only a byte offset.
 
-`Document::to_bytes` writes that value split into a tree of `DocumentPart`s,
-each about 16–64 KiB of CBOR (`projects/be3/crates/be-block-model/src/parts.rs`): a CBOR
-sequence of the root part, then each part it names with its own parts after
-it. `from_bytes` finds each part where it sits, checks it hashes to its name,
-and joins them back
-(`be_block_model::read_stored` does that alone, for tools that show a
-document's CBOR). A parent names its parts by the SHA-256 of their bytes:
-`PART(hash)` stands for a list object larger than a part, `SPLICE([hash,
-...])` for an array or byte string split across parts (or an index level, past
-64 parts). Arrays larger than a part split after items whose key hashes below
-a threshold (a list object's key is its id, any other item's its encoding), as
-a prolly tree does; byte strings (`Text`, `RichText`, a `Grid`'s cells) split
-by content-defined chunking. Encoding is deterministic, kept data included
-(its maps are written in canonical key order), so editing, inserting or
-removing a list object changes one part plus the parts on its path to the
-root, moving one changes two, and typing in a large `Text` changes one.
+`Document::to_bytes` writes that message split into a tree of `DocumentPart`s,
+each about 16–64 KiB (`projects/be3/crates/be-block-model/src/parts.rs`): the
+root part, then each part it names with its own parts after it. `from_bytes`
+finds each part where it sits, checks it hashes to its name, and joins them back
+(`be_block_model::read_stored` does that alone, for `be_wasm_schema::dump_as`
+and tools that show a document). Where a value moved into parts of its own, a
+`Wire::Parts` value names them by the SHA-256 of their bytes: a list object
+larger than a part, a list split across parts, or bytes and packed numbers split
+(or an index level, past 64 parts). Lists larger than a part split after items
+whose key hashes below a threshold (an object's or map entry's key is its id,
+any other item's its encoding), as a prolly tree does; bytes (`Text`,
+`RichText`, a `Grid`'s cells) split by content-defined chunking. Encoding is
+deterministic, kept data included (its fields are written in the order of their
+ids), so editing, inserting or removing a list object changes one part plus the
+parts on its path to the root, moving one changes two, and typing in a large
+`Text` changes one. `document-bench` (be-block-model's example) measures sizes,
+times and what an edit rewrites.
 
 `Document`'s `BlockContent::parts` saves each part with children or block
 references as a `Node` of its own bytes and then its children, listing the
@@ -248,30 +251,28 @@ part. `references_in` still lists every block reference too
 (`Document::block_refs`), since describing a block for the graph mirror reads
 only `references_in`; the commit lists each once.
 
-No type is frozen, so a type's format changes however it needs to, with no
-renames or migrations for old data. These are the tools a frozen type would use:
+No type is frozen, so a type's format changes however it needs to. How a build
+reads what another wrote:
 
-- **Adding is free**: a missing property reads as its default. A struct held in
-  a register needs `#[serde(default)]` (on each field of an enum's struct
-  variant too), or old documents lose the whole register;
-  `Kind::registers_accept_missing_fields` lists offenders.
+- **Adding is free**: a missing property reads as its default, and so does a
+  missing field of a struct held in a register: its type's default, or its own
+  `#[schema(default = ...)]`. A register's `Default` must be what a missing
+  register reads as, which a debug build checks.
 - **Unknown data is kept** on its object (`Object::kept`) and written back, so
-  an older build never drops what a newer one wrote; an undecodable register
-  reads as default but keeps its bytes until set.
-- **Renames**: `#[model(rename)]`, `#[model(alias)]`,
-  `#[model(from_old("old", convert))]`. Old names are read, not written.
-- **`#[critical]`** fields: an older build that does not know a critical field
-  set away from its default locks that object (`Document::is_locked`) but can
-  still move or remove it whole.
-- **Reshapes** bump `#[model(format = N, migrate = path)]`; a build refuses a
-  newer format.
+  an older build never drops what a newer one wrote. An undecodable register
+  reads as its default, keeps its bytes until set, and locks its object.
+- **`#[schema(critical)]`** fields: an older build that does not know a critical
+  field set away from its default locks that object (`Document::is_locked`) but
+  can still move or remove it whole.
+- **An edit** a build does not know locks the block for it (projects/be3/guides/blocks/client.md,
+  "Incompatible entries").
 - **Block references** stored as `BlockRef` (or a `Uuid` with
-  `#[serde(with = "be_block_model::references::block_ref")]`) are tagged, so
+  `#[schema(with = BlockRef)]`) have a wire type of their own, so
   `Document::block_refs` finds them even inside unknown properties.
 
 A block saved by another schema is offered for reset (projects/be3/guides/blocks/host.md,
-"Blocks saved by another build"). Freezing (`Root::FROZEN`, `schema::freeze`,
-`schema::check_frozen`) is projects/be3/guides/frozen_formats.md.
+"Blocks saved by another build"). Freezing a type
+(`#[schema(frozen)]` on its root and all it holds) is projects/be3/guides/frozen_formats.md.
 
 ## Files: `Blob<K>`
 
@@ -288,8 +289,8 @@ first part reads the payload by range (`Peer::read_span`). Its only live edit is
 `BlobOp::SetHeader`, and an offline merge takes whichever side changed. The
 payload never travels as an operation (session frames are at most 8 MB): it
 arrives as a commit, from `write-content` seeding a new block or replacing an
-existing one (projects/be3/guides/blocks/host.md). A blob kind bumps `BlobKind::SCHEMA`
-when old headers would be read wrongly.
+existing one (projects/be3/guides/blocks/host.md).
+The header is a `Schema` type, whose descriptor is the blob's schema.
 
 ## Testing a type
 

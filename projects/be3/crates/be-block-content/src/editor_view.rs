@@ -9,6 +9,7 @@
 use std::cell::RefCell;
 
 use be_block_model::{Document, Edit, LatestMap, Model, ObjectId, Stamp};
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -95,6 +96,7 @@ impl<'de> Deserialize<'de> for ViewRef {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct EditorView {
     pub content: Option<Uuid>,
     pub state: LatestMap<Uuid, ViewState>,
@@ -103,10 +105,10 @@ pub struct EditorView {
 /// A view state as it is stored: the value's postcard bytes, and the blocks its `ViewRef`s
 /// index. Read and written only through `EditorView::view_state` and `set_view_state`; the
 /// fields are public, and hidden, so a test can store a value that cannot be read.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct ViewState {
     #[doc(hidden)]
-    #[serde(with = "be_block_model::bytes")]
     pub bytes: Vec<u8>,
     #[doc(hidden)]
     pub refs: Vec<Uuid>,

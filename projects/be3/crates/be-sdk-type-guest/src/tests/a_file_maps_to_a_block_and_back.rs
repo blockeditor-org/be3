@@ -6,6 +6,7 @@ use super::*;
 use crate::DocumentFile;
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Note {
     name: String,
     body: String,

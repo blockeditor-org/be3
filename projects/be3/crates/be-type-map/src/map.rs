@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
@@ -10,7 +10,8 @@ pub const MAX_LATITUDE: f64 = 85.051_128_78;
 
 pub const MIN_REGION_SPAN: f64 = 0.000_01;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct MapCoordinate {
     pub longitude: f64,
     pub latitude: f64,
@@ -25,7 +26,8 @@ impl MapCoordinate {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct MapRegion {
     pub west: f64,
     pub south: f64,
@@ -53,10 +55,11 @@ impl MapRegion {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum MapColor {
     #[default]
+    #[schema(default)]
     Default,
     Rgb {
         red: u8,
@@ -85,12 +88,14 @@ impl MapPoint {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Map {
     pub places: List<MapPlace>,
     pub preview_region: Option<MapRegion>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct MapPlace {
     pub block: Option<Uuid>,
     pub position: MapCoordinate,

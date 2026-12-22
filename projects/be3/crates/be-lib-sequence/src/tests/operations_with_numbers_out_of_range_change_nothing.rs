@@ -58,11 +58,9 @@ fn operations_with_numbers_out_of_range_change_nothing() {
     check(&sequence);
 
     let mut wrapped = sequence.state();
-    wrapped.fragments.push(super::super::Fragment {
-        client: LOADED,
-        start: u64::MAX,
-        len: 2,
-        visible: false,
-    });
+    wrapped.clients.push(LOADED);
+    wrapped.starts.push(u64::MAX);
+    wrapped.lengths.push(2);
+    wrapped.visible.push(false);
     assert!(Sequence::from_state(wrapped, &sequence.items()).is_err());
 }

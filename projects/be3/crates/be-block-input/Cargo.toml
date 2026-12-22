@@ -9,7 +9,7 @@ license.workspace = true
 be-block-content = { path = "../be-block-content" }
 be-block-model = { path = "../be-block-model" }
 be-lib-ui-preferences = { path = "../be-lib-ui-preferences" }
-serde = { workspace = true, features = ["derive"] }
+be-wasm-schema = { path = "../be-wasm-schema" }
 uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [lints]

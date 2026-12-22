@@ -1,5 +1,5 @@
 use be_block_model::{Change, Document, Edit, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
 use be_block_content::Root;
@@ -17,7 +17,8 @@ pub const MIN_REPEAT_RATE: u32 = 1;
 pub const MAX_REPEAT_RATE: u32 = 100;
 pub const DEFAULT_REPEAT_RATE: u32 = 25;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct RepeatDelay(u32);
 
 impl RepeatDelay {
@@ -30,7 +31,8 @@ impl RepeatDelay {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct RepeatRate(u32);
 
 impl RepeatRate {
@@ -43,13 +45,15 @@ impl RepeatRate {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct RemapperChoice {
     pub block: Uuid,
     pub editor: Uuid,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct InputSettings {
     pub keyboard_layout: Option<String>,
     pub keyboard_variant: Option<String>,
@@ -393,7 +397,7 @@ impl Layered for InputSettings {
     fn over(&self, lower: &Self) -> Self {
         // Each of a device's own settings over what is under it, and over every device's of
         // the layer above too; one the lower layer does not name is the upper's own.
-        fn over<T: Copy + serde::Serialize + for<'a> serde::Deserialize<'a>>(
+        fn over<T: Copy + Encode + for<'a> Decode<'a>>(
             upper: &Map<InputDevice, T>,
             upper_every: Option<T>,
             lower: &Map<InputDevice, T>,

@@ -247,16 +247,10 @@ fn merge_fields(
         })
         .collect();
     let kept = Kept {
-        kind: pick(
-            &base.kept.kind,
-            &ours.kept.kind,
-            &theirs.kept.kind,
-            conflicts,
-        ),
-        properties: merge_entries(
-            &base.kept.properties,
-            &ours.kept.properties,
-            &theirs.kept.properties,
+        fields: merge_entries(
+            &base.kept.fields,
+            &ours.kept.fields,
+            &theirs.kept.fields,
             conflicts,
         ),
     };
@@ -644,7 +638,7 @@ impl RichLine {
     }
 
     fn seeds(&self) -> Vec<Seed> {
-        postcard::from_bytes(&self.marks).unwrap_or_default()
+        be_wasm_schema::decode(&self.marks).unwrap_or_default()
     }
 }
 
@@ -679,7 +673,7 @@ fn rich_lines(rich: &Rich) -> Vec<RichLine> {
             .collect();
         lines.push(RichLine {
             bytes: bytes[start..end].to_vec(),
-            marks: postcard::to_stdvec(&within).unwrap_or_default(),
+            marks: be_wasm_schema::encode(&within).unwrap_or_default(),
         });
         match terminator {
             Some(_) => start = end,
@@ -790,12 +784,12 @@ fn blank_like(object: &Object) -> Object {
     }
 }
 
-fn merge_entries<K: Clone + Ord>(
-    base: &BTreeMap<K, Vec<u8>>,
-    ours: &BTreeMap<K, Vec<u8>>,
-    theirs: &BTreeMap<K, Vec<u8>>,
+fn merge_entries<K: Clone + Ord, V: Clone + PartialEq>(
+    base: &BTreeMap<K, V>,
+    ours: &BTreeMap<K, V>,
+    theirs: &BTreeMap<K, V>,
     conflicts: &mut Conflicts,
-) -> BTreeMap<K, Vec<u8>> {
+) -> BTreeMap<K, V> {
     let keys: BTreeSet<&K> = base
         .keys()
         .chain(ours.keys())

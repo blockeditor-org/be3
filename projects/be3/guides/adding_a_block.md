@@ -41,14 +41,14 @@ and `Document` provide merge, rebase and undo.
 
 ```rust
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
-#[model(kind = "my_block")]
+#[schema(unfrozen)]
 pub struct MyBlock {
     pub title: String,
     pub items: List<MyItem>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
-#[model(kind = "my_block.item")]
+#[schema(unfrozen)]
 pub struct MyItem {
     pub text: String,
     pub done: bool,
@@ -67,11 +67,10 @@ registry is keyed by it, the manifest declares the type under it and editors
 `edits` it. Changing it after a block is saved leaves that block with a type
 nothing opens.
 
-A `kind` is saved with every object; the stack guide's "The stored form" says
-how fields are saved and how to add, rename and retire them without a
-migration. Choose each field's kind by what two people changing it at once
-should get: a register (any serde value, set whole; give its structs
-`#[serde(default)]`), a `Count` (concurrent changes add up), a `List<T>` of
+The fields' ids are the crate's `schema.lock`'s, which `./scripts/verify` keeps
+(projects/be3/guides/blocks/content_types.md, "The stored form"). Choose each field's kind by what two people changing it at once
+should get: a register (any `Schema` value, set whole; `#[schema(closed)]` on an
+enum), a `Count` (concurrent changes add up), a `List<T>` of
 objects, a `Map<K, V>` of per-key registers, or a `Grid<T>` of cells.
 
 The content is what the block is, not what an editor makes of it
@@ -118,7 +117,7 @@ reads the current content takes `&self`.
 
 Store each id of another block as a `be_block_model::BlockRef` (or mark a
 `Uuid` in a register with
-`#[serde(with = "be_block_model::references::block_ref")]`). The content's
+`#[schema(with = BlockRef)]`). The content's
 references are then found wherever they are stored and recorded with every
 commit; they drive backlinks, the `References` and `Backrefs` queries, and
 the `KnowExists` access a member gets to a block something they can see
@@ -171,9 +170,8 @@ Content that does not fit a document (a large file, `Blob<K>`) implements
 is a document but needs traits of its own wraps one and forwards those traits
 to it (`projects/be3/crates/be-type-chat`'s `ChatContent`). Its
 constructors and constants go on the kind (`PdfFile::from_file`), since a
-types crate cannot add methods to be-block-content's `Blob<K>`. Bump
-`BlobKind::SCHEMA` when the header changes so an old one would be misread;
-that offers blocks saved before the change for reset
+types crate cannot add methods to be-block-content's `Blob<K>`. A changed
+header offers blocks saved before the change for reset
 (projects/be3/guides/blocks/host.md, Blocks saved by another build).
 
 ## 8. Declare it in the manifest

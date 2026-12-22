@@ -1,13 +1,13 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "note")]
-struct Note {
+#[schema(unfrozen)]
+struct OlderNote {
     text: String,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "note")]
+#[schema(unfrozen)]
 struct PinnedNote {
     text: String,
     pinned: bool,
@@ -20,9 +20,13 @@ fn a_property_only_a_newer_build_knows_survives_an_older_build_saving() {
         pinned: true,
     });
 
-    let mut older = Document::<Note>::from_bytes(&newer.to_bytes()).expect("the bytes decode");
+    let mut older = Document::<OlderNote>::from_bytes(&newer.to_bytes()).expect("the bytes decode");
     assert!(!older.is_locked(ObjectId::ROOT));
-    older.apply(&Note::TEXT.set(ObjectId::ROOT, &"edited".to_owned()).into());
+    older.apply(
+        &OlderNote::TEXT
+            .set(ObjectId::ROOT, &"edited".to_owned())
+            .into(),
+    );
 
     let back = Document::<PinnedNote>::from_bytes(&older.to_bytes()).expect("the bytes decode");
     assert_eq!(

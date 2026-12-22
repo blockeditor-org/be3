@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
@@ -23,8 +24,12 @@ mod undo_while_held_cancels_the_layer_and_redo_is_refused;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct Cells(BTreeMap<u32, i64>);
 
-#[derive(Clone, Debug, serde::Deserialize, Eq, PartialEq, serde::Serialize)]
-struct Set(u32, Option<i64>);
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct Set {
+    cell: u32,
+    value: Option<i64>,
+}
 
 impl BlockContent for Cells {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6365_6c6c_732d_6869_7374_6f72_792d_7465);
@@ -43,7 +48,7 @@ impl BlockContent for Cells {
 impl LiveEdit for Cells {
     type Op = Set;
 
-    fn apply(&mut self, Set(cell, value): &Set) {
+    fn apply(&mut self, Set { cell, value }: &Set) {
         match value {
             Some(value) => self.0.insert(*cell, *value),
             None => self.0.remove(cell),
@@ -57,7 +62,7 @@ type Changes = Vec<(u32, Option<i64>, Option<i64>)>;
 impl Undo for Cells {
     type Step = Changes;
 
-    fn step(&self, Set(cell, value): &Set) -> Option<Changes> {
+    fn step(&self, Set { cell, value }: &Set) -> Option<Changes> {
         Some(vec![(*cell, self.0.get(cell).copied(), *value)])
     }
 
@@ -68,13 +73,19 @@ impl Undo for Cells {
     fn revert(&self, step: &Changes) -> Vec<Set> {
         step.iter()
             .rev()
-            .map(|(cell, before, _)| Set(*cell, *before))
+            .map(|(cell, before, _)| Set {
+                cell: *cell,
+                value: *before,
+            })
             .collect()
     }
 
     fn reapply(&self, step: &Changes) -> Vec<Set> {
         step.iter()
-            .map(|(cell, _, after)| Set(*cell, *after))
+            .map(|(cell, _, after)| Set {
+                cell: *cell,
+                value: *after,
+            })
             .collect()
     }
 }
@@ -111,7 +122,10 @@ impl Desk {
     }
 
     fn set(&mut self, editor: u64, id: Option<u64>, cell: u32, value: i64) {
-        let operation = Set(cell, Some(value));
+        let operation = Set {
+            cell,
+            value: Some(value),
+        };
         let held = id.map(|id| gesture(editor, id));
         match held.filter(|held| self.history.tentative().contains(held)) {
             Some(held) => {
