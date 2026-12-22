@@ -6,7 +6,6 @@ use be_sdk_beui::beui::styled::*;
 use be_type_example_counter::{Counter as CounterModel, CounterContent};
 use beui::{Align, Direction};
 
-const PADDING: Space = Space::Xl2;
 const BUTTON_WIDTH: f32 = 44.0;
 
 #[component]
@@ -22,34 +21,32 @@ pub fn Counter(editor: Editor) -> NodeId {
         }
     };
     view! {
-        <Frame padding=PADDING>
-            <List spacing=Space::Xl>
-                <Text style=TextStyle::DISPLAY @test_id={"counter.value"}>{shown}</Text>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <ListItem length=BUTTON_WIDTH>
-                        <Button
-                            label="-"
-                            variant=ButtonVariant::Primary
-                            @test_id={"counter.decrement"}
-                            on_click={decrement}
-                        />
-                    </ListItem>
-                    <ListItem length=BUTTON_WIDTH>
-                        <Button
-                            label="+"
-                            variant=ButtonVariant::Primary
-                            @test_id={"counter.increment"}
-                            on_click={increment}
-                        />
-                    </ListItem>
+        <Page>
+            <Text style=TextStyle::DISPLAY @test_id={"counter.value"}>{shown}</Text>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <ListItem length=BUTTON_WIDTH>
                     <Button
-                        label="Reset"
-                        variant=ButtonVariant::Secondary
-                        @test_id={"counter.reset"}
-                        on_click={reset}
+                        label="-"
+                        variant=ButtonVariant::Primary
+                        @test_id={"counter.decrement"}
+                        on_click={decrement}
                     />
-                </List>
+                </ListItem>
+                <ListItem length=BUTTON_WIDTH>
+                    <Button
+                        label="+"
+                        variant=ButtonVariant::Primary
+                        @test_id={"counter.increment"}
+                        on_click={increment}
+                    />
+                </ListItem>
+                <Button
+                    label="Reset"
+                    variant=ButtonVariant::Secondary
+                    @test_id={"counter.reset"}
+                    on_click={reset}
+                />
             </List>
-        </Frame>
+        </Page>
     }
 }

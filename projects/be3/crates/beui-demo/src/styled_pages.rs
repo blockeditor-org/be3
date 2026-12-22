@@ -8,8 +8,8 @@ use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
     ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
-    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_SAVE, ICON_SQUARE, ICON_STAR, ICON_TABLE,
-    ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
+    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REFRESH_CW, ICON_SAVE, ICON_SQUARE, ICON_STAR,
+    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
     ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
@@ -1220,26 +1220,26 @@ fn SignInForm() -> NodeId {
     let signed_in = create_signal(String::new());
     view! {
         <Form on_submit={move || signed_in.set(format!("Signed in as {}", email.get_untracked()))}>
-            <List spacing=SECTION_SPACING>
+            <Field label="Email">
                 <TextInput
                     value={email}
                     label="Email"
-                    placeholder="Email"
                     kind=InputKind::Email
                     name="email"
                     autocomplete="username"
                 />
+            </Field>
+            <Field label="Password">
                 <TextInput
                     value={password}
                     label="Password"
-                    placeholder="Password"
                     kind=InputKind::Password
                     name="password"
                     autocomplete="current-password"
                 />
-                <Button label="Sign in" variant=ButtonVariant::Primary submit=true />
-                <Text style=TextStyle::CAPTION>{signed_in}</Text>
-            </List>
+            </Field>
+            <Button label="Sign in" variant=ButtonVariant::Primary submit=true />
+            <Text style=TextStyle::CAPTION>{signed_in}</Text>
         </Form>
     }
 }
@@ -4297,6 +4297,9 @@ pub(crate) fn LayoutPage() -> NodeId {
             <Sample title="Settings sections" code={vec![SettingsSections::SOURCE]}>
                 <SettingsSections />
             </Sample>
+            <Sample title="Page" code={vec![ProfilePage::SOURCE]}>
+                <ProfilePage />
+            </Sample>
             <Sample title="Table" code={vec![PlanetTable::SOURCE]}>
                 <PlanetTable />
             </Sample>
@@ -4628,6 +4631,52 @@ fn Accordions() -> NodeId {
     }
 }
 
+const PAGE_HEIGHT: f32 = 340.0;
+
+#[sample]
+#[component]
+fn ProfilePage() -> NodeId {
+    let name = create_signal("Ada".to_owned());
+    let handle = create_signal("ada lovelace".to_owned());
+    let problem = create_memo(move || match handle.with(|handle| handle.contains(' ')) {
+        true => "A handle has no spaces.".to_owned(),
+        false => String::new(),
+    });
+    view! {
+        <Frame height={Size::Custom(PAGE_HEIGHT)} border={Border::DEFAULT} radius=Radius::Lg>
+            <Page
+                title="Profile"
+                description="A page insets its sections, keeps them no wider than reads well, and scrolls."
+                actions={view! {
+                    <Button label="Reload" glyph=ICON_REFRESH_CW icon_only=true />
+                }}
+            >
+                <Section
+                    title="You"
+                    description="How other people see you."
+                    @test_id="demo.page.you"
+                >
+                    <Form>
+                        <Field label="Name">
+                            <TextInput value={name} label="Name" />
+                        </Field>
+                        <Field
+                            label="Handle"
+                            description="What people type to mention you."
+                            error={problem}
+                        >
+                            <TextInput value={handle} label="Handle" @test_id="demo.page.handle" />
+                        </Field>
+                    </Form>
+                </Section>
+                <Section title="Devices" @test_id="demo.page.devices">
+                    <Text style=TextStyle::PARAGRAPH>"Only this one."</Text>
+                </Section>
+            </Page>
+        </Frame>
+    }
+}
+
 #[sample]
 #[component]
 fn PlanetTable() -> NodeId {
@@ -4637,7 +4686,8 @@ fn PlanetTable() -> NodeId {
         ("Jupiter", "12 years", "95", "Four large ones"),
     ];
     view! {
-        <SettingsSection
+        <Section
+            grouped=true
             title="Planets"
             description="A table heads its rows down the side and its columns along the top. A cell can carry a caption under its value."
         >
@@ -4666,7 +4716,7 @@ fn PlanetTable() -> NodeId {
                     </TableRow>
                 </ForEach>
             </Table>
-        </SettingsSection>
+        </Section>
     }
 }
 
@@ -4689,7 +4739,8 @@ fn SettingsSections() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <SettingsSection
+            <Section
+                grouped=true
                 title="Sound"
                 description="A row lays its label beside its control, and stacks them once narrow. A changed setting is marked, and its menu brings back the default and can hold more, with a note under its label."
             >
@@ -4770,7 +4821,7 @@ fn SettingsSections() -> NodeId {
                     modified={effects}
                     on_click={|| {}}
                 />
-            </SettingsSection>
+            </Section>
         </List>
     }
 }

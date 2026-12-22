@@ -58,7 +58,8 @@ pub(crate) fn Posted(
 /// On the HTML core a `<form method="post" novalidate>` with the `hidden` inputs,
 /// so a server-rendered page posts before wasm loads, and `on_submit` once it
 /// runs. Natively it is no node: Enter in a field inside it and its submit buttons
-/// call `on_submit`.
+/// call `on_submit`; without one, Enter is left to what is around the form (a dialog's
+/// confirm).
 #[component]
 pub fn Form(
     #[prop(default = String::new())] action: Prop<String>,
@@ -66,10 +67,9 @@ pub fn Form(
     on_submit: Callback<()>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let submit = on_submit;
-    provide_context(FormContext {
-        submit: Callback::new(move |()| submit.call(())),
-    });
+    if !on_submit.is_empty() {
+        provide_context(FormContext { submit: on_submit });
+    }
     let content = content.call();
     if CORE != Core::Html {
         return content;

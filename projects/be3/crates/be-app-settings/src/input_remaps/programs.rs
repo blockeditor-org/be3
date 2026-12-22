@@ -270,7 +270,7 @@ pub(super) fn ProgramDialog(
             ]}
             on_dismiss={move || scoping.set(None)}
         >
-            <List spacing=SPACING>
+            <Form>
                 <Text style=TextStyle::PARAGRAPH>
                     "They apply only while that program's window has the keyboard."
                 </Text>
@@ -350,18 +350,8 @@ pub(super) fn ProgramDialog(
                         </Text>
                     </List>
                 </Accordion>
-            </List>
+            </Form>
         </Dialog>
-    }
-}
-
-#[component]
-fn Field(label: &'static str, children: Child) -> NodeId {
-    view! {
-        <List spacing=FIELD_SPACING>
-            <Text style=TextStyle::CAPTION>{label}</Text>
-            {children}
-        </List>
     }
 }
 

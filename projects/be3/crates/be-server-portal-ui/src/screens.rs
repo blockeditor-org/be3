@@ -9,7 +9,7 @@ use beui::icons::{
 };
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Align2, Direction, Extent, Justify, NodeId, TextAlign};
+use beui::{Align, Align2, Direction, Justify, NodeId, TextAlign};
 
 use crate::form::{Field, PageLink, PortalForm, Submit, fixed};
 use crate::passkey::PasskeyButton;
@@ -86,27 +86,17 @@ impl Shown {
     }
 }
 
-fn column() -> Extent {
-    Extent::at_most(Size::Dialog.px() + 2.0 * Space::Xl.px())
-}
-
 #[component]
 pub fn PortalPage(page: Page) -> Root {
     let heading = title(&page);
     let page = Shown(store(page));
     view! {
         <Root title={heading}>
-            <Scroll>
-                <List spacing=Space::None align=Align::Center>
-                    <Frame width={column()} padding={Padding::symmetric(Space::Lg, Space::Xl3)}>
-                        <List spacing=Space::Xl>
-                            <Brand page />
-                            <Body page />
-                            <Footer page />
-                        </List>
-                    </Frame>
-                </List>
-            </Scroll>
+            <beui::styled::Page narrow=true>
+                <Brand page />
+                <Body page />
+                <Footer page />
+            </beui::styled::Page>
         </Root>
     }
 }
@@ -746,21 +736,6 @@ fn Destination(glyph: Glyph, label: String, detail: String, href: String) -> Nod
 }
 
 #[component]
-fn Section(title: String, lead: String, children: Children<ListItem>) -> NodeId {
-    view! {
-        <Card>
-            <List spacing=Space::Lg>
-                <List spacing=Space::Xs>
-                    <Text style=TextStyle::HEADING weight=Weight::Bold>{title.clone()}</Text>
-                    <Text style=TextStyle::CAPTION>{lead.clone()}</Text>
-                </List>
-                {children}
-            </List>
-        </Card>
-    }
-}
-
-#[component]
 fn Settings(page: Shown) -> NodeId {
     let (email, name) = values(page);
     let email_lead = match page.read(|page| {
@@ -799,7 +774,7 @@ fn Settings(page: Shown) -> NodeId {
             <Proof page fresh doing="change your email address or your ways to sign in" />
             <Section
                 title="Ways to sign in"
-                lead="Any one of these signs you in. Your last one can’t be removed."
+                description="Any one of these signs you in. Your last one can’t be removed."
             >
                 <Notice text={alone} />
                 <ForEach value={identities}>|identity: IdentityRow|
@@ -818,7 +793,7 @@ fn Settings(page: Shown) -> NodeId {
                 })}
             </Section>
             <RecentChanges page />
-            <Section title="Display name" lead="How other people see you in be3.">
+            <Section title="Display name" description="How other people see you in be3.">
                 <PortalForm action="/auth/settings/name" csrf={page.csrf()}>
                     <Field
                         kind=InputKind::Text
@@ -831,7 +806,7 @@ fn Settings(page: Shown) -> NodeId {
                     <Submit label="Save name" variant=ButtonVariant::Secondary />
                 </PortalForm>
             </Section>
-            <Section title="Email address" lead={email_lead}>
+            <Section title="Email address" description={email_lead}>
                 <PortalForm action="/auth/settings/email" csrf={page.csrf()}>
                     <Field
                         kind=InputKind::Email
@@ -856,7 +831,7 @@ fn RecentChanges(page: Shown) -> Option<NodeId> {
         view! {
             <Section
                 title="Recent changes"
-                lead="Ways to sign in added or removed in the last thirty days. If one wasn’t you, remove it and contact your server operator."
+                description="Ways to sign in added or removed in the last thirty days. If one wasn’t you, remove it and contact your server operator."
             >
                 <ForEach value={changes}>|change: IdentityChange|
                     <List spacing=Space::Xs2>
