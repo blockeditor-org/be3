@@ -5,13 +5,13 @@ use beui::Justify;
 use beui::Rect;
 use beui::accesskit::Role;
 use beui::drag;
-use beui::primitives::Backdrop;
+use beui::primitives::{self, Backdrop};
 use beui::text::Phrase;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
-    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureHandle, MenuRowHandle, PopupContent,
-    PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle, SheetWhen, SliderHandle,
-    TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
+    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureHandle, MenuRowHandle,
+    OverscrollHandle, PopupContent, PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle,
+    SheetWhen, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
@@ -1398,13 +1398,17 @@ fn FruitChip(fruit: usize, lifted: Prop<bool>) -> NodeId {
     }
 }
 
+/// How long a faded scroll takes to come most of the way back, in seconds, and how far it fades.
+const FADE_BACK: f32 = 0.1;
+const FADED: f32 = 0.2;
+
 #[component]
 pub(crate) fn ScrollingPage() -> NodeId {
     view! {
         <ScrollPage>
             <Sample
-                title="Scroll with your own scrollbar"
-                code={vec![ThinScroll::SOURCE, ThinThumb::SOURCE]}
+                title="Scroll with your own scrollbar and overscroll"
+                code={vec![ThinScroll::SOURCE, ThinThumb::SOURCE, FadingOverscroll::SOURCE]}
             >
                 <ThinScroll />
             </Sample>
@@ -1433,15 +1437,17 @@ fn ThinScroll() -> NodeId {
                     <unstyled::Scroll>|_: ScrollHandle|
                         <Layers>
                             <unstyled::ScrollViewport>
-                                <Frame padding=Space::Lg>
-                                    <List spacing=Space::Sm>
-                                        <ForEach
-                                            value={(1..=SCROLL_LINES).collect::<Vec<usize>>()}
-                                        >|line: usize|
-                                            <Text>{format!("Line {line}")}</Text>
-                                        </ForEach>
-                                    </List>
-                                </Frame>
+                                <FadingOverscroll>
+                                    <Frame padding=Space::Lg>
+                                        <List spacing=Space::Sm>
+                                            <ForEach
+                                                value={(1..=SCROLL_LINES).collect::<Vec<usize>>()}
+                                            >|line: usize|
+                                                <Text>{format!("Line {line}")}</Text>
+                                            </ForEach>
+                                        </List>
+                                    </Frame>
+                                </FadingOverscroll>
                             </unstyled::ScrollViewport>
                             <List
                                 direction=Direction::Horizontal
@@ -1459,6 +1465,34 @@ fn ThinScroll() -> NodeId {
                 </ListItem>
             </List>
         </Frame>
+    }
+}
+
+/// Pulled past an end, what scrolls stays where it is and fades, and comes back once let go.
+#[sample]
+#[component]
+fn FadingOverscroll(children: Child) -> NodeId {
+    view! {
+        <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
+            let OverscrollHandle { pull, let_go, bring_back, viewport, .. } = overscroll;
+            let back = create_animation(
+                move |frame| {
+                    let past = pull.get_untracked() * (-frame.delta.as_secs_f32() / FADE_BACK).exp();
+                    let there = past.abs() < 1.0;
+                    bring_back.call(if there { 0.0 } else { past });
+                    !there
+                },
+                move || bring_back.call(0.0),
+            );
+            create_effect(move || match let_go.get() {
+                Some(_) => back.start(),
+                None => back.stop(),
+            });
+            let opacity = move || (1.0 - pull.get().abs() / viewport.get().max(1.0)).max(FADED);
+            view! {
+                <primitives::Frame @test_id="fading" opacity>{children}</primitives::Frame>
+            }
+        }</unstyled::ScrollOverscroll>
     }
 }
 

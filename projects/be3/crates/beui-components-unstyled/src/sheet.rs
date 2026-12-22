@@ -50,15 +50,17 @@ const HANDOFF: Duration = Duration::from_millis(100);
 #[derive(Clone, Copy)]
 pub struct SheetHandle {
     pub scroll: ScrollHandle,
-    /// How far it is pulled past the end of what it holds: the face fills as much at its foot
-    /// with its surface, so no gap opens under it.
-    pub past_end: Memo<f32>,
+    /// Whether it holds more than it shows at its highest, which then scrolls under its grip:
+    /// pulled past its end, only what it holds gives. One that does not gives as a whole, and
+    /// its surface must reach its foot still.
+    pub scrolls: Memo<bool>,
 }
 
 /// What the parts of a sheet share, found through context.
 #[derive(Clone, Copy)]
 struct SheetRoot {
     height: Signal<f32>,
+    scrolls: Memo<bool>,
     top: Memo<f32>,
     placed: Memo<Stops>,
     raised: Memo<f32>,
@@ -543,15 +545,10 @@ pub fn Sheet(
         true => 0.0,
         false => top.get(),
     });
-    // Pulled past the end of what it holds, the sheet's surface carries on down to the bottom
-    // edge rather than leaving a gap the page shows through.
-    let past_end = create_memo(move || {
-        position.get().map_or(0.0, |position| {
-            (position.viewport - (position.content - position.offset)).max(0.0)
-        })
-    });
+    let scrolls = create_memo(move || height.get() > top.get() + SETTLED);
     provide_context(SheetRoot {
         height,
+        scrolls,
         top,
         placed,
         raised,
@@ -574,7 +571,7 @@ pub fn Sheet(
                 bar_from={top}
                 on_change={move |at: ScrollPosition| position.set(Some(at))}
             >|scroll: ScrollHandle| {
-                face.call(SheetHandle { scroll, past_end })
+                face.call(SheetHandle { scroll, scrolls })
             }</Scroll>
         </Frame>
     }
@@ -821,9 +818,9 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
 /// sheet holds scrolls under it.
 #[component]
 pub fn SheetGrip(#[prop(children)] face: Render<SheetGripHandle, NodeId>) -> ListItem {
-    let SheetRoot { height, top, .. } = SheetRoot::of("SheetGrip");
+    let SheetRoot { scrolls, .. } = SheetRoot::of("SheetGrip");
     view! {
-        <ListItem sticky={move || height.get() > top.get() + SETTLED}>
+        <ListItem sticky={scrolls}>
             <GripControl face />
         </ListItem>
     }

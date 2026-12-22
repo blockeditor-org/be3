@@ -16,8 +16,9 @@ fn overscrolling_a_sheet_bounces_its_content_back() {
     for step in 1..=60 {
         harness.touch(TouchPhase::Move, pos2(200.0, 580.0 - step as f32 * 15.0));
     }
-    let stretched = harness.document().scroll_overscroll(sheet);
-    let end = sheet_scrolled(&harness, sheet) - stretched;
+    let rows = harness.find("rows");
+    let pulled = harness.rect(rows).top();
+    let end = sheet_scrolled(&harness, sheet);
     assert_eq!(
         sheet_raised(&harness, sheet),
         540.0,
@@ -27,19 +28,20 @@ fn overscrolling_a_sheet_bounces_its_content_back() {
         end > content - 540.0,
         "the content scrolls to its end, at {end}"
     );
-    assert!(
-        stretched > 0.0 && stretched < 300.0,
-        "and pulling past it stretches the content a little, by {stretched}"
-    );
 
     harness.touch(TouchPhase::End, pos2(200.0, -320.0));
     harness.advance(Duration::from_millis(100));
     harness.frame(Vec::new());
+    let springing = harness.rect(rows).top();
+    harness.settle();
+    let rested = harness.rect(rows).top();
     assert!(
-        harness.document().scroll_overscroll(sheet) < stretched,
+        pulled < rested && pulled > rested - 300.0,
+        "pulling past it moves the content a little further, to {pulled} from {rested}"
+    );
+    assert!(
+        springing > pulled && springing < rested,
         "let go, the content springs back"
     );
-    harness.settle();
-    assert_eq!(harness.document().scroll_overscroll(sheet), 0.0);
     assert_eq!(sheet_scrolled(&harness, sheet), end, "and rests at its end");
 }
