@@ -8,7 +8,7 @@ license.workspace = true
 be-lib-parts = { path = "../be-lib-parts" }
 accesskit = { workspace = true, features = ["serde"] }
 be-wasm-ops = { path = "../be-wasm-ops" }
-be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-sdk-descriptors = { path = "../be-sdk-descriptors" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 serde = { workspace = true, features = ["derive"] }

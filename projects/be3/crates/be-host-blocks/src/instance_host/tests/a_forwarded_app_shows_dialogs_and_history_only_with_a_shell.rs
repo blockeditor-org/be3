@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn a_forwarded_app_shows_dialogs_and_history_only_with_a_shell() {
     let app = be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_descriptors::AppIdentity {
             id: "be3.shell".to_owned(),
             name: "Shell".to_owned(),
             version: "0.1.0".to_owned(),

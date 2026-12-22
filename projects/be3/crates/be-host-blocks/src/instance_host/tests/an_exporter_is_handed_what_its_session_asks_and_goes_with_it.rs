@@ -6,7 +6,7 @@ use super::*;
 
 fn manifest() -> Arc<be_sdk_manifest::AppManifest> {
     Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_descriptors::AppIdentity {
             id: "be3.chart".to_owned(),
             name: "Chart".to_owned(),
             version: "0.1.0".to_owned(),
