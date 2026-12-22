@@ -93,6 +93,13 @@ impl Stop {
     }
 }
 
+/// The action of the palette's row picked, `id` of the view `app` shows on `screen`.
+pub(super) struct Picked {
+    pub(super) app: Embedded,
+    pub(super) screen: ScreenId,
+    pub(super) id: String,
+}
+
 /// The palette while it is open.
 pub(super) struct Palette {
     surface: BeuiSurface,
@@ -399,7 +406,8 @@ impl Root {
 
     /// Closes the palette once its document said it closed or a row was picked: the keyboard
     /// goes back to the layer that had it, or for a row picked to the layer showing the screen it
-    /// runs on, as be-host focuses the chosen row's view, then runs it there.
+    /// runs on, as be-host focuses the chosen row's view. The row runs there once the frame is
+    /// drawn without the palette, when that layer has heard it has the keyboard (`picked`).
     pub(super) fn settle_palette(&self) {
         self.find_blocks();
         self.name_rows();
@@ -449,7 +457,7 @@ impl Root {
                 .borrow_mut()
                 .focus(None, Some(app.layer_id(screen)));
             self.heard(&told);
-            app.run_action(screen, id);
+            *self.picked.borrow_mut() = Some(Picked { app, screen, id });
         }
         match &run {
             Some(Run::Core(command)) => ask_core(command()),

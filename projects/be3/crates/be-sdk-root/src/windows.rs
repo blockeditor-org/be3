@@ -49,19 +49,39 @@ struct Window {
     /// be given it since, the latest last: the last one drawn gets it once it may
     /// (`Windows::settle_focus`).
     behind: Vec<LayerId>,
+    /// The layer that captured presses when the focus was last settled.
+    capturing: Option<LayerId>,
+    /// One opened over the others since `Windows::take_covered`.
+    covered: bool,
 }
 
 impl Window {
+    /// The layer beneath the one capturing presses that has the keyboard, until the focus is
+    /// settled, or gets it once that one goes.
+    fn beneath(&self) -> Option<LayerId> {
+        let drawn = |id: &LayerId| self.layers.layer(*id).is_some();
+        let focused = self.router.focused();
+        focused
+            .filter(|focused| !self.layers.keyable(*focused))
+            .or_else(|| self.behind.iter().rev().copied().find(drawn))
+    }
+
     /// Keeps the keyboard out of the layers beneath the one that captures presses, which takes
-    /// it, and gives it to the last of those once nothing captures over it.
+    /// it, and gives it to the last of those once nothing captures over it. What those held as
+    /// it came ends.
     fn settle_focus(&mut self) -> Vec<Routed<LayerId>> {
         let focused = self.router.focused();
         let capturing = self.layers.capturing().map(|layer| layer.id);
+        let mut routed = Vec::new();
+        if std::mem::replace(&mut self.capturing, capturing) != capturing && capturing.is_some() {
+            self.covered = true;
+            routed = self.router.let_go(|holder| self.layers.keyable(holder));
+        }
         if focused.is_some_and(|focused| self.layers.keyable(focused)) {
             if capturing.is_none() {
                 self.behind.clear();
             }
-            return Vec::new();
+            return routed;
         }
         if let Some(focused) = focused {
             self.keep_behind(focused);
@@ -74,7 +94,8 @@ impl Window {
         if capturing.is_none() {
             self.behind.clear();
         }
-        self.router.focus(next)
+        routed.extend(self.router.focus(next));
+        routed
     }
 
     /// Has `layer` get the keyboard once it may.
@@ -137,8 +158,10 @@ impl Windows {
         let target = target.filter(|target| routing.layers.layer(*target).is_some());
         let routed = match target {
             Some(target) if !routing.layers.keyable(target) => {
+                // What had it as the capturing layer came goes behind first.
+                let routed = routing.settle_focus();
                 routing.keep_behind(target);
-                routing.settle_focus()
+                routed
             }
             None if routing.layers.capturing().is_some() => routing.settle_focus(),
             target => routing.router.focus(target),
@@ -170,17 +193,37 @@ impl Windows {
     /// it goes.
     pub(crate) fn keyed_with(&self, window: Option<u64>, layer: LayerId) -> Option<LayerId> {
         let routing = self.routing(window)?;
-        let drawn = |id: &LayerId| routing.layers.layer(*id).is_some();
         match routing.layers.keyable(layer) || routing.layers.capturing().is_none() {
             true => routing.router.focused(),
-            false => {
-                let focused = routing
-                    .router
-                    .focused()
-                    .filter(|focused| !routing.layers.keyable(*focused));
-                focused.or_else(|| routing.behind.iter().rev().copied().find(drawn))
-            }
+            false => routing.beneath(),
         }
+    }
+
+    /// The layer that has the keyboard in `window` among the apps and what the root shows with
+    /// them: the focused one, or while a surface of the root's own captures presses over them (a
+    /// dialog, the lock screen), the one that gets it once that goes.
+    pub fn keyed(&self, window: Option<u64>) -> Option<LayerId> {
+        let routing = self.routing(window)?;
+        match self.own_capturing(window) {
+            Some(_) => routing.beneath(),
+            None => routing.router.focused(),
+        }
+    }
+
+    /// The surface of the root's own that captures presses over everything in `window` (a dialog,
+    /// the lock screen), if one does.
+    pub fn own_capturing(&self, window: Option<u64>) -> Option<&Layer> {
+        let capturing = self.routing(window)?.layers.capturing();
+        capturing.filter(|layer| matches!(layer.surface, Surface::Root(_)))
+    }
+
+    /// Whether a layer that captures presses came over the others in `window` since the last
+    /// call: what those held ended.
+    pub(crate) fn take_covered(&mut self, window: Option<u64>) -> bool {
+        self.windows
+            .iter_mut()
+            .find(|routing| routing.window == window)
+            .is_some_and(|routing| std::mem::take(&mut routing.covered))
     }
 
     /// Whether `layer` is reached in `window`: none beneath a layer that captures presses is
@@ -384,6 +427,8 @@ impl Windows {
                     gone: false,
                     unlocked: None,
                     behind: Vec::new(),
+                    capturing: None,
+                    covered: false,
                 }),
             }
         }
@@ -445,6 +490,8 @@ impl Windows {
             gone: true,
             unlocked: None,
             behind: Vec::new(),
+            capturing: None,
+            covered: false,
         });
         self.windows.len() - 1
     }

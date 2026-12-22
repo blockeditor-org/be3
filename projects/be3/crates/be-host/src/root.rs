@@ -824,8 +824,12 @@ impl RootShell {
     /// run of one window's, each input with the frame clock's time it was sampled at, counted
     /// from `origin` as the frames' are. A sample's time is the platform's real instant, so
     /// while drive's clock is stopped it can be later than the frame's. The main window is the
-    /// one the layer list names as none.
+    /// one the layer list names as none. As the session is locked it waits for the root's lock
+    /// screen.
     fn deliver_input(&mut self, origin: Instant) {
+        if self.platform.holds_input(&self.core) {
+            return;
+        }
         let input = std::mem::take(&mut self.input);
         let Some(root) = &mut self.root else {
             return;

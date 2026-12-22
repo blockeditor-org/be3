@@ -19,8 +19,8 @@ use std::fmt::Debug;
 
 use be_lib_geometry::Pos2;
 use be_lib_ui_types::input::{
-    Input, Key, KeyChord, KeyPress, Modifiers, PenPhase, PointerButton, ScrollDelta, TouchId,
-    TouchPhase, TouchpadGesture,
+    Input, Key, KeyChord, KeyPress, Keystroke, Modifiers, PenPhase, PointerButton, ScrollDelta,
+    TouchId, TouchPhase, TouchpadGesture,
 };
 
 pub use be_lib_ui_types::input::WHEEL_LATCH_SLOP;
@@ -176,7 +176,7 @@ pub struct Router<T> {
     locked: Option<T>,
     /// Each key held down, and the surface its press went to (`None`: none), which hears its
     /// release wherever the focus has gone since.
-    keys: Vec<(Key, Option<T>)>,
+    keys: Vec<(Keystroke, Option<T>)>,
     carry: Option<Carry<T>>,
     /// The modifiers each surface last heard held, as beui's `Replay` keeps them for a program
     /// (`Heard`): one not listed heard none, and one listed with `None` forgot them as it lost
@@ -480,8 +480,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
             {
                 self.end_carry(&mut out);
                 // Its release goes nowhere either.
-                self.keys.retain(|(held, _)| *held != Key::Escape);
-                self.keys.push((Key::Escape, None));
+                self.keys.retain(|(held, _)| held.key != stroke.key);
+                self.keys.push((stroke, None));
             }
             Input::Key(stroke) => {
                 let target = match (stroke.key, stroke.pressed) {
@@ -492,7 +492,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                             repeat: stroke.repeat,
                             modifiers: self.modifiers,
                         };
-                        let held = self.keys.iter().find(|(held, _)| *held == key);
+                        let held = self.keys.iter().find(|(held, _)| held.key == stroke.key);
                         match (stroke.repeat, held) {
                             // A repeat goes where its press went, which keeps holding the key,
                             // wherever the focus has moved since.
@@ -504,8 +504,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
                                         true => self.compositor,
                                         false => self.focused,
                                     };
-                                self.keys.retain(|(held, _)| *held != key);
-                                self.keys.push((key, target));
+                                self.keys.retain(|(held, _)| held.key != stroke.key);
+                                self.keys.push((stroke.clone(), target));
                                 target
                             }
                         }
@@ -514,7 +514,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     // the release of a key that moved the focus (an Escape that closed a dialog,
                     // a Tab) never reaches the surface the focus went to. A release whose press
                     // the router never saw goes to the focus.
-                    (Some(key), false) => match self.keys.iter().position(|(held, _)| *held == key)
+                    (Some(_), false) => match self
+                        .keys
+                        .iter()
+                        .position(|(held, _)| held.key == stroke.key)
                     {
                         Some(index) => self.keys.remove(index).1,
                         None => self.focused,
@@ -780,6 +783,50 @@ impl<T: Copy + Eq + Debug> Router<T> {
         self.carry = Some(Carry { from, over: None });
         if let Some(at) = self.pointer {
             self.carry_over(test, at, &mut out);
+        }
+        out
+    }
+
+    /// Something opened over the surfaces `keeps` refuses: what they hold ends, a key as though
+    /// it was let go and a press or a carry cancelled, and until it lifts it reaches no surface.
+    pub fn let_go(&mut self, keeps: impl Fn(T) -> bool) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        let covered = |target: &T| !keeps(*target);
+        for (stroke, holder) in &mut self.keys {
+            if holder.as_ref().is_some_and(covered)
+                && let Some(target) = holder.take()
+            {
+                out.push(Routed::Input {
+                    target,
+                    input: Input::Key(Keystroke {
+                        pressed: false,
+                        repeat: false,
+                        text: None,
+                        ..stroke.clone()
+                    }),
+                });
+            }
+        }
+        if self.carry.is_some_and(|carry| covered(&carry.from)) {
+            self.end_carry(&mut out);
+        }
+        let mut told = Vec::new();
+        for press in &mut self.presses {
+            if press.target.as_ref().is_some_and(covered)
+                && let Some(target) = press.target.take()
+                && !told.contains(&target)
+            {
+                told.push(target);
+                out.push(Routed::Input {
+                    target,
+                    input: Input::PointersCancelled,
+                });
+            }
+        }
+        if let Some((latched, _)) = &mut self.gesture
+            && latched.as_ref().is_some_and(covered)
+        {
+            *latched = None;
         }
         out
     }

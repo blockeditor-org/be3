@@ -213,6 +213,8 @@ struct Root {
     panels_made: Rc<Cell<u32>>,
     /// Its command palette, while it is open.
     palette: Rc<RefCell<Option<Palette>>>,
+    /// The action of the palette's row picked in this frame (`settle_palette`).
+    picked: Rc<RefCell<Option<Picked>>>,
     /// Whether Ctrl+Shift+P asked to open or close its palette, done with the next frame.
     palette_asked: Rc<Cell<bool>>,
     /// Whether F6 (`false`) or Shift+F6 (`true`) was pressed since the last frame, which moves
@@ -535,6 +537,7 @@ impl Root {
             stops_told: Rc::default(),
             own_toasts: Rc::default(),
             palette: Rc::default(),
+            picked: Rc::default(),
             palette_asked: Rc::default(),
             cycle_asked: Rc::default(),
             presented: Rc::default(),
@@ -1404,7 +1407,7 @@ impl Root {
         }
         let presenting = topmost(&embedding).is_some();
         let stopped = self.presented.replace(presenting) && !presenting;
-        if !stopped || embedding.focused(None).is_some() {
+        if !stopped || embedding.keyed(None).is_some() {
             return Vec::new();
         }
         let session = self.session.borrow();
@@ -2474,11 +2477,13 @@ impl frames::exports::Guest for Root {
             }
             root.told.set(wants);
             // While locked, the root takes no key ahead of the lock screen. Otherwise Escape is
-            // the root's while an editor presents, which it stops.
+            // the root's while an editor presents, which it stops, unless a surface of its own is
+            // over the presentation (its palette), which Escape closes.
             let presenting = embedding
                 .apps()
                 .iter()
-                .any(be_sdk_root::Embedded::is_presenting);
+                .any(be_sdk_root::Embedded::is_presenting)
+                && embedding.own_capturing(None).is_none();
             embedding.intercept(match locked {
                 true => Vec::new(),
                 false => {
@@ -2492,6 +2497,10 @@ impl frames::exports::Guest for Root {
             drop(embedding);
             root.heard(&drawn.own);
             root.heard(&given);
+            // The palette gone, the screen its row runs on heard it has the keyboard.
+            if let Some(Picked { app, screen, id }) = root.picked.take() {
+                app.run_action(screen, id);
+            }
             let presented = root.settle_presenting();
             root.heard(&presented);
             root.follow_focus();

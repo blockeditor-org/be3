@@ -631,16 +631,13 @@ impl Embedding {
 
     /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
     /// the topmost screen shown in `window` whose app takes it (`window-requests.handles-back`),
-    /// as be-host gives it to the topmost view that handles it: unless a surface of the root's
-    /// own that captures presses (a dialog or menu of its) is over it, which the root's layer
-    /// answers for, as it does while an editor presents.
+    /// as be-host gives it to the topmost view that handles it. A surface of the root's own that
+    /// captures presses (a dialog, the lock screen) takes it from everything beneath, and while an
+    /// editor presents, the root's layer answers for it.
     fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
         let compositor = self.windows.compositor();
-        // While an editor presents, back stops it, as be-host's presentation overlay takes it
-        // first: the root's layer answers for it.
-        if self.apps.iter().any(Embedded::is_presenting) {
-            return delivered;
-        }
+        let presenting = self.apps.iter().any(Embedded::is_presenting);
+        let over = self.windows.own_capturing(window);
         delivered
             .into_iter()
             .map(|delivery| {
@@ -648,27 +645,17 @@ impl Embedding {
                 {
                     return delivery;
                 }
-                let taker = self
-                    .windows
-                    .layers(window)
-                    .iter()
-                    .rev()
-                    .filter(|layer| layer.shown)
-                    .find_map(|layer| match app_surface(layer.surface) {
-                        Some((instance, surface)) => {
-                            let takes = self
-                                .apps
-                                .iter()
-                                .find(|app| app.instance() == instance)
+                let mut shown = self.windows.layers(window).iter().rev();
+                let taker = shown.find(|layer| {
+                    layer.shown
+                        && app_surface(layer.surface).is_some_and(|(instance, surface)| {
+                            let mut apps = self.apps.iter();
+                            apps.find(|app| app.instance() == instance)
                                 .and_then(|app| app.window(surface))
-                                .is_some_and(|requests| requests.handles_back);
-                            takes.then_some(Some(layer))
-                        }
-                        None if layer.input.captures && layer.id != compositor => Some(None),
-                        None => None,
-                    })
-                    .flatten();
-                match taker {
+                                .is_some_and(|requests| requests.handles_back)
+                        })
+                });
+                match over.or(taker.filter(|_| !presenting)) {
                     Some(layer) => Delivery {
                         target: layer.id,
                         surface: layer.surface,
@@ -678,6 +665,12 @@ impl Embedding {
                 }
             })
             .collect()
+    }
+
+    /// The surface of the root's own that captures presses over everything in `window` (a dialog,
+    /// the lock screen), if one does.
+    pub fn own_capturing(&self, window: Option<u64>) -> Option<&Layer> {
+        self.windows.own_capturing(window)
     }
 
     /// The layers in `window` a view an app anchored that blocks its owner
@@ -731,7 +724,8 @@ impl Embedding {
     /// (be-sdk-app-host's `anchored::dismissed_by_press`, over each chain's views in the order
     /// they opened, where they take presses): the app hears which closed on the screen of the
     /// view the chain hangs from (`input-batch.dismissed`), before the press, which still
-    /// reaches what it landed on.
+    /// reaches what it landed on. One beneath a layer that captures presses (the lock screen)
+    /// stays open.
     fn dismiss_outside(&self, window: Option<u64>, events: &[input::Timed]) {
         let presses: Vec<Pos2> = events
             .iter()
@@ -755,11 +749,9 @@ impl Embedding {
         if presses.is_empty() {
             return;
         }
-        let drawn = self.windows.layers(window);
         for app in &self.apps {
             for chain in anchored_chains(app.anchored()) {
-                let shown =
-                    |view: &AnchoredView| drawn.iter().any(|layer| layer.id == view.layer.id);
+                let shown = |view: &AnchoredView| self.windows.keyable(window, view.layer.id);
                 if !chain.views.iter().any(shown) {
                     continue;
                 }
@@ -1262,6 +1254,12 @@ impl Embedding {
         self.windows.focused(window)
     }
 
+    /// The layer that has the keyboard in `window`, or gets it once the surface of the root's own
+    /// over it goes (`Windows::keyed`).
+    pub fn keyed(&self, window: Option<u64>) -> Option<LayerId> {
+        self.windows.keyed(window)
+    }
+
     /// The layer a mouse press at `at` in `window` would reach now, as the window's router
     /// would route it, changing nothing (`Windows::reaches`): what drive's `hit` asks.
     pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {
@@ -1325,17 +1323,11 @@ impl Embedding {
     /// Nothing moves while no screen takes the keyboard.
     pub fn cycle_focus(&mut self, window: Option<u64>, back: bool) -> Vec<Delivery> {
         let layers = self.windows.layers(window);
-        // Over a layer that captures presses (a modal dialog, a menu, a scrim), only the screens
-        // from it up take part, as beui cycles only the views in its topmost focus-trapping
-        // layer: F6 never leaves an open dialog.
-        let from = layers
-            .iter()
-            .rposition(|layer| layer.shown && layer.input.captures)
-            .unwrap_or(0);
-        let screens: Vec<LayerId> = layers[from..]
+        let screens: Vec<LayerId> = layers
             .iter()
             .filter(|layer| {
                 matches!(layer.surface, Surface::Screen { .. })
+                    && self.windows.keyable(window, layer.id)
                     && layer.shown
                     && layer.input.focuses
                     && layer.input.hit != Area::Nowhere
@@ -1372,15 +1364,12 @@ impl Embedding {
         past: be_lib_ui_types::window::TabEnd,
     ) -> (Vec<Delivery>, Option<u32>) {
         let layers = self.windows.layers(window);
-        let first = layers
-            .iter()
-            .rposition(|layer| layer.shown && layer.input.captures)
-            .unwrap_or(0);
-        let order: Vec<&Layer> = layers[first..]
+        let order: Vec<&Layer> = layers
             .iter()
             .filter(|layer| {
                 layer.id == from
                     || matches!(layer.surface, Surface::Screen { .. } | Surface::Root(_))
+                        && self.windows.keyable(window, layer.id)
                         && layer.shown
                         && layer.input.focuses
                         && layer.input.hit != Area::Nowhere
@@ -1708,6 +1697,15 @@ impl Embedding {
             .collect();
         told.extend(self.key_windows(asking));
         told.extend(self.windows.settle_focus());
+        if self.windows.take_covered(None) {
+            // What follows a pointer without the router ends with the presses it cancelled.
+            for app in &self.apps {
+                app.follow_held(&input::Input::PointersCancelled);
+            }
+            self.cameras.let_go(true);
+            self.handoff.let_go();
+            self.carry();
+        }
         self.follow_interceptor();
         let apps = &self.apps;
         told.extend(self.windows.lock(|layer| {

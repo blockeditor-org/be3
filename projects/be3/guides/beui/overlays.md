@@ -390,7 +390,9 @@ dialog. Once drawn the dialog
 takes the focus (`Embedding::focus`), and closing gives it back to the layer
 that had it, or to none if that layer went meanwhile. With the focus in it,
 Escape is its document's, bubbling from the focus so a popup inside takes it
-first; while it is open and the focus is elsewhere, the root intercepts Escape
+first. As any layer that captures presses comes, what the layers beneath it hold
+ends: their keys are let go and their pointers cancelled (`Router::let_go`), and
+what they ask of the keyboard meanwhile is kept until it goes (`Windows::keyed`). While it is open and the focus is elsewhere, the root intercepts Escape
 (`Embedding::intercept`) and closes it. Its
 field's input method area is the one the root hands its host
 (`BeuiSurface::ime`).

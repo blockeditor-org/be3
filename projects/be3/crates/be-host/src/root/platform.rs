@@ -30,6 +30,8 @@ pub(super) struct Shown {
     /// core's own repaint requests are not the root's (`RootShell::update`), so these are asked
     /// for here.
     due: Option<Duration>,
+    /// Whether the root's last frame drew its lock screen.
+    lock_drawn: bool,
 }
 
 impl Shown {
@@ -47,12 +49,19 @@ impl Shown {
         let host_now = be_host_base::host::now();
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
         self.due = None;
+        self.lock_drawn = locked;
         self.serve_lock(core, root, on_roots, locked);
         // The web runs no desktop.
         #[cfg(not(target_arch = "wasm32"))]
         serve_windows(core, root);
         let revert = serve_displays(core, root, on_roots);
         self.need(revert.map(|at| at.saturating_sub(host_now)));
+    }
+
+    /// Whether input waits: the session is locked, and the root routes input over the layers it
+    /// drew last, which hold no lock screen yet.
+    pub(super) fn holds_input(&self, core: &Platform) -> bool {
+        locked(core) && !self.lock_drawn
     }
 
     /// When the host next needs a frame for the lock or the displays, as the last frame said.

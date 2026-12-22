@@ -2249,13 +2249,13 @@ impl Session {
     }
 }
 
-/// Files dragged over the main window, whose pointer drive moves.
 /// Whether `command` may end with `in WINDOW`: what goes in through a window (`state`, which reads
 /// what goes in, too).
 fn takes_window(command: &str) -> bool {
     kind(command) == Some(Kind::Input) || matches!(command, "grab" | "drop" | "ungrab")
 }
 
+/// Files dragged over the main window, whose pointer drive moves.
 fn dragging(drag: FileDrag) -> Incoming {
     Incoming::FileDrag {
         window: WindowId::MAIN,
