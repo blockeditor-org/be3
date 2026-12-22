@@ -7,7 +7,7 @@ use be_sdk_api::{
     ops::{MethodId, Started},
 };
 use be_sdk_app_host::published::interface_of;
-use be_sdk_manifest::extension_of;
+use be_sdk_descriptors::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 

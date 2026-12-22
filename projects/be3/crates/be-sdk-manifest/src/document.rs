@@ -5,10 +5,14 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
+use be_sdk_descriptors::{
+    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
+    ParentView, Press, ResizeMode, TemplateCategory,
+};
+
 use crate::{
-    AppIdentity, AppManifest, BlockTypeDescriptor, BlockTypeManifest, ChildOperations,
-    EditorCapabilities, EditorManifest, Edits, HostManifest, InteractionMode, ManifestError,
-    ParentView, Press, ResizeMode, ShellRequest, TemplateCategory, TemplateManifest,
+    AppManifest, BlockTypeManifest, EditorManifest, HostManifest, ManifestError, ShellRequest,
+    TemplateManifest,
 };
 
 #[cfg(test)]
@@ -34,7 +38,7 @@ pub struct ManifestDocument {
     /// for any https URL, which first-party apps use for now.
     #[serde(default)]
     pub network: Vec<String>,
-    /// Protocol packages beyond the core the app uses, of `be_sdk_api::EXTENSIONS`. The
+    /// Protocol packages beyond the core the app uses, of `be_sdk_descriptors::EXTENSIONS`. The
     /// host denies calls into any other, and refuses a manifest naming one it does not know.
     #[serde(default)]
     pub extensions: Vec<String>,

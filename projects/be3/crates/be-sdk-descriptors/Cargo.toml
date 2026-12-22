@@ -1,0 +1,14 @@
+[package]
+name = "be-sdk-descriptors"
+description = "What an app says of its editors and block types, which its manifest declares and the app protocol carries"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+serde = { workspace = true, features = ["derive"] }
+
+[lints]
+workspace = true

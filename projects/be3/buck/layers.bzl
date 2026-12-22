@@ -133,7 +133,7 @@ LAYER_DENY = {
 # them and for the crates of families that may reach it which they depend on.
 LAYER_DENY_REACHING = {
     crate: HOST_PLATFORM_DENY
-    for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-manifest"]
+    for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-descriptors", "be-sdk-manifest"]
 }
 
 # Who may depend on what only some may: the block stack's interface is for the stack, what

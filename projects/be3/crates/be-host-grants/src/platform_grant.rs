@@ -12,7 +12,7 @@ use std::sync::{
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{Encoded, Watch};
-use be_sdk_manifest::extension_of;
+use be_sdk_descriptors::extension_of;
 use be_wasm_capabilities_host::{Interface, MakeInterface};
 use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
 

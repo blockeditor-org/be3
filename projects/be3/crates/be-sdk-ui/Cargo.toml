@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-sdk-descriptors = { path = "../be-sdk-descriptors" }
 beui-lucide = { path = "../beui-lucide" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 uuid = { workspace = true, features = ["default"] }

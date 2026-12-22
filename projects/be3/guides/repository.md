@@ -23,7 +23,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
 - `be-sdk-*`: what apps are written with: the protocol (`be-sdk-api`) and its host half
   (`be-sdk-app-host`, which every host links, and `be-sdk-root`, which a root guest links to
   embed apps, with `be-sdk-beui-root` to draw its own surfaces with beui), the guest libraries
-  (`be-sdk`, `be-sdk-beui`),
+  (`be-sdk`, `be-sdk-beui`), what an app says of its editors and block types
+  (`be-sdk-descriptors`) and the manifest that declares it (`be-sdk-manifest`),
   the libraries apps link against and the test harness.
 - `be-host-*`: be-host, split into crates that build in parallel. `be-host-base`,
   `be-host-stack`, `be-host-staged` (the apps a host stages, which be-host finds without the

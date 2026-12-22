@@ -513,7 +513,7 @@ impl Wire {
     }
 
     fn refusal(&self, interface: &str) -> Option<OpError> {
-        let extension = be_sdk_manifest::extension_of(interface)?;
+        let extension = be_sdk_descriptors::extension_of(interface)?;
         if !self.extensions.iter().any(|granted| granted == extension) {
             return Some(OpError::Denied);
         }

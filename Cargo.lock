@@ -1721,6 +1721,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
+ "be-sdk-descriptors",
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
@@ -1797,7 +1798,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
- "be-sdk-manifest",
+ "be-sdk-descriptors",
  "be-wasm-capabilities-host",
  "be-wasm-ops",
 ]
@@ -2487,7 +2488,7 @@ dependencies = [
  "be-lib-ui-keys",
  "be-lib-ui-preferences",
  "be-lib-ui-types",
- "be-sdk-manifest",
+ "be-sdk-descriptors",
  "be-wasm-ops",
  "be-wasm-schema",
  "serde",
@@ -2504,7 +2505,7 @@ dependencies = [
  "be-lib-parts",
  "be-lib-stable-hash",
  "be-sdk-api",
- "be-sdk-manifest",
+ "be-sdk-descriptors",
  "uuid",
 ]
 
@@ -2595,6 +2596,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-sdk-descriptors"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-ops",
+ "be-wasm-schema",
+ "serde",
+]
+
+[[package]]
 name = "be-sdk-library-base"
 version = "0.1.0"
 dependencies = [
@@ -2632,8 +2642,7 @@ dependencies = [
 name = "be-sdk-manifest"
 version = "0.1.0"
 dependencies = [
- "be-wasm-ops",
- "be-wasm-schema",
+ "be-sdk-descriptors",
  "serde",
  "serde_json",
  "uuid",
@@ -2698,6 +2707,7 @@ dependencies = [
  "be-sdk-beui",
  "be-sdk-beui-platform",
  "be-sdk-beui-platform-api",
+ "be-sdk-descriptors",
  "be-sdk-manifest",
  "be-sdk-type-guest",
  "be-sdk-type-host",
@@ -2802,7 +2812,7 @@ name = "be-sdk-ui"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
- "be-sdk-manifest",
+ "be-sdk-descriptors",
  "beui-lucide",
  "uuid",
 ]
