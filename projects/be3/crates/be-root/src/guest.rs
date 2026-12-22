@@ -589,8 +589,8 @@ impl Root {
         }
     }
 
-    /// Lays its surfaces but its lock screens out in the host's window as `window` says it is now: each that fills
-    /// it, resized at its pixels per point when it changed.
+    /// Lays its surfaces but its lock screens out in the host's window as `window` says it is now:
+    /// each that fills it, resized at its pixels per point when it changed.
     fn resize(&self, window: Window) {
         if self.window.replace(window) == window {
             return;
