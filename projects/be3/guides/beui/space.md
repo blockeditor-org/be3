@@ -49,15 +49,18 @@ as well (be-wasm-root-host's `Root::showing_compositor`). The host's half is
 - `pictures(seen)` answers each window's latest picture once they differ from those seen: an image
   (`be3:gpu/host`'s `import-texture`), how often it was drawn, and what the compositor asks of the
   window. The host composites a window into its image, mipmaps included, only when it changed.
-- Neither root waits for the other. The host steps the compositor as far as its apps have answered
-  (`RootShell::step_compositor`), and Space draws each frame from the latest pictures. Under a
-  test's rounds and while drive's clock is stopped the compositor draws its whole frame first, so
-  each run is the same.
-- The host enforces the lock on the pictures: as the session locks it empties and withdraws every
-  image, and gives new ones only of frames drawn with the lock screen. Input waits for the first.
+- Space never waits for the compositor's apps. The host steps the compositor as far as they have
+  answered (`RootShell::step_compositor`), and Space draws each frame from the latest pictures.
+  Both step on the host's frame thread, so either's own work delays the other, and a trap in
+  either ends be-host. While drive's clock is stopped the compositor draws its whole frame first,
+  so each run is the same; a host test reaches `step_compositor` with `clock run`.
+- The host enforces the lock on the pictures: an image is emptied as it is withdrawn, and as the
+  session locks every one is, with new ones only of frames drawn with the lock screen. Input waits
+  for the first. A root that copied a picture into a texture of its own, or presents an old
+  surface of its own again, is not held back.
 
 A host test runs it with `Options::space` (projects/be3/guides/testing_a_gui.md): `be_host_root::BE_SPACE`, or
-`be_space_testing::ENTRY`, a root that goes on drawing an old picture.
+`be_space_testing::ENTRY`, a root that goes on drawing pictures it was given.
 
 ## Panels and windows
 
