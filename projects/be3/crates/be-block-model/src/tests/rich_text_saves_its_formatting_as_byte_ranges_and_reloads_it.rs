@@ -4,19 +4,14 @@ use super::*;
 fn rich_text_saves_its_formatting_as_byte_ranges_and_reloads_it() {
     let document = caption("Title\nsome bold words", vec![heading(0..5), bold(11..15)]);
 
-    let stored = crate::stored::diagnostic(&document.to_stored());
-    assert!(
-        stored.contains(r#""words": {"text": h'"#),
-        "the text is saved as bytes: {stored}"
-    );
-    assert!(
-        stored.contains(r#"{"end": 15, "key": "bold", "start": 11, "value": true}"#),
-        "an inline mark is saved as a byte range: {stored}"
-    );
-    assert!(
-        stored.contains(r#"{"end": 5, "key": "heading", "block": true, "start": 0, "value": 1}"#),
-        "a line's format is saved as the range of its lines: {stored}"
-    );
+    let stored = crate::read_stored(&document.to_bytes()).expect("the bytes read");
+    let dumped = be_wasm_schema::dump_as::<Caption>(&stored).expect("it dumps");
+    for held in ["bold", "1 2: 15", "heading", "1 2: 5"] {
+        assert!(
+            dumped.contains(held),
+            "a mark is saved as a range of the text's bytes: {dumped}"
+        );
+    }
 
     let reloaded = Document::<Caption>::from_bytes(&document.to_bytes()).expect("the bytes decode");
     assert_eq!(reloaded, document);

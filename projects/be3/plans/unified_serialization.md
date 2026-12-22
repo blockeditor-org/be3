@@ -3,8 +3,8 @@
 Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
-`be_block_model` documents as CBOR keyed by name, registers as serde in CBOR, bincode
-(tabletop), postcard (ops frames, worker messages). This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
+bincode (tabletop), postcard (ops frames, worker messages, presence, view states). This plan moves
+all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
 crate docs describe it (with be-wasm-schema-derive, be-wasm-schema-lock and be-wasm-interface).
 
 Nothing is frozen and nothing will be when this lands (projects/be3/guides/frozen_formats.md): builds still
@@ -62,28 +62,6 @@ with `#[schema(with = u32)]` where the code indexes with it), and each hand-writ
 meets (`Marks`, `Sequence`, ...) gets a descriptor and
 examples.
 
-2. **Documents and registers.** `be_block_model`'s stored form and registers onto
-   be-wasm-schema's encoding. More than a move:
-   - **Block references** as `Reference`, so `references` finds them in data a newer build
-     wrote, for the graph and reclamation.
-   - **Parts**: today's CBOR tags (`PART(hash)`, `SPLICE([...])`, UUID tag 37) become a design
-     on the wire types, a spare one if a part reference needs its own, and splitting a list
-     across parts reckons with fixed 4-byte lengths. The 16–64 KiB thresholds are measured in
-     CBOR bytes today; measure them again.
-   - **What an unknown critical field locks** (decided): in the model it locks one object, which
-     can still be moved or removed, where `NotUnderstood` fails the decode. So objects and
-     registers are held as `Kept<T>`, which fails only whoever asks for the value, and also
-     gives "an undecodable register keeps its bytes".
-   - **Collaboration**: an older peer receiving an edit it does not know keeps it in the
-     journal and relays it without applying it, and locks the document; relays forwarding
-     payloads unopened (step 8) treat the key's flags as opaque.
-   - **Marks' values** (decided): be-lib-sequence's `marks.rs` `enum Value { Bool, Int, Text }`
-     becomes an open `Schema` enum; the format gets no dynamic value.
-   - `Kind::registers_accept_missing_fields` and `schema::freeze`/`check_frozen` retire for the
-     lockfile and frozen records, and `read_stored` and other CBOR dumps for `dump_as`;
-     projects/be3/guides/frozen_formats.md and projects/be3/guides/blocks/content_types.md say so.
-
-   Done when be-block-model writes no CBOR. Large: split by the bullets above where it helps.
 3. **JSON text encoding.** The JSON encoding of a descriptor (Design, JSON-edited types), and
    the types both saved and edited as JSON moved onto it. Done when no type is both `Schema` and
    serde for JSON's sake.
@@ -112,7 +90,8 @@ examples.
    lose their encoding type parameter with it: every interface's is `wire::Schema`, and
    `wire::Plain` is left in be-wasm-ops' tests and two testing guests alone.
 8. **Transport.** Encode straight into a guest's memory (sized by `encoded_len`), decode
-   borrowed in the guest, and forward payloads unopened at hops that only relay; measure first
+   borrowed in the guest, and forward payloads unopened at hops that only relay (a key's flags opaque
+   to them); measure first
    which of these matter. The host never decodes in place from memory a guest can write while
    it reads. A frame is already written through the guest's `cabi_realloc`
    (be-wasm-canonical's `Owed::pay`), from a copy the host holds.
@@ -158,8 +137,7 @@ examples.
       id, keeping its type, and gives the new type a new, must-understand id; a frozen retype is
       refused unless it migrates. Decoding takes the new id, else decodes the old as `PersonV1`
       and runs the function; encoding writes only the new. Ids are the versions, so no version
-      number travels. `be_block_model`'s `#[model(format = N, migrate = path)]` becomes this,
-      migrating the document's root.
+      number travels. A document's root migrates the same way.
 
     Then a handshake that negotiates versions in place of the build-id check, and
     projects/be3/guides/frozen_formats.md and AGENTS.md's principle updated.

@@ -1,0 +1,27 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Boat
+  1 organization
+  2 name_prefix
+  3 label
+  4 terminals
+
+struct BoatKey
+  1 secret
+  2 expires
+  3 login
+
+struct BoatSettings
+  1 keys
+  2 terminals
+
+struct BoatTerminal
+  1 sandbox
+
+struct TerminalAgent
+  1 agent
+  2 credentials
+  3 sandbox
+  4 organization

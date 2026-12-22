@@ -3,7 +3,7 @@ use be_block_content::{
     BlockContent, BlockMetadata, ChildChange, ContentError, LiveEdit, LogItem, Merge, Root, Undo,
 };
 use be_block_model::{BlockRef, Change, Document, Edit, LatestMap, Model, ObjectId, Step, Touched};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 /// What a chat keeps as content: what anyone with Edit may rewrite. Its messages, and their
@@ -12,7 +12,7 @@ use uuid::Uuid;
 /// always come from: the blocks made for a message not sent yet, and those sent messages
 /// carry. Both are `LatestMap`s, so two devices' changes never conflict.
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
-#[model(kind = "chat")]
+#[schema(unfrozen)]
 pub struct ChatHeader {
     /// The blocks made for a message not sent yet (projects/be3/decisions/chat_attachments_are_references.md),
     /// by block. Sending the message that carries one moves it to `carried`, and deleting it as
@@ -24,14 +24,16 @@ pub struct ChatHeader {
 }
 
 /// A block made in a chat for its author's next message.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Draft {
     pub block: BlockRef,
     pub author: Uuid,
 }
 
 /// A block a sent message carries.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Carried {
     pub block: BlockRef,
     /// The id of the entry that sent the message.
@@ -173,7 +175,7 @@ impl BlockContent for ChatContent {
     const CONTENT_TYPE: Uuid = ChatHeader::CONTENT_TYPE;
 
     fn schema() -> String {
-        format!("chat 2\n{}", ChatHeader::kind().describe())
+        format!("chat 2\n{}", be_wasm_schema::Descriptor::of::<ChatHeader>())
     }
 
     fn encode(&self) -> Vec<u8> {

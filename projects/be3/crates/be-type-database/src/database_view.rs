@@ -1,28 +1,32 @@
 use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_schema::DatabaseField;
 use be_block_content::Root;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum SortDirection {
     #[default]
+    #[schema(default)]
     Ascending,
     Descending,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct DatabaseViewSort {
     pub field_id: Uuid,
     pub direction: SortDirection,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum DatabaseViewKind {
     #[default]
+    #[schema(default)]
     Spreadsheet,
     Kanban,
     Scatter,
@@ -30,9 +34,11 @@ pub enum DatabaseViewKind {
     Calendar,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum FilterCondition {
     #[default]
+    #[schema(default)]
     IsSet,
     IsEmpty,
     Is(DatabaseValue),
@@ -79,6 +85,7 @@ fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct ViewFilter {
     pub field: Option<Uuid>,
     pub condition: FilterCondition,
@@ -94,6 +101,7 @@ impl ViewFilter {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct DatabaseView {
     pub database: Option<Uuid>,
     pub sort: Option<DatabaseViewSort>,

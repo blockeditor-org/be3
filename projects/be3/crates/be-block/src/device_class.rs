@@ -1,14 +1,16 @@
 use std::rc::Rc;
 
 use be_block_model::Edit;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 use crate::display_settings::{DisplaySettings, Motion, ThemeKind};
 use be_block_content::setting::Setting;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum DeviceClass {
     #[default]
+    #[schema(default)]
     Desktop,
     Phone,
     Tablet,

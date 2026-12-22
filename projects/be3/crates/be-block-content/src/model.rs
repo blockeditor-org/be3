@@ -7,8 +7,6 @@ use crate::{BlockContent, ChildChange, ContentError, LiveEdit, Merge, Undo};
 pub trait Root: Model + Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
 
-    const FROZEN: bool = false;
-
     fn undoable(change: &Change) -> bool {
         let _ = change;
         true
@@ -100,10 +98,10 @@ pub trait Root: Model + Send + Sync + 'static {
 impl<R: Root> BlockContent for Document<R> {
     const CONTENT_TYPE: Uuid = R::CONTENT_TYPE;
 
-    const FROZEN: bool = R::FROZEN;
+    const FROZEN: bool = <R as be_wasm_schema::Encode>::FROZEN;
 
     fn schema() -> String {
-        R::kind().describe()
+        be_wasm_schema::Descriptor::of::<R>().to_string()
     }
 
     fn encode(&self) -> Vec<u8> {

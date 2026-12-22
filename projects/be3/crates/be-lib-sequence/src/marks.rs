@@ -3,13 +3,16 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use be_wasm_schema::{
+    Decode, Describer, Encode, Error, Schema, Shape, UnknownVariant, Via, Wire, Writer,
+};
 
 use crate::{LOADED, Malformed, Pos, SeqOp, Sequence, Splice, State};
 
 pub const VOID: &str = "\u{fffc}";
 
-#[derive(Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct Name(Arc<str>);
 
 impl Name {
@@ -40,23 +43,15 @@ impl fmt::Display for Name {
     }
 }
 
-impl Serialize for Name {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for Name {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer).map(|name| Self(Arc::from(name)))
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub enum Value {
     Bool(bool),
     Int(i64),
     Text(Name),
+    /// One a newer build added, kept as it is.
+    #[schema(unknown)]
+    Other(UnknownVariant),
 }
 
 impl Value {
@@ -131,19 +126,24 @@ impl MarkSet {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Expand {
+    #[schema(default)]
     After,
     Never,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Scope {
+    #[schema(default)]
     Inline,
     Block,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct FormatOp {
     pub start: Option<Pos>,
     pub end: Pos,
@@ -153,20 +153,24 @@ pub struct FormatOp {
     pub value: Option<Value>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct MarkId {
     pub clock: u64,
     pub client: u64,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Mark {
     pub id: MarkId,
     pub op: FormatOp,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Seed {
+    #[schema(with = (u64, u64))]
     pub range: Range<usize>,
     pub scope: Scope,
     pub expand: Expand,
@@ -397,37 +401,33 @@ impl fmt::Debug for Marks {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+/// Marks as they are written.
+#[derive(Schema)]
+#[schema(unfrozen)]
 struct HeldMarks {
     marks: Vec<Mark>,
     removed: BTreeSet<MarkId>,
     clock: u64,
 }
 
-impl Serialize for Marks {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        HeldMarks {
-            marks: self.marks.clone(),
-            removed: self.removed.clone(),
-            clock: self.clock,
-        }
-        .serialize(serializer)
+/// `#[schema(with = HeldMarks)]` on what holds marks.
+impl Via<Marks> for HeldMarks {
+    fn to(marks: &Marks) -> Result<Self, Error> {
+        Ok(Self {
+            marks: marks.marks.clone(),
+            removed: marks.removed.clone(),
+            clock: marks.clock,
+        })
     }
-}
 
-impl<'de> Deserialize<'de> for Marks {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let HeldMarks {
-            mut marks,
-            removed,
-            clock,
-        } = HeldMarks::deserialize(deserializer)?;
+    fn into_value(self) -> Result<Marks, Error> {
+        let mut marks = self.marks;
         marks.sort_by_key(|mark| mark.id);
         marks.dedup_by_key(|mark| mark.id);
-        Ok(Self {
+        Ok(Marks {
             marks,
-            removed,
-            clock,
+            removed: self.removed,
+            clock: self.clock,
             cache: Mutex::new(None),
         })
     }
@@ -1029,9 +1029,11 @@ pub struct Rich {
     pub marks: Marks,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub struct RichState {
     text: State,
+    #[schema(with = HeldMarks)]
     marks: Marks,
 }
 
@@ -1104,15 +1106,43 @@ impl Rich {
     }
 }
 
-impl Serialize for Rich {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        (self.text.items(), self.seeds()).serialize(serializer)
+/// Rich text as it is written: its bytes, and its marks as ranges of them.
+#[derive(Schema)]
+#[schema(unfrozen)]
+struct Seeded {
+    text: Vec<u8>,
+    marks: Vec<Seed>,
+}
+
+impl Encode for Rich {
+    const WIRE: Wire = Seeded::WIRE;
+    const FROZEN: bool = Seeded::FROZEN;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        Seeded {
+            text: self.text.items(),
+            marks: self.seeds(),
+        }
+        .encode(w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        Seeded::describe(d)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        Seeded::examples(depth)
+            .into_iter()
+            .map(|Seeded { text, marks }| Self::load(text, &marks))
+            .collect()
     }
 }
 
-impl<'de> Deserialize<'de> for Rich {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let (bytes, seeds) = <(Vec<u8>, Vec<Seed>)>::deserialize(deserializer)?;
-        Ok(Self::load(bytes, &seeds))
+impl<'de> Decode<'de> for Rich {
+    fn decode(value: be_wasm_schema::Value<'de>) -> Result<Self, Error> {
+        let Seeded { text, marks } = Seeded::decode(value)?;
+        let fits = |seed: &Seed| seed.range.start <= seed.range.end && seed.range.end <= text.len();
+        let marks: Vec<Seed> = marks.into_iter().filter(fits).collect();
+        Ok(Self::load(text, &marks))
     }
 }

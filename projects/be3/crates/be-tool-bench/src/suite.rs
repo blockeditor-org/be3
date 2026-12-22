@@ -29,6 +29,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "the canvas editor opening, panning, zooming, dragging and inking 100 and 10,000 shapes",
     },
     Benchmark {
+        name: "document",
+        program: "document-bench",
+        arguments: &[],
+        about: "encoding and decoding realistic documents",
+    },
+    Benchmark {
         name: "open",
         program: "open-bench",
         arguments: &[],

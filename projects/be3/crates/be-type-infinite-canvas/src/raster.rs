@@ -1,5 +1,5 @@
 use be_block_model::{Bounds, Change, Grid, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 use crate::canvas::{CanvasPoint, CanvasTransform, Entity};
 
@@ -7,7 +7,8 @@ pub const DEFAULT_RASTER_SIZE: u16 = 32;
 pub const MAX_RASTER_SIZE: u16 = 2048;
 pub const MAX_RASTER_PALETTE_COLORS: usize = 32;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Hash, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct CanvasPixel {
     pub red: u8,
     pub green: u8,
@@ -36,15 +37,14 @@ impl CanvasPixel {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CanvasPixelUpdate {
     pub x: u16,
     pub y: u16,
     pub color: CanvasPixel,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CanvasRasterAnchor {
     TopLeft,
     Top,

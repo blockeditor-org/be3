@@ -347,7 +347,7 @@ impl ClipFormat for Blocks {
     }
 }
 
-/// `be3/canvas-items`: canvas entities in the canvas's own encoding, from the
+/// `be3/canvas-items`: canvas entities as be-wasm-schema encodes them, from the
 /// canvas block `canvas`. Raster layers are not embedded: a paste reads their
 /// pixels from `canvas` by entity id. `blocks` are every block the entities
 /// name (shown blocks, component schemas, the blocks and databases component

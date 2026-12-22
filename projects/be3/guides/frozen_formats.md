@@ -12,14 +12,11 @@ A block saved under another schema is still offered for reset
 (projects/be3/guides/blocks/host.md, "Blocks saved by another build"), since every block
 type is unfrozen.
 
-The tools to freeze a format stay, with nothing using them, so freezing later
-is a matter of adding data, not building machinery. Their replacement, one
-encoding whose ids a checked-in `schema.lock` holds and whose types are each
-`#[schema(frozen)]` or `#[schema(unfrozen)]`, a frozen one checked by a test
-against its descriptor and golden bytes recorded in `schema.frozen`, is
-`projects/be3/crates/be-wasm-schema`. The protocols converted to `#[interface]` and some
-saved data use it already, every type unfrozen; what moves onto it next is
-projects/be3/plans/unified_serialization.md.
+Every type be3 saves is a `Schema` type (`projects/be3/crates/be-wasm-schema`),
+each `#[schema(frozen)]` or `#[schema(unfrozen)]`, its ids kept in its crate's
+checked-in `schema.lock`; every one is unfrozen. The tools to freeze a format
+stay, so freezing later is a matter of marking types and adding data. What still
+moves onto that encoding is projects/be3/plans/unified_serialization.md.
 
 ## Freezing a format later
 
@@ -30,14 +27,10 @@ only by adding to it:
   `be_lib_sqlite_schema::ensure` adds them to an existing database on open.
   Never drop, rename or retype a column, or change how a value in one is
   written.
-- **`Schema` types** (commits, manifests, metadata, the refs database's rows). Mark them
-  `#[schema(frozen)]`; what they may change then is be-wasm-schema's to say and check.
-- **Registers.** Add fields with `#[serde(default)]` and add enum variants; never rename or
-  remove one.
-- **Documents.** A renamed field keeps its stored name (`#[model(rename)]`,
-  `#[model(alias)]`, `#[model(from_old(...))]`), and a reshape bumps the root's
-  `#[model(format = N, migrate = path)]` (projects/be3/guides/blocks/content_types.md, "The
-  stored form").
+- **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
+  their registers). Mark them `#[schema(frozen)]`; what they may change then is
+  be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
+  document's root freezes all it holds, and its block type is never offered for reset.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
   is chosen or bytes are sealed. A new scheme needs a way to tell its data
   from the old, and the old stays readable.
@@ -48,13 +41,11 @@ another branch may be misread later; it is thrown away, never kept.
 
 ## The tests
 
-Each kind of test below exists with zero instances:
+- **A `Schema` type.** `#[schema(frozen)]` adds the test itself: it checks the type against
+  its descriptor and golden bytes recorded in the crate's `schema.frozen`.
 
-- **A block type.** Set `Root::FROZEN` (a frozen type is never offered for
-  reset), save a document with `be_block_model::schema::freeze` into a
-  `frozen_*.rs` module in the type's crate, check it with
-  `be_block_model::schema::check_frozen`, and assert that
-  `Kind::registers_accept_missing_fields` is empty.
+The rest exist with zero instances:
+
 - **Whole servers.** `projects/be3/crates/be-block-frozen/src/snapshots/` holds zipped
   servers (a data directory and a backup of it), made by the `freeze` example
   from `scene.rs` (whose doc comment lists what is in it) and listed in
@@ -72,7 +63,7 @@ Each kind of test below exists with zero instances:
   a test that uploads it into a new server as `be upload` does and reads it
   back would guard it.
 
-Once something is frozen, a snapshot, a fixture, a `frozen_*.rs` module and the
+Once something is frozen, a snapshot, a fixture, a `schema.frozen` and the
 values in `scene.rs` are what old data looks like, so editing or regenerating
 one stops its test guarding that data, and a failure means the change broke
 old data. Freezing anything also means listing it in this guide and changing

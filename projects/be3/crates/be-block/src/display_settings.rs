@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::Root;
@@ -11,7 +11,8 @@ pub use be_lib_ui_preferences::{
     CanvasTouch, DisplayMode, Motion, PreferenceLayer, Rotation, ThemeKind,
 };
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ScreenOff {
     After { minutes: u32 },
     Never,
@@ -28,7 +29,8 @@ impl ScreenOff {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum LockAfter {
     WithScreens,
     After { minutes: u32 },
@@ -47,9 +49,11 @@ impl LockAfter {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ScreenUse {
     #[default]
+    #[schema(default)]
     Desktop,
     Mirror {
         of: String,
@@ -67,13 +71,15 @@ pub struct ScreenSettings {
     pub used: Option<ScreenUse>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Arrangement {
     pub main: Option<String>,
     pub places: Vec<ScreenPlace>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct ScreenPlace {
     pub id: String,
     pub x: i32,
@@ -90,6 +96,7 @@ impl Arrangement {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct DisplaySettings {
     pub theme: Option<ThemeKind>,
     pub scale_percent: Option<u32>,

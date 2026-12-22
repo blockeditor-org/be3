@@ -1,0 +1,214 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Canvas
+  1 entities
+  2 grid
+  3 profile
+  4 palette
+
+enum CanvasArrowhead
+  1 None
+  2 Arrow
+
+struct CanvasBinding
+  1 entity
+  2 anchor
+
+enum CanvasColor
+  1 Auto
+  2 Palette
+  3 Rgba
+
+struct CanvasColor#Palette
+  1 hue
+  2 tone
+
+struct CanvasColor#Rgba
+  1 red
+  2 green
+  3 blue
+  4 alpha
+
+struct CanvasComponent
+  1 schema_id
+  2 values
+
+struct CanvasEntity
+  1 id
+  2 transform
+  3 shape
+  4 block
+  5 scale
+  6 points
+  7 pressures
+  8 points_frame
+  9 bindings
+  10 text
+  11 placeholder
+  12 text_style
+  13 style
+  14 hidden
+  15 group_id
+  16 locked
+  17 components
+
+enum CanvasFill
+  1 None
+  2 Hatched
+  3 Solid
+
+struct CanvasGrid
+  1 hidden
+  2 spacing
+
+enum CanvasGridSpacing
+  1 Small
+  2 Medium
+  3 Large
+
+enum CanvasHue
+  1 Red
+  2 Orange
+  3 Yellow
+  4 Green
+  5 Blue
+  6 Violet
+
+enum CanvasLook
+  1 Clean
+  2 HandDrawn
+
+struct CanvasPathPoint
+  1 x
+  2 y
+  3 handle_in
+  4 handle_out
+
+struct CanvasPixel
+  1 red
+  2 green
+  3 blue
+  4 alpha
+
+struct CanvasPoint
+  1 x
+  2 y
+
+struct CanvasPointsFrame
+  1 center
+  2 size
+
+enum CanvasProfile
+  1 Prototyping
+  2 Vector
+  3 Raster
+
+enum CanvasShape
+  1 Rectangle
+  2 Ellipse
+  3 Diamond
+  4 Path
+  5 Freehand
+  6 Text
+  7 Image
+  8 Block
+  9 Editor
+  10 Frame
+  11 Raster
+
+enum CanvasStrokeStyle
+  1 Solid
+  2 Dashed
+  3 Dotted
+
+struct CanvasStyle
+  1 stroke_color
+  2 fill_color
+  3 fill
+  4 stroke_width
+  5 stroke_style
+  6 look
+  7 roughness
+  8 opacity
+  9 text_size
+  10 corner_radius
+  11 start_arrowhead
+  12 end_arrowhead
+  13 seed
+
+enum CanvasTextAlign
+  1 Left
+  2 Center
+  3 Right
+
+enum CanvasTextSize
+  1 Small
+  2 Medium
+  3 Large
+  4 ExtraLarge
+  5 Custom
+
+struct CanvasTextStyle
+  1 weight
+  2 alignment
+  3 vertical_alignment
+  4 line_height
+  5 wrap
+
+enum CanvasTextVerticalAlign
+  1 Top
+  2 Middle
+  3 Bottom
+
+enum CanvasTextWeight
+  1 Regular
+  2 Bold
+
+enum CanvasTone
+  1 Strong
+  2 Soft
+
+struct CanvasTransform
+  1 center
+  2 size
+  3 rotation
+
+struct Component
+  1 schema
+  2 values
+
+struct Entity
+  1 shape
+  2 center
+  3 size
+  4 rotation
+  5 block
+  6 scale
+  7 points
+  8 pressures
+  9 start_binding
+  10 end_binding
+  11 text
+  12 placeholder
+  13 text_style
+  14 stroke_color
+  15 fill_color
+  16 fill
+  17 stroke_width
+  18 stroke_style
+  19 look
+  20 roughness
+  21 opacity
+  22 text_size
+  23 corner_radius
+  24 start_arrowhead
+  25 end_arrowhead
+  26 seed
+  27 hidden
+  28 group_id
+  29 locked
+  30 components
+  31 points_frame
+  32 pixels

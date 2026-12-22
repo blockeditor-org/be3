@@ -1,5 +1,4 @@
 use be_block_model::{BlockRef, Document, Edit, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use be_block_content::layered::{Follows, KindVisibility, Layered, union};
@@ -36,6 +35,7 @@ pub fn normal_prefix(prefix: &str) -> String {
 /// block (`Peer::set_parent`) moves the databases inside it to the registry
 /// above its new place.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct PrefixRegistry {
     pub databases: Map<Uuid, String>,
 }
@@ -95,18 +95,7 @@ impl Layered for PrefixRegistry {
 pub type PrefixRegistryContent = Document<PrefixRegistry>;
 
 #[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Deserialize,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Serialize,
-    be_wasm_schema::Schema,
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
 pub enum TagColor {
@@ -152,6 +141,7 @@ impl TagColor {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Tag {
     pub name: String,
     pub color: TagColor,
@@ -182,6 +172,7 @@ impl Root for Tag {
 pub type TagContent = Document<Tag>;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Tags {
     pub tags: Map<Uuid, ()>,
 }
@@ -257,6 +248,7 @@ pub fn retagged(metadata: &be_block_content::BlockMetadata, tag: Uuid, on: bool)
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Home {
     pub landing: Option<BlockRef>,
     pub pinned: Map<Uuid, ()>,

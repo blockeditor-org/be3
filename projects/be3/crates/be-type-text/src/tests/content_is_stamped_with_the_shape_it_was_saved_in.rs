@@ -5,7 +5,7 @@ use be_block_content::{BlockContent, Root, SCHEMA, derived_metadata, schema_fing
 use crate::{TextBlock, TextContent};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "text")]
+#[schema(unfrozen)]
 struct GrownText {
     language: crate::TextLanguage,
     indentation: crate::TextIndentation,

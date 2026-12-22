@@ -3,6 +3,7 @@
 //! A blob, whose header says what the picture shows and whose payload is the picture as PNG.
 
 use be_block_content::blob::{Blob, BlobKind, BlobOp};
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -16,12 +17,12 @@ pub const MAX_THUMBNAIL_BYTES: u64 = 1024 * 1024;
 
 /// What a thumbnail's picture shows: the content it was drawn from, and the editor that drew it.
 /// A picture whose `source`, `nested` blocks and `app` are still the block's is current.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Schema, Serialize)]
+#[schema(unfrozen)]
 pub struct ThumbnailHeader {
     /// The hash of the manifest root of the commit it was drawn from: the content alone, so a
     /// rename, a define (the `THUMBNAIL` define itself included) or a settings change leaves it
     /// current.
-    #[serde(with = "be_block_content::be_block_model::bytes")]
     pub source: Vec<u8>,
     /// Each block whose own preview the picture shows inside it (a canvas's images), with the
     /// hash of that block's manifest root then.
@@ -33,10 +34,10 @@ pub struct ThumbnailHeader {
 }
 
 /// A block drawn inside a thumbnail's picture, and the content it was drawn from.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Schema, Serialize)]
+#[schema(unfrozen)]
 pub struct NestedSource {
     pub block: Uuid,
-    #[serde(with = "be_block_content::be_block_model::bytes")]
     pub source: Vec<u8>,
 }
 

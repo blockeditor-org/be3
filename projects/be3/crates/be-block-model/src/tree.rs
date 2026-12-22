@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 use crate::items::ItemsState;
 use crate::rebase::Spot;
@@ -12,7 +12,9 @@ use crate::{
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
 
-#[derive(Default, Deserialize, Serialize)]
+/// Where each sequence's elements are, for a replica that joins (`Document::session_state`).
+#[derive(Default, Schema)]
+#[schema(unfrozen)]
 struct Session {
     texts: BTreeMap<Place, State>,
     lists: BTreeMap<Place, ItemsState>,
@@ -20,7 +22,7 @@ struct Session {
     series: BTreeMap<Place, State>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Tree {
     objects: Objects,
 }
@@ -70,7 +72,7 @@ impl Tree {
         {
             return Vec::new();
         }
-        postcard::to_stdvec(&session).unwrap_or_default()
+        be_wasm_schema::encode(&session).unwrap_or_default()
     }
 
     pub(crate) fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
@@ -81,7 +83,7 @@ impl Tree {
             series,
         } = match bytes.is_empty() {
             true => Session::default(),
-            false => postcard::from_bytes(bytes).map_err(|_| Malformed)?,
+            false => be_wasm_schema::decode(bytes).map_err(|_| Malformed)?,
         };
         let mut adopted = Vec::new();
         for (place, state) in texts {

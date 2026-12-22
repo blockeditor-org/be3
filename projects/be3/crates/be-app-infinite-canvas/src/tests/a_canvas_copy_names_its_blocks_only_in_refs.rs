@@ -41,17 +41,14 @@ fn a_canvas_copy_names_its_blocks_only_in_refs() {
         .decode::<CanvasItems>()
         .expect("the canvas items decode");
     assert_eq!(items.blocks, [shown, schema, value, related, linked]);
-    let json = String::from_utf8_lossy(&items.entities);
+    let holds = |id: Uuid| item.data.windows(16).any(|bytes| bytes == id.as_bytes());
     for id in [shown, schema, value, related, linked] {
         assert!(
-            !json.contains(&id.to_string()) && !item.data.windows(16).any(|w| w == id.as_bytes()),
-            "the copied bytes hold no block id, only the refs do: {id} in {json}"
+            !holds(id),
+            "the copied bytes hold no block id, only the refs do: {id}"
         );
     }
-    assert!(
-        json.contains(&row.to_string()),
-        "a row id is not a block's and stays"
-    );
+    assert!(holds(row), "a row id is not a block's and stays");
 
     let mut pasted = editor(&[]);
     pasted.click(pasted.rect_of("infinite-canvas.canvas").center());

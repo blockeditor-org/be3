@@ -1,6 +1,7 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Book {
     pages: List<Line>,
     points: Series<f32>,

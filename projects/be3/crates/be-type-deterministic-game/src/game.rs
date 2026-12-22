@@ -1,11 +1,12 @@
-use be_block_model::{Anchor, Bytes, Document, Edit, List, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_block_model::{Anchor, Document, Edit, List, Model, ObjectId};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::Root;
 use be_block_content::blob::{Blob, BlobKind};
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct GameModuleHeader {
     pub source_name: String,
 }
@@ -56,15 +57,17 @@ impl GameModuleFile {
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct DeterministicGame {
     pub module: Option<Uuid>,
     pub moves: List<GameMove>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct GameMove {
     pub actor: Uuid,
-    pub action: Bytes,
+    pub action: Vec<u8>,
 }
 
 impl DeterministicGame {
@@ -77,14 +80,7 @@ impl DeterministicGame {
 
     pub fn play(actor: Uuid, action: Vec<u8>) -> Edit {
         Self::MOVES
-            .insert(
-                ObjectId::ROOT,
-                Anchor::End,
-                &GameMove {
-                    actor,
-                    action: action.into(),
-                },
-            )
+            .insert(ObjectId::ROOT, Anchor::End, &GameMove { actor, action })
             .1
             .into()
     }
