@@ -72,7 +72,6 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
-pub(crate) mod start;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 mod thumbnails;
@@ -236,15 +235,6 @@ impl Sim {
         ))
     }
 }
-
-/// The root a host runs when it names no other: be-root, by its manifest's id
-/// (projects/be3/crates/be-root/manifest.json).
-pub(crate) const BE_ROOT: &str = "be3.root";
-
-/// The directory under be-host's data directory that holds the directories the root grants the
-/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
-/// the web it is a directory of the origin private file system beside be-host's own files.
-const GRANTED_FILES: &str = "granted";
 
 /// Runs `app`'s entry point as the root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error. The stack's instance the root spawns opens
@@ -772,7 +762,7 @@ impl RootShell {
         match window::start(
             &self.app,
             self.roots_started + 1,
-            self.core.data_dir.join(GRANTED_FILES),
+            self.core.data_dir.join(be_host_root::GRANTED_FILES),
             self.stack_start(),
             self.warm_apps(),
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
@@ -1609,7 +1599,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.load(
             &self.app,
-            self.core.data_dir.join(GRANTED_FILES),
+            self.core.data_dir.join(be_host_root::GRANTED_FILES),
             self.dev_workspace.clone(),
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             setup.waker.clone(),

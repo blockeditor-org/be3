@@ -4,6 +4,7 @@ use be_block_client::{
     ClientError, Connection, Credentials, Peer, PeerConfig, authorize, http_url,
 };
 use be_block_store::FileStore;
+use be_wasm_password::Password;
 use uuid::Uuid;
 
 pub const DEFAULT_SERVER: &str = "https://api.be3.pfg.pw";
@@ -231,10 +232,15 @@ async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>,
     .map_err(explain)
 }
 
-/// What be-host-stack signs in with to run this account's blocks as be-host does (`be BLOCK host`,
-/// projects/be3/guides/apps/runtime.md, "Headless"): the account the token names, its organization and its
-/// recovery secret, checked as `connect` checks them, and a directory of its own under the cache.
-pub async fn stack_config(settings: &Settings) -> Result<be_host_stack::Config, String> {
+/// What hosts `block`, of `block_type`, as this account (`be BLOCK host`,
+/// projects/be3/guides/apps/runtime.md, "Headless"): the account the token names, its organization
+/// and its recovery secret, checked as `connect` checks them; and a directory of its own under
+/// the cache to keep what it holds in.
+pub async fn host_task(
+    settings: &Settings,
+    block: Uuid,
+    block_type: Uuid,
+) -> Result<(be_wasm_stack_api::HostTask, PathBuf), String> {
     let url = be_block_client::socket_url(&settings.server);
     authorize(&url, settings.authorization.clone());
     if !secure_or_local(&url) {
@@ -263,33 +269,43 @@ pub async fn stack_config(settings: &Settings) -> Result<be_host_stack::Config, 
         .join("host")
         .join(organization.simple().to_string())
         .join(account.simple().to_string());
-    hold_host_data(&data_dir)?;
-    Ok(be_host_stack::Config {
-        local: false,
-        server_url: settings.server.clone(),
-        token,
-        account,
-        organization,
-        identity: identity.to_bytes(),
-        display_name: "be".to_owned(),
-        email: String::new(),
-        data_dir,
-        clock: be_block_client::Clock::real(),
-    })
+    let task = be_wasm_stack_api::HostTask {
+        server: settings.server.clone(),
+        gateway: settings.authorization.clone().map(Password::from),
+        token: Password::from(token),
+        account: account.into_bytes(),
+        organization: organization.into_bytes(),
+        identity: Password::new(identity.to_bytes().to_vec()),
+        block: block.into_bytes(),
+        block_type: block_type.into_bytes(),
+    };
+    Ok((task, data_dir))
 }
 
-/// Holds `data_dir` for this process, as be-host-stack holds its data directory
-/// (`be_host_stack::refs_in`): a second `be ... host` of the account and organization on this
-/// machine is refused here, before it starts, rather than numbering edits beside the first. The
-/// lock is the stack's own and lasts as long as the process: `refs_in` keeps it with the refs
-/// database it opens, which the stack takes again as it starts, so two started at once cannot
-/// both pass.
-pub fn hold_host_data(data_dir: &std::path::Path) -> Result<(), String> {
-    be_host_stack::refs_in(data_dir).map(drop).map_err(|error| {
-        format!(
-            "{error}: another `be ... host` of this account and organization runs on this machine; stop it first"
-        )
-    })
+/// Holds `data_dir` until the file it answers is dropped: a second `be ... host` of the account
+/// and organization on this machine is refused here, before it starts, rather than numbering
+/// edits beside the first (projects/be3/guides/blocks/host.md).
+pub fn hold_host_data(data_dir: &std::path::Path) -> Result<std::fs::File, String> {
+    let path = data_dir.join("host.lock");
+    let file = std::fs::create_dir_all(data_dir)
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)
+        })
+        .map_err(|error| format!("could not open {}: {error}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "{} is in use: another `be ... host` of this account and organization runs on this machine; stop it first",
+            data_dir.display()
+        )),
+        Err(std::fs::TryLockError::Error(error)) => {
+            Err(format!("could not lock {}: {error}", path.display()))
+        }
+    }
 }
 
 async fn only_organization(connection: &Arc<Connection>) -> Result<Uuid, String> {

@@ -4,7 +4,7 @@ Whether an editor may edit a block now has one answer, `be_host_stack::access(bl
 graph's access, capped at `View` while the block is marked because its local edits were
 discarded and no join has said since that it may be edited (`Seen::marked`, which the replicas
 publish through `Host::set_marked` once the replica a join opens has its editors attached as
-the join says). be-host-runtime attaches editors with it, opens an app with it
+the join says). be-host-blocks attaches editors with it, opens an app with it
 (`OpenBlock::editable`) and sends `EditorEvent::SetEditable` when it changes; a stack test
 without the app protocol waits for it.
 

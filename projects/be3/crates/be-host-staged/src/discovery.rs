@@ -17,7 +17,7 @@ pub use bundle::{AssetsForTesting, assets_for_testing};
 #[cfg(not(target_arch = "wasm32"))]
 use bundle::{fetch, scan};
 #[cfg(not(target_arch = "wasm32"))]
-pub use bundle::{open, staged_module};
+pub use bundle::{open, runs_only, staged_module};
 #[cfg(be_guest)]
 pub use web::adopt;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]

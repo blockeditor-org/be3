@@ -11,8 +11,9 @@ use be_block_input::InputSettings;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
 use be_wasm_host_types::DisplayChange;
+use be_wasm_password::Password;
 use be_wasm_stack_api::DeviceSettings;
-use be_wasm_stack_api::{CoreCommand, CoreView, SecretCommand};
+use be_wasm_stack_api::{CoreCommand, CoreView, HostTask, SecretCommand};
 use uuid::Uuid;
 
 use crate::held_settings::HeldSettings;
@@ -28,6 +29,9 @@ pub struct InstanceCore {
     pages: Vec<String>,
     /// Whether it runs the block stack for the organization open (`start`, until `stop`).
     running: bool,
+    /// The block it was told to host (`core-command.host-block`), whose organization it runs in
+    /// place of the one open.
+    hosts: Option<HostTask>,
     /// The kind of device it runs on, which a device profile it makes takes (`start`).
     device: be_block::DeviceClass,
     /// What the block stack changed since the last `run`.
@@ -120,6 +124,7 @@ impl InstanceCore {
             secrets: Secrets::default(),
             pages: Vec::new(),
             running: false,
+            hosts: None,
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
@@ -152,6 +157,13 @@ impl InstanceCore {
         }
         let state = &mut self.stack;
         state.showing = None;
+        if let Some(task) = &self.hosts {
+            self.dirty |= !self.changes.take().is_empty();
+            if let Some(config) = hosting_config(task) {
+                be_host_stack::start(config);
+            }
+            return;
+        }
         if !state.signed_in {
             be_host_stack::stop();
             return;
@@ -245,7 +257,10 @@ impl Core for InstanceCore {
 
     fn ask(&mut self, command: CoreCommand) {
         self.dirty = true;
-        self.stack.core_command(command);
+        match command {
+            CoreCommand::HostBlock(task) => self.hosts = Some(task),
+            command => self.stack.core_command(command),
+        }
         self.settle();
     }
 
@@ -361,6 +376,41 @@ impl Core for InstanceCore {
         self.dirty = true;
         self.registered_push = address;
     }
+}
+
+/// The block stack that hosts `task`'s block, unless it runs already.
+fn hosting_config(task: &HostTask) -> Option<be_host_stack::Config> {
+    let account = Uuid::from_bytes(task.account);
+    let organization = Uuid::from_bytes(task.organization);
+    if be_host_stack::installed_for(account, organization) {
+        return None;
+    }
+    let text = |secret: &Password| {
+        secret
+            .as_str()
+            .expect("a task's credentials are text")
+            .to_owned()
+    };
+    be_block_client::authorize(
+        &be_block_client::socket_url(&task.server),
+        task.gateway.as_ref().map(text),
+    );
+    Some(be_host_stack::Config {
+        local: false,
+        server_url: task.server.clone(),
+        token: text(&task.token),
+        account,
+        organization,
+        identity: task
+            .identity
+            .as_bytes()
+            .try_into()
+            .expect("an identity's secret keys are 32 bytes"),
+        display_name: String::new(),
+        email: String::new(),
+        data_dir: DATA.into(),
+        clock: be_block_client::Clock::real(),
+    })
 }
 
 /// The settings the device itself takes, as the instance holds them: each kind's

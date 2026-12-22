@@ -1015,12 +1015,13 @@ pub(super) fn start(
     let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
     let display = (renders || sim.is_some()).then(be_wasm_host::Display::pending);
     let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
-    let mut started = super::start::start_root(
+    let mut started = be_host_root::start_root(
         app,
-        super::start::RootStart {
+        be_host_root::RootStart {
             display: display.clone(),
             granted,
             net: Arc::new(net),
+            audio: Some(be_host_audio::output()),
             platform: Some(platform(root)),
             stack_start,
             warm_apps,

@@ -16,7 +16,7 @@ previews show nothing on the web until these steps land.
    a surface (as be-host's own web runtime offers previews) for `offer_surface`, and one made
    from pixels for `offer_pixels`; the placer's gpu imports it by its image id. Done when: a web host
    test under the root shows a preview drawn from another app's surface. Crates:
-   be-wasm-root-host, be-wasm-gpu-shim, be-host-runtime (`web.rs`, `web/worker.rs`).
+   be-wasm-root-host, be-wasm-gpu-shim.
 2. **Read one back.** `read_surface` reads the painted part of a surface back as RGBA from its
    worker, for `keep-thumbnail`. Done when: a web host test under the root keeps a thumbnail. Depends
    on: step 1.

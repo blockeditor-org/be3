@@ -113,6 +113,8 @@ pub trait Editors {
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// What its editors asked of the root (`editor-asks`), with generation 0.
     fn editor_asks(&self) -> EditorAsks;
+    /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.host-block`).
+    fn host(&mut self, block: Uuid, block_type: Uuid);
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -968,6 +970,14 @@ impl stack::Guest for Stack {
                 .editors
                 .borrow_mut()
                 .stop_hosting(Uuid::from_bytes(block)),
+            CoreCommand::HostBlock(task) => {
+                let (block, block_type) = (task.block, task.block_type);
+                self.with_core(|core| core.ask(CoreCommand::HostBlock(task)));
+                self.0
+                    .editors
+                    .borrow_mut()
+                    .host(Uuid::from_bytes(block), Uuid::from_bytes(block_type));
+            }
             command => {
                 self.with_core(|core| core.ask(command));
             }

@@ -208,6 +208,12 @@ pub fn frame(now: Duration) -> impl Future<Output = ()> + use<> {
     }
 }
 
+/// When the apps running headless editors next want a frame (`frame`), on the frame clock, for a
+/// root that draws nothing itself.
+pub fn next() -> Option<Duration> {
+    apps().iter().filter_map(|app| app.wants().next).min()
+}
+
 /// The apps running headless editors, which the root's Running Apps panel lists with the rest.
 pub fn apps() -> Vec<Embedded> {
     HEADLESS.with_borrow(Headless::apps)

@@ -5,7 +5,7 @@ use be_sdk_api::{Fonts, Preferences, ScreenId, ScreenLayout, ScreenPlacement, Sc
 
 use crate::{
     calls::{AppCall, Outbound},
-    holds::{Holds, Presents, Shown},
+    holds::{Holds, Shown},
     pacing::Pacing,
     session::Session,
 };
@@ -17,12 +17,11 @@ pub struct Run<A> {
     queued: Vec<Outbound>,
     pub holds: Holds<A>,
     pub shown: Shown,
-    pub presents: Presents,
     pub pacing: Pacing,
     /// The screens last sent (`AppCall::Screens`).
     pub screens: Vec<ScreenRequest>,
     /// The app's screens as the host lays them out: its last layout, with the anchored views it
-    /// closed kept until the frame that closed them is drawn (`place`, `lay_out`).
+    /// closed kept until the present that closed them is taken in (`place`, `lay_out`).
     layout: ScreenLayout,
     told: Told,
 }
@@ -58,13 +57,12 @@ pub struct Telling<F> {
 
 impl<A> Run<A> {
     /// A first run, told `preferences` with its hello (`Run::preferences`).
-    pub fn new(session: Session, draws_presents: bool, preferences: Preferences) -> Self {
+    pub fn new(session: Session, preferences: Preferences) -> Self {
         Self {
             session,
             queued: Vec::new(),
             holds: Holds::default(),
-            shown: Shown::new(draws_presents),
-            presents: Presents::default(),
+            shown: Shown::default(),
             pacing: Pacing::default(),
             screens: Vec::new(),
             layout: ScreenLayout::default(),
@@ -111,23 +109,11 @@ impl<A> Run<A> {
     }
 
     /// Sends the app `messages` it answers with a frame (input, an action, a change it shows):
-    /// asks it for one if there are any (`Pacing::need_if`), and queues them as `ready` readies
-    /// them for the wire (be-host translates their ids and holds what waits for a report), or
-    /// drops them where it answers None (an app that failed). Answers what to send now
+    /// asks it for one if there are any (`Pacing::need_if`). Answers what to send now
     /// (`queue`).
-    pub fn send_for_frame(
-        &mut self,
-        messages: Vec<Outbound>,
-        ready: impl FnOnce(Vec<Outbound>) -> Option<Vec<Outbound>>,
-    ) -> Vec<Outbound> {
+    pub fn send_for_frame(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
         self.pacing.need_if(!messages.is_empty());
-        if messages.is_empty() {
-            return Vec::new();
-        }
-        match ready(messages) {
-            Some(messages) => self.queue(messages),
-            None => Vec::new(),
-        }
+        self.queue(messages)
     }
 
     /// Queues `messages` for the app, asking it for a frame if any comes with one

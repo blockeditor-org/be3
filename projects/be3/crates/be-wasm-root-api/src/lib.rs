@@ -267,7 +267,7 @@ pub mod host {
         pub login_session: bool,
     }
 
-    /// What the person asked of the host itself, (`ask-host`).
+    /// What the person asked of the host itself (`ask-host`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
@@ -512,6 +512,14 @@ pub mod host {
         /// instance (`be3:stack`'s `start`). None on a host that cannot, where the root reaches
         /// no stack. The same every call: a root asks once.
         async fn stack_start() -> Option<StackStart>;
+        /// What the program running the root without a UI has it do (`be BLOCK host`), if
+        /// anything: a value of the two's own that the host only carries, which may hold
+        /// secrets. The root says how it stands with `task-said`. The same every call.
+        async fn task() -> Option<Password>;
+        /// Says how the task its host has it do stands (`task`), as it changes:
+        /// what it does now, or why it failed and does it no more, each in words for the person.
+        /// It answers at once.
+        async fn task_said(said: Result<String, String>);
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
         /// starts ahead of their first use, as be-host warmed the apps a restored workspace
         /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md); those no longer staged

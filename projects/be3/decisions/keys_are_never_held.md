@@ -23,13 +23,13 @@ ask also ends when its child is no longer placed, its app fails, or the editor's
 (the new run counts its asks from 1 again).
 
 No queue is left. Input for a screen the host asked a running app for but has not announced
-to it yet is dropped (be-host-runtime's `Instances::gate`), as for an app that is not running
+to it yet is dropped , as for an app that is not running
 (`forward_view`, which keeps only `Input::Focus`): the user decided ("do nothing
 special") that a screen not announced yet gets nothing special, so input made in the frame
 before a view is announced is lost: keys, presses and modifier changes alike (the modifiers it
 held are forgotten, so the next input that gets through sends them, and the screen's pressed
 buttons are forgotten when it is announced). Where the keyboard is stays state: when the host announces
-a screen that has the keyboard, it tells the app so (`Instances::announce`), which is also how
+a screen that has the keyboard, it tells the app so, which is also how
 a restarted app's focused view hears it has the keyboard. Keys typed right after "Add notes",
 before the text app has the notes' screen, reach nothing; typing once the notes are up does.
 
@@ -53,7 +53,7 @@ since replaced, which a call had to be answered for (`gift-missed`).
 
 ## Rejected
 
-- **Held keys with timers** (be-host-runtime's `gift`, removed): an editor's `focus-child` or
+- **Held keys with timers** (`gift`, removed): an editor's `focus-child` or
   `focus-block-child` started a gift that held the keys typed into the editor's view until the
   child's view took the keyboard and its app was ready, bounded by `GIFT_WAIT` (3 s) on the
   frame clock or `GIFT_COMMITS` (8) of the editor's layout commits counted from the child being
@@ -61,7 +61,7 @@ since replaced, which a call had to be answered for (`gift-missed`).
   It needed a stage machine, a held-keys queue per view, keys owed between views as content
   moved, and a miss answer, and still made what a person typed depend on how slow an editor
   was.
-- **A queue for screens not announced yet** (be-host-runtime's `Instances::unannounced_input`,
+- **A queue for screens not announced yet** (`unannounced_input`,
   `take_announced_input`, removed): it kept the input for a screen the app had not been told
   of and handed it over once it was, so keys typed while a child's editor opened in a running
   app reached it. It made that case unlike an app that is not running, and the user chose to

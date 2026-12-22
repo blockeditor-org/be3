@@ -175,7 +175,6 @@ impl Serving {
         if was_open {
             closed.push(Outbound::Close(instance));
             self.withdraw_all(instance);
-            self.waiting.remove(&instance);
             self.early_shows.remove(&instance);
             self.owners.retain(|_, owner| *owner != instance);
             self.forget_run_of(host, screens, instance);

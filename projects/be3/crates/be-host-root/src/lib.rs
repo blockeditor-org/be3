@@ -1,5 +1,5 @@
-//! Starting a root guest, as every host does (be-host's window and page, the deterministic test
-//! host's `SimHost`): the staged app that says it is a root, loaded as an app is and stepped
+//! Starting a root guest, as every host does (be-host's window and page, `be BLOCK host` with no
+//! UI, the deterministic test host's `SimHost`): the staged app that says it is a root, loaded as an app is and stepped
 //! inline, its apps found as the host stages them (`staged_app`), the host's fonts told, and what
 //! it may grant the instances it spawns.
 
@@ -7,8 +7,17 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use be_sdk_manifest::AppManifest;
 
+/// The root a host runs when it names no other: be-root, by its manifest's id
+/// (projects/be3/crates/be-root/manifest.json).
+pub const BE_ROOT: &str = "be3.root";
+
+/// The directory under a host's data directory that holds the directories the root grants the
+/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
+/// the web it is a directory of the origin private file system beside be-host's own files.
+pub const GRANTED_FILES: &str = "granted";
+
 /// The manifest of the staged app `app`, which must say it is a root.
-pub(crate) fn root_manifest(app: &str) -> Result<Arc<AppManifest>, String> {
+pub fn root_manifest(app: &str) -> Result<Arc<AppManifest>, String> {
     let apps = be_host_staged::discovery::apps();
     let manifest = apps
         .manifests()
@@ -31,7 +40,7 @@ pub(crate) fn root_manifest(app: &str) -> Result<Arc<AppManifest>, String> {
 }
 
 /// The fonts the host bundles, as `be3:root` hands them to its root.
-pub(crate) fn root_fonts() -> Vec<u8> {
+pub fn root_fonts() -> Vec<u8> {
     be_sdk_api::ops::encode(&beui_font_skrifa::FontSources::bundled().to_fonts())
 }
 
@@ -47,10 +56,7 @@ fn root_fallbacks(missing: &[char]) -> Option<Vec<u8>> {
 /// (`be_wasm_sandbox_host::Loader`): the manifest's `entry_point`, or one of its `workers`, staged
 /// under `workers/<app id>/` (`be_host_staged::discovery::worker_file`). It is the one place that
 /// maps a module's name to a file, so any other name, a path or another app's module, is refused.
-pub(crate) fn staged_app(
-    app_id: &str,
-    module: &str,
-) -> Result<be_wasm_sandbox_host::Staged, String> {
+pub fn staged_app(app_id: &str, module: &str) -> Result<be_wasm_sandbox_host::Staged, String> {
     let manifest = be_host_staged::discovery::manifests()
         .into_iter()
         .find(|manifest| manifest.identity.id == app_id)
@@ -65,7 +71,7 @@ pub(crate) fn staged_app(
 /// The staged apps' type modules by the app's id, which the block stack spawns
 /// (be-wasm-sandbox-host's `Capabilities::type_modules`): natively read as `staged_app` reads a module, on the
 /// web each staged beside the page under the name its manifest gives it.
-pub(crate) fn staged_type_modules() -> be_wasm_sandbox_host::StagedModules {
+pub fn staged_type_modules() -> be_wasm_sandbox_host::StagedModules {
     Arc::new(
         be_host_staged::discovery::manifests()
             .into_iter()
@@ -79,7 +85,7 @@ pub(crate) fn staged_type_modules() -> be_wasm_sandbox_host::StagedModules {
 
 /// Each staged app's workers by the app's id, which its instance spawns
 /// (be-wasm-sandbox-host's `Capabilities::workers`), by the names its manifest gives them.
-pub(crate) fn staged_workers() -> Arc<BTreeMap<String, be_wasm_sandbox_host::StagedModules>> {
+pub fn staged_workers() -> Arc<BTreeMap<String, be_wasm_sandbox_host::StagedModules>> {
     Arc::new(
         be_host_staged::discovery::manifests()
             .into_iter()
@@ -101,7 +107,7 @@ pub(crate) fn staged_workers() -> Arc<BTreeMap<String, be_wasm_sandbox_host::Sta
 /// from beside the page.
 fn staged(file: String) -> be_wasm_sandbox_host::Staged {
     #[cfg(not(target_arch = "wasm32"))]
-    return be_host_staged::discovery::staged_module(file, |_| true);
+    return be_host_staged::discovery::staged_module(file);
     #[cfg(target_arch = "wasm32")]
     return be_wasm_sandbox_host::Staged::new(file);
 }
@@ -117,6 +123,8 @@ pub struct RootStart {
     pub granted: std::path::PathBuf,
     /// The network it grants.
     pub net: Arc<dyn be_wasm_host::capabilities::Net>,
+    /// The device's sound output it grants, on a host that plays any.
+    pub audio: Option<Arc<dyn be_wasm_host::capabilities::Audio>>,
     /// The platform's published interfaces it grants an app whose manifest names them.
     pub platform: Option<be_wasm_root_host::Platform>,
     /// How the block stack's instance it spawns starts, if the host says.
@@ -159,7 +167,7 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
         .with_kept(start.kept)
         .with_capabilities(be_wasm_root_host::Capabilities {
             net: Some(start.net),
-            audio: Some(be_host_audio::output()),
+            audio: start.audio,
             files: Some(start.granted),
             type_modules: staged_type_modules(),
             workers: staged_workers(),
