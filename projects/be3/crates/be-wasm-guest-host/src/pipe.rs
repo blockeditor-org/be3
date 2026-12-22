@@ -22,6 +22,27 @@ type Post = Box<dyn Fn(Passed) + Send + Sync>;
 #[cfg(target_arch = "wasm32")]
 type Post = Box<dyn Fn(Passed)>;
 
+/// What an instance hears of a pipe as its spawner changes the grant it is of: its end of it (`E`),
+/// or that the grant was taken back.
+pub enum Change<E> {
+    Given(E),
+    /// The holder had sent `sent` messages over it, as far as its spawner had heard
+    /// (`Piped::sent`). Nothing orders the pipe against what the spawner tells the other instance,
+    /// so that one may hear of this before it has them all.
+    TakenBack {
+        sent: u32,
+    },
+}
+
+/// What an instance takes in from a pipe at once (`End::take`).
+pub struct Taken {
+    pub frames: Vec<Vec<u8>>,
+    /// Whether the other instance is done with the pipe.
+    pub ended: bool,
+    /// How many messages arrived in all so far, these among them.
+    pub arrived: u32,
+}
+
 /// One instance's end of a pipe.
 pub struct End {
     post: Post,
@@ -45,15 +66,16 @@ impl End {
         }
     }
 
-    /// The frames that arrived since, and whether the other instance is done with the pipe: what
-    /// this instance's next step takes in, and has done with as that step's `Crossing` goes.
-    pub fn take(&self) -> (Vec<Vec<u8>>, bool) {
+    /// What arrived since: what this instance's next step takes in, and has done with as that
+    /// step's `Crossing` goes.
+    pub fn take(&self) -> Taken {
         let mut mail = self.mailbox.lock();
         mail.taken += std::mem::take(&mut mail.arrived);
-        (
-            std::mem::take(&mut mail.frames),
-            std::mem::take(&mut mail.ended),
-        )
+        Taken {
+            frames: std::mem::take(&mut mail.frames),
+            ended: std::mem::take(&mut mail.ended),
+            arrived: mail.total,
+        }
     }
 }
 
@@ -81,6 +103,8 @@ struct Mail {
     /// How many messages what waits came in, and how many a step takes in that has not ended yet.
     arrived: u32,
     taken: u32,
+    /// How many messages ever came.
+    total: u32,
     /// Whether the instance let go of its end.
     gone: bool,
     step: Option<Step>,
@@ -107,6 +131,7 @@ impl Mailbox {
                 return;
             }
             mail.arrived += 1;
+            mail.total += 1;
             match passed {
                 Passed::Frames(frames) => mail.frames.extend(frames),
                 Passed::Ended => mail.ended = true,
@@ -191,7 +216,7 @@ mod native {
     /// An end of a pipe as its instance is handed it.
     pub type Handed = End;
 
-    /// What the spawner of a pipe's two instances sees of it.
+    /// What the spawner of a pipe's two instances sees of it, the holder's mailbox first.
     pub struct Piped {
         mailboxes: [Arc<Mailbox>; 2],
         known: Arc<Mutex<Known>>,
@@ -201,6 +226,12 @@ mod native {
         /// Whether frames wait for either instance to take in, or for the step that does to end.
         pub fn waits(&self) -> bool {
             self.mailboxes.iter().any(|mailbox| mailbox.lock().waits())
+        }
+
+        /// How many messages the holder sent over it.
+        pub fn sent(&self) -> u32 {
+            let [_, server] = &self.mailboxes;
+            server.lock().total
         }
 
         /// The awaited calls open on it, by their methods' names (`OpenOps::awaited_names`).
@@ -357,6 +388,12 @@ mod web {
     impl Piped {
         pub fn waits(&self) -> bool {
             self.0.borrow().waits()
+        }
+
+        /// How many messages the holder sent over it, as of its latest step heard of.
+        pub fn sent(&self) -> u32 {
+            let [holder, _] = &self.0.borrow().ends;
+            holder.sent
         }
 
         pub fn awaited(&self) -> Vec<String> {

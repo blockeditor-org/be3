@@ -53,6 +53,8 @@
 //!   and reports `covers TITLE`;
 //! - `restock NAME`: waits for the shelf it holds as NAME to be restocked;
 //! - `shelve NAME`: puts a book on it, and waits for the answer;
+//! - `shelve-last NAME`: puts a book on it and reports `asked` in the same step, waiting for no
+//!   answer;
 //! - `pages NAME`: hears a book's pages from it as a stream, and reports `heard COUNT pages`;
 //! - `read-book NAME AT`: reads the page AT of the one book of it that it opened and keeps, and
 //!   reports `read it`, or `no page`;
@@ -468,6 +470,10 @@ async fn run(command: &str) -> Result<String, String> {
             let asked = under(name, || shelf::guest::shelve(0, 0, 1));
             let fit = asked.await.map_err(|error| format!("{error:?}"))?;
             Ok(format!("shelved {fit}"))
+        }
+        ["shelve-last", name] => {
+            under(name, || shelf::guest::shelve(0, 0, 1)).detach();
+            Ok("asked".to_owned())
         }
         ["pages", name] => {
             let mut pages = under(name, || shelf::guest::pages(String::new()));

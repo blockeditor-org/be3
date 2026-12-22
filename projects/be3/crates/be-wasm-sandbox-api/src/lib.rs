@@ -244,8 +244,9 @@ pub mod served {
         #[constructor]
         fn new(name: String);
         /// The frames that arrived since the last answer, answered once there is at least one, or
-        /// why none will: the grant was taken back, or its holder stopped. Fails so too if this
-        /// instance serves nothing by that name, or made one of it before.
+        /// why none will, once it answered with all that the holder had sent by the last its
+        /// spawner heard of it: the grant was taken back, or its holder stopped. Fails so too if
+        /// this instance serves nothing by that name, or made one of it before.
         #[standing]
         async fn next(&self) -> Result<Vec<Vec<u8>>, String>;
         /// Sends the holder `frames`, the answers to its calls.

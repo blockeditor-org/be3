@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use be_wasm_guest_host::pipe::{Crossing, End, Passed};
+use be_wasm_guest_host::pipe::{Change, Crossing, End, Passed};
 use be_wasm_ops::{Connection, Frame, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
 use be_wasm_sandbox_api::{held::embed::Call as HeldCall, served::embed::Call as ServedCall};
 
@@ -51,8 +51,10 @@ enum Call {
 
 struct Served {
     name: String,
-    /// Its end of the pipe, until the grant is taken back.
+    /// Its end of the pipe, until the grant is taken back and all its holder had sent is here.
     end: Option<Arc<End>>,
+    /// How many messages its holder had sent as the grant was taken back, once it was.
+    last: Option<u32>,
     received: Vec<Vec<u8>>,
     next: Option<(OpId, Answer<Frames>)>,
 }
@@ -62,6 +64,7 @@ impl Served {
         Self {
             name,
             end,
+            last: None,
             received: Vec::new(),
             next: None,
         }
@@ -69,8 +72,12 @@ impl Served {
 
     fn take(&mut self, crossing: &mut Crossing) {
         if let Some(end) = &self.end {
-            self.received.extend(end.take().0);
+            let taken = end.take();
+            self.received.extend(taken.frames);
             crossing.took(end);
+            if self.last.is_some_and(|last| taken.arrived >= last) {
+                self.end = None;
+            }
         }
     }
 
@@ -89,33 +96,36 @@ impl Served {
 
 impl Siblings {
     /// Gives the instance its `role`'s end of the grant `name`, or takes it back: what is open of
-    /// it ends, the answers put in `ready`. `step` asks for a step of the instance's.
+    /// it ends, the answers put in `ready`, at a holder now, and at a `Served` once `next` handed
+    /// over all the holder had sent. One served that no `Served` was made of is gone. `step` asks
+    /// for a step of the instance's.
     pub(crate) fn regrant(
         &mut self,
         name: String,
         role: Role,
-        end: Option<End>,
+        change: Change<End>,
         step: Arc<dyn Fn() + Send + Sync>,
         ready: &mut Vec<Vec<u8>>,
         connection: &mut Connection,
     ) {
-        let end = end.map(|end| {
-            end.waking(step);
-            Arc::new(end)
-        });
-        match (role, end) {
-            (Role::Holds, Some(end)) => {
-                self.held.insert(name, end);
+        match (role, change) {
+            (Role::Holds, Change::Given(end)) => {
+                end.waking(step);
+                self.held.insert(name, Arc::new(end));
             }
-            (Role::Holds, None) => self.end_held(&name, ready),
-            (Role::Serves, Some(end)) => {
+            (Role::Holds, Change::TakenBack { .. }) => self.end_held(&name, ready),
+            (Role::Serves, Change::Given(end)) => {
+                end.waking(step);
                 self.serves
-                    .insert(name.clone(), Served::new(name, Some(end)));
+                    .insert(name.clone(), Served::new(name, Some(Arc::new(end))));
             }
-            (Role::Serves, None) => {
+            (Role::Serves, Change::TakenBack { sent }) => {
                 self.serves.remove(&name);
-                for served in self.served.values_mut().filter(|held| held.name == name) {
-                    served.end = None;
+                // One of the name taken back before may still wait for the last of its own.
+                let served = self.served.values_mut();
+                for served in served.filter(|held| held.name == name && held.last.is_none()) {
+                    served.last = Some(sent);
+                    served.take(&mut self.crossing);
                     served.answer(connection);
                 }
             }
@@ -212,9 +222,9 @@ impl Siblings {
             .retain(|_, call| !matches!(call, Call::Ended { told: true, .. }));
         let mut over = Vec::new();
         for (name, end) in &self.held {
-            let (frames, ended) = end.take();
+            let taken = end.take();
             self.crossing.took(end);
-            for mut frame in frames {
+            for mut frame in taken.frames {
                 let head = FrameHead::of(&frame);
                 let answers = match head {
                     Ok(FrameHead::Yield { op } | FrameHead::Complete { op }) => {
@@ -235,7 +245,7 @@ impl Siblings {
                 }
                 ready.push(frame);
             }
-            if ended {
+            if taken.ended {
                 over.push(name.clone());
             }
         }
@@ -333,3 +343,6 @@ fn opened(frame: &[u8]) -> Option<(String, Vec<u8>)> {
     let HeldCall::HeldNew { name, .. } = HeldCall::accept(&mut read, started)?;
     Some((name, frame))
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
