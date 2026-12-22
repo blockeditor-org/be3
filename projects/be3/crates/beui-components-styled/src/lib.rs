@@ -72,7 +72,6 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NumberDrag;
-pub use beui_components_unstyled::Window;
 pub use beui_components_unstyled::{
     Action, ActionBuilder, ActionScope, Chord, MenuNode, Pin, Submenu, action_checked,
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
@@ -105,6 +104,7 @@ pub use beui_components_unstyled::{PaletteItem, PaletteItems, PaletteScore};
 pub use beui_components_unstyled::{
     Parting, PartingGap, PartingItem, ReorderHandle, ReorderItemHandle, ReorderMove,
 };
+pub use beui_components_unstyled::{SheetRoom, Window, WindowBackdrop, WindowBackdropHandle};
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
 pub use beui_components_unstyled::{emoji_completer, search_emoji};
 pub use beui_view::primitives::{
@@ -125,7 +125,9 @@ pub use command_palette::CommandPalette;
 pub use context_menu::{ContextMenu, MenuFace, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_field::DateTimeField;
-pub use dialog::{DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, Modal, SHEET_BELOW, Scrim};
+pub use dialog::{
+    DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, Modal, SHEET_BELOW, Scrim, Scrimmed,
+};
 pub use focus_ring::FocusRing;
 pub use frame::{Border, ColorRole, Frame, Radius};
 pub use fullscreen::Fullscreen;
@@ -149,7 +151,7 @@ pub use segmented_control::SegmentedControl;
 pub use select::Select;
 pub use selectable_text::SelectableText;
 pub use settings::{SettingsLink, SettingsPage, SettingsRow, SettingsSection};
-pub use sheet::{ModalSheet, SHEET_STOPS, Sheet, modal_sheet_room};
+pub use sheet::{ModalSheet, SHEET_STOPS, Sheet};
 pub use shortcut::Shortcut;
 pub use slider::Slider;
 pub use split_button::SplitButton;

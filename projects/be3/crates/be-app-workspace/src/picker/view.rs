@@ -472,13 +472,15 @@ fn CentredSurface(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
         >|| {
             let layout = use_context::<DialogLayout>();
             let creating = create_memo(move || held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some())));
-            let viewport = use_viewport_size();
+            let room = use_context::<SheetRoom>();
             let sheet = move || layout.is_some_and(|layout| layout.sheet.get());
             view! {
                 <Frame
                     height={move || match (creating.get(), sheet()) {
                         (true, _) => Length::INTRINSIC,
-                        (false, true) => Length::Size(Size::Custom(modal_sheet_room(viewport.get().y))),
+                        (false, true) => Length::Size(Size::Custom(
+                            room.map_or(0.0, |room| room.at(SHEET_STOPS[2])),
+                        )),
                         (false, false) => Length::Size(DIALOG_HEIGHT),
                     }}
                 >
