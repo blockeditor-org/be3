@@ -43,6 +43,11 @@ _program_flags = [
     "-Clink-arg=$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1-threads/libsetjmp.a",
 ]
 
+# A pure guest's constructors, which its host runs once, before any other
+# export. If one that has some did not export them, wasm-ld would run them again
+# in every call of an export.
+_pure_guest_exports = ["-Clink-arg=--export=__wasm_call_ctors"]
+
 # Where wasi-libc and libc++ for a guest are in the WASI sysroot.
 GUEST_SYSROOT = "$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1"
 
@@ -208,7 +213,7 @@ def pure_guest_module(name, library, module = None, extra_features = []):
         name = library,
         extra_features = extra_features,
         preferred_linkage = "shared",
-        rustc_flags = opt_flags("pure_guest"),
+        rustc_flags = _pure_guest_exports + opt_flags("pure_guest"),
         target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
     )
     wasi_module(
@@ -249,7 +254,7 @@ def type_module(module, test = True):
             })
         },
         preferred_linkage = "shared",
-        rustc_flags = [RUSTC_THREADS] + SYMBOL_FLAGS + opt_flags("pure_guest"),
+        rustc_flags = [RUSTC_THREADS] + SYMBOL_FLAGS + _pure_guest_exports + opt_flags("pure_guest"),
         target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"] + facts.compatible,
         **RUST_LOCAL,
     )
