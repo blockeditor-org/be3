@@ -149,6 +149,8 @@ pub struct Embedding {
     /// The press that promotes a child, replayed in it (`handoff`).
     handoff: handoff::Handoff,
     windows: Windows,
+    /// The root's own surfaces as it last said, by id and serial (`own_surfaces`).
+    own_surfaces: Vec<(u32, u64)>,
     /// The windows showing parts of the one space the root lays out as its host's own window's
     /// (`show_in`).
     desktop: desktop::Desktop,
@@ -302,6 +304,7 @@ impl Embedding {
             keyed: Vec::new(),
             wanting: Vec::new(),
             own_trees: Default::default(),
+            own_surfaces: Vec::new(),
             grafted: Default::default(),
             host_input: Vec::new(),
             intercepting: intercept::Intercepting::default(),
@@ -1309,6 +1312,22 @@ impl Embedding {
     /// it hears so; what the root's own surfaces hear of it is answered.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
         let told = self.windows.focus(window, target);
+        self.forward(told).own
+    }
+
+    /// Takes in the root's own surfaces, `own`, each by its id and serial (`BeuiSurface::serial`),
+    /// before what the root drew with them (`drew`). One made in place of another under its id,
+    /// such as a dialog a question replaced, heard nothing of its layer's input: it is told of the
+    /// keyboard if the layer has it, which is answered.
+    pub fn own_surfaces(&mut self, own: Vec<(u32, u64)>) -> Vec<Delivery> {
+        let before = std::mem::replace(&mut self.own_surfaces, own.clone());
+        let mut told = Vec::new();
+        for (surface, serial) in own {
+            let mut before = before.iter();
+            if before.any(|(id, before)| *id == surface && *before != serial) {
+                told.extend(self.windows.remade(surface));
+            }
+        }
         self.forward(told).own
     }
 

@@ -22,5 +22,8 @@ beui-runner = { path = "../beui-runner" }
 beui-types = { path = "../beui-types" }
 wgpu.workspace = true
 
+[dev-dependencies]
+beui = { path = "../beui" }
+
 [lints]
 workspace = true
