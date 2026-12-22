@@ -39,7 +39,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
     let whose = create_memo(move || {
         match organization.get() {
         organization if organization.is_empty() => {
-            "Make the key in your own boat.dev account, or in an organization you name below, to show its sandboxes instead.".to_owned()
+            "Make the key in your own boat.dev account. To show an organization's sandboxes instead, make it there and name the organization below.".to_owned()
         }
         organization => format!("Make the key in the {organization} organization: an organization's key sees only that organization."),
     }

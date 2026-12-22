@@ -179,6 +179,7 @@ pub(crate) fn ProgramsPanelOverlay(
     });
     view! {
         <PopoverPopup
+            label="Apps"
             over={move || OverlayAnchor::Rect(area.get())}
             max_width=PANEL_WIDTH
             open={shown}
