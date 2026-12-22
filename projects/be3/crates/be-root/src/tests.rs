@@ -1,9 +1,13 @@
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use be_lib_layers::{LayerId, LayerList};
-use be_wasm_host::Host;
+use be_wasm_host::{Display, Host, Stored};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::{Password, Root};
+use be_wasm_sandbox_host::{Holds, Modules};
 
 use crate::MENU_BUTTON;
 
@@ -20,6 +24,9 @@ mod a_root_takes_each_change_of_the_apps_lifecycle_and_waits_for_the_next;
 mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
 mod a_write_to_the_settings_no_stack_takes_is_said_in_a_toast;
 mod typing_through_the_input_method_reaches_the_palettes_field_and_the_clipboard_is_the_hosts;
+
+/// The name the tests' host ships be-root under.
+const ENTRY: &str = "be_root.wasm";
 
 /// be-root, linked against the base and beui libraries.
 const BE_ROOT: &[u8] = include_bytes!(env!("BE_ROOT_WASM"));
@@ -102,31 +109,37 @@ fn offered() -> Vec<Option<Entry>> {
 }
 
 /// be-root loaded as be-host loads a root, as an app is, started on this thread with beui's
-/// text face and icons, drawing on a stand-in for the host's device. Nothing is staged for it,
-/// so an app it spawns could not start.
+/// text face and icons, drawing on a stand-in for the host's device. Its host ships no app and
+/// gives it nothing more.
 fn embedding() -> Root {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-    let base = be_wasm_dylink::identity(BASE_LIBRARY);
-    let beui = be_wasm_dylink::identity(BEUI_LIBRARY);
-    let app = Host::new(device.clone(), queue.clone())
-        .and_then(|host| {
-            host.load_bytes_with_libraries(BE_ROOT, |identity| match identity {
-                _ if identity == base => Ok(BASE_LIBRARY.to_vec()),
-                _ if identity == beui => Ok(BEUI_LIBRARY.to_vec()),
-                _ => Err(format!("no library {identity} is staged")),
-            })
-        })
+    let display = Display::ready(device, queue);
+    let app = Host::drawing(display.clone())
+        .and_then(|host| host.load_from(ENTRY, shipped))
         .expect("the root loads, linked against its libraries");
-    Root::start(
-        app,
-        Box::new(|app_id: &str, module: &str| {
-            Err(format!("{app_id} stages no module named {module:?}"))
-        }),
-        Some(be_wasm_host::Display::ready(device, queue)),
-        be_wasm_host::Clock::default(),
-    )
-    .expect("the root starts")
-    .with_fonts(fonts())
+    let holds = Holds {
+        modules: Modules::Shipped,
+        display: Some(display),
+        ..Holds::nothing(be_wasm_sandbox_host::Host {
+            shipped: Arc::new(shipped),
+            platform: Arc::new(|_, _, _| None),
+        })
+    };
+    Root::start(app, holds)
+        .expect("the root starts")
+        .with_fonts(fonts())
+}
+
+/// What the root's host ships: the root, its libraries, and an index of no app.
+fn shipped(path: &str) -> Result<Stored, String> {
+    let library = |bytes| be_wasm_dylink::library_file_name(&be_wasm_dylink::identity(bytes));
+    match path {
+        ENTRY => Ok(Stored::Bytes(BE_ROOT.to_vec())),
+        be_sdk_manifest::staged::INDEX => Ok(Stored::Bytes(b"[]".to_vec())),
+        _ if path == library(BASE_LIBRARY) => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
+        _ if path == library(BEUI_LIBRARY) => Ok(Stored::Bytes(BEUI_LIBRARY.to_vec())),
+        _ => Err(format!("nothing is shipped as {path}")),
+    }
 }
 
 /// The fonts the tests' host gives its root: beui's text face and its icons, as be-host hands
