@@ -8,7 +8,7 @@ fn accepts_ordered_lifecycle() {
     assert_eq!(session.state(), State::Running);
 
     let instance = EditorInstanceId(1);
-    session.receive(&opening(instance)).unwrap();
+    session.receive(&Delivery::New(instance)).unwrap();
     session
         .receive(&Delivery::Screens(vec![screen(ScreenId(3), instance)]))
         .unwrap();

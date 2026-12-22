@@ -559,27 +559,27 @@ impl Screens {
                 SEEN.store(seen, std::sync::atomic::Ordering::Relaxed);
                 return false;
             }
+            Delivery::New(_) => return false,
+            Delivery::Ended(instance) => {
+                self.let_go(instance);
+                return false;
+            }
             Delivery::Open(opening) => {
                 let instance = opening.instance;
                 self.open_editor(opening);
-                if !self.sessions.contains_key(&instance) {
-                    return false;
-                }
                 // Its screens may have come first, with its view.
                 let requests = std::mem::take(&mut self.requests);
                 self.hand_views(&requests);
                 self.requests = requests;
+                self.relayout();
                 self.mark(instance);
                 return true;
             }
-            Delivery::Close(instance) => {
-                self.sessions.remove(&instance);
-                self.views.forget(instance);
+            Delivery::Close(instance, closed) => {
+                self.let_go(instance);
                 self.requests.retain(|request| request.instance != instance);
-                self.opened.retain(|request| request.instance != instance);
-                self.anchored
-                    .retain(|anchored| anchored.request.instance != instance);
                 self.relayout();
+                closed.send(());
             }
             Delivery::Screens(screens) => {
                 self.opened.retain(|opened| {
@@ -652,6 +652,17 @@ impl Screens {
         }
         self.touch_everything();
         true
+    }
+
+    /// Lets go of the session of `instance`, once it sent what it has yet to say.
+    fn let_go(&mut self, instance: EditorInstanceId) {
+        if let Some(mut session) = self.sessions.remove(&instance) {
+            session.outbound();
+        }
+        self.views.forget(instance);
+        self.opened.retain(|request| request.instance != instance);
+        self.anchored
+            .retain(|anchored| anchored.request.instance != instance);
     }
 
     fn open_editor(&mut self, opening: Opening) {
@@ -811,8 +822,10 @@ impl Screens {
             .map(|placement| (placement.instance, placement.view))
     }
 
+    /// The screens to lay out: none of an editor that has yet to hear what it opens as.
     fn requested(&self) -> Vec<ScreenRequest> {
         let mut requested = self.requests.clone();
+        requested.retain(|request| self.sessions.contains_key(&request.instance));
         requested.extend(
             self.opened
                 .iter()

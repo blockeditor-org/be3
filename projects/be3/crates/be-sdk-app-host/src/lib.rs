@@ -8,6 +8,7 @@ pub mod anchored;
 pub mod blocks;
 pub mod calls;
 pub mod docks;
+pub mod editor_wire;
 pub mod holds;
 pub mod pacing;
 pub mod published;

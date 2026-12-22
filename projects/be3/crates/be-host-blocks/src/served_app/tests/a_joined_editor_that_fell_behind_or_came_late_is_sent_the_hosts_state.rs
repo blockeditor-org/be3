@@ -6,16 +6,13 @@ use be_sdk_api::shell::guest::EditorEventsWatch;
 use be_sdk_api::shell_types::EditorEvent;
 use be_type_example_counter::CounterContent;
 
-/// What the editor `instance`, opened as `op`, hears of its block's host channel, from now on.
-fn listen(
-    editors: &mut Editor,
-    op: OpId,
-    instance: EditorInstanceId,
-) -> Rc<RefCell<Vec<ChannelEvent>>> {
+/// What the editor `instance` hears of its block's host channel, from now on.
+fn listen(editors: &mut Editor, instance: EditorInstanceId) -> Rc<RefCell<Vec<ChannelEvent>>> {
+    let held = editors.held(instance);
     let heard = Rc::new(RefCell::new(Vec::new()));
     let into = Rc::clone(&heard);
     editors.app.enter(|| {
-        let watch = with_parent(op, || EditorEventsWatch::new(instance));
+        let watch = with_parent(held, EditorEventsWatch::new);
         spawn(async move {
             while let Ok(events) = watch.next().await {
                 into.borrow_mut()
@@ -26,7 +23,7 @@ fn listen(
             }
         });
     });
-    editors.exchange(Vec::new());
+    editors.step();
     heard
 }
 
@@ -59,7 +56,7 @@ fn a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state() {
     let mut events = ada.join_as_editor(block, true);
 
     let mut editors = Editor::open(block, counter);
-    let (behind, behind_op) = (editors.instance, editors.editor());
+    let behind = editors.instance;
     editors.step();
     let (member, mut admitted) = ada.admit(&mut events, block);
     editors.until("the channel is open", |_| {
@@ -69,8 +66,7 @@ fn a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state() {
     let state = ChannelEvent::Said(b"state".to_vec());
 
     let late = editors.open_another(block, counter);
-    let late_op = editors.editor();
-    let late = listen(&mut editors, late_op, late);
+    let late = listen(&mut editors, late);
     editors.step();
     let asked = ada.hears(&mut events, block, member, &mut admitted);
     assert!(asked.is_empty(), "for the editor that came late");
@@ -99,7 +95,7 @@ fn a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state() {
         said += batch;
     }
 
-    let heard = listen(&mut editors, behind_op, behind);
+    let heard = listen(&mut editors, behind);
     editors.until("it hears what it was kept", |_| {
         heard.borrow().contains(&ChannelEvent::Closed)
     });

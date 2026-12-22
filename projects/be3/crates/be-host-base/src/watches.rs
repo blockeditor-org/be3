@@ -12,8 +12,8 @@ use be_sdk_api::{
 
 thread_local! {
     static OPENINGS: RefCell<HashMap<MethodId, u64>> = RefCell::new(HashMap::new());
-    /// Whether this thread serves editors that hear what is published (`serve_forwarded`).
-    static FORWARDED: Cell<bool> = const { Cell::new(false) };
+    /// Whether this thread serves editors that hear what is published (`serve_editors`).
+    static SERVING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// What is published, by watch, and how many changes were (`revision`), of the thread that
@@ -69,16 +69,16 @@ pub fn forget() {
 }
 
 /// How many changes were published so far: what serves a root's editors
-/// (be-host-blocks' `Forwarded`) compares with the last it took, to take what is published
+/// (be-host-blocks' `ServedApp`) compares with the last it took, to take what is published
 /// only when it changed.
 pub fn revision() -> u64 {
     with_store(|store| store.revision)
 }
 
-/// Says this thread serves a root's editors (be-host-blocks' `Forwarded`), which hear what is
+/// Says this thread serves a root's editors (be-host-blocks' `ServedApp`), which hear what is
 /// published each time they are stepped: each change wakes the host for that step.
-pub fn serve_forwarded() {
-    FORWARDED.with(|forwarded| forwarded.set(true));
+pub fn serve_editors() {
+    SERVING.with(|serving| serving.set(true));
 }
 
 /// Publishes `value` on the watch `W`, which must not be one the block stack publishes itself
@@ -139,7 +139,7 @@ pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
         true
     });
     if changed {
-        if FORWARDED.with(Cell::get) {
+        if SERVING.with(Cell::get) {
             crate::host::wake();
         }
         changed_for_granted(open);

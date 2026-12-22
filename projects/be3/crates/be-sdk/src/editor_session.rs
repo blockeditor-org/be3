@@ -673,7 +673,7 @@ impl EditorSession {
         }
         self.docks_watched = true;
         let instance = self.instance;
-        let watch = crate::asked::asking(Some(instance), || be_sdk_api::DockWatch::new(instance));
+        let watch = crate::asked::asking(Some(instance), be_sdk_api::DockWatch::new);
         let host = self.host.clone();
         spawn(async move {
             while let Ok(updates) = watch.next().await {
@@ -773,6 +773,8 @@ impl EditorSession {
 
     fn children(&mut self) -> Vec<ChildPlacements> {
         let instance = self.instance;
+        // A child's block is made before it is placed (`child-placements.after`).
+        crate::link::send_graph(Some(instance), &self.host);
         let mut messages = Vec::new();
         for (view, state) in &mut self.views {
             let current = bounded(&state.children, &state.occluders);
@@ -784,6 +786,7 @@ impl EditorSession {
             messages.push(ChildPlacements {
                 instance,
                 view: *view,
+                after: crate::asked::last_made(instance),
                 children,
                 occluders,
             });

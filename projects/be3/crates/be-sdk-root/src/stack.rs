@@ -20,7 +20,7 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, Shown, ShownChild, StackStateShown,
+    OpenedEditor, PlacedAfter, SavingState, SecretCommand, Shown, ShownChild, StackStateShown,
     StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
 
@@ -224,10 +224,19 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack, answering with what it left once what its open blocks held is kept, so
-    /// the root may let it go.
-    pub fn stop(&self) -> Answer<be_wasm_stack_api::StackStopped> {
-        self.ask(stack::stop)
+    /// Stops its stack once it settled (`settled`), answering with what it left once what its
+    /// open blocks held is kept, so the root may let it go.
+    pub async fn stop(&self) -> Result<be_wasm_stack_api::StackStopped, String> {
+        self.settled().await;
+        self.ask(stack::stop).await
+    }
+
+    /// Answers once it did all it was sent until now, what the apps sent it over the grants of
+    /// their editors too, which nothing orders the root's own calls of it against: a call that
+    /// must count an app's last edits is made after.
+    pub async fn settled(&self) {
+        // One that stopped has nothing left to do.
+        let _ = self.0.instance.settled().await;
     }
 
     /// Why it stopped, if it did.
@@ -265,12 +274,6 @@ impl Stack {
         };
         self.send();
         Box::pin(waiting.answer(ticket))
-    }
-
-    /// Starts the call `make` makes of it, its answer not waited for.
-    fn tell<T, S>(&self, make: impl FnOnce(&mut Connection) -> Ticket<T, S>) {
-        make(&mut self.0.connection.borrow_mut());
-        self.send();
     }
 
     /// Sends what was called of it since: outside an executor's step, where nothing can be
@@ -645,7 +648,6 @@ pub const NO_STACK: &str = "the root reaches no block stack's instance yet";
 pub fn reach_through(stack: Stack) {
     let before = REACH.replace(Some(stack.clone()));
     crate::embedded::hear_catalog_through(stack.clone());
-    crate::embedded::hear_host_again();
     crate::headless::hear_through(stack);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too. Its calls start here, in order, before any `relay_lifecycle`
@@ -892,14 +894,29 @@ impl Stack {
         self.ask(|connection| stack::make_secret(connection, command))
     }
 
-    /// The editor that shows `shown`, or why none does.
-    pub fn editor_of(&self, shown: Shown) -> Answer<Result<EditorApp, String>> {
-        self.ask(|connection| stack::editor_of(connection, shown))
+    /// The op of its instance, which a grant it serves names.
+    pub(crate) fn instance(&self) -> u64 {
+        self.0.instance.op()
     }
 
-    /// Opens `shown`'s editor in the app the root spawned as `instance`.
-    pub fn open_editor(&self, instance: u64, shown: Shown) -> Answer<Result<OpenedEditor, String>> {
-        self.ask(|connection| stack::open_editor(connection, instance, shown))
+    /// The editor that shows `shown`, or why none does, once the stack took the call `after`.
+    pub fn editor_of(
+        &self,
+        shown: Shown,
+        after: Option<PlacedAfter>,
+    ) -> Answer<Result<EditorApp, String>> {
+        self.ask(|connection| stack::editor_of(connection, shown, after))
+    }
+
+    /// Opens `shown`'s editor in the app the root spawned as `instance`, served by the grant
+    /// `grant`.
+    pub fn open_editor(
+        &self,
+        instance: u64,
+        shown: Shown,
+        grant: String,
+    ) -> Answer<Result<OpenedEditor, String>> {
+        self.ask(|connection| stack::open_editor(connection, instance, shown, grant))
     }
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
@@ -916,42 +933,26 @@ impl Stack {
         self.ask(|connection| stack::editor_asks(connection, seen))
     }
 
-    pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
-        self.ask(|connection| stack::close_editor(connection, instance, editor))
-    }
-
-    /// The app the root spawned as `instance` stopped: the stack lets go of every editor it
-    /// opened there, its answer not waited for, so it may be told outside an executor's step
-    /// (as an app's last `Embedded` is dropped with the executor). The host hears it of the
-    /// sandbox itself.
-    pub fn let_go(&self, instance: u64) {
-        self.tell(|connection| stack::let_go(connection, instance))
-    }
-
-    /// The frames the app the root spawned as `instance` sent for the stack.
-    pub fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> Answer<()> {
-        self.ask(|connection| stack::forward(connection, instance, frames))
-    }
-
     /// The editors the stack wants run with no view, once they differ from the generation
     /// `seen`.
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
         self.ask(|connection| stack::headless(connection, seen))
     }
 
-    /// Opens the headless editor `key` in the app the root spawned as `instance`.
-    pub fn open_headless(&self, instance: u64, key: u64) -> Answer<Result<OpenedEditor, String>> {
-        self.ask(|connection| stack::open_headless(connection, instance, key))
+    /// Opens the headless editor `key` in the app the root spawned as `instance`, served by the
+    /// grant `grant`.
+    pub fn open_headless(
+        &self,
+        instance: u64,
+        key: u64,
+        grant: String,
+    ) -> Answer<Result<OpenedEditor, String>> {
+        self.ask(|connection| stack::open_headless(connection, instance, key, grant))
     }
 
     /// Tells the stack the headless editor `key` failed, for `why`.
     pub fn headless_failed(&self, key: u64, why: String) -> Answer<()> {
         self.ask(|connection| stack::headless_failed(connection, key, why))
-    }
-
-    /// What the stack sent the apps the root spawned since the last call, once it sent some.
-    pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
-        self.ask(stack::forwarded)
     }
 
     pub fn show_children(
@@ -1410,7 +1411,7 @@ pub fn follow<T: 'static>(
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
-/// whose place the root lets go of. It starts afresh as the root reaches another stack, whose
+/// whose place the root lets go of. It stops each app that broke the app protocol. It starts afresh as the root reaches another stack, whose
 /// count of the session's closes starts where it is.
 pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     let mut session_closes = None;
@@ -1429,6 +1430,9 @@ pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64)
                 }
                 session_closes = Some(closing.session_closes);
                 crate::embedded::set_phone(closing.phone_layout);
+                for app in closing.broken {
+                    crate::embedded::broke(app.instance, &app.why);
+                }
                 for editor in closing.editors {
                     let_go(editor.instance, editor.editor);
                 }

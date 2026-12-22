@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use be_sdk_manifest::AppManifest;
 
-use crate::forwarded::Forwarded;
+use crate::served_app::ServedApp;
 use crate::hosting::{HostRunner, Opening};
 use crate::serving::{EditorBlock, FileSaver, InstanceRole, ServedEvent, ServingHost};
 
@@ -379,18 +379,18 @@ impl Headless {
     /// Wants the exporters `keep` keeps and no others, closing those that were open.
     pub fn retain_exporters(
         &mut self,
-        served: &mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+        served: &mut be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
         keep: impl Fn(u64) -> bool,
     ) {
         self.0.retain(|key, headless| {
             if !matches!(headless.kind, Kind::Exporter(_)) || keep(*key) {
                 return true;
             }
-            if let Some(forwarded) = headless
+            if let Some(app) = headless
                 .opened_in
                 .and_then(|instance| served.get_mut(&instance))
             {
-                forwarded.close(EditorInstanceId(*key));
+                app.close(EditorInstanceId(*key));
             }
             false
         });
@@ -430,16 +430,15 @@ impl Headless {
     }
 
     /// Opens the headless editor `key` in the root's `instance`, for the device `client`, in
-    /// the `Forwarded` of that instance among `served` (`make` one for an instance it serves
-    /// nothing in yet): the frames that open it, for the root to send the app.
+    /// the `ServedApp` of that instance among `served` (`make` one for an instance it serves
+    /// nothing in yet).
     pub fn open(
         &mut self,
-        served: &mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+        served: &mut be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
         instance: u64,
         key: u64,
         client: Uuid,
-        catalog: &Arc<crate::serving::AppCatalog>,
-        make: impl FnOnce(&AppManifest) -> Forwarded<InstanceHost>,
+        make: impl FnOnce(&AppManifest) -> ServedApp<InstanceHost>,
     ) -> Result<be_wasm_stack_api::OpenedEditor, String> {
         let Some(headless) = self.0.get_mut(&key) else {
             return Err("the stack wants no headless editor of that key".to_owned());
@@ -447,37 +446,34 @@ impl Headless {
         if headless.opened_in.is_some() {
             return Err("the headless editor is open already".to_owned());
         }
-        let forwarded = served
+        let app = served
             .entry(instance)
             .or_insert_with(|| make(&headless.app));
         // An instance runs one app: another app's editors run in another instance.
-        if forwarded.app_id() != headless.app.identity.id {
+        if app.app_id() != headless.app.identity.id {
             return Err(format!(
                 "the root's instance runs {}, not {}",
-                forwarded.app_id(),
+                app.app_id(),
                 headless.app.identity.id
             ));
         }
-        let frames = match &headless.kind {
-            Kind::Host { host, block } => forwarded.open(
+        match &headless.kind {
+            Kind::Host { host, block } => app.open(
                 EditorInstanceId(key),
                 InstanceRole::Host(*host, *block),
                 client,
-                catalog,
             ),
-            Kind::Exporter(exporter) => forwarded.open_artifact(
+            Kind::Exporter(exporter) => app.open_artifact(
                 EditorInstanceId(key),
                 InstanceRole::Artifact(exporter.editor, exporter.block, exporter.source),
                 &exporter.exporter,
                 &exporter.data,
                 client,
-                catalog,
             ),
-        };
+        }
         headless.opened_in = Some(instance);
         Ok(be_wasm_stack_api::OpenedEditor {
             editor: key,
-            frames,
             name: headless.app.identity.name.clone(),
         })
     }
@@ -490,13 +486,11 @@ impl Headless {
         }
     }
 
-    /// Lets go of what was opened in the root's `instance`, which is gone: its components
-    /// ended with it.
-    pub fn let_go(&mut self, instance: u64) {
-        for headless in self.0.values_mut() {
-            if headless.opened_in == Some(instance) {
-                headless.opened_in = None;
-            }
+    /// Takes in that the headless editor `key`, open, closed: its app stopped, as it is wanted
+    /// still.
+    pub fn closed(&mut self, key: u64) {
+        if let Some(headless) = self.0.get_mut(&key) {
+            headless.opened_in = None;
         }
     }
 }
@@ -508,7 +502,7 @@ pub struct Runner<'a> {
     /// The blocks the editors the instance opened show.
     pub editing: Vec<Uuid>,
     pub headless: &'a mut Headless,
-    pub served: &'a mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+    pub served: &'a mut be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
     /// The last editor the instance opened, whose ids the components' count on from.
     pub last_editor: &'a mut u64,
     pub hosting: &'a Hosting,
@@ -536,7 +530,7 @@ impl HostRunner for Runner<'_> {
                     && headless.opened_in.is_some_and(|instance| {
                         self.served
                             .get(&instance)
-                            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(**key)))
+                            .is_some_and(|app| app.is_open(EditorInstanceId(**key)))
                     })
             })
             .map(|(key, _)| EditorInstanceId(*key))
@@ -585,11 +579,11 @@ impl HostRunner for Runner<'_> {
         let Some(headless) = self.headless.0.remove(&instance.0) else {
             return;
         };
-        if let Some(forwarded) = headless
+        if let Some(app) = headless
             .opened_in
             .and_then(|opened_in| self.served.get_mut(&opened_in))
         {
-            forwarded.close(instance);
+            app.close(instance);
         }
     }
 
@@ -628,7 +622,7 @@ pub struct InstanceArtifact {
 pub fn serve_exporters(
     artifacts: &mut crate::artifacts::Artifacts<InstanceArtifact>,
     headless: &mut Headless,
-    served: &mut be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+    served: &mut be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
 ) {
     let mut keys = std::collections::BTreeSet::new();
     for session in artifacts.sessions_mut() {
@@ -637,17 +631,17 @@ pub fn serve_exporters(
         let opened_in = headless
             .state(session.key())
             .and_then(|(opened_in, _)| opened_in);
-        let Some(forwarded) = opened_in.and_then(|instance| served.get_mut(&instance)) else {
+        let Some(app) = opened_in.and_then(|instance| served.get_mut(&instance)) else {
             continue;
         };
         let editor = EditorInstanceId(session.key());
         for asked in session.take_asked() {
             match asked {
                 Asked::Settings(data) => {
-                    forwarded.artifact_settings(editor, &data);
+                    app.artifact_settings(editor, &data);
                 }
                 Asked::Regenerate(data) => {
-                    forwarded.regenerate_artifact(editor, &data);
+                    app.regenerate_artifact(editor, &data);
                 }
             }
         }
@@ -668,7 +662,7 @@ pub enum Asked {
 /// editors and the apps the root runs them in.
 pub struct ArtifactCx<'a> {
     pub headless: &'a Headless,
-    pub served: &'a be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+    pub served: &'a be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
 }
 
 impl InstanceArtifact {
@@ -730,13 +724,13 @@ impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact 
             self.regenerating = false;
             return ArtifactStatus::Failed("its exporter's app failed".to_owned());
         }
-        let Some(forwarded) = opened_in.and_then(|instance| cx.served.get(&instance)) else {
+        let Some(app) = opened_in.and_then(|instance| cx.served.get(&instance)) else {
             return ArtifactStatus::Starting;
         };
         let editor = EditorInstanceId(self.key);
         // A remake that failed as the source changed, which no one asked for, or the next
         // that worked, reads as an outcome too.
-        let said = forwarded.said(editor);
+        let said = app.said(editor);
         let failure = said.and_then(|said| said.artifact_failure.clone());
         if failure != self.failure {
             self.failure.clone_from(&failure);

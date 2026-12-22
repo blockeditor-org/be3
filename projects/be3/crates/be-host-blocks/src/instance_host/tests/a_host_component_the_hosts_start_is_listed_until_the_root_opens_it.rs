@@ -32,7 +32,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     let mut served = be_lib_stable_hash::HashMap::default();
     let (mut last_editor, hosting) = (4, Hosting::default());
     let make = |app: &AppManifest| {
-        Forwarded::with_host(
+        ServedApp::with_host(
             app,
             InstanceHost::new(
                 0,
@@ -43,7 +43,6 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
             ),
         )
     };
-    let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
 
     let instance = {
         let mut runner = Runner {
@@ -84,12 +83,12 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     );
 
     let opened = headless
-        .open(&mut served, 9, 5, Uuid::nil(), &catalog, make)
+        .open(&mut served, 9, 5, Uuid::nil(), make)
         .expect("the root opens it");
     assert_eq!((opened.editor, opened.name.as_str()), (5, "Counter"));
     assert!(
         headless
-            .open(&mut served, 9, 5, Uuid::nil(), &catalog, make)
+            .open(&mut served, 9, 5, Uuid::nil(), make)
             .is_err()
     );
     let mut runner = Runner {
@@ -158,7 +157,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     drop(runner);
     assert!(
         headless
-            .open(&mut served, 9, elsewhere.0, Uuid::nil(), &catalog, make)
+            .open(&mut served, 9, elsewhere.0, Uuid::nil(), make)
             .is_err(),
         "the root's instance 9 runs the counter"
     );

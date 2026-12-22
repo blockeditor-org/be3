@@ -36,8 +36,7 @@ fn a_child_in_a_dock_tabs_body_is_docked_before_its_editor_is_first_asked_for_sc
         instance: EditorInstanceId(1),
         view: ViewId::MAIN,
         children: vec![tabbed.clone()],
-        occluders: Vec::new(),
-    }];
+        occluders: Vec::new(), after: None, }];
     let docked = docked_children(&placements);
     docks.placed(EditorInstanceId(1), &docked[&EditorInstanceId(1)], None);
     assert!(docks.docked(EditorInstanceId(2)));

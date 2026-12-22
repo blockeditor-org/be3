@@ -59,7 +59,8 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }
-be-sdk-app-host = { path = "../be-sdk-app-host" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 be-host-server = { path = "../be-host-server" }
 be-lib-test-pause = { path = "../be-lib-test-pause" }

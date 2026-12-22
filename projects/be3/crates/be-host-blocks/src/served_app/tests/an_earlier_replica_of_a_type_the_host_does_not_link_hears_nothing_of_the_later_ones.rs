@@ -12,7 +12,7 @@ fn an_earlier_replica_of_a_type_the_host_does_not_link_hears_nothing_of_the_late
     let mut editor = Editor::open(Uuid::new_v4(), CounterContent::CONTENT_TYPE);
     let (block, _) = saved_counter();
     let linked = |editor: &Editor| {
-        editor.forwarded.serving.blocks[&editor.instance]
+        editor.served.serving.blocks[&editor.instance]
             .watched
             .get(&block)
             .map(|link| link.content_type)

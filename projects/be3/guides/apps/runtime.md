@@ -543,18 +543,21 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   opens and serves. be-sdk-root makes these calls, and `saving`, `ask-core` and `make-secret`,
   of that instance (`stack::reach()`, `reach_through`) through `be3:stack`:
   - `editor-of` names the app, once the stack read the block's listing;
-  - `open-editor` opens the editor in it, which the instance does with be-host-blocks'
-    `Forwarded`, whose connection's ops carry be-wasm-ops' `RELAYED_BIT`;
-  - the root's `Wire` sends the instance every frame on those ops and on what the app starts
-    under them (`Wire::take_forwarded`, through `forward`), and relays its answers unread
-    (`forwarded`, `Wire::relay_forwarded`);
+  - the root grants the app an `editor-N` the instance serves (`be3:sandbox`'s
+    `Grant::Sibling`), and `open-editor` has the instance serve the editor over it
+    (be-host-blocks' `ServedApp`, one be-sdk-app-host `EditorWire` an editor);
+  - the root makes the editor in the app (`Wire::open`), which reads the rest over the grant
+    (projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content). No frame of it reaches the
+    root;
+  - closing it, the root lets go of its place at once and takes the grant back once the app
+    answered, on which the instance drops what it held for the editor;
   - what the root shows of an editor's children, what it saw of them and what its docks have
     for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;
     projects/be3/guides/apps/children.md, Under a root).
 
-  An instance the root lets go of, or one that broke the protocol, the stack's instance stops
-  serving after closing its editors (`Forwarded::close_all`), which detach from their blocks'
-  replicas as a closed editor does.
+  The grants of an instance that stops end with it, so its editors detach from their blocks'
+  replicas as closed ones do. An app that breaks the protocol on an editor's grant the stack's
+  instance serves no more and names in `editor-asks`' `broken`, and the root stops it.
 
   What else an app asks of a host the root refuses (`Wire::refuse_unserved`: block calls,
   host services, the network, the shell but `tell`), and it restarts nothing.
@@ -565,11 +568,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   down owes its hello or its going and wants a frame by `FRAME_TIMEOUT`; one
   that runs and draws owes a frame due or in flight, and wants one at once
   while one is due or it animates, or when its pacing says; one with no
-  surface or that closed wants and owes nothing. What the stack's instance forwards
-  an app (`be3:stack`'s `forwarded`: a screen it asked anew, an answer) is a frame
-  due, as `Run::send_for_frame`'s messages are, so the root owes it until the
-  app draws it: a host waiting for its root to settle never ends between the
-  relay and the app's own `FrameNeeded`. A `FrameNeeded` heard later
+  surface or that closed wants and owes nothing. A `FrameNeeded` heard later
   in the same step, after the frame was done, is not in `frame-done`: be-root
   compares `Embedding::wants` after every step with what its apps wanted when
   its last frame was done, and wakes its host when they want a frame sooner or

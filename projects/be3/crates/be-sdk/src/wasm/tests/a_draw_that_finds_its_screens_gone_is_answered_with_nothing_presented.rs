@@ -41,13 +41,15 @@ fn a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented() {
         .expect("the screens are taken in");
 
     let mut host = Wire::default();
-    host.app_call(AppCall::Draw {
-        now_micros: 1,
-        wall_micros: 1,
-        seen: true,
-    });
-    host.app_call(AppCall::Screens(Vec::new()));
-    host.app_call(AppCall::Configure(2));
+    host.send([
+        AppCall::Draw {
+            now_micros: 1,
+            wall_micros: 1,
+            seen: true,
+        },
+        AppCall::Screens(Vec::new()),
+        AppCall::Configure(2),
+    ]);
     let mut sent = Vec::new();
     executor
         .step(host.take_outbound(), &mut sent)

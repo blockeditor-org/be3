@@ -37,9 +37,8 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     let mut session = InstanceArtifact::new(7, Arc::clone(&app), exporter);
     let mut headless = Headless::default();
     let mut served = be_lib_stable_hash::HashMap::default();
-    let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
     let make = |app: &be_sdk_manifest::AppManifest| {
-        Forwarded::with_host(
+        ServedApp::with_host(
             app,
             InstanceHost::new(
                 0,
@@ -52,13 +51,13 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     };
     session.want(&mut headless);
     headless
-        .open(&mut served, 9, 7, Uuid::nil(), &catalog, make)
+        .open(&mut served, 9, 7, Uuid::nil(), make)
         .expect("the root opens it");
     assert_eq!(headless.state(7), Some((Some(9), false)));
 
-    // The root's instance goes, as `StackEditors::let_go` lets go of it.
+    // The root's instance goes, which ends the grant its editor is served by.
     served.remove(&9);
-    headless.let_go(9);
+    headless.closed(7);
     assert_eq!(headless.state(7), Some((None, false)), "starting again");
     assert_eq!(headless.listed().len(), 1, "still wanted");
     assert!(matches!(
@@ -73,20 +72,14 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     ));
 
     headless
-        .open(&mut served, 10, 7, Uuid::nil(), &catalog, make)
+        .open(&mut served, 10, 7, Uuid::nil(), make)
         .expect("the root opens it in its next instance");
     assert_eq!(headless.state(7), Some((Some(10), false)));
-    assert!(
-        served
-            .get(&10)
-            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(7)))
-    );
+    assert!(served[&10].serves(EditorInstanceId(7)));
     headless.retain_exporters(&mut served, |_| false);
     assert!(headless.listed().is_empty());
     assert!(
-        !served
-            .get(&10)
-            .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(7))),
+        !served[&10].serves(EditorInstanceId(7)),
         "closed where it runs now"
     );
 }

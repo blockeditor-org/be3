@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked() {
     let mut editing = Editing::open();
-    assert!(!editing.wire.listens(INSTANCE));
+    assert!(!editing.holding.wire.listens());
     editing.happens(EditorEvent::ChildFocused(ChildId(1)));
     editing.happens(reveal("before"));
     editing.happens(EditorEvent::Dismiss);
@@ -26,11 +26,11 @@ fn an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked() {
 
     editing.asks();
     assert!(
-        editing.wire.listens(INSTANCE),
+        editing.holding.wire.listens(),
         "it took all that happened and waits for more"
     );
     editing.happens(EditorEvent::CommitCreation);
-    assert!(!editing.wire.listens(INSTANCE));
+    assert!(!editing.holding.wire.listens());
     assert!(editing.answers().is_empty(), "it has yet to answer");
     assert_eq!(editing.took.take(), [vec![EditorEvent::CommitCreation]]);
     assert_eq!(

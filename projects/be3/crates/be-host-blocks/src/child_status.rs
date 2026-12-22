@@ -9,7 +9,7 @@ use be_sdk_manifest::EditorManifest;
 use be_wasm_stack_api::{Shown, ShownChild, ShownPreview};
 use uuid::Uuid;
 
-use crate::forwarded::Forwarded;
+use crate::served_app::ServedApp;
 use crate::serving::ServingHost;
 
 /// Said of a child the root shows nothing of and gave no reason for: one whose editor is still
@@ -19,11 +19,11 @@ pub const CHILD_OPENING: &str = "the block's editor is opening";
 /// What the host knows of a child beside what the root says of it.
 pub struct ChildFacts<'a, H: ServingHost + Default> {
     /// The editor showing it, once open: its manifest, the block it shows (none for a dialog),
-    /// and the `Forwarded` serving it with its id there.
+    /// and the `ServedApp` serving it with its id there.
     pub shown: Option<(
         &'a EditorManifest,
         Option<Uuid>,
-        &'a Forwarded<H>,
+        &'a ServedApp<H>,
         EditorInstanceId,
     )>,
     /// Until it is open, the editor that will show it, which says how it is placed (its
@@ -88,7 +88,7 @@ pub fn child_status<H: ServingHost + Default>(
         .or_else(|| (!available).then(|| CHILD_OPENING.to_owned()));
     let mut state = facts
         .shown
-        .and_then(|(_, _, forwarded, editor)| forwarded.said(editor))
+        .and_then(|(_, _, app, editor)| app.said(editor))
         .cloned()
         .unwrap_or_default();
     // Placed to fit its content, the size it wants is the room that took.
@@ -117,11 +117,11 @@ pub fn child_status<H: ServingHost + Default>(
             Some(Shown::Dialog(shown)) if shown.done => Some(DialogAnswer::Accepted),
             _ => facts
                 .shown
-                .and_then(|(_, _, forwarded, editor)| forwarded.answer(editor)),
+                .and_then(|(_, _, app, editor)| app.answer(editor)),
         },
         picked: facts
             .shown
-            .and_then(|(_, _, forwarded, editor)| forwarded.picked(editor)),
+            .and_then(|(_, _, app, editor)| app.picked(editor)),
         title: None,
         icon: None,
         group: None,

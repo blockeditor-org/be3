@@ -3,7 +3,7 @@
 //! `BlockStore`. A host keeps its content, its scope and its permissions in its store; the
 //! dispatcher keeps the protocol: which call is which, a watch's latest value and what it was last
 //! answered, and which replica a frame is sent to. The wire holds each watch's `next` and each
-//! replica's stream (`crate::wire::Wire`).
+//! replica's stream (`crate::editor_wire::EditorWire`).
 
 use std::collections::BTreeMap;
 
@@ -286,7 +286,7 @@ pub trait BlockStore {
 #[derive(Debug, PartialEq)]
 pub enum Reply {
     Answer(OpId, Outcome),
-    /// A frame sent to a replica, taken in (`Wire::accepted`).
+    /// A frame sent to a replica, taken in (`EditorWire::accepted`).
     Accepted(OpId),
 }
 
@@ -297,7 +297,7 @@ pub struct Dispatched {
     pub changed: bool,
 }
 
-/// Dispatches one `be3:blocks` call `instance` made (`Heard::Blocks`) to `store`.
+/// Dispatches one `be3:blocks` call `instance` made (`EditorHeard::Blocks`) to `store`.
 pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: Call) -> Dispatched {
     if let Err(error) = store.admit(instance, &mut call) {
         let (op, outcome) = call.refuse(error);
@@ -481,7 +481,7 @@ fn watch(
 }
 
 /// Forgets the watch or replica `op` the editor dropped, which its wire has answered
-/// (`Heard::Ended`). Whether it was one.
+/// (`EditorHeard::Ended`). Whether it was one.
 pub fn ended(store: &mut impl BlockStore, op: OpId) -> bool {
     let Some(instance) = store.holder(op) else {
         return false;
@@ -508,8 +508,8 @@ pub fn ended(store: &mut impl BlockStore, op: OpId) -> bool {
     true
 }
 
-/// The answers to the watches in `waiting` (`Wire::waiting`) that have a value they were not
-/// answered yet, for `Wire::answer_watch`.
+/// The answers to the watches in `waiting` (`EditorWire::waiting`) that have a value they were not
+/// answered yet, for `EditorWire::answer_watch`.
 pub fn answers(store: &mut impl BlockStore, waiting: &[OpId]) -> Vec<(OpId, Vec<u8>)> {
     let mut answers = Vec::new();
     for op in waiting {

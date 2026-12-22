@@ -40,7 +40,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
         "made in the real block"
     );
 
-    editor.forwarded.shell_told(
+    editor.served.shell_told(
         editor.instance,
         vec![
             ShellMessage::Copying(1),
@@ -72,7 +72,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
         [copy, elsewhere],
         "a relayed copy names the real blocks"
     );
-    let picked = editor.forwarded.picked(editor.instance);
+    let picked = editor.served.picked(editor.instance);
     assert_eq!(
         picked
             .and_then(Result::ok)
