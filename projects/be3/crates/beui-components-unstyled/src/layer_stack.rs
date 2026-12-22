@@ -505,11 +505,7 @@ pub fn Overlay(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let open = create_memo(move || open.get());
-    // On its way out it takes no input and covers nothing, so a press goes to what it lands on.
-    let policy = create_memo(move || match open.get() {
-        true => policy.get(),
-        false => LayerPolicy::Inert,
-    });
+    let policy = create_memo(move || policy.get());
     let level = create_memo(move || level.get());
     let dismissable = create_memo(move || dismissable.get());
     let presence = OverlayPresence::new(
@@ -526,6 +522,11 @@ pub fn Overlay(
         if !shown.get() {
             untrack(|| presence.prune());
         }
+    });
+    // On its way out it takes no input and covers nothing, so a press goes to what it lands on.
+    let holds = create_memo(move || match shown.get() && !open.get() {
+        true => LayerPolicy::Inert,
+        false => policy.get(),
     });
     let held = NodeRef::new();
     let reports = use_layer(
@@ -544,8 +545,8 @@ pub fn Overlay(
             anchor={anchor}
             placement={placement}
             bounds={bounds}
-            inert_below={move || policy.get().inert_below()}
-            takes_input={move || policy.get().takes_input()}
+            inert_below={move || holds.get().inert_below()}
+            takes_input={move || holds.get().takes_input()}
             level={level}
             contains_focus={contains_focus}
             shown_in={shown_in}
