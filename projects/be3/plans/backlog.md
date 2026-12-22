@@ -29,6 +29,14 @@ Fixed items are removed as they land.
   when: that test is written and the move goes through, while the block's later commits still wait
   with the refused one.
 
+## 59. The clipboard
+
+- **A copy in the root's own UI beside an editor's still rendering.** Copies are ordered among
+  the stack's editors (be-host-blocks' `Services::copying`), but the root puts its own on the
+  clipboard itself, so an editor's copy started before it and rendered after it takes its place.
+  Done when: whichever was started last is what the clipboard holds, with a test copying in the
+  root's UI while an editor's copy renders.
+
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.

@@ -15,7 +15,7 @@ use be_sdk_api::{
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
-    calls::{AppCall, EditorCall, Heard},
+    calls::{AppCall, EditorAnswer, EditorCall, Heard},
     wire::{Service, Wire},
 };
 use be_sdk_beui::FromEditor;
@@ -165,6 +165,7 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     )>,
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
+    answers: Vec<EditorAnswer>,
     fetches: crate::fetches::Fetches,
     wakes: Arc<Wakes>,
     clock: std::time::Duration,
@@ -563,6 +564,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             revision_previews: BTreeMap::new(),
             preview_asks: Vec::new(),
             closed_previews: Vec::new(),
+            answers: Vec::new(),
             fetches: crate::fetches::Fetches::default(),
             wakes,
             clock: std::time::Duration::ZERO,
@@ -728,6 +730,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn regenerate(&mut self, data: Vec<u8>) {
         self.tell(vec![EditorEvent::RegenerateArtifact(data)]);
         self.run();
+    }
+
+    /// What the editor answered of what the host asked it (`regenerate`).
+    pub fn take_answers(&mut self) -> Vec<EditorAnswer> {
+        std::mem::take(&mut self.answers)
     }
 
     pub fn set_draft(&mut self, data: Vec<u8>) {
@@ -1614,6 +1621,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 return;
             }
             Heard::Shell(call) => call,
+            Heard::Answer(_, answer) => {
+                self.answers.push(answer);
+                return;
+            }
             // The app's session runs in process (`HeadlessApp`), which takes its hello, frames and
             // the rest without the wire; nothing else reaches the test.
             Heard::Hello(_)
@@ -1624,7 +1635,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             | Heard::Presented(_)
             | Heard::ShutDown
             | Heard::Unanswered(_)
-            | Heard::Answer(..)
             | Heard::Paintings(_)
             | Heard::Unwatch(..) => return,
         };
@@ -1675,7 +1685,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// The `format` item of each copy that has one.
     pub fn take_copied(&mut self, format: &str) -> Vec<be_sdk_api::ClipItem> {
         self.take_shell_messages(|call| match call {
-            ShellMessage::Copy(items) => items.iter().find(|item| item.format == format).cloned(),
+            ShellMessage::Copy(copied) => copied
+                .items
+                .iter()
+                .find(|item| item.format == format)
+                .cloned(),
             _ => None,
         })
     }

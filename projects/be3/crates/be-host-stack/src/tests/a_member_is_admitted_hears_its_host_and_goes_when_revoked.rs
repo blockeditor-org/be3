@@ -13,8 +13,9 @@ fn queued_until(
 
 /// While this device holds a hosted block's lease, a member that speaks on its host channel is
 /// admitted once the handshake and its first message check (projects/be3/guides/blocks/hosted.md, "Hosting"):
-/// the host component hears it join with its account and level, and what it says; what the
-/// component tells it reaches it sealed on its channel; and once its grant is revoked it goes.
+/// the host component hears it join with its account and level, and what it says, and join again
+/// as it asks for the state with an empty message; what the component tells it reaches it sealed
+/// on its channel; and once its grant is revoked it goes.
 #[test]
 fn a_member_is_admitted_hears_its_host_and_goes_when_revoked() {
     let harness = Harness::start();
@@ -82,21 +83,30 @@ fn a_member_is_admitted_hears_its_host_and_goes_when_revoked() {
         (channel, joined.client)
     });
 
+    let joined = MemberEvent::Joined(JoinedMember {
+        member,
+        account: player.account().into_bytes(),
+        level: be_sdk_api::AccessLevel::Join,
+    });
     let heard = queued_until("heard the player join", block, |events| events.len() >= 2);
     assert_eq!(
         heard,
         vec![
-            MemberEvent::Joined(JoinedMember {
-                member,
-                account: player.account().into_bytes(),
-                level: be_sdk_api::AccessLevel::Join,
-            }),
+            joined.clone(),
             MemberEvent::Said(MemberSaid {
                 member,
                 payload: b"move north".to_vec(),
             }),
         ]
     );
+
+    let asks = channel.seal(&[]);
+    player
+        .runtime
+        .block_on(peer.connection().send_host(block, None, asks))
+        .expect("the empty message goes");
+    let heard = queued_until("heard it ask", block, |events| !events.is_empty());
+    assert_eq!(heard, [joined], "an empty message asks for the state");
 
     tell_member(block, member, b"you see a door".to_vec());
     let told = player.runtime.block_on(async {

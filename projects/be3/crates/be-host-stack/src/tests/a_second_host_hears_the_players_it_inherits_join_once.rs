@@ -1,54 +1,9 @@
 use super::*;
 
+use crate::testing::next_hosted;
+
 use be_block_client::Event;
 use be_sdk_api::blocks::{JoinedMember, MemberEvent, MemberSaid};
-
-/// The next message on `block`'s host channel that `events` hear.
-async fn next_hosted(
-    events: &mut tokio::sync::broadcast::Receiver<Event>,
-    block: Uuid,
-) -> (u64, Vec<u8>) {
-    loop {
-        match events.recv().await {
-            Ok(Event::Hosted {
-                block: of,
-                from,
-                payload,
-                ..
-            }) if of == block => return (from, payload),
-            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-            Err(closed) => panic!("the events ended: {closed}"),
-        }
-    }
-}
-
-/// Joins `block`'s session as `host`, an editor, claiming its lease if `claim`, and answers
-/// what it hears there.
-fn join_as_editor(
-    host: &Member,
-    block: Uuid,
-    claim: bool,
-) -> tokio::sync::broadcast::Receiver<Event> {
-    let peer = &host.peer;
-    let organization = peer.organization();
-    host.runtime.block_on(async {
-        let events = peer.connection().subscribe();
-        peer.refresh_keys(None)
-            .await
-            .expect("the host's keys arrive");
-        peer.connection()
-            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
-            .await
-            .expect("the host joins");
-        if claim {
-            peer.connection()
-                .claim(block)
-                .await
-                .expect("the host claims the lease");
-        }
-        events
-    })
-}
 
 /// When the lease passes to this device, its host component inherits the players another
 /// device hosted: each comes to it only by a handshake of its own, and the component hears it
@@ -80,7 +35,7 @@ fn a_second_host_hears_the_players_it_inherits_join_once() {
     );
     flush_and_send();
     assert_eq!(status().error, None);
-    let mut first_events = join_as_editor(&first, block, true);
+    let mut first_events = first.join_as_editor(block, true);
 
     // The player joins and is admitted by the first host.
     let peer = &player.peer;

@@ -266,7 +266,8 @@ impl<H: ServingHost> Store<'_, H> {
                     entry.joined
                         && matches!(entry.role, InstanceRole::Editor(_, own) if own.id == block)
                 });
-                if !joined {
+                // An empty one is the platform's, which asks for the block's state.
+                if !joined || payload.is_empty() {
                     return Err(OpError::Denied);
                 }
                 be_host_stack::tell_host(block, payload);

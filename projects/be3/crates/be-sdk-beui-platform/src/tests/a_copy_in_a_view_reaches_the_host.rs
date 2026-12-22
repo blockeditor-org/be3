@@ -19,7 +19,7 @@ fn a_copy_in_a_view_reaches_the_host() {
         .take_told()
         .into_iter()
         .filter_map(|message| match message {
-            be_sdk_api::shell_types::ShellMessage::Copy(items) => Some(items),
+            be_sdk_api::shell_types::ShellMessage::Copy(copied) => Some(copied.items),
             _ => None,
         })
         .collect();

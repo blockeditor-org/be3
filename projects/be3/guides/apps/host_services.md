@@ -368,7 +368,8 @@ naming the root's instance its editor runs in and the app the stack opened the
 editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard (`host.copy`; an
-editor renders every representation as it copies, `Clip::rendered_latest`), a file picked or
+editor renders every representation as it copies, `Clip::rendered`, and of the copies
+editors started only the last reaches the clipboard, `Services::copying`), a file picked or
 saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
 editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, of
 which an editor makes a block of the type that takes it with
@@ -385,8 +386,10 @@ the instance, as it does a published call's (`FileAsk::app`), and refuses one
 for an instance it runs no app in; the platforms' dialogs take no title from it
 yet, and an answer reaches only the root it was asked for (be-host's
 `root::file_dialogs`). Nothing an editor asks piles up: a second pick or save
-of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link or
-a copy takes the place of its last not yet asked, at most
+of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link
+takes the place of its last not yet asked, a copy that of every editor's started
+before it (`shell-message.copying`, sent as it starts, since one with a
+representation still to render arrives later), at most
 `MAX_SERVICE_REQUESTS` calls wait on each side (past it the instance's asks
 wait in its queue, the oldest dropped, a dialog among them refused, and the root
 refuses a call), and a root that stops takes its instance's calls with it. An
@@ -560,7 +563,9 @@ one message at a time, and one the server holds back (`slow-down`) is sent
 again, the same bytes, before any after it. An editor open on a block whose
 access falls to Join, or rises from it, is closed at the app and opened again
 as the other kind, so a participant that falls to Join handshakes as a member.
-One just opened hears first who hosts now (`be_host_stack::channel_host`).
+One that comes while the channel is open hears it open
+(`be_host_stack::channel_host`), and the host is asked for the block's state for it:
+the component hears `joined` of the member again (projects/be3/guides/blocks/hosted.md).
 In be-sdk-beui, `Editor::joined`, `Editor::on_channel` and `Editor::tell_host`.
 
 ## Workers
@@ -592,7 +597,9 @@ the editor reads in order from its `editor-events-watch` and whose place in
 (host: `Serving` makes an `Outbound::Event`, which `Wire::event` puts on the watch;
 guest: be-sdk's `Shared::happened`). One that asks the editor to do something is
 answered with a call of `shell`, which `Wire` takes only while the editor owes it
-(`wire/events.rs`). What is so of an editor now, and a later value
+(`wire/events.rs`): the editor reads on while it works, a newer
+`regenerate-artifact` takes the place of the one before, and only the editor or
+its watch ending refuses what was asked. What is so of an editor now, and a later value
 replaces, is a field: of `editor-context` where the host says it (`Serving::tell` builds one,
 `EditorSession::set_context` hands the editor what differs), of `editor-state` or a view's
 `view-state` where the editor does (`EditorSession::said` builds one, sent in the layout commit

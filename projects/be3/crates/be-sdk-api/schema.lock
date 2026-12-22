@@ -502,6 +502,10 @@ struct ContactsContactsWatchNewArgs
 
 struct ContactsContactsWatchNextArgs
 
+struct CopiedItems
+  1 copy
+  2 items
+
 enum CreationProgress
   1 Options
   2 Working
@@ -2151,6 +2155,7 @@ struct ShareLink
 struct ShellArtifactRegeneratedArgs
   1 instance
   2 outcome
+  3 settings
 
 struct ShellBlockTypesWatchNewArgs
 
@@ -2208,6 +2213,7 @@ enum ShellMessage
   25 retired ArtifactFailed
   26 ReportFailure
   27 RunAction
+  28 Copying
 
 struct ShellTellArgs
   1 instance

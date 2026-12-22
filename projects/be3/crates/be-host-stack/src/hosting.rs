@@ -141,12 +141,12 @@ fn queue(shared: &mut Shared, block: Uuid, news: MemberNews) {
     shared.seen.member_news.push(block, news);
 }
 
-/// Tells the host component what `member` said, unless it is too far behind to: then the
-/// member's channel breaks (it handshakes again), and it hears the member go.
-fn said(shared: &mut Shared, block: Uuid, member: ClientId, payload: Vec<u8>) {
+/// Tells the host component `news` of what `member` sent, unless it is too far behind to: then
+/// the member's channel breaks (it handshakes again), and it hears the member go.
+fn heard_of(shared: &mut Shared, block: Uuid, member: ClientId, news: MemberNews) {
     match shared.member_news.full(block) {
         true => drop_member(shared, block, member),
-        false => queue(shared, block, MemberNews::Said { member, payload }),
+        false => queue(shared, block, news),
     }
 }
 
@@ -412,7 +412,11 @@ fn hosted(
                 channels.insert(from, Member::Admitted(Box::new(admitted), admit));
                 queue(held, block, news);
                 if !said.is_empty() {
-                    self::said(held, block, from, said);
+                    let news = MemberNews::Said {
+                        member: from,
+                        payload: said,
+                    };
+                    heard_of(held, block, from, news);
                 }
                 return;
             }
@@ -421,8 +425,17 @@ fn hosted(
         },
         Some(Member::Admitted(mut admitted, admit)) => match admitted.channel.open(payload) {
             Ok(said) => {
+                // An empty message asks for the block's state, as the one that confirms a channel
+                // does: another editor of the member's came to it.
+                let news = match said.is_empty() {
+                    true => joined(from, &admitted),
+                    false => MemberNews::Said {
+                        member: from,
+                        payload: said,
+                    },
+                };
                 channels.insert(from, Member::Admitted(admitted, admit));
-                self::said(held, block, from, said);
+                heard_of(held, block, from, news);
                 return;
             }
             // Out of place or forged: the channel is broken, and what came is most likely the

@@ -1,6 +1,7 @@
 //! What a pass opens an instance with and tells it (`Serving::tell`).
 
 use be_lib_stable_hash::HashMap;
+use be_sdk_api::blocks::ChannelEvent;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
     EditorContext, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
@@ -19,8 +20,8 @@ pub struct Telling {
     pub client: (Uuid, Uuid, Uuid),
     pub graph_moved: bool,
     pub contacts_moved: bool,
-    /// Whether it, and every other editor here that joins its block's host channel, took what
-    /// happened before, so what the channel carried since is taken for it.
+    /// Whether it took what happened before, and so is told what its block's host channel carried
+    /// since.
     pub listening: bool,
 }
 
@@ -32,7 +33,7 @@ impl Serving {
         &mut self,
         host: &impl ServingHost,
         telling: Telling,
-        channel_news: &mut HashMap<Uuid, Vec<be_sdk_api::blocks::ChannelEvent>>,
+        channel_news: &mut HashMap<Uuid, Vec<ChannelEvent>>,
         out: &mut Vec<Outbound>,
     ) {
         let Telling {
@@ -190,28 +191,26 @@ impl Serving {
             }
         }
         // A Join member hears its block's host channel open, close and carry what the host
-        // says; one just opened hears first who hosts now.
+        // says. For one that comes while it is open, or fell behind, it opens there, and the host
+        // is asked for the state.
         if let InstanceRole::Editor(_, block) = blocks.role
             && blocks.joined
         {
-            if fresh && let Some(hosted_by) = be_host_stack::channel_host(block.id) {
-                out.push(Outbound::Event(
-                    instance,
-                    EditorEvent::Channel(be_sdk_api::blocks::ChannelEvent::Open(
-                        hosted_by.into_bytes(),
-                    )),
-                ));
+            let events = channel_news
+                .entry(block.id)
+                .or_insert_with(|| be_host_stack::take_channel_events(block.id));
+            for event in events.iter() {
+                blocks.channel.hear(event.clone());
             }
             if listening {
-                let events = channel_news
-                    .entry(block.id)
-                    .or_insert_with(|| be_host_stack::take_channel_events(block.id));
-                for event in events.iter() {
-                    out.push(Outbound::Event(
-                        instance,
-                        EditorEvent::Channel(event.clone()),
-                    ));
+                for event in blocks.channel.take() {
+                    out.push(Outbound::Event(instance, EditorEvent::Channel(event)));
                 }
+            }
+            if let Some(hosted_by) = be_host_stack::channel_host(block.id)
+                && blocks.channel.follow(hosted_by)
+            {
+                be_host_stack::tell_host(block.id, Vec::new());
             }
         }
         blocks.offer_blocks(scope);
