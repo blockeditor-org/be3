@@ -73,9 +73,7 @@ pub fn TextContextMenu(
     view! {
         <ContextMenu
             disabled={off}
-            toolbar_at
-            opens_on_hold=false
-            on_toolbar_close={move || requested.set(None)}
+            toolbar_at={Binding::new(toolbar_at, move |at| open.call(at))}
             items={view! {
                 <ForEach value={actions}>|action: MenuAction|
                     <MenuItem

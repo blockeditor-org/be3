@@ -5,6 +5,7 @@ use be_sdk::{EditorInstanceId, FrameSpec, Input, Module};
 use be_sdk_beui_platform_api::Report;
 use beui::Event;
 use beui::NodeId;
+use beui::PointerButton;
 use beui::native::with_reactive_scope;
 use beui::reactive::*;
 use beui::styled;
@@ -104,6 +105,18 @@ fn one_anchored(surface: &mut Driver<ModuleRunner>, region: &ShownView) -> Frame
         .frame_opened(std::slice::from_ref(region))
         .pop()
         .expect("one view framed gets one frame")
+}
+
+/// Presses and lets go of the secondary button at `at`, in `region`'s points.
+fn press_secondary(surface: &mut Driver<ModuleRunner>, region: &ShownView, at: Pos2) {
+    let button = |pressed| Input::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+    };
+    for input in [Input::PointerMoved(at), button(true), button(false)] {
+        surface.input(region, &be_sdk::TimedInput::from(input), None);
+    }
 }
 
 fn one(surface: &mut Driver<ModuleRunner>, region: &ShownView) -> Frame {

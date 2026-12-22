@@ -89,7 +89,7 @@ pub use anchored::{Anchored, PopupContent, PopupHandle, SheetWhen};
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
-pub use be_lib_rank::{fuzzy_score, rank, substring_score};
+pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
@@ -109,7 +109,7 @@ pub use color_wheel::{
 };
 pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
 pub use command_palette::{
-    CommandPalette, CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore,
+    CommandPalette, CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems,
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{
@@ -143,9 +143,9 @@ pub use layer_stack::{
 pub use link::{Link, LinkApi, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
-    MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuMark, MenuNodes,
-    MenuPanel, MenuPanelApi, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles, SUBMENU_DELAY,
-    SUBMENU_GRACE,
+    GRID_COLUMNS, MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuMark,
+    MenuNodes, MenuPanel, MenuPanelApi, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles,
+    SUBMENU_DELAY, SUBMENU_GRACE,
 };
 pub use menu_popup::{Menu, MenuPopup};
 pub use menu_trigger::MenuTrigger;

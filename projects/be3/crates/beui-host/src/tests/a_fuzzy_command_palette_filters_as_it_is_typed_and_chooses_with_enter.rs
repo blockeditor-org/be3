@@ -26,7 +26,6 @@ fn a_fuzzy_command_palette_filters_as_it_is_typed_and_chooses_with_enter() {
             <CommandPalette
                 open
                 items={PaletteItems::list(items)}
-                score={PaletteItem::fuzzy_score as PaletteScore}
                 id="programs"
                 on_choose={move |key: String| heard.update(|heard| heard.push(format!("choose {key}")))}
             />

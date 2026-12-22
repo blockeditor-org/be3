@@ -43,28 +43,24 @@ impl ToolbarRoot {
 
 /// The root of a menu that opens over what it builds, on a secondary press (at the pointer)
 /// or, with the focus inside it or on the control it belongs to, on Shift+F10 or the Menu key
-/// (beneath it); Ctrl or Alt with either is left alone. It writes `at` (the press, or `None`
-/// beneath) and then `open`; an owner opens it the same way. Among what it builds is a
-/// `MenuPopup`, whose keys are its `MenuPanel`'s.
+/// (beneath it); Ctrl or Alt with either is left alone. Among what it
+/// builds is a `MenuPopup`, whose keys are its `MenuPanel`'s.
 ///
-/// `toolbar_at` asks for a toolbar over what is selected there, a [`MenuToolbar`] among what it
-/// builds, and `on_toolbar_close` takes that back.
+/// Over a text with a selection it is given `toolbar_at`: where a toolbar is asked for, the
+/// [`MenuToolbar`] among what it builds, and written `None` as that closes. A finger held on the
+/// text selects then, rather than opening the menu.
 #[component]
 pub fn ContextMenu(
     #[prop(default = ComponentRef::new())] api: ComponentRef<ContextMenuApi>,
     items: Children<MenuItem>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
-    #[prop(default = None)] toolbar_at: Prop<Option<Rect>>,
-    #[prop(default = true)] opens_on_hold: bool,
-    on_toolbar_close: Callback<()>,
+    toolbar_at: Option<Binding<Option<Rect>>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let root = MenuRoot::new(items, open, at);
+    let (open, at) = (create_signal(false), create_signal(None));
+    let root = MenuRoot::new(items, open.into(), at.into());
     let (holder, focusing) = (root.anchor, root.focusing);
-    // A menu opened by its owner focuses, as one opened by a press or a key does; only the
-    // toolbar's More leaves the focus where it was.
+    // Only a menu the toolbar's More opened leaves the focus where it was.
     create_effect(move || {
         if !open.get() {
             untrack(|| focusing.set(true));
@@ -95,7 +91,10 @@ pub fn ContextMenu(
         },
     );
     let placed = Placed::new();
-    let toolbar_at = create_memo(move || toolbar_at.get());
+    let opens_on_hold = toolbar_at.is_none();
+    let selected = toolbar_at.unwrap_or(Binding::new(None, Callback::empty()));
+    let on_toolbar_close = Callback::new(move |()| selected.set(None));
+    let toolbar_at = create_memo(move || selected.get());
     let shown = create_memo(move || {
         placed.any() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
     });

@@ -434,6 +434,9 @@ pub fn dismiss_layer(overlay: NodeId, reason: Dismiss) {
     stack().asked(overlay, reason);
 }
 
+/// How far a beak reaches from the edge of its card to what it points at.
+pub const BEAK: f32 = 10.0;
+
 /// The base `Overlay` with the layer policy deciding its dismissal: Escape with the focus in it, back,
 /// and a press outside it (not on its `trigger`) reach `on_dismiss` as the policy says
 /// (projects/be3/guides/beui/overlays.md, Dismissing). Without `on_dismiss`, or with `dismissable` false, it
@@ -455,7 +458,7 @@ pub fn Overlay(
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     pointer: Option<NodeRef>,
-    #[prop(default = 0.0)] beak: Prop<f32>,
+    #[prop(default = false)] beak: Prop<bool>,
     open: Prop<bool>,
     #[prop(default = true)] dismissable: Prop<bool>,
     on_dismiss: Callback<Dismiss>,
@@ -504,7 +507,7 @@ pub fn Overlay(
             shown_in={shown_in}
             trigger={trigger}
             pointer={pointer}
-            beak={beak}
+            beak={move || match beak.get() { true => BEAK, false => 0.0 }}
             open={shown}
             on_escape={reports.on_escape}
             on_press_outside={reports.on_press_outside}

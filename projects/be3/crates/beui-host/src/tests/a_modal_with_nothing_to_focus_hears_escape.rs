@@ -22,9 +22,9 @@ fn a_modal_with_nothing_to_focus_hears_escape() {
                         focus_request={aimed}
                         on_click={move || open.set(true)}
                     />
-                    <Modal open={open} on_dismiss={move || dismissed.update(|n| *n += 1)}>
+                    <Fullscreen open={open} on_dismiss={move || dismissed.update(|n| *n += 1)}>
                         <Text color=Color32::WHITE>"Nothing here takes the focus"</Text>
-                    </Modal>
+                    </Fullscreen>
                 </List>
             </Popover>
         }

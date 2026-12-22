@@ -6,14 +6,13 @@ use crate::styled::*;
 fn a_context_menu_is_built_only_while_it_is_open_or_leaving() {
     let _root = crate::reactive::RootScope::new();
     let region = NodeRef::new();
-    let open = create_signal(false);
     let (document, [menu]) = toolbar_of(move || {
         let items = view! {
             <unstyled::MenuItem label="Rename" />
             <unstyled::MenuItem label="Delete" />
         };
         [view! {
-            <ContextMenu items open>
+            <ContextMenu items>
                 <MenuRegion @node_ref=&region />
             </ContextMenu>
         }]
@@ -31,10 +30,9 @@ fn a_context_menu_is_built_only_while_it_is_open_or_leaving() {
     for time in ["first", "second"] {
         let pos = harness.center(region.get());
         press_secondary(&mut harness, pos);
-        assert!(open.get_untracked());
         assert!(built(&harness), "opened the {time} time, its menu is built");
 
-        with_installed(harness.document_mut(), |_| open.set(false));
+        harness.key(Key::Escape, Modifiers::NONE);
         harness.settle();
         assert!(!built(&harness), "and closed again, it is dropped");
     }
@@ -42,10 +40,9 @@ fn a_context_menu_is_built_only_while_it_is_open_or_leaving() {
     // Opened again before its close has finished, it stays built.
     let pos = harness.center(region.get());
     press_secondary(&mut harness, pos);
-    with_installed(harness.document_mut(), |_| open.set(false));
+    harness.key(Key::Escape, Modifiers::NONE);
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| open.set(true));
-    harness.frame(Vec::new());
+    press_secondary(&mut harness, pos);
     assert!(built(&harness), "reopened as it closes, its menu is built");
     harness.settle();
     assert!(

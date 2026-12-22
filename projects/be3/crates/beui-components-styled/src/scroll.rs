@@ -101,9 +101,6 @@ pub fn Scroll(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::ScrollApi>,
     #[prop(default = 0.0)] offset: Prop<f32>,
     #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
-    /// Offsets a fling and a release settle on (`unstyled::Scroll`'s `snaps`).
-    #[prop(default = Vec::new())]
-    snaps: Prop<Vec<f32>>,
     #[prop(default = false)] fit: bool,
     #[prop(default = None)] max_length: Prop<Option<Size>>,
     #[prop(default = false)] follow_end: Prop<bool>,
@@ -127,7 +124,6 @@ pub fn Scroll(
             api
             offset
             direction
-            snaps
             fit={fit || bounded}
             follow_end
             on_change
@@ -158,11 +154,7 @@ pub fn Scroll(
 /// its ends and fading toward an edge with more past it, its focus ring, its bar over its far
 /// edge and its autoscroll marker.
 #[component]
-pub(crate) fn ScrollFace(
-    scroll: ScrollHandle,
-    #[prop(default = true)] bar: bool,
-    children: Child,
-) -> NodeId {
+fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
     let ScrollHandle {
         position,
         direction,
@@ -178,9 +170,7 @@ pub(crate) fn ScrollFace(
                     </unstyled::ScrollViewport>
                 </Frame>
             </Frame>
-            {bar.then(|| view! {
-                <ScrollbarLane direction />
-            })}
+            <ScrollbarLane direction />
             <AutoscrollMarker direction />
         </Layers>
     };

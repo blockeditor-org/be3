@@ -9,7 +9,7 @@ use crate::text_input::text_input_style;
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore, TextInputHandle,
+    CommandPaletteApi, CommandRowHandle, PaletteItems, TextInputHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -30,7 +30,6 @@ pub fn CommandPalette(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CommandPaletteApi>,
     open: Binding<bool>,
     #[prop(default = PaletteItems::Actions)] items: PaletteItems,
-    #[prop(default = PaletteItem::substring_score as PaletteScore)] score: PaletteScore,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
     #[prop(default = "Run a command".to_owned())] placeholder: Prop<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
@@ -45,7 +44,6 @@ pub fn CommandPalette(
             api
             open
             items
-            score
             query
             label
             shown_in

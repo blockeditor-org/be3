@@ -56,13 +56,12 @@ pub(crate) struct Pick {
     pub(crate) error: Option<PickError>,
 }
 
-/// Why the picker made nothing: a failure, or a refusal the person can act on, which reads as
-/// plain text under its own title.
+/// Why the picker made nothing: a failure, or a refusal the person can act on, which has a title
+/// of its own.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PickError {
     pub(crate) title: String,
     pub(crate) message: String,
-    pub(crate) failed: bool,
 }
 
 impl PickError {
@@ -70,7 +69,6 @@ impl PickError {
         Self {
             title: "Block picker error".to_owned(),
             message: message.into(),
-            failed: true,
         }
     }
 
@@ -78,7 +76,6 @@ impl PickError {
         Self {
             title: title.into(),
             message: message.into(),
-            failed: false,
         }
     }
 }

@@ -24,7 +24,6 @@ use super::model::{
 use super::picking::Picker;
 use beui::{Align, Direction};
 
-const MENU_WIDTH: Size = Size::Custom(256.0);
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
 const DIALOG_HEIGHT: Size = Size::Custom(460.0);
 const SIDE_BLEED: Bleed = Bleed::DIALOG.top(false).bottom(false);
@@ -146,8 +145,6 @@ fn PickerMenu(
     view! {
         <MenuPopup
             items
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::Fill
             open={Binding::new(open, move |open: bool| {
                 if !open {
                     act.call(PickAction::Close);
@@ -155,7 +152,6 @@ fn PickerMenu(
             })}
             sheet
             overlay
-            min_width=MENU_WIDTH
         />
     }
 }
@@ -256,7 +252,7 @@ fn SlideItems(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> Children<Me
     });
     view! {
         <MenuCaption label={caption} />
-        <MenuGrid columns=2 @test_id="picker.slides">
+        <MenuGrid @test_id="picker.slides">
             <ForEach value={slides} key={tile_key}>|entry: ReadSignal<TemplateEntry>|
                 <TypeItem act entry />
             </ForEach>
@@ -920,10 +916,6 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
     let open = move || error.with(Option::is_some);
     let title = create_memo(move || error.get().map(|error| error.title).unwrap_or_default());
     let text = create_memo(move || error.get().map(|error| error.message).unwrap_or_default());
-    let color = move || match error.with(|error| error.as_ref().is_some_and(|error| error.failed)) {
-        true => TextColor::Danger,
-        false => TextColor::Default,
-    };
     if picker.sheet {
         return view! {
             <Dialog
@@ -934,7 +926,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                 actions={vec![DialogAction::cancel("Dismiss")]}
                 on_dismiss={move || act.call(PickAction::DismissError)}
             >
-                <DialogMessage style=TextStyle::CAPTION color={color} text={text} />
+                <DialogMessage text={text} />
             </Dialog>
         };
     }
@@ -963,7 +955,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                     actions={vec![DialogAction::cancel("Dismiss")]}
                     on_dismiss={move || act.call(PickAction::DismissError)}
                 >
-                    <DialogMessage style=TextStyle::CAPTION color={color} text={text} />
+                    <DialogMessage text={text} />
                 </DialogBody>
             </Frame>
         </beui::styled::Overlay>

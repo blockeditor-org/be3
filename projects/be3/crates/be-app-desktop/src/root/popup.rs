@@ -1,5 +1,4 @@
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::dock::use_dock_bar;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::popover::{PANEL_MAX_WIDTH, PANEL_PADDING};
@@ -19,8 +18,6 @@ pub(crate) fn BarPopup(
     #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let direction = bar_direction();
-    let bar = use_dock_bar();
-    let band = bar.map(|bar| bar.surface());
     let bounds = bar_bounds();
     let max_length = create_memo(move || {
         let inset = 2.0 * (PANEL_PADDING.px() + Border::DEFAULT.width.px());
@@ -40,7 +37,6 @@ pub(crate) fn BarPopup(
                 Direction::Horizontal => Placement::BELOW_START,
                 Direction::Vertical => Placement::RIGHT_START,
             }}
-            band
             bounds
             leading
         >|handle: PopupHandle|

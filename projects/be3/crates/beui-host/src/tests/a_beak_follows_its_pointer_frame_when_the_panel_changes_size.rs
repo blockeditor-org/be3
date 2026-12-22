@@ -21,7 +21,7 @@ fn a_beak_follows_its_pointer_frame_when_the_panel_changes_size() {
                     policy=LayerPolicy::Pass
                     contains_focus=false
                     pointer={pointer}
-                    beak=10.0
+                    beak=true
                     open=true
                     on_dismiss={|_: Dismiss| {}}
                 >

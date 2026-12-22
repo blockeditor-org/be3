@@ -1,6 +1,7 @@
-use crate::ContextMenu;
+use crate::context_menu::TextMenuParts;
 use crate::text_area::text_area_geometry;
 use crate::theme::use_theme;
+use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_components_unstyled::actions::Chord;
 use beui_components_unstyled::{
@@ -37,12 +38,8 @@ pub fn SelectableText(
     let select_all_label =
         create_memo(move || select_all_key.get().map(Chord::label).unwrap_or_default());
     view! {
-        <ContextMenu
-            child_grow
-            selection=true
+        <unstyled::ContextMenu
             toolbar_at
-            opens_on_hold=false
-            on_toolbar_close={move || toolbar_at.set(None)}
             items={view! {
                 <MenuItem
                     label="Copy"
@@ -55,18 +52,23 @@ pub fn SelectableText(
                     on_click={move || state.select_all()}
                 />
             }}
-        >
-            <Selectable
-                state
-                color
-                handle_color
-                caret_width={text_area_geometry().caret_width}
-                copy_key
-                select_all_key
-                on_toolbar={toolbar_at}
-            >
-                {children}
-            </Selectable>
-        </ContextMenu>
+        >|| {
+            let field = view! {
+                <Selectable
+                    state
+                    color
+                    handle_color
+                    caret_width={text_area_geometry().caret_width}
+                    copy_key
+                    select_all_key
+                    on_toolbar={toolbar_at}
+                >
+                    {children}
+                </Selectable>
+            };
+            view! {
+                <TextMenuParts field grow={child_grow} />
+            }
+        }</unstyled::ContextMenu>
     }
 }

@@ -5,8 +5,6 @@ use super::*;
 #[test]
 fn a_zoomed_out_views_menu_paints_all_of_itself() {
     let _root = RootScope::new();
-    let open = create_signal(false);
-    let at = create_signal(None::<Pos2>);
     let mut surface = launched(
         &EditorHost::default(),
         Windowed::new(move |_| {
@@ -19,7 +17,7 @@ fn a_zoomed_out_views_menu_paints_all_of_itself() {
                 }</ForEach>
             };
             view! {
-                <styled::ContextMenu items open at>
+                <styled::ContextMenu items>
                     <styled::Frame />
                 </styled::ContextMenu>
             }
@@ -36,8 +34,7 @@ fn a_zoomed_out_views_menu_paints_all_of_itself() {
     });
     one(&mut surface, &shown);
     one(&mut surface, &shown);
-    at.set(Some(pos2(40.0, 40.0)));
-    open.set(true);
+    press_secondary(&mut surface, &shown, pos2(40.0, 40.0));
     let frame = one(&mut surface, &shown);
     let menu = anchored_shown(&shown, &frame.anchored[0]);
     let framed = one_anchored(&mut surface, &menu);

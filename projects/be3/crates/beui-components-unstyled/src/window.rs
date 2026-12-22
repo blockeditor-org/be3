@@ -21,7 +21,7 @@ use beui_view::window::{
 };
 
 use crate::layer_policy::LayerPolicy;
-use crate::layer_stack::{LayerReports, LayerSpec, use_layer};
+use crate::layer_stack::{BEAK, LayerReports, LayerSpec, use_layer};
 use crate::presence::{OverlayPresence, OverlaysWithin};
 use beui_view::types::Dismiss;
 
@@ -64,9 +64,7 @@ pub fn Window(
     /// (an overlay) or at `placement` (a window of its own).
     #[prop(default = None)]
     anchor: Prop<Option<WindowAnchor>>,
-    /// How far the beak reaches from the frame bound to `pointer` towards a `Beside` anchor.
-    #[prop(default = 0.0)]
-    beak: Prop<f32>,
+    /// The frame a beak points from, towards a `Beside` anchor; without one there is no beak.
     pointer: Option<NodeRef>,
     /// Blocks its owner (with no owner, its whole window) while open: no presses reach it,
     /// the `Backdrop` around its content dims it, focus is trapped in the window, and a press
@@ -201,9 +199,10 @@ pub fn Window(
     });
     let anchored = create_memo(move || placed.get().0);
     let placement_of = create_memo(move || placed.get().1);
+    let beaked = pointer.is_some();
     // A window of its own draws no beak: what it points at is in another window.
-    let reach = create_memo(move || match placed.get().2 && !hosted.get() {
-        true => beak.get(),
+    let reach = create_memo(move || match beaked && placed.get().2 && !hosted.get() {
+        true => BEAK,
         false => 0.0,
     });
     let blocking = blocks;

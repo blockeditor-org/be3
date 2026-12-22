@@ -13,7 +13,6 @@ use beui::icons::{
     ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
-use beui::styled::theme::POINTER_REACH;
 use beui::text::Phrase;
 use beui::{Align, CanvasView, Extent};
 
@@ -2640,7 +2639,6 @@ fn HeldMenu() -> NodeId {
             <MenuPopup
                 anchor=button
                 open
-                min_width={Size::Custom(240.0)}
                 items={view! {
                     <MenuItem
                         label="Red"
@@ -2676,7 +2674,6 @@ fn MenuInPlace() -> NodeId {
             <Frame align={beui::Align2::START}>
                 <MenuRows
                     @test_id="demo.menu-rows"
-                    min_width={Size::Custom(240.0)}
                     items={view! {
                         <MenuItem
                             label="Circle"
@@ -2716,7 +2713,7 @@ fn NewSlideMenu() -> NodeId {
                     glyph=ICON_PLUS
                     items={view! {
                         <MenuCaption label="New slide" />
-                        <MenuGrid columns=2>
+                        <MenuGrid>
                             <ForEach
                                 value={(0..SLIDE_LAYOUTS.len()).collect::<Vec<_>>()}
                             >|layout: usize|
@@ -2806,9 +2803,6 @@ pub(crate) fn OverlaysPage() -> NodeId {
             <Sample title="Popover" code={vec![FiltersButton::SOURCE, FilterPopover::SOURCE]}>
                 <FiltersButton />
             </Sample>
-            <Sample title="Popover with an arrow" code={vec![ShareButton::SOURCE]}>
-                <ShareButton />
-            </Sample>
             <Sample title="Dialog" code={vec![DiscardDialog::SOURCE]}>
                 <DiscardDialog />
             </Sample>
@@ -2884,29 +2878,6 @@ fn FiltersButton() -> NodeId {
                     </Kept>
                 </Popover>
             </KeepAlive>
-        </List>
-    }
-}
-
-/// Centred under its button, a gap off it for the arrow that points back at it.
-#[sample]
-#[component]
-fn ShareButton() -> NodeId {
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-            <Popover
-                label="Share"
-                arrow=true
-                placement={beui::Placement::BELOW_CENTER
-                .gap(POINTER_REACH as u16)
-                .margin(Space::Md.px() as u16)}
-                @test_id="demo.share"
-            >|_: PopupHandle|
-                <List spacing=Space::Sm>
-                    <Text style=TextStyle::HEADING>"Share"</Text>
-                    <Text>"Anyone with the link can view."</Text>
-                </List>
-            </Popover>
         </List>
     }
 }
@@ -3036,19 +3007,22 @@ fn OnceDialog() -> NodeId {
                     on_click={move || dialog.set(true)}
                 />
             </List>
-            <Dialog
+            <DialogFrame
                 open={dialog}
-                title="Recovery code"
-                width=DIALOG_WIDTH
-                id="demo.once"
-                actions={vec![DialogAction::cancel("Done")]}
                 dismiss_on_outside_press=false
                 on_dismiss={move || dialog.set(false)}
             >
-                <Text style=TextStyle::PARAGRAPH @test_id={"demo.once.code"}>
-                    "4512-8830-1197. It is shown only once: a press outside leaves it open."
-                </Text>
-            </Dialog>
+                <DialogBody
+                    title="Recovery code"
+                    id="demo.once"
+                    actions={vec![DialogAction::cancel("Done")]}
+                    on_dismiss={move || dialog.set(false)}
+                >
+                    <Text style=TextStyle::PARAGRAPH @test_id={"demo.once.code"}>
+                        "4512-8830-1197. It is shown only once: a press outside leaves it open."
+                    </Text>
+                </DialogBody>
+            </DialogFrame>
         </List>
     }
 }
@@ -3206,7 +3180,6 @@ fn ProgramLauncher() -> NodeId {
             <CommandPalette
                 open={launcher}
                 items={PaletteItems::list(items)}
-                score={PaletteItem::fuzzy_score as PaletteScore}
                 placeholder="Search programs"
                 label="Search programs"
                 id="launcher"
@@ -3231,7 +3204,6 @@ fn ProgramGrid() -> NodeId {
             <Frame width={Extent::at_most(360.0)}>
                 <SearchList
                     items={programs()}
-                    score={PaletteItem::fuzzy_score as PaletteScore}
                     query
                     columns
                     list_height=240.0

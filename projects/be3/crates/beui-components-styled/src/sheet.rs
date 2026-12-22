@@ -28,30 +28,6 @@ const GRIP_WIDTH: Size = Size::Custom(36.0);
 const GRIP_HEIGHT: Size = Size::Custom(4.0);
 
 #[component]
-pub fn Sheet(
-    extent: Prop<f32>,
-    #[prop(default = true)] open: Prop<bool>,
-    #[prop(default = SHEET_STOPS[1])] rest: f32,
-    #[prop(default = SHEET_STOPS.to_vec())] stops: Vec<f32>,
-    /// Rests at its own height, never above the middle stop: past that what it holds scrolls.
-    /// It then takes no `rest` or `stops` of its own.
-    #[prop(default = false)]
-    fit: bool,
-    on_close: Callback<()>,
-    children: NodeId,
-) -> NodeId {
-    let rest = match fit {
-        true => FITTED,
-        false => rest,
-    };
-    view! {
-        <unstyled::Sheet extent open rest stops fit on_close={on_close}>|sheet: SheetHandle|
-            <SheetFace sheet>{children}</SheetFace>
-        </unstyled::Sheet>
-    }
-}
-
-#[component]
 pub fn ModalSheet(
     open: Prop<bool>,
     #[prop(default = SHEET_STOPS[2])] rest: f32,
