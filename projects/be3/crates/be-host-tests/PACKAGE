@@ -46,7 +46,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },
@@ -82,7 +82,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },
@@ -118,7 +118,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },
@@ -154,7 +154,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },
@@ -190,7 +190,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },
@@ -226,7 +226,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },
@@ -262,7 +262,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
             "test_features": [],
         },

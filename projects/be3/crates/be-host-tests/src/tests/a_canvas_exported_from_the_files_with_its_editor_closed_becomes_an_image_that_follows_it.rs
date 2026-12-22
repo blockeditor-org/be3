@@ -3,8 +3,8 @@ use super::*;
 const SHAPE: &str = "GenericContainer #infinite-canvas.entity.";
 
 /// The files pane's Export as runs the canvas's exporters with its editor closed: the host
-/// runs the Export dialog in the canvas's app, Copy puts the PNG on the clipboard, and Add to
-/// workspace makes an image block that is made again as the canvas changes.
+/// runs the Export dialog in the canvas's app, Copy puts the PNG on the clipboard, Save…
+/// writes it where the host's file dialog says, and Add to workspace makes an image block that is made again as the canvas changes.
 #[test]
 fn a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it() {
     let mut host = HostTest::start(Options::default());
@@ -40,6 +40,17 @@ fn a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that
     host.click("#export.copy");
     host.gone("#export.copy");
     host.gone("#infinite-canvas.canvas");
+
+    let folder = std::env::temp_dir().join(format!("be3-saved-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("the test makes a folder for the export it saves");
+    let saved = folder.join("Saved.png");
+    export(&mut host);
+    host.click("#export.save");
+    host.run(&["save", &saved.to_string_lossy()]);
+    host.gone("#export.save");
+    let bytes = std::fs::read(&saved).expect("the export is saved where the dialog said");
+    assert!(bytes.starts_with(b"\x89PNG"), "a PNG is saved");
+    let _ = std::fs::remove_dir_all(&folder);
 
     export(&mut host);
     host.click("#export.workspace");

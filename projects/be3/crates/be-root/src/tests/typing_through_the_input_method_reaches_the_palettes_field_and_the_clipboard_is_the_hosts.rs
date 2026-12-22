@@ -2,18 +2,27 @@ use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
 
 use super::*;
-
-const CTRL: Modifiers = Modifiers {
-    ctrl: true,
-    ..Modifiers::NONE
-};
+use crate::PALETTE_LAYER;
 
 #[test]
-fn typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_the_hosts() {
+fn typing_through_the_input_method_reaches_the_palettes_field_and_the_clipboard_is_the_hosts() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    open_dialog(&mut root, &mut time);
+    let palette = Modifiers {
+        shift: true,
+        ..Modifiers::CTRL
+    };
+    let _ = until(
+        &mut root,
+        &mut time,
+        chord(Key::P, palette),
+        "the palette shows, its field taking the input method",
+        |done| {
+            layer_of(done, PALETTE_LAYER).is_some()
+                && matches!(done.main().ime, be_wasm_root_api::ImeShown::At(_))
+        },
+    );
 
     // The platform's input method composes and commits into the focused field.
     let typed: Vec<_> = [
@@ -35,7 +44,7 @@ fn typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_
                 root.input(
                     None,
                     1.0,
-                    be_lib_ui_types::input::encode(&chord(Key::V, CTRL)),
+                    be_lib_ui_types::input::encode(&chord(Key::V, Modifiers::CTRL)),
                 )
                 .expect("the root takes input");
             }
@@ -56,8 +65,8 @@ fn typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_
 
     // Ctrl+A and Ctrl+C copy the field's text to the host's clipboard: what was typed, and
     // what was pasted after it.
-    let mut copy = chord(Key::A, CTRL);
-    copy.extend(chord(Key::C, CTRL));
+    let mut copy = chord(Key::A, Modifiers::CTRL);
+    copy.extend(chord(Key::C, Modifiers::CTRL));
     let copied = (0..8)
         .find_map(|step_at| {
             if step_at == 2 {

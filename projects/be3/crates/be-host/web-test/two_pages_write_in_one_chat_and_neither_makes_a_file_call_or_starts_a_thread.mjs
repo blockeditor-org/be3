@@ -3,7 +3,7 @@
 // each sees what the other writes in it, which travels page to worker to server and back by
 // messages alone. Neither page makes a file call or starts a thread (which would share its memory)
 // as it starts or runs, and one made on the page fails at once, naming itself, rather than
-// spinning.
+// spinning. A paste the browser delivers reaches the root's dialog and the chat, once each.
 export default async function (test) {
     const refusal = "the page made a file call";
     const refused = [];
@@ -18,6 +18,14 @@ export default async function (test) {
     const press = async (account, target, ...rest) => {
         await account.drive("wait", target);
         await account.drive("click", target, ...rest);
+    };
+    // Puts `text` on the browser's clipboard and presses its paste shortcut on the page: the browser
+    // fires its paste event, which the page delivers to whatever has the keyboard, once.
+    const paste = async (account, text) => {
+        await account.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        await account.page.bringToFront();
+        await account.page.evaluate((text) => navigator.clipboard.writeText(text), text);
+        await account.page.keyboard.press("Control+V");
     };
     const expect = (condition, what, shown) => {
         if (!condition) throw new Error(`${what}: ${JSON.stringify(shown, null, 1)}`);
@@ -45,7 +53,9 @@ export default async function (test) {
     await press(ada, "#file-tree.host-menu");
     await press(ada, "#host.menu.contacts");
     await press(ada, "#host.contacts.paste");
-    await ada.drive("type", link);
+    // Into the root's own dialog.
+    await paste(ada, link);
+    await ada.drive("wait", `value="${link}"`);
     await press(ada, "#host.contacts.open");
     await ada.drive("wait", "#host.contacts.offered.accept");
     await press(ada, "#host.contacts.offered.accept");
@@ -92,7 +102,9 @@ export default async function (test) {
 
     // Each writes, and each sees what the other wrote.
     await press(ada, "#chat.draft");
-    await ada.drive("type", "the draft is ready");
+    // Into an app the root embeds.
+    await paste(ada, "the draft is ready");
+    await ada.drive("wait", 'value="the draft is ready"');
     await press(ada, "#chat.send");
     await test.drive("wait", "the draft is ready");
     await press(test, "#chat.draft");

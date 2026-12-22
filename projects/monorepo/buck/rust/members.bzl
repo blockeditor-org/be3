@@ -119,7 +119,6 @@ members = [
     "projects/be3/crates/be-sdk-library-test",
     "projects/be3/crates/be-sdk-manifest",
     "projects/be3/crates/be-sdk-root",
-    "projects/be3/crates/be-sdk-root-testing",
     "projects/be3/crates/be-sdk-shell",
     "projects/be3/crates/be-sdk-terminal",
     "projects/be3/crates/be-sdk-test",

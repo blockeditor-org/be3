@@ -57,8 +57,7 @@
 //!
 //! A root links it as any guest links a be-sdk crate: be-wasm crates may depend only on be-wasm
 //! ones (projects/monorepo/buck/rust/layers.bzl), but a root is not one. A root that links this is an app's
-//! module (be-app, for be-host's own root) or, for tests, a be-sdk crate's
-//! (be-sdk-root-testing); both families may link be-sdk. A root draws its own surfaces with
+//! module, as be-root is, or for tests a guest of its own (be-wasm-root-testing). A root draws its own surfaces with
 //! beui through be-sdk-beui-root, beside this.
 
 mod camera;
@@ -83,9 +82,9 @@ pub use children::{
     warm_app,
 };
 pub use embedded::{
-    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, Spawn, SpawnFailure, Wants,
-    describing, next_document, next_frame, now, phone, set_clock, set_describing, set_drive,
-    set_preferences, staged_apps, take_in_deferred, tell_editor, told_catalog, when_apps_change,
+    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
+    next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
+    staged_apps, take_in_deferred, tell_editor, when_apps_change,
 };
 pub use own::OwnSurface;
 pub use windows::{Delivery, Windows};
