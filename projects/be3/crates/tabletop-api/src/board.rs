@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 use crate::cards::Card;
 
@@ -13,7 +13,8 @@ const LAYOUT: u32 = u32::MAX;
 
 /// What is on the table and where. The editor scales the whole table to fit, keeping its
 /// aspect ratio, so only proportions matter; items paint in order.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct Board {
     pub width: i32,
     pub height: i32,
@@ -62,7 +63,8 @@ impl Board {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct Area {
     pub x: i32,
     pub y: i32,
@@ -91,7 +93,8 @@ impl Area {
 
 /// Names one thing for as long as the game shows it. Keep a piece's or card's id wherever
 /// it goes: when a new screen shows an id elsewhere, the editor slides it there.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Schema)]
+#[schema(unfrozen)]
 pub struct ItemId(pub u64);
 
 impl ItemId {
@@ -102,7 +105,8 @@ impl ItemId {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct Item {
     pub id: ItemId,
     pub area: Area,
@@ -120,7 +124,8 @@ impl Item {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct HandCard {
     pub id: ItemId,
     pub sprite: Sprite,
@@ -129,7 +134,8 @@ pub struct HandCard {
 
 /// What an item is, never what it looks like: the editor draws each, so a player can pick
 /// their own skin. A `Piece`'s `seat` decides its colour.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Sprite {
     Frame,
     Tray,
@@ -152,19 +158,22 @@ impl Sprite {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Shade {
     Light,
     Dark,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Tint {
     LastMove,
     Danger,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct Piece {
     pub kind: String,
     pub seat: u8,
@@ -345,7 +354,8 @@ pub fn card_table(rows: Vec<Vec<Pile>>) -> Board {
     board
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Spot {
     Tile { column: u32, row: u32 },
     Pile(u32),
@@ -362,14 +372,16 @@ impl Spot {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Gesture {
     Click(Spot),
     Drag { from: Spot, to: Spot },
     Control(Control),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Control {
     Resign,
 }
