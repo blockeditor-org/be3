@@ -7,7 +7,7 @@ const INSPECTOR_MENU: &str = "#dock.joined:2/inspector.menu";
 fn picks_from_a_joined_canvas_tab_menu() {
     // A canvas in the workspace's editors' area joins its dock to the workspace's, and its menu
     // is its tab's. Under the root, a pick from that menu
-    // (the root's docks' picks, sent as `menu-pick`) reaches the canvas, as under be-host
+    // (`shell-message.run-action`) reaches the canvas, as under be-host
     // (`the_canvas_menu_ticks_its_grid_and_profile_in_submenus`): picking the vector profile
     // ticks it in the menu of the canvas's Inspector tab.
     let mut host = HostTest::start(Options::default());

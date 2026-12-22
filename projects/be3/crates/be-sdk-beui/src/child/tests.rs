@@ -1,3 +1,4 @@
 use super::*;
 
+mod a_childs_action_and_its_placers_of_one_name_stay_two;
 mod a_preview_the_host_has_not_answered_yet_leaves_its_view_waiting;

@@ -8,7 +8,7 @@
 //! as that editor asked to (`stack.open-block`).
 
 use be_lib_ui_types::KeyChord;
-use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId};
+use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId, ViewRef};
 use be_sdk_root::Embedded;
 use be_wasm_stack_api::{OpenableBlock, OpenedIn};
 
@@ -38,12 +38,8 @@ struct Row {
 /// What choosing a row does.
 #[derive(Clone)]
 enum Run {
-    /// Runs the action `id` on the screen of the app `app` that described it.
-    Action {
-        app: u64,
-        screen: ScreenId,
-        id: String,
-    },
+    /// Runs the action `id` of the view of the app `app` that offers it.
+    Action { app: u64, view: ViewRef, id: String },
     /// Opens the block (quick open).
     Open(OpenableBlock),
     /// Asks the block stack to do one of its own (`stack.ask-core`), the command this makes.
@@ -93,10 +89,10 @@ impl Stop {
     }
 }
 
-/// The action of the palette's row picked, `id` of the view `app` shows on `screen`.
+/// The action of the palette's row picked, `id` of the view `view` of `app`.
 pub(super) struct Picked {
     pub(super) app: Embedded,
-    pub(super) screen: ScreenId,
+    pub(super) view: ViewRef,
     pub(super) id: String,
 }
 
@@ -341,6 +337,7 @@ impl Root {
         let Some((app, editor, screen)) = from else {
             return Vec::new();
         };
+        let from = screen.and_then(|screen| app.view_of(screen));
         let around = match &*self.session.borrow() {
             Some(session) => session.editors_around(app.instance(), editor),
             None => vec![be_sdk_root::Around {
@@ -364,31 +361,24 @@ impl Root {
             let Some(app) = embedding.app_of(handle) else {
                 continue;
             };
-            // The screen that has the keyboard first, and for each placer the one placing the
-            // editor listed before, as be-host lists the placing view's first.
-            let first = match placing {
-                Some(view) => app.screen_of(shown, view),
-                None => screen,
-            };
-            let mut actions: Vec<_> = app
-                .actions_of(shown, first)
-                .into_iter()
-                .filter(|(_, action)| action.live)
-                .collect();
+            // The view that has the keyboard first, and for each placer the one placing the
+            // editor listed before.
+            let first = placing.or(from);
+            let mut actions = app.actions_of(shown, first);
             actions.sort_by_key(|(_, action)| !action.enabled);
-            for (screen, action) in actions {
+            for (view, action) in actions {
                 rows.push(Row {
                     block,
                     run: Run::Action {
                         app: handle,
-                        screen,
+                        view,
                         id: action.id.clone(),
                     },
                     item: PaletteItem {
-                        key: format!("{handle}/{}/{}", screen.0, action.id),
+                        key: format!("{handle}/{}/{}", view.view.0, action.id),
                         title: action.label,
                         detail: name.clone(),
-                        glyph: action.glyph.as_deref().and_then(beui::icons::named),
+                        glyph: beui::icons::named(&action.glyph),
                         shortcut: action
                             .shortcut
                             .map(|chord| chord.label())
@@ -419,9 +409,9 @@ impl Root {
             match (picked, palette.closed.get()) {
                 (Some(key), _) => Some(palette.rows.iter().find(|row| row.item.key == key).map(
                     |row| match &row.run {
-                        Run::Action { app, screen, id } => Run::Action {
+                        Run::Action { app, view, id } => Run::Action {
                             app: *app,
-                            screen: *screen,
+                            view: *view,
                             id: id.clone(),
                         },
                         Run::Open(block) => Run::Open(block.clone()),
@@ -443,20 +433,22 @@ impl Root {
             .and_then(|palette| palette.blocks.as_ref())
             .and_then(|blocks| blocks.from);
         let action = match &run {
-            Some(Run::Action { app, screen, id }) => self
+            Some(Run::Action { app, view, id }) => self
                 .embedding
                 .borrow()
                 .app_of(*app)
-                .map(|app| (app, *screen, id.clone())),
+                .map(|app| (app, *view, id.clone())),
             _ => None,
         };
-        if let Some((app, screen, id)) = action {
-            let told = self
-                .embedding
-                .borrow_mut()
-                .focus(None, Some(app.layer_id(screen)));
-            self.heard(&told);
-            *self.picked.borrow_mut() = Some(Picked { app, screen, id });
+        if let Some((app, view, id)) = action {
+            if let Some(screen) = app.screen_of(view.instance, view.view) {
+                let told = self
+                    .embedding
+                    .borrow_mut()
+                    .focus(None, Some(app.layer_id(screen)));
+                self.heard(&told);
+            }
+            *self.picked.borrow_mut() = Some(Picked { app, view, id });
         }
         match &run {
             Some(Run::Core(command)) => ask_core(command()),
