@@ -25,7 +25,7 @@ impl crate::contract::ActionsHost for super::Native {
     }
 
     fn listen_keys(at: KeyAt, phase: KeyPhase, handler: Weak<dyn Fn(KeyEvent) -> bool>) {
-        with_document(|document| document.keys.listen(at, phase, true, handler, None));
+        with_document(|document| document.keys().listen(at, phase, true, handler, None));
     }
 
     fn register(run: Rc<RunRequested>) -> Rc<dyn Any> {

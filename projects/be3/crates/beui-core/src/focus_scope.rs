@@ -1,44 +1,30 @@
 use crate::document::Document;
 use beui_types::NodeId;
 
+/// Where the focus goes back to as each open layer that takes it closes.
 #[derive(Default)]
 pub struct FocusScopes(Vec<FocusScope>);
 
 struct FocusScope {
     holder: NodeId,
     returns_to: Option<NodeId>,
-    layer: Option<bool>,
+    /// Whether the layer traps the focus.
+    traps: bool,
 }
 
 impl Document {
-    /// For anything other than a layer that takes the focus for a while (be-host's region
-    /// when an app asks for the keyboard): remembers where the focus was, to give it back on
-    /// `pop_focus_scope`. Open layers push and pop their own.
-    pub fn push_focus_scope(&mut self, holder: NodeId) {
-        self.push_scope(holder, None);
-    }
-
-    /// Refocuses what was focused before only if the focus is still inside `holder`, so a
-    /// close that deliberately moved the focus elsewhere keeps it there.
-    pub fn pop_focus_scope(&mut self, holder: NodeId) {
-        self.pop_scope(holder);
-    }
-
-    pub(crate) fn push_layer_scope(&mut self, holder: NodeId, traps: bool) {
-        self.push_scope(holder, Some(traps));
-    }
-
     /// Whether an open layer's scope traps, changed in place, so it still gives the focus back
     /// to what it held before the layer opened.
     pub(crate) fn set_layer_scope_traps(&mut self, holder: NodeId, traps: bool) {
         for scope in &mut self.focus_scopes.0 {
-            if scope.holder == holder && scope.layer.is_some() {
-                scope.layer = Some(traps);
+            if scope.holder == holder {
+                scope.traps = traps;
             }
         }
     }
 
-    fn push_scope(&mut self, holder: NodeId, layer: Option<bool>) {
+    /// Remembers where the focus was as the layer `holder` opens, for `pop_scope` to give back.
+    pub(crate) fn push_scope(&mut self, holder: NodeId, traps: bool) {
         let returns_to = match self.input.focused {
             Some(focused) if self.is_within(focused, holder) => self
                 .input
@@ -50,10 +36,12 @@ impl Document {
         self.focus_scopes.0.push(FocusScope {
             holder,
             returns_to,
-            layer,
+            traps,
         });
     }
 
+    /// Refocuses what was focused before only if the focus is still inside `holder`, so a
+    /// close that deliberately moved the focus elsewhere keeps it there.
     pub(crate) fn pop_scope(&mut self, holder: NodeId) {
         let Some(at) = self
             .focus_scopes
@@ -66,7 +54,7 @@ impl Document {
         let scope = self.focus_scopes.0.remove(at);
         let takes_back = match self.input.focused {
             Some(focused) => self.is_within(focused, holder),
-            None => scope.layer == Some(true),
+            None => scope.traps,
         };
         if !takes_back {
             return;
@@ -78,10 +66,8 @@ impl Document {
             .into_iter()
             .chain(scope.returns_to)
             .find(|target| self.contains(*target) && self.focus_valid(*target));
-        match (target, scope.layer) {
-            (Some(target), _) => self.update_focus(Some(target)),
-            (None, Some(_)) if self.input.focused.is_some() => self.update_focus(None),
-            (None, _) => {}
+        if target.is_some() || self.input.focused.is_some() {
+            self.update_focus(target);
         }
     }
 
@@ -113,7 +99,7 @@ impl Document {
             .filter(|scope| self.contains(scope.holder) && self.is_within(scope.holder, removed))
             .filter(|scope| match self.input.focused {
                 Some(focused) => self.is_within(focused, scope.holder),
-                None => scope.layer == Some(true),
+                None => scope.traps,
             })
             .find_map(|scope| {
                 scope
@@ -132,9 +118,8 @@ impl Document {
             .0
             .iter()
             .rev()
-            .filter(|scope| scope.holder != removed && self.is_within(removed, scope.holder))
-            .find(|scope| scope.layer.is_some())
-            .filter(|scope| scope.layer == Some(false))
+            .find(|scope| scope.holder != removed && self.is_within(removed, scope.holder))
+            .filter(|scope| !scope.traps)
             .and_then(|scope| scope.returns_to)
             .filter(|target| !self.is_within(*target, removed))
     }

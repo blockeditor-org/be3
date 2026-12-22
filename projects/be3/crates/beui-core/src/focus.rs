@@ -667,7 +667,7 @@ impl Document {
         }
     }
 
-    pub fn press_focus(&mut self, target: Option<NodeId>) {
+    pub(crate) fn press_focus(&mut self, target: Option<NodeId>) {
         self.update_focus(target);
         if let Some(target) = target
             && self.input.focused == Some(target)

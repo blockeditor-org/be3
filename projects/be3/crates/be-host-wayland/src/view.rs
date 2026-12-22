@@ -2,7 +2,6 @@ use beui::canvas::{Drawing, Interactive};
 use std::rc::Rc;
 
 use beui::KeyAt;
-use beui::native::with_document;
 use beui::reactive::*;
 
 use beui::styled::*;
@@ -50,7 +49,7 @@ pub fn WindowView(
     create_effect(move || {
         let origin = shown_in
             .and_then(|real| real.get())
-            .and_then(|window| with_document(|document| document.window_origin(window)))
+            .and_then(beui::window_origin)
             .map_or(Vec2::ZERO, |origin| origin.to_vec2());
         windows.placed(id, rect.get().translate(origin));
         if let Some(node) = catcher.try_get() {
