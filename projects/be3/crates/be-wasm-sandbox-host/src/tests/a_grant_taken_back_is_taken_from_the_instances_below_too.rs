@@ -98,8 +98,7 @@ impl Interface for Offered {
 
     fn regranted(&mut self, _: &be_wasm_host::capabilities::Regrant) {}
 
-    fn revoked(&mut self, _: &mut Connection) -> Vec<OpId> {
+    fn revoked(&mut self, _: &mut Connection) {
         let _ = self.revoked.send(self.instance);
-        Vec::new()
     }
 }

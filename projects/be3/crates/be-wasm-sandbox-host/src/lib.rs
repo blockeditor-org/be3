@@ -1238,9 +1238,8 @@ impl Server {
     /// The sandbox is taken back from the guest (`instance.revoke`): every instance it spawned
     /// stops, its waits answered why, its resource ended `denied`, and every compile under way is
     /// answered why.
-    fn taken_back(&mut self, connection: &mut Connection) -> Vec<OpId> {
+    fn taken_back(&mut self, connection: &mut Connection) {
         const WHY: &str = "the sandbox was taken back";
-        let ended: Vec<OpId> = self.instances.keys().copied().collect();
         for (_, answer) in std::mem::take(&mut self.compiling) {
             let (op, outcome) = answer(&Err(WHY.to_owned()));
             connection.complete(op, outcome);
@@ -1261,7 +1260,6 @@ impl Server {
             connection.complete(op, Outcome::Err(OpError::Denied));
         }
         self.siblings.clear();
-        ended
     }
 
     /// An op the guest canceled: an instance it dropped stops, and a `next` it no longer waits for
@@ -1578,8 +1576,8 @@ impl be_wasm_capabilities_host::Interface for Granted {
         self.server.tell_clock();
     }
 
-    fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId> {
-        self.server.taken_back(connection)
+    fn revoked(&mut self, connection: &mut Connection) {
+        self.server.taken_back(connection);
     }
 }
 

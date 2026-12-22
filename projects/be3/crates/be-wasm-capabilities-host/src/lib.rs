@@ -131,9 +131,8 @@ pub trait Interface {
     #[cfg(target_arch = "wasm32")]
     fn clock_held(&mut self, _at: Option<f64>) {}
     /// It is taken back (`Serving::regrant`): every op it serves ends now, `denied`, and what
-    /// it holds for the instance goes. Answers the ops it ended that the guest may still cancel
-    /// (its resources, its standing calls), whose cancels are then taken and dropped.
-    fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId>;
+    /// it holds for the instance goes.
+    fn revoked(&mut self, connection: &mut Connection);
 }
 
 /// Makes an instance's `Interface` as it starts, given what asks for a step of the instance's own
@@ -373,9 +372,10 @@ pub struct Serving {
     sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
     outputs: BTreeMap<OpId, HeldOutput>,
     writing: HashMap<OpId, Answer<Result<(), String>>>,
-    /// Ops a grant taken back ended (`regrant`), whose cancels the guest may still send: taken
-    /// and dropped, never passed on to the spawner.
-    ended: std::collections::HashSet<OpId>,
+    /// The ops that ended with what the guest's step was handed (`take_answers`), which it may
+    /// have canceled, or credited, in that step before it heard: such a frame is taken and
+    /// dropped, never passed on to the spawner.
+    told: std::collections::HashSet<OpId>,
     /// The calls `claims` took for its own since the last `route`.
     claimed: std::collections::HashSet<OpId>,
     /// The calls the guest canceled in the step that started them, whose acknowledgements wait
@@ -426,7 +426,7 @@ impl Serving {
             sleeping: HashMap::new(),
             outputs: BTreeMap::new(),
             writing: HashMap::new(),
-            ended: std::collections::HashSet::new(),
+            told: std::collections::HashSet::new(),
             claimed: std::collections::HashSet::new(),
             forgotten: std::collections::HashSet::new(),
             starting: Vec::new(),
@@ -496,8 +496,7 @@ impl Serving {
     fn replace(&mut self, name: Name, make: Option<MakeInterface>) {
         if let Some(at) = self.interfaces.iter().position(|(held, _)| *held == name) {
             let (_, mut interface) = self.interfaces.remove(at);
-            let ended = interface.revoked(&mut self.connection);
-            self.ended.extend(ended);
+            interface.revoked(&mut self.connection);
         }
         if let Some(make) = make {
             let interface = Self::make(&self.inbox, &make);
@@ -525,7 +524,6 @@ impl Serving {
                     .complete(waiting, Outcome::Err(OpError::Denied));
             }
             self.connection.complete(op, Outcome::Err(OpError::Denied));
-            self.ended.insert(op);
         }
         let waiting: Vec<OpId> = self
             .sending
@@ -552,7 +550,6 @@ impl Serving {
                     .complete(waiting, Outcome::Err(OpError::Denied));
             }
             self.connection.complete(op, Outcome::Err(OpError::Denied));
-            self.ended.insert(op);
         }
         let waiting: Vec<OpId> = self.writing.drain().map(|(op, _)| op).collect();
         for op in waiting {
@@ -627,7 +624,7 @@ impl Serving {
     }
 
     fn serves(&self, op: OpId) -> bool {
-        self.ended.contains(&op)
+        self.told.contains(&op)
             || self.siblings.serves(op)
             || self.sockets.contains_key(&op)
             || self.sending.contains_key(&op)
@@ -727,6 +724,15 @@ impl Serving {
         self.take_arrived();
         self.ready.extend(self.connection.take_outbound());
         self.forgotten.clear();
+        self.told.clear();
+        let ended = self
+            .ready
+            .iter()
+            .filter_map(|frame| match FrameHead::of(frame) {
+                Ok(FrameHead::Complete { op }) => Some(op),
+                _ => None,
+            });
+        self.told.extend(ended);
         std::mem::take(&mut self.ready)
     }
 
@@ -1088,10 +1094,6 @@ impl Serving {
     }
 
     fn canceled(&mut self, op: OpId) {
-        // One a grant taken back ended already: nothing left to answer.
-        if self.ended.remove(&op) {
-            return;
-        }
         if self.siblings.serves(op) {
             self.siblings.canceled(op, &mut self.connection);
             return;
