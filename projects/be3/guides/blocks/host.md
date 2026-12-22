@@ -32,7 +32,7 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()`
 (a hash of `BlockContent::schema()`: the be-wasm-schema descriptor of its root,
-or of a blob's header). `be_host_stack::staleness` calls an unfrozen block (every block, for now)
+or of a blob's header, which begins with the encoding's own version, `FORMAT`). `be_host_stack::staleness` calls an unfrozen block (every block, for now)
 stale when its replica could not read it (`Status::unreadable`) or its stamp is
 another schema's; no stamp is not stale. A stale block's frame shows
 `StaleNotice` (`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the

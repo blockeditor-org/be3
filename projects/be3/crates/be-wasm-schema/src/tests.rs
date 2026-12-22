@@ -365,6 +365,7 @@ mod numbers_are_fixed_width_and_their_lists_are_their_memory;
 mod shapes_read_back_as_they_are_written;
 mod shared_text_and_lists_read_back;
 mod some_of_a_default_is_not_none;
+mod the_encoding_changes_only_with_its_version;
 mod the_length_is_known_before_writing;
 mod the_lockfile_numbers_a_frozen_type;
 mod the_same_value_is_always_the_same_bytes;

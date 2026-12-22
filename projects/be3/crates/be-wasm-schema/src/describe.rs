@@ -124,6 +124,11 @@ impl Member {
     }
 }
 
+/// Which encoding every value is written in. Raise it when the bytes of any value change without
+/// its type changing (how a key is packed, a length written, a map ordered): a descriptor's text
+/// begins with it, so whatever tells by that text whether another build's bytes are its own does.
+pub const FORMAT: u32 = 1;
+
 /// A type's shape and the definitions of every named type it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Descriptor {
