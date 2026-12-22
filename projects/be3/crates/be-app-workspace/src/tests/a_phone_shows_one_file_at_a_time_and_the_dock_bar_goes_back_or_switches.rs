@@ -1,4 +1,4 @@
-use be_sdk_beui::{InteractionMode, MenuCommand, MenuEntry, TopBar};
+use be_sdk_beui::{ActionOf, InteractionMode, MenuAction, MenuEntry, TopBar, ViewState};
 
 use super::*;
 
@@ -122,12 +122,20 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     fixture.test.report_children(|placement, status| {
         status.interaction = InteractionMode::Live;
         if placement.child == child {
-            status.frame.menu = MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
-                id: "editor.rename".into(),
-                label: "Rename".into(),
-                enabled: true,
-                ..MenuCommand::default()
-            })]);
+            status.frame = ViewState {
+                actions: vec![be_sdk_beui::be_sdk::Action {
+                    id: "editor.rename".into(),
+                    label: "Rename".into(),
+                    glyph: "".into(),
+                    enabled: true,
+                    ..Default::default()
+                }],
+                menu: vec![MenuEntry::Action(MenuAction {
+                    id: "editor.rename".into(),
+
+                    ..MenuAction::default()
+                })],
+            };
         }
     });
     fixture.settle();
@@ -146,11 +154,11 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     assert_eq!(
         fixture
             .test
-            .take_child_menu_picks()
+            .take_child_runs()
             .into_iter()
-            .map(|pick| (pick.child, pick.id))
+            .map(|run| (run.of, run.id))
             .collect::<Vec<_>>(),
-        [(child, "editor.rename".to_owned())],
+        [(ActionOf::Child(child), "editor.rename".to_owned())],
         "the dock bar's menu is the block's own, and picking from it reaches the block"
     );
 

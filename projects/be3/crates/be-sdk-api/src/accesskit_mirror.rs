@@ -24,15 +24,15 @@ impl From<wire::ActionRequest> for accesskit::ActionRequest {
 
 macro_rules! actions {
     ($($name:ident),* $(,)?) => {
-        fn action_to(action: accesskit::Action) -> wire::Action {
+        fn action_to(action: accesskit::Action) -> wire::NodeAction {
             match action {
-                $(accesskit::Action::$name => wire::Action::$name,)*
+                $(accesskit::Action::$name => wire::NodeAction::$name,)*
             }
         }
 
-        fn action_from(action: wire::Action) -> accesskit::Action {
+        fn action_from(action: wire::NodeAction) -> accesskit::Action {
             match action {
-                $(wire::Action::$name => accesskit::Action::$name,)*
+                $(wire::NodeAction::$name => accesskit::Action::$name,)*
             }
         }
     };
