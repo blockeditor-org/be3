@@ -376,6 +376,16 @@ pub(crate) fn store_keys(
                     ));
                 }
             }
+            // Sealed by a device still on a phrase its account replaced, what only the account
+            // seals for itself, as a new epoch, would open for none of its other devices.
+            WrappedBy::Account(account)
+                if account == caller && wrap.sealed_to != recovery_key_of(connection, account)? =>
+            {
+                return Err(refused(format!(
+                    "key {} is sealed to a phrase this account replaced",
+                    wrap.key
+                )));
+            }
             WrappedBy::Account(account) => {
                 if !crate::store::holds_membership(connection, account, organization)? {
                     return Err(refused(format!(
@@ -1835,8 +1845,9 @@ impl ServerStore {
             }
             // Each row sealed again is updated in place; a contact's row the device did not seal
             // again (it could not follow the contact's key change) stays as it was, sealed to
-            // the retired key, which opens it once the device follows the contact. A key sealed
-            // again that no row holds any more (revoked meanwhile) is not brought back.
+            // the retired key, which opens it once the device follows the contact. So does one the
+            // account sealed itself that the device sent back as it was, unable to open it. A key
+            // sealed again that no row holds any more (revoked meanwhile) is not brought back.
             for (organization, key_id, sender) in &held {
                 let Some(key) = resealed.get(&(*organization, *key_id)) else {
                     continue;
@@ -1851,7 +1862,8 @@ impl ServerStore {
                 transaction.execute(
                     "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
                         sealed_by = CASE WHEN ?5 = ?7 THEN ?6 ELSE sealed_by END
-                     WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3",
+                     WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3
+                        AND sealed != ?4",
                     params![
                         organization.to_string(),
                         key_id.to_string(),

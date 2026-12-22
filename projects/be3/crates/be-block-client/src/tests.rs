@@ -132,6 +132,7 @@ mod a_demoted_administrator_with_the_server_reads_nothing_written_after_the_demo
 mod a_demotion_hidden_from_an_organization_path_names_no_administrator;
 mod a_device_following_a_tree_hears_another_devices_publish;
 mod a_device_moves_the_head_its_account_shares_forward_only_over_one_that_agrees;
+mod a_device_on_a_replaced_phrase_leaves_a_rotation_to_the_new_one;
 mod a_device_reads_every_page_of_its_keys;
 mod a_device_shown_a_kind_still_open_seals_the_new_epoch_to_no_contact;
 mod a_device_shown_a_log_without_a_revocation_seals_the_new_epoch_to_no_one;
@@ -178,6 +179,7 @@ mod a_key_a_contact_seals_after_their_revocation_is_not_taken;
 mod a_key_a_stranger_sealed_as_it_took_a_new_phrase_is_sealed_again;
 mod a_key_a_stranger_sealed_as_its_reader_took_a_new_phrase_reaches_the_new_one;
 mod a_key_change_reaches_a_contact_offline_and_is_read_from_its_mailbox;
+mod a_key_nobody_opens_leaves_the_account_free_to_take_a_new_phrase;
 mod a_key_of_a_block_closed_to_the_reader_outlasts_its_new_phrase;
 mod a_key_opened_from_escrow_arrives_and_unlocks_its_block;
 mod a_key_opened_through_a_chain_longer_than_any_tree_is_outdated;
@@ -456,10 +458,19 @@ impl Harness {
     }
 
     async fn second(&self, owner: &Peer<MemoryStore>) -> Peer<MemoryStore> {
+        self.on_phrase(owner, owner.keys().identity().clone()).await
+    }
+
+    /// Another device of `owner`'s account, holding `phrase`.
+    async fn on_phrase(
+        &self,
+        owner: &Peer<MemoryStore>,
+        phrase: be_block_keys::RecoverySecret,
+    ) -> Peer<MemoryStore> {
         Peer::connect(
             PeerConfig::new(
                 &self.url,
-                owner.keys().identity().clone(),
+                phrase,
                 Credentials::Token(owner.token().to_owned()),
             )
             .organization(Some(owner.organization()))

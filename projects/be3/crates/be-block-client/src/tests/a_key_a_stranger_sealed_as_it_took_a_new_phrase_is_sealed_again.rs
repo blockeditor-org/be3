@@ -69,18 +69,7 @@ async fn a_key_a_stranger_sealed_as_it_took_a_new_phrase_is_sealed_again() {
             seal().await;
         }
 
-        let moved = Peer::connect(
-            PeerConfig::new(
-                &harness.url,
-                fresh,
-                Credentials::Token(manager.token().to_owned()),
-            )
-            .organization(Some(manager.organization()))
-            .chunker(ChunkerConfig::SMALL),
-            MemoryStore::new(),
-        )
-        .await
-        .unwrap();
+        let moved = harness.on_phrase(&manager, fresh).await;
         moved.refresh_keys(None).await.unwrap();
         let due = Unsealed {
             key: scope,

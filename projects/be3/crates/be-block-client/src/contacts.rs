@@ -1244,8 +1244,7 @@ pub struct NewIdentity {
 /// the contact may hand it over. A retirement says the account may administer the organization
 /// whose log it is in (`Retirement::administrator`) unless that log at that head is among
 /// `not_administered`, which a path proved, so a log whatever its label fails safe. None when a
-/// log's head is malformed, or a key the account sealed for itself does not open with `old`,
-/// which the server would refuse the move without.
+/// log's head is malformed.
 #[allow(clippy::too_many_arguments)]
 pub fn new_identity(
     account: Uuid,
@@ -1277,16 +1276,20 @@ pub fn new_identity(
         account: account.into_bytes(),
         public: fresh.public(),
     };
-    // What the account sealed for itself must all open with `old` and be sealed again: the
-    // server refuses a move that leaves one out, so one that does not open refuses the move
-    // here, saying so, rather than being dropped. A contact's is sealed again as far as its
-    // records reach.
+    // The server refuses a move that leaves out what the account sealed for itself, as another
+    // device may have sealed it meanwhile. One that does not open with `old`, the account's
+    // phrase (`set_recovery_key`), is made up or sealed with a phrase replaced before: it goes
+    // back as it is, so whoever put it there cannot hold the account to a phrase that leaked. A
+    // contact's is sealed again as far as its records reach.
     let mut sealed = Vec::new();
     for key in held {
         if key.sender == account {
-            let plain = old
-                .open_from(&me, account.into_bytes(), key.key.as_bytes(), &key.sealed)
-                .ok()?;
+            let Ok(plain) =
+                old.open_from(&me, account.into_bytes(), key.key.as_bytes(), &key.sealed)
+            else {
+                sealed.push(key);
+                continue;
+            };
             sealed.push(SealedKey {
                 sealed: fresh
                     .seal_for(account.into_bytes(), &mine, key.key.as_bytes(), &plain)
@@ -1539,6 +1542,9 @@ pub(crate) async fn set_recovery_key_in(
             .await?;
     }
     let answer = read().await?;
+    if answer.public != Some(old.public().0) {
+        return Ok(Err(CannotReseal::Unreadable));
+    }
     let not_administered = not_administered(account, &answer)?;
     let be_block_protocol::RecoveryKey { sealed, logs, .. } = answer;
     let Some(resealed) = new_identity(

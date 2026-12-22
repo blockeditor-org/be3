@@ -13,18 +13,7 @@ async fn an_administrators_new_phrase_leaves_the_server_reading_the_policies() {
         &admin.keys().identity().clone(),
     )
     .await;
-    let device = Peer::connect(
-        PeerConfig::new(
-            &harness.url,
-            fresh,
-            Credentials::Token(admin.token().to_owned()),
-        )
-        .organization(Some(admin.organization()))
-        .chunker(ChunkerConfig::SMALL),
-        MemoryStore::new(),
-    )
-    .await
-    .unwrap();
+    let device = harness.on_phrase(&admin, fresh).await;
     let block = note(&device).await;
     device
         .save(block, &TextBlock::of("after the new phrase"), None)

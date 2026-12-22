@@ -35,18 +35,7 @@ async fn an_entry_signed_with_a_replaced_key_after_its_replacement_answers_repla
         .server_now()
         .expect("the guest measured the server's clock");
 
-    let owner = Peer::connect(
-        PeerConfig::new(
-            &harness.url,
-            fresh,
-            Credentials::Token(owner.token().to_owned()),
-        )
-        .organization(Some(owner.organization()))
-        .chunker(ChunkerConfig::SMALL),
-        MemoryStore::new(),
-    )
-    .await
-    .unwrap();
+    let owner = harness.on_phrase(&owner, fresh).await;
     owner
         .append(
             team,
