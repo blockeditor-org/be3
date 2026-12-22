@@ -85,8 +85,8 @@ fn child_statuses_round_trip() {
         },
     ];
     assert_eq!(
-        crate::ops::decode::<Vec<ChildStatus>>(&crate::ops::encode(&statuses)),
-        Some(statuses),
+        be_wasm_schema::decode::<Vec<ChildStatus>>(&be_wasm_schema::encode(&statuses).unwrap()),
+        Ok(statuses),
         "statuses keep their menus, flattened, what a picker answered and what a window says"
     );
 }

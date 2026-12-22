@@ -381,9 +381,11 @@ impl AccountStore {
         let Some(stored) = self.setting(&organization_key(saved)) else {
             return Ok(None);
         };
-        serde_json::from_str(&stored).map(Some).map_err(|error| {
-            HostStateError::from(format!("the saved organization is unreadable: {error}"))
-        })
+        be_wasm_schema_json::from_text(&stored)
+            .map(|stored| Some(stored.value))
+            .map_err(|error| {
+                HostStateError::from(format!("the saved organization is unreadable: {error}"))
+            })
     }
 
     pub fn set_last_organization_details(
@@ -391,7 +393,7 @@ impl AccountStore {
         saved: &SavedAccount,
         organization: &Organization,
     ) -> Result<(), HostStateError> {
-        let stored = serde_json::to_string(organization)
+        let stored = be_wasm_schema_json::to_text(organization)
             .map_err(|error| HostStateError::from(error.to_string()))?;
         self.set_setting(&organization_key(saved), &stored)
     }

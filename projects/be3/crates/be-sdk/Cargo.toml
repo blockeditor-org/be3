@@ -18,7 +18,6 @@ beui-lucide = { path = "../beui-lucide" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 beui-paint-format = { path = "../beui-paint-format" }
 serde.workspace = true
-serde_bytes.workspace = true
 serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 uuid = { workspace = true, features = ["default", "v7"] }

@@ -7,7 +7,6 @@ license.workspace = true
 
 [dependencies]
 memchr.workspace = true
-serde = { workspace = true, features = ["derive"] }
 be-wasm-schema = { path = "../be-wasm-schema" }
 
 [features]

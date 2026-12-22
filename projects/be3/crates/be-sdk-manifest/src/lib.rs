@@ -9,20 +9,7 @@ pub mod types {
     use be_wasm_schema::Schema;
 
     /// How an editor takes input where it is shown.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum InteractionMode {
         #[default]
@@ -32,24 +19,12 @@ pub mod types {
     }
 
     /// Which gestures over a pan-and-zoom editor's content move the host's camera.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PanMode {
         /// The wheel, a pinch or two-finger drag, and a middle- or space-drag.
         #[default]
+        #[schema(default)]
         TwoFinger,
         /// No gesture: only the editor's own controls move the view.
         None,
@@ -58,21 +33,7 @@ pub mod types {
         OneFinger,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[serde(default)]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct EditorCapabilities {
         pub rotation: bool,
@@ -84,20 +45,7 @@ pub mod types {
         pub pan: PanMode,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ResizeMode {
         #[default]
@@ -209,7 +157,7 @@ pub mod types {
         Nothing,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AppIdentity {
         pub id: String,
@@ -220,19 +168,7 @@ pub mod types {
     /// The views of an instance its placer places: its main view, where it
     /// is edited, its preview and its artifact settings. A manifest lists the
     /// ones its editor draws (`views`), the main view always.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ParentView {
         Main,
@@ -266,7 +202,7 @@ pub const DESKTOP_EDITOR: uuid::Uuid =
 /// grants the shell (be-sdk-root's `session_kind`).
 pub const SESSION_EDITORS: [uuid::Uuid; 2] = [WORKSPACE_EDITOR, DESKTOP_EDITOR];
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppManifest {
     pub identity: AppIdentity,
     pub editors: Vec<EditorManifest>,
@@ -288,7 +224,7 @@ pub struct AppManifest {
 /// block of the type it `edits`, attached to the replica as an editor with Edit is, with no
 /// view and no input. It is how a hosted block's host runs (projects/be3/guides/blocks/hosted.md), in
 /// be-host or headless in `be` (projects/be3/guides/apps/runtime.md, "Headless").
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostManifest {
     pub id: [u8; 16],
     pub name: String,
@@ -335,7 +271,7 @@ pub fn extension_of(interface: &str) -> Option<&'static str> {
         .find(|extension| *extension == package)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlockTypeManifest {
     pub name: String,
     pub descriptor: BlockTypeDescriptor,
@@ -351,7 +287,7 @@ impl BlockTypeManifest {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditorManifest {
     pub id: [u8; 16],
     pub name: String,
@@ -373,7 +309,7 @@ pub struct EditorManifest {
 /// An exporter an editor declares: its code makes a block of some type from the editor's
 /// block and settings (`be_sdk_beui::Exporter`), and this says what it is called before the
 /// app runs.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExporterManifest {
     /// The name its code registers it under, and its action's (`editor.export.<name>`).
     pub name: String,
@@ -396,7 +332,7 @@ impl ShellRequest {
     pub const ROUTED: [Self; 4] = [Self::ShowBlock, Self::Dialog, Self::Panel, Self::Window];
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateManifest {
     pub id: String,
     pub name: String,

@@ -147,7 +147,7 @@ pub(super) fn hosted(
     })
 }
 
-pub(super) fn kept(test: &BeuiTest<RestoreRoot>, display: Uuid) -> String {
+pub(super) fn kept(test: &BeuiTest<RestoreRoot>, display: Uuid) -> Vec<u8> {
     let root = test.content::<DisplaySettingsContent>(Some(display)).root();
     root.docks
         .values()
@@ -166,7 +166,7 @@ pub(super) fn over(edge: DockEdge, align: DockAlign) -> DockBarPlacement {
 pub(super) struct Rebuilt {
     pub(super) test: BeuiTest<RestoreRoot>,
     pub(super) display: Uuid,
-    pub(super) saved: String,
+    pub(super) saved: Vec<u8>,
     pub(super) stage: u64,
     pub(super) bar: u64,
 }

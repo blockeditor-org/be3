@@ -18,6 +18,12 @@ checked-in `schema.lock`; every one is unfrozen. The tools to freeze a format
 stay, so freezing later is a matter of marking types and adding data. What still
 moves onto that encoding is projects/be3/plans/unified_serialization.md.
 
+A file people edit is JSON. `projects/be3/crates/be-wasm-schema-json` reads and writes any
+`Schema` type as JSON from its descriptor (`to_text`, `from_text`), and `within` puts one in a
+file whose own types are serde's (an app's `manifest.json`), so a type never derives serde for
+the sake of JSON. A reader chooses what to do with a field its build does not have: refuse the
+file (`Text::exact`), or write it back when it saves (`Text::to_text`).
+
 ## Freezing a format later
 
 A frozen format is one every later build must read, forever. It then changes

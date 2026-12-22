@@ -21,7 +21,7 @@ use be_type_infinite_canvas::{
     CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasTextWeight,
 };
 use be_type_workspace::{FileContent, FileHeader};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use crate::geometry::{TEXT_INSET, entity_bounds, point};
@@ -44,18 +44,21 @@ const MAX_SIDE: f32 = 16_384.0;
 const MAX_PIXELS: f32 = 64.0 * 1024.0 * 1024.0;
 
 /// What the canvas's PNG and SVG exporters draw, and how (projects/be3/guides/apps/editor.md, "Exporting").
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct ImageExport {
     /// Pixels per canvas unit, for a PNG.
+    #[schema(default = 2.0)]
     pub(crate) scale: f32,
     /// The canvas's background is drawn behind the items.
+    #[schema(default = true)]
     pub(crate) background: bool,
     /// The items drawn: every item for none, or what one frame frames.
     pub(crate) items: Vec<Uuid>,
     /// The theme the export draws in: the host's when the Export dialog opened. It is stored
     /// with the settings, never read from the device making the export, so an artifact made
     /// again on any device that shows it has the same bytes.
+    #[schema(default = ThemeKind::Dark)]
     pub(crate) theme: ThemeKind,
 }
 
