@@ -1,17 +1,18 @@
 use std::ops::Range;
 
 use be_block_model::{Document, Edit, Model, ObjectId, Sequence, Text};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::plain::extension;
 use be_block_content::{ChildChange, Root, SearchDocument};
 use be_sdk_type_guest::DocumentFile;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TextLanguage {
     #[default]
+    #[schema(default)]
     Markdown,
     PlainText,
     Rust,
@@ -19,18 +20,14 @@ pub enum TextLanguage {
     Toml,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TextIndentation {
     Tabs,
     Spaces {
-        #[serde(default = "two")]
+        #[schema(default = 2)]
         width: u8,
     },
-}
-
-fn two() -> u8 {
-    2
 }
 
 impl Default for TextIndentation {
@@ -51,7 +48,7 @@ impl TextIndentation {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[model(kind = "text")]
+#[schema(unfrozen)]
 pub struct TextBlock {
     pub language: TextLanguage,
     pub indentation: TextIndentation,

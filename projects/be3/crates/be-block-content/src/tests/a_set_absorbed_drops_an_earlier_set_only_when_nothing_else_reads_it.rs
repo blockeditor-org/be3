@@ -3,11 +3,13 @@ use crate::{LiveEdit, Root};
 use be_block_model::{Change, Count, Document, Edit, List, Model};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Rows {
     rows: List<Row>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Row {
     text: String,
     note: String,

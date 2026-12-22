@@ -19,7 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -35,7 +35,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -51,7 +51,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -67,7 +67,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -83,7 +83,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -99,7 +99,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -115,7 +115,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
@@ -131,7 +131,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-sdk-type-guest:be-sdk-type-guest",
-                "//third-party/rust:serde-1.0.228",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},

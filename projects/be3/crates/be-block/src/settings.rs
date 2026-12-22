@@ -16,6 +16,7 @@ pub fn holds_owner_only(parent_type: Uuid) -> bool {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Settings {
     pub kinds: Map<Uuid, Uuid>,
     pub profiles: Map<Uuid, ()>,
@@ -200,6 +201,7 @@ impl Root for Settings {
 pub type SettingsContent = Document<Settings>;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct SettingsProfile {
     pub kinds: Map<Uuid, Uuid>,
     pub class: Option<DeviceClass>,

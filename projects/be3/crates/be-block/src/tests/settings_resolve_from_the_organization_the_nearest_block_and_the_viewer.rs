@@ -6,6 +6,7 @@ use be_block_content::Root;
 use be_block_content::layered::{Follows, KindRule, Layered};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Shown {
     color: Option<u8>,
     size: Option<u8>,
@@ -28,6 +29,7 @@ impl Layered for Shown {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Kept {
     offline: Option<bool>,
 }

@@ -11,6 +11,7 @@ mod peers_formatting_and_typing_at_once_converge;
 mod plain_text_takes_no_formats;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Note {
     words: RichText,
     plain: be_block_content::be_block_model::Text,

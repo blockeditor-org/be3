@@ -11,7 +11,8 @@ const ROUNDS: usize = 100;
 const CLIENT: u64 = 1;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-struct Note {
+#[schema(unfrozen)]
+struct SnapshotNote {
     body: Text,
 }
 
@@ -34,17 +35,17 @@ fn prose() -> Vec<u8> {
 }
 
 fn main() {
-    let mut document = Document::new(&Note {
+    let mut document = Document::new(&SnapshotNote {
         body: Text::new(prose()),
     });
     for at in [10, BYTES / 3, BYTES / 2, BYTES - 10] {
         let body = document
-            .text(ObjectId::ROOT, Note::BODY)
+            .text(ObjectId::ROOT, SnapshotNote::BODY)
             .expect("the note has a body");
         let typed = body
             .insert(CLIENT, at, b"typed".to_vec())
             .expect("there is somewhere to type");
-        document.apply(&Note::BODY.edit(ObjectId::ROOT, typed).into());
+        document.apply(&SnapshotNote::BODY.edit(ObjectId::ROOT, typed).into());
     }
     let bytes = document.to_bytes();
     let session = document.session_state();
@@ -52,7 +53,8 @@ fn main() {
     let mut taken = Vec::with_capacity(ROUNDS);
     for _ in 0..ROUNDS {
         let start = Instant::now();
-        let mut loaded = Document::<Note>::from_bytes(&bytes).expect("the snapshot decodes");
+        let mut loaded =
+            Document::<SnapshotNote>::from_bytes(&bytes).expect("the snapshot decodes");
         loaded
             .adopt_session_state(&session)
             .expect("the session state applies");

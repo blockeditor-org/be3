@@ -3527,6 +3527,11 @@ where
                             }
                             self.confirmed.apply(&operation);
                             self.log_operation(sequence, operation, mine);
+                        } else if payload
+                            .part()
+                            .is_none_or(|part| part.length() <= LARGEST_PART)
+                        {
+                            self.lock_unknown();
                         }
                     }
                     Entry::Reload {
@@ -3760,6 +3765,14 @@ where
         self.pending.remove(at)
     }
 
+    /// The order holds an operation this build does not know, which this replica cannot apply. The
+    /// journal keeps it for a build that does, so this replica no longer edits, nor seals the
+    /// content that lacks it: a seal would trim it from the journal.
+    fn lock_unknown(&mut self) {
+        self.incompatible = true;
+        self.diverged = true;
+    }
+
     fn apply_operation(&mut self, op: SessionOp, mine: bool, payload: Payload, passed: bool) {
         let id = op.id;
         let sequence = op.sequence;
@@ -3772,8 +3785,7 @@ where
         };
         let Some(operation) = operation else {
             if !passed && readable {
-                // Bytes this build cannot decode: every replica of it passes over them too.
-                self.incompatible = true;
+                self.lock_unknown();
             }
             return self.passed(&op, mine);
         };

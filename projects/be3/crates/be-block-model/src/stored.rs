@@ -1,227 +1,268 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
+//! The document as its stored whole, one message of its root's fields, and back.
+//!
+//! Every value of a tree is held as bytes: what a register, a key, or a map's value encodes to
+//! as field 1 of a message (`encode`), so the bytes say what they are and a field a newer build
+//! added is written back as it was read.
 
-use serde::{Serialize, de::DeserializeOwned};
+use std::collections::BTreeMap;
+
+use be_wasm_schema::{Decode, Encode, Error, Key, ListForm, Reader, Schema, Wire, Writer};
 use uuid::Uuid;
 
-use be_lib_sequence::marks::{Expand, Name, Rich, Scope, Seed, Value as MarkValue};
-
 use crate::{
-    Items, Kept, Kind, Malformed, Object, ObjectId, Objects, Place, Sequence, Shape, Tree, Value,
-    grid::Cells,
+    Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Objects, Place, Sequence, Shape,
+    Tree, Value,
     latest::{Stamp, Stamped},
 };
 
-pub use ciborium::Value as Stored;
+/// The deepest objects a stored document nests, which bounds how deep loading one recurses.
+const DEEPEST_OBJECTS: usize = 100;
 
-pub const BLOCK_REF: u64 = 0x6265_3301;
-pub const BLOB_REF: u64 = 0x6265_3302;
-pub const CRITICAL: u64 = 0x6265_3303;
-const UUID: u64 = 37;
+/// A value held on its own: a message of it as its one field, left out when it is what a
+/// missing field reads as.
+#[derive(Schema)]
+#[schema(unfrozen)]
+struct Held<T> {
+    value: T,
+}
 
-const KIND: &str = "$kind";
-pub(crate) const ID: &str = "$id";
+/// `value` as the field it is stored as, whatever holds it: a register, a key, a map's value.
+pub(crate) fn encode<T: Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(&Held { value }).unwrap_or_default()
+}
 
-pub fn encode<T: Serialize + ?Sized>(value: &T) -> Vec<u8> {
-    let mut out = Vec::new();
-    match ciborium::into_writer(value, &mut out) {
-        Ok(()) => out,
-        Err(_) => Vec::new(),
+pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
+    be_wasm_schema::decode::<Held<T>>(bytes)
+        .ok()
+        .map(|held| held.value)
+}
+
+/// `value` as an item that is there even when it holds nothing: a series' item, or what a
+/// `Latest` holds.
+pub(crate) fn encode_item<T: Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(&Some(value)).unwrap_or_default()
+}
+
+pub(crate) fn decode_item<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
+    be_wasm_schema::decode::<Option<T>>(bytes).ok().flatten()
+}
+
+/// The one field `bytes` (as `encode` and `encode_item` give) holds, if any.
+fn held(bytes: &[u8]) -> Option<(Key, Wire, &[u8])> {
+    Reader::new(bytes).raw_field().ok()
+}
+
+/// A field as `encode` and `encode_item` give it.
+fn hold(key: Key, wire: Wire, contents: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut w = Writer::new();
+    w.raw_field(Key { id: 1, ..key }, wire, contents)?;
+    Ok(w.into_bytes())
+}
+
+/// The field `bytes` holds, as the field `key` names.
+fn rekeyed(bytes: &[u8], key: Key, w: &mut Writer) -> Result<(), Error> {
+    match held(bytes) {
+        Some((_, wire, contents)) => w.raw_field(key, wire, contents),
+        None => Ok(()),
     }
 }
 
-/// The one value `bytes` holds: bytes after it make them not that value.
-pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
-    be_lib_cbor::decode(bytes).ok()
+/// `contents`, a value of wire type `wire`, as a `T` alone.
+fn alone<T: for<'a> Decode<'a>>(wire: Wire, contents: &[u8]) -> Option<T> {
+    let fits = wire == T::WIRE || (wire == Wire::Empty && T::WIRE == Wire::Message);
+    fits.then(|| be_wasm_schema::decode(contents).ok())?
 }
 
-pub(crate) fn is_critical(bytes: &[u8]) -> bool {
-    matches!(decode::<Stored>(bytes), Some(Stored::Tag(CRITICAL, _)))
+/// A kind's fields as they are written: by id.
+struct Layout {
+    kind: Kind,
+    blank: Vec<Value>,
+    /// Each field's id and place in the object, by id.
+    by_id: Vec<(u32, usize)>,
 }
 
-fn text(value: &str) -> Stored {
-    Stored::Text(value.to_owned())
-}
+impl Layout {
+    fn of(kind: Kind) -> Self {
+        let mut by_id: Vec<(u32, usize)> = kind
+            .properties
+            .iter()
+            .enumerate()
+            .map(|(index, property)| (property.id, index))
+            .collect();
+        by_id.sort_unstable();
+        Self {
+            blank: (kind.blank)(),
+            by_id,
+            kind,
+        }
+    }
 
-fn uuid(id: Uuid) -> Stored {
-    Stored::Tag(UUID, Box::new(Stored::Bytes(id.as_bytes().to_vec())))
-}
-
-fn as_uuid(value: &Stored) -> Option<Uuid> {
-    match value {
-        Stored::Tag(UUID, inner) => Uuid::from_slice(inner.as_bytes()?).ok(),
-        _ => None,
+    fn index(&self, id: u32) -> Option<usize> {
+        self.by_id
+            .binary_search_by_key(&id, |(id, _)| *id)
+            .ok()
+            .map(|at| self.by_id[at].1)
     }
 }
 
-fn int(value: &Stored) -> Option<i128> {
-    value.as_integer().map(i128::from)
+/// The document as one message: its root's fields.
+pub(crate) fn document(tree: &Tree, kind: Kind) -> Vec<u8> {
+    let mut w = Writer::new();
+    object(tree, ObjectId::ROOT, &Layout::of(kind), &mut w)
+        .expect("a document's values are under 4 GiB");
+    w.into_bytes()
 }
 
-fn sorted(mut entries: Vec<(String, Stored)>) -> Stored {
-    entries.sort_by(|(a, _), (b, _)| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
-    Stored::Map(
-        entries
-            .into_iter()
-            .map(|(key, value)| (Stored::Text(key), value))
-            .collect(),
-    )
-}
-
-pub(crate) fn document(tree: &Tree, kind: &Kind) -> Stored {
-    sorted(vec![
-        ("format".to_owned(), Stored::from(kind.format)),
-        ("root".to_owned(), object(tree, ObjectId::ROOT, kind, false)),
-    ])
-}
-
-fn object(tree: &Tree, id: ObjectId, kind: &Kind, with_id: bool) -> Stored {
+/// An object's fields by id, those still blank left out, among what was kept for a newer build.
+fn object(tree: &Tree, id: ObjectId, layout: &Layout, w: &mut Writer) -> Result<(), Error> {
     let Some(held) = tree.object(id) else {
-        return sorted(vec![(KIND.to_owned(), text(kind.name))]);
+        return Ok(());
     };
-    let mut entries = vec![(
-        KIND.to_owned(),
-        text(held.kept.kind.as_deref().unwrap_or(kind.name)),
-    )];
-    if with_id {
-        entries.push((ID.to_owned(), uuid(id.as_uuid())));
-    }
-    let mut written = BTreeSet::new();
-    if held.kept.kind.is_none() {
-        let blank = (kind.blank)();
-        for (index, property) in kind.properties.iter().enumerate() {
-            let Some(value) = held.fields.get(index) else {
-                continue;
-            };
-            let mut stored = field(tree, value, &property.shape);
-            if property.critical && blank.get(index) != Some(value) {
-                stored = Stored::Tag(CRITICAL, Box::new(stored));
+    let mut kept = held.kept.fields.iter().peekable();
+    for (id, index) in &layout.by_id {
+        while let Some((below, field)) = kept.next_if(|(kept, _)| *kept < id) {
+            keep(*below, field, w)?;
+        }
+        let own = kept.next_if(|(kept, _)| *kept == id);
+        let property = &layout.kind.properties[*index];
+        match held.fields.get(*index) {
+            Some(value) if layout.blank.get(*index) != Some(value) => {
+                let key = Key::flagged(*id, property.critical, false);
+                field(tree, value, &property.shape, key, w)?;
             }
-            written.insert(property.name);
-            entries.push((property.name.to_owned(), stored));
+            // What this build could not read stays as it was until it is written over.
+            _ => {
+                if let Some((id, field)) = own {
+                    keep(*id, field, w)?;
+                }
+            }
         }
     }
-    for (name, bytes) in &held.kept.properties {
-        if written.contains(name.as_str()) {
-            continue;
-        }
-        if let Some(value) = decode::<Stored>(bytes) {
-            entries.push((name.clone(), value));
-        }
-    }
-    sorted(entries)
+    kept.try_for_each(|(id, field)| keep(*id, field, w))
 }
 
-fn field(tree: &Tree, value: &Value, shape: &Shape) -> Stored {
-    let raw = |bytes: &[u8]| decode::<Stored>(bytes).unwrap_or(Stored::Null);
+fn keep(id: u32, field: &KeptField, w: &mut Writer) -> Result<(), Error> {
+    match held(&field.bytes) {
+        Some((key, wire, contents)) => w.raw_field(Key { id, ..key }, wire, contents),
+        None => Ok(()),
+    }
+}
+
+fn field(
+    tree: &Tree,
+    value: &Value,
+    shape: &Shape,
+    key: Key,
+    w: &mut Writer,
+) -> Result<(), Error> {
     match value {
-        Value::Register(bytes) => raw(bytes),
-        Value::Count(count) => Stored::from(*count),
-        Value::Text(sequence) => Stored::Bytes(sequence.items()),
-        Value::Rich(rich) => rich_text(rich),
-        Value::Series(items) => Stored::Array(items.iter().map(|item| raw(item)).collect()),
+        Value::Register(bytes) => match held(bytes) {
+            Some((_, wire, contents)) => w.raw_field(key, wire, contents),
+            None => Ok(()),
+        },
+        Value::Count(count) => w.field(key, count),
+        Value::Text(sequence) => w.raw_field(key, Wire::Bytes, &sequence.items()),
+        Value::Rich(rich) => w.field(key, rich),
+        Value::Grid(cells) => w.field(key, cells),
+        Value::Series(items) => series(items, shape, key, w),
         Value::List(items) => {
             let Shape::List(child) = shape else {
-                return Stored::Array(Vec::new());
+                return Ok(());
             };
-            let child = child();
-            Stored::Array(
-                items
-                    .ids()
-                    .into_iter()
-                    .map(|id| object(tree, id, &child, true))
-                    .collect(),
-            )
+            let layout = Layout::of(child());
+            // Written apart, so how deep objects nest is not held against the format's limit on
+            // nested values.
+            let mut out = Writer::new();
+            out.list_header(Wire::Message, items.len())?;
+            for id in items.iter() {
+                let mut fields = Writer::new();
+                object(tree, *id, &layout, &mut fields)?;
+                let fields = fields.into_bytes();
+                out.length(Wire::Message, |w| {
+                    w.field(Key::new(1), id)?;
+                    match fields.is_empty() {
+                        true => Ok(()),
+                        false => w.raw_field(Key::new(2), Wire::Message, &fields),
+                    }
+                })?;
+            }
+            w.raw_field(key, Wire::List, &out.into_bytes())
         }
-        Value::Map(entries) => Stored::Array(
-            entries
+        Value::Map(entries) => {
+            let mut sorted: Vec<_> = entries
                 .iter()
-                .map(|(key, value)| Stored::Array(vec![raw(key), raw(value)]))
-                .collect(),
-        ),
-        Value::Grid(cells) => cells.to_stored(),
-        Value::Latest(entries) => Stored::Array(
-            entries
-                .iter()
-                .map(|(key, stamped)| {
-                    let mut entry = vec![
-                        raw(key),
-                        Stored::from(stamped.stamp.time),
-                        uuid(stamped.stamp.origin),
-                    ];
-                    entry.extend(stamped.value.as_deref().map(raw));
-                    Stored::Array(entry)
-                })
-                .collect(),
-        ),
-    }
-}
-
-pub(crate) fn load(envelope: Stored, kind: &Kind) -> Result<Tree, Malformed> {
-    let mut entries = properties(envelope).ok_or(Malformed)?;
-    let format = entries
-        .remove("format")
-        .as_ref()
-        .and_then(int)
-        .and_then(|format| u32::try_from(format).ok())
-        .ok_or(Malformed)?;
-    let mut root = entries.remove("root").ok_or(Malformed)?;
-    if format > kind.format {
-        return Err(Malformed);
-    }
-    if format < kind.format {
-        (kind.migrate)(format, &mut root);
-    }
-    let mut loading = Loading::default();
-    let root = properties(root).ok_or(Malformed)?;
-    loading.object(root, kind, ObjectId::ROOT, None, true);
-    Ok(Tree::from_objects(loading.objects))
-}
-
-fn properties(value: Stored) -> Option<BTreeMap<String, Stored>> {
-    let Stored::Map(entries) = value else {
-        return None;
-    };
-    Some(
-        entries
-            .into_iter()
-            .filter_map(|(key, value)| Some((key.into_text().ok()?, value)))
-            .collect(),
-    )
-}
-
-/// `value` with every map's entries in the order of their encoded keys,
-/// shorter first, so data kept for a newer build encodes the same bytes
-/// whatever order the build that wrote it used.
-fn canonical(value: Stored) -> Stored {
-    match value {
-        Stored::Map(entries) => {
-            let mut entries: Vec<(Vec<u8>, Stored, Stored)> = entries
-                .into_iter()
-                .map(|(key, value)| {
-                    let key = canonical(key);
-                    (encode(&key), key, canonical(value))
-                })
+                .map(|(key, value)| (held(key).map_or(&[][..], |(.., bare)| bare), key, value))
                 .collect();
-            entries.sort_by(|(a, ..), (b, ..)| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
-            Stored::Map(
-                entries
-                    .into_iter()
-                    .map(|(_, key, value)| (key, value))
-                    .collect(),
-            )
+            sorted.sort_unstable();
+            list(sorted.into_iter(), key, w, |(_, key, value), w| {
+                w.bytes(key);
+                rekeyed(value, Key::new(2), w)
+            })
         }
-        Stored::Array(items) => Stored::Array(items.into_iter().map(canonical).collect()),
-        Stored::Tag(tag, inner) => Stored::Tag(tag, Box::new(canonical(*inner))),
-        other => other,
+        Value::Latest(entries) => list(entries.iter(), key, w, |(key, stamped), w| {
+            w.bytes(key);
+            stamped.stamp.time.encode_field(Key::new(2), w)?;
+            stamped.stamp.origin.encode_field(Key::new(3), w)?;
+            match &stamped.value {
+                Some(value) => rekeyed(value, Key::new(4), w),
+                None => Ok(()),
+            }
+        }),
     }
 }
 
-fn uncritical(value: Stored) -> Stored {
-    match value {
-        Stored::Tag(CRITICAL, inner) => *inner,
-        other => other,
-    }
+/// A list of messages as the field `key` names, each entry's fields written by `write`.
+fn list<T>(
+    entries: impl ExactSizeIterator<Item = T>,
+    key: Key,
+    w: &mut Writer,
+    write: impl Fn(T, &mut Writer) -> Result<(), Error>,
+) -> Result<(), Error> {
+    w.key(key, Wire::List);
+    w.length(Wire::List, |w| {
+        w.list_header(Wire::Message, entries.len())?;
+        for entry in entries {
+            w.length(Wire::Message, |w| write(entry, w))?;
+        }
+        Ok(())
+    })
+    .map(drop)
+}
+
+/// A series as a list of its items, or their packed numbers or bytes when they are those.
+fn series(
+    items: &Sequence<Vec<u8>>,
+    shape: &Shape,
+    key: Key,
+    w: &mut Writer,
+) -> Result<(), Error> {
+    let Shape::Series { form, wire } = shape else {
+        return Ok(());
+    };
+    w.key(key, form.wire());
+    w.length(form.wire(), |w| {
+        match form {
+            ListForm::Items => w.list_header(*wire, items.len())?,
+            ListForm::Packed(number) => w.bytes(&[*number as u8]),
+            ListForm::Bytes => {}
+        }
+        for item in items.iter() {
+            let contents = held(item).map_or(&[][..], |(.., contents)| contents);
+            match form {
+                ListForm::Items => w.raw_value(*wire, contents)?,
+                ListForm::Packed(_) | ListForm::Bytes => w.bytes(contents),
+            }
+        }
+        Ok(())
+    })
+    .map(drop)
+}
+
+/// A document from its stored whole.
+pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Malformed> {
+    let mut loading = Loading::default();
+    loading.object(bytes, &Layout::of(kind), ObjectId::ROOT, None, 0)?;
+    Ok(Tree::from_objects(loading.objects))
 }
 
 #[derive(Default)]
@@ -229,51 +270,109 @@ struct Loading {
     objects: Objects,
 }
 
+/// The items of a list of messages, each its fields' bytes.
+fn messages(wire: Wire, contents: &[u8]) -> Option<Vec<&[u8]>> {
+    let mut items = listing(contents)
+        .filter(|items| wire == Wire::List && items.wire == Wire::Message)?;
+    let mut out = Vec::new();
+    while let Some(item) = items.next()? {
+        out.push(item);
+    }
+    Some(out)
+}
+
+/// Reads a list's contents item by item.
+struct Listing<'a> {
+    reader: Reader<'a>,
+    wire: Wire,
+    left: u32,
+}
+
+fn listing(contents: &[u8]) -> Option<Listing<'_>> {
+    let (header, items) = contents.split_at_checked(5)?;
+    Some(Listing {
+        reader: Reader::new(items),
+        wire: Wire::of(header[0])?,
+        left: u32::from_le_bytes(header[1..].try_into().ok()?),
+    })
+}
+
+impl<'a> Listing<'a> {
+    /// The next item, `Some(None)` after the last, or `None` when what is left is no list.
+    #[allow(clippy::option_option)]
+    fn next(&mut self) -> Option<Option<&'a [u8]>> {
+        if self.left == 0 {
+            return self.reader.is_empty().then_some(None);
+        }
+        // Also refuses items that take no bytes, of which a few bytes could claim billions.
+        if self.reader.is_empty() {
+            return None;
+        }
+        self.left -= 1;
+        self.reader.raw_value(self.wire).ok().map(Some)
+    }
+}
+
+/// A message's fields by id, each as `encode` gives it, keeping only `N` first ids.
+fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
+    let mut out: [Vec<u8>; N] = std::array::from_fn(|_| Vec::new());
+    let mut reader = Reader::new(message);
+    while !reader.is_empty() {
+        let (key, wire, contents) = reader.raw_field().ok()?;
+        match (key.id as usize)
+            .checked_sub(1)
+            .and_then(|slot| out.get_mut(slot))
+        {
+            Some(slot) => *slot = hold(Key::new(1), wire, contents).ok()?,
+            None if key.critical => return None,
+            None => {}
+        }
+    }
+    Some(out)
+}
+
 impl Loading {
     fn object(
         &mut self,
-        mut entries: BTreeMap<String, Stored>,
-        kind: &Kind,
+        message: &[u8],
+        layout: &Layout,
         id: ObjectId,
         parent: Option<Place>,
-        root: bool,
-    ) {
-        let found = entries.remove(KIND).and_then(|kind| kind.into_text().ok());
-        entries.remove(ID);
-        let mut fields = (kind.blank)();
+        depth: usize,
+    ) -> Result<(), Malformed> {
+        if depth > DEEPEST_OBJECTS {
+            return Err(Malformed);
+        }
+        let mut fields = layout.blank.clone();
         let mut kept = Kept::default();
-        let foreign = found.filter(|found| !root && found != kind.name);
-        if foreign.is_some() {
-            kept.kind = foreign;
-        } else {
-            for (index, property) in kind.properties.iter().enumerate() {
-                let mut found = entries.remove(property.name);
-                for alias in &property.aliases {
-                    let old = entries.remove(*alias);
-                    found = found.or(old);
-                }
-                for (name, convert) in &property.from_old {
-                    let old = entries.remove(*name);
-                    if found.is_none() {
-                        found = old.map(uncritical).and_then(|old| convert(&old));
-                    }
-                }
-                let Some(found) = found.map(uncritical) else {
-                    continue;
-                };
-                let Ok(field) = u16::try_from(index) else {
-                    continue;
-                };
+        let mut reader = Reader::new(message);
+        while !reader.is_empty() {
+            let (key, wire, contents) = reader.raw_field().map_err(|_| Malformed)?;
+            if layout.kind.retired.contains(&key.id) {
+                continue;
+            }
+            let index = layout.index(key.id);
+            if let Some(index) = index
+                && let Ok(field) = u16::try_from(index)
+            {
                 let place = Place { object: id, field };
-                if let Some(value) = self.field(found, &property.shape, place) {
+                let shape = &layout.kind.properties[index].shape;
+                if let Some(value) = self.field(wire, contents, shape, place, depth)? {
                     fields[index] = value;
+                    continue;
                 }
             }
+            if key.no_copy && !key.critical {
+                continue;
+            }
+            let field = KeptField {
+                bytes: hold(key, wire, contents).map_err(|_| Malformed)?,
+                locks: key.critical || index.is_some(),
+            };
+            if kept.fields.insert(key.id, field).is_some() {
+                return Err(Malformed);
+            }
         }
-        kept.properties = entries
-            .into_iter()
-            .map(|(name, value)| (name, encode(&canonical(value))))
-            .collect();
         self.objects.insert(
             id,
             Object {
@@ -282,75 +381,75 @@ impl Loading {
                 kept,
             },
         );
+        Ok(())
     }
 
-    fn field(&mut self, found: Stored, shape: &Shape, place: Place) -> Option<Value> {
-        Some(match shape {
-            Shape::Register { .. } => Value::Register(encode(&found)),
-            Shape::Count => {
-                Value::Count(int(&found)?.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64)
-            }
-            Shape::Text => Value::Text(Sequence::from_items(found.into_bytes().ok()?)),
-            Shape::Rich => Value::Rich(load_rich_text(found)?),
-            Shape::List(child) => {
-                let child = child();
-                let mut ids = Vec::new();
-                for (index, item) in found.into_array().ok()?.into_iter().enumerate() {
-                    let Some(entries) = properties(item) else {
-                        continue;
-                    };
-                    let id = entries
-                        .get(ID)
-                        .and_then(as_uuid)
-                        .map(ObjectId::from_uuid)
-                        .filter(|id| *id != ObjectId::ROOT && !self.objects.contains_key(id))
-                        .unwrap_or_else(|| self.derived(place, index));
-                    self.objects
-                        .insert(id, Object::new(Some(place), Vec::new()));
-                    self.object(entries, &child, id, Some(place), false);
-                    ids.push(id);
+    /// A field's value, or none when it is not one this build can read.
+    fn field(
+        &mut self,
+        wire: Wire,
+        contents: &[u8],
+        shape: &Shape,
+        place: Place,
+        depth: usize,
+    ) -> Result<Option<Value>, Malformed> {
+        let plain = || -> Option<Value> {
+            Some(match shape {
+                Shape::Register { accepts } => {
+                    let bytes = hold(Key::new(1), wire, contents).ok()?;
+                    accepts(&bytes).then_some(Value::Register(bytes))?
                 }
-                Value::List(Items::from_ids(ids))
+                Shape::Count => Value::Count(alone(wire, contents)?),
+                Shape::Text => (wire == Wire::Bytes)
+                    .then(|| Value::Text(Sequence::from_items(contents.to_vec())))?,
+                Shape::Rich => Value::Rich(alone(wire, contents)?),
+                Shape::Grid => Value::Grid(alone(wire, contents)?),
+                Shape::Series { form, wire: item } => {
+                    Value::Series(Sequence::from_items(load_series(wire, contents, *form, *item)?))
+                }
+                Shape::Map => Value::Map(
+                    messages(wire, contents)?
+                        .into_iter()
+                        .map(|entry| fields::<2>(entry).map(|[key, value]| (key, value)))
+                        .collect::<Option<_>>()?,
+                ),
+                Shape::Latest => Value::Latest(
+                    messages(wire, contents)?
+                        .into_iter()
+                        .map(load_stamped)
+                        .collect::<Option<BTreeMap<_, _>>>()?,
+                ),
+                Shape::List(_) => return None,
+            })
+        };
+        let Shape::List(child) = shape else {
+            return Ok(plain());
+        };
+        let Some(items) = messages(wire, contents) else {
+            return Ok(None);
+        };
+        let layout = Layout::of(child());
+        let mut ids = Vec::with_capacity(items.len());
+        for (index, item) in items.into_iter().enumerate() {
+            let (mut id, mut value) = (None, &[][..]);
+            let mut reader = Reader::new(item);
+            while !reader.is_empty() {
+                match reader.raw_field().map_err(|_| Malformed)? {
+                    (Key { id: 1, .. }, wire, contents) => id = alone(wire, contents),
+                    (Key { id: 2, .. }, Wire::Message, contents) => value = contents,
+                    (Key { critical: true, .. }, ..) => return Err(Malformed),
+                    _ => {}
+                }
             }
-            Shape::Map => Value::Map(
-                found
-                    .into_array()
-                    .ok()?
-                    .into_iter()
-                    .filter_map(|entry| {
-                        let mut pair = entry.into_array().ok()?.into_iter();
-                        let key = pair.next()?;
-                        let value = pair.next()?;
-                        Some((encode(&key), encode(&value)))
-                    })
-                    .collect(),
-            ),
-            Shape::Grid => Value::Grid(Cells::from_stored(found)?),
-            Shape::Series { .. } => Value::Series(Sequence::from_items(
-                found.into_array().ok()?.iter().map(encode).collect(),
-            )),
-            Shape::Latest => Value::Latest(
-                found
-                    .into_array()
-                    .ok()?
-                    .into_iter()
-                    .filter_map(|entry| {
-                        let mut entry = entry.into_array().ok()?.into_iter();
-                        let key = encode(&entry.next()?);
-                        let time = u64::try_from(int(&entry.next()?)?).ok()?;
-                        let origin = as_uuid(&entry.next()?)?;
-                        let value = entry.next().map(|value| encode(&value));
-                        Some((
-                            key,
-                            Stamped {
-                                stamp: Stamp { time, origin },
-                                value,
-                            },
-                        ))
-                    })
-                    .collect(),
-            ),
-        })
+            let id = id
+                .filter(|id| *id != ObjectId::ROOT && !self.objects.contains_key(id))
+                .unwrap_or_else(|| self.derived(place, index));
+            // Taken while what it holds loads, so nothing inside takes its id.
+            self.objects.insert(id, Object::new(Some(place), Vec::new()));
+            self.object(value, &layout, id, Some(place), depth + 1)?;
+            ids.push(id);
+        }
+        Ok(Some(Value::List(Items::from_ids(ids))))
     }
 
     /// The id for an item stored without one, or with one already taken: derived from where the
@@ -373,6 +472,52 @@ impl Loading {
     }
 }
 
+/// A series' items, each as `encode_item` gives it, from the list `series` wrote of items of
+/// wire type `item`.
+fn load_series(
+    wire: Wire,
+    contents: &[u8],
+    form: ListForm,
+    item: Wire,
+) -> Option<Vec<Vec<u8>>> {
+    if wire != form.wire() {
+        return None;
+    }
+    let held = |contents: &[u8]| hold(Key::new(1), item, contents).ok();
+    match form {
+        ListForm::Items => {
+            let mut items = listing(contents).filter(|items| items.wire == item)?;
+            let mut out = Vec::new();
+            while let Some(contents) = items.next()? {
+                out.push(held(contents)?);
+            }
+            Some(out)
+        }
+        ListForm::Packed(number) => {
+            let (&found, numbers) = contents.split_first()?;
+            let items = numbers.chunks_exact(number.size());
+            (found == number as u8 && items.remainder().is_empty())
+                .then(|| items.map(held).collect())?
+        }
+        ListForm::Bytes => contents.chunks_exact(1).map(held).collect(),
+    }
+}
+
+/// An entry of a `Latest` or a `LatestMap` (`latest::Written`): its key, stamp and value.
+fn load_stamped(entry: &[u8]) -> Option<(Vec<u8>, Stamped)> {
+    let [key, time, origin, value] = fields::<4>(entry)?;
+    Some((
+        key,
+        Stamped {
+            stamp: Stamp {
+                time: decode(&time)?,
+                origin: decode(&origin)?,
+            },
+            value: (!value.is_empty()).then_some(value),
+        },
+    ))
+}
+
 /// A bijective mix of 128 bits (xorshift-multiply rounds), spreading derived ids over the space.
 fn mix(mut state: u128) -> u128 {
     for multiplier in [
@@ -383,135 +528,4 @@ fn mix(mut state: u128) -> u128 {
         state = state.wrapping_mul(multiplier | 1);
     }
     state ^ (state >> 59)
-}
-
-fn rich_text(rich: &Rich) -> Stored {
-    let marks = rich
-        .seeds()
-        .into_iter()
-        .map(|seed| {
-            let mut entries = vec![
-                ("start".to_owned(), Stored::from(seed.range.start as u64)),
-                ("end".to_owned(), Stored::from(seed.range.end as u64)),
-                ("key".to_owned(), text(seed.key.as_str())),
-                (
-                    "value".to_owned(),
-                    match seed.value {
-                        MarkValue::Bool(value) => Stored::Bool(value),
-                        MarkValue::Int(value) => Stored::from(value),
-                        MarkValue::Text(value) => text(value.as_str()),
-                    },
-                ),
-            ];
-            if seed.scope == Scope::Block {
-                entries.push(("block".to_owned(), Stored::Bool(true)));
-            }
-            if seed.expand == Expand::Never {
-                entries.push(("expand".to_owned(), text("never")));
-            }
-            sorted(entries)
-        })
-        .collect();
-    sorted(vec![
-        ("text".to_owned(), Stored::Bytes(rich.text.items())),
-        ("marks".to_owned(), Stored::Array(marks)),
-    ])
-}
-
-fn load_rich_text(found: Stored) -> Option<Rich> {
-    let mut entries = properties(found)?;
-    let bytes = entries.remove("text")?.into_bytes().ok()?;
-    let len = bytes.len();
-    let seeds: Vec<Seed> = entries
-        .remove("marks")
-        .and_then(|marks| marks.into_array().ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|mark| {
-            let mut mark = properties(mark)?;
-            let start = usize::try_from(int(mark.get("start")?)?).ok()?;
-            let end = usize::try_from(int(mark.get("end")?)?).ok()?;
-            let key = mark.remove("key")?.into_text().ok()?;
-            let value = match mark.remove("value")? {
-                Stored::Bool(value) => MarkValue::Bool(value),
-                Stored::Text(value) => MarkValue::text(&value),
-                value => MarkValue::Int(i64::try_from(int(&value)?).ok()?),
-            };
-            let scope = match mark.get("block") {
-                Some(Stored::Bool(true)) => Scope::Block,
-                _ => Scope::Inline,
-            };
-            let expand = match mark.get("expand").and_then(Stored::as_text) {
-                Some("never") => Expand::Never,
-                _ => Expand::After,
-            };
-            (start <= end && end <= len).then(|| Seed {
-                range: start..end,
-                scope,
-                expand,
-                key: Name::new(&key),
-                value,
-            })
-        })
-        .collect();
-    Some(Rich::load(bytes, &seeds))
-}
-
-pub fn diagnostic(value: &Stored) -> String {
-    let mut out = String::new();
-    write_diagnostic(value, &mut out);
-    out
-}
-
-fn write_diagnostic(value: &Stored, out: &mut String) {
-    match value {
-        Stored::Integer(integer) => {
-            let _ = write!(out, "{}", i128::from(*integer));
-        }
-        Stored::Bytes(bytes) => {
-            out.push_str("h'");
-            for byte in bytes {
-                let _ = write!(out, "{byte:02x}");
-            }
-            out.push('\'');
-        }
-        Stored::Float(float) => {
-            let _ = write!(out, "{float:?}");
-        }
-        Stored::Text(text) => {
-            let _ = write!(out, "{text:?}");
-        }
-        Stored::Bool(bool) => {
-            let _ = write!(out, "{bool}");
-        }
-        Stored::Null => out.push_str("null"),
-        Stored::Tag(tag, inner) => {
-            let _ = write!(out, "{tag}(");
-            write_diagnostic(inner, out);
-            out.push(')');
-        }
-        Stored::Array(items) => {
-            out.push('[');
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
-                }
-                write_diagnostic(item, out);
-            }
-            out.push(']');
-        }
-        Stored::Map(entries) => {
-            out.push('{');
-            for (index, (key, value)) in entries.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
-                }
-                write_diagnostic(key, out);
-                out.push_str(": ");
-                write_diagnostic(value, out);
-            }
-            out.push('}');
-        }
-        _ => out.push_str("undefined"),
-    }
 }

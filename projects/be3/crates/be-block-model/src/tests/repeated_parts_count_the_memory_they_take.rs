@@ -1,5 +1,5 @@
+use super::*;
 use crate::parts::{most_repeated, read_within};
-use crate::{SPLICE, Stored, to_cbor};
 
 #[test]
 fn repeated_parts_count_the_memory_they_take() {
@@ -14,20 +14,15 @@ fn repeated_parts_count_the_memory_they_take() {
         "a large one 16 times its size"
     );
 
-    let small = to_cbor(&Stored::Array(vec![Stored::Integer(0.into()); 2_000]));
-    let name = Stored::Bytes(be_block_store::Hash::of(&small).as_bytes().to_vec());
+    let small = part(Wire::Bytes, &[7; 1000]);
     let stream = |times: usize| {
-        let root = to_cbor(&Stored::Tag(
-            SPLICE,
-            Box::new(Stored::Array(vec![name.clone(); times])),
-        ));
+        let root = root_of(names(Wire::Bytes, &vec![small.as_slice(); times]));
         [root, small.clone()].concat()
     };
-    let copy = 2_001 * std::mem::size_of::<Stored>();
 
-    assert!(read_within(&stream(4), 4 * copy).is_ok());
+    assert!(read_within(&stream(4), 3000).is_ok());
     assert!(
-        read_within(&stream(20), 4 * copy).is_err(),
-        "a part of small numbers is a few KiB stored but far more in memory, and that is what counts"
+        read_within(&stream(5), 3000).is_err(),
+        "the first is stored; each after it is a copy"
     );
 }

@@ -6,6 +6,7 @@ use be_block_content::layered::{Layered, union};
 use be_block_content::setting::Setting;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct EditorSettings {
     pub defaults: Map<Uuid, Uuid>,
 }

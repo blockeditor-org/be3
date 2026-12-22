@@ -11,7 +11,7 @@ use be_block_content::{
     SearchDocument, Stored,
 };
 use be_sdk_type_api::PlainFile;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_sdk_type_guest::FileForm;
@@ -57,8 +57,10 @@ impl Default for Sections {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen)]
 pub struct SetSection {
+    #[schema(with = u32)]
     pub index: usize,
     pub bytes: Vec<u8>,
     /// A saved part the section becomes instead of `bytes`, named by its ref, as an operation

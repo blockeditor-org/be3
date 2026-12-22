@@ -1,0 +1,153 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum ChoiceColor
+  1 Gray
+  2 Blue
+  3 Teal
+  4 Green
+  5 Yellow
+  6 Orange
+  7 Red
+  8 Pink
+  9 Purple
+
+enum ChoiceIcon
+  1 None
+  2 Backlog
+  3 Todo
+  4 Started
+  5 Review
+  6 Done
+  7 Canceled
+  8 Low
+  9 Medium
+  10 High
+  11 Urgent
+  12 Flag
+  13 Star
+
+struct Database
+  1 schema
+  2 prefix
+  3 rows
+
+struct DatabaseBlockOptions
+  1 block_type
+
+struct DatabaseColor
+  1 red
+  2 green
+  3 blue
+  4 alpha
+
+enum DatabaseFieldType
+  1 String
+  2 Number
+  3 Enum
+  4 Block
+  5 Boolean
+  6 Color
+  7 Datetime
+  8 Relation
+
+struct DatabaseNumberOptions
+  1 minimum
+  2 maximum
+  3 step
+  4 scale
+
+enum DatabaseNumberScale
+  1 Linear
+  2 Logarithmic
+
+struct DatabaseRelationOptions
+  1 database
+  2 multiple
+  3 inverse
+
+struct DatabaseRow
+  1 values
+  2 links
+  3 page
+
+struct DatabaseSchema
+  1 fields
+
+enum DatabaseValue
+  1 String
+  2 Number
+  3 Enum
+  4 Block
+  5 Boolean
+  6 Color
+  7 Datetime
+  8 Relation
+  9 Links
+
+struct DatabaseView
+  1 database
+  2 sort
+  3 kind
+  4 group_by
+  5 scatter_x
+  6 scatter_y
+  7 filters
+  8 hidden_fields
+  9 show_empty_groups
+  10 calendar_start
+  11 calendar_end
+
+enum DatabaseViewKind
+  1 Spreadsheet
+  2 Kanban
+  3 Scatter
+  4 List
+  5 Calendar
+
+struct DatabaseViewSort
+  1 field_id
+  2 direction
+
+struct EnumOption
+  1 name
+  2 color
+  3 icon
+  4 closed
+
+enum FilterCondition
+  1 IsSet
+  2 IsEmpty
+  3 Is
+  4 IsNot
+  5 Contains
+  6 AnyOf
+  7 NoneOf
+  8 IsOpen
+  9 IsClosed
+
+struct RowLink
+  1 field
+  2 target
+
+struct RowRef
+  1 database
+  2 row
+
+struct SchemaField
+  1 name
+  2 field_type
+  3 enum_options
+  4 number_options
+  5 block_options
+  6 relation_options
+  7 default_option
+
+enum SortDirection
+  1 Ascending
+  2 Descending
+
+struct ViewFilter
+  1 field
+  2 condition

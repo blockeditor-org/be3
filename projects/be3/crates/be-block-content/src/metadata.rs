@@ -279,7 +279,8 @@ impl BlockMetadata {
     pub fn references(&self) -> Vec<Uuid> {
         let mut found = Vec::new();
         for value in self.defined.values().chain(self.derived.values()) {
-            let references = be_wasm_schema::references(value).unwrap_or_default();
+            let references = be_wasm_schema::references(be_wasm_schema::Wire::Message, value)
+                .unwrap_or_default();
             found.extend(references.into_iter().map(Uuid::from));
         }
         let mut seen = std::collections::HashSet::new();

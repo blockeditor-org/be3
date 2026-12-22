@@ -523,7 +523,8 @@ pub fn schema_default(attributes: &[syn::Attribute]) -> Option<syn::Expr> {
     schema_value(attributes, "default")
 }
 
-/// Whether `attributes` derive `Schema` (by any path ending in it).
+/// Whether `attributes` derive `Schema`, or be-block-model's `Model`, whose fields are numbered
+/// as a `Schema` struct's are (by any path ending in either).
 pub fn derives_schema(attributes: &[syn::Attribute]) -> bool {
     let mut found = false;
     for attribute in attributes {
@@ -533,7 +534,7 @@ pub fn derives_schema(attributes: &[syn::Attribute]) -> bool {
                     .path
                     .segments
                     .last()
-                    .is_some_and(|segment| segment.ident == "Schema")
+                    .is_some_and(|segment| segment.ident == "Schema" || segment.ident == "Model")
                 {
                     found = true;
                 }
@@ -843,6 +844,19 @@ pub fn frozen_record(text: &str, name: &str) -> Option<String> {
         }
     }
     found
+}
+
+/// A file beside the `Cargo.toml` of the crate a derive runs in, or `None` when there is none.
+pub fn read_beside(file: &str) -> Result<Option<String>, String> {
+    let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
+        return Ok(None);
+    };
+    let path = std::path::Path::new(&root).join(file);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
 }
 
 /// The entries the derive numbers `input` by: the lockfile's, updated as ./scripts/verify will

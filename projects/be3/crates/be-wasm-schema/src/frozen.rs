@@ -26,7 +26,7 @@
 //! hand-written impl's encoding. A change older builds still read fails it too, printing the
 //! record to put in its place, so every change to a frozen type is seen and recorded.
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
 use crate::describe::{Definition, Descriptor, Member, Shape, compatible};
 use crate::{Decode, Encode, decode, encode};
@@ -248,6 +248,15 @@ fn definitions_text(descriptor: &Descriptor, prefix: &str, text: &mut String) {
                 let _ = writeln!(text, "{prefix}newtype {path}: {inner}");
             }
         }
+    }
+}
+
+/// The root's shape on a line, then the definitions as a record holds them.
+impl fmt::Display for Descriptor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut text = format!("{}\n", self.root);
+        definitions_text(self, "", &mut text);
+        f.write_str(&text)
     }
 }
 

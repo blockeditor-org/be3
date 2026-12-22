@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, HashSet};
 
 use be_block_model::{Anchor, BlockRef, Change, Document, Edit, Item, List, Map, Model, ObjectId};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
 
 const ROWS: Uuid = Uuid::from_u128(0x7a1c_52e0_9b4d_4f36_8d2a_6c1e_0f93_b5d7);
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct DatabaseColor {
     pub red: u8,
     pub green: u8,
@@ -17,22 +17,21 @@ pub struct DatabaseColor {
     pub alpha: u8,
 }
 
-#[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
-)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct RowRef {
-    #[serde(with = "be_block_model::references::block_ref")]
+    #[schema(with = BlockRef)]
     pub database: Uuid,
     pub row: Uuid,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum DatabaseValue {
     String(String),
     Number(f64),
     Enum(Uuid),
-    Block(#[serde(with = "be_block_model::references::block_ref")] Uuid),
+    Block(#[schema(with = BlockRef)] Uuid),
     Boolean(bool),
     Color(DatabaseColor),
     Datetime(i64),
@@ -40,16 +39,15 @@ pub enum DatabaseValue {
     Links(Vec<RowRef>),
 }
 
-#[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
-)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct RowLink {
     pub field: Uuid,
     pub target: RowRef,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Database {
     pub schema: Option<Uuid>,
     pub prefix: String,
@@ -57,6 +55,7 @@ pub struct Database {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct DatabaseRow {
     pub values: Map<Uuid, DatabaseValue>,
     pub links: Map<RowLink, bool>,

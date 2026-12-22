@@ -1,0 +1,65 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Terminal
+  1 host
+  2 shell
+  3 history
+  4 screen
+  5 alternate
+  6 alternate_active
+  7 cursor
+  8 size
+  9 colors
+  10 title
+
+struct TerminalColor
+  1 r
+  2 g
+  3 b
+
+struct TerminalColors
+  1 foreground
+  2 background
+
+struct TerminalCursor
+  1 row
+  2 column
+  3 byte
+  4 visible
+  5 style
+  6 blink
+
+enum TerminalCursorStyle
+  1 Block
+  2 Bar
+  3 Underline
+  4 BlockHollow
+
+struct TerminalLine
+  1 text
+  2 runs
+  3 wrapped
+
+struct TerminalRun
+  1 len
+  2 style
+
+struct TerminalShell
+  1 id
+  2 running
+  3 status
+
+struct TerminalSize
+  1 cols
+  2 rows
+
+struct TerminalStyle
+  1 foreground
+  2 background
+  3 bold
+  4 italic
+  5 faint
+  6 underline
+  7 strikethrough
