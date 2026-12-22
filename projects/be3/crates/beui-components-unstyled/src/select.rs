@@ -259,7 +259,6 @@ pub fn SelectOptions(
                 root.close();
             }}
             focused={move || shown.get() && root.searching.get()}
-            keyboard_on_focus=false
             on_focus_change={move |has_focus: bool| {
                 if !has_focus {
                     root.searching.set(false);
