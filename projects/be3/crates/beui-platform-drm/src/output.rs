@@ -43,7 +43,6 @@ pub struct Output {
     pub crtc: crtc::Handle,
     swapchain: Swapchain,
     pub screen: Screen,
-    pub clear: beui::Color32,
     pub used: DisplayUse,
     targets: HashMap<WeakDmabuf, wgpu::Texture>,
     modes: Vec<Mode>,
@@ -217,7 +216,7 @@ impl Output {
             )?,
         };
         let fencing = syncobj && !buffers.imported && !swapchain.is_legacy();
-        let mut screen = Screen::new(gpu, size_of(&mode), config.rotation(&id));
+        let mut screen = Screen::new(size_of(&mode), config.rotation(&id));
         let held = matches!(
             info.interface(),
             connector::Interface::DSI | connector::Interface::DPI
@@ -233,7 +232,6 @@ impl Output {
             crtc,
             swapchain,
             screen,
-            clear: beui::Color32::BLACK,
             used: DisplayUse::Desktop,
             targets: HashMap::default(),
             modes,
@@ -306,7 +304,6 @@ impl Output {
 
     pub fn configure(
         &mut self,
-        gpu: &Gpu,
         wanted: Option<DisplayMode>,
         rotation: Rotation,
         scale: Option<f32>,
@@ -339,7 +336,7 @@ impl Output {
             self.targets.clear();
         }
         let (rect, zoom) = (self.screen.rect, self.screen.zoom);
-        self.screen = Screen::new(gpu, size_of(&self.modes[self.chosen]), rotation);
+        self.screen = Screen::new(size_of(&self.modes[self.chosen]), rotation);
         self.screen.rect = rect;
         self.screen.scale = scale;
         self.screen.zoom = zoom;

@@ -58,6 +58,13 @@ pub enum Surface {
     /// A window no one sees, `width` by `height` pixels, which a renderer draws offscreen (the
     /// dummy platform's): the app treats it as covered, drawing each frame without presenting it.
     Offscreen { width: u32, height: u32 },
+    /// The window `window`, `width` by `height` pixels, which the platform shows itself from the
+    /// picture the renderer hands it each time it drew (the displays' platform, under a cursor).
+    Pictured {
+        window: WindowId,
+        width: u32,
+        height: u32,
+    },
     /// A canvas in a web page, which a renderer opens asynchronously.
     #[cfg(target_arch = "wasm32")]
     Canvas(web_sys::HtmlCanvasElement),
