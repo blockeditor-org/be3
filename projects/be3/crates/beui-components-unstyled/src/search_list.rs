@@ -42,7 +42,6 @@ struct FieldRoot {
     search: NodeRef,
     query: Signal<String>,
     focused: Memo<bool>,
-    keyboard_on_focus: bool,
     accessibility: Memo<Node>,
     submit: Callback<()>,
     on_focus_change: Callback<bool>,
@@ -151,7 +150,6 @@ pub fn SearchList<K>(
     gridded: Prop<bool>,
     on_choose: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
-    #[prop(default = true)] keyboard_on_focus: bool,
     on_focus_change: Callback<bool>,
     search_accessibility: Option<Prop<Node>>,
     /// Each row's accessible name.
@@ -243,7 +241,6 @@ where
         search: state.search,
         query,
         focused: create_memo(move || focused.get()),
-        keyboard_on_focus,
         accessibility: create_memo(move || {
             let mut node = search_accessibility.get();
             if let Some(row) = active.get() {
@@ -282,7 +279,7 @@ pub fn SearchField(
             @node_ref={&root.search}
             value={root.query}
             focused={root.focused}
-            keyboard_on_focus={root.keyboard_on_focus}
+            keyboard_on_focus=false
             placeholder
             geometry
             text

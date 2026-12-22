@@ -567,6 +567,7 @@ fn SurfaceHeader(
                 value={Binding::new(search, move |value: String| act.call(PickAction::Search(value)))}
                 placeholder
                 label="Search"
+                keyboard_on_focus=false
                 glyph=ICON_SEARCH
                 @test_id={"picker.search"}
             />
