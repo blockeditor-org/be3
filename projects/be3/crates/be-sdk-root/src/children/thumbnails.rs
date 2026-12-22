@@ -452,15 +452,19 @@ pub(super) fn step(
             drop(thumbnail);
             return go_live(child, spawning, now);
         }
-        Thumb::Live if beside && running => *thumbnail = Thumb::Beside,
+        Thumb::Live if beside && running => {
+            *thumbnail = Thumb::Beside;
+            return;
+        }
         Thumb::Beside if !beside && running && child.previewed() => {
             drop(thumbnail);
             close(editor, embedding, None);
             *editor.showing.borrow_mut() = Showing::Opening;
             return self::spawn(child, placer, spawning, now);
         }
-        _ => drop(thumbnail),
+        _ => {}
     }
+    drop(thumbnail);
     if !gave_up(editor, now)
         && let Thumb::Rendering {
             app,

@@ -68,19 +68,29 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
         "the kept picture shows with no editor drawing it"
     );
 
-    // Open in a tab, its tile is drawn live, and once the tab closes from its picture again.
-    host.double_click("ListBoxOption \"Canvas\"");
-    host.wait("#infinite-canvas.canvas");
-    host.run(&["settle"]);
-    assert_eq!(canvases(&mut host), 2, "the tab's editor and the tile's");
-    host.click("Button \"Close tab\"");
-    host.gone("#infinite-canvas.canvas");
-    host.run(&["settle"]);
-    host.run(&["settle"]);
-    assert_eq!(
-        canvases(&mut host),
-        0,
-        "no canvas editor stays open for the tile once the tab closes"
-    );
+    // Open in a tab, its tile is drawn live, whether it was shown before or is shown anew, and
+    // once the tab closes from its picture again.
+    for shown_anew in [false, true] {
+        host.double_click("ListBoxOption \"Canvas\"");
+        host.wait("#infinite-canvas.canvas");
+        if shown_anew {
+            for view in ["tree", "large-icons"] {
+                host.click("#file-tree.view");
+                host.click(&format!("#file-tree.display.{view}"));
+                host.run(&["settle"]);
+            }
+        }
+        host.run(&["settle"]);
+        assert_eq!(canvases(&mut host), 2, "the tab's editor and the tile's");
+        host.click("Button \"Close tab\"");
+        host.gone("#infinite-canvas.canvas");
+        host.run(&["settle"]);
+        host.run(&["settle"]);
+        assert_eq!(
+            canvases(&mut host),
+            0,
+            "no canvas editor stays open for the tile once the tab closes"
+        );
+    }
     host.close();
 }
