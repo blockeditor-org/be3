@@ -19,11 +19,7 @@ fn a_clicked_number_input_selects_its_text_until_enter() {
 
     harness.click(middle);
     harness.frame(Vec::new());
-    let field = harness
-        .document()
-        .api::<NumberInputApi>(input)
-        .field()
-        .expect("a click opens the field");
+    let field = harness.find("number.field");
 
     let opened = harness
         .document()
@@ -48,23 +44,13 @@ fn a_clicked_number_input_selects_its_text_until_enter() {
         selection.len() == 1 && !selection[0].is_empty() && selection[0] != (0..4),
         "dragging inside the field selects part of its text, not {selection:?}"
     );
-    assert!(
-        harness
-            .document()
-            .api::<NumberInputApi>(input)
-            .field()
-            .is_some()
-    );
+    harness.find("number.field");
 
     harness.key(Key::Enter, Modifiers::NONE);
     harness.frame(Vec::new());
 
     assert!(
-        harness
-            .document()
-            .api::<NumberInputTextApi>(input)
-            .text()
-            .is_some(),
+        harness.document().find_test_id("number.field").is_none(),
         "enter closes the field"
     );
 }
