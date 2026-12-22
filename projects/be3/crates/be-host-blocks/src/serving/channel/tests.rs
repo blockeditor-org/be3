@@ -1,3 +1,3 @@
 use super::*;
 
-mod an_editor_that_falls_behind_loses_the_channel_and_the_others_go_on;
+mod an_editor_that_comes_late_or_falls_behind_follows_the_channel_from_its_state;

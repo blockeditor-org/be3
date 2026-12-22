@@ -158,9 +158,15 @@ guarantees:
 - **A Join editor that falls behind loses the channel, not a message.** One that
   leaves `EVENTS_KEPT` events untaken hears `closed` after them and nothing
   more, while the device's other editors of the block go on
-  (`projects/be3/crates/be-host-blocks/src/serving/channel.rs`). Once it took them its device
-  joins again, which closes and opens the channel for each of them, since a host
-  says how things stand to a member that comes.
+  (`projects/be3/crates/be-host-blocks/src/serving/channel.rs`). Once it took them the channel
+  opens for it as for an editor that comes late, below.
+- **`joined` means "send this member your state"**, and a host component can hear
+  it more than once of one member, so it must not count players by it. It hears
+  it as the member is admitted, and again as the member sends an empty message on
+  its channel, which be-host sends for an editor that comes while its device's
+  channel is open. An app's own empty message (`tell-host`) asks the same and is
+  never heard as `said`. The state goes to the device: every editor of the block
+  on it hears it, as `said`, so an app takes it in place of what it had.
 
 ### Who hosts
 

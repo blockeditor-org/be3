@@ -562,7 +562,9 @@ one message at a time, and one the server holds back (`slow-down`) is sent
 again, the same bytes, before any after it. An editor open on a block whose
 access falls to Join, or rises from it, is closed at the app and opened again
 as the other kind, so a participant that falls to Join handshakes as a member.
-One just opened hears first who hosts now (`be_host_stack::channel_host`).
+One that comes while the channel is open hears it open
+(`be_host_stack::channel_host`), and the host is asked for the block's state for it:
+the component hears `joined` of the member again (projects/be3/guides/blocks/hosted.md).
 In be-sdk-beui, `Editor::joined`, `Editor::on_channel` and `Editor::tell_host`.
 
 ## Workers

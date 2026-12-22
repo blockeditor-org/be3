@@ -1317,6 +1317,7 @@ impl Editor {
     /// For a host component (`BeuiRoot::host`): calls `receive` with each member of the
     /// block's host channel that comes, speaks or goes (projects/be3/guides/blocks/hosted.md, "Hosting"), in
     /// order. A member is known by the number the host gives it while it stays.
+    /// `Joined` means to send it the block's state, and may come more than once.
     pub fn on_member(&self, receive: impl Fn(be_sdk_api::blocks::MemberEvent) + 'static) {
         let core = self.core();
         let changed = self.pushed(Pushed::MemberEvents);
@@ -1363,6 +1364,7 @@ impl Editor {
 
     /// For a Join member: tells the block's host `payload`, sealed on its channel; lost while
     /// the channel is not open.
+    /// An empty one asks the host for the block's state instead (`MemberEvent::Joined`).
     pub fn tell_host(&self, payload: Vec<u8>) {
         self.core().host().tell_host(self.block_id(), payload);
     }

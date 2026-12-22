@@ -1511,12 +1511,6 @@ pub fn want_channel(owner: Owner, block: Option<Uuid>) {
     }
 }
 
-/// Opens this device's channel to `block`'s host anew, for an editor that lost what it said: the
-/// host greets a member that comes again with what one just come needs.
-pub fn rejoin_channel(block: Uuid) {
-    send(Command::RejoinChannel(block));
-}
-
 /// The account hosting `block`, while the channel to it of an editor here that joins it is
 /// open.
 pub fn channel_host(block: Uuid) -> Option<Uuid> {
@@ -1524,7 +1518,8 @@ pub fn channel_host(block: Uuid) -> Option<Uuid> {
 }
 
 /// A Join editor of `block` tells its host `payload`, sealed on this device's channel to it:
-/// nothing while the channel is not open.
+/// nothing while the channel is not open. An empty one asks the host for the block's state
+/// (`member-event.joined`).
 pub fn tell_host(block: Uuid, payload: Vec<u8>) {
     send(Command::TellHost { block, payload });
 }

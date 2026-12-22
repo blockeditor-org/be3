@@ -6,9 +6,8 @@
 //! (`channel-event`), and tells the host something with `tell_host`.
 //!
 //! The channel is made again, after `closed`, whenever the host changes (`SessionEvent::Host`), the
-//! session is joined again (a reconnect or a resynchronized connection), a message on it does
-//! not open, or once an editor that fell too far behind to hear all of it asks (`again`). What
-//! the editor tells the host leaves one message at a time, in order: one the server holds back
+//! session is joined again (a reconnect or a resynchronized connection), or a message on it does
+//! not open. What the editor tells the host leaves one message at a time, in order: one the server holds back
 //! (`ErrorCode::SlowDown`, the host channel's rate limit) is sent again, the same bytes, before
 //! any after it, so none arrives out of place.
 
@@ -510,14 +509,6 @@ pub fn heard(
         }) => hosted(peer, shared, tasks, *block, *from, payload),
         None => reconnect(shared),
         Some(_) => {}
-    }
-}
-
-/// Joins `block`'s session again, at the next `step`, if an editor here joins it.
-pub fn again(shared: &Arc<Mutex<Shared>>, block: Uuid) {
-    let mut held = lock(shared);
-    if let Some(attempt) = held.joining.blocks.get(&block).map(|joined| joined.attempt) {
-        rejoin(&mut held, block, attempt);
     }
 }
 

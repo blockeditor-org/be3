@@ -11,7 +11,6 @@ use be_sdk_app_host::blocks::Subject;
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 use uuid::Uuid;
 
-use super::channel::ChannelNews;
 use super::{InstanceRole, Serving, ServingHost, head_value};
 
 /// What a pass tells one instance (`Serving::tell`).
@@ -192,18 +191,11 @@ impl Serving {
             }
         }
         // A Join member hears its block's host channel open, close and carry what the host
-        // says; one just opened hears first who hosts now.
+        // says. For one that comes while it is open, or fell behind, it opens there, and the host
+        // is asked for the state.
         if let InstanceRole::Editor(_, block) = blocks.role
             && blocks.joined
         {
-            if fresh {
-                blocks.channel = ChannelNews::default();
-                if let Some(hosted_by) = be_host_stack::channel_host(block.id) {
-                    blocks
-                        .channel
-                        .hear(ChannelEvent::Open(hosted_by.into_bytes()));
-                }
-            }
             let events = channel_news
                 .entry(block.id)
                 .or_insert_with(|| be_host_stack::take_channel_events(block.id));
@@ -211,13 +203,14 @@ impl Serving {
                 blocks.channel.hear(event.clone());
             }
             if listening {
-                let (events, lost) = blocks.channel.take();
-                for event in events {
+                for event in blocks.channel.take() {
                     out.push(Outbound::Event(instance, EditorEvent::Channel(event)));
                 }
-                if lost {
-                    be_host_stack::rejoin_channel(block.id);
-                }
+            }
+            if let Some(hosted_by) = be_host_stack::channel_host(block.id)
+                && blocks.channel.follow(hosted_by)
+            {
+                be_host_stack::tell_host(block.id, Vec::new());
             }
         }
         blocks.offer_blocks(scope);

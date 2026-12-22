@@ -4,36 +4,43 @@
 
 use be_host_stack::EVENTS_KEPT;
 use be_sdk_api::blocks::ChannelEvent;
+use uuid::Uuid;
 
 #[derive(Default)]
 pub struct ChannelNews {
     waiting: Vec<ChannelEvent>,
-    /// It fell `EVENTS_KEPT` behind and lost the channel: what is said on it passes it by until
-    /// it opens again.
-    lost: bool,
+    /// It heard the channel open and everything since. One just opened has not, nor has one that
+    /// fell `EVENTS_KEPT` behind: what is said on the channel passes it by until it opens for it.
+    following: bool,
 }
 
 impl ChannelNews {
     pub fn hear(&mut self, event: ChannelEvent) {
-        if self.lost {
+        if !self.following {
             if !self.waiting.is_empty() || !matches!(event, ChannelEvent::Open(_)) {
                 return;
             }
-            self.lost = false;
+            self.following = true;
         }
-        self.lost = self.waiting.len() >= EVENTS_KEPT;
-        self.waiting.push(match self.lost {
-            true => ChannelEvent::Closed,
-            false => event,
+        self.following = self.waiting.len() < EVENTS_KEPT;
+        self.waiting.push(match self.following {
+            true => event,
+            false => ChannelEvent::Closed,
         });
     }
 
-    /// Takes what waits, and whether it ends with the editor losing the channel, which is then to
-    /// be opened again for it.
-    pub fn take(&mut self) -> (Vec<ChannelEvent>, bool) {
-        let taken = std::mem::take(&mut self.waiting);
-        let lost = self.lost && !taken.is_empty();
-        (taken, lost)
+    pub fn take(&mut self) -> Vec<ChannelEvent> {
+        std::mem::take(&mut self.waiting)
+    }
+
+    /// Opens the channel, already open to `host`, for an editor that does not follow it and took
+    /// all it heard before: whether it did, so the host is to be asked for the block's state.
+    pub fn follow(&mut self, host: Uuid) -> bool {
+        let opens = !self.following && self.waiting.is_empty();
+        if opens {
+            self.hear(ChannelEvent::Open(host.into_bytes()));
+        }
+        opens
     }
 }
 

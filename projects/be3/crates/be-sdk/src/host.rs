@@ -928,6 +928,7 @@ impl EditorHost {
 
     /// A Join member tells the host of `block_id` `payload`, sealed on its channel: lost while
     /// the channel is not open.
+    /// An empty one asks the host for the block's state instead (`MemberEvent::Joined`).
     pub fn tell_host(&self, block_id: Uuid, payload: Vec<u8>) {
         self.command(block_id, BlockCommand::TellHost(payload));
     }

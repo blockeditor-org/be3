@@ -3754,6 +3754,8 @@ pub mod blocks {
         /// it (projects/be3/guides/blocks/hosted.md, "Hosting"). Only an editor opened as a
         /// Join member (`opening-kind.join`), and only while the channel is
         /// open (`channel-event.open`): what is told while it is not is lost.
+        /// An empty payload is not told as said: it asks the host for the
+        /// block's state (`member-event.joined`).
         TellHost(Vec<u8>),
         /// Keeps this device hosting the block after its last editor here
         /// closes (`true`), or no longer (projects/be3/guides/blocks/hosted.md, "Hosting"):
@@ -3810,6 +3812,9 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
     pub enum MemberEvent {
+        /// Send this member the block's state. Told as the member is admitted,
+        /// and again whenever it asks, as another editor of it comes, so a host
+        /// must not count members by it.
         Joined(JoinedMember),
         Said(MemberSaid),
         Left(u64),
