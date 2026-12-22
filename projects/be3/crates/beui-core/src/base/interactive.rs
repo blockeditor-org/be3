@@ -514,7 +514,7 @@ impl Document {
             .collect()
     }
 
-    pub fn area_rects(&self, id: NodeId, area: &Area) -> Vec<Rect> {
+    pub(crate) fn area_rects(&self, id: NodeId, area: &Area) -> Vec<Rect> {
         match area {
             Area::Nowhere | Area::CaretHandles => Vec::new(),
             Area::Whole => self.rects.visible(&id).into_iter().collect(),

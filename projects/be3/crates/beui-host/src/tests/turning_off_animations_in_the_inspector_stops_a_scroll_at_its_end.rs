@@ -25,7 +25,7 @@ fn turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end() {
     let scroll = scroll.get();
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    assert!(harness.document().motion().animates());
+    assert!(harness.document().preferences().motion().animates());
 
     harness.toggle_inspector();
     harness.show_inspector_tab(crate::inspector::InspectorTab::Simulation);
@@ -34,7 +34,7 @@ fn turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end() {
     harness.frame(Vec::new());
     harness.toggle_inspector();
     harness.frame(Vec::new());
-    assert!(!harness.document().motion().animates());
+    assert!(!harness.document().preferences().motion().animates());
 
     let x = harness.rect(scroll).center().x;
     let top = harness.rect(scroll).top();

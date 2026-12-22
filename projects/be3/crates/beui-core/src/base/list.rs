@@ -799,7 +799,7 @@ impl Document {
             .remove(child);
     }
 
-    pub fn set_child_size(&mut self, parent: NodeOf<ListNode>, child: NodeId, size: Sizing) {
+    pub(crate) fn set_child_size(&mut self, parent: NodeOf<ListNode>, child: NodeId, size: Sizing) {
         let current = self
             .arena
             .get_as::<ListNode>(parent)

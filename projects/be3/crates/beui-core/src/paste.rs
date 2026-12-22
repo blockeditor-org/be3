@@ -102,7 +102,7 @@ impl Document {
 
     /// The formats a paste may bring the focus, preferred first, from its takers
     /// (`paste_takers`); or plain text for a focus that only takes typed text.
-    pub fn paste_formats(&self) -> Vec<String> {
+    pub(crate) fn paste_formats(&self) -> Vec<String> {
         let mut taken: Vec<String> = Vec::new();
         let mut add = |format: &str| {
             if !taken.iter().any(|held| held == format) {
@@ -127,7 +127,7 @@ impl Document {
 
     /// Gives `pasted` to the nearest taker of its format (`paste_takers`), else, as typing, to
     /// a focus that takes text.
-    pub fn paste_focused(&mut self, pasted: ClipItem) {
+    pub(crate) fn paste_focused(&mut self, pasted: ClipItem) {
         let taker = self.paste_takers().into_iter().find(|taker| match taker {
             Taker::Typing => pasted.format == formats::TEXT,
             Taker::Listener(listener) => {

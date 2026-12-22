@@ -253,7 +253,7 @@ impl Document {
         }
     }
 
-    pub fn node_path(&self, id: NodeId) -> String {
+    pub(crate) fn node_path(&self, id: NodeId) -> String {
         let mut parts = Vec::new();
         let mut current = Some(id);
         while let Some(node) = current {

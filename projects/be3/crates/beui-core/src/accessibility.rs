@@ -1244,7 +1244,7 @@ impl Document {
         }
     }
 
-    pub fn handle_accessibility_action(&mut self, request: ActionRequest) -> bool {
+    pub(crate) fn handle_accessibility_action(&mut self, request: ActionRequest) -> bool {
         let Some(target) = self.local_node_id(request.target_node) else {
             return false;
         };

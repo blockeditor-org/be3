@@ -297,7 +297,7 @@ impl Document {
         node.row_spacing = row_spacing;
     }
 
-    pub fn set_grid_span(&mut self, grid: NodeOf<GridNode>, child: NodeId, span: usize) {
+    pub(crate) fn set_grid_span(&mut self, grid: NodeOf<GridNode>, child: NodeId, span: usize) {
         let current = self
             .arena
             .get_as::<GridNode>(grid)

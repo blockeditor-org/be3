@@ -295,12 +295,8 @@ Components rely on this instead of refocusing their triggers; a forwarding
 catcher gets the keyboard back the same way.
 
 What a layer remembers is a focus scope; the document keeps one stack of them
-(`focus_scope.rs`). Anything else that takes the focus for a while pushes its
-own with `Document::push_focus_scope(holder)` and pops it with
-`pop_focus_scope(holder)`, which refocuses only if focus is still inside
-`holder` (be-host's region does this when an app asks for the keyboard). A
-non-trapping layer (toasts) also gives focus back when its focused part is
-removed while it stays open.
+(`focus_scope.rs`), which only layers push. A non-trapping layer (toasts) also
+gives focus back when its focused part is removed while it stays open.
 
 Focus requested beneath the topmost trapping layer never lands, so nothing
 beneath hears it. It is remembered until the next input event: if the layer

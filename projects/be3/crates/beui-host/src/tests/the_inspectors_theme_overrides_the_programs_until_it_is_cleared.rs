@@ -38,7 +38,7 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     harness.choose_in_simulation("theme", Some(ThemeKind::EPaper));
     let restyled = harness.frame(vec![]);
     assert_eq!(
-        Theme::of(harness.document().preferences().theme),
+        Theme::of(harness.document().preferences().current().theme),
         Theme::EPAPER
     );
     assert_eq!(captions(&restyled, Theme::EPAPER), 1);
@@ -55,7 +55,7 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     harness.choose_in_simulation("theme", None::<ThemeKind>);
     harness.frame(vec![]);
     assert_eq!(
-        Theme::of(harness.document().preferences().theme),
+        Theme::of(harness.document().preferences().current().theme),
         Theme::LIGHT
     );
 }

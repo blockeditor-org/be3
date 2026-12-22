@@ -730,7 +730,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .output
             .as_ref()
             .expect("the editor has not drawn a frame yet");
-        let behind = beui::styled::Theme::of(self.document().preferences().theme).background;
+        let behind =
+            beui::styled::Theme::of(self.document().preferences().current().theme).background;
         let painting_of = |screen: ScreenId, size: Vec2| {
             let window = self
                 .drawn_screens

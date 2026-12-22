@@ -135,10 +135,10 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
                     doc.input.keyboard_held = false;
                 }
             }
-            let asked = doc.paste_requested();
+            let asked = doc.requests().paste_requested();
             let fate = key_press(doc, *press);
-            let asks =
-                matches!(fate, Fate::Program | Fate::Unheard) || doc.paste_requested() && !asked;
+            let asks = matches!(fate, Fate::Program | Fate::Unheard)
+                || doc.requests().paste_requested() && !asked;
             if asks && pastes(*press) {
                 ctx.requests().paste_shortcut(press.modifiers.shift);
             }

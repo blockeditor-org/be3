@@ -768,7 +768,7 @@ impl Document {
         }
     }
 
-    pub fn canvas_item_rect(&self, item: NodeOf<CanvasItemNode>) -> Rect {
+    pub(crate) fn canvas_item_rect(&self, item: NodeOf<CanvasItemNode>) -> Rect {
         self.arena.get_as::<CanvasItemNode>(item).rect
     }
 }

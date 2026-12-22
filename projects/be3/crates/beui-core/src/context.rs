@@ -502,7 +502,7 @@ impl Context {
 
     /// What the program asks of the platform's clipboard, share sheet and file dialogs, and
     /// what the platform answers: the platform's side (a runner, or a host serving its apps).
-    /// Views ask through their document (`Document::copy`, `pick_file`, ...).
+    /// Views ask through their document (`Document::requests`).
     pub fn requests(&self) -> Requests<'_> {
         Requests { context: self }
     }

@@ -43,12 +43,14 @@ impl Element for DrawingNode {
         let Some(draw) = self.draw.as_ref() else {
             return;
         };
-        crate::painter::with_colors(doc.color_definitions(), doc.color_scheme(), || {
-            match self.size {
+        crate::painter::with_colors(
+            doc.preferences().colors(),
+            doc.preferences().color_scheme(),
+            || match self.size {
                 Some(_) => draw(&painter.with_clip_rect(rect), rect),
                 None => draw(painter, rect),
-            }
-        });
+            },
+        );
     }
 
     fn children(&self) -> Vec<NodeId> {

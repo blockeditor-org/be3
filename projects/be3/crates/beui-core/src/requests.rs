@@ -11,8 +11,9 @@ use beui_types::{FileFilter, FilePick, FileSave, SavedFile};
 type PickedCallback = Box<dyn FnOnce(FilePick)>;
 type SavedCallback = Box<dyn FnOnce(FileSave)>;
 
+/// What a document asks of its platform (`Document::requests`).
 #[derive(Default)]
-pub(crate) struct DocumentRequests {
+pub struct DocumentRequests {
     copied: Option<Clip>,
     shared: Option<Clip>,
     paste: bool,
@@ -23,15 +24,18 @@ pub(crate) struct DocumentRequests {
 }
 
 impl DocumentRequests {
-    pub(crate) fn copy(&mut self, clip: Clip) {
+    /// Puts `clip` on the clipboard at the end of the frame.
+    pub fn copy(&mut self, clip: Clip) {
         self.copied = Some(clip);
     }
 
-    pub(crate) fn share(&mut self, clip: Clip) {
+    /// Hands `clip` to the platform's share sheet at the end of the frame.
+    pub fn share(&mut self, clip: Clip) {
         self.shared = Some(clip);
     }
 
-    pub(crate) fn request_paste(&mut self) {
+    /// Asks for what the clipboard holds, which comes as a paste in a later frame.
+    pub fn request_paste(&mut self) {
         self.paste = true;
     }
 
@@ -39,12 +43,14 @@ impl DocumentRequests {
         self.paste
     }
 
-    pub(crate) fn pick_file(&mut self, filter: FileFilter, picked: PickedCallback) {
-        self.unsent_picks.push((filter, picked));
+    /// Opens a dialog to pick a file `filter` takes; `picked` hears what came of it.
+    pub fn pick_file(&mut self, filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
+        self.unsent_picks.push((filter, Box::new(picked)));
     }
 
-    pub(crate) fn save_file(&mut self, file: SavedFile, saved: SavedCallback) {
-        self.unsent_saves.push((file, saved));
+    /// Opens a dialog to save `file`; `saved` hears what came of it.
+    pub fn save_file(&mut self, file: SavedFile, saved: impl FnOnce(FileSave) + 'static) {
+        self.unsent_saves.push((file, Box::new(saved)));
     }
 
     /// Hands the frame's clipboard, share and paste requests to `ctx`.

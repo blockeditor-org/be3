@@ -110,7 +110,11 @@ impl FrameNode {
 
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
         if !self.style.fill.is_clear() {
-            painter.rect_filled(rect, self.style.radius, doc.resolve_color(self.style.fill));
+            painter.rect_filled(
+                rect,
+                self.style.radius,
+                doc.preferences().resolve_color(self.style.fill),
+            );
         }
         if let Some(child) = self.child {
             crate::paint::paint(doc, painter, rects, child);
@@ -120,7 +124,7 @@ impl FrameNode {
                 rect.expand(outline.offset),
                 self.style.radius,
                 outline.width,
-                doc.resolve_color(outline.color),
+                doc.preferences().resolve_color(outline.color),
             );
         }
     }
@@ -565,7 +569,7 @@ impl Document {
         frame
     }
 
-    pub fn create_host_frame(&mut self) -> NodeOf<FrameNode> {
+    pub(crate) fn create_host_frame(&mut self) -> NodeOf<FrameNode> {
         let frame = self.create_frame();
         self.arena.downcast_mut(frame).host = true;
         frame

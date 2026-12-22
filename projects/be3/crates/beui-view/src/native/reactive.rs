@@ -4,7 +4,6 @@ use std::rc::Rc;
 use crate::types::{Direction, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_tree::reactive::*;
 
-use beui_core::document::Document;
 use beui_types::Key;
 use beui_types::Vec2;
 
@@ -18,11 +17,11 @@ pub(crate) use beui_core::current::{
 };
 
 pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
-    with_document(|document| document.copy(clip));
+    with_document(|document| document.requests().copy(clip));
 }
 
 pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
-    with_document(|document| document.share(clip));
+    with_document(|document| document.requests().share(clip));
 }
 
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {
@@ -30,7 +29,7 @@ pub(crate) fn use_share_sheet() -> ReadSignal<bool> {
 }
 
 pub(crate) fn request_paste() {
-    with_document(Document::request_paste);
+    with_document(|document| document.requests().request_paste());
 }
 
 pub(crate) fn pixels_per_point() -> ReadSignal<f32> {
