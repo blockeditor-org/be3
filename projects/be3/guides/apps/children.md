@@ -420,9 +420,10 @@ nothing but its `Docking`.
 - A joined frame shows no main view of its own, so its dock tab views carry
   `FrameSpec::phone` too: on a phone it lays out, and opens Rename as a sheet,
   as an editor on its own does.
-- A child keeps its child id while its body moves between views, and stays
-  docked while its placer hosts it, after (`DockHold`), and while the placer
-  is off screen, so it is never rebuilt undocked in between.
+- A child keeps its child id while its body moves between views, and one
+  placed in a dock tab's body, with a dock of its own or not, stays open while
+  its placer holds the tab (`DockHold`), hidden or shown, and while the placer
+  is off screen, so it is never opened again at a switch of tabs.
 - Each docked editor's own layout is saved by be-sdk-beui
   (`docked/saved.rs`) in this device's `DisplaySettings`, keyed by block type
   and dock, and restored whenever the setting changes, so every open

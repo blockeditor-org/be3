@@ -1347,16 +1347,19 @@ pub mod types {
 
     /// A group of tabs shown as one entry of a pane, whose root (a split or
     /// a pane) follows it one level deeper. A `pinned` group's tabs stay in
-    /// it. `child` says the host spliced a docked child's declaration in as
-    /// the group; an app declares none of its own.
+    /// it. `host` is the tab the group took the place of, for the dock joined
+    /// in that tab: the declaration still describes the tab, and a group of
+    /// one bare pane shows as it. `child` says the host spliced a docked
+    /// child's declaration in as the group; an app declares none of its own.
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct DockGroup {
         pub key: String,
         pub pinned: bool,
+        pub host: Option<DockTabPath>,
         pub child: Option<crate::ChildId>,
-        /// What the group is called in its pane's bar: for a child's dock spliced in place of
-        /// a tab, that tab's title. Empty names it after the tabs inside.
+        /// What the group is called in its pane's bar. Empty names it after its `host`, or the
+        /// tabs inside.
         pub title: String,
     }
 
@@ -1827,10 +1830,11 @@ pub mod types {
         /// It hosts the child's dock in place of the tab: what it holds of
         /// it, replacing the last.
         Hosted(DockHosted),
-        /// It stopped hosting the dock and shows the tab's body again, where
-        /// it places the child: the child stays docked until it is placed.
+        /// It shows the tab's body itself, where it places the child, hosting
+        /// no dock of the child's: the child stays open while the tab is
+        /// hidden and it is not placed.
         Placing,
-        /// It let the tab go.
+        /// It let the tab go, or shows another child in it.
         Released,
     }
 

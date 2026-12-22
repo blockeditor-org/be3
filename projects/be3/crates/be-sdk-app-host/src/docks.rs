@@ -35,7 +35,6 @@ struct Placed {
 enum Hosting {
     Awaited,
     Hosted,
-    Placing,
 }
 
 /// Where an instance's own bar was last placed, kept while it is not shown so it comes back
@@ -62,6 +61,9 @@ pub struct Docks {
     children: HashMap<EditorInstanceId, BTreeMap<ChildId, Placed>>,
     declared: HashMap<EditorInstanceId, DockDeclaration>,
     hosting: HashMap<(EditorInstanceId, ChildId), Hosting>,
+    /// The children whose placer holds the tab they are placed in (`DockHold`, until `Released`):
+    /// each stays open while that tab is hidden, whether or not it declares a dock.
+    held: HashSet<(EditorInstanceId, ChildId)>,
     delivered: HashMap<(EditorInstanceId, ChildId), DockDeclaration>,
     /// The `epoch` of the last declaration or withdrawal sent for each docked child, from one
     /// count that only grows, so a child placed again never repeats an earlier one.
@@ -111,6 +113,7 @@ impl Docks {
         self.declared.remove(&instance);
         self.hosted.remove(&instance);
         self.hosting.retain(|(root, _), _| *root != instance);
+        self.held.retain(|(placer, _)| *placer != instance);
         self.delivered.retain(|(root, _), _| *root != instance);
         self.epochs.retain(|(root, _), _| *root != instance);
         self.forget_restores(instance);
@@ -138,11 +141,6 @@ impl Docks {
             let now = placed.iter().any(|docked| docked.child == *child);
             changed |= record.placed != now;
             record.placed = now;
-            let key = (placer, *child);
-            if now && self.hosting.get(&key) == Some(&Hosting::Placing) {
-                self.hosting.remove(&key);
-                changed = true;
-            }
         }
         for docked in placed {
             let record = Placed {
@@ -461,15 +459,18 @@ impl Docks {
         if record.placed || self.offscreen.contains(&placer) {
             return true;
         }
+        let held = self.held.contains(&(placer, child));
         match docked.contains(&placer) {
             true => {
-                self.instance_of(placer, record)
-                    .is_some_and(|instance| self.declared.contains_key(&instance))
+                let declares = self
+                    .instance_of(placer, record)
+                    .is_some_and(|instance| self.declared.contains_key(&instance));
+                (held || declares)
                     && self.declared.get(&placer).is_some_and(|declaration| {
                         declaration.tab(&DockTabPath::own(record.tab)).is_some()
                     })
             }
-            false => self.hosting.contains_key(&(placer, child)),
+            false => held || self.hosting.contains_key(&(placer, child)),
         }
     }
 
@@ -497,6 +498,7 @@ impl Docks {
                     }
                 }
                 self.hosting.remove(&(placer, child));
+                self.held.remove(&(placer, child));
                 self.epochs.remove(&(placer, child));
                 self.answer_restores(placer, child, None);
             }
@@ -572,13 +574,9 @@ impl Docks {
                 continue;
             }
             self.delivered.insert((root, child), declaration.clone());
-            let hosting = self
-                .hosting
+            self.hosting
                 .entry((root, child))
                 .or_insert(Hosting::Awaited);
-            if *hosting == Hosting::Placing {
-                *hosting = Hosting::Awaited;
-            }
             let epoch = self.next_epoch(root, child);
             self.send(
                 root,
@@ -768,7 +766,14 @@ impl Docks {
             instance: root,
             child,
         } = child;
+        let changed = match hold {
+            DockHold::Released => self.held.remove(&(root, child)),
+            DockHold::Hosted(_) | DockHold::Placing => self.held.insert((root, child)),
+        };
         if self.joins(root) {
+            if changed {
+                self.refresh();
+            }
             return;
         }
         let Some(record) = self
@@ -794,12 +799,8 @@ impl Docks {
                 self.answer_restores(root, child, Some(hosted.restored));
                 Some(hosted)
             }
-            DockHold::Placing if record.placed => {
-                self.hosting.remove(&(root, child));
-                None
-            }
             DockHold::Placing => {
-                self.hosting.insert((root, child), Hosting::Placing);
+                self.hosting.remove(&(root, child));
                 None
             }
             DockHold::Released => {
