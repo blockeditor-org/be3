@@ -156,7 +156,8 @@ pub use menu_popup::{Menu, MenuPopup};
 pub use menu_trigger::MenuTrigger;
 pub use modal::Modal;
 pub use number_input::{
-    NumberDrag, NumberFaceHandle, NumberFieldHandle, NumberInput, NumberInputApi,
+    NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputValue,
+    NumberInputValueHandle,
 };
 pub use on_paste::OnPaste;
 pub use pan_zoom::{

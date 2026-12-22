@@ -21,7 +21,7 @@ use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
     DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, ModalSheetHandle,
-    NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle, TreeRevealHandle,
+    NumberInputFieldHandle, NumberInputValueHandle, SheetGripHandle, SheetHandle, TreeRevealHandle,
     TreeRowHandle, TreeToggleHandle,
 };
 use beui::unstyled::{
@@ -1678,18 +1678,16 @@ fn ScrubbedNumber() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Frame width=NUMBER_WIDTH>
-                <unstyled::NumberInput
-                    value={gap}
-                    min=0.0
-                    max=100.0
-                    label="Gap"
-                    face={move |handle: NumberFaceHandle| view! {
-                        <NumberFace handle />
-                    }}
-                    field={move |handle: NumberFieldHandle| view! {
-                        <NumberField handle />
-                    }}
-                />
+                <unstyled::NumberInput value={gap} min=0.0 max=100.0 label="Gap">||
+                    <List spacing=Space::None>
+                        <unstyled::NumberInputValue>|handle: NumberInputValueHandle|
+                            <NumberFace handle />
+                        </unstyled::NumberInputValue>
+                        <unstyled::NumberInputField>|handle: NumberInputFieldHandle|
+                            <NumberField handle />
+                        </unstyled::NumberInputField>
+                    </List>
+                </unstyled::NumberInput>
             </Frame>
             <Text color=TextColor::Muted>{shown}</Text>
         </List>
@@ -1698,8 +1696,8 @@ fn ScrubbedNumber() -> NodeId {
 
 #[sample]
 #[component]
-fn NumberFace(handle: NumberFaceHandle) -> NodeId {
-    let NumberFaceHandle {
+fn NumberFace(handle: NumberInputValueHandle) -> NodeId {
+    let NumberInputValueHandle {
         text,
         hovered,
         active,
@@ -1725,12 +1723,13 @@ fn NumberFace(handle: NumberFaceHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn NumberField(handle: NumberFieldHandle) -> NodeId {
-    let NumberFieldHandle {
+fn NumberField(handle: NumberInputFieldHandle) -> NodeId {
+    let NumberInputFieldHandle {
         text,
         editing,
         on_submit,
         on_focus_change,
+        ..
     } = handle;
     view! {
         <unstyled::TextInput
