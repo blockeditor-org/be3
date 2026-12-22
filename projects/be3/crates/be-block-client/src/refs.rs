@@ -3971,6 +3971,18 @@ impl Refs {
             .filter(|_| pending.goes_on(&unsent.commits()))
     }
 
+    /// Whether a commit set aside from `block` goes on another set aside with it.
+    pub fn more_went_aside(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        state.unsent.get(&block).is_some_and(|unsent| {
+            let commits = unsent.commits();
+            unsent.ops.iter().any(|op| match op {
+                Op::Publish(pending) => pending.goes_on(&commits),
+                _ => false,
+            })
+        })
+    }
+
     /// Whether `commit` was set aside from `block`, and is not the block's head on this device
     /// any more (`set_edit_aside`).
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {

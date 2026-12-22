@@ -49,6 +49,11 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.left_aside(block, commit)
     }
 
+    /// Whether what was made on an edit set aside of `block` went aside with it.
+    pub fn more_went_aside(&self, block: Uuid) -> bool {
+        self.refs.more_went_aside(block)
+    }
+
     /// Whether what this device made of the block is set aside (`unsent`).
     pub fn is_unsent(&self, block: Uuid) -> bool {
         self.refs.is_unsent(block)

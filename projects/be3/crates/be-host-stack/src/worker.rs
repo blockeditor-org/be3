@@ -2726,6 +2726,15 @@ async fn drain_outbox(
                     }
                     _ => {}
                 }
+                // What this device made on an edit goes aside with it.
+                let along = match &outcome {
+                    be_block_client::Drained::SetAside { block, .. }
+                        if peer.more_went_aside(*block) =>
+                    {
+                        ", with what was made on it"
+                    }
+                    _ => "",
+                };
                 match outcome {
                     // Each published head names what drained, so a seal kept meanwhile stays
                     // sending.
@@ -2767,7 +2776,7 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "The server refused {refused}: {why}. It waits among the unsent edits."
+                            "The server refused {refused}: {why}. It waits among the unsent edits{along}."
                         ));
                     }
                     be_block_client::Drained::SetAside {
@@ -2779,7 +2788,7 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits."
+                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits{along}."
                         ));
                     }
                     be_block_client::Drained::SetAside {
@@ -2791,7 +2800,7 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "An edit to {named} could not be locked again, as the server did not show who may see {named} now, so it was not sent. It waits among the unsent edits: restore it later to send it."
+                            "An edit to {named} could not be locked again, as the server did not show who may see {named} now, so it was not sent. It waits among the unsent edits{along}: restore it later to send it."
                         ));
                     }
                     be_block_client::Drained::Refused { block, code, .. } => {
