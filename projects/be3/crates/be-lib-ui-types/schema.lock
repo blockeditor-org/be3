@@ -63,6 +63,18 @@ enum CursorIcon
   35 ResizeSouthWest
   36 Touch
 
+struct DisplayConfig
+  1 displays
+  2 main
+
+struct DisplaySetup
+  1 id
+  2 mode
+  3 rotation
+  4 scale
+  5 used
+  6 position
+
 struct FileFilter
   1 name
   2 extensions
@@ -173,12 +185,31 @@ struct Input#Touch
   3 pos
   4 force
 
+struct InputConfig
+  1 keyboard
+  2 every_pointer
+  3 pointers
+  4 middle_click_paste
+  5 remap
+
+struct InputRemap
+  1 app
+  2 module
+  3 config
+
 enum Keyboard
   1 Held
   2 Shown
 
 struct Keyboard#Shown
   1 asks
+
+struct KeyboardConfig
+  1 layout
+  2 variant
+  3 options
+  4 repeat_delay
+  5 repeat_rate
 
 struct Keystroke
   1 key
@@ -209,6 +240,19 @@ enum PointerButton
   4 Back
   5 Forward
   6 Other
+
+struct PointerDevice
+  1 device
+  2 defaults
+  3 pointing
+
+struct PointerSetup
+  1 device
+  2 settings
+  3 display
+
+struct Pointing
+  1 automatic
 
 struct SavedFile
   1 name

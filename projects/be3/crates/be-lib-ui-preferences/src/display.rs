@@ -1,5 +1,10 @@
 pub use crate::types::{DisplayMode, DisplayUse, Rotation};
 
+/// How long nobody uses a session before its displays turn off and it locks where nothing says
+/// otherwise, in minutes: the display settings' default, and what a root goes by until it has
+/// read them.
+pub const DEFAULT_IDLE_MINUTES: u32 = 10;
+
 impl Rotation {
     pub const ALL: [Self; 4] = [
         Self::Normal,

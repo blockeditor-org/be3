@@ -1,6 +1,6 @@
 //! What the host serves an app's editors of their blocks, apart from drawing them
 //! (`Serving`): their block calls, graph queries, replicas, host services and network, for
-//! be-host-runtime's apps and those a root embeds. It reaches what stays with the host that runs
+//! the apps a root embeds. It reaches what stays with the host that runs
 //! it through `ServingHost`.
 
 use be_host_base::host;
@@ -8,7 +8,6 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_app_host::blocks::Subject;
-use be_sdk_app_host::calls::Outbound;
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
@@ -106,9 +105,7 @@ pub struct Serving {
     block_types_due: bool,
     /// What the host stack changed since the last pass.
     stack_changes: be_host_stack::ChangeWatch,
-    /// The messages for each instance not taken in yet, held until it is.
-    waiting: HashMap<EditorInstanceId, Vec<Outbound>>,
-    /// The instances that closed, which nothing waits for.
+    /// The instances that closed, which hear nothing more.
     gone: HashSet<EditorInstanceId>,
     /// The shell among its instances, which alone hears some interfaces.
     shell: Option<EditorInstanceId>,
@@ -240,7 +237,7 @@ pub type FileSaver =
     Box<dyn FnOnce(be_sdk_api::SavedFile, Box<dyn FnOnce(be_sdk_api::FileSave) + Send>) + Send>;
 
 /// What the serving code (`Serving`) reaches of the host that runs it, apart from the block
-/// stack: what the host that runs it keeps (be-host-runtime's `Outside`).
+/// stack: what the host that runs it keeps (`InstanceHost`).
 pub trait ServingHost {
     /// Something `instance` did that the host acts on.
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent);
@@ -318,46 +315,6 @@ impl Serving {
         }
     }
 
-    /// Holds each of `messages` for an instance not taken in yet until it is, and drops one for
-    /// an instance that closed; hands back the rest.
-    pub fn hold_unreported(&mut self, messages: Vec<Outbound>) -> Vec<Outbound> {
-        let mut passed = Vec::with_capacity(messages.len());
-        for message in messages {
-            match message.instance() {
-                Some(instance) if !message.closes() && !self.blocks.contains_key(&instance) => {
-                    if !self.gone.contains(&instance) {
-                        self.waiting.entry(instance).or_default().push(message);
-                    }
-                }
-                _ => passed.push(message),
-            }
-        }
-        passed
-    }
-
-    /// The messages held for instances taken in since.
-    pub fn take_reported(&mut self) -> Vec<Outbound> {
-        if self.waiting.is_empty() {
-            return Vec::new();
-        }
-        let reported: Vec<EditorInstanceId> = self
-            .waiting
-            .keys()
-            .copied()
-            .filter(|instance| self.blocks.contains_key(instance))
-            .collect();
-        reported
-            .into_iter()
-            .flat_map(|instance| self.waiting.remove(&instance).unwrap_or_default())
-            .collect()
-    }
-
-    /// Forgets what waits for `instance`, which closed and is waited for no more.
-    pub fn forget_closed(&mut self, instance: EditorInstanceId) {
-        self.waiting.remove(&instance);
-        self.gone.insert(instance);
-    }
-
     /// Which of its instances is the shell; whether that changed. A new shell lays out as on a
     /// phone only once it says so.
     pub fn set_shell(&mut self, shell: Option<EditorInstanceId>) -> bool {
@@ -404,23 +361,6 @@ impl Serving {
                 entry.held.offer(Subject::Members, &value);
             }
         }
-    }
-}
-
-impl InstanceBlocks {
-    /// Whether its block's content, or a block's it watches besides its own (its view's state,
-    /// where the text app keeps where it was left), is attached and has yet to reach it.
-    pub fn awaits_content(&self) -> bool {
-        let own = self
-            .role
-            .block()
-            .zip(self.content.as_ref())
-            .map(|(block, link)| (block.id, link));
-        own.into_iter()
-            .chain(self.watched.iter().map(|(block, link)| (*block, link)))
-            .any(|(block, link)| {
-                link.attached.is_some() && !link.delivered && be_host_stack::may_load(block)
-            })
     }
 }
 
@@ -946,7 +886,8 @@ fn can_view(block: Uuid) -> bool {
 
 impl Serving {
     fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        let editable = editable(block);
+        // An editor of a revision preview only reads the blocks it names, by whatever ids.
+        let editable = editable(block) && !self.previewing(instance);
         let viewable = be_host_stack::may_load(block);
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;

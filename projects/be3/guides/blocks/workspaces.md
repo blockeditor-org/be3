@@ -147,12 +147,13 @@ layers them or knows their blocks:
   `SessionSettings` (the person's preferences, and when the displays turn off and the
   session locks). `be3:stack`'s `device-settings` answers them.
 - **The root** (be-sdk-root's `settings::relay`) sends the first two to its host
-  (`be3:root`'s `configure-displays`, `configure-input`) and does the rest itself: its
+  (`be3:root`'s `configure-displays`, `configure-input`), typed as they are, and does the rest itself: its
   preferences are the person's over the system's (`settings::preferences`; an unset one
   follows the system, projects/be3/guides/beui/components.md, "Preferences"), and it waits
   for the session to be idle (`host.idle`) to turn the displays off (`host.displays-off`)
   and lock. It has the host keep `SessionSettings` on the device as bytes the host does not
-  read (`host.keep`, `host.kept`).
+  read (`host.keep`, `host.kept`), and with none kept and no stack goes by its `Default`,
+  which is what settings that say nothing resolve to.
 - **The host** hands the configuration to the platform
   (`beui_platform_drm::DisplayControl`, `InputControl`, nested Wayland clients), answers
   whether it can, and keeps the last of each in `host_state` (`Kept`), to set the device up
@@ -172,7 +173,11 @@ moves what a monitor shows (a rotation is kept at once), or a monitor at a mode 
 never kept, has the root ask "Keep these display settings?" (`host.displays`, from be-host's
 `display::guard`). Each change is a round (`Guard::prompt`) with its own countdown; Revert,
 Escape or 15 s of frame clock put back the earlier modes, which the host says as a
-`DisplayChange`: what the setup was, what it is, and whether the device fell back to it. The
+`DisplayChange`: what the setup was, what it is, and whether the device fell back to it. A mode
+nobody answered for (`Guard::expire`) falls back on this device alone, since someone may have
+chosen it on another where it shows, so it is written to this device's layer, whose block is
+made for it where the profile names none (`Core::make_display_layer`). What a device kept is not
+asked about at its next start (`Guard::boot`). The
 stack writes only the difference, by the layer rule, to each layer's own content, so a screen's
 maps never pick up a rotation they only inherit (`device_settings::change_displays`), and as a
 `LayerWrite`: the content it lands on and the content wanted, whose difference is carried into

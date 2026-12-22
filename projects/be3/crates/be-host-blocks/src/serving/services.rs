@@ -965,15 +965,6 @@ impl Serving {
         self.forget_fetches(Some(instance));
     }
 
-    pub fn forget_services(&mut self) {
-        self.services.openings.clear();
-        self.forget_fetches(None);
-        for (_, work) in self.services.serving.drain() {
-            work.aborted.abort();
-        }
-        self.services.answers.clear();
-    }
-
     /// What it answered since it was last asked. Deliver its mail first (`ServingMail`).
     pub fn take_answers(&mut self) -> Vec<(OpId, Outcome)> {
         std::mem::take(&mut self.services.answers)

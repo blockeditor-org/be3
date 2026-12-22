@@ -7,15 +7,12 @@ child goes over its placer only when it has to: it takes the placer's frame over
 live block placed without a frame of its own, in a view with a frame), or its placement asks for
 `ChildLayer::Above`. Active, live and in-place children are no exception. One placed with a frame
 of its own (every workspace tab's editor) lies under its placer too. be-sdk-root
-(`Children::layers`) and be-host's compositor (`HostChild::is_over_placer`) apply the rule, each
-taking the child that takes the frame from the same rule (`framing` in each) that sizes it.
+(`Children::layers`) applies the rule, taking the child that takes the frame from the same rule
+(`framing`) that sizes it.
 
-The two `framing`s differ in one way. The root's also waits until the child shows its screen
-(`shows`): the root draws nothing of a child but its app's screen, so a placer whose child took
-the frame before its app drew would show no chrome at all meanwhile. be-host draws the child's
-place itself (`Kind::FrameChild`) from the moment it takes the frame, whether or not its app has
-drawn yet, and be-host-runtime's `Instances` knows only the placer's app, not whether the child's
-has drawn; so its `framing` hands the frame over as soon as the child is placed.
+`framing` waits until the child shows its screen (`shows`): the root draws nothing of a child but
+its app's screen, so a placer whose child took the frame before its app drew would show no chrome
+at all meanwhile.
 
 ## Why
 

@@ -18,8 +18,7 @@ reruns 50 to 61 test targets, an edit to an app only itself. Removing every sing
 graph in turn, the best any could save was 4% (beui-components-unstyled on beui-view, which it
 uses throughout); of the edges a crate barely used, three were cut (the embedded server out of
 be-host-stack into be-host-server, beui-dock-state onto be-lib-geometry, desktop programs
-out of be-host-wayland into be-host-programs), for 2.4% together, and be-host-runtime came
-to depend on beui-documents rather than the facade. Because the
+out of be-host-wayland into be-host-programs), for 2.4% together. Because the
 metadata changes on every edit, splitting a crate lowers what an edit rebuilds only where a
 dependent stops depending on one of the parts, and in this graph few do: the large savings would
 take crates that are rebuilt less, not more of them.
@@ -41,8 +40,8 @@ take crates that are rebuilt less, not more of them.
 - be-host-stack's terminal-host tests in a crate of their own, to drop be-tool-cli from its test
   dependencies: it saves relinking be-host-stack's test binary on be-tool-cli edits (23 of 300
   commits) but adds a link as large to every be-host-stack edit (73 of 300).
-- An interface crate for be-host-stack's functions so be-host-runtime need not rebuild on its
-  edits: a second way to reach the same functions, for one dependent.
+- An interface crate for be-host-stack's functions so a dependent need not rebuild on its
+  edits: a second way to reach the same functions.
 
 ## How it was measured
 

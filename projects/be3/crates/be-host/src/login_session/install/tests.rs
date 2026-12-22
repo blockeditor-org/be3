@@ -22,7 +22,7 @@ fn build(source: &Path) {
     std::fs::create_dir_all(source.join("data/notes/files")).unwrap();
     std::fs::write(source.join(EXECUTABLE), "be-host").unwrap();
     std::fs::write(source.join(APPS), NOTES).unwrap();
-    std::fs::write(source.join(crate::root::BE_ROOT), "root").unwrap();
+    std::fs::write(source.join(be_host_root::BE_ROOT), "root").unwrap();
     std::fs::write(source.join("notes.wasm"), "notes").unwrap();
     std::fs::write(source.join("data/notes/files/readme.txt"), "hello").unwrap();
     std::fs::write(

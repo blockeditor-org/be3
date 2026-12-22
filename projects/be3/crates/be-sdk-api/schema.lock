@@ -1036,11 +1036,6 @@ struct HostImage
   2 height
   3 rgba
 
-struct HostInputDevice
-  1 device
-  2 defaults
-  3 pointing
-
 struct HostInputNewArgs
 
 struct HostInputNextArgs
@@ -1738,9 +1733,6 @@ enum PlayerCommand
 struct Point
   1 x
   2 y
-
-struct Pointing
-  1 automatic
 
 enum PowerAction
   1 Lock

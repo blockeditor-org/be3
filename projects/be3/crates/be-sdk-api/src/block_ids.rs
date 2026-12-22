@@ -408,6 +408,7 @@ impl crate::blocks::embed::Call {
         matches!(
             self,
             Self::CreateBlock { .. }
+                | Self::CreateBlockOfFile { .. }
                 | Self::WriteContent { .. }
                 | Self::Act { .. }
                 | Self::OpenBlock { .. }

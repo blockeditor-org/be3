@@ -9,8 +9,8 @@ fn reverting_a_mode_set_elsewhere_says_it_fell_back() {
     assert_eq!(
         guard.revert(),
         Some(DisplayChange {
-            from: saved(Some(small())).encode(),
-            to: saved(Some(slow())).encode(),
+            from: saved(Some(small())),
+            to: saved(Some(slow())),
             fallen_back: vec![MONITOR.to_owned()],
         }),
         "so the root can leave the mode other devices chose to them"

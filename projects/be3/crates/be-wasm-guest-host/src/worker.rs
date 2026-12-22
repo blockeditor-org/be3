@@ -367,10 +367,6 @@ impl<C: Channel> Worker<C> {
         std::mem::take(&mut self.released)
     }
 
-    pub fn take_took(&mut self) -> Option<StepTime> {
-        self.took.take()
-    }
-
     pub fn take_stepped(&mut self) -> (u64, Duration) {
         std::mem::replace(&mut self.stepped, (0, Duration::ZERO))
     }

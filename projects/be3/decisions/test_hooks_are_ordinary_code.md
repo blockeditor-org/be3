@@ -12,7 +12,7 @@ be-host-stack, which only tests link, so nothing a host ships links be-server
 
 - buck builds each library once per platform, with the features of that platform's
   `cargo test` plan (projects/monorepo/guides/buck2.md, "Features merge per plan"). be-host-testing, a
-  dev-dependency of be-host, be-host-runtime and be-tool-cli, turned `testing` on, so it was on
+  dev-dependency of be-host and be-tool-cli, turned `testing` on, so it was on
   in every native build, shipped be-host included: a feature always on was a pretence that the
   code it gated did not ship.
 - Turning it off for shipped builds alone takes a configuration under which every test builds

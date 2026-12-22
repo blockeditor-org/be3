@@ -10,9 +10,11 @@ use be_block_content::Root;
 use be_block_input::InputSettings;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
+use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::DisplayChange;
+use be_wasm_password::Password;
 use be_wasm_stack_api::DeviceSettings;
-use be_wasm_stack_api::{CoreCommand, CoreView, SecretCommand};
+use be_wasm_stack_api::{CoreCommand, CoreView, HostTask, SecretCommand};
 use uuid::Uuid;
 
 use crate::held_settings::HeldSettings;
@@ -28,6 +30,9 @@ pub struct InstanceCore {
     pages: Vec<String>,
     /// Whether it runs the block stack for the organization open (`start`, until `stop`).
     running: bool,
+    /// The block it was told to host (`core-command.host-block`), whose organization it runs in
+    /// place of the one open.
+    hosts: Option<HostTask>,
     /// The kind of device it runs on, which a device profile it makes takes (`start`).
     device: be_block::DeviceClass,
     /// What the block stack changed since the last `run`.
@@ -120,6 +125,7 @@ impl InstanceCore {
             secrets: Secrets::default(),
             pages: Vec::new(),
             running: false,
+            hosts: None,
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
@@ -152,6 +158,13 @@ impl InstanceCore {
         }
         let state = &mut self.stack;
         state.showing = None;
+        if let Some(task) = &self.hosts {
+            self.dirty |= !self.changes.take().is_empty();
+            if let Some(config) = hosting_config(task) {
+                be_host_stack::start(config);
+            }
+            return;
+        }
         if !state.signed_in {
             be_host_stack::stop();
             return;
@@ -245,7 +258,10 @@ impl Core for InstanceCore {
 
     fn ask(&mut self, command: CoreCommand) {
         self.dirty = true;
-        self.stack.core_command(command);
+        match command {
+            CoreCommand::HostBlock(task) => self.hosts = Some(task),
+            command => self.stack.core_command(command),
+        }
         self.settle();
     }
 
@@ -296,6 +312,10 @@ impl Core for InstanceCore {
             display: settings.layers(DisplaySettings::CONTENT_TYPE, self.stack.client),
             input: settings.layers(InputSettings::CONTENT_TYPE, self.stack.client),
         })
+    }
+
+    fn make_display_layer(&mut self) {
+        (self.stack.root_settings).make_display_layer(self.stack.client);
     }
 
     fn sign_in_pages(&mut self) -> Vec<String> {
@@ -363,6 +383,41 @@ impl Core for InstanceCore {
     }
 }
 
+/// The block stack that hosts `task`'s block, unless it runs already.
+fn hosting_config(task: &HostTask) -> Option<be_host_stack::Config> {
+    let account = Uuid::from_bytes(task.account);
+    let organization = Uuid::from_bytes(task.organization);
+    if be_host_stack::installed_for(account, organization) {
+        return None;
+    }
+    let text = |secret: &Password| {
+        secret
+            .as_str()
+            .expect("a task's credentials are text")
+            .to_owned()
+    };
+    be_block_client::authorize(
+        &be_block_client::socket_url(&task.server),
+        task.gateway.as_ref().map(text),
+    );
+    Some(be_host_stack::Config {
+        local: false,
+        server_url: task.server.clone(),
+        token: text(&task.token),
+        account,
+        organization,
+        identity: task
+            .identity
+            .as_bytes()
+            .try_into()
+            .expect("an identity's secret keys are 32 bytes"),
+        display_name: String::new(),
+        email: String::new(),
+        data_dir: DATA.into(),
+        clock: be_block_client::Clock::real(),
+    })
+}
+
 /// The settings the device itself takes, as the instance holds them: each kind's
 /// `HeldSettings`, read again as the stack changes, and what they have the device do.
 pub struct InstanceSettings {
@@ -370,6 +425,10 @@ pub struct InstanceSettings {
     input: HeldSettings<InputSettings>,
     /// The remapper block the input settings name, and the remaps read from it.
     remap: crate::remap::Remap,
+    /// The remapper block the input settings name, none until they are read.
+    remapper: Option<Option<Uuid>>,
+    /// Whether what they have the device do changed since `take_resolved`.
+    changed: bool,
     /// What the stack changed since the last step.
     changes: be_host_stack::ChangeWatch,
 }
@@ -380,6 +439,8 @@ impl Default for InstanceSettings {
             display: HeldSettings::default(),
             input: HeldSettings::default(),
             remap: crate::remap::Remap::default(),
+            remapper: None,
+            changed: true,
             changes: be_host_stack::ChangeWatch::new(),
         }
     }
@@ -391,12 +452,16 @@ impl Settings for InstanceSettings {
         self.input.set_layers(layers.input);
     }
 
-    fn change_displays(&mut self, change: DisplayChange) -> Result<(), String> {
-        device_settings::change_displays(&mut self.display, &change)
+    fn lacks_display_layer(&self) -> bool {
+        self.display.lacks_this_device()
     }
 
-    fn set_theme(&mut self, theme: Option<Vec<u8>>) -> Result<(), String> {
-        device_settings::set_theme(&mut self.display, theme.as_deref())
+    fn change_displays(&mut self, change: DisplayChange) {
+        device_settings::change_displays(&mut self.display, &change);
+    }
+
+    fn set_theme(&mut self, theme: Option<ThemeKind>) {
+        device_settings::set_theme(&mut self.display, theme);
     }
 
     fn step(&mut self) {
@@ -405,26 +470,32 @@ impl Settings for InstanceSettings {
         self.display.sync();
         self.input.heard(&changes);
         self.input.sync();
-        let chosen = self
-            .input
-            .read()
-            .map(|read| read.layered().remapper.map(|choice| choice.block));
-        self.remap
-            .step(chosen, &changes, &mut crate::held_settings::Stack);
+        self.changed |= self.display.take_changed();
+        if self.input.take_changed() {
+            self.changed = true;
+            self.remapper = self
+                .input
+                .read()
+                .map(|read| read.layered().remapper.map(|choice| choice.block));
+        }
+        self.changed |=
+            (self.remap).step(self.remapper, &changes, &mut crate::held_settings::Stack);
     }
 
-    fn resolved(&self) -> DeviceSettings {
+    fn take_resolved(&mut self) -> Option<DeviceSettings> {
+        if !std::mem::take(&mut self.changed) {
+            return None;
+        }
         let input = self.input.read().filter(|_| self.remap.read());
-        DeviceSettings {
+        Some(DeviceSettings {
             generation: 0,
             display: self
                 .display
                 .read()
                 .map(|read| device_settings::session(&read.layered())),
-            input: input.map(|read| {
-                device_settings::input(&read.layered(), self.remap.run().cloned()).encode()
-            }),
-        }
+            input: input
+                .map(|read| device_settings::input(&read.layered(), self.remap.run().cloned())),
+        })
     }
 }
 

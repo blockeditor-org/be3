@@ -14,7 +14,7 @@ use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use super::{EditorView, Focus, InstanceBlocks, ServedEvent, Serving, ServingHost};
+use super::{EditorView, Focus, ServedEvent, Serving, ServingHost};
 
 /// How many of the app's layout commits a frame menu pick lets it open the host's palette
 /// for: the pick runs in the app's next frame, which asks in that frame's answers.
@@ -36,13 +36,6 @@ impl Serving {
     /// Whether the dialog `instance` takes Escape itself, and how it answered, if it did.
     pub fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
         self.blocks.get(&instance).map(|entry| entry.state.dialog)
-    }
-
-    /// Forgets how the dialog `instance` answered, once the host acted on it.
-    pub fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.dialog.answer = None;
-        }
     }
 
     /// The settings the artifact `instance` was edited to, if it was.
@@ -123,23 +116,6 @@ impl Serving {
         self.blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.opened)
-    }
-
-    /// Tells `instance` whether it is visible to others (`editor-event.presence`), once it
-    /// changes.
-    pub fn set_presence_visible(
-        &mut self,
-        instance: EditorInstanceId,
-        visible: bool,
-    ) -> Vec<Outbound> {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.presence_visible == Some(visible) {
-            return Vec::new();
-        }
-        entry.state.presence_visible = Some(visible);
-        vec![Outbound::Event(instance, EditorEvent::Presence(visible))]
     }
 
     /// Asks the instance to render representation `format` of its copy
@@ -275,12 +251,6 @@ impl Serving {
         opens.sort_unstable();
         opens.dedup();
         opens
-    }
-
-    /// Whether an editor served for a root (`Forwarded`) waits for a block's content: the root
-    /// mounts its views, so it waits whether or not this side saw one mounted.
-    pub fn awaiting_forwarded_content(&self) -> bool {
-        self.blocks.values().any(InstanceBlocks::awaits_content)
     }
 
     /// What `instance` answered the host: a creation, a regenerated artifact or a render,
@@ -450,11 +420,6 @@ impl Serving {
     /// Where the host last placed `instance`'s view (`set_view`).
     pub fn view(&self, instance: EditorInstanceId) -> Option<EditorView> {
         self.blocks.get(&instance)?.state.view
-    }
-
-    /// The size `instance` was last told it has.
-    pub fn assigned_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
-        self.blocks.get(&instance)?.state.reported_size
     }
 
     /// Tells `instance` the size it has, once it changes.

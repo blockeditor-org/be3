@@ -9,7 +9,7 @@ mod what_comes_with_a_frame_asks_for_one_however_it_is_sent;
 mod what_is_sent_asks_for_a_frame_and_waits_for_the_session;
 
 fn running() -> Run<()> {
-    let mut run = Run::new(Session::new("Test", None), true, Preferences::default());
+    let mut run = Run::new(Session::new("Test", None), Preferences::default());
     connect(&mut run);
     run
 }

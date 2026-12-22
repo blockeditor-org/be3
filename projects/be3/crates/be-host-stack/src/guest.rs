@@ -86,8 +86,8 @@ pub(super) async fn next_step() {
     be_wasm_ops::guest::next_step().await;
 }
 
-/// A guest waits on nothing: what is sealed is sealed as its worker takes the stop, and what is
-/// not when its host drops the instance is lost.
+/// A guest waits on nothing where it cannot await: what it must see kept, it stops with
+/// `crate::stop_and_wait`.
 pub(super) fn await_flush(_: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
     None
 }

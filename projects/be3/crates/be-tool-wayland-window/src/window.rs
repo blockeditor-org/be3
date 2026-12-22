@@ -5,12 +5,19 @@ use wayland_client::protocol::{
     wl_surface,
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1,
+};
 use wayland_protocols::xdg::shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
 
 /// The size it takes when the compositor lets it choose.
 const CHOSEN: (i32, i32) = (320, 240);
+
+/// The evdev code of I, which has it hold the session awake, as a video does, and let go of it
+/// again.
+const KEY_I: u32 = 23;
 
 /// The evdev code of M, which asks it to be minimized.
 const KEY_M: u32 = 50;
@@ -81,6 +88,11 @@ struct State {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
+    idle: Option<zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
+    /// What holds the session awake, from one I to the next.
+    inhibitor: Option<zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1>,
+    /// Whether I asked for that to change.
+    inhibits: bool,
     /// The size the last configure asked for, until it is acknowledged and drawn.
     asked: Option<(i32, i32)>,
     /// The serial of the configure to acknowledge.
@@ -148,6 +160,16 @@ pub(super) fn run(title: &str) -> Result<(), String> {
         }
         if std::mem::take(&mut state.minimize) {
             toplevel.set_minimized();
+        }
+        if std::mem::take(&mut state.inhibits)
+            && let Some(manager) = &state.idle
+        {
+            match state.inhibitor.take() {
+                Some(inhibitor) => inhibitor.destroy(),
+                None => {
+                    state.inhibitor = Some(manager.create_inhibitor(&surface, &handle, ()));
+                }
+            }
         }
         if std::mem::take(&mut state.popup_asked)
             && state.popup.is_none()
@@ -234,6 +256,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
             "wl_compositor" => state.compositor = Some(registry.bind(name, 4, handle, ())),
             "wl_shm" => state.shm = Some(registry.bind(name, 1, handle, ())),
             "xdg_wm_base" => state.wm_base = Some(registry.bind(name, 1, handle, ())),
+            "zwp_idle_inhibit_manager_v1" => {
+                state.idle = Some(registry.bind(name, 1, handle, ()));
+            }
             "wl_seat" => {
                 registry.bind::<wl_seat::WlSeat, _, _>(name, 1, handle, ());
             }
@@ -389,6 +414,16 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
             } => state.popup_asked = true,
+            // I holds the session awake, or lets go of it, and says it was typed as any key does.
+            wl_keyboard::Event::Key {
+                key: KEY_I,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => {
+                state.inhibits = true;
+                state.heard = Heard::Typed;
+                state.changed = true;
+            }
             wl_keyboard::Event::Key {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
@@ -405,6 +440,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     }
 }
 
+delegate_noop!(State: ignore zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1);
+delegate_noop!(State: ignore zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1);
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_surface::WlSurface);
 delegate_noop!(State: ignore wl_shm::WlShm);

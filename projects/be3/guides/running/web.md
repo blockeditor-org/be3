@@ -81,7 +81,7 @@ its presents, which the page draws into the canvases of the root's layers (A roo
 below). A layer that shows another surface of the same app keeps its canvas, which shows what it
 did until a picture of the new surface is drawn there (`retarget` in `root/page.rs`). A canvas
 whose layer leaves the list is handed to a new layer that shows the same surface (a view mounted
-anew), else kept hidden while its surface is retained, else removed (be-host-runtime's
+anew), else kept hidden while its surface is retained, else removed (be-host's
 `Canvases`). Canvases carry `data-kind="root"`, `"screen"` or, for an anchored view, `"overlay"`.
 
 An app's workers (projects/be3/guides/adding_an_app.md, Workers) are Web Workers too, one each, started
