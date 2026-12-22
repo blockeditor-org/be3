@@ -8,6 +8,8 @@ const MINUTE: u32 = 60_000;
 fn a_lock_time_chosen_in_settings_is_the_one_a_desktop_locks_at() {
     let mut host = HostTest::start(Options {
         desktop: true,
+        // The compositor, which counts how long nobody used the session, runs on a device.
+        gpu: true,
         ..Options::default()
     });
     const LOCKED: &str = "TextInput \"Password\"";

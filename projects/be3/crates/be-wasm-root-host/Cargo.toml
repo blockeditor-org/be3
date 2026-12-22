@@ -48,7 +48,6 @@ be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-painter-testing = { path = "../be-wasm-painter-testing" }
 be-wasm-guest-paced-gpu = { path = "../be-wasm-guest-paced-gpu" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
 pollster.workspace = true
 wgpu = { workspace = true, features = ["noop", "vulkan"] }

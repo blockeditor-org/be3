@@ -80,6 +80,7 @@ impl Guard {
     /// Takes `config`, which the displays show from now on. Answers whether nothing in it waits
     /// for the person to keep: a display it changes what shows or what it is used for, and
     /// another main display, do.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn take(&mut self, config: DisplayConfig) -> bool {
         let base = self.previous.take().unwrap_or_else(|| self.applied.clone());
         let changed = self.screens.iter().any(|screen| {

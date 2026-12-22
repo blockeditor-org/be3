@@ -1350,8 +1350,9 @@ impl RootShell {
         // comes, after a lock request or a resume, the window shows nothing new.
         let held = platform::locked(&self.core) && !done.locked;
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
-        self.platform
-            .serve(&mut self.core, root, context.now(), time, done.locked);
+        self.platform.serve(&mut self.core, root, time, done.locked);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.platform.serve_idle(root, context.now());
         thumbnails::serve_thumbnails(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
