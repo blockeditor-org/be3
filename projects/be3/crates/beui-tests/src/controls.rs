@@ -210,6 +210,16 @@ pub fn PopupsFixture() -> NodeId {
                 <Tooltip label="Says more">
                     <Button label="Hint" @test_id="popups.hint" />
                 </Tooltip>
+                <TextInput
+                    @test_id="popups.body"
+                    value={create_signal(String::new())}
+                    label="Body"
+                />
+                <ToolPill>
+                    <Popover label="Style" @test_id="popups.style">
+                        <Text>"Bold or italic"</Text>
+                    </Popover>
+                </ToolPill>
             </List>
             <Text>{report}</Text>
         </List>

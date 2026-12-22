@@ -322,7 +322,8 @@ in one frame (the inspector beside the program) gives each its share with
 
 ## Focus
 
-Tab walks visible controls in tree order and wraps within the document. A
+Tab walks visible controls in tree order and wraps within the window that has the
+keyboard (F6 moves on to another view). A
 document that is one of several its window shows (a root's own surface beside its
 apps') calls `Document::set_tab_hands_on`: Tab past the last stop of its base
 layer, or Shift+Tab past the first, leaves it with no focus and says so in the
