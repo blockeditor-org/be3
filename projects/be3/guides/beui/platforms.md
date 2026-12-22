@@ -72,8 +72,10 @@ platform with displays hands the app `Displays` through `Setup`
 opened at `displays.placement(id)` is listed, and its reports reach the program as
 `WindowReport`s. The dummy platform opens such a window offscreen at its display's size,
 scale and place (`Dummy::displays`, `BEUI_HEADLESS_DISPLAYS`, `Stepped::on_displays`). The
-runner draws only the main window so far (projects/be3/plans/beui_platforms_stand_alone.md
-step 5).
+runner draws each window to its own surface, at its own scale and with its own damage, through a
+renderer it makes on the main window's device (`Renderer::beside`) once the platform has the
+surface; a lost device is replaced by the main window's renderer and the others are made again.
+A driver's shots, the refresh interval and accessibility are the main window's.
 
 **Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
 `fullscreen` through its `WindowReports`, which a platform may clone and keep. A window drawn at another raster (a DRM display's, an app

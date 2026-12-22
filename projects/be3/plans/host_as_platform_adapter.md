@@ -271,7 +271,6 @@ Each step lands on its own.
     (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
     API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.
-    Depends on (the window per display): projects/be3/plans/beui_platforms_stand_alone.md step 5.
 
 26. **The editor as a grant.** Write the design note
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an

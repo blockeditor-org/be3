@@ -55,13 +55,13 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   DRM, beui's test harness and beui's layers still push the runner's `Incoming` in `Units`.
 - **Pacing is beui's frame.** `Frame::wait` and `next(presenting)`, and the context's refresh
   interval.
-- **Every window an `App` has is in the contract; only the main one draws.** `App::windows`
+- **Every window an `App` has is in the contract and draws.** `App::windows`
   lists each with its placement, size, `WindowState` and `WindowReports`, main first and like
   any other; a platform gives each its surface and size by its `WindowId`. A platform that
   hands the app `Displays` through `Setup` has the runner host windows `Placed`: each beui
   `Window` placed on a display joins the list, and the dummy platform opens it offscreen at
-  that display's size and scale (`BEUI_HEADLESS_DISPLAYS`). The runner draws only the main
-  window's layers, to the main surface.
+  that display's size and scale (`BEUI_HEADLESS_DISPLAYS`). The runner draws each
+  to its own surface.
 - **One OS window on the desktop.** winit creates one window, and the runner defaults to
   `WindowHosting::None`, so every beui `Window` is an overlay in it. Only DRM (`Placed`), Space,
   a platform with displays (`Placed`) and the headless tests (`Any`) host several. Several OS windows are set aside
@@ -127,11 +127,6 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-5. **Each listed window draws to its own surface.** The runner draws each window `App::windows`
-   lists to `PlatformHandle::surface` of its id, at its own scale and with its own damage, not
-   only the main one, and loads a renderer surface per window. Done when: a test on the dummy
-   platform with two displays paints a window placed on the second into its own offscreen
-   surface.
 6. **Launch goes.** be-host's root runs as an `App` on the platform, the root's input already in
    the contract's terms (`Program::input`, `be3:root`'s `input.deliver`); `Launch`,
    `beui_runner::ThroughApp` and beui-runner's own `Platform` are deleted, every platform

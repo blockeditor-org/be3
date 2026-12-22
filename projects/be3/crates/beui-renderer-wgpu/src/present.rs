@@ -224,6 +224,22 @@ impl Gpu {
         }
     }
 
+    /// This device for another window, drawn by a renderer of its own over the same `Resources`.
+    pub fn beside(&self) -> Self {
+        let mut renderer = Renderer::new(self.renderer.resources());
+        renderer.set_window(true);
+        Self {
+            instance: self.instance.clone(),
+            adapter: self.adapter.clone(),
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+            format: self.format,
+            renderer,
+            open_device: self.open_device.clone(),
+            lost: self.lost.clone(),
+        }
+    }
+
     pub fn lost(&self) -> bool {
         self.lost.is_lost()
     }
