@@ -45,6 +45,7 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
     let map = |gpu: &mut Gpu| gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     let state = |gpu: &mut Gpu| gpu.gpu_buffer_map_state(GpuBuffer(buffer.0));
 
+    let held = PollerHeld::new(&mut gpu, device);
     let first = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     assert_eq!(state(&mut gpu), GpuBufferMapState::Unmapped);
@@ -65,6 +66,7 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
     );
     let second = map(&mut gpu);
     assert_eq!(state(&mut gpu), GpuBufferMapState::Pending);
+    drop(held);
     assert_eq!(
         maps(&mut gpu, &[first, second]),
         [false, true],
@@ -73,11 +75,13 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
     assert_eq!(state(&mut gpu), GpuBufferMapState::Mapped);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
 
+    let held = PollerHeld::new(&mut gpu, device);
     let third = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     let fourth = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     let fifth = map(&mut gpu);
+    drop(held);
     assert_eq!(
         maps(&mut gpu, &[third, fourth, fifth]),
         [false, false, true],
@@ -85,10 +89,12 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
     );
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
 
+    let held = PollerHeld::new(&mut gpu, device);
     let sixth = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     let seventh = map(&mut gpu);
     gpu.gpu_buffer_destroy(GpuBuffer(buffer.0));
+    drop(held);
     assert_eq!(
         maps(&mut gpu, &[sixth, seventh]),
         [false, false],
