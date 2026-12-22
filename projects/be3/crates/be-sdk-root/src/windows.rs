@@ -172,6 +172,29 @@ impl Windows {
         deliveries
     }
 
+    /// The root made its surface `surface` anew, so what shows it now heard nothing of its layer's
+    /// input: a press held on it holds nothing, and it is told of the keyboard if it has it.
+    pub(crate) fn remade(&mut self, surface: u32) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let mut layers = routing.layers.layers.iter();
+            let Some(layer) = layers.find(|layer| layer.surface == Surface::Root(surface)) else {
+                continue;
+            };
+            let layer = layer.id;
+            let focused = routing.router.focused() == Some(layer);
+            routing.router.went(layer);
+            if focused {
+                let routed = routing.router.focus(Some(layer));
+                let modifiers = routing.router.modifiers();
+                let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+                deliveries.extend(told);
+                self.dragged.extend(dragged);
+            }
+        }
+        deliveries
+    }
+
     /// Has the layer that captures presses in each window hold the keyboard, and gives it back to
     /// the layer beneath that had it, or was to be given it meanwhile, once it no longer does:
     /// after the layers drawn last changed (`drew`), and what follows of that has moved it.

@@ -113,6 +113,9 @@ fn TextInputFrame(
         clear,
         copy,
     } = handle;
+    // As its caret, it looks focused only while what is typed would go to it.
+    let keyboard = use_document_keyboard();
+    let focused = create_memo(move || focused.get() && keyboard.get());
     let raised = create_memo(move || !plain.get() || focused.get() || hovered.get());
     let border = create_memo(move || {
         raised
