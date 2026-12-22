@@ -107,12 +107,11 @@ enum Change {
 struct Value { bytes: Vec<u8>, objects: ObjectChange /* since a named entry */, pinned: bool }
 struct Wake { item, mentions: Vec<AccountId>, message: Vec<u8> }
 
-enum Principal { Account(AccountId), MembersOf(SpaceId, Role), Link(PublicKey) }
 enum Role { Post, Read, Write, Manage }
 enum Because { OwnType, Grant(SpaceId) }               // the space whose log grants the app
 ```
 
-`Principal` and `Role` are what signed access records name. Collection ids, names, headers and
+Signed access records are under "The access design". Collection ids, names, headers and
 values are bytes to the server; the typed collections (`Head`, `Versions`, `Journal`,
 `Backlinks(block)`) are one enum in be-block-client.
 
@@ -163,14 +162,242 @@ values are bytes to the server; the typed collections (`Head`, `Versions`, `Jour
 | Trash | the header says the block is in the trash, and the space's own item lists it |
 | Backrefs | a collection per target in the space's own item, its id keyed so the server learns none |
 | Moving a folder | `SetItem` of the folder, `Check` each ancestor's number, so moves cannot make a cycle |
-| Sharing a nested block | a new space including `MembersOf` the old, and `SetItem` for its subtree |
-| Settings | a space where the owner's managers write and its readers read |
-| Owner-only | a space with one member |
+| Sharing a nested block | a new space including the old as `Same`, a `Left` in the old, and `SetItem` for its subtree |
+| Settings | a space including the owner's as `Managers` |
+| Owner-only | an `OwnerOnly` space |
 | Join (hosted blocks) | `Post`, on the hosted block's space |
-| Share link | the `Link` principal, whose holder signs their own grant as now |
+| Share link | a `ShareLink` record, whose opener signs their own grant as now |
 | `KeyWork` | derived by clients from the access log and the wrapped keys |
 | Not writing under an outdated key | `Check::Members`: a member removed since fails the write |
 | Chat send with attachments | `Append`, the `drafts` to `carried` edit and `wake`, one write |
+
+## The access design
+
+**Not reviewed yet, and not accepted by the user** (step 1): treat it as a proposal.
+
+What replaces be-block-keys' `access.rs` and the scope, rotation and escrow parts of
+projects/be3/guides/blocks/keys.md. What is not named here (identities, contacts, phrases,
+authorship, fork detection, the outbox's handling of lowerings, `RESERVATION`) carries over.
+
+### One log per space
+
+Entries are signed and chained by hash as today, and a device takes a space's root only from making
+it or from a key that carries it.
+
+```rust
+struct Entry {
+    space, place: u64, previous: Option<EntryHash>,
+    record: Record,
+    through: Vec<Link>,          // where the signer's right comes from; empty: this log
+    below: Vec<Below>,           // the logs a lowering commits to, now of spaces
+    signer, signature,
+}
+struct Link { space, head: EntryHash }
+
+enum Record {
+    Root { creator, identity, kind: Kind, includes: Vec<Include> },
+    Member { account, identity, role: Option<Role> },            // none: removed
+    Includes { includes: Vec<Include>, closing: Vec<Link> },     // replaces the whole list
+    ShareLink { key, role, admits, open }, Opened { .. },        // as today
+    Owner { .. }, Ban { .. }, Retirement { .. },                 // as today
+    Left { items: MerkleRoot, to: SpaceId, to_root: EntryHash },
+    App { publisher: PublicKey, role: Option<Role> },            // Read or Write; none: no longer
+    AppsBlocked(bool),
+}
+enum Kind { Owned, Within, OwnerOnly }
+struct Include { space, root: EntryHash, holding: Holding }
+enum Holding { Same, Managers, Readers }
+```
+
+`Member`, `Includes`, `ShareLink`, `App` and `AppsBlocked` need Manage; `Ban` and `Left` need Write;
+anyone may remove themselves. Placement, openings, `Reduced`, `Step` and the flags that existed for
+them (`lowers`, `owns`, `administers`, `retires_administrator`) are gone.
+
+### Spaces inside spaces
+
+An `Include` lets everyone who can read one space into another. `Same`: at the role they hold there
+(a folder shared apart). `Managers`: managers manage, everyone else reads (settings). `Readers`:
+everyone reads (a workspace's prefixes and tags, opened to a folder shared out of it). `Post` never
+passes on.
+
+**Every include gives at least Read.** So a space's key can always be wrapped under the key of a
+space it includes, and the question of a wrap only some of its readers may open does not arise.
+
+- A person's role is the highest any path gives them, their own `Member` record included.
+- A signer whose right comes from an included space names the chain up to it in `through`, as
+  `Authority::Inherited` does: the first link is a space this one includes at the record's place,
+  each next one the last included as of its head. At most 32 long.
+- The server takes an entry only with every head current, refuses includes that make a circle, and
+  asks Write on a space before it is included. A device walking includes stops at one it has met.
+- **A lowering** is an entry after which someone holds less: a member removed or lowered, a link that
+  had admitted anyone closed, an owner's transfer accepted, an include removed or narrowed, an app's
+  grant ended, apps blocked. Devices work it out, since whoever seals reads whole logs.
+- A lowering or retirement commits, in `below`, to each space whose log holds an entry a lowered
+  account signed through this log, **at any link of the chain, not only the last**. This closes
+  "Stale links between": taking a space out from between two others is itself a lowering, committing
+  to what is below.
+- **Taking an include out names the heads it closes** (`closing`: that log and every one above it).
+  Nothing later in this log can rest on them, so entries before it are checked against those logs up
+  to there and no further, for good. Today such a record stops checking for readers who cannot see
+  the old place.
+
+### Who owns a space
+
+`Owned`: its creator, with Manage no record takes away, until a transfer is accepted. `Within`:
+nobody; its managers are those of the spaces it includes. Sharing a folder makes a `Within` space, so
+whoever shares it gains nothing over its managers. An `Includes` that leaves a `Within` space with no
+managers makes its signer the owner. `OwnerOnly`: its creator alone; any record but a retirement makes
+the log refused. The kind is in the root, whose hash every key carries, so a server cannot have an
+owner-only space escrowed; the version-8 key id goes.
+
+### Keys
+
+A space has a key per epoch, kept in its own item: `keys/{epoch}` holds it sealed to each recipient.
+
+- **To whom**: each account in the log at Read or above; the newest key of each included space; the
+  escrow key unless it is `OwnerOnly`; a share link's code, as now.
+- **Someone who holds no key of an included space** seals to its members one by one, by the keys that
+  log names. Anyone with Write can therefore rotate, where today a person who reaches only the inner
+  scope waits for an editor above. A device that holds the outer key replaces those with one wrap.
+- **An epoch names its heads**: of its own log, of every log its members come through and of the
+  organization's. A lowering after any of them outdates it, so taking a space out of another rotates
+  it, and those that include it, by the one rule.
+- **Each epoch holds the one before, sealed under it**, so rotating is one write that does not grow
+  with the items. An item gets a new data key when it is next written. Today a rotation rewraps every
+  data key under it.
+- An item's header holds its data keys. A device writes under none it took from a header sealed under
+  an outdated epoch: it makes a new one and seals the header again under the current epoch.
+- The first device to write under an outdated epoch, or to tend it, makes the next one, `Check`ing
+  that it does not exist. `Check::Members` refuses it if the log moved.
+
+### Moving an item to another space
+
+The old space must say so, or the server and someone removed from it could show an item in a space
+where they read what is written to it.
+
+- The mover appends `Left` to the old space's log: the Merkle root of the items leaving, the space they
+  go to and its root. One entry covers any number of items. Each item's header carries the entry's hash
+  and its proof (about 450 bytes for 10,000 items), a **hop**, and gets a new data key.
+- A device that holds an item in one space takes it in another only by a hop from the space it holds it
+  in, later in that log than any hop from there it already knows, and signed there by someone with
+  Write. A header keeps the latest hop out of each space, at most 32.
+- An item new to the device is taken where it is found, as a block it never checked is today.
+- `Left` goes first and the items follow in batches: what has not moved yet is still whole and readable
+  in the old space, and any editor can finish. So step 3 need not make a large share one write.
+- The server asks Manage of the old space unless the new one includes it as `Same`. Within a space
+  nothing is signed.
+- Moving a space is an `Includes`, one entry that puts the new outer space in place of the old one.
+
+### The organization
+
+Its log today is served as a proof path to all but administrators. Without paths it is two logs:
+
+- **Administrators**: the log of the organization's own space, whose managers they are. Everyone in the
+  organization reads it whole, guests included, as every path already shows the whole roster and its
+  history. Every space but an `OwnerOnly` one includes it, for its managers alone, without a record;
+  they read through the escrow key. It is the one include that gives readers nothing.
+- **People**: members, invitations and agents, as today, its entries naming a head of the
+  administrators' log. Administrators alone read it. The administrators' root names its root, so an
+  account pins one hash. Someone accepting an invitation, or retiring a key, signs after the head the
+  server names; a wrong one only makes a useless entry.
+
+Everyone in the organization reads what is in its space (its settings), which only administrators
+write. They seal its key to each person the people's log names, and an invitation carries it. This
+replaces the server sealing it with its own account.
+
+### Who is served what
+
+| Role in a space | Its log | Logs of the spaces it includes |
+|---|---|---|
+| Write, Manage | whole | whole, as today |
+| Read | whole | whole where they are in that space, else warrants |
+| Post | warrants | warrants |
+
+A space included as `Readers` signs and seals nothing here, so its log goes to Write and above alone:
+two people each given a folder do not learn of each other through the tags both read.
+
+A **warrant** for an account is the entries that show its role, whole: the root, every entry naming the
+account, and the same for whoever signed those. Signatures and order (`place`) are checked by the code
+that checks a whole log; gaps show, but not what they hold. It replaces proof paths, which kept a
+reduced step for every entry.
+
+**Post.** Someone with only `Post` takes the root from the share link's code, or from a log in which a
+contact they verified granted them. They are served the warrant of the account that hosts, and require
+Write. The host reads whole logs, and checks the member and the bans as now.
+
+**Agents bound to a block** are members, with Write, of a space holding that block and what is below
+it. They are in no other.
+
+### Connected apps
+
+An `App` record lets a publisher's apps at a space and those that include it as `Same`, for each person
+who connected one. `AppsBlocked` holds for the space and for every space including it, whatever they
+say themselves. Before a device `Reach`es an item it checks:
+
+1. the item's header opens under a current epoch, and gives the type;
+2. no log up the chain blocks apps;
+3. the type is the publisher's, or an `App` record up the chain names the publisher.
+
+It gives the lower of the person's role and, for a grant, the record's. When a `Reach` ends the server
+marks the item, and the next to write to it makes a new data key.
+
+### Grants the server changes first
+
+It adds none. A contact link that also shares carries a share link that admits one, as an invitation
+does, so the grant is signed by whoever accepts. Removals the server makes itself still take effect at
+once and wait for a manager to sign them.
+
+### Against the accepted limits
+
+Each entry of projects/be3/guides/blocks/keys.md, "Accepted limits", with a space for a block:
+
+| Limit | Then |
+|---|---|
+| What a revoked member held | same |
+| Exported logs; Forks; Secrets at rest; Leaked phrase; its two follow-ons | same |
+| Withheld revocations; Stale heads on making; Commitments, as served | same |
+| Made-up keys; An honest epoch from a demoted administrator | same |
+| A sender the log never names | better: every sender is in this log or an included one |
+| The first key of a block never checked | same, for a space and for an item |
+| A reader checks a sealer only as a contact | better: readers have the space's whole log |
+| A key named anew without a retirement | same |
+| What `below` tells; What asking holds off | same, and names spaces, not blocks |
+| Stale links between | **gone** |
+| Which logs a retirement is made in | same, far fewer logs |
+| What a parent record proves | same, for `Left`: Manage is the server's check |
+| The server's tree | **gone** for keys: a space's key covers its items, with no list from the server |
+| A member roots a block an administrator never pinned | same, per space |
+| Authorship | the owner's, and nobody's in a `Within` space |
+| A Join member's root | same |
+| A new phrase grows with the account | better: a retirement per space, not per block |
+
+"What the server can and cannot do" stands but for the tree and which key is newest: the epoch is in
+the key, and a device refuses one older than it holds.
+
+**Worse than today**, for the user to accept:
+
+1. **Someone removed, with the server, can rearrange or rename items inside the space they were in**, by
+   headers under the old epoch, on devices that have not seen better. They gain nothing to read: the
+   audience is the same, and nothing is written under their keys. Today a parent record is signed by an
+   editor. Signing each header would not fix it, since nothing orders it against the removal.
+2. **An item that went through a space you cannot see** is taken as new where you next find it. Today its
+   own log follows it everywhere.
+3. **A person with only Read, in a shared folder but not in what is around it**, checks what an outer
+   manager signed by a warrant, which can hide that the manager was removed since. Such a reader seals
+   nothing and writes no content.
+4. **Moving a shared folder into another space needs Manage on it**; today Edit is enough within a
+   workspace. Moving it within the space around it still needs only Write.
+
+### Rejected in the access design
+
+- **Whole logs for everyone.** Someone given one folder, or a player given one game, would be sent the
+  accounts and keys of the whole workspace around it.
+- **A signed placement in the item, with no entry in the old log.** Nothing then orders it against the
+  mover's removal, which is what `below` exists for.
+- **A list of the moved items in `Left`.** 160 KB for 10,000 items, read by everyone in the space.
+- **A second key per space for its managers.** Only needed if an include could leave readers out.
+- **Item ids derived from their maker's key.** It would close the first-sight limit, but it changes every
+  id, those derived for settings and shells among them, to do better than today.
 
 ## What changes for people
 
@@ -198,45 +425,24 @@ Each differs from today, and the user accepted all five.
   where they can be found, and repair them.
 - **Sharing a nested block writes one header per block below it**, each with its data key wrapped
   anew, where the server now changes one grant. A move across scopes already costs this.
-- **A large share holds the one writer** (measured above), as `MAX_OPS_PER_WRITE` (256) exists to
-  prevent. Either one change moves many items, or it goes in batches with the subtree readable in
-  both spaces between them.
+- **A large share would hold the one writer** (measured above), as `MAX_OPS_PER_WRITE` (256) exists to
+  prevent, so it goes in batches: what has not moved yet stays readable in the old space.
 - **A device indexing a workspace reads every header once.** Showing one does not.
 - **Backlinks across spaces** are read from each space the reader has.
 
 ## Steps
 
-### 1. The access design, on paper
+### 1. Review the access design
 
-The riskiest part. be-block-keys' `access.rs` signs grants, openings, bans, owners and the parent
-records that place every block; a space has one log instead of one per block. Write the design into
-this plan, and get it reviewed against each entry of projects/be3/guides/blocks/keys.md, "Accepted
-limits" and "What the server can and cannot do". None may get worse unless the user accepts it. It
-must answer:
+The design is written ("The access design", above) by one author and checked by nobody else. Its table
+against projects/be3/guides/blocks/keys.md, "Accepted limits", is that author's own reading.
 
-- **Nested authority.** What a record signed by a manager of an including space names, and what a
-  lowering there commits to (`Authority::Inherited`, `Entry::below`), now per space and not per
-  block. The server refuses spaces that include each other in a circle.
-- **Moving an item between spaces.** Today a signed parent record stops the server, with someone
-  removed since, from placing a block where they can read what is written to it. A header sealed
-  with the space's id is not enough, since an old member holds the data key: the header needs a
-  placement signed on the old space's log. Within a space nothing is signed.
-- **Escrow.** Administrators reach a space through the organization's escrow key, not by reading
-  the organization's space key, which members hold. A space made owner-only says so in its root, so
-  that neither the server nor a device escrows it.
-- **Role-limited wraps.** `MembersOf(space, Manage)` cannot be served by wrapping under a key that
-  space's readers hold.
-- **Rotation** when a space, not an account, is taken out of another.
-- **Bans, owner transfers, share links and `Post`** as records of a space's log, and how someone
-  with only `Post` checks the host (projects/be3/guides/blocks/hosted.md).
-- **App records**: a manager's grant to an app's publisher, and one that blocks connected apps in
-  the space, and what a device must check before it `Reach`es an item for either reason. They are
-  designed here, though connected apps come later, so the log has room for them before anything is
-  frozen.
-- **Agents bound to a block** (projects/be3/decisions/a_sandboxs_terminal_host_is_a_block_bound_agent.md)
-  as members of a one-item space.
+- Have it reviewed by someone who did not write it, against each of those limits and "What the server
+  can and cannot do". Nothing may get worse than today beyond what it lists.
+- Have the user accept or refuse its four "Worse than today" entries.
 
-Done when the design is in this plan, with a decision file for each choice above.
+Done when both have happened and what they change is in the design. Its choices become decision files
+as step 4 builds them, since until then projects/be3/decisions/ describes what is built.
 
 ### 2. Retention and policies as data
 
@@ -257,7 +463,7 @@ An example in be-server, beside be-block-graph's `access-bench`, holding the sch
 sharing 10,000 blocks with long histories; a device back after a day following 1,000 items; 100
 people typing while someone does the first; opening a workspace of 100,000 blocks; a publish that
 changes one part of a 1 GB block (projects/be3/plans/deferred/large_block_history.md has today's
-cost). It decides how a large share is written.
+cost). It sets how large a batch of a share may be.
 
 Done when the numbers are here, with a bound for how long a write may hold the writer. If sharing
 or typing cannot be kept under it, stop and reconsider spaces.
