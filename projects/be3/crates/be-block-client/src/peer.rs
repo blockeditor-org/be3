@@ -210,7 +210,7 @@ pub struct Write<'a> {
 }
 
 /// A seal of a block's live session, as a write carries it (`Write::seals_journal`): the build
-/// that sealed it, the run of the order (`journal-seal.run`), the last sequence number it holds
+/// that sealed it, the run of the order (`JournalSeal::run`), the last sequence number it holds
 /// and the session state as of it.
 #[derive(Clone, Debug)]
 pub struct SealsJournal {
@@ -219,7 +219,7 @@ pub struct SealsJournal {
     pub through: u64,
     pub state: Vec<u8>,
     /// The objects of the parts `state` names, which the server keeps while the journal's base
-    /// names them (`journal-base.parts`).
+    /// names them (`JournalBase::parts`).
     pub parts: Vec<Hash>,
 }
 
@@ -779,7 +779,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The blocks a local account's peer made, changed, moved or named since this was last
-    /// asked: what a server's `query.tree` would list for it.
+    /// asked: what a server's `Query::Tree` would list for it.
     pub fn take_settled_here(&self) -> HashSet<Uuid> {
         std::mem::take(&mut *self.settled_here.lock().unwrap())
     }
@@ -5109,7 +5109,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Every object of `parts`, which this device wrote (`part_writer`) or holds: what a journal's
-    /// base names so the server keeps them while it names them (`journal-base.parts`).
+    /// base names so the server keeps them while it names them (`JournalBase::parts`).
     pub fn part_objects(
         &self,
         parts: &[be_block_store::PartRef],
@@ -5263,7 +5263,7 @@ impl<S: ObjectStore> Peer<S> {
         Some(merged)
     }
 
-    /// One page of what changed in the tree of `entry` (`block-summary.entry`) after `after`
+    /// One page of what changed in the tree of `entry` (`BlockSummary::entry`) after `after`
     /// (`ChangeCursor { changed: since, block: Uuid::max() }` starts): see `changed_since`.
     /// With `follow`, this connection follows the entry from then on: `Event::TreeAdvanced`
     /// tells as its tree changes, until `unfollow`.
@@ -5316,7 +5316,7 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Reads `block`'s summary and follows it (`topic.known`): a block this device knows of
+    /// Reads `block`'s summary and follows it (`Topic::Known`): a block this device knows of
     /// without following a tree that holds it, as one known only through a reference, which
     /// names no entry point. The connection hears `Event::KnownChanged` as it changes, and
     /// reads it again. None, following nothing, for a block this account may not know of.
@@ -5340,7 +5340,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Stops following `block` as one this device knows of (`follow_known`).
     pub async fn unfollow_known(&self, block: Uuid) -> Result<(), ClientError> {
-        Ok(be_block_protocol::client::server::unfollow(
+        Ok(be_block_protocol::server::client::unfollow(
             &self.connection(),
             Some(self.organization),
             be_block_protocol::Topic::Known(block),
@@ -5350,7 +5350,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Stops following `entry` (`changed_page`'s `follow`).
     pub async fn unfollow(&self, entry: Uuid) -> Result<(), ClientError> {
-        Ok(be_block_protocol::client::server::unfollow(
+        Ok(be_block_protocol::server::client::unfollow(
             &self.connection(),
             Some(self.organization),
             be_block_protocol::Topic::Tree(entry),
@@ -5793,11 +5793,11 @@ impl<S: ObjectStore> Peer<S> {
         })))
     }
 
-    /// Signs again each lowering this account signed in `ops`, committing to what the server
-    /// says it must (`query.below`; projects/be3/guides/blocks/keys.md, "Commitments below"): the logs below
-    /// where those it lowers signed on its log's authority, at their heads now. One the server
-    /// will not answer for (an entry that follows another of the same write, not the log's head
-    /// now) is left as it is, for the write to settle.
+    /// Signs again each lowering this account signed in `ops`, committing to what the server says
+    /// it must (`Query::Below`; projects/be3/guides/blocks/keys.md, "Commitments below"): the logs
+    /// below where those it lowers signed on its log's authority, at their heads now. One the
+    /// server will not answer for (an entry that follows another of the same write, not the log's
+    /// head now) is left as it is, for the write to settle.
     pub(crate) async fn commit_below(
         &self,
         ops: &mut [be_block_protocol::Op],

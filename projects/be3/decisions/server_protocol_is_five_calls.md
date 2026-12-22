@@ -1,13 +1,13 @@
 # The server protocol is five calls and one stream
 
-`be3:server` is one interface: `read(organization, query, follow)`, `unfollow(organization,
-topic)`, `write(organization, ops)`, `send(organization, target, payload)` and `events()`, beside
-`ping` and the one-shot `device-login` (projects/be3/guides/blocks/server.md, "Protocol"). Every call names its
-organization, none for what is the account's own; no organization is open on a connection. A
-client signs in in the greeting, not by a call. What an account keeps for itself (contact
-records, link codes, the escrow keys it pinned) lives in its own owner-only block in the personal
-organization, not in server tables, and what the server or a contact leaves an account arrives as
-a letter in its mailbox.
+`be3:server` is one interface: `read(organization, query, follow)`, `unfollow(organization, topic)`,
+`write(organization, ops)`, `send(organization, target, payload)` and `events()`, beside `ping` and
+the one-shot `device_login` (projects/be3/guides/blocks/server.md, "Protocol"). Every call names its
+organization, none for what is the account's own; no organization is open on a connection. A client
+signs in in the greeting, not by a call. What an account keeps for itself (contact records, link
+codes, the escrow keys it pinned) lives in its own owner-only block in the personal organization,
+not in server tables, and what the server or a contact leaves an account arrives as a letter in its
+mailbox.
 
 ## Why
 
@@ -29,7 +29,7 @@ a letter in its mailbox.
   followed tree per burst of changes, whose pages carry changes in folders the device does not
   show, which it drops. Listings had sent only what a connection had listed.
 - **A block known only through a reference** names no entry point, so no tree tells of it: it
-  is followed by itself (`topic.known`), one follow per such block.
+  is followed by itself (`Topic::Known`), one follow per such block.
 - **The server still learns each block's order of references** (`block_edges.position`), since
   a client diffs against it; a positionless reference change is the path if that should stop.
 

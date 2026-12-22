@@ -75,7 +75,7 @@ async fn a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_
     let held = relay.held();
     let fired = std::sync::atomic::AtomicBool::new(false);
     let mut writes = relay.count(move |method, _| {
-        let write = method == be_block_protocol::__args::SERVER_WRITE
+        let write = method == be_block_protocol::server::__args::SERVER_WRITE
             && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
         if write && let Some(relay) = watching.upgrade() {
             relay.hold_answers(true);

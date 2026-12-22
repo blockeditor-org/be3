@@ -1,7 +1,7 @@
 use super::*;
 
 /// An administrator removes any member, so an app's `remove-agent` and
-/// `rotate-agent-token` are refused for a person, or for an agent another member made.
+/// `Op::RotateAgentToken` are refused for a person, or for an agent another member made.
 #[test]
 fn an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator() {
     let harness = Harness::start();

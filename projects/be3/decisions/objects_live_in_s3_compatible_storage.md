@@ -11,10 +11,10 @@ configured, objects stay in a `FileStore` beside the database, and the server ne
 else to run (be-host embeds it, and every test starts one).
 
 Clients move bulk object bytes the same way, with one method whether or not a bucket is
-configured: the server checks access and quota and answers presigned URLs (`upload-urls`,
-`download-urls`), signed against the bucket, or with none against its own S3 endpoint (`s3s`
+configured: the server checks access and quota and answers presigned URLs (`Op::ReserveUploads`,
+`Query::DownloadUrls`), signed against the bucket, or with none against its own S3 endpoint (`s3s`
 over its `FileStore`), and the client GETs and PUTs the bytes itself. Only small objects travel
-inside protocol frames (a publish's carried objects, `read-contents`). Since bytes arrive after
+inside protocol frames (a publish's carried objects, `Query::Contents`). Since bytes arrive after
 the reservation, the server confirms an object is in the store (a HEAD) the first time it is
 used and records it, and a URL expires well before its reservation can be collected.
 

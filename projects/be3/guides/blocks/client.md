@@ -41,7 +41,7 @@ again (`KeysChanged`, `KeyWorkChanged`, `Roots`, `StorageChanged`, ...).
 Blocks are read, not announced: `Peer::listing` reads a listing and the
 sequence it was read at (`Listed`), `Peer::summary` one block (a `blocks`
 query). What changes arrives as trees: `Peer::changed_since(entry,
-since, follow)` reads the tree of an entry point (`block-summary.entry`) from
+since, follow)` reads the tree of an entry point (`BlockSummary::entry`) from
 a sequence, following it with `follow`, and `Event::TreeAdvanced` tells when a
 followed tree changed, once until it is read to its end
 (projects/be3/guides/blocks/server.md, "Listings and following trees"); `Peer::unfollow`
@@ -132,14 +132,14 @@ each `due()` until it gives up. The fault relay (projects/be3/guides/blocks/serv
 ### Objects
 
 Bulk object bytes never travel inside frames (projects/be3/guides/blocks/server.md,
-"Objects over S3"). `fetch` and `try_fetch` ask `download-urls`, at most
+"Objects over S3"). `fetch` and `try_fetch` ask `Query::DownloadUrls`, at most
 `MAX_OBJECT_URLS` at a time, and GET each with `http::get`, at most
 `MAX_OBJECT_BYTES` and `TRANSFERS` at once (`peer/transfers.rs`); an object
 with no URL, or one the store answers 404 for, is missing, and bytes that do
 not hash to what was asked are `ClientError::Tampered`. `is_part_of` asks
-`download-urls` with a `holder`, so finding whether a part this device lacks
+`Query::DownloadUrls` with a `holder`, so finding whether a part this device lacks
 is one block's fetches nothing of another block's. `push` and imports ask
-`upload-urls` with each object's length and PUT the bytes of each one it answers a
+`Op::ReserveUploads` with each object's length and PUT the bytes of each one it answers a
 URL for (none for one the server holds already) with the headers given; an
 object the device does not hold (a part reused by its ref) is asked for with no
 length, which the server answers none for or refuses as not found, which is
@@ -499,7 +499,7 @@ taken unproven.
   so the server can plant no fork. It
   then reads the log's head as served now (proved against the kept one), and
   takes a head of the same size only if it is that head, a shorter one only if
-  the root the server proves its log had at that size (`log-page.known-root`,
+  the root the server proves its log had at that size (`LogPage::known_root`,
   with `known`) is theirs, and no longer one. That last assumes one linearizable
   server per log, which only grows: this device read after the other kept its
   head. A pair that does not prove is a fork (`LogAgreement::Forked`, the
@@ -533,7 +533,7 @@ taken unproven.
   in the block's live session (`Peer::tell_log_head`, "Live sessions"); and in
   commits: each seal
   names the head its device kept, signed (`Commit::log_through`, sealed with
-  it, and sent as `new-commit.log-through`), and `load_head` compares the one a
+  it, and sent as `NewCommit::log_through`), and `load_head` compares the one a
   commit names (`compare_commit_head`): only for a log this device reads, a
   head that is not its own, and each such head once a run; what goes wrong
   asking is let go, since it is no reason to refuse the commit.
@@ -566,14 +566,14 @@ taken unproven.
   and exported again keeps its history; `transfer::decode` refuses an entry
   written in another block after one written in the block it is saved with.
 - **Redactions.** The server tells a log's followers of each redaction
-  (`event.redacted`). `Peer::redacted` takes the server's word for it, as the
+  (`Event::Redacted`). `Peer::redacted` takes the server's word for it, as the
   server holds the payloads and may drop any anyway; the entry's leaf stays,
   so the log still proves the entry and who wrote it. The server numbers a
-  log's redactions (`log-page.redactions`), and each read names those since
-  the count this device caught up with (`redactions-after`,
+  log's redactions (`LogPage::redactions`), and each read names those since
+  the count this device caught up with (`redactions_after`,
   `Refs::log_redactions`), told again as `Event::Redacted`; as it connects a
   device asks of every log it read at once (`catch_up_redactions`,
-  `query.log-redactions`, a few hundred logs a read), so one
+  `Query::LogRedactions`, a few hundred logs a read), so one
   pushed while it was away still reaches it.
 - **Who wrote an entry.** `Peer::verify_entry(block, app, ..., said, signature)`
   is `verify_authored` over what the app said and its salt, with the entry's arrival,
@@ -608,9 +608,9 @@ nothing for a field missing from an older record.
 
 `Peer::list(listing)` reads any `Listing` (`Peer::listing` with the sequence
 it was read at; `children` is its only shorthand, and `summary` reads one
-block): every page of a long one (`listed.next`, in the order of
+block): every page of a long one (`Listed::next`, in the order of
 block ids, a `References` listing too), and the summaries
-of each page's `rest` with `read-summaries`, `MAX_SUMMARIES_ASKED` at a time,
+of each page's `rest` with `Query::Blocks`, `MAX_SUMMARIES_ASKED` at a time,
 keeping each block once and leaving out a summary read later that the listing
 would no longer hold (`still_in`). A block's references past
 `MAX_REFERENCES` are refused before anything is sealed or put in the outbox

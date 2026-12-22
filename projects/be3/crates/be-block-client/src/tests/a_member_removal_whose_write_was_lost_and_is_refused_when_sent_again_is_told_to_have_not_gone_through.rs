@@ -28,7 +28,7 @@ async fn a_member_removal_whose_write_was_lost_and_is_refused_when_sent_again_is
     assert!(device.keys().is_unsure(organization).is_none());
     harness.member(&owner, "carol@example.com").await;
     reconnect_through(&relay, &device, &owner).await;
-    let writes = relay.count(|method, _| method == be_block_protocol::__args::SERVER_WRITE);
+    let writes = relay.count(|method, _| method == be_block_protocol::server::__args::SERVER_WRITE);
     device.checked_access(team).await.unwrap();
     assert_eq!(*writes.borrow(), 1, "the removal was not sent again");
     assert_eq!(

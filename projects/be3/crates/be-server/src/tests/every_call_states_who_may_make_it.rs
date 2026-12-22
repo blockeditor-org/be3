@@ -285,7 +285,7 @@ impl Everything<'_> {
             .peer
             .organization_for(crate::client::query_rule(&query));
         let answer: Result<Result<Page, Error>, _> =
-            client::server::read(self.peer, organization, query, false).await;
+            server::client::read(self.peer, organization, query, false).await;
         self.answers.push((name, answered(answer)));
     }
 
@@ -293,7 +293,7 @@ impl Everything<'_> {
         let name = op_case(&op);
         assert!(OPS.contains(&name), "list {name} in OPS");
         let organization = self.peer.op_organization(&op);
-        let answer = client::server::write(self.peer, organization, vec![op]).await;
+        let answer = server::client::write(self.peer, organization, vec![op]).await;
         self.answers.push((name, written(answer)));
     }
 
@@ -335,7 +335,7 @@ impl TestClient {
             peer: &at,
             answers: Vec::new(),
         };
-        let pinged = match client::server::ping(&at).await {
+        let pinged = match server::client::ping(&at).await {
             Ok(()) => Answered::Allowed,
             Err(_) => Answered::Denied,
         };
@@ -346,11 +346,11 @@ impl TestClient {
                 after: None,
             })
             .await;
-        let begun = client::server::device_login(&at, DeviceLoginStep::Begin).await;
+        let begun = server::client::device_login(&at, DeviceLoginStep::Begin).await;
         calls
             .answers
             .push(("device-login (begin)", answered(begun)));
-        let polled = client::server::device_login(
+        let polled = server::client::device_login(
             &at,
             DeviceLoginStep::Poll {
                 code: "code".into(),
@@ -789,7 +789,7 @@ impl TestClient {
         }
         let mut answers = calls.answers;
         // A second events stream replaces the first; one refused ends at once.
-        let mut events = client::server::events(&at);
+        let mut events = server::client::events(&at);
         let _ = at
             .read::<Vec<be_block_protocol::Organization>>(Query::Organizations)
             .await;

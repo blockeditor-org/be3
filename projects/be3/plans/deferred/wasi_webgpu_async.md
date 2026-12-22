@@ -24,9 +24,9 @@ so the ticket lowering costs nothing meanwhile.
    this lands, the async calls keep the ticket lowering, the one way an app's gpu calls differ
    from a component's. Test both hosts against upstream's async test cases, not only
    wasi:webgpu's calls. Done when no wasi:webgpu call is lowered as a ticket.
-2. **be-wasm-ops-bindgen goes.** With wasi:webgpu bound by wit-bindgen and every protocol of
-   ours an `#[interface]`, neither its `local` mode nor its op mode is left: the crate,
+2. **be-wasm-ops-bindgen goes.** With wasi:webgpu bound by wit-bindgen and every protocol of ours an
+   `#[interface]`, neither its `local` mode nor its op mode is left: the crate,
    be-wasm-ops-local-test and be-wasm-ops' `test-wit` and `wit/shared.wit` are deleted, and
-   projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md is rewritten to say how guest calls
-   travel then. Depends on: step 1; projects/be3/plans/unified_serialization.md, steps 5a and 5b (the server
-   protocol and `be3:sandbox`, its last op-mode users).
+   projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md is rewritten to say how
+   guest calls travel then. Depends on: step 1; projects/be3/plans/unified_serialization.md, step 5b
+   (`be3:sandbox`, its last op-mode user).

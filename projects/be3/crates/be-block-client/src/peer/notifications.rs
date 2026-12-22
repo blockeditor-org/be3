@@ -99,7 +99,7 @@ impl<S: ObjectStore> Peer<S> {
             text: text.to_owned(),
         };
         let sealed = self.seal_notification(&notification).await?;
-        be_block_protocol::client::server::send(
+        be_block_protocol::server::client::send(
             &self.connection(),
             Some(self.organization),
             be_block_protocol::Target::Push {

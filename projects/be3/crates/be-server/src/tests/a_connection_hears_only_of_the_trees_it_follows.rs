@@ -16,7 +16,8 @@ async fn rename(client: &mut TestClient, block: Uuid, name: &[u8]) {
     assert!(response.is_ok(), "{response:?}");
 }
 
-/// The entry point the next `tree-advanced` names, read to its end so the next change is told.
+/// The entry point the next `Event::TreeAdvanced` names, read to its end so the next change is
+/// told.
 async fn advanced(client: &mut TestClient) -> Uuid {
     loop {
         if let Notice::TreeAdvanced { entry, .. } = client.graph_change().await {

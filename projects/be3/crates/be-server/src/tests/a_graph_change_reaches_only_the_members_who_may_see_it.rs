@@ -31,7 +31,7 @@ async fn grant(owner: &mut TestClient, block: Uuid, account: Uuid, access: Acces
     assert!(matches!(response, Ok(())), "{response:?}");
 }
 
-/// The next `tree-advanced` or `roots` told, skipping nothing.
+/// The next `Event::TreeAdvanced` or `roots` told, skipping nothing.
 async fn told(client: &mut TestClient) -> Notice {
     match client.graph_change().await {
         Notice::TreeAdvanced { entry, .. } => Notice::TreeAdvanced { entry, sequence: 0 },

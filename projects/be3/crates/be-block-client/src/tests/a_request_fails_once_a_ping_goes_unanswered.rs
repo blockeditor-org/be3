@@ -20,7 +20,7 @@ async fn a_request_fails_once_a_ping_goes_unanswered() {
     >(
         &connection, None, be_block_protocol::Query::Organizations
     ));
-    let mut pings = relay.count(|method, _| method == be_block_protocol::__args::SERVER_PING);
+    let mut pings = relay.count(|method, _| method == be_block_protocol::server::__args::SERVER_PING);
     clock.advance(PING_INTERVAL);
     pings.wait_for(|pings| *pings > 0).await.unwrap();
     clock.advance(PONG_WAIT);

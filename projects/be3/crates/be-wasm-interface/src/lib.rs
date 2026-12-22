@@ -35,6 +35,11 @@
 //! host started) and `embed`, the host's calls into the guest (a function per call answering a
 //! `be_wasm_ops::Ticket`, and a handle per resource). An exported stream is refused.
 //!
+//! `#[interface(package = "...", network)]` marks one a client calls over a socket
+//! (`be_wasm_ops::net`) rather than a guest its host: in place of `guest` it adds `client`, whose
+//! calls take the connection's `Caller` first and may be made and awaited on any thread. Its
+//! server takes them as a host does, with `embed`. A resource is refused.
+//!
 //! Each method's id is its interface's above sixteen bits of the method's own (be-wasm-schema-lock's
 //! `interface_ids`). The interface's comes from the repository's `projects/be3/interfaces.lock`, which
 //! numbers every interface of every crate by `package/interface`, so interfaces of any crates
@@ -82,20 +87,37 @@ pub fn interface(
     }
 }
 
-/// `package = "..."`, and `export` for an interface a guest exports.
+/// `package = "..."`, and `export` for an interface a guest exports or `network` for one a client
+/// calls over a socket.
 struct Options {
     package: String,
-    export: bool,
+    role: Role,
+}
+
+/// Who calls an interface, and whom.
+#[derive(Clone, Copy, PartialEq)]
+enum Role {
+    /// A guest, its host.
+    Import,
+    /// A host, its guest.
+    Export,
+    /// A client, its server.
+    Network,
 }
 
 impl syn::parse::Parse for Options {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         let mut package = None;
-        let mut export = false;
+        let mut role = Role::Import;
         let metas = Punctuated::<syn::Meta, Token![,]>::parse_terminated(input)?;
         for meta in metas {
             match &meta {
-                syn::Meta::Path(path) if path.is_ident("export") => export = true,
+                syn::Meta::Path(path) if role == Role::Import && path.is_ident("export") => {
+                    role = Role::Export;
+                }
+                syn::Meta::Path(path) if role == Role::Import && path.is_ident("network") => {
+                    role = Role::Network;
+                }
                 syn::Meta::NameValue(syn::MetaNameValue {
                     path,
                     value:
@@ -108,13 +130,13 @@ impl syn::parse::Parse for Options {
                 _ => {
                     return Err(syn::Error::new_spanned(
                         meta,
-                        "#[interface] takes package = \"...\", and export for one a guest exports",
+                        "#[interface] takes package = \"...\", and export for one a guest exports or network for one a client calls over a socket",
                     ));
                 }
             }
         }
         Ok(Options {
-            export,
+            role,
             package: package.ok_or_else(|| {
                 syn::Error::new(Span::call_site(), "#[interface] takes package = \"...\"")
             })?,
@@ -464,8 +486,27 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             }
         }
     });
-    let sides = match options.export {
-        false => {
+    let sides = match options.role {
+        Role::Network => {
+            let client = client(&methods)?;
+            let embed = embed(&methods, &resources);
+            quote! {
+                /// A client's calls over a socket (`be_wasm_ops::net`).
+                pub mod client {
+                    #[allow(unused_imports)]
+                    use super::*;
+                    #client
+                }
+
+                /// What a server takes the calls as.
+                pub mod embed {
+                    #[allow(unused_imports)]
+                    use super::*;
+                    #embed
+                }
+            }
+        }
+        Role::Import => {
             let mut guest = guest(&methods, &resources);
             for (resource, open, next, value) in &watched {
                 let (open, next) = (&open.constant, &next.constant);
@@ -504,7 +545,7 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
                 }
             }
         }
-        true => {
+        Role::Export => {
             let exports = exports(&methods, &resources)?;
             let embed = embed_export(&methods, &resources);
             quote! {
@@ -730,6 +771,54 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
         #(#free)*
         #(#structs)*
     }
+}
+
+/// A network interface's client side: a function per call, taking the connection it goes over.
+fn client(methods: &[Method]) -> syn::Result<TokenStream> {
+    let schema = quote!(::be_wasm_ops::wire::Schema);
+    let calls = methods
+        .iter()
+        .map(|method| {
+            if method.resource.is_some() {
+                return Err(syn::Error::new(
+                    method.ident.span(),
+                    format!("{}: a network interface has no resources", method.full),
+                ));
+            }
+            let (answer, start) = match &method.answer {
+                Answer::Call(ty) => (
+                    quote!(::be_wasm_ops::net::Pending<#ty, #schema>),
+                    quote!(::be_wasm_ops::net::call),
+                ),
+                Answer::Stream(ty) => (
+                    quote!(::be_wasm_ops::net::Stream<#ty, #schema>),
+                    quote!(::be_wasm_ops::net::stream),
+                ),
+                Answer::Made => unreachable!("only a resource has a constructor"),
+            };
+            let ident = &method.ident;
+            let params = method
+                .params
+                .iter()
+                .map(|Param { name, ty, .. }| quote!(#name: #ty));
+            let args = construct(method);
+            let described = as_method(method);
+            Ok(quote! {
+                pub fn #ident(
+                    connection: &(impl ::be_wasm_ops::net::Caller + ::core::clone::Clone),
+                    #(#params),*
+                ) -> #answer {
+                    #start(
+                        ::be_wasm_ops::net::share(connection),
+                        ::core::option::Option::None,
+                        #described,
+                        &#args,
+                    )
+                }
+            })
+        })
+        .collect::<syn::Result<Vec<_>>>()?;
+    Ok(quote!(#(#calls)*))
 }
 
 fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {

@@ -25,7 +25,7 @@ pub struct PendingRotation {
 }
 
 impl<S: ObjectStore> Peer<S> {
-    /// The organization's key work for this account (`query.key-work`).
+    /// The organization's key work for this account (`Query::KeyWork`).
     pub async fn key_work(&self) -> Result<KeyWork, ClientError> {
         let work = be_block_protocol::read::<KeyWork, _>(
             &self.connection(),
@@ -728,8 +728,8 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Some(entry.encode()))
     }
 
-    /// Removes a member: an agent with `delete-agent`, signing it out of the organization's log
-    /// when it names it; a person by signing them out of the log (`append-log`), as an
+    /// Removes a member: an agent with `Op::DeleteAgent`, signing it out of the organization's log
+    /// when it names it; a person by signing them out of the log (`Op::AppendLog`), as an
     /// administrator. Each carries the signed revocations of their grants that logs name.
     pub async fn remove_member(&self, account: Uuid) -> Result<(), ClientError> {
         let checked = self.checked_organization().await?;
@@ -1017,7 +1017,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The member record signing in an agent this account makes, with the keys it made for it,
-    /// that `create-agent` carries: none in an organization with no log.
+    /// that `Op::CreateAgent` carries: none in an organization with no log.
     pub async fn agent_record(
         &self,
         account: Uuid,

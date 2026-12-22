@@ -78,7 +78,7 @@ that loses the server keeps the shell and reconnects, backing off to 30 seconds.
 A host on a machine trusted less than the person's devices (a boat.dev sandbox, below) signs in
 as a block's agent (projects/be3/guides/tracker.md, A block's agent): an app makes one with
 `create-block-agent`, hands the credentials to the machine, and after the machine resumes from a
-snapshot calls `rotate-agent-token` and hands it the new token. Its new connection closes the one
+snapshot calls `Op::RotateAgentToken` and hands it the new token. Its new connection closes the one
 the machine left open and takes over the session at once. The `a_terminal_host_*` tests run as
 such an agent.
 
@@ -146,17 +146,18 @@ connecting for under two minutes is left alone, whatever token or build another 
 written, so a device with stale settings or an older build never breaks a working terminal.
 Otherwise (a resume, a revoked token, a build the server refuses, a connect that hangs, a service
 that gave up) the row says "Terminal offline, reconnecting…" while the app calls
-`rotate-agent-token`, which revokes the old token, keeps the new credentials and writes them again,
-with this build's `be` when the sandbox links another or none. Build ids carry no order, so an older
-device may install its build over a newer one, but only for a terminal that wasn't working. A resume
-from outside be-host waits until someone opens the boat block. An answer for a terminal disconnected
-meanwhile is dropped, and Disconnect waits for a check in flight.
+`Op::RotateAgentToken`, which revokes the old token, keeps the new credentials and writes them
+again, with this build's `be` when the sandbox links another or none. Build ids carry no order, so
+an older device may install its build over a newer one, but only for a terminal that wasn't working.
+A resume from outside be-host waits until someone opens the boat block. An answer for a terminal
+disconnected meanwhile is dropped, and Disconnect waits for a check in flight.
 
 Disconnect stops the service while the sandbox runs and removes the agent; only once the agent is
-gone (or the server no longer has it, `member-not-found`) is the terminal forgotten, and the block
-stays in Unfiled. A terminal whose sandbox an unfiltered list no longer shows offers Remove, which
-does the same; a list with a name or label filter calls no terminal gone. Connect needs the key's
-`exec` and `file.write` actions; boat.dev's API refusing a command or file (403) offers Reconnect.
+gone (or the server no longer has it, `ErrorCode::MemberNotFound`) is the terminal forgotten, and
+the block stays in Unfiled. A terminal whose sandbox an unfiltered list no longer shows offers
+Remove, which does the same; a list with a name or label filter calls no terminal gone. Connect
+needs the key's `exec` and `file.write` actions; boat.dev's API refusing a command or file (403)
+offers Reconnect.
 
 Tests answer boat's calls with recorded JSON and the host calls with `be-sdk-test`'s
 `HostCall`s (`connecting_a_terminal_installs_its_host_in_the_sandbox`,

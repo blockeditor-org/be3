@@ -79,7 +79,7 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
             rusqlite::params![
                 guest.account().to_string(),
                 owner.account().to_string(),
-                be_block_protocol::encode(&be_block_protocol::Letter::KeyChange(forged)).unwrap()
+                be_wasm_schema::encode(&be_block_protocol::Letter::KeyChange(forged)).unwrap()
             ],
         )
         .unwrap();
