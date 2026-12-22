@@ -110,7 +110,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                 value={edits}
                                 key={|edit: &UnsentEdit| edit.block}
                                 fallback={|| view! {
-                                    <Text style=TextStyle::CAPTION>"No unsent edits."</Text>
+                                    <EmptyState title="No unsent edits." />
                                 }}
                             >|edit: ReadSignal<UnsentEdit>| {
                                 let block = edit.with_untracked(|edit| edit.block);
@@ -281,7 +281,7 @@ pub(super) fn AboutDialog(version: String, done: Callback<Closed>) -> NodeId {
         <Frame width=Length::FILL>
             <DialogBody title="About" on_dismiss={move || done.call(Closed::Dismissed)}>
                 <List spacing=Space::Md>
-                    <Text style=TextStyle::PARAGRAPH>"be-host"</Text>
+                    <Text color=TextColor::Muted>"be-host"</Text>
                     <Text style=TextStyle::CAPTION>"Version"</Text>
                     <Text style=TextStyle::CODE>{version}</Text>
                     <Text style=TextStyle::CAPTION>"Build"</Text>
@@ -411,7 +411,7 @@ pub(super) fn InvitationsDialog(
                             value={rows}
                             key={|row: &InvitationRow| row.id}
                             fallback={|| view! {
-                                <Text style=TextStyle::PARAGRAPH>"No invitations yet."</Text>
+                                <EmptyState title="No invitations yet." />
                             }}
                         >|row: ReadSignal<InvitationRow>| {
                             let id = row.with_untracked(|row| row.id);
@@ -466,7 +466,7 @@ pub(super) fn InvitationsDialog(
                         ]}
                         on_dismiss={move || done.call(Closed::Dismissed)}
                     >
-                        <Text style=TextStyle::PARAGRAPH>{joins}</Text>
+                        <Text color=TextColor::Muted>{joins}</Text>
                         <Show value={pending}>
                             <Progress width=INLINE_PROGRESS_WIDTH />
                         </Show>
@@ -819,7 +819,7 @@ pub(super) fn ContactsDialog(
                             value={contacts}
                             key={|contact: &ContactRow| contact.account}
                             fallback={|| view! {
-                                <Text style=TextStyle::CAPTION>"No contacts yet."</Text>
+                                <EmptyState title="No contacts yet." />
                             }}
                         >|contact: ReadSignal<ContactRow>| {
                             let account = contact.with_untracked(|contact| contact.account);
@@ -866,10 +866,7 @@ pub(super) fn ContactsDialog(
                         </beui::styled::Dialog>
                         <Show value={made}>|made: ReadSignal<String>|
                             <List spacing=Space::Sm>
-                                <Text
-                                    style=TextStyle::PARAGRAPH
-                                    @test_id={"host.contacts.link-help"}
-                                >
+                                <Text color=TextColor::Muted @test_id={"host.contacts.link-help"}>
                                     "Send this link yourself, through an app you trust, to the one person you want to connect with. It works once, and it is shown only once."
                                 </Text>
                                 <TextInput
@@ -914,7 +911,7 @@ pub(super) fn ContactsDialog(
                             <DialogMessage @test_id={"host.contacts.offer"} text={offer} />
                         </beui::styled::Dialog>
                         <Show value={connected}>|connected: ReadSignal<String>|
-                            <Text style=TextStyle::PARAGRAPH>{connected}</Text>
+                            <Text color=TextColor::Muted>{connected}</Text>
                         </Show>
                         <be_root_accounts_ui::ErrorText text={error} />
                     </List>
@@ -1070,7 +1067,7 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
                         <DialogMessage @test_id={"host.share-link.offer"} text={offer} />
                     </beui::styled::Dialog>
                     <Show value={opened}>|opened: ReadSignal<String>|
-                        <Text style=TextStyle::PARAGRAPH @test_id={"host.share-link.opened"}>
+                        <Text color=TextColor::Muted @test_id={"host.share-link.opened"}>
                             {opened}
                         </Text>
                     </Show>
@@ -1223,7 +1220,7 @@ pub(super) fn AgentsDialog(
                             key={|agent: &AgentRow| agent.account}
                             fallback={move || view! {
                                 <Show value={listed}>
-                                    <Text style=TextStyle::CAPTION>"No agents yet."</Text>
+                                    <EmptyState title="No agents yet." />
                                 </Show>
                             }}
                         >|agent: ReadSignal<AgentRow>| {
@@ -1260,7 +1257,7 @@ pub(super) fn AgentsDialog(
                 </Show>
                 <Show value={showing}>
                     <List spacing=Space::Sm>
-                        <Text style=TextStyle::PARAGRAPH @test_id={"host.agents.credentials-help"}>
+                        <Text color=TextColor::Muted @test_id={"host.agents.credentials-help"}>
                             {heading}
                         </Text>
                         <Checkbox
@@ -1270,7 +1267,7 @@ pub(super) fn AgentsDialog(
                         />
                         <Show value={proxy}>
                             <List spacing=Space::Sm>
-                                <Text style=TextStyle::PARAGRAPH>{proxy_rule}</Text>
+                                <Text color=TextColor::Muted>{proxy_rule}</Text>
                                 <TextInput
                                     value={Binding::new(header, Callback::empty())}
                                     label="Proxy Authorization header"

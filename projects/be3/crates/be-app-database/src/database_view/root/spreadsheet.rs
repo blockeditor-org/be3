@@ -39,9 +39,7 @@ pub fn Spreadsheet(data: Data) -> NodeId {
                         </ListItem>
                     }}
                 >
-                    <Frame padding=Space::Lg>
-                        <Text style=TextStyle::CAPTION>"This database has no columns yet."</Text>
-                    </Frame>
+                    <EmptyState title="This database has no columns yet." />
                 </Show>
             </List>
         </Frame>

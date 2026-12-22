@@ -43,7 +43,7 @@ fn PrefixesView(editor: Editor) -> NodeId {
                     value={listed}
                     key={|(prefix, _): &(String, Vec<Uuid>)| prefix.clone()}
                     fallback={|| view! {
-                        <SettingsRow label="No database here has a prefix yet." compact=true />
+                        <EmptyState title="No database here has a prefix yet." />
                     }}
                 >|entry: ReadSignal<(String, Vec<Uuid>)>| {
                     let prefix = entry.with_untracked(|(prefix, _)| prefix.clone());

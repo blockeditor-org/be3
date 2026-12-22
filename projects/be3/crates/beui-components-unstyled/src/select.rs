@@ -8,7 +8,7 @@ use crate::text_input::{TextInputHandle, TextInputStyle};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Key, Placement, Pos2, Rect};
+use beui_view::types::{Key, Placement, Pos2};
 
 pub struct SelectTriggerHandle {
     pub label: Memo<Option<String>>,
@@ -86,7 +86,6 @@ pub fn Select<T>(
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
 ) -> NodeId
 where
     T: Clone + PartialEq + 'static,
@@ -202,7 +201,6 @@ where
                 anchor={state.trigger}
                 at
                 placement
-                bounds
                 trigger={Some(state.trigger)}
                 open
             >|handle: PopupHandle| {

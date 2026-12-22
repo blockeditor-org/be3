@@ -18,7 +18,7 @@ use beui_view::reactive::*;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
 use beui_view::types::{Align, Direction, Extent};
-use beui_view::types::{Placement, Pos2, Rect};
+use beui_view::types::{Placement, Pos2};
 
 const TRIGGER_MAX_WIDTH: f32 = 220.0;
 const POPUP_WIDTH: Size = Size::Custom(220.0);
@@ -50,7 +50,6 @@ pub fn Select<T>(
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
 ) -> NodeId
 where
     T: Clone + PartialEq + 'static,
@@ -68,7 +67,6 @@ where
             open
             at
             placement
-            bounds
             search_placeholder="Search"
             search_content={|handle| view! {
                 <SearchField handle />

@@ -27,8 +27,8 @@ each is and whether it is hidden. Each part lays itself out along its bar's dire
 Things that place relative to the bars:
 
 - A bar button's panel (`BarPopup`) opens away from the bar's edge, kept inside the display's work
-  area (`bar::BarArea`, passed as the popover's `bounds`) so it never covers another bar. The bars'
-  menus use `bar::bar_bounds()` the same way.
+  area (`bar::BarArea`) so it never covers another bar, as every popup of a bar is: each bar
+  provides a `PopupArea` (`bar::bar_bounds()`).
 - Toasts gather in the corner of the windows' area nearest the Status bar (`bar::toast_corner`,
   `bar::clear_of_status`). The level display (`desktop.osd.{n}`) is centred low on each display.
 - A fullscreen window covers its display's bars (`DockHostLayout::set_covered` for further

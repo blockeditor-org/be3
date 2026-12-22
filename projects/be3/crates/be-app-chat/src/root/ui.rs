@@ -744,9 +744,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                     <Frame padding={Padding::all(Space::Xl)}>
                         <List spacing=Space::Md>
                             <Show value={nothing}>
-                                <Text style=TextStyle::CAPTION>
-                                    "No messages yet. Say hello below."
-                                </Text>
+                                <EmptyState title="No messages yet" message="Say hello below." />
                             </Show>
                             <Show value={has_older}>
                                 <List

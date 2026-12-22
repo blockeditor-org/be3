@@ -40,7 +40,7 @@ pub fn Boat(editor: Editor) -> NodeId {
 fn OnTheWeb() -> NodeId {
     view! {
         <Page title="boat.dev is not available on the web" @test_id="boat.web">
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "boat.dev answers only its own pages, so a browser keeps this page from reaching \
                  it. Open this block in the be3 app on a computer to see and start your sandboxes."
             </Text>

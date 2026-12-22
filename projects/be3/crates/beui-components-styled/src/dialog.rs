@@ -142,7 +142,7 @@ pub fn DialogMessage(
     });
     view! {
         <unstyled::DialogDescription text>|text: Memo<Phrase>|
-            <Text style=TextStyle::PARAGRAPH color>{text}</Text>
+            <Text color>{text}</Text>
         </unstyled::DialogDescription>
     }
 }

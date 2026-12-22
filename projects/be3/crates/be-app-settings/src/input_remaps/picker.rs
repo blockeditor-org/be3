@@ -401,7 +401,7 @@ fn AllKeysTab(query: Signal<String>, wheel: Memo<bool>, pick: Callback<Picked>) 
                 <KeyButtons title="Wheel" names={wheels} pick={pick} />
             </Show>
             <Show value={move || kinds.with(Vec::is_empty) && !wheeled.get()}>
-                <Text style=TextStyle::CAPTION>{nothing}</Text>
+                <EmptyState title={nothing} />
             </Show>
         </List>
     }

@@ -9,8 +9,8 @@ use be_sdk_beui::{AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, S
 use beui::{Align, Direction};
 use uuid::Uuid;
 
-const NOTHING_HERE: &str =
-    "Nothing is set here yet. Editors set what applies inside, such as a game world's hotbar.";
+const NOTHING_HERE: &str = "Nothing is set here yet";
+const NOTHING_HERE_ABOUT: &str = "Editors set what applies inside, such as a game world's hotbar.";
 const ONLY_MANAGERS: &str = "Only the people who manage it change these.";
 const ANYONE_INSIDE_LABEL: &str = "Anyone inside";
 const MEMBERS_ONLY_LABEL: &str = "Members only";
@@ -105,7 +105,7 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                     value={here}
                     key={|(kind, _): &(Uuid, Uuid)| *kind}
                     fallback={|| view! {
-                        <SettingsRow label={NOTHING_HERE.to_owned()} compact=true />
+                        <EmptyState title={NOTHING_HERE} message={NOTHING_HERE_ABOUT} />
                     }}
                 >|entry: ReadSignal<(Uuid, Uuid)>| {
                     let kind = entry.with_untracked(|(kind, _)| *kind);

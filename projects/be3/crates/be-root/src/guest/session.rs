@@ -973,14 +973,7 @@ pub(super) fn SessionNotice(
                             <Frame />
                         }}
                     >
-                        <Frame padding=Space::Lg>
-                            <List spacing=Space::Md align=Align::Center>
-                                <Text align=TextAlign::Center color=TextColor::Muted>
-                                    {LOADING_APP}
-                                </Text>
-                                <Progress width=INLINE_PROGRESS_WIDTH />
-                            </List>
-                        </Frame>
+                        <LoadingState label={LOADING_APP} />
                     </Show>
                 }}
             >|failure: ReadSignal<Failure>| {

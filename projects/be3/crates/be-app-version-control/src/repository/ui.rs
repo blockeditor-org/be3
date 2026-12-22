@@ -73,19 +73,20 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                     </Section>
                 }}
             >
-                <Section
-                    title="Nothing is versioned here yet."
-                    description="Choose a block, and everything inside it is saved as the first change. From then on its edits gather into changes you describe and save, and any step can be undone."
-                >
-                    <Button
-                        @node_ref={&adopt}
-                        label="Choose what to version"
-                        variant=ButtonVariant::Primary
-                        disabled={blocked}
-                        @test_id={"repository.adopt"}
-                        on_click={choose}
-                    />
-                </Section>
+                <EmptyState
+                    title="Nothing is versioned here yet"
+                    message="Choose a block, and everything inside it is saved as the first change. From then on its edits gather into changes you describe and save, and any step can be undone."
+                    action={view! {
+                        <Button
+                            @node_ref={&adopt}
+                            label="Choose what to version"
+                            variant=ButtonVariant::Primary
+                            disabled={blocked}
+                            @test_id={"repository.adopt"}
+                            on_click={choose}
+                        />
+                    }}
+                />
             </Show>
             <Section title="Original">
                 <Show

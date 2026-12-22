@@ -28,7 +28,7 @@ pub fn VersionHistory(log: Memo<Vec<VersionCommit>>) -> NodeId {
             <ForEach
                 value={rows}
                 fallback={|| view! {
-                    <Text style=TextStyle::CAPTION>"No changes have been saved yet."</Text>
+                    <EmptyState title="No changes have been saved yet." />
                 }}
             >|(id, change, message, conflicted): ([u8; 32], [u8; 16], String, bool)| {
                 let commit_test_id = format!("version.commit.{}", short_id(&id));
@@ -79,7 +79,7 @@ pub fn VersionSteps(
             <ForEach
                 value={rows}
                 fallback={|| view! {
-                    <Text style=TextStyle::CAPTION>"Nothing has been done yet."</Text>
+                    <EmptyState title="Nothing has been done yet." />
                 }}
             >|(id, description, undone): ([u8; 16], String, bool)| {
                 let short = short_id(&id);

@@ -1,11 +1,6 @@
-use std::time::Duration;
-
-use beui::Align;
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
-
-const GRACE: Duration = Duration::from_millis(300);
 
 /// How many things a view still waits for: each `LoadingPane` shown, and each child preview
 /// whose picture has not come. The preview view provides one, so a picture of it is known to
@@ -37,26 +32,12 @@ pub async fn answer<T>(asked: be_sdk::Asked<Result<T, be_sdk::Failure>>) -> Read
     }
 }
 
+/// A `LoadingState` that a preview of the view waits for.
 #[component]
 pub fn LoadingPane(#[prop(default = "Loading".to_owned())] label: Prop<String>) -> NodeId {
     Loads::hold();
-    let label = create_memo(move || label.get());
-    let late = create_signal(false);
-    let timer = create_timer(move || {
-        late.set(true);
-        None
-    });
-    timer.start(GRACE);
     view! {
-        <Frame @test_id={"editor.loading"}>
-            <List spacing=Space::None align=Align::Center>
-                <Spacer />
-                <Show value={late}>
-                    <Progress width=INLINE_PROGRESS_WIDTH label={label} />
-                </Show>
-                <Spacer />
-            </List>
-        </Frame>
+        <LoadingState label @test_id={"editor.loading"} />
     }
 }
 
@@ -64,11 +45,7 @@ pub fn LoadingPane(#[prop(default = "Loading".to_owned())] label: Prop<String>) 
 pub fn FailedPane(error: String) -> NodeId {
     view! {
         <Frame @test_id={"editor.failed"}>
-            <List spacing=Space::None align=Align::Center>
-                <Spacer />
-                <Text color=TextColor::Muted>{error}</Text>
-                <Spacer />
-            </List>
+            <EmptyState title={error} />
         </Frame>
     }
 }
