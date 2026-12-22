@@ -7,20 +7,16 @@ use accesskit::{Node, Role};
 
 use beui_text_editor_core::{EditorCommand, TextBuffer, TextLanguage};
 
-use beui_view::types::Color;
 use beui_view::types::PickedFile;
 use beui_view::types::{CursorIcon, FontId, Pos2, Rect};
 
 use crate::ContextMenuApi;
 use crate::MenuPanelApi;
-use crate::Prose;
-use crate::SyntaxColors;
 use crate::TextArea;
 use crate::TextAreaApi;
-use crate::TextAreaColors;
 use crate::TextAreaGeometry;
-use crate::TextAreaLook;
 use crate::TextAreaState;
+use crate::TextRow;
 use crate::form::Posted;
 use crate::text_menu::TextContextMenu;
 use beui_view::reactive::NodeId;
@@ -32,30 +28,19 @@ use beui_view::reactive::*;
 use beui_view::types::Sides;
 use beui_view::{CORE, Core};
 
+#[derive(Clone, Copy)]
 pub struct TextInputHandle {
     pub field: NodeId,
+    /// The field is the browser's own `<input>`, which draws its text, placeholder, caret and
+    /// selection itself in the CSS `color`, `--beui-placeholder`, `caret-color` and
+    /// `--beui-selection` around it. Its menu is the browser's too.
+    pub browser: bool,
     pub hovered: ReadSignal<bool>,
     pub focused: ReadSignal<bool>,
     pub disabled: Memo<bool>,
     pub empty: Memo<bool>,
     pub clear: Callback<()>,
     pub copy: Callback<()>,
-}
-
-#[derive(Clone, Copy)]
-pub struct TextInputStyle {
-    pub font_size: Prop<f32>,
-    pub color: Prop<Color>,
-    pub placeholder_color: Prop<Color>,
-    pub selection_color: Prop<Color>,
-    pub caret_color: Prop<Color>,
-    pub padding_horizontal: Prop<f32>,
-    pub padding_vertical: Prop<f32>,
-    pub prose: Prop<Option<Prose>>,
-    pub geometry: Prop<TextAreaGeometry>,
-    /// Places the menu's popup and toolbar beside the field it is given, in a list where that
-    /// grows by the weight it is given.
-    pub menu: Option<RenderFn<(NodeId, f32), NodeId>>,
 }
 
 /// The kind of a single-line field: the `<input type>` on the HTML core.
@@ -100,11 +85,13 @@ struct Input {
     element: Stored<RefCell<Option<beui_view::escape::beui_html::Node>>>,
 }
 
-/// A single-line field (or, with `multiline`, a text area) bound to `value`.
+/// A field of one line bound to `value`.
 ///
-/// On the HTML core, when not `multiline`, without `prose` and without
-/// `select_on_focus`, it is a real `<input>` through the platform escape, so the
-/// browser gives it IME, autofill and password managers; `autocomplete` only matters
+/// Its face places the handle's `field` and, unless that is the `browser`'s own, the popup and
+/// toolbar of a [`TextContextMenu`], which it is built in; `text` draws the text itself.
+///
+/// On the HTML core, without `select_on_focus`, it is a real
+/// `<input>` through the platform escape, so the browser gives it IME, autofill and password managers; `autocomplete` only matters
 /// there. `name` posts the value to a `Form` on HTML either way (a beui-drawn field
 /// through a hidden input). Otherwise it is a `TextArea` in single-line
 /// mode on both cores, so a fix to text editing lands in both.
@@ -119,31 +106,20 @@ pub fn TextInput(
     #[prop(default = String::new())] name: Prop<String>,
     #[prop(default = String::new())] autocomplete: Prop<String>,
     #[prop(default = false)] select_on_focus: Prop<bool>,
-    #[prop(default = false)] multiline: bool,
-    #[prop(children)] content: Option<Render<TextInputHandle, NodeId>>,
     placeholder: Prop<String>,
     #[prop(default = String::new())] label: Prop<String>,
-    style: TextInputStyle,
+    /// Its padding is around the text, inside the field.
+    geometry: Prop<TextAreaGeometry>,
+    text: RenderFn<TextRow, NodeId>,
     on_submit: Callback<String>,
-    on_hover_change: Callback<bool>,
     on_focus_change: Callback<bool>,
     /// An image pasted into the field (PNG), which it takes only when this is given; the text
     /// is left as it was. Not on the browser's own field (`browser`).
     on_image_paste: Callback<PickedFile>,
     accessibility: Option<Prop<Node>>,
+    #[prop(children)] content: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
-    let TextInputStyle {
-        font_size,
-        color,
-        placeholder_color,
-        selection_color,
-        caret_color,
-        padding_horizontal,
-        padding_vertical,
-        prose,
-        geometry,
-        menu,
-    } = style;
+    let geometry = create_memo(move || geometry.get());
     let initial = value.get_untracked();
     let state = plain_text(&initial);
     let hovered = create_signal(false);
@@ -151,9 +127,7 @@ pub fn TextInput(
     let disabled = create_memo(move || disabled.get());
     let masked = create_memo(move || kind.get().masked());
     let (area, menu_node) = (NodeRef::new(), NodeRef::new());
-    let browser = CORE == Core::Html
-        && !multiline
-        && untrack(|| prose.with(Option::is_none) && !select_on_focus.get());
+    let browser = CORE == Core::Html && !select_on_focus.get_untracked();
     let element = store(RefCell::new(None));
     api.fill(TextInputApi(Input {
         state,
@@ -189,11 +163,7 @@ pub fn TextInput(
         value.set(text_of(state));
     });
 
-    let role = match multiline {
-        true => Role::MultilineTextInput,
-        false => Role::TextInput,
-    };
-    let accessibility = crate::labelled_node(role, accessibility, label);
+    let accessibility = crate::labelled_node(Role::TextInput, accessibility, label);
     let form = crate::form::form_submit();
     let submit = match (on_submit.is_empty(), form) {
         (true, None) => Callback::empty(),
@@ -220,34 +190,29 @@ pub fn TextInput(
                 focused
                 keyboard_on_focus
                 element
-                style
+                geometry
                 accessibility
                 on_submit={move |_: String| on_submit.call(value.get_untracked())}
                 on_focus_change={move |focused: bool| {
                     is_focused.set(focused);
                     on_focus_change.call(focused);
                 }}
-                on_hover_change={move |is_hovered: bool| {
-                    hovered.set(is_hovered);
-                    on_hover_change.call(is_hovered);
-                }}
+                on_hover_change={move |is_hovered: bool| hovered.set(is_hovered)}
             />
         };
         let clear = Callback::new(move |()| value.set(String::new()));
         let copy =
             Callback::new(move |()| beui_view::reactive::copy(Clip::text(value.get_untracked())));
-        return match content {
-            Some(build) => build.call(TextInputHandle {
-                field,
-                hovered: hovered.read_only(),
-                focused: is_focused.read_only(),
-                disabled,
-                empty,
-                clear,
-                copy,
-            }),
-            None => field,
-        };
+        return content.call(TextInputHandle {
+            field,
+            browser,
+            hovered: hovered.read_only(),
+            focused: is_focused.read_only(),
+            disabled,
+            empty,
+            clear,
+            copy,
+        });
     }
 
     let opener = StoredCell::new(None::<Callback<Option<Rect>>>);
@@ -256,91 +221,50 @@ pub fn TextInput(
             open.call(at);
         }
     };
-    let surround = move |field: NodeId, padded: bool| {
-        let field = match padded {
-            true => view! {
-                <Frame
-                    padding={move || Sides::symmetric(padding_horizontal.get(), padding_vertical.get())}
-                >
-                    {field}
-                </Frame>
-            },
-            false => field,
-        };
-        let grow = match padded {
-            true => 0.0,
-            false => 1.0,
-        };
-        let face = match content {
-            Some(build) => build.call(TextInputHandle {
-                field,
-                hovered: hovered.read_only(),
-                focused: is_focused.read_only(),
-                disabled,
-                empty,
-                clear,
-                copy,
-            }),
-            None => field,
-        };
-        match menu {
-            Some(menu) => view! {
-                <TextContextMenu
-                    @node_ref=&menu_node
-                    state={state}
-                    masked={masked}
-                    disabled={disabled}
-                >|open: Callback<Option<Rect>>| {
-                    opener.set(Some(open));
-                    menu.call((face, grow))
-                }</TextContextMenu>
-            },
-            None => view! {
-                <List spacing=0.0>
-                    <ListItem grow>{face}</ListItem>
-                </List>
-            },
+    let surround = move |field: NodeId| {
+        view! {
+            <TextContextMenu
+                @node_ref=&menu_node
+                state={state}
+                masked={masked}
+                disabled={disabled}
+            >|open: Callback<Option<Rect>>| {
+                opener.set(Some(open));
+                content.call(TextInputHandle {
+                    field,
+                    browser,
+                    hovered: hovered.read_only(),
+                    focused: is_focused.read_only(),
+                    disabled,
+                    empty,
+                    clear,
+                    copy,
+                })
+            }</TextContextMenu>
         }
     };
-    let surround = store(RefCell::new(Some(surround)));
-    let surround = move |field: NodeId, padded: bool| {
-        let wrap = surround
-            .with(|surround| surround.borrow_mut().take())
-            .expect("a text input wraps its field once");
-        wrap(field, padded)
-    };
-    let padding = create_memo(move || match multiline {
-        true => Sides::symmetric(padding_horizontal.get(), padding_vertical.get()),
-        false => Sides::ZERO,
+    let area_geometry = create_memo(move || TextAreaGeometry {
+        padding: Sides::ZERO,
+        ..geometry.get()
     });
-    let area_node = view! {
+    let padded = move |field: NodeId| {
+        view! {
+            <Frame padding={move || geometry.get().padding}>{field}</Frame>
+        }
+    };
+    let field = view! {
         <TextArea
             @node_ref=&area
             state={state}
-            single_line={!multiline}
+            single_line=true
             line_numbers=false
-            colors={move || TextAreaColors {
-                selection: selection_color.get(),
-                caret: caret_color.get(),
-                placeholder: placeholder_color.get(),
-                syntax: SyntaxColors::uniform(color.get()),
-                gutter_border: Color::TRANSPARENT,
-                gutter_text: Color::TRANSPARENT,
-                gutter_arrow: Color::TRANSPARENT,
-                code_background: Color::TRANSPARENT,
-                widget: Color::TRANSPARENT,
-                broken_widget: Color::TRANSPARENT,
-                remote_selection_alpha: 0,
-            }}
-            look={TextAreaLook::plain(geometry)}
+            geometry={area_geometry}
+            text
             placeholder
             password={masked}
             focused
             keyboard_on_focus
             disabled={disabled}
-            font_size
-            padding
-            prose
             accessibility
             on_toolbar={open_menu}
             on_submit={submit}
@@ -352,16 +276,9 @@ pub fn TextInput(
                 is_focused.set(focused);
                 on_focus_change.call(focused);
             }}
-            on_hover_change={move |is_hovered: bool| {
-                hovered.set(is_hovered);
-                on_hover_change.call(is_hovered);
-            }}
-            frame={move |field: NodeId| surround(field, true)}
+            on_hover_change={move |is_hovered: bool| hovered.set(is_hovered)}
+            frame={Render::new(move |field: NodeId| surround(padded(field)))}
         />
-    };
-    let field = match multiline {
-        true => surround(area_node, false),
-        false => area_node,
     };
     let posted = create_memo(move || Some(value.get()));
     view! {
@@ -380,22 +297,12 @@ fn BrowserField(
     focused: Prop<bool>,
     keyboard_on_focus: bool,
     element: Stored<RefCell<Option<beui_view::escape::beui_html::Node>>>,
-    style: TextInputStyle,
+    geometry: Memo<TextAreaGeometry>,
     accessibility: Prop<Node>,
     on_submit: Callback<String>,
     on_focus_change: Callback<bool>,
     on_hover_change: Callback<bool>,
 ) -> NodeId {
-    let TextInputStyle {
-        font_size,
-        color,
-        placeholder_color,
-        selection_color,
-        caret_color,
-        padding_horizontal,
-        padding_vertical,
-        ..
-    } = style;
     let shown = placeholder.clone();
     let named = accessibility.clone();
     let label = Prop::dynamic(move || named.get().label().map(str::to_owned));
@@ -422,32 +329,20 @@ fn BrowserField(
         escape.style("width", "100%".to_owned());
         escape.style(
             "font",
-            Prop::dynamic(move || Some(Escape::font(FontId::proportional(font_size.get())))),
-        );
-        escape.style(
-            "color",
-            Prop::dynamic(move || Some(Escape::color(color.get()))),
-        );
-        escape.style(
-            "caret-color",
-            Prop::dynamic(move || Some(Escape::color(caret_color.get()))),
-        );
-        escape.style(
-            "--beui-placeholder",
-            Prop::dynamic(move || Some(Escape::color(placeholder_color.get()))),
-        );
-        escape.style(
-            "--beui-selection",
-            Prop::dynamic(move || Some(Escape::color(selection_color.get()))),
+            Prop::dynamic(move || {
+                Some(Escape::font(FontId::proportional(geometry.get().font_size)))
+            }),
         );
         escape.style(
             "padding",
             Prop::dynamic(move || {
-                Some(format!(
-                    "{}px {}px",
-                    padding_vertical.get(),
-                    padding_horizontal.get()
-                ))
+                let Sides {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                } = geometry.get().padding;
+                Some(format!("{top}px {right}px {bottom}px {left}px"))
             }),
         );
         let take = move |event: &Event| {

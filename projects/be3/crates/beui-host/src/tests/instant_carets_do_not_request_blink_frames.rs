@@ -1,5 +1,5 @@
 use super::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use crate::{PreferenceLayer, PreferenceSource};
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
@@ -12,14 +12,7 @@ fn instant_carets_do_not_request_blink_frames() {
         let state = TextAreaState::new(document);
         view! {
             <List spacing=0.0>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    state={state}
-                    single_line=true
-                />
+                <Area state={state} single_line=true />
                 <Interactive focusable=true>
                     <Frame width=20.0 height=20.0 />
                 </Interactive>

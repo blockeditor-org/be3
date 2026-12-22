@@ -383,11 +383,10 @@ fn EditorPane(
                     @test_id=id
                     state={state}
                     remote_cursors={remote}
-                    show_runs={runs}
-                    client_colors={vec![
+                    authors={move || runs.get().then(|| vec![
                         (Side::Left.client(), LEFT_COLOR.into()),
                         (Side::Right.client(), RIGHT_COLOR.into()),
-                    ]}
+                    ])}
                     marker={render_marker()}
                 />
             </ListItem>

@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -14,15 +14,7 @@ fn caret_at(origin: Pos2, scale: f32) -> (Rect, Rect) {
         view! {
             <Canvas view={Some(CanvasView::new(origin, scale))}>
                 <CanvasItem x=10.0 y=10.0 width=160.0 height=40.0 scales=true>
-                    <TextArea
-                        colors={area_colors()}
-                        look={area_look()}
-                        font_size=AREA_FONT_SIZE
-                        padding=AREA_PADDING
-                        @node_ref=&area
-                        state
-                        line_numbers=false
-                    />
+                    <Area @node_ref=&area state line_numbers=false />
                 </CanvasItem>
             </Canvas>
         }
