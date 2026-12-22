@@ -972,12 +972,11 @@ pub mod frames {
         /// its layer list, input and `frame-request.windows`, and hears what
         /// came of it in `frame-request.reports`.
         pub window_requests: Vec<u8>,
-        /// Whether the frame shows the root's lock screen over everything in
-        /// every window the root has open: it was shown the session locked
-        /// (`host.lock`), and drew its lock screen in each in this frame. While the session is locked the host shows
-        /// only such a frame, so nothing the lock hides shows after a lock
-        /// request or a resume, and counts them as the lock drawn, which a
-        /// suspend waits for.
+        /// Whether the frame shows the root's lock screen over everything in every window the root
+        /// has open: it was shown the session locked (`host.lock`), and drew its lock screen in
+        /// each in this frame. While the session is locked the host shows only such a frame, so
+        /// nothing the lock hides shows after a lock request or a resume, and counts them as the
+        /// lock drawn, which a suspend waits for.
         pub locked: bool,
     }
 

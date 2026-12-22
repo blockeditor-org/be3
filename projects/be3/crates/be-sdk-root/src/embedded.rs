@@ -799,9 +799,9 @@ impl Embedded {
         self.state.borrow().held.is_some()
     }
 
-    /// Follows the move or resize of one of its windows under way with the desktop's `input`, as be-host's desktop does: the window follows the pointer, which nothing else
-    /// hears meanwhile, until it is released, which the app hears. Answers whether the root
-    /// takes `input` itself.
+    /// Follows the move or resize of one of its windows under way with the desktop's `input`, as
+    /// be-host's desktop does: the window follows the pointer, which nothing else hears meanwhile,
+    /// until it is released, which the app hears. Answers whether the root takes `input` itself.
     pub(crate) fn follow_held(&self, input: &Input) -> bool {
         let mut state = self.state.borrow_mut();
         let Some(held) = state.held else {

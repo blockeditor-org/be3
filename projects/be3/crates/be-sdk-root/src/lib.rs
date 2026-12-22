@@ -1443,16 +1443,15 @@ impl Embedding {
     }
 
     /// What changed of the root's accessibility tree for `window`, `size` points large, in its
-    /// points, while the root's host asks for it (`set_describing`): a window node whose
-    /// children are what each layer drawn last shows, in z-order, each grafted in a document of
-    /// its own (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the
-    /// first time it is sent. The trees are the root's own surfaces' (`own_described`) and those
-    /// of the screens its apps described. A layer of the desktop is in the tree of the window it
-    /// shows most in alone. Its focus
-    /// is the node an app's screen with the keyboard says is focused (one in a view it anchored
-    /// over the focused layer's), else the focused layer's. What the root hands its host (`frame-done.accessibility`) for
-    /// drive and screen readers. None while the host asks for none, when every graft is let
-    /// go, so the next tree asked for is whole.
+    /// points, while the root's host asks for it (`set_describing`): a window node whose children
+    /// are what each layer drawn last shows, in z-order, each grafted in a document of its own
+    /// (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the first time
+    /// it is sent. The trees are the root's own surfaces' (`own_described`) and those of the
+    /// screens its apps described. A layer of the desktop is in the tree of the window it shows
+    /// most in alone. Its focus is the node an app's screen with the keyboard says is focused (one
+    /// in a view it anchored over the focused layer's), else the focused layer's. What the root
+    /// hands its host (`frame-done.accessibility`) for drive and screen readers. None while the
+    /// host asks for none, when every graft is let go, so the next tree asked for is whole.
     pub fn describe(
         &mut self,
         window: Option<u64>,

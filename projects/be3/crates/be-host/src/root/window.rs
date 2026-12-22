@@ -729,7 +729,8 @@ impl Surfaces {
 
 /// What `layer` shows: a texture the root or an app it embeds drew, its painting alone under a
 /// host that does not draw, a program window the root placed where `placed` takes them (under
-/// `--desktop`, a window whose points start there on the desktop), or its fill. None for a layer that shows nothing.
+/// `--desktop`, a window whose points start there on the desktop), or its fill. None for a layer
+/// that shows nothing.
 fn shown_of(
     layer: &Layer,
     root: &mut Root,
