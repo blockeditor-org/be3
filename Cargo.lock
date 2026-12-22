@@ -1722,7 +1722,6 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
- "be-sdk-descriptors",
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
@@ -1801,6 +1800,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
+ "be-sdk-descriptors",
  "be-wasm-capabilities-host",
  "be-wasm-ops",
 ]
@@ -2734,6 +2734,7 @@ dependencies = [
  "be-sdk-type-guest",
  "be-sdk-type-host",
  "be-sdk-window-stack",
+ "be-type-chat",
  "be-type-text",
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
