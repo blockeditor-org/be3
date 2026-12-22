@@ -4782,69 +4782,6 @@ third_party = {
         ],
         "version": "1.8.3",
     },
-    "bincode-1.3.3": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "Ty Overby <ty@pre-alpha.com>:Francesco Mazzoli <f@mazzo.li>:David Tolnay <dtolnay@gmail.com>:Zoey Riordan <zoey@dos.cafe>",
-            "CARGO_PKG_DESCRIPTION": "A binary serialization / deserialization strategy that uses Serde for transforming structs into bytes and vice versa!",
-            "CARGO_PKG_LICENSE": "MIT",
-            "CARGO_PKG_README": "./readme.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/servo/bincode",
-        },
-        "library": {
-            "crate": "bincode",
-            "crate_root": "src/lib.rs",
-            "edition": "2015",
-            "proc_macro": False,
-        },
-        "name": "bincode",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "wasi-guest": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":serde-1.0.228",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "1.3.3",
-    },
     "bindgen-0.72.1": {
         "build_script": {
             "crate_root": "build.rs",

@@ -28,7 +28,7 @@ fn a_long_game_gives_every_move_fuel_of_its_own() {
         position.apply(&legal[choice]);
         actions.push(GameAction {
             actor: if side == Side::First { FIRST } else { SECOND },
-            action: bincode::serialize(&(choice as u32)).expect("an index encodes"),
+            action: be_wasm_schema::encode(&(choice as u32)).expect("an index encodes"),
         });
         side = side.other();
     }

@@ -1,0 +1,132 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Area
+  1 x
+  2 y
+  3 width
+  4 height
+
+struct Board
+  1 width
+  2 height
+  3 items
+  4 hand
+
+struct Card
+  1 suit
+  2 rank
+
+enum Command
+  1 Play
+  2 Show
+
+enum Control
+  1 Resign
+
+struct Ending
+  1 score
+
+struct GameAction
+  1 actor
+  2 action
+
+struct GameActionOption
+  1 label
+  2 gesture
+  3 effect
+
+struct GameScreen
+  1 description
+  2 board
+  3 actions
+  4 history
+  5 columns
+  6 ending
+
+enum Gesture
+  1 Click
+  2 Drag
+  3 Control
+
+struct Gesture#Drag
+  1 from
+  2 to
+
+struct HandCard
+  1 id
+  2 sprite
+  3 spot
+
+struct Item
+  1 id
+  2 area
+  3 sprite
+  4 spot
+
+newtype ItemId
+
+struct Piece
+  1 kind
+  2 seat
+
+enum Rank
+  1 Two
+  2 Three
+  3 Four
+  4 Five
+  5 Six
+  6 Seven
+  7 Eight
+  8 Nine
+  9 Ten
+  10 Jack
+  11 Queen
+  12 King
+  13 Ace
+
+enum Shade
+  1 Light
+  2 Dark
+
+enum Spot
+  1 Tile
+  2 Pile
+  3 Card
+
+struct Spot#Card
+  1 pile
+  2 card
+
+struct Spot#Tile
+  1 column
+  2 row
+
+enum Sprite
+  1 Frame
+  2 Tray
+  3 Cell
+  4 Slot
+  5 Label
+  6 Square
+  7 Tint
+  8 Piece
+  9 Card
+  10 CardBack
+
+enum Suit
+  1 Clubs
+  2 Diamonds
+  3 Hearts
+  4 Spades
+
+enum Tint
+  1 LastMove
+  2 Danger
+
+struct Turn
+  1 actor
+  2 entry
+  3 description
+  4 column
