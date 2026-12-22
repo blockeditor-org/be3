@@ -411,16 +411,12 @@ pub(super) fn start_next(now: Duration) -> Option<(std::rc::Rc<Editor>, EditorAp
     Some((editor, app))
 }
 
-/// Gives up `editor`'s render if it has run past `RENDER_TIMEOUT` by the frame clock's `now`
-/// with no keep under way. Answers whether it did.
+/// Gives up `editor`'s render if it has run past `RENDER_TIMEOUT` by the frame clock's `now`,
+/// its keep under way or not: an app may never answer for its picture. Answers whether it did.
 pub(super) fn gave_up(editor: &Editor, now: Duration) -> bool {
     let overdue = matches!(
         &*editor.thumbnail.borrow(),
-        Thumb::Rendering {
-            started,
-            keeping: false,
-            ..
-        } if now.saturating_sub(*started) > RENDER_TIMEOUT
+        Thumb::Rendering { started, .. } if now.saturating_sub(*started) > RENDER_TIMEOUT
     );
     if overdue {
         kept_as(editor, None);

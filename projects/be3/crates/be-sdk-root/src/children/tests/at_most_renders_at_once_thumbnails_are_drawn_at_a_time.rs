@@ -51,8 +51,14 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     assert_eq!(rendering(&children), vec![2, 4]);
     assert_eq!(thumbnails::running(), 2);
 
-    // By the frame clock, a render past its timeout gives up, ending for the next settle to
-    // close its editor; one started later runs on.
+    // By the frame clock, a render past its timeout gives up, though its app was asked for its
+    // picture and never answered, ending for the next settle to close its editor; one started
+    // later runs on.
+    if let thumbnails::Thumb::Rendering { keeping, .. } =
+        &mut *children[0].editor.thumbnail.borrow_mut()
+    {
+        *keeping = true;
+    }
     let late = second + thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
     assert!(!thumbnails::gave_up(
         &children[0].editor,
@@ -64,6 +70,10 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
         thumbnails::Thumb::Rendered { kept: None, .. }
     ));
     assert_eq!(thumbnails::running(), 1);
+    assert!(
+        !thumbnails::kept_as(&children[0].editor, Some(9)),
+        "a late answer keeps nothing"
+    );
     // Remembered, so its block is not drawn again from the same content, but is once it changes.
     assert!(thumbnails::failed([2; 16], &[2]));
     assert!(!thumbnails::failed([2; 16], &[3]));
