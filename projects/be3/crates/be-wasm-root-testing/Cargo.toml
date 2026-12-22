@@ -13,6 +13,7 @@ be-lib-layers = { path = "../be-lib-layers" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }

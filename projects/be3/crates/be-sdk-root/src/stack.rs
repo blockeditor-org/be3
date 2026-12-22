@@ -16,7 +16,6 @@ use std::{
 use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::{DisplayChange, InStep, ShownNotices, ViewSize};
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
-use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
@@ -1190,12 +1189,12 @@ pub fn relay_lifecycle() {
     });
 }
 
-/// Answers `be3:root`'s `stack-state.in-step`, which every root built on be-sdk-root exports:
-/// which stack the root reaches and what drive waits on of its instance (`Stack::in_step`), once
+/// Answers `be3:root`'s `status.in-step`, which every root built on be-sdk-root exports: how the
+/// stack's instance the root reaches stands (`Stack::in_step`), once
 /// it differs from the generation `seen`, the root's own counting, as a watch answers. One task
 /// relays it for the root's life, starting its watch afresh as the root reaches another stack; an
 /// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
-pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
+pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
     if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
         relay_in_step();
     }
@@ -1215,7 +1214,7 @@ pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
 #[derive(Default)]
 struct InStepRelay {
     /// What it answers, in the root's own generations.
-    value: Option<StackInStep>,
+    value: Option<InStep>,
     /// Whether the task relaying it runs.
     running: bool,
     /// Counts each change of the reach, which starts the relay's watch, and `relay_editor_asks`'s,
@@ -1255,41 +1254,46 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
 
 /// Takes in what the stack the root reached in `epoch` said, unless it reaches another since,
 /// counting a change in the root's generations.
-fn publish_in_step(instance: Option<InStep>) {
+fn publish_in_step(said: InStep) {
     change_in_step(|relay| {
         let generation = relay.value.as_ref().map_or(0, |value| value.generation);
-        let now = StackInStep {
-            generation,
-            instance,
-        };
-        if relay.value.as_ref() != Some(&now) {
-            relay.value = Some(StackInStep {
+        if relay.value.as_ref()
+            != Some(&InStep {
+                generation,
+                ..said.clone()
+            })
+        {
+            relay.value = Some(InStep {
                 generation: generation + 1,
-                ..now
+                ..said
             });
         }
     });
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change (`follow`): none while it reaches no instance yet.
+/// publishing each change (`follow`): out of step, with nothing to lose, while it reaches no
+/// instance yet.
 fn relay_in_step() {
     follow(
         |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |said| said.generation,
         |heard| match heard {
-            Heard::Reached(None) => publish_in_step(None),
+            Heard::Reached(None) => publish_in_step(InStep {
+                unsynced: vec!["the root reaches no block stack yet".to_owned()],
+                ..InStep::default()
+            }),
             // Reached, it is busy and out of step until it first says, rather than taken to be
             // the stack the root reached before.
-            Heard::Reached(Some(_)) => publish_in_step(Some(unknown_in_step(
+            Heard::Reached(Some(_)) => publish_in_step(unknown_in_step(
                 "the block stack's instance has yet to say whether it is busy",
                 "the block stack's instance has yet to say whether it is in step",
-            ))),
-            Heard::Said(said) => publish_in_step(Some(said)),
-            Heard::Failed(why) => publish_in_step(Some(unknown_in_step(
+            )),
+            Heard::Said(said) => publish_in_step(said),
+            Heard::Failed(why) => publish_in_step(unknown_in_step(
                 &format!("the block stack's instance did not say whether it is busy: {why}"),
                 &format!("the block stack's instance did not say whether it is in step: {why}"),
-            ))),
+            )),
         },
     )
     .detach();

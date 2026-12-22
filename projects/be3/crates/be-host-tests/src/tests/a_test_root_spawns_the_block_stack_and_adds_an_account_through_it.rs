@@ -19,7 +19,7 @@ const HOST_ACCOUNTS: [&str; 2] = ["accounts.sqlite3", "accounts.sqlite3-wal"];
 /// be-host lets its root grant the network, timers, files and the staged apps' type modules:
 /// the root spawns the block stack's instance with them, adds a local account through it and
 /// opens the account's organization, whose block stack the instance runs. drive's `synced`
-/// waits on the stack the root reaches (`stack-state.in-step`), the instance's once it reaches
+/// waits on the stack the root reaches (`status.in-step`), the instance's once it reaches
 /// it; and the instance keeps the account in the directory be-host granted it, be-host keeping
 /// no accounts of its own.
 #[test]

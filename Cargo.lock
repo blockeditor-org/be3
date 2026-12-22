@@ -3940,6 +3940,7 @@ dependencies = [
  "be-lib-ui-types",
  "be-sdk-root",
  "be-wasm-guest-abi",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",

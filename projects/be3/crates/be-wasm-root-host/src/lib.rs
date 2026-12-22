@@ -31,7 +31,7 @@ pub use be_wasm_password::Password;
 use be_wasm_host_types::{Notice, ShownNotices};
 use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, frames, host, host::HostStatistics, host::LockState,
-    host::MemoryPressure, host::PowerAction, host::StatisticRow, input, paintings, stack_state,
+    host::MemoryPressure, host::PowerAction, host::StatisticRow, input, paintings, status,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -178,10 +178,10 @@ struct Core<G> {
     hit: Option<Option<u64>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
-    /// The root's `stack-state.in-step` the host asked and has no answer to yet.
-    in_step: Option<Ticket<be_wasm_root_api::StackInStep, be_wasm_ops::wire::Schema>>,
+    /// The root's `status.in-step` the host asked and has no answer to yet.
+    in_step: Option<Ticket<be_wasm_host_types::InStep, be_wasm_ops::wire::Schema>>,
     /// What the root answered it, or why it could not be read, until the host takes it.
-    in_step_answered: Option<Result<be_wasm_root_api::StackInStep, String>>,
+    in_step_answered: Option<Result<be_wasm_host_types::InStep, String>>,
     /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
     /// generation counts each change.
     memory_pressure: MemoryPressure,
@@ -685,7 +685,7 @@ impl<G: Inline> Core<G> {
         self.hit.take()
     }
 
-    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// Asks the root how what it runs stands (`status.in-step`)
     /// once it differs from the generation `seen`, unless it was asked and has not answered yet;
     /// `take_in_step` takes the answer. A root that stopped says why.
     fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
@@ -693,13 +693,13 @@ impl<G: Inline> Core<G> {
             return Err(failure.clone());
         }
         if self.in_step.is_none() {
-            self.in_step = Some(stack_state::embed::in_step(&mut self.connection, seen));
+            self.in_step = Some(status::embed::in_step(&mut self.connection, seen));
         }
         Ok(())
     }
 
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
-    fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
+    fn take_in_step(&mut self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.in_step_answered.take()
     }
 
