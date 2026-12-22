@@ -589,6 +589,23 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             ran("let-go-of shelf", "let go").await?;
             holder.revoke(shelved()).await.map_err(called)??;
 
+            // What was on its way to one that let go is no work of either's, whether it let go
+            // before it answered or after.
+            grant("shelf", server.op()).await.map_err(called)??;
+            tell(&server, "serve shelf").await?;
+            ran("cover shelf Emma", "covers Emma").await?;
+            tell(&server, "let-go-of shelf").await?;
+            tell(&holder, "cover shelf Emma").await?;
+            holder.settled().await.map_err(called)?;
+            server.settled().await.map_err(called)?;
+            hears(&server, "let go").await?;
+            let said = crate::heard(&holder).await?;
+            holds(["covers Emma", "failed Denied"].contains(&&*said), || {
+                format!("of one let go of, {said:?}")
+            })?;
+            ran("let-go-of shelf", "let go").await?;
+            holder.revoke(shelved()).await.map_err(called)??;
+
             // Either of the two stopping takes it back.
             grant("shelf", server.op()).await.map_err(called)??;
             tell(&server, "serve shelf").await?;

@@ -3824,6 +3824,7 @@ dependencies = [
  "be-sdk-type-api",
  "be-sim",
  "be-wasm-canonical",
+ "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
  "be-wasm-capabilities-testing",
  "be-wasm-dylink",
