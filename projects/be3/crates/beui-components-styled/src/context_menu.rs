@@ -183,7 +183,7 @@ pub fn MenuFace(popup: PopupHandle, #[prop(default = Size::Menu)] min_width: Siz
 #[component]
 fn MenuDropdown(min_width: Size, on_scroll: Callback<ScrollPosition>) -> NodeId {
     view! {
-        <MenuPanel min_width on_scroll>
+        <MenuCard min_width on_scroll>
             <unstyled::MenuPanel>||
                 <List spacing=MENU_ROW_SPACING>
                     <unstyled::MenuBack>|handle: MenuRowHandle|
@@ -198,7 +198,7 @@ fn MenuDropdown(min_width: Size, on_scroll: Callback<ScrollPosition>) -> NodeId 
                     </unstyled::MenuItems>
                 </List>
             </unstyled::MenuPanel>
-        </MenuPanel>
+        </MenuCard>
     }
 }
 
@@ -606,7 +606,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
 }
 
 #[component]
-fn MenuPanel(min_width: Size, on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
+fn MenuCard(min_width: Size, on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
     let min_width = min_width.px();
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>

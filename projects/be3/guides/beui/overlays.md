@@ -34,7 +34,7 @@ Stacking:
   level: `Raised` (a dock's floating tool bars; a `Normal` layer that blocks
   everything counts as `Raised`, see `LayerLevel::stacked`, so menus and modals
   still open over those bars), `Top` (drag preview, volume OSD, toasts, so a
-  toast stays pressable while a dialog is open), `Lock` (the lock screen).
+  toast stays pressable while a dialog is open).
 - Opening a layer raises it and every layer it hangs in, so a menu opened in a
   covered window brings that window up. An `Inert` layer rises alone, so a
   tooltip leaves its window where it was.
@@ -100,9 +100,7 @@ A document knows nothing of monitors. Every overlay is laid out within the
 window it was opened in (less any on-screen keyboard): `Center` and `Fill`
 take that area, anchored placements are kept inside it, and a `Center` overlay
 is never larger than its window. Where a program shows one window per monitor
-(be-host's login session), a dialog stays on its monitor; be-host's
-keep-changes prompt (an alert `DialogFrame`, a `Window`) and its lock screen (a
-`Modal`) are one per display window.
+(be-host's login session), a dialog stays on its monitor.
 `shown_in` moves a non-window overlay into another of the document's windows
 (`Document::window_of` counts it there). `use_viewport_size()` is the size of
 the window the caller is built in, which is what makes a `Dialog` a sheet in a
@@ -311,12 +309,6 @@ dialog's button can close the dialog and focus something outside in either
 order.
 
 ## The lock screen
-
-A `BlocksAll` layer at `LayerLevel::Lock` (be-host's `LockScreen`) is above
-everything, so anything opened while it is up opens beneath it. It is never
-dismissable, focus can't leave it (not even to nothing), `Document::locked` is
-true, and listeners above the tree (`on_key` at `KeyAt::Window`, window and host actions)
-hear only media keys (`Key::is_media`).
 
 A root guest's lock screen is a layer of its own over every other, toasts
 hidden, which takes the focus once drawn while the root intercepts none of its

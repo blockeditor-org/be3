@@ -449,7 +449,7 @@ pub(crate) fn SelectingPage() -> NodeId {
                     ToolbarKey::SOURCE,
                     ToolbarStrip::SOURCE,
                     CompletionRow::SOURCE,
-                    MenuPanel::SOURCE,
+                    MenuCard::SOURCE,
                     MenuRow::SOURCE,
                     PopupPanel::SOURCE,
                 ]}
@@ -709,13 +709,13 @@ pub(crate) fn PopupsPage() -> NodeId {
             </Sample>
             <Sample
                 title="Menu button"
-                code={vec![ExportMenu::SOURCE, PillFace::SOURCE, MenuPanel::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
+                code={vec![ExportMenu::SOURCE, PillFace::SOURCE, MenuCard::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
             >
                 <ExportMenu />
             </Sample>
             <Sample
                 title="Split button"
-                code={vec![RunSplit::SOURCE, PillFace::SOURCE, MenuPanel::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
+                code={vec![RunSplit::SOURCE, PillFace::SOURCE, MenuCard::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
             >
                 <RunSplit />
             </Sample>
@@ -870,7 +870,7 @@ fn ExportMenu() -> NodeId {
                             <PillFace handle={handle.button} label="Export" />
                         </unstyled::MenuTrigger>
                         <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
-                            <MenuPanel />
+                            <MenuCard />
                         </unstyled::MenuPopup>
                     </List>
                 </unstyled::Menu>
@@ -910,7 +910,7 @@ fn RunSplit() -> NodeId {
                             <PillFace handle={handle.button} label="More" />
                         </unstyled::MenuTrigger>
                         <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
-                            <MenuPanel />
+                            <MenuCard />
                         </unstyled::MenuPopup>
                     </List>
                 </unstyled::Menu>
@@ -923,14 +923,14 @@ fn RunSplit() -> NodeId {
 /// A menu's rows in a panel, whose submenus open in panels like it.
 #[sample]
 #[component]
-fn MenuPanel() -> NodeId {
+fn MenuCard() -> NodeId {
     view! {
         <PopupPanel>
             <unstyled::MenuPanel>||
                 <List spacing=Space::Xs2>
                     <unstyled::MenuItems
                         sub={BuildFn::new(|| view! {
-                            <MenuPanel />
+                            <MenuCard />
                         })}
                     >|handle: MenuRowHandle|
                         <MenuRow handle />
@@ -1997,7 +1997,7 @@ fn PlainNote() -> NodeId {
                         />
                     </ListItem>
                     <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
-                        <MenuPanel />
+                        <MenuCard />
                     </unstyled::MenuPopup>
                     <unstyled::MenuToolbar>||
                         <ToolbarStrip>

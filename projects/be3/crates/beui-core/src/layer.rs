@@ -74,7 +74,6 @@ pub struct Layer {
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
     /// being asked to close.
     pub reports_outside: bool,
-    pub locks: bool,
     pub modal: bool,
     pub window: WindowId,
     pub escapes: bool,
@@ -123,10 +122,6 @@ impl Layers {
 
     pub fn blocking(&self) -> usize {
         self.0.iter().rposition(Layer::blocks_all).unwrap_or(0)
-    }
-
-    pub fn locked(&self) -> bool {
-        self.0.iter().any(|layer| layer.locks)
     }
 
     pub fn reachable(&self, index: usize) -> bool {
@@ -213,15 +208,6 @@ impl Document {
     pub(crate) fn layers_changed(&mut self) {
         self.layer_state.generation += 1;
         self.input.focus_dirty = true;
-        // Published as a lock layer opens or closes, so a window of its own closes in the frame
-        // the lock screen shows.
-        let locked = self.layer_state.open.iter().any(|opened| {
-            self.contains(opened.overlay) && {
-                let node = self.arena.get_as::<OverlayNode>(opened.overlay);
-                node.open && node.kind() == LayerKind::BlocksAll && node.level == LayerLevel::Lock
-            }
-        });
-        self.publish_locked(locked);
         self.publish_layers();
         for overlay in self.open_overlays() {
             self.arena.invalidate_node(overlay);
@@ -353,7 +339,6 @@ impl Document {
             level: LayerLevel::Normal,
             traps: false,
             reports_outside: false,
-            locks: false,
             modal: false,
             window: WindowId::MAIN,
             escapes: false,
@@ -361,7 +346,6 @@ impl Document {
         for ((level, _), index) in &keyed {
             let (overlay, _, hangs_from) = entries[*index];
             let node = self.arena.get_as::<OverlayNode>(overlay);
-            let locks = node.kind() == LayerKind::BlocksAll && node.level == LayerLevel::Lock;
             layers.push(Layer {
                 overlay: Some(overlay),
                 parent: None,
@@ -371,8 +355,7 @@ impl Document {
                 level: *level,
                 traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),
-                locks,
-                modal: node.kind() == LayerKind::BlocksAll && (node.dims() || locks),
+                modal: node.kind() == LayerKind::BlocksAll && node.dims(),
                 window: self
                     .real_window(overlay)
                     .or_else(|| self.shown_in(overlay))
@@ -421,10 +404,6 @@ impl Document {
             current = self.arena.parent(id);
         }
         None
-    }
-
-    pub fn locked(&self) -> bool {
-        self.layers().locked()
     }
 
     pub fn open_overlay(&mut self, overlay: NodeOf<OverlayNode>) {

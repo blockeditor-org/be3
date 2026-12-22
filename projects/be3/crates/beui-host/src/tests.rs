@@ -294,8 +294,7 @@ mod a_headless_window_fills_its_screen_when_the_program_goes_fullscreen;
 mod a_hidden_show_gives_its_share_of_the_space_to_its_visible_siblings;
 mod a_hidden_tabs_content_taking_the_keyboard_late_leaves_the_tab_shown_in_its_place;
 mod a_horizontal_scroll_lays_its_items_out_in_a_row;
-mod a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow_and_closes_while_locked;
-mod a_hosted_dock_dialog_closes_its_window_while_locked;
+mod a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow;
 mod a_hosted_dock_dialog_is_a_window_of_its_own_beside_its_tab_that_its_host_moves;
 mod a_hosted_dock_dialog_turned_into_a_sheet_opens_no_window;
 mod a_hosted_dock_window_keeps_the_size_and_place_its_host_reports_and_reopens_there;
@@ -348,7 +347,6 @@ mod a_list_row_activates_on_a_double_press_and_enter_and_reads_as_a_selected_opt
 mod a_list_sizes_plain_nodes_handed_to_it_intrinsically;
 mod a_locked_dock_tab_over_a_pane_outside_its_area_draws_no_drop_marker;
 mod a_locked_tab_over_a_pane_it_cannot_enter_is_offered_no_drop_there_and_goes_home;
-mod a_locking_overlay_stays_on_top_and_shuts_out_global_keys;
 mod a_lone_child_fills_a_children_prop_as_a_run_of_one;
 mod a_long_change_is_cut_short_unless_asked_for_in_full;
 mod a_long_press_in_a_text_area_selects_the_word_and_its_toolbar_steps_aside_while_a_handle_moves;
@@ -710,7 +708,7 @@ mod a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes;
 mod a_window_larger_than_the_dock_is_drawn_no_larger_than_it;
 mod a_window_lays_out_and_paints_at_the_pixels_per_point_its_host_reports;
 mod a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself;
-mod a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while_locked;
+mod a_window_of_its_own_opens_beside_its_anchor_and_blocks_its_owner;
 mod a_window_of_its_own_with_no_owner_blocks_its_window_and_no_other;
 mod a_window_opened_beneath_an_overlays_within_holds_it;
 mod a_window_placed_on_a_second_display_is_drawn_to_its_own_surface;
@@ -743,6 +741,7 @@ mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
 mod an_action_bar_keeps_the_pins_it_has_room_for_and_offers_the_rest;
 mod an_action_placed_at_a_node_answers_only_while_the_focus_is_inside_it;
 mod an_action_shortcut_runs_in_the_scope_that_holds_the_focus;
+mod an_alerts_message_shown_later_above_another_is_read_before_it;
 mod an_alerts_messages_describe_it;
 mod an_animation_can_start_its_next_phase_from_completion;
 mod an_animation_catches_up_after_a_stalled_frame;
@@ -1070,6 +1069,7 @@ mod redrawing_one_canvas_item_paints_none_of_its_siblings;
 mod relaying_out_an_overflowing_scroll_reuses_the_least_lengths_of_its_unchanged_content;
 mod releasing_a_middle_drag_ends_autoscroll;
 mod removing_a_keyed_node_drops_the_test_ids_it_registered;
+mod removing_a_menus_toolbar_while_it_shows_closes_it_and_opens_no_menu;
 mod removing_a_node_forgets_which_layout_pass_placed_it;
 mod removing_a_node_with_an_open_tooltip_leaves_nothing_to_paint;
 mod removing_from_a_virtual_list_view_disposes_only_that_row;
@@ -1191,7 +1191,6 @@ mod the_inspectors_theme_overrides_the_programs_until_it_is_cleared;
 mod the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition;
 mod the_keyboard_opening_scrolls_the_focused_field_into_what_is_left;
 mod the_left_and_right_arrows_collapse_and_expand_an_inspector_row;
-mod the_lock_layer_covers_a_window_placed_away_from_its_owner_and_takes_its_keys;
 mod the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab;
 mod the_menu_key_opens_a_tree_rows_menu_beneath_the_row;
 mod the_menu_of_a_selectable_text_copies_what_is_selected;
@@ -2773,7 +2772,7 @@ use crate::LayerLevel;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::{Backdrop, Interactive};
-use crate::styled::{Modal, Scrim};
+use crate::styled::Modal;
 use crate::unstyled::OverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{WindowId, WindowPlacement, WindowRequest};
@@ -3586,12 +3585,10 @@ struct Dock {
     at: Pos2,
     pressed: Signal<u32>,
     open: Signal<bool>,
-    locked: Signal<bool>,
 }
 fn hosted_dock(size: Vec2) -> Dock {
     let pressed = create_signal(0_u32);
     let open = create_signal(true);
-    let locked = create_signal(false);
     let document = build_node(move || {
         let dialogs = create_memo(move || match open.get() {
             true => vec![2u64],
@@ -3635,9 +3632,6 @@ fn hosted_dock(size: Vec2) -> Dock {
                         </dock::Docking>
                     </dock_host::styled::DockHost>
                 </ListItem>
-                <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
-                    <Frame />
-                </Modal>
             </List>
         }
     });
@@ -3663,7 +3657,6 @@ fn hosted_dock(size: Vec2) -> Dock {
         at,
         pressed,
         open,
-        locked,
     }
 }
 
