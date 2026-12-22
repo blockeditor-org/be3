@@ -102,8 +102,8 @@ use be_lib_stable_hash::HashSet;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
     DropAction, EditorInstanceId, Pos2 as ViewPos2,
-    app::EditorEvent,
     clipboard::{Blocks, ClipBlock, ClipFormat, StoredFile, StoredFiles},
+    shell_types::EditorEvent,
     shell_types::{DragOver, DragStart},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};

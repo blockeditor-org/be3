@@ -29,10 +29,6 @@ impl HostServices {
         }
     }
 
-    pub fn copy(&mut self, items: Vec<be_sdk_api::OfferedClipItem>, render: crate::ClipRender) {
-        self.host.copy(items, render);
-    }
-
     pub fn request_paste(&mut self) {
         self.host.request_paste();
     }

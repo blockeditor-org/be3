@@ -46,9 +46,9 @@ use be_sdk_api::ViewState;
 use be_sdk_api::ViewportMetrics;
 use be_sdk_api::WindowRequests;
 use be_sdk_api::accessibility::Color;
-use be_sdk_api::app::EditorEvent;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::DragStart;
+use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
