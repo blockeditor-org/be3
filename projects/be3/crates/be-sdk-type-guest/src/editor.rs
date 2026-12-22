@@ -393,14 +393,6 @@ impl FromEditor {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         decode(bytes)
     }
-
-    pub fn frame(&self) -> Vec<u8> {
-        be_sdk_type_api::encode_frame(self)
-    }
-
-    pub fn from_frame(frame: &[u8]) -> Option<Self> {
-        be_sdk_type_api::decode_frame(frame).ok()
-    }
 }
 
 impl ToEditor {
@@ -410,14 +402,6 @@ impl ToEditor {
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         decode(bytes)
-    }
-
-    pub fn frame(&self) -> Vec<u8> {
-        be_sdk_type_api::encode_frame(self)
-    }
-
-    pub fn from_frame(frame: &[u8]) -> Option<Self> {
-        be_sdk_type_api::decode_frame(frame).ok()
     }
 }
 

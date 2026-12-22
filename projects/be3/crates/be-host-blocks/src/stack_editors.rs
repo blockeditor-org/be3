@@ -838,10 +838,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             return;
         };
         // A root that encodes what no editor can read has nothing to relay.
-        let Some(state) = be_sdk_api::ops::wire::decode::<
-            be_sdk_api::ops::wire::Schema,
-            be_sdk_api::EditorState,
-        >(&state) else {
+        let Some(state) = be_sdk_api::ops::decode::<be_sdk_api::EditorState>(&state) else {
             return;
         };
         let id = EditorInstanceId(editor);

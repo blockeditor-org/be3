@@ -391,8 +391,8 @@ fn not_reading() -> ServerError {
 fn is_ping(frame: &[u8]) -> bool {
     frame.len() <= PING_FRAME_BYTES
         && matches!(
-            be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame),
-            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
+            be_wasm_ops::FrameHead::of(frame),
+            Ok(be_wasm_ops::FrameHead::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
         )
 }
 

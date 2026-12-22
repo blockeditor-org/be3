@@ -146,12 +146,10 @@ async fn a_client_speaks_the_protocol_over_http_posts() {
     let (_, _, frames) = post(&mut stream, Some(&session), &refs(&sent)).await;
     let answered: Vec<be_wasm_ops::OpId> = frames
         .iter()
-        .filter_map(
-            |frame| match be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame) {
-                Ok(be_wasm_ops::Frame::Complete { op, .. }) => Some(op),
-                _ => None,
-            },
-        )
+        .filter_map(|frame| match be_wasm_ops::FrameHead::of(frame) {
+            Ok(be_wasm_ops::FrameHead::Complete { op, .. }) => Some(op),
+            _ => None,
+        })
         .collect();
     assert_eq!(
         answered,

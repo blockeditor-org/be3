@@ -3,7 +3,7 @@ use be_sdk_api::blocks::BlockHistory;
 use be_sdk_api::blocks::embed as wire;
 use be_sdk_api::ops::Connection;
 use be_sdk_api::ops::Side;
-use be_sdk_api::ops::wire as encoding;
+use be_sdk_api::ops::decode;
 
 mod a_viewers_calls_that_change_a_block_are_refused;
 mod a_watch_is_not_answered_again_what_it_was_answered;
@@ -104,7 +104,7 @@ thread_local! {
     static HOST: Connection = Connection::new(Side::Host);
 }
 
-fn reply<T, S>(op: OpId) -> be_sdk_api::ops::Reply<T, S> {
+fn reply<T>(op: OpId) -> be_sdk_api::ops::Reply<T> {
     HOST.with(|host| be_sdk_api::ops::Reply::new(host, op))
 }
 

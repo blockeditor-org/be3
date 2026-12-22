@@ -42,7 +42,7 @@ fn an_editor_cannot_write_in_the_log_of_another_apps_block() {
 
         let mut answers = Vec::new();
         store.outgoing(editor, |_, frame| {
-            if let Some(ToEditor::Appended { token, result }) = ToEditor::from_frame(frame) {
+            if let Some(ToEditor::Appended { token, result }) = ToEditor::decode(frame) {
                 answers.push((token, result.is_ok()));
             }
             true

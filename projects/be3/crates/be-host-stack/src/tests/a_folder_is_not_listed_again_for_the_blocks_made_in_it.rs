@@ -35,15 +35,12 @@ fn a_folder_is_not_listed_again_for_the_blocks_made_in_it() {
     ask_for(vec![Query::Children(folder)]);
     let listed = harness.relay().count(move |method, args| {
         method == be_block_protocol::server::__args::SERVER_READ
-            && be_wasm_ops::wire::decode::<
-                be_wasm_ops::wire::Schema,
-                be_block_protocol::server::__args::ServerReadArgs,
-            >(args)
-            .is_some_and(|asked| {
-                matches!(asked.query, be_block_protocol::Query::List {
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
+                .is_some_and(|asked| {
+                    matches!(asked.query, be_block_protocol::Query::List {
                     listing: be_block_protocol::Listing::Children(BlockParent::Block(of)), ..
                 } if of == folder)
-            })
+                })
     });
     let settled = || {
         flush_and_send();

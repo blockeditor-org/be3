@@ -77,11 +77,7 @@ fn the_focus_and_presenting_reach_through_what_an_editor_places() {
             presents,
             ..EditorState::default()
         };
-        editors.report_editor(
-            APP,
-            editor,
-            be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(&state),
-        );
+        editors.report_editor(APP, editor, be_sdk_api::ops::encode(&state));
     };
     let focused = |editors: &StackEditors| {
         let focus = editors.shared.focus.borrow();

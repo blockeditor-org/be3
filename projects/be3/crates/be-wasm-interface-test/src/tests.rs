@@ -28,7 +28,7 @@ fn guest_running(task: impl FnOnce() + 'static) -> (guest::Executor, Connection,
         if let Some(task) = task.borrow_mut().take() {
             task();
         }
-        guest::Serve::Done(Outcome::returned_as::<be_wasm_ops::wire::Schema, _>(&()))
+        guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(
