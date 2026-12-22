@@ -462,7 +462,7 @@ fn run<R: Runnable>(
                 produced
                     .outbound
                     .iter()
-                    .filter_map(|frame| match be_wasm_ops::FrameHead::of_start(frame) {
+                    .filter_map(|frame| match be_wasm_ops::FrameHead::of(frame) {
                         Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
                         _ => None,
                     })

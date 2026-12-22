@@ -74,9 +74,9 @@ pub const RUN: &[u8] = b"run ";
 /// The header it sends with its socket and its request, which a test's server echoes.
 pub const HEADER: (&str, &str) = ("be3-test", "granted");
 
-/// A call its spawner may start (`be_wasm_ops::Frame::Start`, no arguments): it sleeps until the
+/// A call its spawner may start (`be_wasm_ops::FrameHead::Start`, no arguments): it sleeps until the
 /// monotonic clock's start, under the spawner's op, and answers with what the sleep answered
-/// (`Ok(())`, or why not), as a postcard string.
+/// (`Ok(())`, or why not).
 pub const SLEEP_UNDER: be_wasm_ops::MethodId =
     be_wasm_ops::method_id("be3:capabilities-testing/sleep-under");
 
@@ -116,10 +116,7 @@ impl Guest for Capable {
                     let slept =
                         be_wasm_ops::guest::with_parent(started.op, || timers::sleep_until(0));
                     Serve::Later(Box::pin(async move {
-                        Outcome::returned_as::<be_wasm_ops::wire::Plain, _>(&format!(
-                            "{:?}",
-                            slept.await
-                        ))
+                        Outcome::returned(&format!("{:?}", slept.await))
                     }))
                 }
                 _ => Serve::Done(Outcome::Err(OpError::Unsupported)),

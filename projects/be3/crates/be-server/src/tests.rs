@@ -668,7 +668,7 @@ struct TestClient {
     directory: Option<PathBuf>,
     peer: At,
     /// The events stream, once the client signed in.
-    heard: Option<Stream<Event, be_wasm_ops::wire::Schema>>,
+    heard: Option<Stream<Event>>,
     listening: bool,
     /// The membership each session answered as this client joined it.
     joined: std::collections::HashMap<Uuid, SessionState>,

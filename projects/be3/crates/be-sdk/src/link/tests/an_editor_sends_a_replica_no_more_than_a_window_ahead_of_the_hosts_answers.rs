@@ -31,7 +31,7 @@ fn sent(executor: &Executor, host: &mut Connection) -> Vec<(OpId, u8)> {
             continue;
         };
         if let Some(Call::ReplicaSend { frame, reply, .. }) = Call::accept(host, started) {
-            let Some(FromEditor::Operate { operation, .. }) = FromEditor::from_frame(&frame) else {
+            let Some(FromEditor::Operate { operation, .. }) = FromEditor::decode(&frame) else {
                 panic!("the editor sent something other than its operation");
             };
             sent.push((reply.into_op(), operation[0]));
@@ -70,10 +70,7 @@ fn an_editor_sends_a_replica_no_more_than_a_window_ahead_of_the_hosts_answers() 
     while !taken.is_empty() {
         woke.store(false, Ordering::SeqCst);
         for (reply, operation) in taken.drain(..) {
-            host.complete(
-                reply,
-                Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
-            );
+            host.complete(reply, Outcome::returned(&()));
             received.push(operation);
         }
         let more = sent(&executor, &mut host);

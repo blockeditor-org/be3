@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind, Side};
 
 /// The names of the methods of the interfaces a host relays, from their `METHODS`, by id: what
-/// a report of an op names it by. An op's kind is its `Start` frame's own (`Frame::Start`'s
+/// a report of an op names it by. An op's kind is its `Start` frame's own (`FrameHead::Start`'s
 /// `standing`), never looked up here, so a host relays interfaces it has no names of.
 #[derive(Clone, Debug, Default)]
 pub struct MethodNames(HashMap<MethodId, &'static str>);
@@ -87,7 +87,7 @@ impl OpenOps {
 
     /// Notes `frame`, relayed along the channel either way, before it is delivered.
     pub fn relayed(&mut self, frame: &[u8]) -> Result<(), FrameError> {
-        match FrameHead::of_start(frame)? {
+        match FrameHead::of(frame)? {
             FrameHead::Start {
                 op,
                 method,
@@ -109,7 +109,7 @@ impl OpenOps {
                     by,
                 });
             }
-            FrameHead::Complete { op } => {
+            FrameHead::Complete { op, .. } => {
                 self.open.remove(&op);
             }
             FrameHead::Yield { .. } | FrameHead::Cancel { .. } | FrameHead::Credit { .. } => {}

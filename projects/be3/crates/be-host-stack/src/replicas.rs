@@ -285,34 +285,21 @@ fn to_editor(shared: &Arc<Mutex<Shared>>, block: Uuid, editor: EditorId, bytes: 
         .push(crate::seen::Frame {
             number,
             block,
-            bytes: Arc::new(frame(bytes)),
+            bytes: Arc::new(bytes),
         });
     drop(held);
     crate::changes::wake();
 }
 
-fn frame(mut bytes: Vec<u8>) -> Vec<u8> {
-    let mut framed = (bytes.len() as u32).to_be_bytes().to_vec();
-    framed.append(&mut bytes);
-    framed
-}
-
-pub fn unframe(frame: &[u8]) -> Option<Vec<u8>> {
-    let (length, payload) = frame.split_first_chunk::<4>()?;
-    (u32::from_be_bytes(*length) as usize == payload.len()).then(|| payload.to_vec())
-}
-
 pub fn snapshot_frame(content_type: Uuid, bytes: Vec<u8>) -> Vec<u8> {
-    frame(
-        ToEditor::Snapshot(be_sdk_type_guest::editor::Snapshot {
-            content_type,
-            length: bytes.len() as u64,
-            bytes,
-            session: Vec::new(),
-            unsettled: Vec::new(),
-            applied: 0,
-            reloads: 0,
-        })
-        .encode(),
-    )
+    ToEditor::Snapshot(be_sdk_type_guest::editor::Snapshot {
+        content_type,
+        length: bytes.len() as u64,
+        bytes,
+        session: Vec::new(),
+        unsettled: Vec::new(),
+        applied: 0,
+        reloads: 0,
+    })
+    .encode()
 }

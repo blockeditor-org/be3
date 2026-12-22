@@ -299,12 +299,7 @@ impl<C: LiveEdit + Clone + Default> Editor<C> {
     }
 
     fn send(&mut self, message: be_sdk_type_guest::editor::FromEditor) {
-        from_editor(
-            self.block,
-            self.id,
-            self.app,
-            &be_sdk_type_api::encode_frame(&message),
-        );
+        from_editor(self.block, self.id, self.app, &message.encode());
     }
 
     fn pump(&mut self) {
@@ -312,9 +307,7 @@ impl<C: LiveEdit + Clone + Default> Editor<C> {
             if block != self.block {
                 continue;
             }
-            let Some(message) = unframe(&frame)
-                .and_then(|bytes| be_sdk_type_guest::editor::ToEditor::decode(&bytes))
-            else {
+            let Some(message) = be_sdk_type_guest::editor::ToEditor::decode(&frame) else {
                 continue;
             };
             self.received.push(message.clone());
@@ -513,9 +506,7 @@ impl Harness {
     fn joins(&self, block: Uuid) -> tokio::sync::watch::Receiver<u64> {
         self.relay().count(move |method, args| {
             method == be_block_protocol::server::__args::SERVER_READ
-                && be_wasm_ops::wire::decode::<
-                    be_wasm_ops::wire::Schema,
-                    be_block_protocol::server::__args::ServerReadArgs,
+                && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs,
                 >(args)
                 .is_some_and(|asked| {
                     matches!(

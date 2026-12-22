@@ -451,11 +451,7 @@ fn receive_frames<C: be_block_content::LiveEdit + Clone + Default>(
         mine.into_iter().map(|(_, frame)| frame).collect()
     };
     for frame in frames {
-        let message = frame
-            .split_first_chunk::<4>()
-            .filter(|(length, payload)| u32::from_be_bytes(**length) as usize == payload.len())
-            .and_then(|(_, payload)| be_sdk_type_guest::editor::ToEditor::decode(payload))
-            .or_else(|| be_sdk_type_guest::editor::ToEditor::decode(&frame));
+        let message = be_sdk_type_guest::editor::ToEditor::decode(&frame);
         // What the mirror answers goes back to the replica, as an editor sends it.
         if let Some(answer) = message.and_then(|message| mirror.receive(message)) {
             replicas.relay_from_editor(block, editor, answer.encode(), std::time::Instant::now());

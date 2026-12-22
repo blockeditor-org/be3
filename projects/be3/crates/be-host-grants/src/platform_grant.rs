@@ -13,7 +13,7 @@ use std::sync::{
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{Encoded, Watch};
 use be_wasm_capabilities_host::{Interface, MakeInterface};
-use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
+use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started};
 
 use be_host_base::watches::GrantedPart;
 
@@ -258,7 +258,7 @@ impl Interface for PlatformInterface {
             false => be_host_base::watches::call_granted(&self.part, started),
         };
         let outcome = match queued {
-            true => Outcome::returned_as::<wire::Schema, _>(&()),
+            true => Outcome::returned(&()),
             false => Outcome::Err(OpError::Denied),
         };
         connection.complete(op, outcome);

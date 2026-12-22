@@ -11,7 +11,6 @@ fn method(name: &'static str) -> Method {
 
 mod a_call_dropped_at_once_still_reaches_the_host_which_applies_it;
 mod a_consumer_cannot_grant_more_than_the_first_window;
-mod a_copied_schema_value_is_zeroed_once_decoded;
 mod a_detached_call_sends_no_cancel_and_its_answer_is_ignored;
 mod a_dropped_reply_answers_that_it_went_unanswered;
 mod a_frame_cut_short_is_refused;
@@ -24,7 +23,6 @@ mod a_guest_task_awaits_an_import_and_dropping_it_cancels;
 mod a_host_that_answered_an_op_ignores_its_cancel;
 mod a_latest_outlet_sends_only_the_newest_value_once_it_has_room;
 mod a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full;
-mod a_schema_value_travels_as_its_bytes;
 mod a_secret_answer_is_zeroed_on_both_sides;
 mod a_stream_holds_back_once_a_window_of_bytes_is_in_flight;
 mod a_stream_runs_no_further_ahead_than_its_consumer_grants;

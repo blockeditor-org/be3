@@ -526,7 +526,7 @@ pub(crate) struct Client {
     pub(crate) pushes: mpsc::Receiver<Push>,
     late: mpsc::UnboundedSender<Late>,
     pub(crate) lates: mpsc::UnboundedReceiver<Late>,
-    outlets: Outlets<(), be_wasm_ops::wire::Schema>,
+    outlets: Outlets<()>,
     following: Following,
     /// The storage usage last read or told, and whether a task follows the payer's.
     storage: Option<AccountStorage>,
@@ -796,13 +796,11 @@ impl Client {
         }
     }
 
-    fn reply<T, E>(
+    fn reply<T: be_wasm_schema::Encode, E: be_wasm_schema::Encode>(
         &self,
-        reply: Reply<Result<T, E>, be_wasm_ops::wire::Schema>,
+        reply: Reply<Result<T, E>>,
         result: Result<T, E>,
-    ) where
-        be_wasm_ops::wire::Schema: be_wasm_ops::wire::Encode<Result<T, E>>,
-    {
+    ) {
         reply.send(&mut self.peer.lock(), &result);
     }
 
