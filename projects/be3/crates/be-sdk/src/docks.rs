@@ -1,9 +1,9 @@
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::{
-    ChildId, DockChild, DockChildClose, DockChildHosted, DockChildPick, DockDeclaration,
-    DockDeclare, DockHold, DockHosted, DockMessage, DockRequest, DockTabPath, DockUpdate,
-    DockViewRequest, EditorInstanceId, ViewId, ViewRef,
+    ChildId, DockChild, DockChildClose, DockChildHosted, DockDeclaration, DockDeclare, DockHold,
+    DockHosted, DockMessage, DockRequest, DockTabPath, DockUpdate, DockViewRequest,
+    EditorInstanceId, ViewId, ViewRef,
 };
 
 use crate::EditorHost;
@@ -23,7 +23,6 @@ pub(crate) struct Docks {
     seen: HashMap<ChildId, u64>,
     hosted_sent: HashMap<ChildId, (DockHold, u64)>,
     closing: Vec<(ChildId, DockTabPath)>,
-    picking: Vec<(ChildId, DockTabPath, String)>,
     hosted: HashMap<ViewId, DockHosted>,
     closed: Vec<(ViewId, DockTabPath)>,
     children: HashMap<ChildId, DockDeclaration>,
@@ -162,14 +161,6 @@ impl EditorHost {
         self.changed_docks();
     }
 
-    pub fn pick_child_dock_tab(&self, child: ChildId, tab: DockTabPath, id: String) {
-        let mut docks = self.docks.borrow_mut();
-        docks.used = true;
-        docks.picking.push((child, tab, id));
-        drop(docks);
-        self.changed_docks();
-    }
-
     pub fn receive_dock_updates(&self, updates: Vec<DockUpdate>) {
         if updates.is_empty() {
             return;
@@ -292,14 +283,6 @@ impl EditorHost {
             messages.push(DockMessage::Close(DockChildClose {
                 child: DockChild { instance, child },
                 tab,
-            }));
-        }
-        for (child, tab, id) in docks.picking.drain(..) {
-            messages.push(DockMessage::Pick(DockChildPick {
-                child: DockChild { instance, child },
-                tab,
-                id,
-                anchor: None,
             }));
         }
         messages

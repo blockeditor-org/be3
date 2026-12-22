@@ -1,4 +1,4 @@
-use be_sdk_beui::{InteractionMode, MenuCommand, MenuEntry, MenuPin};
+use be_sdk_beui::{ActionOf, InteractionMode, MenuAction, MenuEntry, MenuPin, ViewState};
 
 use super::*;
 
@@ -26,14 +26,20 @@ fn on_a_phone_tapping_a_files_name_runs_its_rename() {
     fixture.test.report_children(|placement, status| {
         status.interaction = InteractionMode::Live;
         if placement.child == child {
-            status.frame.menu = MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
-                id: "editor.rename".into(),
-                label: "Rename".into(),
-                glyph: "pencil-line".into(),
-                enabled: true,
-                pin: MenuPin::Title,
-                ..MenuCommand::default()
-            })]);
+            status.frame = ViewState {
+                actions: vec![be_sdk_beui::be_sdk::Action {
+                    id: "editor.rename".into(),
+                    label: "Rename".into(),
+                    glyph: "pencil-line".into(),
+                    enabled: true,
+                    ..Default::default()
+                }],
+                menu: vec![MenuEntry::Action(MenuAction {
+                    id: "editor.rename".into(),
+                    pin: MenuPin::Title,
+                    ..MenuAction::default()
+                })],
+            };
         }
     });
     fixture.settle();
@@ -51,11 +57,11 @@ fn on_a_phone_tapping_a_files_name_runs_its_rename() {
     assert_eq!(
         fixture
             .test
-            .take_child_menu_picks()
+            .take_child_runs()
             .into_iter()
-            .map(|pick| (pick.child, pick.id))
+            .map(|run| (run.of, run.id))
             .collect::<Vec<_>>(),
-        [(child, "editor.rename".to_owned())],
+        [(ActionOf::Child(child), "editor.rename".to_owned())],
         "tapping the name runs the block's rename"
     );
 }

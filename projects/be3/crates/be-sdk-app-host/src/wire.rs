@@ -277,8 +277,8 @@ impl Wire {
             AppCall::Describe(on) => {
                 app::describe(connection, on);
             }
-            AppCall::RunAction { screen, id } => {
-                app::run_action(connection, screen, id);
+            AppCall::RunAction { view, id, anchor } => {
+                app::run_action(connection, view, id, anchor);
             }
             AppCall::NodeAction { screen, request } => {
                 app::node_action(connection, screen, request);

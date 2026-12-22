@@ -15,9 +15,11 @@ use be_sdk_api::LayoutCommit;
 use be_sdk_api::Opening;
 use be_sdk_api::PickedBlock;
 use be_sdk_api::Preferences;
+use be_sdk_api::Rect;
 use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
+use be_sdk_api::ViewRef;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::clipboard::ClipBody;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
@@ -55,8 +57,9 @@ pub enum AppCall {
     DebugTemplates(Vec<be_sdk_api::DebugTemplate>),
     Describe(bool),
     RunAction {
-        screen: ScreenId,
+        view: ViewRef,
         id: String,
+        anchor: Option<Rect>,
     },
     NodeAction {
         screen: ScreenId,
