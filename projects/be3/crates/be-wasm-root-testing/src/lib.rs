@@ -125,6 +125,10 @@ pub const WATCHES_STATISTICS: Key = Key::F3;
 /// Shares `SHARED_TEXT` with its host's share sheet (`host.share`), if its host has one.
 pub const SHARES: Key = Key::F4;
 
+/// Has its host offer a picture of a surface no instance has (`host.offer-picture`) in the step
+/// that draws its next frame, then shares `SHARED_TEXT` once it answered.
+pub const OFFERS_A_PICTURE: Key = Key::F6;
+
 /// What `SHARES` shares, as plain text.
 pub const SHARED_TEXT: &str = "shared by the root";
 
@@ -134,8 +138,13 @@ pub const UNLOCKS_TWICE: Key = Key::F5;
 /// Describes its window in a tree that is not one: a node its window lists as a child twice.
 pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 
+async fn share_text() {
+    let text = be_lib_ui_types::ClipItem::text(SHARED_TEXT);
+    let _ = host::share(vec![be_wasm_ops::encode(&text)]).await;
+}
+
 /// The keys it takes ahead of its layers, wherever the focus is.
-const KEYS: [(Key, Modifiers); 10] = [
+const KEYS: [(Key, Modifiers); 11] = [
     (OPENS_WINDOW, Modifiers::NONE),
     (OPENS_WINDOW, Modifiers::SHIFT),
     (OPENS_MAIN_WINDOW, Modifiers::NONE),
@@ -144,6 +153,7 @@ const KEYS: [(Key, Modifiers); 10] = [
     (PAINTS, Modifiers::SHIFT),
     (WATCHES_STATISTICS, Modifiers::NONE),
     (SHARES, Modifiers::NONE),
+    (OFFERS_A_PICTURE, Modifiers::NONE),
     (UNLOCKS_TWICE, Modifiers::NONE),
     (DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
 ];
@@ -221,6 +231,8 @@ struct Frames {
     said: Rc<RefCell<Vec<String>>>,
     /// How many of them its host was last shown in its tree, while the host asks for it.
     described: Rc<Cell<Option<usize>>>,
+    /// Whether it offers a picture as it draws its next frame (`OFFERS_A_PICTURE`).
+    offers_picture: Rc<Cell<bool>>,
     /// Whether its next frame describes a tree that is not one (`DESCRIBES_AN_INVALID_TREE`).
     invalid_tree: Rc<Cell<bool>>,
     /// Whether it has its host keep its statistics.
@@ -252,6 +264,7 @@ impl Default for Frames {
             opened: Rc::default(),
             said: Rc::default(),
             described: Rc::default(),
+            offers_picture: Rc::default(),
             invalid_tree: Rc::default(),
             watches_statistics: Rc::default(),
         }
@@ -442,10 +455,10 @@ impl Frames {
             }
             SHARES => be_wasm_ops::guest::spawn(async {
                 if host::share_sheet().await.unwrap_or(false) {
-                    let text = be_lib_ui_types::ClipItem::text(SHARED_TEXT);
-                    let _ = host::share(vec![be_wasm_ops::encode(&text)]).await;
+                    share_text().await;
                 }
             }),
+            OFFERS_A_PICTURE => self.offers_picture.set(true),
             PAINTS if modifiers.shift => self.shows_painter.set(None),
             PAINTS => {
                 #[cfg(feature = "paints")]
@@ -577,6 +590,14 @@ impl Frames {
             asked.push(AskedOfWindow {
                 cursor: SECOND_CURSOR.name().to_owned(),
                 ..AskedOfWindow::nothing(Some(SECOND_WINDOW))
+            });
+        }
+        if self.offers_picture.take() {
+            be_wasm_ops::guest::spawn(async {
+                let nowhere = u64::MAX;
+                if host::offer_picture(nowhere, 0, nowhere, 1).await == Ok(None) {
+                    share_text().await;
+                }
             });
         }
         // It draws nothing over time, so it asks for no frame but by waking.
