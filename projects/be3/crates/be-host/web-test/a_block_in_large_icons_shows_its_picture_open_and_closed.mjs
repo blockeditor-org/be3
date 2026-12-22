@@ -2,6 +2,8 @@
 // has on its gpu (projects/be3/guides/blocks/host.md, "Thumbnails"): while it is open here a
 // picture of its preview view, handed from its worker to the files' worker, and once closed the
 // thumbnail read back of it once and kept, with no editor drawing it, on a page opened again too.
+// The picture follows the block while it is dragged, when its editor presents faster than its
+// pictures are handed over, and an app that stops owing one leaves the page waiting for nothing.
 
 const TILE = 'ListBoxOption "Canvas"';
 
@@ -17,7 +19,6 @@ export default async function (test) {
     };
     // The page's pixels in `clip`, as a person sees them: rows of RGBA.
     const pixels = async (clip) => {
-        await drive("settle");
         const png = await test.page.screenshot({ clip, scale: "css" });
         return test.page.evaluate(async (png) => {
             const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
@@ -50,6 +51,7 @@ export default async function (test) {
         await drive("wait", TILE);
         await test.until(async () => {
             const { x, y, width } = await place(TILE);
+            await drive("settle");
             const picture = await pixels({ x, y, width, height: 88 });
             return picture.filter((pixel) => Math.max(...pixel) < 96).length > 50;
         }, `the tile to show the rectangle ${when}`);
@@ -64,6 +66,53 @@ export default async function (test) {
     await press('TreeItem "My files"');
     await display("large-icons");
     await shown("while it is open");
+
+    // The rectangle resized by its corner, moving with no pause and never let go: the tile shows
+    // it anew again and again.
+    const { mouse } = test.page;
+    const tile = await place(TILE);
+    await mouse.move(...at(0.6, 0.6));
+    await mouse.down();
+    let dragged = true;
+    const dragging = (async () => {
+        for (let step = 0; dragged; step++) {
+            await mouse.move(...at(0.6 + 0.2 * Math.abs(Math.sin(step / 20)), 0.6));
+        }
+    })();
+    const seen = new Set();
+    await test.until(async () => {
+        const picture = await pixels({ x: tile.x, y: tile.y, width: tile.width, height: 88 });
+        return seen.add(JSON.stringify(picture)).size > 4;
+    }, "the tile to follow the rectangle as it is dragged");
+    dragged = false;
+    await dragging;
+    await mouse.move(...at(0.6, 0.6));
+    await mouse.up();
+    await shown("once it is dragged");
+
+    // The app stops as it answers for its picture, which never comes: the page settles, and
+    // the app, which the root starts again, shows as before.
+    for (const worker of test.page.workers()) {
+        await worker.evaluate(() => {
+            const receive = self.onmessage;
+            self.onmessage = (event) => {
+                if (event.data?.kind === "picture") {
+                    event.data.port.postMessage = () => {
+                        throw new Error("stopped by the test");
+                    };
+                }
+                receive(event);
+            };
+        });
+    }
+    await drive("--no-settle", "drag", at(0.6, 0.6).join(","), at(0.6, 0.7).join(","));
+    await drive("wait", 'Alert "Canvas stopped');
+    await press('Button "Dismiss"');
+    await drive("settle");
+    await drive("wait", "#infinite-canvas.canvas");
+    await display("tree");
+    await display("large-icons");
+    await shown("once its app was started again");
 
     await press('Tab "Canvas"');
     await press('Button "Close tab"');
