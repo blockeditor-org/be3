@@ -1,12 +1,13 @@
+use be_wasm_schema::{Decode, Encode, Schema};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use be_block_content::{Landed, LiveEdit, Settling, Touched};
 use be_sdk_type_api::ClientId;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 /// What a `FromEditor::Gesture` does to the gesture it names.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Gesture {
     /// Opens an undo group: its edits are written as they happen and undo as one step.
     Begin,
@@ -17,12 +18,12 @@ pub enum Gesture {
     Cancel,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum FromEditor {
     /// An edit, made in the editor's open gesture `gesture`, or outside any.
     Operate {
         gesture: Option<u64>,
-        #[serde(with = "serde_bytes")]
         operation: Vec<u8>,
     },
     /// Begins or ends the editor's gesture `id`. An editor picks its own ids and may hold
@@ -36,16 +37,14 @@ pub enum FromEditor {
     /// one of its own however soon it comes: a text editor's paste, or typing after a caret
     /// jump.
     Break,
-    Replace(#[serde(with = "serde_bytes")] Vec<u8>),
+    Replace(Vec<u8>),
     ShowPresence {
         kind: Uuid,
-        #[serde(with = "serde_bytes")]
         value: Option<Vec<u8>>,
     },
     SendToPeers {
         to: Option<ClientId>,
         channel: Uuid,
-        #[serde(with = "serde_bytes")]
         payload: Vec<u8>,
     },
     Resend,
@@ -74,7 +73,6 @@ pub enum FromEditor {
     /// `ToEditor::PartPut` with the same `token` once the part is uploaded.
     PutPart {
         token: u64,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },
     /// Appends `bytes` to the block's signed log (a type with a log): the host signs them as
@@ -82,7 +80,6 @@ pub enum FromEditor {
     /// `token`. Every editor hears the entry as `ToEditor::Logged` once it is in the log.
     Append {
         token: u64,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
         along: be_block_content::Along,
     },
@@ -100,18 +97,17 @@ pub enum FromEditor {
     },
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Snapshot {
     pub content_type: Uuid,
     /// `encode()`: for a type that loads only its first part (`be_block_content::Loads::FirstPart`),
     /// only that part's bytes, the rest read with `FromEditor::Read`.
-    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     /// The whole stored form's length.
     pub length: u64,
-    #[serde(with = "serde_bytes")]
     pub session: Vec<u8>,
-    pub unsettled: Vec<serde_bytes::ByteBuf>,
+    pub unsettled: Vec<Vec<u8>>,
     pub applied: u64,
     /// How many reloads the replica took before this: an editor says once it was shown a new
     /// count (`FromEditor::Shown`).
@@ -130,10 +126,10 @@ pub struct LackingEdit<Op> {
 /// An edit made on this device that the server lacks: sequenced but not yet appended to the
 /// server's journal, appended offline, in a commit kept in the outbox, or, on a follower, not
 /// yet accepted by the owner. `failed` once the server refused the commit holding it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Lacked {
     pub id: u64,
-    #[serde(with = "serde_bytes")]
     pub operation: Vec<u8>,
     pub failed: bool,
 }
@@ -141,29 +137,31 @@ pub struct Lacked {
 /// What landed on what a replica shows, encoded (`Landed`: an edit on top, beneath the
 /// unsettled ones, under the held layers, or what is unsettled laid again), and whether this
 /// editor made it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct EditorOperation {
     pub landed: Landed<Vec<u8>>,
     pub mine: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct PeerPresence {
     pub client: ClientId,
     pub kind: Uuid,
-    #[serde(with = "serde_bytes")]
     pub value: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct PeerMessage {
     pub from: ClientId,
     pub channel: Uuid,
-    #[serde(with = "serde_bytes")]
     pub payload: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ToEditor {
     Snapshot(Snapshot),
     Operations(Vec<EditorOperation>),
@@ -179,7 +177,6 @@ pub enum ToEditor {
     PeerMessages(Vec<PeerMessage>),
     Range {
         token: u64,
-        #[serde(with = "range_result")]
         result: Result<Vec<u8>, String>,
     },
     PartPut {
@@ -228,36 +225,6 @@ pub enum ToEditor {
         id: u64,
         cancelled: bool,
     },
-}
-
-mod range_result {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Deserialize, Serialize)]
-    enum Read {
-        Ok(#[serde(with = "serde_bytes")] Vec<u8>),
-        Err(String),
-    }
-
-    pub fn serialize<S: Serializer>(
-        result: &Result<Vec<u8>, String>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        match result {
-            Ok(bytes) => Read::Ok(bytes.clone()),
-            Err(error) => Read::Err(error.clone()),
-        }
-        .serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Result<Vec<u8>, String>, D::Error> {
-        Ok(match Read::deserialize(deserializer)? {
-            Read::Ok(bytes) => Ok(bytes),
-            Read::Err(error) => Err(error),
-        })
-    }
 }
 
 /// An entry not appended to a block's signed log, as an editor holds it until dismissed.
@@ -377,12 +344,12 @@ impl HeldLog {
     }
 }
 
-fn encode<T: Serialize>(message: &T) -> Vec<u8> {
-    postcard::to_stdvec(message).expect("editor messages always encode")
+fn encode<T: Encode>(message: &T) -> Vec<u8> {
+    be_wasm_schema::encode(message).expect("editor messages always encode")
 }
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
-    postcard::from_bytes(bytes).ok()
+fn decode<T: for<'de> Decode<'de>>(bytes: &[u8]) -> Option<T> {
+    be_wasm_schema::decode(bytes).ok()
 }
 
 impl FromEditor {

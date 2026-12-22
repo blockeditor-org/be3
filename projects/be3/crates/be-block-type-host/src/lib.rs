@@ -23,10 +23,12 @@ pub use replicas::{
     NotSearched, Owing, Replicas, Searched,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Conflict {
     pub ours: CommitId,
     pub theirs: CommitId,
+    #[schema(with = u64)]
     pub count: usize,
 }
 

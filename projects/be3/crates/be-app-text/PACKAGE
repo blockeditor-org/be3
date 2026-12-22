@@ -28,7 +28,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},

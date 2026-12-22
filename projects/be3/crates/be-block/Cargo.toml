@@ -12,8 +12,7 @@ be-block-graph = { path = "../be-block-graph" }
 be-block-model = { path = "../be-block-model" }
 be-block-store = { path = "../be-block-store", default-features = false }
 be-lib-ui-preferences = { path = "../be-lib-ui-preferences" }
-serde = { workspace = true, features = ["derive"] }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 
 [lints]
 workspace = true

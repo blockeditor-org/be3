@@ -1,4 +1,5 @@
 use be_lib_stable_hash::HashMap;
+use be_wasm_schema::Schema;
 use beui::canvas::{Canvas, CanvasItem, Portal};
 use beui::styled::{MenuNode, menu_action};
 use std::cell::{Cell, RefCell};
@@ -21,7 +22,6 @@ use beui::dock::{DockMenus, DockTabControl, DockTabMenu, dock_menu};
 use beui::icons::Glyph;
 use beui::reactive::*;
 use beui::styled::WindowHandle;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::child::{ChildDockTab, MenuMirror, MenuPicks};
@@ -1480,7 +1480,8 @@ fn declaration_from_api(
     })
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct SavedDockLayout {
     layout: api::DockLayout,
     recent: Vec<u64>,
@@ -1491,7 +1492,8 @@ pub struct SavedDockLayout {
 /// What `layout`'s bars cannot say: a pane of a dock joined below this one, named through the
 /// tabs hosting it (`via`, with `pane` that dock's own id), and where the bar was among its pane's
 /// bars across layers (`DockSpecBar::slot`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct SavedBarPlace {
     bar: u64,
     via: Vec<u64>,

@@ -4,6 +4,7 @@
 //! refuse them. Its searchable text breaks every rule a type should keep, for the host to
 //! enforce: `PROBE_ANSWERS` says what it answers.
 
+use be_wasm_schema::Schema;
 use std::collections::HashSet;
 
 use be_block_commit::MergeResult;
@@ -13,10 +14,10 @@ use be_block_content::{
 };
 use be_sdk_type_api::host::guest as host;
 use be_sdk_type_api::ops::guest as ops;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Schema)]
+#[schema(unfrozen)]
 pub struct Probe {
     /// The part its merge reads.
     pub target: Option<PartRef>,
@@ -28,11 +29,11 @@ impl BlockContent for Probe {
     const LOADS: Loads = Loads::FirstPart;
 
     fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
+        be_wasm_schema::encode(self).unwrap_or_default()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
-        postcard::from_bytes(bytes).map_err(|_| ContentError::Malformed("probe"))
+        be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("probe"))
     }
 
     /// Whatever it is asked, `PROBE_ANSWERS` with what `reach` answered as the body of

@@ -4,6 +4,7 @@
 //! change to one block runs its own row, and the listing it is in only where that is ordered by
 //! what changed.
 
+use be_wasm_schema::Schema;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -25,12 +26,12 @@ use be_sdk_beui::{
     ChildOperations, Editor, Press, RoleWatch, label_glyph,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Sort};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub(crate) enum RowKey {
     Block(Vec<Uuid>),
     /// "Offered to you": the blocks whose owners offered them to this account.
@@ -243,8 +244,8 @@ impl Row {
 }
 
 /// Which folders and sections are open, kept in the view so the tree reopens as it was.
-#[derive(Default, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
+#[derive(Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Opened {
     expanded: Vec<Uuid>,
     orphans: bool,

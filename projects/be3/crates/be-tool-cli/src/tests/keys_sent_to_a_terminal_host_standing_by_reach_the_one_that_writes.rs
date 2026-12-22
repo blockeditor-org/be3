@@ -43,7 +43,7 @@ async fn hosted() {
                 .expect("the other host shows itself");
 
             // Typed to the host standing by, as a viewer that still names it would.
-            let to = |message: TerminalMessage| (Some(standing_by), message.encode());
+            let to = |message: TerminalMessage| (Some(standing_by), message.encoded());
             for message in [
                 TerminalMessage::Paste("echo passed-$((5*5))".to_owned()),
                 TerminalMessage::Key(TerminalKey {

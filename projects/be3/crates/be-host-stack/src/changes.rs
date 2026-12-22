@@ -13,7 +13,8 @@ use std::sync::{Arc, PoisonError, Weak};
 use uuid::Uuid;
 
 /// What changed since a watcher last heard.
-#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Changes {
     /// The graph mirror: a query may answer differently, and so may what apps are told of a
     /// block (`BlockInfo::out_of_reach` changes with the connection).

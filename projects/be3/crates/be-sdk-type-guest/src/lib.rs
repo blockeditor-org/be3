@@ -89,7 +89,7 @@ type ReplayFn = fn(
 ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>>>>;
 
 /// A type's `Unread`: `places` of the account's layers of its reads kind, lowest first, each
-/// block's place in postcard bytes; and `count_unread` of content as a host loads it (`Loaded`)
+/// block's place encoded; and `count_unread` of content as a host loads it (`Loaded`)
 /// or of whole content bytes, with a block's place (none: the default place).
 #[derive(Clone, Copy)]
 struct UnreadFns {
@@ -349,7 +349,7 @@ fn places<C: Unread>(reads: &[Vec<u8>]) -> Result<Vec<(Uuid, Vec<u8>)>, String> 
     C::places(&be_block_content::layered(layers))
         .into_iter()
         .map(|(block, place)| {
-            postcard::to_stdvec(&place)
+            be_wasm_schema::encode(&place)
                 .map(|bytes| (block, bytes))
                 .map_err(|error| error.to_string())
         })
@@ -373,7 +373,7 @@ fn count_unread<C: Unread>(
     }
     .map_err(|error| error.to_string())?;
     let place = match place {
-        Some(bytes) => postcard::from_bytes(bytes).map_err(|error| error.to_string())?,
+        Some(bytes) => be_wasm_schema::decode(bytes).map_err(|error| error.to_string())?,
         None => C::Place::default(),
     };
     Ok(content.count_unread(&place, log, me))

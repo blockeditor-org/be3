@@ -17,7 +17,7 @@ fn pasted_canvas_items_show_the_blocks_their_refs_name() {
         blocks: vec![translated],
         entities: be_wasm_schema::encode(&vec![shown]).expect("entities encode"),
     };
-    editor.step(vec![Input::Paste(items.encode())]);
+    editor.step(vec![Input::Paste(items.to_item())]);
     editor.run();
 
     let asked = editor

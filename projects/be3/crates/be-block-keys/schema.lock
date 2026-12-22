@@ -2,6 +2,11 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum Admits
+  1 Members
+  2 Anyone
+  3 One
+
 struct Below
   1 block
   2 head
@@ -42,6 +47,8 @@ struct ContactCard
 struct Frontier
   1 size
   2 nodes
+
+newtype InviteCode
 
 enum Level
   1 None

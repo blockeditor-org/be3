@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
     error::Error,
@@ -6,7 +7,6 @@ use std::{
 
 use be_block_commit::CommitId;
 use be_lib_parts::Hash;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub mod access;
@@ -41,18 +41,7 @@ pub const TAGS_TYPE: Uuid = Uuid::from_u128(0x7461_6773_2d6b_696e_642d_6265_3364
 pub const EDIT_KINDS: [Uuid; 2] = [PREFIXES_TYPE, TAGS_TYPE];
 
 #[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Deserialize,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Serialize,
-    be_wasm_schema::Schema,
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
 pub enum BlockParent {
@@ -71,7 +60,8 @@ impl BlockParent {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct BlockNode {
     pub content_type: Uuid,
     pub author: Uuid,
@@ -81,21 +71,17 @@ pub struct BlockNode {
     pub grants: BTreeMap<Uuid, Access>,
     pub metadata: Vec<u8>,
     pub version: u64,
-    #[serde(default)]
     pub key: Option<Uuid>,
     /// Bytes of the distinct objects the block holds, history included.
-    #[serde(default)]
     pub size: u64,
     /// `size` plus each child's `tree_size`. `set_parent` and `remove` carry it between
     /// ancestors, and `add_size` adds to every ancestor, so it is kept in O(depth).
-    #[serde(default)]
     pub tree_size: u64,
     /// Readable by its author alone: a scope root of its own whose key is sealed only to the
     /// author, never escrowed (`KindVisibility::Owner`). Set when it is made and kept for life.
     pub owner_only: bool,
     /// The organization's change sequence at the block's last change (`blocks.changed`), which
     /// the server's `changes.rs` sets with every change it records.
-    #[serde(default)]
     pub changed: u64,
 }
 

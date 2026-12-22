@@ -14,7 +14,6 @@ beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-sdk-text = { path = "../be-sdk-text" }
 be-type-image = { path = "../be-type-image" }
-serde = { workspace = true, features = ["derive"] }
 be-type-text = { path = "../be-type-text" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
 be-lib-graphemes = { path = "../be-lib-graphemes" }

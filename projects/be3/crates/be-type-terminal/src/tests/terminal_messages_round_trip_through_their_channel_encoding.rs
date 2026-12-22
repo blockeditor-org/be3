@@ -27,7 +27,7 @@ fn terminal_messages_round_trip_through_their_channel_encoding() {
             row: 7,
         }),
     ] {
-        assert_eq!(TerminalMessage::decode(&message.encode()), Some(message));
+        assert_eq!(TerminalMessage::decoded(&message.encoded()), Some(message));
     }
-    assert_eq!(TerminalMessage::decode(&[0xff, 0xff]), None);
+    assert_eq!(TerminalMessage::decoded(&[0xff, 0xff]), None);
 }

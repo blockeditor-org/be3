@@ -39,6 +39,7 @@ config_changes = "orientation|keyboardHidden|screenSize|screenLayout"
 exported = true
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-net = { path = "../be-lib-net" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-host-grants = { path = "../be-host-grants" }
@@ -58,8 +59,6 @@ be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 image = { workspace = true, features = ["png"] }
 be-lib-build-id = { path = "../be-lib-build-id" }
 futures-util = { workspace = true, features = ["default", "io"] }
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # Only the synchronisation primitives are shared with the browser build; the
 # new block stack's worker gets its executor and its timer from be/ instead.
@@ -73,7 +72,6 @@ be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui-root-painting = { path = "../beui-root-painting" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-be-wasm-schema = { path = "../be-wasm-schema" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }

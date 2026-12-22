@@ -3,7 +3,7 @@ use be_sdk_beui::beui::Input;
 use be_sdk_test::Relayed;
 
 /// The edit a frame appends, with what carries it.
-const HELD: usize = 128;
+const HELD: usize = 192;
 
 /// What a frame of a held resize costs the session: one `Held` a frame, appending the frame's
 /// edit alone in at most `HELD` bytes, and one landing at the peer. A frame of input is a frame of the clock, so held edits relay

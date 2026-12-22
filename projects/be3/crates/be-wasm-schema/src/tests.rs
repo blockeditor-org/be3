@@ -360,6 +360,7 @@ mod examples_are_one_of_each_kind;
 mod fuzzed_inputs_never_panic_and_built_values_read_back;
 mod golden_bytes_must_decode_and_encode_again_as_themselves;
 mod malformed_input_is_refused;
+mod mapping_references_replaces_each_in_place_and_nothing_else;
 mod numbers_are_fixed_width_and_their_lists_are_their_memory;
 mod shapes_read_back_as_they_are_written;
 mod shared_text_and_lists_read_back;

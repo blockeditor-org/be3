@@ -10,6 +10,21 @@ enum Access
   5 Edit
   6 Manage
 
+struct BlockNode
+  1 content_type
+  2 author
+  3 parent
+  4 head
+  5 references
+  6 grants
+  7 metadata
+  8 version
+  9 key
+  10 size
+  11 tree_size
+  12 owner_only
+  13 changed
+
 enum BlockParent
   1 Detached
   2 Root

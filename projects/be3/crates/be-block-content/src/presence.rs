@@ -1,5 +1,4 @@
 use be_wasm_schema::{Decode, Encode, Schema};
-use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 pub trait PresenceKind: Encode + for<'de> Decode<'de> {
@@ -14,15 +13,15 @@ pub trait PresenceKind: Encode + for<'de> Decode<'de> {
     }
 }
 
-pub trait ChannelKind: Serialize + DeserializeOwned {
+pub trait ChannelKind: Encode + for<'de> Decode<'de> {
     const ID: Uuid;
 
-    fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
+    fn encoded(&self) -> Vec<u8> {
+        be_wasm_schema::encode(self).unwrap_or_default()
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+    fn decoded(bytes: &[u8]) -> Option<Self> {
+        be_wasm_schema::decode(bytes).ok()
     }
 }
 

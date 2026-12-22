@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_sdk_beui::beui::dock::{
@@ -17,7 +18,6 @@ use be_sdk_beui::{
     ProgramAction, Subregion, SubregionContent, WindowKind,
 };
 use beui::{Align, Direction, Justify};
-use serde::{Deserialize, Serialize};
 
 use super::window_picker::PickableList;
 use super::workspace::Workspace;
@@ -35,14 +35,14 @@ const BODY_PADDING: Space = Space::Xl3;
 /// How tall a placeholder's list of windows to pick grows before it scrolls.
 const PICK_LIST_LENGTH: Size = Size::Custom(320.0);
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct ProgramRecord {
     pub window: Option<HostWindowId>,
     pub program_id: String,
     pub program: Option<String>,
     pub command: Vec<String>,
     pub title: String,
-    #[serde(default)]
     pub display: bool,
 }
 

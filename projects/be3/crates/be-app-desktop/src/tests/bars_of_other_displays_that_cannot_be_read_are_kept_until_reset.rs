@@ -32,7 +32,6 @@ fn saved_bars(fixture: &Fixture) -> Option<ViewState> {
 fn bars_of_other_displays_that_cannot_be_read_are_kept_until_reset() {
     let unreadable = ViewState {
         bytes: vec![0xff; 7],
-        refs: Vec::new(),
     };
     let mut fixture = Fixture::holding(holding(&unreadable));
     fixture.on_monitors(&[("built-in", FIRST), ("dell", SECOND)]);

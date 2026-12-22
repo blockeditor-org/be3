@@ -1,12 +1,11 @@
 //! An account's organizations; invitations into them are links (`contacts`).
 
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, EscrowKey, OrganizationId, OrganizationKind, OrganizationRole, PublicKey};
 
 /// An organization the account is a member of: its role there, and the organization's escrow chain.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Organization {
     pub id: OrganizationId,

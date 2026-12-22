@@ -4,7 +4,8 @@ use crate::{LiveEdit, Touched};
 
 /// An edit landing on what shows, as a replica tells its editors (`ToEditor::Operations`):
 /// `unsettled` is how many of the edits shown stay unsettled after it.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Landed<Op> {
     On {
         operation: Op,

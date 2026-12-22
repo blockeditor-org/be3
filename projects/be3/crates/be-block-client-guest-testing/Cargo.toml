@@ -8,9 +8,8 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 
 # The guest itself, which only its module builds: be-block-client's test depends on the library
 # natively for the asks and answers alone.

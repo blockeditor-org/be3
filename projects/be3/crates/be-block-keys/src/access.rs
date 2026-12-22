@@ -124,7 +124,10 @@ pub struct Owner {
 
 /// Who may open a share link, as its maker chose within the organization's policy. The server
 /// alone checks it: no device can tell who is on the server or in an organization it is not in.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen, closed)]
 pub enum Admits {
     /// Members of the block's organization (in the personal organization, every account).
     #[default]
@@ -397,7 +400,7 @@ pub fn agent_account(maker: [u8; 16], identity: &PublicIdentity) -> [u8; 16] {
 }
 
 /// A member as the organization's log names them: their keys, and for an agent, its maker.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Named {
     pub identity: PublicIdentity,
@@ -1118,7 +1121,7 @@ impl CarriedKey {
 /// keeps it, and checks only what is appended after its head (`extend`, `resume`).
 /// Kept by a device in be-wasm-schema's format (be-block-client's `KeptLog`), its places in the
 /// log written as `u64`s.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Checked {
     pub head: EntryHash,

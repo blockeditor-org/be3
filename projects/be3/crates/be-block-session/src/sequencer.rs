@@ -1,9 +1,10 @@
 use be_lib_parts::PartRef;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// A submission's id: the replica that made it (`origin`, random per replica and kept across
 /// its reopenings) and a counter that replica never repeats.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct OpId {
     pub origin: u64,
     pub counter: u64,
@@ -12,9 +13,10 @@ pub struct OpId {
 /// An operation as a session carries it: its encoded bytes, or for one too large to submit
 /// inline (over `LARGEST_RELAYED_OPERATION` in be-sdk-type-guest) the part its sender put them
 /// as (`part-writer`), which a replica reads before it applies the operation.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Payload {
-    Inline(#[serde(with = "serde_bytes")] Vec<u8>),
+    Inline(Vec<u8>),
     Part(PartRef),
 }
 
@@ -39,12 +41,12 @@ impl Payload {
 /// What a replica hands the order: its id, the last sequence number the replica had applied
 /// when it made it (`base`), whether it is a barrier (a replacement or a restart, after which
 /// nothing based before it applies), and the sealed payload, which the server never opens.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Submission {
     pub id: OpId,
     pub base: u64,
     pub barrier: bool,
-    #[serde(with = "serde_bytes")]
     pub payload: Vec<u8>,
 }
 
@@ -52,28 +54,27 @@ pub struct Submission {
 /// still applied (the last barrier: an operation based below it is passed over by every replica
 /// alike), and
 /// `received` when the server took it, by its clock (none for an order kept offline).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct SessionOp {
     pub id: OpId,
     pub sequence: u64,
     pub base: u64,
     pub floor: u64,
     pub received: Option<i64>,
-    #[serde(with = "serde_bytes")]
     pub payload: Vec<u8>,
 }
 
 /// What replicas relay to each other outside the order.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum SessionMessage {
     Presence {
         kind: uuid::Uuid,
-        #[serde(with = "serde_bytes")]
         value: Option<Vec<u8>>,
     },
     Channel {
         channel: uuid::Uuid,
-        #[serde(with = "serde_bytes")]
         payload: Vec<u8>,
     },
     /// Everything the sender shows as of now has been sent to this recipient, after the
@@ -97,7 +98,7 @@ pub enum SessionMessage {
         origin: u64,
         from: u64,
         to: u64,
-        operations: Vec<serde_bytes::ByteBuf>,
+        operations: Vec<Vec<u8>>,
         commits_through: Option<u64>,
     },
     /// Asks the recipient for its whole tentative layer (`Held` from zero): the sender held
