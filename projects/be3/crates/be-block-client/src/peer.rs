@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
 };
 
@@ -5022,7 +5022,7 @@ impl<S: ObjectStore> Peer<S> {
         if candidates.is_empty() {
             return Ok(marked);
         }
-        let mut commits = Vec::new();
+        let mut commits = VecDeque::new();
         let unsent = self
             .refs
             .unsent()
@@ -5045,7 +5045,7 @@ impl<S: ObjectStore> Peer<S> {
                         marked.extend(journal.base.parts);
                     }
                     if candidates.contains_key(&pending.block) {
-                        commits.push(pending.commit);
+                        commits.push_back(pending.commit);
                     }
                 }
                 crate::refs::Op::Hold(holding) => marked.extend(holding.objects),
@@ -5067,14 +5067,17 @@ impl<S: ObjectStore> Peer<S> {
                 marked.extend(journal.base.parts);
             }
         }
-        // How many candidates nothing marked yet: the walk ends once none is left.
+        // How many candidates nothing marked yet: the walk ends once none is left. It goes a
+        // generation at a time from the heads, as what was sealed since the last collection is in
+        // the newest commits: all that is behind an older head (the last listing's, say) before
+        // the newest one would cost as much as the block's whole history.
         let wanted: HashSet<Hash> = candidates.values().flatten().copied().collect();
         let mut unmarked = wanted
             .iter()
             .filter(|object| !marked.contains(object))
             .count();
         let mut seen = HashSet::new();
-        while let Some(commit) = commits.pop() {
+        while let Some(commit) = commits.pop_front() {
             if unmarked == 0 {
                 break;
             }

@@ -224,8 +224,9 @@ to name. The vault keeps track of these and a collection removes them.
   base names it, or it is under a commit of its block this device holds, walked
   from the block's heads (its own, the server's, its summary's, the one read
   whole) and pending commits through their parents as far as they are held
-  (`Vault::mark`), stopping once every candidate is found. The walk runs without
-  the lock, so other scopes' reads go on; its own reads claim nothing. Then,
+  (`Vault::mark`), a generation at a time, stopping once every candidate is
+  found, usually in the newest commits. The walk runs without the lock, so other
+  scopes' reads go on; its own reads claim nothing. Then,
   under the lock, a candidate claimed or pinned meanwhile is passed over, and the
   rest are removed unless an access is under way; those found are forgotten,
   held from then on as any commit's objects are.
