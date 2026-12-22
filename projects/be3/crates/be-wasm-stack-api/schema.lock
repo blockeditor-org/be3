@@ -709,7 +709,7 @@ enum SyncState
   5 Failed
 
 enum ThumbnailRead
-  1 Live
+  1 retired Live
   2 None
   3 Kept
 

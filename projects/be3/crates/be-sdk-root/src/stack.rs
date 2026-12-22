@@ -803,8 +803,7 @@ impl Stack {
     }
 
     /// How the block `block`, placed as a preview by an editor in the root's `placer` instance,
-    /// is shown: drawn live, from its kept thumbnail (offered to `placer` as `image`), or with
-    /// none kept. Through the instance, the stack reads it and the host offers its picture.
+    /// is shown: from its kept thumbnail (offered to `placer` as `image`), or with none kept. Through the instance, the stack reads it and the host offers its picture.
     pub fn thumbnail(
         &self,
         placer: u64,
@@ -814,7 +813,6 @@ impl Stack {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
         Box::pin(async move {
             let kept = match read.await? {
-                be_wasm_stack_api::ThumbnailRead::Live => return Ok(ThumbnailAnswer::Live),
                 be_wasm_stack_api::ThumbnailRead::None(source) => {
                     return Ok(ThumbnailAnswer::None(source));
                 }
@@ -1003,9 +1001,6 @@ pub struct KeptThumbnail {
 /// How a block placed as a preview is shown (`Stack::thumbnail`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ThumbnailAnswer {
-    /// It is open on this device, or the host draws nothing, so its preview is
-    /// drawn live by its editor.
-    Live,
     /// It has no thumbnail this account may read: the content its head holds now (a thumbnail's
     /// `source`), empty for a block with none.
     None(Vec<u8>),
