@@ -22,6 +22,7 @@ mod a_step_is_undone_from_what_was_done;
 mod an_empty_repository_offers_to_version_a_block;
 mod another_branch_is_combined_into_this_one;
 mod checking_a_branch_out_asks_the_host;
+mod saving_a_change_lays_out_only_its_row_of_the_history;
 
 const TEXT: Uuid = Uuid::from_u128(0x7465_7874);
 
