@@ -13,8 +13,7 @@ use ui::Checklist;
 pub struct ChecklistRoot;
 
 /// The room the checklist asks for where it is placed (a card on a canvas): its header, the
-/// card to add and filter tasks, and a few rows of the task list below them, which otherwise
-/// gets only what the two above leave it.
+/// bar to add and filter tasks, and a few rows of the task list below them.
 const INTRINSIC_SIZE: Vec2 = Vec2::new(440.0, 480.0);
 
 #[component]

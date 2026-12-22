@@ -87,8 +87,8 @@ pub use beui_components_unstyled::{
     use_frame_anchor,
 };
 pub use beui_components_unstyled::{
-    Anchored, Board, ButtonHandle, Carried, CarryFace, Drag, DragEnd, DragSource, PopupHandle,
-    Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures,
+    Board, ButtonHandle, Carried, CarryFace, Drag, DragEnd, DragSource, PopupHandle, Press,
+    SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures,
 };
 pub use beui_components_unstyled::{
     ChoiceOption, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,
@@ -125,7 +125,7 @@ pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES, PICKER_WIDTH};
 pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};
 pub use command_palette::CommandPalette;
-pub use context_menu::{ContextMenu, MenuFace, MenuPopup, MenuRows};
+pub use context_menu::{ContextMenu, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_field::DateTimeField;
 pub use dialog::{DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, DialogMessage, SHEET_BELOW};
@@ -142,7 +142,7 @@ pub use menu_button::MenuButton;
 pub use number_input::{NumberInput, NumberInputTextApi};
 pub use page::{Page, Section};
 pub use picture::Picture;
-pub use popover::{Popover, PopupFace};
+pub use popover::{Popover, PopoverPopup};
 pub use pressable::Pressable;
 pub use progress::{INLINE_PROGRESS_WIDTH, Progress};
 pub use reorder::{LIFT_DROP, Reorder, ReorderItem};

@@ -5,10 +5,9 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::LayerPolicy;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::window_origin;
-use be_sdk_beui::beui::{Key, NodeId, Placement, Rect};
+use be_sdk_beui::beui::{Key, NodeId, Rect};
 use be_sdk_beui::{Editor, PickAnchor};
 use be_sdk_shell::Workspace;
 use beui::KeyAt;
@@ -179,23 +178,20 @@ pub(crate) fn ProgramsPanelOverlay(
         }
     });
     view! {
-        <Anchored
-            anchor={move || OverlayAnchor::Rect(area.get())}
-            placement=Placement::CenterOn
-            policy=LayerPolicy::Pass
+        <PopoverPopup
+            over={move || OverlayAnchor::Rect(area.get())}
+            max_width=PANEL_WIDTH
             open={shown}
         >|popup: PopupHandle|
-            <PopupFace popup max_width={Some(PANEL_WIDTH)}>||
-                <ProgramsPanelContent
-                    programs_panel
-                    display
-                    layout
-                    shown={popup.shown}
-                    close
-                    menu={PickAnchor::Centre}
-                />
-            </PopupFace>
-        </Anchored>
+            <ProgramsPanelContent
+                programs_panel
+                display
+                layout
+                shown={popup.shown}
+                close
+                menu={PickAnchor::Centre}
+            />
+        </PopoverPopup>
     }
 }
 

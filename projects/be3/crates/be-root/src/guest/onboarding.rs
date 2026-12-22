@@ -452,6 +452,12 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                         arrow=false
                         items={view! {
                             <MenuItem
+                                label="Reload organizations"
+                                glyph=ICON_REFRESH_CW
+                                disabled={busy}
+                                on_click={|| ask_core(CoreCommand::ReloadOrganizations)}
+                            />
+                            <MenuItem
                                 label={move || be_root_accounts_ui::leave_label(account.get().local).to_owned()}
                                 on_click={leave}
                             />
@@ -494,15 +500,6 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                         </List>
                     }
                 }</ForEach>
-                <List direction=Direction::Horizontal spacing=Space::None>
-                    <Button
-                        label="Reload organizations"
-                        glyph=ICON_REFRESH_CW
-                        variant=ButtonVariant::Ghost
-                        disabled={busy}
-                        on_click={|| ask_core(CoreCommand::ReloadOrganizations)}
-                    />
-                </List>
             </Section>
             <Section title="Join an organization">
                 <JoinOrganization area={area} busy={busy} />

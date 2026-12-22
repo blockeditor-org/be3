@@ -76,7 +76,7 @@ radius, border, translate, rotate, opacity):
 - Spacing names a relationship: related, group, section. Every `Space`-taking public prop takes
   it.
 - `ColorRole` is intent only, plus `Custom` for content colours. The state shades are private, and
-  be-tool-fix-rust-source's `styled_api.rs`, which rejects primitives and faces in styled's API,
+  be-tool-fix-rust-source's `styled_api.rs`, which rejects primitives in styled's API,
   rejects them too.
 - Nothing is left in the last part of be-tool-fix-rust-source's `CANVAS_USERS`, the files on
   `beui::canvas` only because styled lacks a component:
