@@ -27,7 +27,10 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
         editor.set_intrinsic_size(Some(Vec2::new(INTRINSIC_WIDTH, height)));
     });
 
-    let none_yet = create_memo(move || rows.with(Vec::is_empty));
+    let about = create_memo(move || match rows.with(Vec::is_empty) {
+        true => "This database has no views yet.".to_owned(),
+        false => String::new(),
+    });
     let read_only = editor.read_only();
     let block_id = editor.block_id();
     let new_view = move || {
@@ -65,23 +68,25 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
             <DockSplit>
                 <DockPane stage=true>
                     <DockTab>
-                        <Page @node_ref={&content} title="Views">
-                            <Show value={none_yet}>
-                                <Text style=TextStyle::CAPTION>
-                                    "This database has no views yet."
-                                </Text>
-                            </Show>
+                        <Page @node_ref={&content} title="Views" description={about}>
+                            <ListItem sticky=true gap={Some(Space::Lg.px())}>
+                                <Frame
+                                    fill=ColorRole::Background
+                                    padding={Padding::vertical(Space::Md)}
+                                >
+                                    <List direction=Direction::Horizontal spacing=Space::None>
+                                        <Button
+                                            label="New view"
+                                            variant=ButtonVariant::Primary
+                                            disabled={read_only}
+                                            @test_id={"database.new-view"}
+                                            on_click={new_view}
+                                        />
+                                        <Spacer />
+                                    </List>
+                                </Frame>
+                            </ListItem>
                             <ViewLinks editor={editor} rows={rows} />
-                            <List direction=Direction::Horizontal spacing=Space::None>
-                                <Button
-                                    label="New view"
-                                    variant=ButtonVariant::Primary
-                                    disabled={read_only}
-                                    @test_id={"database.new-view"}
-                                    on_click={new_view}
-                                />
-                                <Spacer />
-                            </List>
                         </Page>
                     </DockTab>
                 </DockPane>
@@ -96,22 +101,24 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
 }
 
 #[component]
-fn ViewLinks(editor: Editor, rows: Memo<Vec<BlockInfo>>) -> NodeId {
+fn ViewLinks(editor: Editor, rows: Memo<Vec<BlockInfo>>) -> DynamicSegment<ListItem> {
     let keys =
         create_memo(move || rows.with(|rows| rows.iter().map(|row| row.id).collect::<Vec<Uuid>>()));
     view! {
-        <List spacing=Space::Xs>
-            <ForEach value={keys}>|id: Uuid| {
-                let target = Some(ChildTarget::new(id, DatabaseViewContent::CONTENT_TYPE));
-                view! {
-                    <BlockLink
-                        editor={editor}
-                        block={target}
-                        @test_id={format!("database.view.{id}")}
-                    />
-                }
-            }</ForEach>
-        </List>
+        <Show value={move || !keys.with(Vec::is_empty)}>
+            <List spacing=Space::Xs>
+                <ForEach value={keys}>|id: Uuid| {
+                    let target = Some(ChildTarget::new(id, DatabaseViewContent::CONTENT_TYPE));
+                    view! {
+                        <BlockLink
+                            editor={editor}
+                            block={target}
+                            @test_id={format!("database.view.{id}")}
+                        />
+                    }
+                }</ForEach>
+            </List>
+        </Show>
     }
 }
 
