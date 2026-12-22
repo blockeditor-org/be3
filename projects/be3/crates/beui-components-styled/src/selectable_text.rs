@@ -1,5 +1,5 @@
 use crate::context_menu::TextMenuParts;
-use crate::text_area::text_area_geometry;
+use crate::text_area::CARET_WIDTH;
 use crate::theme::use_theme;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
@@ -52,23 +52,20 @@ pub fn SelectableText(
                     on_click={move || state.select_all()}
                 />
             }}
-        >|| {
-            let field = view! {
+        >||
+            <TextMenuParts grow={child_grow}>
                 <Selectable
                     state
                     color
                     handle_color
-                    caret_width={text_area_geometry().caret_width}
+                    caret_width={CARET_WIDTH}
                     copy_key
                     select_all_key
                     on_toolbar={toolbar_at}
                 >
                     {children}
                 </Selectable>
-            };
-            view! {
-                <TextMenuParts field grow={child_grow} />
-            }
-        }</unstyled::ContextMenu>
+            </TextMenuParts>
+        </unstyled::ContextMenu>
     }
 }

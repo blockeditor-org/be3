@@ -1,6 +1,5 @@
 use super::*;
 use crate::reactive::*;
-use crate::styled::*;
 use crate::unstyled::{TextAreaApi, TextAreaState};
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
@@ -14,18 +13,14 @@ fn a_password_text_area_masks_its_text_and_keeps_it_off_the_clipboard() {
             as Arc<dyn beui_text_editor_core::Document>;
         let state = TextAreaState::new(document);
         view! {
-            <TextArea @node_ref=&area state={state} password=true />
+            <Area @node_ref=&area state={state} password=true />
         }
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    let surface = harness
-        .document()
-        .api::<TextAreaSurfaceApi>(area.get())
-        .surface();
 
     assert_eq!(
-        harness.document().api::<TextAreaApi>(surface).shown(),
+        harness.document().api::<TextAreaApi>(area.get()).shown(),
         "******"
     );
 
@@ -37,7 +32,7 @@ fn a_password_text_area_masks_its_text_and_keeps_it_off_the_clipboard() {
     assert_eq!(copied.copied_text(), None);
     assert_eq!(cut.copied_text(), None);
     assert_eq!(
-        harness.document().api::<TextAreaApi>(surface).shown(),
+        harness.document().api::<TextAreaApi>(area.get()).shown(),
         "******"
     );
 }

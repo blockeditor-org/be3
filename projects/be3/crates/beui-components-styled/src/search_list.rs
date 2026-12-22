@@ -3,7 +3,9 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use be_lib_stable_hash::HashMap;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{CommandRowHandle, PaletteItem, SearchListApi, SearchRowHandle};
+use beui_components_unstyled::{
+    CommandRowHandle, PaletteItem, SearchListApi, SearchRowHandle, TextRow,
+};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Overflow, TextAlign};
@@ -14,7 +16,8 @@ use crate::list::List;
 use crate::picture::Picture;
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize};
-use crate::text_input::text_input_style;
+use crate::text_area::FieldText;
+use crate::text_input::field_geometry;
 use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 
@@ -116,7 +119,10 @@ pub fn SearchList(
             on_choose={move |key: String| on_choose.call(key)}
             focused
             placeholder
-            style={text_input_style()}
+            geometry={field_geometry()}
+            text={|row: TextRow| view! {
+                <FieldText row />
+            }}
             search_accessibility
             field={move |handle| view! {
                 <PaletteSearch @test_id={search_id.clone()} handle />
