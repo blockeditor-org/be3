@@ -257,39 +257,37 @@ pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
 }
 
 #[component]
-fn Workspaces(editor: Editor, shown: Memo<Option<Uuid>>) -> NodeId {
+fn Workspaces(editor: Editor, shown: Memo<Option<Uuid>>) -> DynamicSegment<ListItem> {
     let workspaces = workspaces(editor);
     view! {
-        <List spacing=Space::None>
-            <Show value={move || !workspaces.with(Vec::is_empty)}>
-                <Section title="Workspaces">
-                    <List spacing=ROW_SPACING>
-                        <ForEach value={workspaces}>|workspace: Uuid| {
-                            let settings = create_memo(move || editor.settings_block(workspace));
-                            let manages =
-                                create_memo(move || editor.blocks().access(workspace).can_manage());
-                            view! {
-                                <SettingRow
-                                    label={move || block::name_of(editor, workspace)}
-                                    detail={move || match (settings.get().is_some(), manages.get()) {
-                                        (true, _) => "Has settings of its own".to_owned(),
-                                        (false, true) => "Nothing set yet".to_owned(),
-                                        (false, false) => "Nothing set, and only its managers set them".to_owned(),
-                                    }}
-                                    glyph=ICON_FOLDER_COG
-                                    selected={move || {
-                                        settings.get().is_some_and(|settings| shown.get() == Some(settings))
-                                    }}
-                                    disabled={move || settings.get().is_none() && !manages.get()}
-                                    @test_id={format!("settings.workspace.{workspace}")}
-                                    on_click={move || block::open_settings_of(editor, workspace)}
-                                />
-                            }
-                        }</ForEach>
-                    </List>
-                </Section>
-            </Show>
-        </List>
+        <Show value={move || !workspaces.with(Vec::is_empty)}>
+            <Section title="Workspaces">
+                <List spacing=ROW_SPACING>
+                    <ForEach value={workspaces}>|workspace: Uuid| {
+                        let settings = create_memo(move || editor.settings_block(workspace));
+                        let manages =
+                            create_memo(move || editor.blocks().access(workspace).can_manage());
+                        view! {
+                            <SettingRow
+                                label={move || block::name_of(editor, workspace)}
+                                detail={move || match (settings.get().is_some(), manages.get()) {
+                                    (true, _) => "Has settings of its own".to_owned(),
+                                    (false, true) => "Nothing set yet".to_owned(),
+                                    (false, false) => "Nothing set, and only its managers set them".to_owned(),
+                                }}
+                                glyph=ICON_FOLDER_COG
+                                selected={move || {
+                                    settings.get().is_some_and(|settings| shown.get() == Some(settings))
+                                }}
+                                disabled={move || settings.get().is_none() && !manages.get()}
+                                @test_id={format!("settings.workspace.{workspace}")}
+                                on_click={move || block::open_settings_of(editor, workspace)}
+                            />
+                        }
+                    }</ForEach>
+                </List>
+            </Section>
+        </Show>
     }
 }
 
@@ -388,34 +386,32 @@ fn Devices(
 }
 
 #[component]
-fn Organization(editor: Editor, shown: Memo<Option<Uuid>>) -> NodeId {
+fn Organization(editor: Editor, shown: Memo<Option<Uuid>>) -> DynamicSegment<ListItem> {
     let settings = create_memo(move || editor.organization_settings());
     view! {
-        <List spacing=Space::None>
-            <Show value={settings}>|settings: ReadSignal<Uuid>|
-                <Section title="Organization">
-                    <SettingRow
-                        label="Policies"
-                        detail={move || {
-                            match editor.blocks().access(settings.get()).can_manage() {
-                                true => "You administer them".to_owned(),
-                                false => "Set by its administrators".to_owned(),
-                            }
-                        }}
-                        glyph=ICON_BUILDING
-                        selected={move || shown.get() == Some(settings.get())}
-                        @test_id={"settings.organization"}
-                        on_click={move || {
-                            editor.host().open_block_with(
-                                settings.get_untracked(),
-                                SettingsContent::CONTENT_TYPE,
-                                ORGANIZATION_EDITOR,
-                            );
-                        }}
-                    />
-                </Section>
-            </Show>
-        </List>
+        <Show value={settings}>|settings: ReadSignal<Uuid>|
+            <Section title="Organization">
+                <SettingRow
+                    label="Policies"
+                    detail={move || {
+                        match editor.blocks().access(settings.get()).can_manage() {
+                            true => "You administer them".to_owned(),
+                            false => "Set by its administrators".to_owned(),
+                        }
+                    }}
+                    glyph=ICON_BUILDING
+                    selected={move || shown.get() == Some(settings.get())}
+                    @test_id={"settings.organization"}
+                    on_click={move || {
+                        editor.host().open_block_with(
+                            settings.get_untracked(),
+                            SettingsContent::CONTENT_TYPE,
+                            ORGANIZATION_EDITOR,
+                        );
+                    }}
+                />
+            </Section>
+        </Show>
     }
 }
 

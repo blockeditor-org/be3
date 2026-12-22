@@ -199,9 +199,9 @@ fn Notice(text: String, #[prop(default = false)] good: bool) -> Option<NodeId> {
 }
 
 #[component]
-fn Body(page: Shown) -> NodeId {
+fn Body(page: Shown) -> Children<ListItem> {
     let screen = page.read(|page| page.screen.clone());
-    let content = match &screen {
+    let content: NodeId = match &screen {
         Screen::SignIn => view! {
             <SignIn page />
         },
@@ -270,12 +270,16 @@ fn Body(page: Shown) -> NodeId {
         Screen::Account => view! {
             <AccountHome page />
         },
-        Screen::Settings => view! {
-            <Settings page />
-        },
-        Screen::Sessions => view! {
-            <Sessions page />
-        },
+        Screen::Settings => {
+            return view! {
+                <Settings page />
+            };
+        }
+        Screen::Sessions => {
+            return view! {
+                <Sessions page />
+            };
+        }
         Screen::Approved => view! {
             <Message
                 glyph=ICON_CIRCLE_CHECK
@@ -366,7 +370,7 @@ fn Body(page: Shown) -> NodeId {
             </Card>
         },
     };
-    content
+    std::iter::once(content).collect::<Children<ListItem>>()
 }
 
 #[component]
@@ -736,7 +740,7 @@ fn Destination(glyph: Glyph, label: String, detail: String, href: String) -> Nod
 }
 
 #[component]
-fn Settings(page: Shown) -> NodeId {
+fn Settings(page: Shown) -> Children<ListItem> {
     let (email, name) = values(page);
     let email_lead = match page.read(|page| {
         page.account
@@ -767,59 +771,57 @@ fn Settings(page: Shown) -> NodeId {
         false => String::new(),
     };
     view! {
-        <List spacing=Space::Xl>
-            <Heading title="Account settings" />
-            <Notice text={saved} good=true />
-            <Notice text={page.general()} />
-            <Proof page fresh doing="change your email address or your ways to sign in" />
-            <Section
-                title="Ways to sign in"
-                description="Any one of these signs you in. Your last one can’t be removed."
-            >
-                <Notice text={alone} />
-                <ForEach value={identities}>|identity: IdentityRow|
-                    <IdentityLine identity csrf={csrf.clone()} fresh />
-                </ForEach>
-                {add_passkey}
-                {(fresh && !adding.is_empty()).then(|| view! {
-                    <List spacing=Space::Md>
-                        <ForEach value={adding.clone()}>|provider: ProviderLink|
-                            <PageLink
-                                label={format!("Add {}", provider.name)}
-                                href={provider.href.clone()}
-                            />
-                        </ForEach>
-                    </List>
-                })}
-            </Section>
-            <RecentChanges page />
-            <Section title="Display name" description="How other people see you in be3.">
-                <PortalForm action="/auth/settings/name" csrf={page.csrf()}>
-                    <Field
-                        kind=InputKind::Text
-                        name="display_name"
-                        label="Display name"
-                        autocomplete="nickname"
-                        value={name}
-                        problem={page.problem(Named::DisplayName)}
-                    />
-                    <Submit label="Save name" variant=ButtonVariant::Secondary />
-                </PortalForm>
-            </Section>
-            <Section title="Email address" description={email_lead}>
-                <PortalForm action="/auth/settings/email" csrf={page.csrf()}>
-                    <Field
-                        kind=InputKind::Email
-                        name="email"
-                        label="New email"
-                        autocomplete="email"
-                        value={email}
-                        problem={page.problem(Named::Email)}
-                    />
-                    <Submit label="Send verification link" variant=ButtonVariant::Secondary />
-                </PortalForm>
-            </Section>
-        </List>
+        <Heading title="Account settings" />
+        <Notice text={saved} good=true />
+        <Notice text={page.general()} />
+        <Proof page fresh doing="change your email address or your ways to sign in" />
+        <Section
+            title="Ways to sign in"
+            description="Any one of these signs you in. Your last one can’t be removed."
+        >
+            <Notice text={alone} />
+            <ForEach value={identities}>|identity: IdentityRow|
+                <IdentityLine identity csrf={csrf.clone()} fresh />
+            </ForEach>
+            {add_passkey}
+            {(fresh && !adding.is_empty()).then(|| view! {
+                <List spacing=Space::Md>
+                    <ForEach value={adding.clone()}>|provider: ProviderLink|
+                        <PageLink
+                            label={format!("Add {}", provider.name)}
+                            href={provider.href.clone()}
+                        />
+                    </ForEach>
+                </List>
+            })}
+        </Section>
+        <RecentChanges page />
+        <Section title="Profile" description="How other people see you in be3.">
+            <PortalForm action="/auth/settings/name" csrf={page.csrf()}>
+                <Field
+                    kind=InputKind::Text
+                    name="display_name"
+                    label="Display name"
+                    autocomplete="nickname"
+                    value={name}
+                    problem={page.problem(Named::DisplayName)}
+                />
+                <Submit label="Save name" variant=ButtonVariant::Secondary />
+            </PortalForm>
+        </Section>
+        <Section title="Email address" description={email_lead}>
+            <PortalForm action="/auth/settings/email" csrf={page.csrf()}>
+                <Field
+                    kind=InputKind::Email
+                    name="email"
+                    label="New email"
+                    autocomplete="email"
+                    value={email}
+                    problem={page.problem(Named::Email)}
+                />
+                <Submit label="Send verification link" variant=ButtonVariant::Secondary />
+            </PortalForm>
+        </Section>
     }
 }
 
@@ -845,34 +847,30 @@ fn RecentChanges(page: Shown) -> Option<NodeId> {
 }
 
 #[component]
-fn Sessions(page: Shown) -> NodeId {
+fn Sessions(page: Shown) -> Children<ListItem> {
     let sessions = page.read(|page| page.sessions.clone());
     let others = sessions.iter().any(|session| !session.current);
     let fresh = page.read(|page| page.fresh);
     let csrf = page.csrf();
     view! {
-        <List spacing=Space::Xl>
-            <Heading
-                title="Signed-in sessions"
-                lead="Signing out a session disconnects it from this server. It does not erase data already saved on that device."
-            />
-            <Notice text={page.general()} />
-            <Card>
-                <List spacing=Space::Lg>
-                    <ForEach value={sessions}>|session: Session|
-                        <SessionRow session csrf={csrf.clone()} />
-                    </ForEach>
-                </List>
-            </Card>
-            {(others && fresh).then(|| view! {
-                <PortalForm action="/auth/sessions/others" csrf={page.csrf()}>
-                    <Submit label="Sign out all other sessions" variant=ButtonVariant::Danger />
-                </PortalForm>
-            })}
-            {(others && !fresh).then(|| view! {
-                <Proof page fresh doing="sign out every other session" />
-            })}
+        <Heading
+            title="Signed-in sessions"
+            lead="Signing out a session disconnects it from this server. It does not erase data already saved on that device."
+        />
+        <Notice text={page.general()} />
+        <List spacing=Space::Lg>
+            <ForEach value={sessions}>|session: Session|
+                <SessionRow session csrf={csrf.clone()} />
+            </ForEach>
         </List>
+        {(others && fresh).then(|| view! {
+            <PortalForm action="/auth/sessions/others" csrf={page.csrf()}>
+                <Submit label="Sign out all other sessions" variant=ButtonVariant::Danger />
+            </PortalForm>
+        })}
+        {(others && !fresh).then(|| view! {
+            <Proof page fresh doing="sign out every other session" />
+        }).flatten()}
     }
 }
 
@@ -911,7 +909,13 @@ fn SessionRow(session: Session, csrf: String) -> NodeId {
 /// Asks for a code to the account's email, which proves for a few minutes that this browser is
 /// the owner's, before an account change.
 #[component]
-fn Proof(page: Shown, fresh: bool, doing: String) -> NodeId {
+fn Proof(page: Shown, fresh: bool, doing: String) -> Option<NodeId> {
+    if fresh {
+        let text = format!("You confirmed it is you, so you can {doing} for the next few minutes.");
+        return view! {
+            <Notice text good=true />
+        };
+    }
     let (emailed, providers) = page.read(|page| {
         (
             page.account
@@ -934,46 +938,34 @@ fn Proof(page: Shown, fresh: bool, doing: String) -> NodeId {
         Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
         None => "one of your ways to sign in".to_owned(),
     };
-    let lead = match fresh {
-        true => format!("You confirmed it is you, so you can {doing} for the next few minutes."),
-        false => format!("To {doing}, first confirm it is you with {ways}."),
-    };
-    view! {
-        <Frame border={Some(Border::DEFAULT)} radius=Radius::Lg padding={Padding::all(Space::Xl)}>
-            <List spacing=Space::Lg>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                    <Text color=TextColor::Muted>
-                        <Icon glyph=ICON_SHIELD_CHECK />
-                    </Text>
-                    <Text style=TextStyle::HEADING>"Confirm it is you"</Text>
+    let lead = format!("To {doing}, first confirm it is you with {ways}.");
+    Some(view! {
+        <Section title="Confirm it is you" description={lead}>
+            {emailed.then(|| view! {
+                <PortalForm action="/auth/proof" csrf={page.csrf()}>
+                    <Submit label="Email me a code" variant=ButtonVariant::Secondary />
+                </PortalForm>
+            })}
+            {passkey.map(|offer| view! {
+                <PasskeyButton
+                    offer
+                    csrf={page.csrf()}
+                    code={String::new()}
+                    label="Confirm with a passkey"
+                />
+            })}
+            {(!providers.is_empty()).then(|| view! {
+                <List spacing=Space::Md>
+                    <ForEach value={providers.clone()}>|provider: ProviderLink|
+                        <PageLink
+                            label={format!("Confirm with {}", provider.name)}
+                            href={provider.href.clone()}
+                        />
+                    </ForEach>
                 </List>
-                <Text style=TextStyle::PARAGRAPH>{lead.clone()}</Text>
-                {(!fresh && emailed).then(|| view! {
-                    <PortalForm action="/auth/proof" csrf={page.csrf()}>
-                        <Submit label="Email me a code" variant=ButtonVariant::Secondary />
-                    </PortalForm>
-                })}
-                {passkey.filter(|_| !fresh).map(|offer| view! {
-                    <PasskeyButton
-                        offer
-                        csrf={page.csrf()}
-                        code={String::new()}
-                        label="Confirm with a passkey"
-                    />
-                })}
-                {(!fresh && !providers.is_empty()).then(|| view! {
-                    <List spacing=Space::Md>
-                        <ForEach value={providers.clone()}>|provider: ProviderLink|
-                            <PageLink
-                                label={format!("Confirm with {}", provider.name)}
-                                href={provider.href.clone()}
-                            />
-                        </ForEach>
-                    </List>
-                })}
-            </List>
-        </Frame>
-    }
+            })}
+        </Section>
+    })
 }
 
 #[component]

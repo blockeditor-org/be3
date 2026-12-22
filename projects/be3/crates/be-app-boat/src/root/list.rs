@@ -80,11 +80,9 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
         }
     };
     view! {
-        <Page
-            title="boat.dev"
-            description={whose}
-            @test_id="boat.list"
-            actions={view! {
+        <Page title="boat.dev" description={whose} @test_id="boat.list">
+            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                <Spacer />
                 <Show value={offline}>
                     <Text color=TextColor::Muted>
                         <Icon glyph=ICON_CLOUD_OFF />
@@ -98,8 +96,7 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
                     @test_id="boat.refresh"
                     on_click={move || state.refresh()}
                 />
-            }}
-        >
+            </List>
             <KeyNotice state />
             <Filters state />
             <Show value={empty}>

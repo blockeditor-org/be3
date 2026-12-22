@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::beui::Vec2;
 
 #[test]
 fn a_block_without_a_key_shows_how_to_make_one() {
@@ -18,4 +19,8 @@ fn a_block_without_a_key_shows_how_to_make_one() {
     );
     boat.test
         .snapshot("a_block_without_a_key_shows_how_to_make_one");
+
+    boat.test.set_size(Vec2::new(390.0, 720.0));
+    boat.test
+        .snapshot("a_block_without_a_key_shows_how_to_make_one_on_a_phone");
 }
