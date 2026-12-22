@@ -31,6 +31,18 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
   administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
   shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
 
+## 57. The outbox
+
+- **A move of a block with a refused edit is never sent.** Once the server refused an edit to a
+  block it has (`Drained::SetAside`), the drain sets whatever the device does to the block next
+  aside too (`refs.refused` in `Peer::drain_outbox`), with no message. That is right for a later
+  commit, which goes on the refused one, but the server would take a move. To reproduce, from
+  be-block-client's `a_publish_the_server_refuses_as_invalid_is_set_aside_not_sent_again`: after
+  the drain that sets the publish aside, `keep_move` the block into another folder, drain, and
+  read its parent from the other device: it has not moved. Found by reading, not yet run. Done
+  when: that test is written and the move goes through, while the block's later commits still wait
+  with the refused one.
+
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.
