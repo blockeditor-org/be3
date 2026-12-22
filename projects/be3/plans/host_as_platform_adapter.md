@@ -104,7 +104,8 @@ What be-host keeps:
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the
 screen shows before then, it keeps that instead: on Android the splash screen, held by
-`MainActivity` until the root's first frame shows something (`rootShown`); in the login session
+`MainActivity` until the root's first frame shows something (`rootShown`), or for ten seconds
+(`SPLASH_LIMIT_MS`); in the login session
 what the display showed; on the web DOM text while the root loads. A root that fails before its
 first frame closes the window, and be-host exits saying why.
 

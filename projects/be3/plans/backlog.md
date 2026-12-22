@@ -91,18 +91,3 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
-
-## 70. Android under the root
-
-Left from projects/be3/plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
-`android_activity.rs`, `MainActivity.java`):
-- `MainActivity` holds the splash screen until the root's first frame shows a layer, with no
-  ceiling: a root that loads but never shows one keeps it up for good. Done when: the hold ends
-  after a bound too, or a test shows the root always shows a layer or stops.
-- `on_activity` reads ndk_context's activity without beui-platform-android's `ACTIVITY` lock (as
-  `android_push` did before it). Done when: the platform hands out a cloned `Global` of the
-  activity under that lock, and `on_activity` takes it.
-- If the activity is recreated before the root's first frame, `rootShown()` invalidates whichever
-  activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
-  for an unrelated redraw. Done when: the release reaches the current activity.
-

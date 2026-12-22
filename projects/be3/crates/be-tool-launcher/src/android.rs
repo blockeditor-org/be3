@@ -6,7 +6,6 @@ use beui_host_window::AndroidApp;
 use jni::errors::Error as JniError;
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::refs::Reference;
-use jni::vm::JavaVM;
 use jni::{Env, EnvUnowned, jni_sig, jni_str};
 
 use crate::LauncherProgram;
@@ -137,16 +136,11 @@ fn optional_error(error: Option<String>) -> Result<(), String> {
 fn with_launcher<T>(
     call: impl for<'local> FnOnce(&mut Env<'local>, &JClass<'local>) -> Result<T, JniError>,
 ) -> Result<T, String> {
-    let context = ndk_context::android_context();
-    // unsafe(ffi)
-    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) };
-    vm.attach_current_thread_for_scope(|env| {
-        // unsafe(ffi)
-        let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
-        let class = launcher_activity(env, &activity)?;
+    beui_host_window::on_activity(|env, activity| {
+        let class = launcher_activity(env, activity)?;
         call(env, &class)
     })
-    .map_err(|error: JniError| error.to_string())
+    .map_err(|error| error.to_string())
 }
 
 fn launcher_activity<'local>(

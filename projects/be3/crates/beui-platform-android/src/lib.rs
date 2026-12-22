@@ -21,7 +21,7 @@ use jni::objects::{JClass, JObject, JString, JValue};
 use jni::refs::Global;
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::vm::JavaVM;
-use jni::{EnvUnowned, jni_sig, jni_str};
+use jni::{Env, EnvUnowned, jni_sig, jni_str};
 use ndk::asset::AssetManager;
 use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
@@ -156,6 +156,21 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static ACTIVITY: Mutex<Option<Global<JObject<'static>>>> = Mutex::new(None);
 static PICKS: Mutex<Vec<FilePickAnswer>> = Mutex::new(Vec::new());
 static SAVES: Mutex<Vec<FileSaveAnswer>> = Mutex::new(Vec::new());
+
+/// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
+/// own: `nativeCreate` lets go of the last activity as it is made again, on Android's thread.
+pub fn on_activity<T>(
+    call: impl for<'local> FnOnce(&mut Env<'local>, &JObject<'local>) -> Result<T, JniError>,
+) -> Result<T, JniError> {
+    JavaVM::singleton()?.attach_current_thread_for_scope(|env| {
+        let activity = {
+            let current = ACTIVITY.lock().unwrap_or_else(PoisonError::into_inner);
+            let current = current.as_ref().ok_or(JniError::NullPtr("the activity"))?;
+            env.new_local_ref(current)?
+        };
+        call(env, &activity)
+    })
+}
 
 fn shared() -> &'static Shared {
     SHARED.get_or_init(|| {
