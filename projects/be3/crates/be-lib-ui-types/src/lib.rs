@@ -462,9 +462,7 @@ pub mod types {
     }
 
     /// Where a window opens: at the pointer, with its top-left corner at `at`
-    /// in another window's points, where a host placed it before, or nowhere on
-    /// a screen: an offscreen window, which its host draws into a texture that
-    /// shows where its opener's layers show it (be-lib-layers' `Surface::Offscreen`).
+    /// in another window's points, or where a host placed it before.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
     pub enum WindowPlacement {
@@ -474,7 +472,6 @@ pub mod types {
             at: be_lib_geometry::Pos2,
         },
         Host(crate::window::HostPlacement),
-        Offscreen,
     }
 
     #[derive(

@@ -1442,13 +1442,6 @@ impl Space {
         size: Vec2,
         role: WindowRole,
     ) {
-        // Space shows every window it opens: one asked offscreen (only a root asks so of its
-        // host) it refuses, as closed at once.
-        if *placement == WindowPlacement::Offscreen {
-            self.reports
-                .push(Incoming::Window(WindowReport::Closed(window)));
-            return;
-        }
         let opening = self.panel(window).is_none();
         self.popups.retain(|(popup, _)| *popup != window);
         if role == WindowRole::Popup {
@@ -1484,8 +1477,7 @@ impl Space {
                         panel.metres_per_point = metres_per_point;
                     })
                     .is_some(),
-                // An offscreen one was refused above.
-                WindowPlacement::AtPointer | WindowPlacement::Offscreen => false,
+                WindowPlacement::AtPointer => false,
             };
             if !placed {
                 panel.pose = self.at_pointer(size);

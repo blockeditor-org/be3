@@ -17,9 +17,6 @@ routed, and what the root draws is split into the windows it is over as it is ha
 - `be3:root` stays a list of windows with layers, so a root in another GUI framework may
   treat its windows as separate. The one space is this library's.
 
-Offscreen windows keep a router each, since their points are no part of the desktop: input on a
-layer showing one (`Surface::Offscreen`) is routed on in that window.
-
 A popup or a window an app opens needs no OS window to leave the window it came from: on the
 displays it is a layer of the desktop, shown on every display it is over.
 

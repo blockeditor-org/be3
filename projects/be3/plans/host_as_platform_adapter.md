@@ -148,8 +148,9 @@ root's `instance` handle), surfaces the host owns such as program windows (`Host
   popups that escape their window) with `WindowRequests`, and the host answers with
   `WindowReports` (projects/be3/guides/apps/runtime.md). Several under winit are set aside
   (projects/be3/plans/deferred/desktop_multiple_windows.md).
-- **Offscreen windows:** the root may also open a window the host composites into a texture or a
-  headset swapchain image instead of onto a screen. Only Space uses them.
+- **Another root's windows as pictures:** the host may composite a root's windows into textures
+  for a second root to show instead of onto a screen
+  (projects/be3/plans/space_in_a_guest.md). Only Space uses them.
 - OS compositor planes may later take over the native pass.
 
 ## Input
@@ -252,7 +253,7 @@ Each step lands on its own.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and
     drives the compositor, which, like every app, knows nothing of VR. The host's part is OpenXR
     (beui-layer-xr without its beui `Layer` wrapper) and compositing a composition layer's panel
-    straight into its swapchain image (other panels are offscreen windows), with the latest poses latched into the root's GPU work. The detail is
+    straight into its swapchain image (other panels are pictures the host composites), with the latest poses latched into the root's GPU work. The detail is
     projects/be3/plans/space_in_a_guest.md.
 
 31. **Strip the host.** In three parts.

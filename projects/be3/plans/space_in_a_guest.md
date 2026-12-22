@@ -37,45 +37,41 @@ use it.
 
 ## The design
 
-- **Driving the compositor.** Space and the compositor are two instances, and the host runs both
-  on its frame thread. Space's frame asks for the compositor's frame through an import, an async
-  op like any other, and returns `Pending` naming it. The host then calls the compositor's
-  resumable frame export, which may itself return `Pending` while it waits for its children, and
-  calls it again as they answer. When the compositor finishes, the host resumes Space's frame
-  with the result. All of it happens within one host frame, so a compositor change reaches the
-  headset in the frame that made it.
-- **Windows.** Space serves the compositor the same window interface the host serves the root,
-  one contract with two providers, and the same contract as projects/be3/plans/beui_platforms_stand_alone.md,
-  so a change to it reaches the host, Space and the native platforms at once. Each window the
-  compositor opens becomes a panel. Over a desktop of displays the compositor opens only one
-  window a display: a dock window popped out, a menu and a popover are layers it places over them
-  (projects/be3/decisions/the_displays_are_one_space_with_one_router.md). Space asks it for windows of
-  their own instead (step 1), so that each is a panel; drawing a window's layers apart in 3D is not
-  planned. The simulator (Space in one ordinary window, with a mouse for a head) runs the
-  same guest.
-- **Pixels.** For each window the compositor opens, Space opens an offscreen window of the
-  host's (projects/be3/guides/apps/runtime.md, `WindowPlacement::Offscreen`: the host composites an offscreen
-  window's layer list into its texture and hands it back by handle) and answers the compositor
-  with that window's id, so the ids the compositor uses are the host's own. The compositor
-  returns its layer list for that window to the host, as for any window, since the host ran its
-  frame, and Space draws the panel from the texture the host hands it. A panel
-  the headset shows as a composition layer is composited straight into that layer's swapchain
-  image, so nothing is drawn twice. Space draws the other panels into the eye buffer from their
-  textures, with mipmaps, so distant text does not shimmer. Only the host composites app
-  surfaces: Space never reads an app's surface itself.
+- **Two roots, one window contract.** The compositor (be-root) is unchanged and still exports
+  `frames` and `input`. Space (`be-space`) is a second root guest, which exports the same two and
+  `paintings`. The host runs both, natively only, and serves Space alone `be3:root/compositor`:
+  the compositor's windows as pictures, and what to ask of them. Everything else of `be3:root`
+  (the lock, the stack, notices, statistics, drive's `synced`) stays between the host and the
+  compositor. Any root that composites another's windows could use the interface: it has no word
+  of panels, heads or 3D.
+- **Neither waits for the other.** A headset needs an image every 11 ms whatever the apps do. The
+  host steps the compositor on its own pace, taking what its apps answered so far and never
+  waiting for them, and Space draws every frame from the latest finished pictures. `set-windows`
+  says what the compositor's windows should be (sizes, scales, focus) and `pictures(seen)`
+  answers the latest once they differ from those seen; neither waits for a frame of the
+  compositor's. While frames are stepped one by one (a paced test run, drive's stopped clock)
+  the compositor draws its whole frame first and Space's follows, so each run is the same.
+- **Pictures.** The host composites each of the compositor's windows into a texture, again only
+  where it changed, and offers it to Space as an image (`be3:gpu/host`'s `import-texture`); a
+  window that changed size gets a new image. The host draws the image's mipmaps as it draws the
+  image, so Space samples it as it is, with no copy a panel, and distant text does not shimmer.
+  Space answers its frame with one layer, its own surface. It never sees a layer list or an app's surface.
+- **Input.** Space takes all of its window's input, ray-tests its panels for a window and a point,
+  and hands the compositor the event in that window's pixels (`deliver`), as the host would: the
+  compositor routes within the window. Space runs no router.
+- **The lock** is enforced by the host, on the pictures and not on what Space shows. While the
+  session is locked the host hands Space only pictures drawn with the lock screen and withdraws
+  the rest, those Space imported before too, so a crashed or wrong Space has nothing to show.
+  Input waits in the host until the first frame drawn locked.
+- **Accessibility.** A panel's tree is placed by an affine fit of the panel on the screen, which is
+  only approximate on a curved or steep one. An action reaches the exact node, by id.
 - **Chrome is beui UI.** Bars, buttons, titles, notices and cursor labels are styled components
-  on small offscreen windows of Space's own, placed in 3D as panels are. They get the theme,
-  accessibility and mipmaps like any panel, and Space keeps no painted shapes of its own.
-- **Input.** Space's window takes all input, with the headset's controllers. Space ray-tests its
-  panels for a window and a point, runs the forwarding router (`be-lib-input-router`) with a 2D
-  test over that window's layer list, and has the host deliver each event to the surface it picks.
-  Controller poses and buttons are input in the shared vocabulary (`be-lib-ui-types`), not
-  beui-runner's `Incoming::Controller`. Text comes from beui's on-screen keyboard, since the OS
-  input method cannot show in a headset.
+  on surfaces of Space's own, placed in 3D as panels are.
 - **The host's part: OpenXR**, as beui-layer-xr without its `Layer` wrapper: the frame loop and
   poses, swapchains, and submitting the quad, cylinder and projection layers Space describes. The
   host creates its device through OpenXR, which a headset requires, only when `BEUI_LAYERS=xr`
-  is set.
+  is set. Poses come with the frame request, composition layers with its answer, and controllers
+  as input events.
 - **Late latching.** The host owns small buffers that Space's pipelines bind. For an XR frame it
   holds Space's final submit, writes the latest predicted poses into those buffers, then submits.
   Space draws laser beams in controller space from the latched pose, and finds where each beam
@@ -83,25 +79,23 @@ use it.
   both current. Deciding which panel a press goes to uses last frame's pose.
 - WebXR is not part of this plan (projects/be3/plans/deferred/vr.md, M11).
 
+be-root opens windows only for displays, so its whole workspace is one panel with its popups in
+it. Dock windows popped out and popups become panels once be-root opens windows for them
+(projects/be3/plans/host_as_platform_adapter.md).
+
 No step is tested on a headset: the OpenXR code is compile-checked and reviewed, and behaviour is
 tested headless through the simulator and a fake XR session on Linux.
 
 ## Steps
 
-1. **Space as a root guest, in the simulator.** Space's guest serves the window interface of
-   be3:root (the root opening OS and offscreen windows, projects/be3/guides/apps/runtime.md) to the
-   compositor (be-root) as its own provider. be3:root gains a way for the root's host to ask for it,
-   and while Space does, be-root opens each dock window popped out, menu and popover as a window
-   (`WindowRole::Normal` and `Popup`) rather than a layer over its displays. It drives the compositor's frame as described above,
-   places each of the compositor's windows as a panel from its offscreen window, and routes
-   input with the router over a ray test. `render.rs` draws on be3:gpu, which reaches all it uses
-   but what "What render.rs needs of the gpu" below lists. Done when: be-host runs Space over be-root in
-   the simulator again (`BEUI_LAYERS=space` or its successor), with host tests in place of the
-   Space host tests removed with be-host's own UI, and projects/be3/guides/beui/space.md says how.
-   Its few async gpu calls (adapter and device requests, async pipelines) go through
-   `be3:gpu/tickets` until
-   projects/be3/plans/deferred/wasi_webgpu_async.md. Crates: a new Space guest crate, be-host,
-   be-wasm-root-host.
+1. **Space as a root guest, in the simulator.** `be3:root/compositor`, which be-wasm-root-host
+   serves the root it is told composites another; be-host running both roots under
+   `BEUI_LAYERS=space`; and the `be-space` crate, which runs beui-layer-space's `Space` over the
+   interface. Done when: be-host runs Space over be-root in the simulator again, with host tests
+   of input through a panel, several panels (be-wasm-root-testing's root, which opens windows)
+   and the lock against a root that goes on drawing an old image; projects/be3/guides/beui/space.md
+   says how; and the frame time of the two roots is measured at 2 and 3 panels. Crates: be-space,
+   be-wasm-root-api, be-wasm-root-host, be-host, beui-layer-space.
 
    **What `render.rs` needs of the gpu.** Most of it a guest has already, through wasi:webgpu,
    which be-wasm-gpu-guest puts under the same `wgpu` calls:
@@ -119,7 +113,7 @@ tested headless through the simulator and a fake XR session on Linux.
 
    | What | Today | Where it would come from |
    |---|---|---|
-   | A panel's pixels | Space paints each window's output into its own texture with beui-renderer-wgpu | the offscreen window's texture from the host, by `be3:gpu/host`: `import-texture` hands over a texture by id already, but only for pictures shared with every app. It needs one that follows a window's texture as it is resized and says when it changed. It has one level, so Space copies it into level 0 of a texture of its own and draws the rest |
+   | A panel's pixels | Space paints each window's output into its own texture with beui-renderer-wgpu | the host, which composites the compositor's windows and offers each as an image with its mipmaps (`compositor.pictures`, `be3:gpu/host`'s `import-texture`), in step 1 |
    | The headset's images | beui-layer-xr hands over the views of the eyes' swapchain images | `be3:gpu/host`, in step 3: an eye's image as a texture the guest may draw to and resolve into. In the simulator the target is a surface, which it has |
    | Multiview | not used: each eye is a pass of its own into a swapchain of its own (projects/be3/plans/deferred/vr.md, "Multiview") | `be3:gpu/host`, when both eyes are drawn in one pass |
 
@@ -131,7 +125,7 @@ tested headless through the simulator and a fake XR session on Linux.
    begin such a pass and make such a pipeline from wasi:webgpu's descriptors and a mask, and a
    way to say the device has it.
 2. **Chrome as beui UI.** Bars, buttons, titles, notices and cursor labels become styled
-   components on Space's own offscreen windows, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
+   components on surfaces of Space's own, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
    painted shapes and own `Context` go. Done when: paintings of the chrome under two themes, from
    the simulator. Depends on: step 1.
 3. **Controllers in the shared vocabulary.** Controller poses and buttons, which are
