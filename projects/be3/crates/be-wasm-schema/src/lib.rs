@@ -99,6 +99,43 @@ pub fn scrub(bytes: &mut [u8]) {
     std::hint::black_box(bytes);
 }
 
+/// Encoded bytes zeroed when they are dropped, wherever that is: what an answer carries, or the
+/// key of a map, written apart to be sorted. Read them through `Deref`; they are neither cloned nor shown.
+#[derive(Default, Eq, PartialEq)]
+pub struct ZeroedBytes(Vec<u8>);
+
+impl From<Vec<u8>> for ZeroedBytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
+impl std::ops::Deref for ZeroedBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for ZeroedBytes {
+    fn drop(&mut self) {
+        scrub(&mut self.0);
+        // And the spare capacity, which a buffer handed in may hold stale bytes in.
+        let spare = self.0.spare_capacity_mut();
+        // unsafe(memory)
+        unsafe { std::ptr::write_bytes(spare.as_mut_ptr(), 0, spare.len()) };
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        std::hint::black_box(&mut self.0);
+    }
+}
+
+impl std::fmt::Debug for ZeroedBytes {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} bytes", self.0.len())
+    }
+}
+
 /// Makes room in `buffer` for `more` bytes as `Vec::reserve` does, but by moving them into a
 /// buffer twice as big and zeroing the one left, so growing leaves no copy of what it held
 /// behind (an encoded secret).
