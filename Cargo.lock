@@ -3928,6 +3928,7 @@ dependencies = [
  "be-sdk-api",
  "be-sdk-root",
  "be-wasm-guest-abi",
+ "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-painter-testing",
  "be-wasm-password",

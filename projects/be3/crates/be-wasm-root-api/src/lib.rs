@@ -219,18 +219,11 @@ pub mod host {
         pub retry_at: Option<u64>,
     }
 
-    // Whether the person's changes are saved, how the block stack's sync stands, its accounts
-    // and adding one, as the stack's instance says (`be3:stack`), which defines them.
-
-    // The block stack as the person deals with it, as the stack's instance says it
-    // (`be3:stack`), which defines it.
-
-    /// The block stack failed and cannot go on as it is.
+    /// The host failed and cannot go on as it is.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CoreFailure {
-        /// What failed, in words. What deleting this device's copy of the
-        /// blocks loses is `saving.losing`.
+        /// What failed, in words.
         pub message: String,
     }
 
@@ -244,8 +237,7 @@ pub mod host {
         pub build: String,
     }
 
-    /// What the root is shown of the host itself, beside the block stack its instance shows
-    /// (`be3:stack`'s `core`).
+    /// What the root is shown of the host itself (`core`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HostView {
@@ -253,7 +245,7 @@ pub mod host {
         /// `seen`: never 0.
         pub generation: u64,
         /// The host's failure, while it has failed: the root shows it in
-        /// place of what the stack waits for.
+        /// place of what it runs.
         pub failure: Option<CoreFailure>,
         /// What the host is, as its About says it.
         pub about: AboutHost,
@@ -275,20 +267,19 @@ pub mod host {
         pub login_session: bool,
     }
 
-    /// What the person asked of the host itself, beside its block stack
-    /// (`ask-host`).
+    /// What the person asked of the host itself, (`ask-host`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
-        /// Start the block stack again after it failed.
+        /// Start the host again after it failed.
         Restart,
-        /// Delete this device's copy of the blocks, losing the changes not
-        /// saved, after it failed: the root asks the person first.
-        DeleteClientDatabase,
+        /// Delete what the host itself keeps on this device and start again,
+        /// after it failed: the root asks the person first.
+        DeleteHostState,
         /// Quit, after it failed.
         Exit,
         /// Close the host now: the root asked the person first about the
-        /// changes not saved yet (`saving`), as it does when its host asks to
+        /// changes not saved yet, as it does when its host asks to
         /// close (`close-asked`).
         Close,
         /// Open the host's inspector over its window, as its menu's Inspector
@@ -1049,32 +1040,18 @@ pub mod frames {
     }
 }
 
-/// What drive waits on of the block stack the root reaches, which the host asks
-/// the root for beside the frames (projects/be3/guides/running/drive.md's `busy`, `synced`
-/// and `offline`).
+/// How the root says what it runs stands, which the host asks it for beside the frames: what
+/// drive waits on (projects/be3/guides/running/drive.md's `busy`, `synced` and `offline`), and
+/// whether a close would lose anything.
 #[be_wasm_ops::interface(package = "be3:root", export)]
-pub mod stack_state {
+pub mod status {
     use be_wasm_host_types::InStep;
-    use be_wasm_schema::Schema;
 
-    /// Which block stack the root reaches, and what drive waits on of it.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct StackInStep {
-        /// Which change of it this is, which the next `in-step` call names as
-        /// `seen`: never 0.
-        pub generation: u64,
-        /// What the stack's instance the root reaches says (be3:stack's
-        /// `in-step`); none until the root reaches one.
-        pub instance: Option<InStep>,
-    }
-
-    pub trait StackState {
-        /// Which block stack the root reaches, and what drive waits on of its
-        /// instance's, once it differs from the generation `seen`, the root's own
-        /// counting: at once for any other generation, such as 0.
+    pub trait Status {
+        /// How what the root runs stands, once it differs from the generation `seen`, the
+        /// root's own counting: at once for any other generation, such as 0.
         #[standing]
-        async fn in_step(seen: u64) -> StackInStep;
+        async fn in_step(seen: u64) -> InStep;
     }
 }
 
@@ -1105,13 +1082,13 @@ pub mod paintings {
     }
 }
 
-/// What runs the root guest: its exports (`frames`, `input`, `paintings` and `stack-state`),
+/// What runs the root guest: its exports (`frames`, `input`, `paintings` and `status`),
 /// served by `guest`.
 pub fn executor<
     G: frames::exports::Guest
         + input::exports::Guest
         + paintings::exports::Guest
-        + stack_state::exports::Guest,
+        + status::exports::Guest,
 >(
     guest: G,
 ) -> ops::guest::Executor {
@@ -1127,7 +1104,7 @@ pub fn executor<
         if let Some(served) = paintings::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        stack_state::exports::dispatch(&guest, resources, &mut started).unwrap_or(
+        status::exports::dispatch(&guest, resources, &mut started).unwrap_or(
             ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
         )
     }))
@@ -1171,4 +1148,3 @@ pub use host::{
     PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
     ShownNotification, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
 };
-pub use stack_state::StackInStep;

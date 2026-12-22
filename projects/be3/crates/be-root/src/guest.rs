@@ -24,7 +24,7 @@ use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView,
     LockState, MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host,
-    input, paintings, stack_state,
+    input, paintings, status,
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
@@ -2755,10 +2755,9 @@ impl Root {
     }
 }
 
-impl stack_state::exports::Guest for Root {
-    /// Which block stack the root reaches and what drive waits on of its instance
-    /// (`be_sdk_root::stack::in_step`).
-    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
+impl status::exports::Guest for Root {
+    /// How the stack's instance the root reaches stands (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_host_types::InStep> {
         be_sdk_root::stack::in_step(seen)
     }
 }

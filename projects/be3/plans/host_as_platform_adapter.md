@@ -53,8 +53,6 @@ Where it stands:
   (`projects/be3/crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
   `src/root/page.rs`), and be-host keeps the platform alone (`src/host_platform.rs`).
-- be-host still knows about blocks in places: `be3:root`'s calls and types, the settings it
-  applies, app discovery, grants, and the crates it links. Step 32 lists them.
 
 ## What the host keeps, and what moved into the root
 
@@ -90,7 +88,7 @@ What be-host keeps:
   opening URLs, push and notifications, sound output as PCM, password checks (PAM),
   read-only statistics, and the platform's published interfaces.
 - Through `be3:root` to the root alone: the screen lock and its power actions, applying display
-  and input settings the root hands it as plain values (step 32), the clipboard, notices, file
+  and input settings the root hands it as plain values, the clipboard, notices, file
   dialogs, the fonts, the lifecycle.
 - The AccessKit platform adapters, fed the one tree the root publishes (`frame-done.accessibility`),
   with actions handed back to it (`input.act`).
@@ -309,38 +307,6 @@ Each step lands on its own.
    projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
    projects/be3/guides/testing_a_gui.md.
 
-32. **be-host knows no blocks.** Depends on step 10. What is left of the block stack in
-    be-host, which links none and reaches the one its root's instance runs:
-    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
-      is in its own terms, `StackStart`, which the root turns into the stack's, and what a host
-      and the stack both say, notices, lifecycle, in-step, window state and remap runs, is
-      be-wasm-host-types', the push asks' endpoints and payloads included, a shown
-      notification carries only bytes the root chose for a press to hand back, `opens`, a
-      kept thumbnail is offered as PNG, `offer-png`, and `open-page` opens every page one way,
-      the root opening no sign-in page in a login session, `host-view.login-session`):
-      `apply-settings` and `settings-writes` as the stack's settings layers, and the stack's
-      saving and sync in the host's view. The root works these out itself from what the host
-      offers in plain terms: the files shipped with it (step 39), the device's facts, pictures by surface,
-      push payloads as bytes, URLs to open.
-    - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
-      layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
-      `Document` and be-host-settings' writes, over be-block's `DisplaySettings` and
-      be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
-      to apply, in types of a crate that is no block crate; the host keeps on the device only what
-      it needs before the root runs.
-    - **Crates:** besides be-host's settings (above), be-host-desktop depends on be-block,
-      be-block-content and be-block-input, be-host-settings on be-block-content and
-      be-wasm-stack-api, be-wasm-root-host on
-      be-wasm-stack-api (the settings types). projects/be3/buck/layers.bzl's `HOST_PLATFORM`
-      already keeps the rest of be-host's platform crates off `HOST_PLATFORM_DENY`; these four
-      join it once clean.
-
-    Done when: be-host and the crates it links for the platform depend on no block, type,
-    server or stack crate, and `HOST_PLATFORM` names them all. Touches be-host,
-    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-grants,
-    be-host-settings, be-host-staged, be-host-stack, be-host-stack-instance, be-sdk-root,
-    be-root.
-
 35. **`be BLOCK host` on the root's path.** be-host-runtime is a second app runtime, native and
     outside any root, kept only for `be BLOCK host`, which runs an app's host component headless
     (projects/be3/guides/apps/runtime.md, Headless); only gem-hunt and the counter example have
@@ -353,12 +319,12 @@ Each step lands on its own.
 37. **Editor tests on the test host.** be-sdk-test (`BeuiTest`) fakes a host around one editor in
     process: a block store and session of its own (`src/store.rs`), fetches, sound and
     the link between devices, each a copy of what the stack's instance and be-sdk-root do, which
-    changes in the app protocol or the type protocol must keep in step. Once step 32 leaves the
-    block stack the instance's alone, measure an editor test on the test host instead: a bare
+    changes in the app protocol or the type protocol must keep in step. The block stack is
+    the instance's alone, so measure an editor test on the test host instead: a bare
     root (`SimHost`) embedding the one app, the stack's instance and its type modules, and
     be-server in memory, in rounds. If a test costs about what it does now, `BeuiTest` keeps its
     API and runs there, and the fakes go; if not, write down why in a decision and keep them.
-    Done when: one of the two. Depends on step 32. Touches be-sdk-test, be-sim-host, be-sdk-root.
+    Done when: one of the two. Touches be-sdk-test, be-sim-host, be-sdk-root.
 
 39. **No staged modules.** The host should know one module, the root it is started with, and the
     libraries that one links. Today it knows every app: be-host-staged reads their manifests, and

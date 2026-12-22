@@ -15,6 +15,7 @@ be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-painter-testing = { path = "../be-wasm-painter-testing" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }

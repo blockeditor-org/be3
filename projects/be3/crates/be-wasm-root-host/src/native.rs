@@ -220,7 +220,7 @@ impl Root {
     /// When the soonest sleep of the instances the root spawned to serve it between its passes
     /// (the block stack's) falls due (`Server::pending_sleeps_between_passes`): their own next
     /// due work, which drive's `synced` moves a stopped clock to, not to an editor's timer.
-    pub fn stack_due(&self) -> Option<std::time::Instant> {
+    pub fn guests_due(&self) -> Option<std::time::Instant> {
         self.core
             .sandbox
             .pending_sleeps_between_passes()
@@ -309,7 +309,7 @@ impl Root {
         self.core.ask_paintings()
     }
 
-    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// Asks the root how what it runs stands (`status.in-step`)
     /// once it differs from the generation `seen`, which it answers as it steps
     /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
     pub fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
@@ -317,7 +317,7 @@ impl Root {
     }
 
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
-    pub fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
+    pub fn take_in_step(&mut self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.core.take_in_step()
     }
 
