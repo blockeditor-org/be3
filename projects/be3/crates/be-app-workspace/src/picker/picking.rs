@@ -20,6 +20,8 @@ struct State {
     roots: RefCell<Option<(BlockList, BlockList)>>,
     trees: RefCell<HashMap<PickTree, HashMap<BlockQuery, BlockList>>>,
     next_ask: Cell<u64>,
+    /// Whether the menu has opened: its first place's name was known.
+    named: Cell<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +42,7 @@ impl Picker {
                 roots: RefCell::new(None),
                 trees: RefCell::new(HashMap::new()),
                 next_ask: Cell::new(0),
+                named: Cell::new(false),
             }),
             editor,
             held: create_signal(Some(Pick::new(request))),
@@ -64,11 +67,39 @@ impl Picker {
         create_memo(move || held.get())
     }
 
+    /// Whether the menu shows: once the place it adds to has a name to show, so it opens drawn
+    /// whole.
+    pub(crate) fn menu_open(&self) -> Memo<bool> {
+        let picker = *self;
+        create_memo(move || {
+            let held = picker.held.get();
+            held.is_some_and(|held| held.menu_open() && picker.named(held.place))
+        })
+    }
+
+    fn named(&self, place: Option<BlockParent>) -> bool {
+        let state = self.state.value();
+        if let Some(id) = place.and_then(BlockParent::block)
+            && !state.named.get()
+        {
+            state.named.set(self.watched(id).is_ok());
+            return state.named.get();
+        }
+        true
+    }
+
     pub(crate) fn types(&self) -> Rc<BlockCatalog> {
         self.editor.block_types()
     }
 
     pub(crate) fn info(&self, id: Uuid) -> Option<BlockInfo> {
+        self.watched(id)
+            .ok()
+            .and_then(|list| list.into_iter().next())
+            .or_else(|| self.editor.blocks().info(id))
+    }
+
+    fn watched(&self, id: Uuid) -> Ready<Vec<BlockInfo>> {
         let blocks = self.editor.blocks();
         let inner = self.state.value();
         let mut handles = inner.handles.borrow_mut();
@@ -76,9 +107,6 @@ impl Picker {
             .entry(id)
             .or_insert_with(|| blocks.watch(BlockQuery::Block(id)));
         list.read()
-            .ok()
-            .and_then(|list| list.into_iter().next())
-            .or_else(|| blocks.info(id))
     }
 
     fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
