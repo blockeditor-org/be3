@@ -1,7 +1,7 @@
 //! Space itself, built for the apps' platform alone.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -10,7 +10,7 @@ use std::{
 use be_lib_geometry::{Pos2, Vec2, pos2, vec2};
 use be_lib_layers::{Area, LayerId, LayerList, WindowLayers};
 use be_lib_ui_types::{
-    CursorIcon, Fonts,
+    CursorIcon, Fonts, Preferences,
     input::Timed,
     window::{WindowId, WindowReport, WindowRequest},
 };
@@ -31,6 +31,7 @@ use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFont
 use beui_layer_space::{Space, ViewTarget};
 use beui_renderer_wgpu::present::GpuSetup;
 use beui_runner::{Incoming, Layer, LayerView, Units};
+use beui_types::PreferenceSource;
 
 use crate::SURFACE;
 
@@ -48,7 +49,8 @@ struct State {
     surface: RefCell<OwnSurface>,
     /// What it draws with, once its first frame asked its host whether it draws.
     gpu: RefCell<Option<(wgpu::Device, wgpu::Queue)>>,
-    started: Cell<bool>,
+    /// Whose fonts and preferences what Space draws of its own is in, once it has started.
+    context: RefCell<Option<Context>>,
     /// The instant its host's frame clock's zero is at.
     epoch: Instant,
     /// What came in since the last frame, for Space to point its panels with.
@@ -107,7 +109,7 @@ impl Root {
             space: RefCell::new(Space::new()),
             surface: RefCell::new(OwnSurface::new(SURFACE, (1, 1))),
             gpu: RefCell::default(),
-            started: Cell::new(false),
+            context: RefCell::default(),
             epoch: Instant::now(),
             incoming: RefCell::default(),
             windows: RefCell::new(vec![Window::new(WindowId::MAIN, vec2(1.0, 1.0))]),
@@ -119,7 +121,7 @@ impl Root {
 
     /// Sets Space up with its host's device and fonts, and starts hearing the compositor.
     async fn start(&self) -> Result<(), String> {
-        if self.0.started.replace(true) {
+        if self.0.context.borrow().is_some() {
             return Ok(());
         }
         let waker = self.0.waker.clone();
@@ -146,10 +148,24 @@ impl Root {
             let data = FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index);
             (face.role, data)
         }));
-        setup.provide(Context::new(SkrifaFonts::new(FontLibrary::new(fonts))));
+        let context = Context::new(SkrifaFonts::new(FontLibrary::new(fonts)));
+        setup.provide(context.clone());
         self.0.space.borrow_mut().setup(&setup);
+        *self.0.context.borrow_mut() = Some(context);
         spawn(self.clone().hear_pictures());
         Ok(())
+    }
+
+    /// Follows the person's preferences, which the host encodes unless they are the defaults.
+    fn prefer(&self, preferences: &[u8]) {
+        let preferences = match preferences.is_empty() {
+            true => Preferences::default(),
+            false => be_wasm_ops::decode(preferences)
+                .expect("the host hands the root be-sdk-api's preferences, encoded"),
+        };
+        if let Some(context) = &*self.0.context.borrow() {
+            context.set_preference_layer(PreferenceSource::System, preferences.into());
+        }
     }
 
     /// Hears each change of the compositor's pictures, for its life.
@@ -352,6 +368,7 @@ impl Root {
 
     async fn frame(&self, request: FrameRequest) -> Result<FrameDone, String> {
         self.start().await?;
+        self.prefer(&request.preferences);
         let WindowSize {
             width,
             height,

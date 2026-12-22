@@ -1,6 +1,5 @@
 use be_lib_window_system::app::{Setup, Waker};
 use beui_core::context::Context;
-use beui_core::display::Layer;
 use beui_core::painter::Shape;
 use beui_core::painting::{self, Punches};
 use beui_font_skrifa::SkrifaFonts;
@@ -31,16 +30,17 @@ fn the_chrome_of_a_near_panel_draws_its_icons_at_the_panel_s_raster() {
         .find(|output| output.id == near)
         .expect("the near panel has chrome");
     let panel = space.panel(near).expect("the near panel is open");
+    let points = chrome::DENSITY / panel.chrome.scale;
     assert_eq!(
         chrome.pixels_per_point,
-        scale / (panel.metres_per_point * crate::panel::POINTS_PER_METRE),
+        scale / (panel.metres_per_point * points),
         "the chrome is drawn at as many pixels per metre as its window"
     );
     let icons: Vec<f32> = chrome
-        .layers
+        .shapes()
         .iter()
-        .filter_map(|layer| match layer {
-            Layer::Shape(Shape::Text { galley, .. }) => Some(galley.pixels_per_point()),
+        .filter_map(|shape| match shape {
+            Shape::Text { galley, .. } => Some(galley.pixels_per_point()),
             _ => None,
         })
         .collect();
@@ -69,10 +69,7 @@ fn the_chrome_of_a_near_panel_draws_its_icons_at_the_panel_s_raster() {
         Punches::Shown,
     )
     .expect("the chrome paints")
-    .cropped(
-        [pill.min.x, pill.min.y, pill.max.x, pill.max.y]
-            .map(|metres| metres * crate::panel::POINTS_PER_METRE),
-    );
+    .cropped([pill.min.x, pill.min.y, pill.max.x, pill.max.y].map(|metres| metres * points));
     beui_paint_snapshot::assert_painting(
         "the_chrome_of_a_near_panel_draws_its_icons_at_the_panel_s_raster",
         painting,
