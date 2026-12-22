@@ -1105,9 +1105,8 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// Why nothing the root and its apps would draw on has a device.
 const NO_RENDERER: &str = "the window has no GPU renderer";
 
-/// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
-/// found as be-host finds every app's, draw on, waking the host whenever it has something to
-/// step for. A window with no GPU renderer (`BEUI_RENDERER=none`) has no device to give: the root
+/// Starts the module `root` as the root on the window's device, which it and what it spawns draw
+/// on, waking the host whenever it has something to step for. A window with no GPU renderer (`BEUI_RENDERER=none`) has no device to give: the root
 /// and its apps are told they have none, draw nothing and show nothing, and still paint what
 /// drive's `paint` asks of them.
 ///
