@@ -60,11 +60,6 @@ pub(super) fn AppearanceSection(
     });
     let keyboard_row = settings.row(&keyboard);
     let set_keyboard = settings.setter(&keyboard);
-    let pen = DisplaySettings::canvas_pen_setting();
-    let pen_row = settings.row(&pen);
-    let set_pen = settings.setter(&pen);
-    let effective = settings.effective();
-    let pen_draws = create_memo(move || effective.with(DisplaySettings::canvas_pen));
     view! {
         <SettingsSection title="Appearance">
             <LayeredSettingsRow
@@ -173,22 +168,6 @@ pub(super) fn AppearanceSection(
                         @test_id={"display.keyboard"}
                     />
                 </ListItem>
-            </LayeredSettingsRow>
-            <LayeredSettingsRow
-                setting={pen_row}
-                label="Draw with a pen"
-                description="On a canvas with no tool chosen, a pen draws at once, and a finger or a mouse selects."
-                separated=true
-                compact=true
-                locked={read_only}
-                id={"display.canvas-pen".to_owned()}
-            >
-                <Switch
-                    on={Binding::new(pen_draws, move |on: bool| set_pen.call(Some(on)))}
-                    label="Draw with a pen"
-                    disabled={read_only}
-                    @test_id={"display.canvas-pen"}
-                />
             </LayeredSettingsRow>
         </SettingsSection>
     }

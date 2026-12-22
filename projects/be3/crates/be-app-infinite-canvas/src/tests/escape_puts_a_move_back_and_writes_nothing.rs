@@ -5,6 +5,7 @@ use be_sdk_beui::beui::{Modifiers, PenPhase, PointerButton};
 fn escape_puts_a_move_back_and_writes_nothing() {
     let shape = card();
     let mut mover = editor(std::slice::from_ref(&shape));
+    mover.click("infinite-canvas.dock.tool.Select");
     let item = format!("infinite-canvas.entity.{}", shape.id);
     let resting = mover.rect_of(&item);
     mover.store().take_written(None);
