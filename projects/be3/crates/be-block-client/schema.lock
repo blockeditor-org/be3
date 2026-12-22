@@ -95,6 +95,8 @@ struct JournalHead
   2 base
   3 order
   4 base_here
+  5 own
+  6 run
 
 enum KeptChange
   1 AddChild

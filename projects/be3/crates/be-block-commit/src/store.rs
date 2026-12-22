@@ -92,8 +92,7 @@ impl<S: ObjectStore> CommitStore<S> {
 
     fn ordered_by(&self, commit: &Commit) -> Result<Option<Ordered>, StoreError> {
         if let Some(sealed) = commit.sealed_through
-            && sealed.offline.is_none()
-            && sealed.run.order.is_some()
+            && !sealed.offline
         {
             let on = commit.parents.first().copied();
             let from = match (commit.ordered, on.map(|on| self.known(on)).transpose()?) {
@@ -294,16 +293,19 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(found)
     }
 
-    /// The seal of the order a device numbered offline that `head`'s history holds the most of,
-    /// among those made on `base` itself that `wanted` takes. A device numbers afresh each time
-    /// it leaves the server's order, so its numbers count only on the commit they started from:
-    /// what lies past `base` is not walked.
+    /// The seal of the order `order` a device numbered offline that `head`'s history holds the
+    /// most of, among those made on `base` itself that `wanted` takes; none of no order. What
+    /// lies past `base` is not walked.
     pub fn sealed_offline_on(
         &self,
         head: CommitId,
         base: Option<CommitId>,
-        wanted: impl Fn(u64, &SealedThrough) -> bool,
+        order: Option<u64>,
+        wanted: impl Fn(&SealedThrough) -> bool,
     ) -> Result<Option<(CommitId, SealedThrough)>, StoreError> {
+        let Some(order) = order else {
+            return Ok(None);
+        };
         let mut found: Option<(CommitId, SealedThrough)> = None;
         let mut seen = HashSet::new();
         let mut queue = VecDeque::from([head]);
@@ -316,9 +318,10 @@ impl<S: ObjectStore> CommitStore<S> {
             };
             // Its other parent, if any, is a stash it keeps.
             if let Some(sealed) = commit.sealed_through
-                && let Some(by) = sealed.offline
+                && sealed.offline
+                && sealed.run.order == order
                 && commit.parents.first().copied() == base
-                && wanted(by, &sealed)
+                && wanted(&sealed)
                 && found.is_none_or(|(_, held)| held.sequence < sealed.sequence)
             {
                 found = Some((id, sealed));
@@ -396,10 +399,8 @@ impl<S: ObjectStore> CommitStore<S> {
             });
             let parents = commit.map(|commit| commit.parents).unwrap_or_default();
             let order = ordered.map(|ordered| ordered.count());
-            if let Some(ordered) = ordered
-                && let Some(name) = ordered.run.order
-            {
-                history.holds_through(name, ordered.count());
+            if let Some(ordered) = ordered {
+                history.holds_through(ordered.run.order, ordered.count());
             }
             history
                 .below
@@ -454,7 +455,7 @@ impl History {
 
     /// Whether it holds as much of the order `sealed` counts as `sealed` does.
     fn reaches(&self, sealed: &Ordered) -> bool {
-        let held = sealed.run.order.and_then(|order| self.orders.get(&order));
+        let held = self.orders.get(&sealed.run.order);
         held.is_some_and(|held| sealed.count() <= *held)
     }
 

@@ -423,6 +423,9 @@ pub fn restore(
     // A history cursor read before the backup names changes the restored database may number
     // again: it names another instance now, so is answered whole.
     restored.execute("UPDATE database_instance SET id = randomblob(16)", [])?;
+    // And each journal's order numbers other entries now than those a device may have heard since
+    // the backup: it has another name (`Run::order`), so no seal of those counts here.
+    restored.execute("UPDATE block_journals SET run_order = random()", [])?;
     let referenced = referenced_objects(&restored)?;
     drop(restored);
     for hash in &referenced {

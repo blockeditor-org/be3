@@ -105,6 +105,12 @@ pub(crate) enum Effect {
         epoch: u64,
         journal: JournalStart,
     },
+    /// Opens this replica again on the server's journal (`host.rejoin`).
+    Rejoin {
+        replica: ReplicaId,
+        /// The opening that asked it (`Opened::epoch`).
+        epoch: u64,
+    },
     Release {
         replica: ReplicaId,
     },

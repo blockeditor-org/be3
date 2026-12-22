@@ -50,7 +50,7 @@ async fn a_trim_that_starts_the_order_over_marks_the_journal_lost_whoever_made_i
 
     let started_over = JournalSeal {
         run: Run {
-            order: Some(9),
+            order: 9,
             number: 1,
         },
         ..of_build(base(first.0, 1))

@@ -1358,16 +1358,6 @@ impl<S: ObjectStore> Peer<S> {
             .unwrap_or_default())
     }
 
-    /// `run` with its order named among those of every database the server had: a server put
-    /// back from a backup numbers again what a device away may hold a seal of.
-    pub fn run_named(&self, run: be_block_commit::Run) -> be_block_commit::Run {
-        let database = self.database.lock().unwrap().unwrap_or_default();
-        be_block_commit::Run {
-            order: run.order.map(|order| order ^ database.as_u64_pair().0),
-            ..run
-        }
-    }
-
     fn persist_session(&self) -> Result<(), ClientError> {
         let (role, kind) = *self.session.lock().unwrap();
         Ok(self.refs.set_session(Session {

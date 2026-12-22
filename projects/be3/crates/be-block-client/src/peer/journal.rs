@@ -54,16 +54,22 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.append_journal(block, tag, vec![entry])?)
     }
 
-    /// Seals `base`'s state and starts this device's journal from it, keeping what came after
-    /// it.
+    /// The run the order of a block with no journal starts in (`Run::first`).
+    pub fn first_run(&self) -> be_block_commit::Run {
+        self.refs.first_run()
+    }
+
+    /// Seals `base`'s state and starts this device's journal from it, in `run`, keeping what
+    /// came after it.
     pub async fn rebase_journal(
         &self,
         block: Uuid,
         tag: Hash,
+        run: be_block_commit::Run,
         base: JournalBase,
     ) -> Result<(), ClientError> {
         let base = self.sealed_base(block, base).await?;
-        Ok(self.refs.rebase_journal(block, tag, base)?)
+        Ok(self.refs.rebase_journal(block, tag, run, base)?)
     }
 
     async fn sealed_base(
@@ -305,6 +311,17 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.base_numbered_here(block)
     }
 
+    /// The name of the order this device numbers `block`'s entries in while offline, if it has
+    /// one: what a seal of it says it counts (`SealedThrough::offline`).
+    pub fn own_order(&self, block: Uuid) -> Option<u64> {
+        self.refs.own_order(block)
+    }
+
+    /// `own_order`, named now if it has no name, for a seal of it.
+    pub fn name_own_order(&self, block: Uuid) -> Result<u64, ClientError> {
+        Ok(self.refs.name_own_order(block)?)
+    }
+
     /// This device's journal of `block`, opened.
     pub fn local_journal(&self, block: Uuid) -> Result<Option<Journal>, ClientError> {
         self.refs
@@ -336,6 +353,7 @@ impl<S: ObjectStore> Peer<S> {
         };
         Ok(Journal {
             tag: journal.tag,
+            run: journal.run,
             lost: journal.lost,
             base: JournalBase {
                 state: open(&journal.base.state)?,

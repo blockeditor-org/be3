@@ -35,7 +35,7 @@ fn a_seal_answered_before_the_host_noted_the_session_ended_takes_none_of_this_de
     sim.commits
         .get_mut(&elsewhere)
         .expect("stored")
-        .sealed_through = Some((numbered + 1, 0));
+        .sealed_through = Some((numbered + 1, FIRST));
 
     sim.offline_submits = true;
     sim.operate(0, 1, Counter::add(20));

@@ -894,7 +894,7 @@ pub(crate) enum Replayed {
     Sealed {
         commit: CommitId,
         through: u64,
-        run: u64,
+        run: be_block_commit::Run,
         on: Option<CommitId>,
         state: Option<Vec<u8>>,
     },
@@ -3148,7 +3148,7 @@ impl<H: Host> Replicas<H> {
         let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
         let tag = self.modules.tag(content_type)?;
-        let (journal, journal_kept, head, sealed_head) = openable(
+        let (journal, starts_over, journal_kept, head, sealed_head) = openable(
             peer,
             block,
             tag,
@@ -3265,6 +3265,8 @@ impl<H: Host> Replicas<H> {
             head,
             session: session.clone(),
             journal,
+            starts_over,
+            first_run: peer.first_run(),
             journal_kept,
             commits_kept: kept.0,
             refused_commits: kept.1,
@@ -3669,7 +3671,7 @@ impl<H: Host> Replicas<H> {
         open.session = session.clone();
         let tag = open.tag;
         let gone = self.gone.get(&open.block).copied();
-        let (journal, journal_kept, head, sealed_head) =
+        let (journal, starts_over, journal_kept, head, sealed_head) =
             openable(peer, open.block, tag, gone, loads);
         open.heard_through = journal_through(journal.as_ref());
         // After `mirror` made this device's journal the join's: they go on from it there too.
@@ -3718,6 +3720,8 @@ impl<H: Host> Replicas<H> {
             head,
             session,
             journal,
+            starts_over,
+            first_run: peer.first_run(),
             journal_kept,
             commits_kept: commits_kept.0,
             refused_commits: commits_kept.1,
@@ -5677,10 +5681,11 @@ impl<H: Host> Replicas<H> {
                         {
                             return self.wait_for_key(peer, *block, key, event.clone());
                         }
-                        // The replica reads the seal's content without its session's state.
+                        // Without it the replica cannot follow the order on from the seal: it
+                        // joins again, and opens on the journal once it reads.
                         Err(error) => {
                             H::record(shared, error);
-                            Some(Vec::new())
+                            return self.rejoin_block((peer, shared), *block);
                         }
                     },
                     None => state.clone(),
@@ -5714,7 +5719,7 @@ impl<H: Host> Replicas<H> {
                 let (heard_through, joining) = (open.heard_through, open.joining);
                 open.note(now, || {
                     format!(
-                        "sealed {commit} through {through} in run {run} (heard through \
+                        "sealed {commit} through {through} in run {run:?} (heard through \
                          {heard_through:?}{})",
                         if joining { ", joining" } else { "" }
                     )
@@ -6836,6 +6841,7 @@ impl<H: Host> Replicas<H> {
             };
             open.resent();
             let kept = kept_commits(peer, open.block);
+            let (journal, starts_over) = replayable(journal, tag, head);
             let opening = Opening {
                 block: open.block,
                 content_type: open.content_type,
@@ -6857,12 +6863,12 @@ impl<H: Host> Replicas<H> {
                 head,
                 session: open.session.clone(),
                 // A module restarted offline replays this device's journal, nothing lost.
-                journal: journal
-                    .map(|journal| replayable(journal, tag, head))
-                    .map(|journal| be_block_protocol::Journal {
-                        lost: false,
-                        ..journal
-                    }),
+                journal: journal.map(|journal| be_block_protocol::Journal {
+                    lost: false,
+                    ..journal
+                }),
+                starts_over,
+                first_run: peer.first_run(),
                 journal_kept,
                 commits_kept: kept.0,
                 refused_commits: kept.1,
@@ -7476,14 +7482,13 @@ impl<H: Host> Replicas<H> {
         replica: ReplicaId,
         call: Call,
     ) -> bool {
-        let Some((block, content_type, tag, made_up, made_up_by, joining, reach)) =
+        let Some((block, content_type, tag, made_up, joining, reach)) =
             self.open.get(&replica).map(|open| {
                 (
                     open.block,
                     open.content_type,
                     be_lib_parts::Hash::from_bytes(open.tag.0),
                     open.made_up,
-                    open.made_up.then_some(open.origin),
                     open.joining,
                     Arc::clone(&open.reach),
                 )
@@ -7642,7 +7647,7 @@ impl<H: Host> Replicas<H> {
                         return false;
                     }
                 };
-                if let Err(error) = peer.rebase_journal(block, tag, base.clone()).await {
+                if let Err(error) = peer.rebase_journal(block, tag, run, base.clone()).await {
                     if !unreachable(&error) {
                         H::record(shared, error);
                     }
@@ -7659,6 +7664,18 @@ impl<H: Host> Replicas<H> {
                         Ok(())
                     };
                     self.relay(shared, Ok(trimmed));
+                }
+                false
+            }
+            Call::Rejoin { reply, epoch } => {
+                self.acknowledge(module, reply);
+                // One asked by an earlier opening was answered by the one after it.
+                if self
+                    .open
+                    .get(&replica)
+                    .is_some_and(|open| open.epoch == epoch)
+                {
+                    self.rejoin_block((peer, shared), block);
                 }
                 false
             }
@@ -7890,12 +7907,15 @@ impl<H: Host> Replicas<H> {
                     return false;
                 }
                 // A base must never name a part without its objects: the server would let them go.
-                let (run, through) = (journal.run, journal.base.sequence);
+                let (run, through) = (journal.run, journal.sequence);
                 let listed = |journal: be_sdk_type_api::JournalStart| {
                     Ok::<_, ClientError>((journal.run, journal_base(peer, journal)?))
                 };
                 let bases = listed(journal)
                     .and_then(|journal| Ok((journal, numbered.map(listed).transpose()?)));
+                let seals = counts
+                    .then(|| sealed_in(peer, block, made_up, through, run))
+                    .transpose();
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
@@ -7908,7 +7928,6 @@ impl<H: Host> Replicas<H> {
                     open.publishing += 1;
                 }
                 let local = made_up || self.keeping || !peer.pending_commits(block).is_empty();
-                let seals = counts.then(|| sealed_in(peer, block, made_up_by, through, run));
                 // The server's journal starts from a seal of its session as the seal wins the
                 // head. One made in a session the host made up starts it only where the server
                 // numbered every entry it holds (the connection dropped before the holder sealed
@@ -7932,9 +7951,10 @@ impl<H: Host> Replicas<H> {
                 });
                 // A merge holds the order this opening is in, and commits that wait by
                 // themselves. One an earlier opening asked for may be of an order made up here.
-                let journaled = match seals {
-                    Some(seals) => bases.is_ok() && seals.offline.is_none(),
-                    None => current && !made_up,
+                let journaled = match &seals {
+                    Ok(Some(seals)) => bases.is_ok() && !seals.offline,
+                    Ok(None) => current && !made_up,
+                    Err(_) => false,
                 };
                 // A bookmark asked of this opening goes on its own seal.
                 let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
@@ -7973,7 +7993,7 @@ impl<H: Host> Replicas<H> {
                         expected,
                     )
                     .described(content.references, content.derived)
-                    .sealed_through(seals)
+                    .sealed_through(seals.as_ref().ok().copied().flatten())
                     .journaled(journaled)
                     .seals_journal(seals_journal);
                     if let Some(merging) = merging {
@@ -7982,7 +8002,7 @@ impl<H: Host> Replicas<H> {
                     if let Some(label) = &bookmark {
                         write = write.bookmark(label);
                     }
-                    let (reached, base) = match bases {
+                    let (reached, base) = match seals.and(bases) {
                         Ok(((_, base), _)) => {
                             let reached =
                                 reach::reaches_all(&reach, &peer, block, &content.parts).await;
@@ -8040,7 +8060,7 @@ impl<H: Host> Replicas<H> {
                         Saved::Published(head) | Saved::Kept(head) | Saved::Unchanged(head),
                     )) = saved
                     {
-                        match peer.rebase_journal(block, tag, base(head)).await {
+                        match peer.rebase_journal(block, tag, run, base(head)).await {
                             Err(error) if !unreachable(&error) => H::record(&shared, error),
                             _ => {}
                         }
@@ -8098,12 +8118,19 @@ impl<H: Host> Replicas<H> {
                     open.publishing += 1;
                 }
                 let sealed = sealed_through
-                    .map(|through| sealed_in(peer, block, made_up_by, through, run));
+                    .map(|through| sealed_in(peer, block, made_up, through, run))
+                    .transpose();
                 let peer = Arc::clone(peer);
                 self.answer_later(replica, module, async move {
+                    let reached = match sealed {
+                        Ok(sealed) => reach::reaches_all(&reach, &peer, block, &content.parts)
+                            .await
+                            .map(|reached| reached.then_some(sealed)),
+                        Err(error) => Err(error),
+                    };
                     let stashed =
-                        match reach::reaches_all(&reach, &peer, block, &content.parts).await {
-                            Ok(true) => {
+                        match reached {
+                            Ok(Some(sealed)) => {
                                 let write = Write::encoded(
                                     content_type,
                                     be_lib_parts::written_parts(&content.bytes, &content.parts),
@@ -8115,7 +8142,7 @@ impl<H: Host> Replicas<H> {
                                     .await
                                     .map_err(|error| error.to_string())
                             }
-                            Ok(false) => Err(OUTSIDE_REACH.to_owned()),
+                            Ok(None) => Err(OUTSIDE_REACH.to_owned()),
                             Err(error) => Err(error.to_string()),
                         };
                     (Answered::Stash(reply, stashed), None)
@@ -8161,8 +8188,8 @@ impl<H: Host> Replicas<H> {
                             None => sealed_here(
                                 &peer,
                                 block,
-                                made_up_by,
-                                (local, on, sealed, peer.run_named(run)),
+                                made_up,
+                                (local, on, sealed, run),
                                 resumed,
                             ),
                         }
@@ -8289,22 +8316,29 @@ fn numbered_here<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) ->
 }
 
 /// Where a seal of `block` through `sequence` stands in its order, made in a session the host
-/// made up by the replica whose origin is `made_up_by`, or in the server's. A made-up session numbers on
+/// made up (`made_up`) or in the server's. A made-up session numbers on
 /// from the server's order its device kept: a seal of only what the server numbered counts the
 /// server's order, and a journal the server answers later is found to reach it (`journal_for`),
 /// rather than merged with it as a head holding none of its entries.
 pub(crate) fn sealed_in<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
-    made_up_by: Option<u64>,
+    made_up: bool,
     sequence: u64,
     run: be_block_commit::Run,
-) -> be_block_commit::SealedThrough {
-    be_block_commit::SealedThrough {
+) -> Result<be_block_commit::SealedThrough, ClientError> {
+    let offline = made_up && !server_numbered(peer, block, sequence);
+    Ok(be_block_commit::SealedThrough {
+        run: match offline {
+            true => be_block_commit::Run {
+                order: peer.name_own_order(block)?,
+                ..run
+            },
+            false => run,
+        },
         sequence,
-        offline: made_up_by.filter(|_| !server_numbered(peer, block, sequence)),
-        run: peer.run_named(run),
-    }
+        offline,
+    })
 }
 
 /// Whether this device's journal of `block` holds every entry of its order past its base through
@@ -8568,19 +8602,15 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
         });
     };
     // A seal of another run of the order counts its sequences there.
-    let run = run_of(peer, &journal.base);
+    let run = journal.run;
     let commits = peer.commits();
-    let own = |by: u64| {
-        journal
-            .entries
-            .iter()
-            .any(|entry| entry.received.is_none() && entry.origin == by)
-    };
+    // The server's journal holds none of what this device numbered.
+    let own = peer.own_order(block).filter(|_| !from_server);
     let last = journal_through(Some(&journal));
     // This device's order, sealed past all its journal holds: the journal has nothing to add.
     if commits
-        .sealed_offline_on(ahead, base, |by, seal| {
-            seal.run.number == run.number && own(by) && Some(seal.sequence) > last
+        .sealed_offline_on(ahead, base, own, |seal| {
+            seal.run.number == run.number && Some(seal.sequence) > last
         })?
         .is_some()
     {
@@ -8596,8 +8626,8 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     let sealed = match ordered {
         Some(sealed) => Some(sealed),
         None => commits
-            .sealed_offline_on(ahead, base, |by, seal| {
-                seal.run.number == run.number && seal.sequence > journal.base.sequence && own(by)
+            .sealed_offline_on(ahead, base, own, |seal| {
+                seal.run.number == run.number && seal.sequence > journal.base.sequence
             })?
             .map(|(seal, held)| (seal, held.sequence)),
     }
@@ -8607,16 +8637,6 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     }
     let sealed = sealed.map(|(commit, through)| be_sdk_type_api::SealedHead { commit, through });
     Ok((Some(journal), kept, base, sealed))
-}
-
-/// The run of the order a journal on `base` is in; of a base whose state does not read, one of no
-/// order known.
-fn run_of<S: be_block_store::ObjectStore>(
-    peer: &Peer<S>,
-    base: &be_block_protocol::JournalBase,
-) -> be_block_commit::Run {
-    let state = be_sdk_type_guest::wire::BaseState::decode(&base.state).unwrap_or_default();
-    peer.run_named(state.run())
 }
 
 /// Makes this device's copy of `block`'s order the server's journal as joining answered it, or
@@ -8640,8 +8660,8 @@ fn mirror<S: be_block_store::ObjectStore>(
     }
 }
 
-/// Whether this device's journal of `block` is `server`'s already: on the same base, holding
-/// the same entries.
+/// Whether this device's journal of `block` is `server`'s already: in the same run, on the same
+/// base, holding the same entries.
 fn kept_already<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
@@ -8657,6 +8677,7 @@ fn kept_already<S: be_block_store::ObjectStore>(
     !peer.base_numbered_here(block)
         && peer.sealed_journal(block).is_some_and(|kept| {
             kept.tag == server.tag
+                && kept.run == server.run
                 && kept.base.commit == server.base.commit
                 && kept.base.sequence == server.base.sequence
                 && numbered(&kept) == numbered(server)
@@ -8692,6 +8713,7 @@ fn mirror_afresh<S: be_block_store::ObjectStore>(
     let Some(mut mirror) = peer.sealed_journal(block) else {
         return Ok(());
     };
+    mirror.run = peer.first_run();
     mirror.base = be_block_protocol::JournalBase {
         commit: head,
         sequence: 0,
@@ -8725,15 +8747,18 @@ async fn started_from_mirror<S: be_block_store::ObjectStore>(
     {
         return None;
     }
-    let run = run_of(peer, &mirror.base);
-    peer
-        .trim_journal(block, tag, run, mirror.base)
+    // An order the server holds no journal of starts there, whatever this device's was.
+    let run = peer.first_run();
+    peer.trim_journal(block, tag, run, mirror.base)
         .await
         .ok()?
         .then_some(())?;
-    let mut sealed = peer.sealed_journal(block)?;
-    sealed.entries.clear();
-    Some(sealed)
+    let sealed = peer.sealed_journal(block)?;
+    Some(be_block_protocol::Journal {
+        run,
+        entries: Vec::new(),
+        ..sealed
+    })
 }
 
 /// Fetches `head`'s history, so `journal_for` can tell a seal of the journal from a head to
@@ -8757,12 +8782,12 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
 /// once it applied as far. It then asks again, and merges what the head holds past the seal from
 /// there: merged from `local`, what both hold would count twice.
 ///
-/// In a session made up here, `made_up_by`, the server's numbers end where this device's begin:
+/// In a session made up here, `made_up`, the server's numbers end where this device's begin:
 /// a seal past there holds entries this replica never hears, and none of its own of those numbers.
 fn sealed_here<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
-    made_up_by: Option<u64>,
+    made_up: bool,
     (local, on, sealed, run): (Option<CommitId>, Option<CommitId>, u64, be_block_commit::Run),
     resume: be_block_session::Resume,
 ) -> Result<be_block_session::Resume, ClientError> {
@@ -8772,9 +8797,9 @@ fn sealed_here<S: be_block_store::ObjectStore>(
         Resume::Merge { base, ours, theirs } if base == Some(ours) => theirs,
         resume => return Ok(resume),
     };
-    let reach = match made_up_by {
-        None => Some(u64::MAX),
-        Some(_) => server_reach(peer, block),
+    let reach = match made_up {
+        false => Some(u64::MAX),
+        true => server_reach(peer, block),
     };
     let ordered = match reach {
         Some(reach) => peer.commits().sealed_on(head, on, run, |through| {
@@ -8789,20 +8814,12 @@ fn sealed_here<S: be_block_store::ObjectStore>(
             numbered_here: false,
         });
     }
-    let Some(made_up_by) = made_up_by else {
+    if !made_up {
         return Ok(resume);
-    };
-    // One of an earlier session made up on the same commit counts numbers the server's order
-    // may have used since: only this device's own entry of the number is what it holds.
-    let journal = peer.sealed_journal(block);
-    let own = |sequence| {
-        journal.iter().any(|journal| {
-            let mut entries = journal.entries.iter();
-            entries.any(|entry| entry.sequence == sequence && entry.received.is_none())
-        })
-    };
-    let numbered_here = peer.commits().sealed_offline_on(head, local, |by, seal| {
-        by == made_up_by && seal.run.number == run.number && seal.sequence > sealed && own(seal.sequence)
+    }
+    let own = peer.own_order(block);
+    let numbered_here = peer.commits().sealed_offline_on(head, local, own, |seal| {
+        seal.run.number == run.number && seal.sequence > sealed
     })?;
     Ok(match numbered_here {
         Some((commit, seal)) => Resume::Sealed {
@@ -9013,70 +9030,85 @@ fn needs(journal: &be_block_protocol::Journal, commit: CommitId) -> bool {
 
 /// What `loads` opens a replica on once a load of `block` found the commit `gone` gone for good:
 /// a journal that needs it is opened without its entries on the head, as one of other formats
-/// is, and the replica tells the edits they made are lost. As they are otherwise.
+/// is, and the replica tells the edits they made are lost. As they are otherwise. The second is
+/// `Opening::starts_over`.
 fn openable<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     tag: be_sdk_type_api::SessionTag,
     gone: Option<CommitId>,
     loads: Loads,
-) -> Loads {
+) -> (
+    Option<be_block_protocol::Journal>,
+    bool,
+    bool,
+    Option<CommitId>,
+    Option<be_sdk_type_api::SealedHead>,
+) {
     let (journal, kept, head, sealed_head) = loads;
     match (journal, gone) {
         (Some(journal), Some(commit)) if needs(&journal, commit) => {
             let head = opens_past(peer, block, gone).or(head);
-            (Some(emptied(journal, tag, head, true)), false, head, None)
+            (
+                Some(emptied(journal, tag, head)),
+                true,
+                false,
+                head,
+                None,
+            )
         }
         (journal, _) => {
             let head = match gone.is_some() && head == gone {
                 true => opens_past(peer, block, gone).or(head),
                 false => head,
             };
-            let journal = journal.map(|journal| replayable(journal, tag, head));
-            (journal, kept, head, sealed_head)
+            let (journal, starts_over) = replayable(journal, tag, head);
+            (journal, starts_over, kept, head, sealed_head)
         }
     }
 }
 
 /// An opened journal as a replica of this module takes it: as it is when the module wrote it;
-/// otherwise with none of its entries, which this build cannot read (`emptied`).
+/// otherwise with neither its entries nor its session's state, which this build cannot read
+/// (`emptied`), for its holder to start over (`Opening::starts_over`, the second).
 fn replayable(
-    journal: be_block_protocol::Journal,
+    journal: Option<be_block_protocol::Journal>,
     tag: be_sdk_type_api::SessionTag,
     head: Option<CommitId>,
-) -> be_block_protocol::Journal {
-    if journal.tag.as_bytes() == &tag.0 {
-        return journal;
+) -> (Option<be_block_protocol::Journal>, bool) {
+    match journal {
+        Some(journal) if journal.tag.as_bytes() != &tag.0 => {
+            (Some(emptied(journal, tag, head)), true)
+        }
+        journal => (journal, false),
     }
-    let drops = !journal.entries.is_empty();
-    emptied(journal, tag, head, drops)
 }
 
 /// `journal` with none of its entries, on `head` at the order's last number, as the build
-/// `tag`'s, so the replica follows the order on from there, in its run (and its holder starts
-/// the journal over when it is `lost`, `Journal::lost`).
+/// `tag`'s. Its holder starts it over there even when it held no entries: with the session's
+/// state gone the replica makes its identities anew, and what it typed under the order's name
+/// would land nowhere on a device that read that state.
 fn emptied(
     journal: be_block_protocol::Journal,
     tag: be_sdk_type_api::SessionTag,
     head: Option<CommitId>,
-    drops: bool,
 ) -> be_block_protocol::Journal {
     let last = journal
         .entries
         .last()
         .map_or(journal.base.sequence, |entry| entry.sequence);
-    // How often it started over stays, and whose edits it holds: the session state is what the
-    // head's content starts without. What it drops leaves the order without a name here, until
-    // its holder starts it over.
+    let drops = !journal.entries.is_empty();
+    // How often it restarted stays, and whose edits it holds: the session state is what the
+    // head's content starts without.
     let state = be_sdk_type_guest::wire::BaseState::decode(&journal.base.state).unwrap_or_default();
     let state = be_sdk_type_guest::wire::BaseState {
-        order: state.order.filter(|_| !drops),
         content: Vec::new(),
         part: None,
         ..state
     };
     be_block_protocol::Journal {
         tag: be_lib_parts::Hash::from_bytes(tag.0),
+        run: journal.run,
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: last,
@@ -9122,7 +9154,9 @@ fn journal_base<S: be_block_store::ObjectStore>(
         .map(be_lib_parts::PartRef::from)
         .collect();
     Ok(be_block_protocol::JournalBase {
+        commit: journal.commit,
+        sequence: journal.sequence,
+        state: journal.state,
         parts: peer.part_objects(&parts)?,
-        ..journal.base
     })
 }

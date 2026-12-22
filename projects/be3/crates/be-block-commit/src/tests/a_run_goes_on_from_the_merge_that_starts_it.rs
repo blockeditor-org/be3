@@ -15,20 +15,18 @@ fn a_run_goes_on_from_the_merge_that_starts_it() {
     let merge = store.put(KEY, &merge).unwrap();
     let next = Run {
         number: 1,
-        ..Run::FIRST
+        ..FIRST
     };
-    let first = sealed_in(&store, next, 4, None, &[merge]);
-    let second = sealed_in(&store, next, 6, None, &[first]);
+    let first = sealed_in(&store, next, 4, &[merge]);
+    let second = sealed_in(&store, next, 6, &[first]);
 
     for seal in [first, second] {
         let ordered = store.get(seal).unwrap().ordered.unwrap();
         assert_eq!((ordered.run, ordered.from), (next, Some(merge)));
     }
-    for (on, run) in [(Some(base), Run::FIRST), (Some(elsewhere), next)] {
+    for (on, run) in [(Some(base), FIRST), (Some(elsewhere), next)] {
         let found = store.sealed_on(merge, on, run, |_| true).unwrap();
         assert!(found.is_none_or(|(seal, _)| seal == stash), "{found:?}");
-        let offline = store.sealed_offline_on(merge, on, |_, _| true).unwrap();
-        assert_eq!(offline, None);
     }
     let found = store.sealed_on(second, Some(merge), next, |_| true);
     assert_eq!(found.unwrap(), Some((second, 6)));

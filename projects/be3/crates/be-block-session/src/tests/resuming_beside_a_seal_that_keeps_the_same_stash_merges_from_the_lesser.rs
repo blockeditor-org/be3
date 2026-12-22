@@ -17,9 +17,12 @@ fn resuming_beside_a_seal_that_keeps_the_same_stash_merges_from_the_lesser() {
             .with_parents(vec![base, stash])
             .with_kind(CommitKind::Merge)
             .with_sealed_through(Some(SealedThrough {
+                run: be_block_commit::Run {
+                    order: 0,
+                    number: 0,
+                },
                 sequence,
-                offline: None,
-                run: be_block_commit::Run::FIRST,
+                offline: false,
             }));
         commits.put(KEY, &commit).unwrap()
     };

@@ -3,12 +3,10 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct BaseState
-  1 order
-  2 content
-  3 part
-  4 origins
-  5 restarts
-  6 merges
+  1 content
+  2 part
+  3 origins
+  4 restarts
 
 newtype Caret
 

@@ -3,7 +3,7 @@
 //! between them, and relays what its connections send each other. The lease holder, derived from
 //! that order, seals with `Op::Publish`.
 
-use be_block_commit::CommitId;
+use be_block_commit::{CommitId, Run};
 use be_wasm_schema::Schema;
 
 use crate::{ClientId, JoinerChange, JournalEntry, MembershipEntry, SessionHost};
@@ -41,7 +41,7 @@ pub enum SessionEvent {
     Sealed {
         commit: CommitId,
         through: u64,
-        run: u64,
+        run: Run,
         /// The block's head now.
         head: CommitId,
         /// The head before; `commit` itself where the head did not move to it.

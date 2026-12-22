@@ -131,34 +131,36 @@ pub struct LogThrough {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
 #[schema(unfrozen)]
 pub struct SealedThrough {
-    pub sequence: u64,
-    /// The origin of the replica whose device numbered the order it counts, offline; none when
-    /// the server did. Its sequence counts in that device's order alone: another device numbers
-    /// other entries there.
-    pub offline: Option<u64>,
     /// The run of the order that `sequence` counts in.
     pub run: Run,
+    pub sequence: u64,
+    /// Whether a device numbered that order offline, rather than the server. Such an order has a
+    /// name of its own: another device, and the same one the next time it is offline, numbers
+    /// other entries.
+    pub offline: bool,
 }
 
-/// A run of a block's order. The order's name says which entries its numbers count: an order
+/// A run of an order of a block. The order's name says which entries its numbers count: an order
 /// started over without what an earlier one numbered (entries of other formats, or ones that no
 /// longer read) has a name of its own, and holds none of them. A later run of the same order
 /// holds everything numbered in the earlier ones, and what no number says: a head merged in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Run {
-    /// The order's name, as the server's journal of the block says it, of the database it is
-    /// numbered in; none where that is not known, and then nothing is held by number.
-    pub order: Option<u64>,
+    pub order: u64,
     pub number: u64,
 }
 
 impl Run {
-    /// The run a block's journal starts in as the server first numbers an entry of it.
-    pub const FIRST: Run = Run {
-        order: Some(0),
-        number: 0,
-    };
+    /// The run the server's order of a block starts in as it first numbers an entry of it, on
+    /// `database`: a server restored from a backup runs on another, and numbers again what a
+    /// device away may hold.
+    pub fn first(database: Uuid) -> Self {
+        Self {
+            order: database.as_u64_pair().0,
+            number: 0,
+        }
+    }
 }
 
 /// What a history holds of the order the server numbers (`Commit::ordered`). A seal of it
@@ -214,7 +216,7 @@ impl Commit {
     /// What this commit itself holds of the server's order, for a seal of it.
     pub fn sealed(&self) -> Option<Ordered> {
         self.sealed_through
-            .filter(|sealed| sealed.offline.is_none() && sealed.run.order.is_some())
+            .filter(|sealed| !sealed.offline)
             .and(self.ordered)
     }
 

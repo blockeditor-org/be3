@@ -213,7 +213,10 @@ host owes a replica (be-sdk-type-api documents each call):
   opening alone. Every replica hears what is numbered through
   `replica.sequenced`, in order, its own too. The host keeps what it hears in
   this device's journal, and opens a replica again (rejoining) when it fell
-  behind what the server sent.
+  behind what the server sent, or when it asks (`rejoin`): a replica that hears of a seal it
+  cannot place (of another order than its own, or one a replacement it applied is newer than),
+  or that gave up on what the journal names, cannot say what the order goes on from. It sends and
+  seals nothing until it is opened again, and asks again on a timer (`rejoins`).
 - **What the server holds.** `publish` answers `kept` for a commit sealed on this device alone
   (offline, or behind others in its outbox), `drained` says those commits
   reached the server, or with `refused` lists the commits it refused (set aside, or
@@ -650,8 +653,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   carries, so what the order numbers after the merge lands on those identities, edits not
   yet submitted included. What it hears of the order meanwhile waits
   (`awaits_heard_seal`). A merge the server cannot take is made again on its
-  timer, on the newest head. A merge starts a new run (`wire::BaseState::run`:
-  restarts and merges), so of two seals the later run's, or in one run the later number's,
+  timer, on the newest head. A merge starts a new run, as a restart does, so of two seals the later run's, or in one run the later number's,
   holds all the other does (projects/be3/decisions/a_merge_is_a_seal.md). A merge
   made offline over what the server numbered and what this device did starts the server's
   journal from the stash of the first (`publish`'s `numbered`). A
@@ -665,7 +667,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   view by what is on its way, which at worst has two replicas seal at once, and
   the server's compare-and-swap takes one. There is nothing to renew, and a
   replica whose holder left holds it from that entry with no claim of its own.
-  Each seal names its run of the order, so the server refuses a stale one, and the holder
+  Each seal says its run of the order, so the server refuses a stale one, and the holder
   makes it again from what it hears. `claim` (a
   terminal host's) asks the server to write a claim, which takes the lease at
   once. A trim with no new commit (`rebase-journal`: the last one out restarting
@@ -676,9 +678,10 @@ order: presence, channel messages and held layers. The rules an agent most needs
   the seal was made on and takes the seal as its head once it reached the seal's
   sequence. It reads the commits the journal's reloads name first (`journal_reload_commits`),
   and replays a restart and a replacement as applying them does. `replay` does the same for a reader outside the session. A journal
-  of another tag (**Formats** below) is handed over without its entries, at its last number, and
-  `lost` (`Journal::lost`, the one place a replica learns it), and the replica
-  reports them lost (`status.undo.lost-edits`); its holder starts the journal
+  of another tag (**Formats** below), or one that needs a commit gone for good, is handed over with
+  neither its entries nor its session state, at its last number (`opening.starts-over`), and
+  `lost` when it had entries (`Journal::lost`, the one place a replica learns it), which the replica
+  reports (`status.undo.lost-edits`); its holder starts the journal
   over (`start_over`), under a new name (projects/be3/guides/blocks/client.md, "Runs"), and
   submits nothing until it hears the journal starts there, as the trim would drop it. It trims again on
   each head it publishes and on a timer (`start_over_retry`), as a trim may be refused or lost. It reads the parts the journal names first, again on a timer while reads
@@ -686,7 +689,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   `JOURNAL_PART_TRIES` (about a minute) is given up, and a journal needing a
   part it gave up (its base's state, an operation's, a restart's state) opens
   the same way, on the commit with the journal's edits lost, rather than replay
-  without it.
+  without it. It asks to be opened again before it starts such an order over, as it may read by then.
 - **Formats.** A session and its journal carry the tag of the block's type (`type-info.tag`,
   `wire::session_tag`): a hash of the descriptors of its content, its operations, its session
   state (`LiveEdit::session_schema`) and the journal's own entries. A build replays the journals

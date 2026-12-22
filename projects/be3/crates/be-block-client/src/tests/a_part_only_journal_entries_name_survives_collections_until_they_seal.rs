@@ -33,6 +33,7 @@ async fn a_part_only_journal_entries_name_survives_collections_until_they_seal()
     // The edit naming the part, numbered past the journal's base before the host stops.
     let journal = Journal {
         tag: Hash::of(b"the text's module"),
+        run: laptop.first_run(),
         base: JournalBase {
             commit: head,
             sequence: 0,

@@ -16,6 +16,7 @@ fn replay_outside_a_session_refuses_a_journal_holding_a_restart() {
     };
     let journal = be_sdk_type_api::Journal {
         tag: Hash::of(b"a build"),
+        run: FIRST,
         base: be_sdk_type_api::JournalBase {
             commit: None,
             sequence: 0,

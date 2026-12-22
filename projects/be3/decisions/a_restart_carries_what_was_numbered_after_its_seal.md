@@ -17,7 +17,7 @@ Every replica holds the same entries and the same content at S, so all of them r
 content. No commit holds that content until the next seal, so the journal is not rebased at
 the restart. A replica opening on the journal replays the restart entry in the same way,
 whatever seal the journal starts from (a server that lost a seal's rebase keeps it on an
-earlier one): it reads the commit the entry names before it replays (`journal_restart_commits`),
+earlier one): it reads the commit the entry names before it replays (`journal_reload_commits`),
 and builds what the entries after T were made on from that commit and the state the entry
 carries (`replay_restart`).
 

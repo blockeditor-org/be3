@@ -145,9 +145,6 @@ pub struct Source {
     pub name: String,
     pub declared: Option<Vec<Uuid>>,
     pub start: Start,
-    /// Named, its types' formats are taken for others than they are, as a later build's may be.
-    #[cfg(test)]
-    pub formats: Option<&'static str>,
 }
 
 impl Source {
@@ -174,8 +171,6 @@ pub fn in_process<G: Guest + 'static>(name: impl Into<String>) -> Source {
         start: Box::new(move |wake, waiting| {
             Ok(Box::new(InProcess::<G>::start(wake, waiting)) as Boxed)
         }),
-        #[cfg(test)]
-        formats: None,
     }
 }
 
@@ -194,8 +189,6 @@ pub fn wasm(
             let channel = host.spawn(name.clone(), move |host| load(host), wake, waiting)?;
             Ok(Box::new(channel) as Boxed)
         }),
-        #[cfg(test)]
-        formats: None,
     }
 }
 
@@ -668,6 +661,14 @@ impl Modules {
         self.described.get(&content_type).copied()
     }
 
+    /// Takes the formats of every type described for those `named`, as a later build's may be.
+    #[cfg(test)]
+    pub(crate) fn take_formats_for(&mut self, named: &str) {
+        for tag in self.described.values_mut() {
+            *tag = SessionTag(*be_lib_parts::Hash::of(named.as_bytes()).as_bytes());
+        }
+    }
+
     /// The module's source's name: its app's id, which what the module writes in a block's
     /// signed log is signed as (`be_block_client::by_app`).
     pub fn name(&self, module: usize) -> &str {
@@ -744,14 +745,6 @@ impl Modules {
         let registered = !types.is_empty();
         for info in types {
             self.routes.insert(info.content_type, module);
-            #[cfg(test)]
-            let info = TypeInfo {
-                tag: match self.modules[module].source.formats {
-                    Some(other) => SessionTag(*be_lib_parts::Hash::of(other.as_bytes()).as_bytes()),
-                    None => info.tag,
-                },
-                ..info
-            };
             self.described.insert(info.content_type, info.tag);
             register(Kind {
                 content_type: info.content_type,

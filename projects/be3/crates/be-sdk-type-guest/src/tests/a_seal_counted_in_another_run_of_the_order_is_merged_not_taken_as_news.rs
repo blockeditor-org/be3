@@ -30,7 +30,7 @@ fn a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news() {
     let through = sim.order.sequence + 1;
     let stored = sim.commits.get_mut(&elsewhere).expect("stored");
     assert_eq!(stored.parents, [on]);
-    stored.sealed_through = Some((through, 1));
+    stored.sealed_through = Some((through, Run { number: 1, ..FIRST }));
     sim.quiet = false;
     sim.moved(elsewhere, None);
     sim.settle();

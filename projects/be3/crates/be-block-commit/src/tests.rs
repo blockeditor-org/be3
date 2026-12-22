@@ -63,6 +63,12 @@ fn commit(
         .unwrap()
 }
 
+/// The run a block's order starts in on the server of these tests.
+const FIRST: Run = Run {
+    order: 0,
+    number: 0,
+};
+
 /// A commit on `parents` holding the server's order through `sequence`, keeping any parent past
 /// the first as a session's seal does a stash.
 fn sealed(store: &CommitStore<MemoryStore>, sequence: u64, parents: &[CommitId]) -> CommitId {
@@ -76,28 +82,44 @@ fn sealed_by(
     offline: Option<u64>,
     parents: &[CommitId],
 ) -> CommitId {
-    sealed_in(store, Run::FIRST, sequence, offline, parents)
+    let run = Run {
+        order: offline.unwrap_or(FIRST.order),
+        number: 0,
+    };
+    let through = SealedThrough {
+        run,
+        sequence,
+        offline: offline.is_some(),
+    };
+    sealed_through(store, through, parents)
 }
 
-/// `sealed_by`, in the run `run`.
+/// `sealed`, in the run `run`.
 fn sealed_in(
     store: &CommitStore<MemoryStore>,
     run: Run,
     sequence: u64,
-    offline: Option<u64>,
     parents: &[CommitId],
 ) -> CommitId {
-    let text = format!("the order through {sequence}, {offline:?} of {run:?}");
+    let through = SealedThrough {
+        run,
+        sequence,
+        offline: false,
+    };
+    sealed_through(store, through, parents)
+}
+
+fn sealed_through(
+    store: &CommitStore<MemoryStore>,
+    through: SealedThrough,
+    parents: &[CommitId],
+) -> CommitId {
+    let text = format!("the order {through:?}");
     let manifest = store
         .vault()
         .write(KEY, CONTENT, be_lib_parts::Part::from(text.as_bytes()))
         .unwrap();
-    let mut commit =
-        Commit::new(manifest, AUTHOR, 1_000).with_sealed_through(Some(SealedThrough {
-            sequence,
-            offline,
-            run,
-        }));
+    let mut commit = Commit::new(manifest, AUTHOR, 1_000).with_sealed_through(Some(through));
     if parents.len() > 1 {
         commit = commit.with_kind(CommitKind::Merge);
     }

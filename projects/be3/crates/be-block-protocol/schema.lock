@@ -291,6 +291,7 @@ struct Journal
   2 base
   3 entries
   4 lost
+  5 run
 
 struct JournalBase
   1 commit

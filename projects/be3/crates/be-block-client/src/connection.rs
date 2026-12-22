@@ -125,7 +125,7 @@ pub enum Event {
         block: Uuid,
         commit: CommitId,
         through: u64,
-        run: u64,
+        run: be_block_commit::Run,
         head: CommitId,
         on: Option<CommitId>,
         state: Option<Vec<u8>>,

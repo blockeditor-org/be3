@@ -38,7 +38,7 @@ async fn seals_made_offline_the_journal_cannot_start_from_go_without_it() {
         for through in 1..=2 {
             let content = TextBlock::of(&format!("sealed through {through}"));
             let sealed = phone
-                .write(note, sealing(&content, on, through))
+                .write(note, sealing(&phone, &content, on, through))
                 .await
                 .unwrap();
             let Saved::Kept(kept) = sealed else {

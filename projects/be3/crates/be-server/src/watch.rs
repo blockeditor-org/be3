@@ -44,7 +44,7 @@ pub enum Push {
         block: Place,
         commit: be_block_commit::CommitId,
         through: u64,
-        run: u64,
+        run: be_block_commit::Run,
         head: be_block_commit::CommitId,
         on: Option<be_block_commit::CommitId>,
         state: Option<Vec<u8>>,

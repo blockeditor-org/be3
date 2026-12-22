@@ -60,6 +60,10 @@ pub(crate) struct Carried {
     /// What replicas of the block were doing for their editors that the host had not
     /// answered as the next opened: a release carries none of it (`EditorCalls`).
     pub(crate) editor_calls: EditorCalls,
+    /// The replica opened again as its holder started the order over without entries it had
+    /// applied. The server's journal says so too, but only until its next commit
+    /// (`Journal::lost`).
+    pub(crate) lost_edits: bool,
 }
 
 /// The calls a replica made for its editors whose answers the next replica, opened again
@@ -400,6 +404,7 @@ impl Lacking {
             kept: std::mem::take(&mut self.kept),
             snapshots_shown: BTreeMap::new(),
             editor_calls: EditorCalls::default(),
+            lost_edits: false,
         }
     }
 

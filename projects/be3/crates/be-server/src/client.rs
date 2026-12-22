@@ -554,7 +554,7 @@ enum After {
     Sealed {
         place: Place,
         head: be_block_commit::CommitId,
-        told: Option<(be_block_commit::CommitId, u64, u64)>,
+        told: Option<(be_block_commit::CommitId, u64, be_block_commit::Run)>,
         trimmed: crate::journal::Trimmed,
     },
     Moved {
@@ -1870,6 +1870,28 @@ impl Client {
                 ),
             });
         }
+        // A seal is taken and told with its block's order held, as a submission is, so every
+        // participant hears the two as the store took them. Held from before the transaction, as
+        // a submission waits for the store with its block's order held, and in the blocks' order,
+        // as another write may hold several too.
+        let sealed: BTreeSet<Place> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Publish {
+                    block,
+                    journal: Some(_),
+                    ..
+                } => Some(Place {
+                    organization: organization?,
+                    block: *block,
+                }),
+                _ => None,
+            })
+            .collect();
+        let mut ordering = Vec::with_capacity(sealed.len());
+        for place in sealed {
+            ordering.push(self.connection.registry.ordering(place).await);
+        }
         // A write that makes or moves a block is checked whole at its end, so it is one
         // transaction even of one op.
         let checked = ops
@@ -2068,7 +2090,7 @@ impl Client {
                 // registry held. Told as the commit the journal starts from, which a merge may
                 // have brought in: what else that holds is news as the head moves.
                 let told = journal.as_ref().and_then(|seal| {
-                    Some((seal.base.commit?, seal.base.sequence, seal.run.number))
+                    Some((seal.base.commit?, seal.base.sequence, seal.run))
                 });
                 let trim = journal.map(|seal| {
                     let (registry, client) = (Arc::clone(&connection.registry), connection.client);

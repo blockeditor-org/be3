@@ -29,6 +29,7 @@ async fn a_block_whose_journal_does_not_open_leaves_the_others_read() {
     let locked = notes[0].0;
     let journal = Journal {
         tag: be_lib_parts::Hash::of(b"the text's module"),
+        run: offline.first_run(),
         base: JournalBase {
             commit: offline.held_head(locked),
             sequence: 0,

@@ -35,7 +35,7 @@ fn a_seal_answered_as_the_session_ended_takes_none_of_this_devices_edits() {
     sim.commits
         .get_mut(&elsewhere)
         .expect("stored")
-        .sealed_through = Some((numbered + 1, 0));
+        .sealed_through = Some((numbered + 1, FIRST));
     sim.stalled_resumes = true;
     sim.moved(elsewhere, None);
     sim.settle();

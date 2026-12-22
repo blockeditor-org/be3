@@ -46,10 +46,12 @@ fn an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash() {
     sim.settle();
     sim.advance(crate::QUIET_INTERVAL);
     sim.settle();
-    let held: Vec<be_sdk_type_api::Submission> = std::mem::take(&mut sim.held)
-        .into_iter()
+    // Kept unanswered: one let go tells the replica that it failed, and it submits it again.
+    let calls = std::mem::take(&mut sim.held);
+    let held: Vec<be_sdk_type_api::Submission> = calls
+        .iter()
         .filter_map(|(device, call)| match call {
-            Call::Submit { submission, .. } if device == 1 => Some(submission),
+            Call::Submit { submission, .. } if *device == 1 => Some(submission.clone()),
             _ => None,
         })
         .collect();

@@ -876,11 +876,11 @@ which entries it holds. Content never rested on the lease, since every replica a
 one order: of two devices that both take themselves for the holder, the
 compare-and-swap takes one, and the other is rejected and trims nothing, so a
 trim never outruns its commit, nor a sealing commit its trim, and a sealing publish needs no holder check. A
-trim with no new commit (the last one out restarting the session, a new build
-or one that cannot read an entry starting the journal over: a publish of the head on itself) needs the head to be
+trim with no new commit (the last one out restarting the session, a build of
+other formats or one that cannot read an entry starting the journal over: a publish of the head on itself) needs the head to be
 the base's commit and the caller to be the holder at the order's tip, by the
 server's derivation, checked with the registry held while the trim is written
-(`SessionRegistry::holding`). A seal names the build that made it and the run of
+(`SessionRegistry::holding`). A seal says its journal's tag and the run of
 the order it seals (`JournalSeal`): a new run starts each time the session starts over,
 and each time it merges a head in (projects/be3/decisions/a_merge_is_a_seal.md). One the
 outbox sends before its replica joins again still trims. A stale one is rejected with the
@@ -891,7 +891,11 @@ run started. Its holder merges the newest head, or tries again once it heard mor
 outbox sends it once more without the seal (`Peer::send_waiting`). A trim with no new
 commit that names another order than the journal's (one of other formats, or its own started over
 without entries that no longer read) is taken whatever run it names: it drops the entries and
-marks the journal `lost`. A seal of another order
+marks the journal `lost`. One whose numbers are more than `LARGEST_STEP` past the journal's is
+refused, publish and all, as numbers that ran out would have every later seal refused. A publish that
+carries a journal's seal holds the block's place in line (`SessionRegistry::ordering`) from its
+transaction to its push, as a submission does, so every participant hears the seal before an
+entry numbered after it. A seal of another order
 than the journal's, or a merge's that starts the journal from a commit it brings in, is no
 reason to refuse the publish, which goes through untrimmed and untold. Only a later run's
 base, with nothing numbered past the journal's base, goes back, starting the

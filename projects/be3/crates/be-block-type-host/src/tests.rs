@@ -21,6 +21,7 @@ mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
 mod a_block_whose_creation_waits_joins_once_it_is_sent_not_on_reconnecting;
 mod a_block_whose_kept_edits_stop_opening_as_its_replica_starts_opens_again_unlocked;
+mod a_build_of_other_formats_types_on_an_empty_journal_and_every_later_opening_holds_it;
 mod a_build_of_the_same_formats_counts_what_the_servers_journal_holds_once;
 mod a_build_of_the_same_formats_counts_what_was_edited_offline_before_it_once;
 mod a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away;
@@ -67,10 +68,12 @@ mod a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed;
 mod a_replica_joining_its_session_trades_log_heads_with_the_participants;
 mod a_replica_opened_again_after_a_restart_is_told_it_and_its_edit_lands_once;
 mod a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it;
+mod a_replica_opens_again_when_a_seals_state_does_not_open;
 mod a_replica_reaches_no_part_of_a_block_it_was_not_handed;
 mod a_replica_that_ended_uncounts_only_the_operations_it_never_took;
 mod a_replica_whose_offline_seal_is_set_aside_as_it_rejoins_opens_on_the_servers_head;
 mod a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again;
+mod a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next;
 mod a_seal_of_what_the_server_numbered_past_here_leaves_this_devices_own_edits;
 mod a_seal_on_a_base_this_device_numbered_counts_its_own_order;
 mod a_stateless_request_reads_only_parts_of_the_commits_it_was_handed;
@@ -678,8 +681,8 @@ async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
     test_modules_of(clock, None).await
 }
 
-/// The test's modules, the counter's as a build whose formats are those `formats` names: this one
-/// does not read the journals another writes.
+/// The test's modules, of a build whose formats are those `formats` names: this one does not read
+/// the journals another writes.
 async fn test_modules_of(
     clock: be_block_client::Clock,
     formats: Option<&'static str>,
@@ -691,11 +694,7 @@ async fn test_modules_of(
         ),
         false => in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
     };
-    let counter = crate::modules::Source {
-        formats,
-        ..counter
-    };
-    started(
+    let mut modules = started(
         vec![
             in_process::<sections::BlockTypes>("test.sections"),
             in_process::<probe::BlockTypes>("test.probe"),
@@ -706,7 +705,11 @@ async fn test_modules_of(
         ],
         clock,
     )
-    .await
+    .await;
+    if let Some(formats) = formats {
+        modules.take_formats_for(formats);
+    }
+    modules
 }
 
 /// The ten sections, `changed` ones replaced, as a part of the block of their own: the
@@ -757,6 +760,7 @@ fn journal_by(
     };
     be_block_protocol::Journal {
         tag: be_lib_parts::Hash::from_bytes(tag.0),
+        run: be_block_commit::Run::first(Uuid::nil()),
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: 0,

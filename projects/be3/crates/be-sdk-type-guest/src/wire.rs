@@ -1,4 +1,4 @@
-use be_block_commit::{CommitId, Run};
+use be_block_commit::CommitId;
 use be_block_content::LiveEdit;
 use be_block_session::{Payload, SessionMessage};
 use be_lib_parts::Hash;
@@ -24,10 +24,6 @@ pub struct Submitted {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BaseState {
-    /// The order's name (`Run::order`): given by the replica that started it over without what
-    /// the one before numbered, and none in a journal opened without that, until one does.
-    #[schema(default = Run::FIRST.order)]
-    pub order: Option<u64>,
     /// The type's own, or nothing when it goes by `part`.
     pub content: Vec<u8>,
     /// The part the type's own goes by when it is too large to carry inline
@@ -37,23 +33,9 @@ pub struct BaseState {
     pub origins: Vec<(u64, u64, u64)>,
     /// How many times the session started over before this state.
     pub restarts: u64,
-    /// How many heads the session merged in before this state, and how many times its order was
-    /// started over (`run`).
-    pub merges: u64,
 }
 
 impl BaseState {
-    /// The run of the order the state is in. A new one starts as the session starts over, which
-    /// may use its numbers again, and as it merges in a head, which no number brings in: of two
-    /// seals, the one of the later run, or of one run the one of the later number, holds all the
-    /// other does.
-    pub fn run(&self) -> Run {
-        Run {
-            order: self.order,
-            number: self.restarts + self.merges,
-        }
-    }
-
     /// How many origins it keeps, the most recently numbered.
     pub const KEPT_ORIGINS: usize = 64;
 
@@ -61,8 +43,8 @@ impl BaseState {
         be_wasm_schema::encode(self).unwrap_or_default()
     }
 
-    /// None is what a journal the server began has: no state, in the order's first run. Bytes
-    /// that do not decode read as none.
+    /// None for bytes that do not decode. Empty, as a journal the server began has, they are the
+    /// default.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         be_wasm_schema::decode(bytes).ok()
     }

@@ -1797,17 +1797,18 @@ async fn submitted(peer: &Peer<MemoryStore>, block: Uuid, counter: u64) {
 }
 
 /// A seal of a block's session: `content` on `expected`, holding the order through
-/// `through`.
-fn sealing<C: BlockContent>(
-    content: &C,
+/// `through`, in the run the order of a block starts in on `peer`'s server.
+fn sealing<'a, C: BlockContent>(
+    peer: &Peer<MemoryStore>,
+    content: &'a C,
     expected: be_block_commit::CommitId,
     through: u64,
-) -> Write<'_> {
+) -> Write<'a> {
     Write::encoded(C::CONTENT_TYPE, content.parts(), Some(expected)).seals_journal(Some(
         SealsJournal {
             commit: None,
             tag: BUILD,
-            run: be_block_commit::Run::FIRST,
+            run: peer.first_run(),
             through,
             state: format!("state through {through}").into_bytes(),
             parts: Vec::new(),

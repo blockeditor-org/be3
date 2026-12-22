@@ -57,7 +57,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             journal: some.then_some(be_block_protocol::JournalSeal {
                 tag: Hash::of(b"build"),
                 run: be_block_commit::Run {
-                    order: Some(5),
+                    order: 5,
                     number: 3,
                 },
                 base: be_block_protocol::JournalBase {
@@ -234,6 +234,10 @@ fn every_record_reads_back_with_each_option_none_and_some() {
         }]);
         reads_back(&JournalHead {
             tag: Hash::of(b"tag"),
+            run: be_block_commit::Run {
+                order: u64::MAX,
+                number: 2,
+            },
             base: JournalBase {
                 commit: some.then_some(commit(b"base")),
                 sequence: 4,
@@ -241,6 +245,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 parts: Vec::new(),
             },
             base_here: some,
+            own: some.then_some(7),
             order: be_block_session::Sequencer {
                 sequence: 5,
                 barrier: 3,

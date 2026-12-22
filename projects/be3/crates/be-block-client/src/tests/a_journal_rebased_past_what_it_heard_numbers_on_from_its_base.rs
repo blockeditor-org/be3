@@ -34,6 +34,7 @@ fn a_journal_rebased_past_what_it_heard_numbers_on_from_its_base() {
     refs.rebase_journal(
         block,
         tag,
+        refs.first_run(),
         JournalBase {
             commit: Some(CommitId::from_hash(Hash::of(b"the seal"))),
             sequence: 3,

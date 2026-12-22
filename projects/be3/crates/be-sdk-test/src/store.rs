@@ -723,6 +723,7 @@ impl Inner {
             }
             Call::Send { reply, .. }
             | Call::RebaseJournal { reply, .. }
+            | Call::Rejoin { reply, .. }
             | Call::KeepCarried { reply, .. }
             | Call::Claim { reply }
             | Call::ReportStatus { reply, .. }
@@ -942,6 +943,8 @@ impl Inner {
                 head,
                 session: session(TAG),
                 journal: None,
+                starts_over: false,
+                first_run: be_sdk_type_guest::api::Run::first(Uuid::nil()),
                 journal_kept: false,
                 commits_kept,
                 refused_commits: Vec::new(),

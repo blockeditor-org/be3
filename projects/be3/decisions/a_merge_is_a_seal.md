@@ -13,8 +13,7 @@ What follows from it:
 
 - **A replacement numbered after what the merge holds wins outright.** What the merge brought
   in stays in history, as a parent of the replacement's seal.
-- **A merge starts a new run of the order** (`BaseState::run`): the restarts and the merges the
-  order went through. No entry brings a merged head in, so of two seals the later run's, or in
+- **A merge starts a new run of the order** (`Run::number`), as a restart does. No entry brings a merged head in, so of two seals the later run's, or in
   one run the later number's, holds all the other does. For that the server refuses a seal that
   lacks an entry numbered before the last merge landed (`block_journals.run_starts`).
 - **A merge is not marked with `sealed_through`.** The mark says a commit holds just what the
@@ -23,7 +22,16 @@ What follows from it:
 - **A seal the journal cannot take is refused,** not published without its trim. The holder
   merges the newest head, or tries again once it heard what the order holds.
 - **An order has a name** (`Run::order`), new each time it starts over without entries it could
-  not read, so its runs claim none of them.
+  not read, so its runs claim none of them. The name goes wherever the number does, so nothing
+  that hears of a seal has to guess whose numbers it counts.
+- **So has each order a device numbers offline**, which a seal of it says in place of the server's
+  (`SealedThrough::offline`): the next time it is offline it gives the same numbers to other edits.
+- **A server restored from a backup** gives every journal it holds another name, as it numbers again
+  what a device away may hold a seal of. Such a device's seal is merged as a head: edits both it
+  and the backup's journal hold can count twice in that merge, and none is lost.
+- **A replica that cannot follow opens again** (`host.rejoin`): one that hears of a seal it cannot
+  place, or gave up on something the journal names, joins again and opens on the journal as the
+  server holds it, as after a lost connection.
 - **The server tells what the journal starts from, not the head.** Under a merge that is the
   seal it brought in, which holds what the order numbered and nothing else.
 - **A merge made offline over edits this device numbered** starts the server's journal from the

@@ -346,13 +346,14 @@ pub struct JournalBase {
     pub parts: Vec<Hash>,
 }
 
-/// A seal of a block's live session, which a publish carries: the base the journal starts from, the
-/// build of the block's type that sealed it, and the run of the order it seals: a new one starts each
-/// time the session starts over, which reuses sequence numbers, and each time it merges in a head,
-/// which no sequence number brings in. The server trims only with a seal of the journal's build and
-/// order, of its run or a later one, at or past its base, and in a run only with what holds all the
-/// order had numbered as the run started. A trim by the session's holder that names another order
-/// starts the journal over without the entries it had.
+/// A seal of a block's live session, which a publish carries: the base the journal starts from (on
+/// the commit published, where it names none), the build of the block's type that sealed it, and
+/// the run of the order it seals: a new one starts each time the session starts over, which reuses
+/// sequence numbers, and each time it merges in a head, which no sequence number brings in. The
+/// server trims only with a seal of the journal's build and order, of its run or a later one, at or
+/// past its base, and in a run only with what holds all the order had numbered as the run started.
+/// A trim by the session's holder that names another order starts the journal over without the
+/// entries it had.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalSeal {
@@ -367,6 +368,8 @@ pub struct JournalSeal {
 #[schema(unfrozen)]
 pub struct Journal {
     pub tag: Hash,
+    /// The run of the order that `base` is in: a block with no journal is in `Run::first`.
+    pub run: be_block_commit::Run,
     pub base: JournalBase,
     pub entries: Vec<JournalEntry>,
     /// The order was started over without entries numbered since the base's commit, which another

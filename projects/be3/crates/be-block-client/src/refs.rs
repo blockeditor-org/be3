@@ -1023,10 +1023,17 @@ pub enum HeadFrom {
 #[schema(unfrozen)]
 struct JournalHead {
     tag: Hash,
+    /// The run of the order the base is in, as the server last said (`Journal::run`): the
+    /// device's own entries go on from it.
+    run: be_block_commit::Run,
     base: JournalBase,
     /// This device numbered the entry the base stands at, offline: the server's of that number
     /// is another one.
     base_here: bool,
+    /// The name of the order this device numbers entries in while offline: given with the first
+    /// of them, or the first seal of them, and gone once the journal is the server's again, as
+    /// what it numbers after that is another order (`SealedThrough::offline`).
+    own: Option<u64>,
     /// Where the order stands: what this device heard the server number, or numbered itself
     /// offline.
     order: be_block_session::Sequencer,
@@ -1173,11 +1180,41 @@ struct Journaled {
 }
 
 impl Journaled {
+    /// One of a block with no journal, in the order's run `run`.
+    fn empty(tag: Hash, run: be_block_commit::Run) -> Self {
+        Self {
+            head: JournalHead {
+                tag,
+                run,
+                base: JournalBase {
+                    commit: None,
+                    sequence: 0,
+                    state: Vec::new(),
+                    parts: Vec::new(),
+                },
+                base_here: false,
+                own: None,
+                order: be_block_session::Sequencer::starting(0),
+            },
+            entries: BTreeMap::new(),
+            unwritten: BTreeMap::new(),
+        }
+    }
+
     /// The rows it let go that the database still has.
     fn gone_unwritten(&self) -> impl Iterator<Item = Row> + '_ {
         let gone = |row: &&Row| row.value.is_none();
         self.unwritten.values().filter(gone).cloned()
     }
+}
+
+fn base_row(block: Uuid, head: &JournalHead) -> Row {
+    row(Table::JournalBase, block.as_bytes().to_vec(), head)
+}
+
+/// A name for an order this device numbers, no other order's (`JournalHead::own`).
+fn order_name() -> u64 {
+    Uuid::new_v4().as_u64_pair().0
 }
 
 fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
@@ -1232,6 +1269,13 @@ impl State {
             Op::Publish(pending) => pending.journaled || !commits.contains(&pending.commit),
             _ => true,
         })
+    }
+
+    /// The run a block's order starts in on the server this device last saw.
+    fn first_run(&self) -> be_block_commit::Run {
+        let session = self.session.as_ref();
+        let database = session.and_then(|session| session.database);
+        be_block_commit::Run::first(database.unwrap_or_default())
     }
 
     fn load(rows: Vec<Row>) -> Self {
@@ -1496,20 +1540,9 @@ impl State {
                 let sequence = sequence_key(sequence)?;
                 self.journals
                     .entry(block)
-                    .or_insert_with(|| Journaled {
-                        head: JournalHead {
-                            tag: Hash::from_bytes([0; 32]),
-                            base: JournalBase {
-                                commit: None,
-                                sequence: 0,
-                                state: Vec::new(),
-                                parts: Vec::new(),
-                            },
-                            base_here: false,
-                            order: be_block_session::Sequencer::starting(0),
-                        },
-                        entries: BTreeMap::new(),
-                        unwritten: BTreeMap::new(),
+                    .or_insert_with(|| {
+                        let run = be_block_commit::Run::first(Uuid::nil());
+                        Journaled::empty(Hash::from_bytes([0; 32]), run)
                     })
                     .entries
                     .insert(sequence, entry);
@@ -3263,6 +3296,7 @@ impl Refs {
         let journal = state.journals.get(&block)?;
         Some(Journal {
             tag: journal.head.tag,
+            run: journal.head.run,
             base: journal.head.base.clone(),
             entries: journal.entries.values().cloned().collect(),
             lost: false,
@@ -3278,22 +3312,42 @@ impl Refs {
             .is_some_and(|journal| journal.head.base_here)
     }
 
+    /// The run the order of a block with no journal starts in.
+    pub fn first_run(&self) -> be_block_commit::Run {
+        self.state.lock().unwrap().first_run()
+    }
+
+    /// The name of the order this device numbers `block`'s entries in while offline
+    /// (`JournalHead::own`), if it has one.
+    pub fn own_order(&self, block: Uuid) -> Option<u64> {
+        self.state.lock().unwrap().journals.get(&block)?.head.own
+    }
+
+    /// `own_order`, named now if it has no name, for a seal of it. A block with no journal has
+    /// no order a seal could be found in later: each answer is another name.
+    pub fn name_own_order(&self, block: Uuid) -> Result<u64, StoreError> {
+        let _writing = self.writing_journal.lock().unwrap();
+        let (tag, own) = match self.state.lock().unwrap().journals.get(&block) {
+            Some(journal) => (journal.head.tag, journal.head.own),
+            None => return Ok(order_name()),
+        };
+        if let Some(own) = own {
+            return Ok(own);
+        }
+        let own = order_name();
+        self.write_journal_held(block, tag, |journal| {
+            journal.head.own = Some(own);
+            vec![base_row(block, &journal.head)]
+        })?;
+        Ok(own)
+    }
+
     fn journaled(state: &mut State, block: Uuid, tag: Hash) -> &mut Journaled {
-        state.journals.entry(block).or_insert_with(|| Journaled {
-            head: JournalHead {
-                tag,
-                base: JournalBase {
-                    commit: None,
-                    sequence: 0,
-                    state: Vec::new(),
-                    parts: Vec::new(),
-                },
-                base_here: false,
-                order: be_block_session::Sequencer::starting(0),
-            },
-            entries: BTreeMap::new(),
-            unwritten: BTreeMap::new(),
-        })
+        let run = state.first_run();
+        state
+            .journals
+            .entry(block)
+            .or_insert_with(|| Journaled::empty(tag, run))
     }
 
     /// Makes `change` to `block`'s journal and writes the rows it answers, with those an earlier
@@ -3332,7 +3386,7 @@ impl Refs {
     }
 
     /// Keeps entries the order numbered (sealed) past the journal's last, starting the journal
-    /// over for another `tag`, as the server does.
+    /// over for another `tag`: neither its entries nor its session state read as that tag's.
     pub fn append_journal(
         &self,
         block: Uuid,
@@ -3360,6 +3414,9 @@ impl Refs {
                 });
             }
             journal.head.tag = tag;
+            journal.head.base.state = Vec::new();
+            journal.head.base.parts = Vec::new();
+            journal.head.own = None;
         }
         for entry in entries {
             if entry.sequence <= journal.head.order.sequence {
@@ -3374,11 +3431,7 @@ impl Refs {
             ));
             journal.entries.insert(entry.sequence, entry);
         }
-        rows.push(row(
-            Table::JournalBase,
-            block.as_bytes().to_vec(),
-            &journal.head,
-        ));
+        rows.push(base_row(block, &journal.head));
         rows
     }
 
@@ -3399,7 +3452,7 @@ impl Refs {
                 state: Vec::new(),
                 parts: Vec::new(),
             };
-            self.rebase_journal(block, tag, base)?;
+            self.rebase_journal(block, tag, self.first_run(), base)?;
         }
         let _writing = self.writing_journal.lock().unwrap();
         let (entry, order) = {
@@ -3430,7 +3483,13 @@ impl Refs {
         };
         let numbered = vec![entry.clone()];
         let written = self.write_journal_held(block, tag, |journal| {
-            Self::appended(journal, block, tag, numbered)
+            let own = journal.head.own.filter(|_| journal.head.tag == tag);
+            let mut rows = Self::appended(journal, block, tag, numbered);
+            if own.is_none() {
+                journal.head.own = Some(order_name());
+                rows.push(base_row(block, &journal.head));
+            }
+            rows
         });
         if let Err(error) = written {
             if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
@@ -3445,24 +3504,26 @@ impl Refs {
         Ok(entry)
     }
 
-    /// Starts the journal from `base` (sealed), as the server does: keeps the entries after it,
-    /// and for another `tag` drops every entry. A base that goes back while nothing after the
+    /// Starts the journal from `base` (sealed) in `run`, as the server does: keeps the entries
+    /// after it, and for another `tag` or order drops every entry. A base that goes back while nothing after the
     /// journal's own base was numbered starts the order afresh from it.
     pub fn rebase_journal(
         &self,
         block: Uuid,
         tag: Hash,
+        run: be_block_commit::Run,
         base: JournalBase,
     ) -> Result<(), StoreError> {
         self.write_journal(block, tag, |journal| {
             let mut rows = Vec::new();
-            let other = journal.head.tag != tag;
+            let other = journal.head.tag != tag || journal.head.run.order != run.order;
             let order = journal.head.order;
             let goes_on = !other
                 && (order.sequence > base.sequence.max(journal.head.base.sequence)
                     || base.sequence >= journal.head.base.sequence);
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
+                journal.head.own = None;
             }
             // On a base past what it heard, it numbers on from the base, or the replica that
             // sealed it would pass over the next entry as applied.
@@ -3487,13 +3548,10 @@ impl Refs {
                 });
             }
             journal.head.tag = tag;
+            journal.head.run = run;
             journal.head.base = base;
             journal.head.base_here = here;
-            rows.push(row(
-                Table::JournalBase,
-                block.as_bytes().to_vec(),
-                &journal.head,
-            ));
+            rows.push(base_row(block, &journal.head));
             rows
         })
     }
@@ -3517,8 +3575,10 @@ impl Refs {
             }
             held.head = JournalHead {
                 tag: journal.tag,
+                run: journal.run,
                 base: journal.base,
                 base_here: false,
+                own: None,
                 order,
             };
             for entry in journal.entries {
@@ -3529,11 +3589,7 @@ impl Refs {
                 ));
                 held.entries.insert(entry.sequence, entry);
             }
-            rows.push(row(
-                Table::JournalBase,
-                block.as_bytes().to_vec(),
-                &held.head,
-            ));
+            rows.push(base_row(block, &held.head));
             rows
         })
     }

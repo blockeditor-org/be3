@@ -16,11 +16,14 @@ fn a_seal_on_a_base_this_device_numbered_counts_its_own_order() {
             state: Vec::new(),
             parts: Vec::new(),
         };
-        let sealed = |through| crate::replicas::sealed_in(&peer, block, Some(9), through, be_block_commit::Run::FIRST);
-        peer.rebase_journal(block, tag, base(1))
+        let sealed = |through| {
+            crate::replicas::sealed_in(&peer, block, true, through, peer.first_run())
+                .expect("the order has a name")
+        };
+        peer.rebase_journal(block, tag, peer.first_run(), base(1))
             .await
             .expect("the journal starts where the server's is");
-        assert_eq!(sealed(1).offline, None, "the server numbered its base");
+        assert!(!sealed(1).offline, "the server numbered its base");
         let submission = be_block_session::Submission {
             id: be_block_session::OpId {
                 origin: 9,
@@ -33,10 +36,16 @@ fn a_seal_on_a_base_this_device_numbered_counts_its_own_order() {
         peer.submit(block, tag, submission, false)
             .await
             .expect("the entry is numbered");
-        assert_eq!(sealed(2).offline, Some(9));
-        peer.rebase_journal(block, tag, base(2))
+        let own = peer.own_order(block);
+        assert!(own.is_some(), "its first entry names this device's order");
+        let counted = |through| {
+            let sealed = sealed(through);
+            sealed.offline.then_some(sealed.run.order)
+        };
+        assert_eq!(counted(2), own);
+        peer.rebase_journal(block, tag, peer.first_run(), base(2))
             .await
             .expect("a seal trims the journal");
-        assert_eq!(sealed(2).offline, Some(9), "this device numbered its base");
+        assert_eq!(counted(2), own, "this device numbered its base");
     });
 }

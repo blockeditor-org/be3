@@ -51,8 +51,8 @@ fn a_restart_in_flight_as_a_head_moves_leaves_every_replica_in_the_same_run() {
             sim.advance(crate::QUIET_INTERVAL);
         }
         assert_eq!(prose(&sim.head_content()), "y x start\nEND");
-        let run = run_of(&sim.journal.as_ref().expect("a journal").base);
-        assert_eq!(run, 2, "one restart and one merge");
+        let run = sim.journal.as_ref().expect("a journal").run;
+        assert_eq!(run, Run { number: 2, ..FIRST }, "one restart and one merge");
         assert!(sim.errors.is_empty(), "{:?}", sim.errors);
     }
 }

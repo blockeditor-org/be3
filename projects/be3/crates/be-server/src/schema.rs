@@ -585,10 +585,11 @@ const SCHEMA: &str = "
         sequence        INTEGER NOT NULL,
         barrier         INTEGER NOT NULL,
         lost            INTEGER NOT NULL DEFAULT 0,
-        -- The name of the order (`Run::order`), none where the seal that wrote the base had none.
-        run_order       INTEGER,
-        run             INTEGER NOT NULL DEFAULT 0,
-        run_starts      INTEGER NOT NULL DEFAULT 0,
+        -- The run of the order the base is in (`Run`), and the order's last number as that run's
+        -- first base was written.
+        run_order       INTEGER NOT NULL,
+        run             INTEGER NOT NULL,
+        run_starts      INTEGER NOT NULL,
         PRIMARY KEY (organization_id, block_id)
     );
 

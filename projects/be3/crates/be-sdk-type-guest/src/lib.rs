@@ -612,6 +612,8 @@ impl Module {
                 journal: opening.journal.clone(),
                 sealed_head: opening.sealed_head,
                 lost_edits: opening.journal.as_ref().is_some_and(|journal| journal.lost),
+                starts_over: opening.starts_over,
+                first_run: opening.first_run,
                 journal_kept: opening.journal_kept,
                 commits_kept: opening.commits_kept,
                 refused_commits: opening.refused_commits.clone(),
@@ -792,6 +794,7 @@ impl Module {
                     // still attached: their answers go to its id, which no later replica has.
                     lacking::Carried {
                         editor_calls: lacking::EditorCalls::default(),
+                        lost_edits: false,
                         ..replica.carry(epoch)
                     }
                 })
@@ -1061,6 +1064,9 @@ impl Module {
                 epoch,
                 journal,
             } => ops::with_parent(replica, || host::rebase_journal(epoch, journal)).detach(),
+            Effect::Rejoin { replica, epoch } => {
+                ops::with_parent(replica, || host::rejoin(epoch)).detach()
+            }
             Effect::Release { replica } => {
                 let closing = self.shared.state.borrow_mut().closing.remove(&replica);
                 ops::end(replica);
@@ -1422,7 +1428,7 @@ impl replicas::GuestReplica for OpenReplica {
         commit: CommitId,
         on: Option<CommitId>,
         through: u64,
-        run: u64,
+        run: be_block_commit::Run,
         state: Option<Vec<u8>>,
     ) -> LocalFuture<()> {
         self.module.input(

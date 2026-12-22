@@ -48,14 +48,14 @@ async fn a_claim_moves_the_lease_and_the_old_holders_next_seal_is_rejected() {
 
     let laptops = TextBlock::of("sealed by the claimant");
     let Saved::Published(sealed) = laptop
-        .write(note, sealing(&laptops, head, 1))
+        .write(note, sealing(&laptop, &laptops, head, 1))
         .await
         .unwrap()
     else {
         panic!("the claimant's seal is taken");
     };
     let phones = TextBlock::of("sealed by the old holder");
-    let late = phone.write(note, sealing(&phones, head, 2)).await.unwrap();
+    let late = phone.write(note, sealing(&phone, &phones, head, 2)).await.unwrap();
     assert!(
         matches!(late, Saved::Rejected { .. }),
         "the old holder's seal on the head it saw is rejected: {late:?}"
@@ -64,7 +64,7 @@ async fn a_claim_moves_the_lease_and_the_old_holders_next_seal_is_rejected() {
         .trim_journal(
             note,
             BUILD,
-            be_block_commit::Run::FIRST,
+            phone.first_run(),
             be_block_protocol::JournalBase {
                 commit: Some(sealed),
                 sequence: 2,

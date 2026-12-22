@@ -63,7 +63,7 @@ async fn the_next_editor_seals_once_the_server_writes_a_lost_holders_leave() {
     assert!(seen.is_holder(next), "the next editor holds the lease");
 
     let sealed = TextBlock::of("sealed by the next editor");
-    let Saved::Published(_) = laptop.write(note, sealing(&sealed, head, 1)).await.unwrap() else {
+    let Saved::Published(_) = laptop.write(note, sealing(&laptop, &sealed, head, 1)).await.unwrap() else {
         panic!("the next editor's seal is taken");
     };
     assert_eq!(

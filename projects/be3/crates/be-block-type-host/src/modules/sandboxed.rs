@@ -70,8 +70,6 @@ pub fn sandboxed(name: impl Into<String>, app: String) -> Source {
             channel.listen();
             Ok(Box::new(channel) as Boxed)
         }),
-        #[cfg(test)]
-        formats: None,
     }
 }
 

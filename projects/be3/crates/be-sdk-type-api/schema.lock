@@ -194,6 +194,8 @@ struct Opening
   22 epoch
   23 shown
   24 restart_limit
+  25 starts_over
+  26 first_run
 
 enum Plain
   1 None
@@ -442,6 +444,7 @@ interface host
   21 described
   22 conflict
   23 error
+  24 rejoin
 
 interface replicas
   1 replica.new

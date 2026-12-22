@@ -60,20 +60,10 @@ async fn a_backup_restores_into_a_server_that_serves_the_same_blocks() {
     assert!(backup::verify(&restored, None).unwrap().missing.is_empty());
 
     let token = client.token.clone();
-    let before = database_of(&mut client).await;
-    assert_eq!(
-        before,
-        database_of(&mut harness.second_connection(&token, organization).await).await
-    );
     harness.stop().await;
     let revived = Harness::at(restored.clone()).await;
     let mut returning = revived.second_connection(&token, organization).await;
     assert_eq!(returning.read_block(block).await.head, Some(head));
-    assert_ne!(
-        before,
-        database_of(&mut returning).await,
-        "it numbers again what a device away may have sealed"
-    );
     for chunk in &chunks {
         let response = returning.download(*chunk).await;
         assert!(
@@ -83,11 +73,4 @@ async fn a_backup_restores_into_a_server_that_serves_the_same_blocks() {
     }
     revived.stop().await;
     let _ = std::fs::remove_dir_all(&target.0);
-}
-
-async fn database_of(client: &mut TestClient) -> Uuid {
-    let info = client
-        .call(|peer| peer.read::<be_block_protocol::ServerInfo>(Query::ServerInfo))
-        .await;
-    info.unwrap().database
 }

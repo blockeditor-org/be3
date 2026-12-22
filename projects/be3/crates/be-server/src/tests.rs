@@ -145,6 +145,9 @@ mod a_rotation_gives_every_block_below_it_a_new_key_or_nothing;
 mod a_rotation_missing_one_blocks_key_is_refused_whole;
 mod a_seal_by_the_old_build_after_a_new_build_started_over_trims_nothing;
 mod a_seal_short_of_what_the_order_had_as_a_merge_landed_is_refused;
+mod a_seal_from_before_a_restore_trims_nothing_numbered_since;
+mod a_seal_is_heard_before_the_entry_numbered_after_it;
+mod a_seal_that_names_a_run_far_past_the_journals_is_refused;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
 mod a_secret_derived_from_the_servers_own_is_hkdf_of_it;
@@ -330,11 +333,19 @@ impl Harness {
     }
 
     async fn configured(config: ServerConfig) -> Self {
-        Self::serve(
-            std::env::temp_dir().join(format!("be-server-test-{}", Uuid::new_v4())),
-            config,
+        let directory = std::env::temp_dir().join(format!("be-server-test-{}", Uuid::new_v4()));
+        // The journals it starts are in the run `in_run` names.
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = metadata_database(&directory);
+        crate::schema::initialize(&database).unwrap();
+        database
+            .execute(
+                "UPDATE database_instance SET id = ?1",
+                [Uuid::nil().as_bytes().as_slice()],
         )
-        .await
+            .unwrap();
+        drop(database);
+        Self::serve(directory, config).await
     }
 
     async fn serve(directory: PathBuf, config: ServerConfig) -> Self {
@@ -3650,7 +3661,7 @@ fn in_run(
         tag,
         run: be_block_commit::Run {
             number: run,
-            ..be_block_commit::Run::FIRST
+            ..be_block_commit::Run::first(Uuid::nil())
         },
         base,
     }

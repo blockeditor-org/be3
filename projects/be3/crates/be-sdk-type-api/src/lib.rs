@@ -95,14 +95,15 @@ pub mod types {
         pub derived: crate::Entries,
     }
 
-    /// What a block's journal starts from: the base, the run of the order it counts
-    /// (the server is told its number, `journal-seal.run`), and the parts this replica put
-    /// (`part-writer`) that the state names, which the server keeps while the journal's base
-    /// names them.
+    /// What a block's journal starts from (`journal-base`), and the run of the order it counts
+    /// in. `parts` are those this replica put (`part-writer`) that the state names: the server
+    /// keeps their objects while the journal's base names them.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct JournalStart {
-        pub base: be_block_protocol::JournalBase,
+        pub commit: Option<be_block_commit::CommitId>,
+        pub sequence: u64,
+        pub state: Vec<u8>,
         pub run: be_block_commit::Run,
         pub parts: Vec<be_lib_parts::PartRef>,
     }
@@ -560,10 +561,14 @@ pub mod host {
         async fn keep_carried(epoch: u64, restarts: u64, submissions: Vec<KeptSubmission>);
         /// The journal starts from `journal` with no new commit: the last one out
         /// restarting it, or a new build starting it over. The server takes it only
-        /// from the lease holder while `base.commit` is the head; this device's
+        /// from the lease holder while its `commit` is the head; this device's
         /// journal takes it either way. `epoch` is the opening that asked it, as `publish`'s: one
         /// an earlier opening asked is let go.
         async fn rebase_journal(epoch: u64, journal: JournalStart);
+        /// Joins the session again and opens this replica again (`replica.reopen`) on the journal
+        /// the server holds then: what it holds is not what the order goes on from, and what it
+        /// heard does not say what is. Asked again until it is opened, as a join may fail.
+        async fn rejoin(epoch: u64);
         /// Opaque bytes for a peer, every peer, an editor or the host.
         async fn send(to: Recipients, bytes: Vec<u8>);
         async fn report_status(status: Status);
@@ -648,11 +653,16 @@ pub mod replicas {
         pub head: Option<be_block_commit::CommitId>,
         pub session: be_block_protocol::SessionState,
         /// The block's journal in this type's formats, when its base is
-        /// `head`: the replica loads the base and replays it. A journal by
-        /// a build of other formats comes without its entries, at its last number, and
-        /// `lost` when it held some or the server marked edits lost since the
+        /// `head`: the replica loads the base and replays it. It is
+        /// `lost` when `starts-over` drops entries, or the server marked edits lost since the
         /// last commit: edits of this block were lost.
         pub journal: Option<be_block_protocol::Journal>,
+        /// `journal` cannot go on in this session (a build of other formats wrote it, or a commit
+        /// it needs is gone): it comes with neither entries nor session state, at its last
+        /// number, and the lease holder starts the order over from there (`rebase-journal`).
+        pub starts_over: bool,
+        /// The run the block's order starts in, for one with no `journal`.
+        pub first_run: be_block_commit::Run,
         /// `journal` is this device's, numbered offline: the server lacks it.
         pub journal_kept: bool,
         /// Whether this device keeps commits of the block the server lacks: an
@@ -741,7 +751,7 @@ pub mod replicas {
         /// The session's membership changed: the lease follows from it.
         async fn lease(&self, session: be_block_protocol::SessionState);
         /// The server took a seal: `commit`, published over `on`, holds the
-        /// order through `through` in the run numbered `run` (`journal-start.run`),
+        /// order through `through` in `run`,
         /// and the server's journal starts from it, with `state` when it did
         /// not start from `on` before. A replica on `on` takes `commit` as its
         /// base once it applied that far in that run; any other reads its
@@ -752,7 +762,7 @@ pub mod replicas {
             commit: be_block_commit::CommitId,
             on: Option<be_block_commit::CommitId>,
             through: u64,
-            run: u64,
+            run: be_block_commit::Run,
             state: Option<Vec<u8>>,
         );
         /// The order numbered these submissions, in order, this replica's own

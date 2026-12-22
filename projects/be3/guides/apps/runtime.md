@@ -8,7 +8,7 @@ backend, and a pure guest links no wgpu), its type module, its worker modules un
 `workers/<app id>/` (projects/be3/guides/adding_an_app.md, Workers) and the shared libraries
 (projects/be3/guides/app_libraries.md), only as `.wasm`: the host compiles each module as
 it loads. `apps.json` lists the apps, each with its
-manifest's text and its type module's SHA-256, and `library-imports.txt` the names the staged modules
+manifest's text, and `library-imports.txt` the names the staged modules
 import from libraries. They sit beside the executable natively, in the APK's assets on Android and
 at the bundle root in the browser. The host reads the native ones by path (be-host-shipped) and
 knows nothing of what they are: be-root finds the apps among them (be-sdk-root's `staged`), as
