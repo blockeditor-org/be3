@@ -8,15 +8,15 @@
 use std::{cell::Cell, future::Future, pin::Pin, rc::Rc, task::Poll, time::Duration};
 
 use be_lib_geometry::pos2;
-use be_lib_layers::{Area, Layer, LayerId, LayerInput};
+use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_sdk_api::{
-    AnchorSpace, EditorInstanceId, HostTransform, ParentView, Pos2 as ViewPos2, ScreenId,
+    AnchorSpace, EditorInstanceId, HostTransform, HostView, ParentView, Pos2 as ViewPos2, ScreenId,
     ScreenRequest, SurfaceFormat, SurfaceSpec, Vec2 as ViewVec2, ViewId, ViewPlacement,
     ViewportMetrics,
 };
 use be_sdk_root::{
-    AnchoredView, BlockSpawn, Children, Delivery, Embedded, Hosted, KeyboardMove, Pressed,
-    SpawnFailure, Spawning,
+    AnchoredView, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, KeyboardMove,
+    Pressed, SpawnFailure, Spawning, WindowRoom, display_screen,
 };
 use beui::icons::{ICON_CIRCLE_ALERT, ICON_REFRESH_CW};
 use beui::reactive::*;
@@ -25,8 +25,8 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_stack_api::ShownBlock;
 
-use super::{CoreCommand, Root, RootView, Window, ask_core, host, waits_for};
-use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
+use super::{CoreCommand, DisplayShown, Root, RootView, ask_core, host, waits_for};
+use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER, lock_layer};
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
 /// under everything else it shows. Its app may run the session's children too (be-sdk-root's
@@ -228,19 +228,19 @@ impl Root {
                     *state = Showing::Failed(failure);
                 }
                 None => {
-                    let mut screens = vec![screen(
-                        hosted.editor,
-                        self.window.get(),
-                        hosted.hosts_windows,
-                    )];
+                    let shown = self.windows.borrow();
+                    let mut screens = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
                     be_sdk_root::set_window(screens[0].metrics);
                     // The windows its apps open are kept on the displays of a desktop the session
                     // shows (its editor hosts windows), else in the host's window.
-                    be_sdk_root::set_window_room(match hosted.hosts_windows {
-                        true => be_sdk_root::WindowRoom::Displays,
-                        false => be_sdk_root::WindowRoom::HostWindow,
+                    embedding.set_window_room(match hosted.hosts_windows {
+                        true => WindowRoom::Displays(
+                            shown.iter().map(|shown| room_of(hosted, shown)).collect(),
+                        ),
+                        false => WindowRoom::HostWindow,
                     });
+                    drop(shown);
                     children.withdraw_chrome(&hosted.app, &mut screens);
                     hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();
@@ -417,7 +417,9 @@ impl Root {
                     view_block: None,
                 },
                 // Asked with windows once the host says it shows them (`settle_session`).
-                screens: Box::new(move |editor| vec![screen(editor, window.get(), false)]),
+                screens: Box::new(move |editor| {
+                    vec![screen(editor, &DisplayShown::main(window.get()), false)]
+                }),
                 surface: session_surface(self.draws()),
                 fonts: self.fonts.borrow().clone().unwrap_or_default(),
             },
@@ -452,30 +454,66 @@ impl Root {
     /// with under it (its `Backdrop`); the view fills the window, so the surface does. A view
     /// that shows what is behind it, or none, shows `ROOT_COLOR`.
     pub(super) fn settle_backdrop(&self) {
-        let backdrop = match &*self.session.borrow() {
-            Some(Session {
-                state: Showing::Running(hosted),
-                ..
-            }) => hosted
-                .app
-                .backdrop(session_screen(hosted.editor))
-                .map(|color| {
-                    beui::color::Color32::from_rgba_unmultiplied(
-                        color.red,
-                        color.green,
-                        color.blue,
-                        color.alpha,
-                    )
-                }),
-            _ => None,
-        };
-        let color = backdrop.unwrap_or_else(super::root_color);
+        let color = self.backdrop_of(0);
         let (Some(signal), Some(own)) = (self.backdrop.get(), &mut *self.own.borrow_mut()) else {
             return;
         };
         if signal.get_untracked() != color {
             own.enter(|| signal.set(color));
         }
+    }
+
+    /// The backdrop of the session's view of the desktop's display `display`, counted from the
+    /// host's own window's.
+    fn backdrop_of(&self, display: u32) -> beui::color::Color32 {
+        let session = self.session.borrow();
+        let backdrop = match &*session {
+            Some(Session {
+                state: Showing::Running(hosted),
+                ..
+            }) => hosted.app.backdrop(display_screen(hosted.editor, display)),
+            _ => None,
+        };
+        backdrop.map_or_else(super::root_color, |color| {
+            beui::color::Color32::from_rgba_unmultiplied(
+                color.red,
+                color.green,
+                color.blue,
+                color.alpha,
+            )
+        })
+    }
+
+    /// A layer filling each display's window but the host's own under everything it shows, with
+    /// the backdrop of the session's view there.
+    pub(super) fn display_backdrops(&self) -> Vec<Layer> {
+        let shown = self.windows.borrow();
+        let further = shown.iter().filter(|shown| shown.window.is_some());
+        further
+            .map(|shown| {
+                let size = shown.size.rect();
+                Layer {
+                    id: LayerId::fill_of(lock_layer(shown.window)),
+                    surface: Surface::Fill,
+                    size: (size.width().ceil() as u32, size.height().ceil() as u32),
+                    transform: Affine {
+                        x: shown.at.x,
+                        y: shown.at.y,
+                        ..Affine::IDENTITY
+                    },
+                    clip: size,
+                    corner_radius: 0.0,
+                    opacity: 1.0,
+                    fill: Some(self.backdrop_of(shown.display).to_array()),
+                    shown: true,
+                    input: LayerInput {
+                        hit: Area::Nowhere,
+                        focuses: false,
+                        ..LayerInput::default()
+                    },
+                }
+            })
+            .collect()
     }
 
     /// The session's editor's app and the apps of the children it places, while it runs: each
@@ -511,35 +549,33 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted
-            .app
-            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
-        else {
+        let shown = self.windows.borrow();
+        let views: Vec<(ScreenRequest, Layer)> = views(hosted, &shown)
+            .into_iter()
+            .filter_map(|view| {
+                let at = view.anchor_space?.to_host.origin;
+                let layer = hosted.app.layer(view.screen, at)?;
+                Some((view, layer))
+            })
+            .collect();
+        if views.is_empty() {
             return Vec::new();
-        };
+        }
         // The host panels its children place, which the root draws itself.
         children.show_panels(&self.settle_panels(children.panels()));
-        let session_layer = layer.id;
         let mut layers = Vec::new();
         // What escapes where it is placed (program windows' popups, presentations), drawn
         // over every window.
         let mut escaping = be_sdk_root::Escaping::default();
-        children.layers(
-            &screen(hosted.editor, self.window.get(), hosted.hosts_windows),
-            layer,
-            &mut layers,
-            &mut escaping,
-        );
         // Its overlays as the children it placed left its layer, cut where they show.
-        let overlays = layers
-            .iter()
-            .find(|layer| layer.id == session_layer)
-            .map(|layer| {
-                hosted
-                    .app
-                    .overlay_layers(session_screen(hosted.editor), layer)
-            })
-            .unwrap_or_default();
+        let mut overlays = Vec::new();
+        for (view, layer) in views {
+            let id = layer.id;
+            children.layers(&view, layer, &mut layers, &mut escaping);
+            if let Some(layer) = layers.iter().find(|layer| layer.id == id) {
+                overlays.extend(hosted.app.overlay_layers(view.screen, layer));
+            }
+        }
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
@@ -555,12 +591,18 @@ impl Root {
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers, &mut escaping);
         // The popups of program windows, over every window.
         layers.extend(escaping.popups);
-        // The editors that present fill the window in its place: what they cover is left out of
-        // the frame, so a presentation draws none of the workspace under it.
-        match escaping.presented {
-            presented if presented.is_empty() => layers,
-            presented => presented,
+        // The editors that present fill the host's window in its place: what they cover is left
+        // out of the frame, so a presentation draws none of the workspace under it, but on the
+        // other displays.
+        if !escaping.presented.is_empty() {
+            layers.retain(|layer| {
+                let further = shown.iter().filter(|shown| shown.window.is_some());
+                let mut areas = further.map(DisplayShown::area);
+                areas.any(|area| layer.bounds().intersect(area).is_positive())
+            });
+            layers.extend(escaping.presented);
         }
+        layers
     }
 
     /// The app showing the session's editor, by its handle, and the editor, while it runs.
@@ -605,12 +647,17 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted
-            .app
-            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
-        else {
+        let shown = self.windows.borrow();
+        let views: Vec<(ScreenId, Layer)> = views(hosted, &shown)
+            .into_iter()
+            .filter_map(|view| {
+                let layer = hosted.app.layer(view.screen, pos2(0.0, 0.0))?;
+                Some((view.screen, layer))
+            })
+            .collect();
+        if views.is_empty() {
             return Vec::new();
-        };
+        }
         let anchored = anchored(hosted, children)
             .into_iter()
             .map(|(app, view)| (app, view.screen, view.layer.id));
@@ -619,18 +666,15 @@ impl Root {
             .window_layers()
             .into_iter()
             .map(|(request, layer)| (hosted.app.clone(), request.screen, layer.id));
-        let overlays = hosted
-            .app
-            .overlay_layers(session_screen(hosted.editor), &layer)
-            .into_iter()
-            .map(|overlay| {
-                (
-                    hosted.app.clone(),
-                    session_screen(hosted.editor),
-                    overlay.id,
-                )
-            });
-        std::iter::once((hosted.app.clone(), session_screen(hosted.editor), layer.id))
+        let overlays = views.iter().flat_map(|(screen, layer)| {
+            let overlays = hosted.app.overlay_layers(*screen, layer);
+            overlays
+                .into_iter()
+                .map(|overlay| (hosted.app.clone(), *screen, overlay.id))
+        });
+        views
+            .iter()
+            .map(|(screen, layer)| (hosted.app.clone(), *screen, layer.id))
             .chain(windows)
             .chain(children.screens())
             .chain(overlays)
@@ -782,16 +826,49 @@ impl Root {
     }
 }
 
-/// The screen the session's editor `editor` is asked for: the whole window, at its pixels per
-/// point, with the windows it opens floated by the root where the host shows them as its own
-/// (`windows`).
-fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequest {
+/// The screens the session's editor `hosted` is asked for in the windows `shown`: its main view
+/// in the host's own, and, while it shows the desktop's windows, its view of each further display
+/// in the window there.
+fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
+    shown
+        .iter()
+        .filter(|shown| shown.window.is_none() || hosted.hosts_windows)
+        .map(|shown| screen(hosted.editor, shown, hosted.hosts_windows))
+        .collect()
+}
+
+/// The display `shown` is on as the windows its apps open are kept on it: clear of what the
+/// session's view there keeps of it.
+fn room_of(hosted: &Hosted, shown: &DisplayShown) -> DisplayRoom {
+    let area = shown.area();
+    let kept = hosted
+        .app
+        .work_area(display_screen(hosted.editor, shown.display));
+    DisplayRoom {
+        area,
+        work: kept.map_or(area, |kept| kept.inside(area)),
+        pixels_per_point: shown.size.pixels_per_point,
+    }
+}
+
+/// The screen the session's editor `editor` is asked for in `shown`: the whole window, at its
+/// pixels per point, with the windows it opens floated by the root where the host shows them as
+/// its own (`windows`).
+fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> ScreenRequest {
+    let window = shown.size;
     let (pixel_width, pixel_height) = window.whole();
+    let (view, placement) = match shown.display {
+        0 => (ViewId::MAIN, ViewPlacement::Parent(ParentView::Main)),
+        display => (
+            ViewId::display(display),
+            ViewPlacement::Host(HostView::Display(display)),
+        ),
+    };
     ScreenRequest {
-        screen: session_screen(editor),
+        screen: display_screen(editor, shown.display),
         instance: editor,
-        view: ViewId::MAIN,
-        placement: ViewPlacement::Parent(ParentView::Main),
+        view,
+        placement,
         frame: None,
         metrics: ViewportMetrics {
             logical: ViewVec2 {
@@ -807,22 +884,19 @@ fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequ
         windows,
         host_place: None,
         docked: false,
-        // The session's views anchor theirs anywhere in the window, in its points.
+        // The session's views anchor theirs anywhere in the window, in the desktop's points.
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {
-                origin: ViewPos2::ZERO,
+                origin: shown.at,
                 scale: ViewVec2 { x: 1.0, y: 1.0 },
             },
-            bounds: be_lib_geometry::Rect::from_min_max(
-                pos2(0.0, 0.0),
-                pos2(window.width, window.height),
-            ),
+            bounds: shown.area(),
         }),
         fit: false,
         // A session that hosts windows is told where its view is among them, as be-host tells
         // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
         // what a window drags out of it to where it lands (a tab docked on the desktop).
-        origin: windows.then_some(ViewPos2::ZERO),
+        origin: windows.then_some(shown.at),
         view_frame: None,
     }
 }

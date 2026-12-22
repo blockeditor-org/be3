@@ -1934,7 +1934,7 @@ impl Session {
                     .collect();
                 incoming(vec![vec![
                     Incoming::points(Input::PointerMoved(self.gestures[gesture].pointer)),
-                    FileDrag::Hovered.into(),
+                    dragging(FileDrag::Hovered),
                 ]])
             }
             "drop" => {
@@ -1951,7 +1951,7 @@ impl Session {
                     ))],
                     files
                         .into_iter()
-                        .map(|file| FileDrag::Dropped(file).into())
+                        .map(|file| dragging(FileDrag::Dropped(file)))
                         .collect(),
                 ])
             }
@@ -1959,7 +1959,7 @@ impl Session {
                 if std::mem::take(&mut self.grabbed).is_empty() {
                     return Err("nothing is grabbed".to_owned());
                 }
-                incoming(vec![vec![FileDrag::Cancelled.into()]])
+                incoming(vec![vec![dragging(FileDrag::Cancelled)]])
             }
             "a11y" => {
                 let rendered = view.rendered();
@@ -2227,6 +2227,14 @@ impl Session {
             ));
         }
         text
+    }
+}
+
+/// Files dragged over the main window, whose pointer drive moves.
+fn dragging(drag: FileDrag) -> Incoming {
+    Incoming::FileDrag {
+        window: WindowId::MAIN,
+        drag,
     }
 }
 

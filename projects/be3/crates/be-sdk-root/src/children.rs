@@ -104,6 +104,10 @@ const PREVIEW_SCREEN: u64 = 2;
 /// keeping its screen while placed.
 const FIRST_TAB_SCREEN: u64 = 3;
 
+/// The screen of an editor's view of the desktop's first display, which it is never asked for:
+/// its main view is that one's (`display_screen`). Its tabs' screens end before it.
+const DISPLAY_SCREENS: u64 = 224;
+
 /// The `n`th screen of `editor` its app is asked for.
 fn screen_of(editor: EditorInstanceId, n: u64) -> ScreenId {
     ScreenId(editor.0.wrapping_mul(SCREENS_PER_EDITOR).wrapping_add(n))
@@ -112,6 +116,15 @@ fn screen_of(editor: EditorInstanceId, n: u64) -> ScreenId {
 /// The screen a child's app is asked for its editor `editor`'s main view.
 pub fn main_screen(editor: EditorInstanceId) -> ScreenId {
     screen_of(editor, MAIN_SCREEN)
+}
+
+/// The screen the session's app is asked for its editor `editor`'s view of the desktop's display
+/// `display`, counted from 0, the one its main view shows.
+pub fn display_screen(editor: EditorInstanceId, display: u32) -> ScreenId {
+    match display {
+        0 => main_screen(editor),
+        _ => screen_of(editor, DISPLAY_SCREENS + u64::from(display)),
+    }
 }
 
 /// The screen a child's app is asked for its editor `editor`'s preview view.
@@ -499,7 +512,7 @@ impl Editor {
             return held.screen;
         }
         let first = screen_of(editor, FIRST_TAB_SCREEN).0;
-        let last = screen_of(editor, SCREENS_PER_EDITOR - 1).0;
+        let last = screen_of(editor, DISPLAY_SCREENS - 1).0;
         let next = tabs
             .iter()
             .map(|held| held.screen.0 + 1)

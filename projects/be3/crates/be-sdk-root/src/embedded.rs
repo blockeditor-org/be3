@@ -396,7 +396,7 @@ struct State {
     /// Where each screen keeps the windows opened from it, as its last layout's frame report
     /// said (`frame-report.work-area`).
     work_areas: HashMap<ScreenId, Insets>,
-    /// Where the pointer last was in the root's main window, in its points
+    /// Where the pointer last was, in the root's points
     /// (`Embedded::note_pointer`): where one of them opened at the pointer opens.
     pointer: Pos2,
     /// Why the app stopped, once it did: it is asked for nothing again.
@@ -775,7 +775,21 @@ impl Embedded {
         }
     }
 
-    /// Notes where the pointer is in the root's main window, in its points.
+    /// What its last layout keeps of `screen` from the windows opened over it, such as a desktop's
+    /// bars (`frame-report.work-area`).
+    pub fn work_area(&self, screen: ScreenId) -> Option<Insets> {
+        self.state.borrow().work_areas.get(&screen).copied()
+    }
+
+    /// Keeps the windows it opened where the root now has them (`Embedding::set_window_room`).
+    pub(crate) fn keep_windows(&self) {
+        let mut state = self.state.borrow_mut();
+        if !state.floating.is_empty() {
+            state.ask_screens();
+        }
+    }
+
+    /// Notes where the pointer is, in the root's points.
     pub(crate) fn note_pointer(&self, at: Pos2) {
         self.state.borrow_mut().pointer = at;
     }
@@ -785,8 +799,7 @@ impl Embedded {
         self.state.borrow().held.is_some()
     }
 
-    /// Follows the move or resize of one of its windows under way with the main window's
-    /// `input`, as be-host's desktop does: the window follows the pointer, which nothing else
+    /// Follows the move or resize of one of its windows under way with the desktop's `input`, as be-host's desktop does: the window follows the pointer, which nothing else
     /// hears meanwhile, until it is released, which the app hears. Answers whether the root
     /// takes `input` itself.
     pub(crate) fn follow_held(&self, input: &Input) -> bool {
@@ -2234,8 +2247,8 @@ impl State {
     }
 
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
-    /// asked for those already, each window kept within its opener's work area anew: for a
-    /// change to its windows, their openers or the work areas.
+    /// asked for those already, each window kept within the work areas anew: for a change to its
+    /// windows, their openers or the work areas.
     fn ask_screens(&mut self) {
         self.ask_kept(true);
     }
@@ -2263,7 +2276,7 @@ impl State {
         }
     }
 
-    /// Keeps each window but the one held within its opener's work area
+    /// Keeps each window but the one held within the work areas
     /// (`floating::keep_in_work_areas`).
     fn keep_windows(&mut self) {
         let areas = self.window_areas();
@@ -2272,32 +2285,9 @@ impl State {
         floating::keep_in_work_areas(&mut self.floating, moving, &areas);
     }
 
-    /// The work area of the view `opener` its last report said (`frame-report.work-area`), in
-    /// the root's window's points, among the screens asked for and the `windows` it floats.
-    fn work_area(&self, opener: be_sdk_api::ViewRef, windows: &[ScreenRequest]) -> Option<Rect> {
-        let request =
-            self.asked.iter().chain(windows).find(|request| {
-                (request.instance, request.view) == (opener.instance, opener.view)
-            })?;
-        let insets = self.work_areas.get(&request.screen)?;
-        let origin = request.anchor_space?.to_host.origin;
-        let size = request.metrics.logical;
-        Some(Rect::from_min_max(
-            pos2(origin.x + insets.left, origin.y + insets.top),
-            pos2(
-                origin.x + size.x - insets.right,
-                origin.y + size.y - insets.bottom,
-            ),
-        ))
-    }
-
     /// Each floated window's displays with their work areas (`floating::areas_of`), in order.
     fn window_areas(&self) -> Vec<Vec<(Rect, Rect)>> {
-        let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
-        self.floating
-            .iter()
-            .map(|window| floating::areas_of(window, self.work_area(window.opener(), &windows)))
-            .collect()
+        self.floating.iter().map(floating::areas_of).collect()
     }
 
     fn ask_kept(&mut self, keep: bool) {
@@ -2657,7 +2647,6 @@ impl State {
                 self.hear_sizes(std::mem::take(&mut commit.sizes));
                 // Held with its children when they wait for the present, else heard now.
                 self.hear_docks(std::mem::take(&mut commit.docks));
-                let mut rekept = false;
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
@@ -2690,11 +2679,10 @@ impl State {
                     if report.anchored.is_none() && report.backdrop.is_some() {
                         self.last_backdrop.clone_from(&report.backdrop);
                     }
-                    let kept = match report.work_area {
-                        Some(area) => self.work_areas.insert(report.screen, area) != Some(area),
-                        None => self.work_areas.remove(&report.screen).is_some(),
+                    match report.work_area {
+                        Some(area) => self.work_areas.insert(report.screen, area),
+                        None => self.work_areas.remove(&report.screen),
                     };
-                    rekept |= kept;
                     if let Some(actions) = &report.actions {
                         self.actions.insert(report.screen, actions.clone());
                     }
@@ -2737,10 +2725,6 @@ impl State {
                             self.anchored.remove(&report.screen);
                         }
                     }
-                }
-                // A work area that changed keeps the windows opened from it within it anew.
-                if rekept && !self.floating.is_empty() {
-                    self.ask_screens();
                 }
                 self.run.pacing.laid_out();
             }

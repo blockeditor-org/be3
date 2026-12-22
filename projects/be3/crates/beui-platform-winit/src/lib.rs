@@ -362,7 +362,10 @@ impl Runner {
     }
 
     fn push_drag(&mut self, drag: FileDrag) {
-        self.app.event(drag.into());
+        self.app.event(Event::FileDrag {
+            window: be_lib_ui_types::WindowId::MAIN,
+            drag,
+        });
     }
 
     fn gesture(&mut self, gesture: Gesture, phase: winit::event::TouchPhase) {

@@ -26,16 +26,14 @@ pub enum Event {
         at: Instant,
         scale: f32,
     },
-    FileDrag(FileDrag),
+    /// Files dragged over `window` from outside the windows, where the pointer last was in it.
+    FileDrag {
+        window: WindowId,
+        drag: FileDrag,
+    },
     Window(WindowReport),
     /// A headset's controller moved or was pulled (`controller`).
     Controller(crate::controller::Controller),
-}
-
-impl From<FileDrag> for Event {
-    fn from(drag: FileDrag) -> Self {
-        Self::FileDrag(drag)
-    }
 }
 
 impl From<WindowReport> for Event {

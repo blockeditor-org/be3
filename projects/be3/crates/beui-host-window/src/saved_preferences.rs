@@ -71,8 +71,12 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.input(window, input, scale, time)
     }
 
-    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
-        self.program.file_drag(drag)
+    fn file_drag(
+        &mut self,
+        window: WindowId,
+        drag: &be_lib_window_system::event::FileDrag,
+    ) -> bool {
+        self.program.file_drag(window, drag)
     }
 
     fn lifecycle(&mut self, change: Lifecycle) {

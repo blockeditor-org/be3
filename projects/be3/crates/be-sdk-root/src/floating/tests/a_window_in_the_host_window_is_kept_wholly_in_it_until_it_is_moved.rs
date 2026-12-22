@@ -30,10 +30,7 @@ fn a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved() {
         None,
         Pos2::ZERO,
     );
-    let areas: Vec<_> = windows
-        .iter()
-        .map(|window| areas_of(window, None))
-        .collect();
+    let areas: Vec<_> = windows.iter().map(|window| areas_of(window)).collect();
     keep_in_work_areas(&mut windows, None, &areas);
     let rect = |windows: &[Floating], view| {
         windows
@@ -62,10 +59,7 @@ fn a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved() {
     );
     let held = held.expect("the move begins");
     dragged(&mut windows, held, pos2(710.0, 305.0));
-    let areas: Vec<_> = windows
-        .iter()
-        .map(|window| areas_of(window, None))
-        .collect();
+    let areas: Vec<_> = windows.iter().map(|window| areas_of(window)).collect();
     keep_in_work_areas(&mut windows, None, &areas);
     let moved = rect(&windows, 7).expect("the window is open");
     assert!(

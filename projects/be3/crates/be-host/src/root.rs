@@ -290,7 +290,7 @@ pub struct RootShell {
     /// (`frame-request.reports`): on the page, each it asked open, which the page's one window
     /// closes again at once.
     window_reports: Vec<WindowReport>,
-    /// The layers of the root's last frame in the host's one window, kept while drive automates
+    /// The layers of the root's last frame in the host's own window, kept while drive automates
     /// the window, whose `hit` names the topmost layer under a point and its placers.
     layers: be_lib_layers::WindowLayers,
     /// The windows' input since the root was last handed it, each in its window's points, with
@@ -793,8 +793,9 @@ impl RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     fn connect_root(&mut self, setup: &be_lib_window_system::app::Setup) {
         let simulated = self.sim.is_some();
-        // The root's offscreen windows are drawn on the window's device too.
-        self.surfaces.use_gpu(setup);
+        // The root's offscreen windows are drawn on the window's device too, and its windows open
+        // on the platform's displays.
+        self.surfaces.connect(setup);
         if let Some(root) = &mut self.root {
             window::connect(root, self.display.as_ref(), setup, simulated);
         }
@@ -828,8 +829,8 @@ impl RootShell {
     /// Hands the root its windows' input since it was last handed it, in order, a call for each
     /// run of one window's, each input with the frame clock's time it was sampled at, counted
     /// from `origin` as the frames' are. A sample's time is the platform's real instant, so
-    /// while drive's clock is stopped it can be later than the frame's. The main window is the one the layer list names as none;
-    /// the host opens no other for the root yet.
+    /// while drive's clock is stopped it can be later than the frame's. The main window is the
+    /// one the layer list names as none.
     fn deliver_input(&mut self, origin: Instant) {
         let input = std::mem::take(&mut self.input);
         let Some(root) = &mut self.root else {
@@ -842,9 +843,9 @@ impl RootShell {
             _ => false,
         }) {
             let handed = match &run[0] {
-                // Files dragged over the window: the platform names no window, and the host
-                // opens the root one.
-                Taken::Files(drag) => root.drag_files(None, drag.clone()),
+                Taken::Files(window, drag) => {
+                    root.drag_files((!window.is_main()).then(|| window.raw()), drag.clone())
+                }
                 Taken::Act(window, request) => root.act(
                     (!window.is_main()).then(|| window.raw()),
                     be_sdk_api::ops::encode(request),
@@ -858,7 +859,7 @@ impl RootShell {
                                 input: input.clone(),
                                 time: time.map(|at| nanos(at.saturating_duration_since(origin))),
                             }),
-                            Taken::Files(_) | Taken::Act(..) => None,
+                            Taken::Files(..) | Taken::Act(..) => None,
                         })
                         .collect();
                     root.input(window, *scale, be_lib_ui_types::input::encode(&events))
@@ -1089,6 +1090,11 @@ impl RootShell {
             // Program windows run only natively.
             #[cfg(target_arch = "wasm32")]
             host_popups: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            displays: self.surfaces.displays(),
+            // The page is on no display of its own.
+            #[cfg(target_arch = "wasm32")]
+            displays: Vec::new(),
         };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
@@ -1329,8 +1335,7 @@ impl RootShell {
                 );
             }
         }
-        // What the frame asks of each window. Its windows show in the host's one window while
-        // the platform opens none of their own, which shows the cursor and pointer lock of the
+        // What the frame asks of each window. The platform shows the cursor and pointer lock of the
         // window the pointer is over, and the input method and pastes of the window last pressed
         // in; every window's tree is grafted where it shows.
         #[cfg(not(target_arch = "wasm32"))]
@@ -1869,12 +1874,18 @@ impl beui::native::Program for RootShell {
         true
     }
 
-    /// The root takes files dragged over the window from outside it too, which it carries to
+    /// The root takes files dragged over a window from outside it too, which it carries to
     /// the view under the pointer: dropped, each by an id the root reads it by off the frame's
     /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
     /// dropped together reach it together.
-    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
+    fn file_drag(
+        &mut self,
+        window: WindowId,
+        drag: &be_lib_window_system::event::FileDrag,
+    ) -> bool {
         use be_wasm_root_api::input::FileDrag;
+        #[cfg(not(target_arch = "wasm32"))]
+        let window = self.surfaces.dragged_over(window);
         let drag = match drag {
             be_lib_window_system::event::FileDrag::Hovered => FileDrag::Hovered,
             be_lib_window_system::event::FileDrag::Cancelled => FileDrag::Cancelled,
@@ -1889,14 +1900,14 @@ impl beui::native::Program for RootShell {
                         size,
                     )
                 });
-                if let Some(Taken::Files(FileDrag::Dropped(held))) = self.input.last_mut() {
+                if let Some(Taken::Files(_, FileDrag::Dropped(held))) = self.input.last_mut() {
                     held.extend(dropped);
                     return true;
                 }
                 FileDrag::Dropped(dropped.into_iter().collect())
             }
         };
-        self.input.push(Taken::Files(drag));
+        self.input.push(Taken::Files(window, drag));
         true
     }
 
@@ -2118,12 +2129,12 @@ fn activity(input: &Input) -> bool {
     )
 }
 
-/// What `RootShell` hands the root in order: an input in a window, files dragged over the
-/// window from outside it, or an assistive technology's action on a node of its tree.
+/// What `RootShell` hands the root in order: an input in a window, files dragged over one from
+/// outside it, or an assistive technology's action on a node of its tree.
 enum Taken {
     /// An input in a window's physical pixels, at the scale after it to the root's point.
     Input(WindowId, Input, f32, Option<Instant>),
-    Files(be_wasm_root_api::input::FileDrag),
+    Files(WindowId, be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree for a window, in the root's
     /// ids.
     Act(WindowId, be_sdk_api::accessibility::ActionRequest),
