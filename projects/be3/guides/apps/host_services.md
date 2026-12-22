@@ -75,16 +75,28 @@ Notes on particular calls:
 - `read_plain_file(block)` is a block's plain-file form from its type module
   (projects/be3/guides/type_modules.md); renders such as PNG or PDF are the editor's own and go
   through `save_file`.
-- `drag()` is a block the host drags over the screen; the editor draws the
-  feedback and answers `accept_drag`. The host lifts the block onto its drag
-  board at the pointer pressing, where the view holding each editor's content
-  (its main view, or the dock view given its frame; never its bars) is a place
-  wherever the view takes the pointer, and tells the editor the point in that
-  view, the action the keys held make (`DropAction`) and the drop. An editor
-  reads that drag from any of its views (`drag()`), so a docked editor, which
-  steps its bars' views too, hears it. A drag inside the editor's own document never reaches the host:
-  that is a carry on the editor's own board and its drop sites
-  (projects/be3/guides/beui/components.md, Drag and drop).
+- A drag between editors is a clip the root carries. A beui editor drags out
+  what its `Carry` `leaves_as`, and takes what comes in with a drop site for
+  an `Arrival` (`blocks()`, `files()`, `read::<F>()`, `action()`), which its board
+  chooses among as for any carry (projects/be3/guides/beui/components.md, Carries
+  and drop sites); be-sdk-beui's `drags.rs` turns the protocol below into
+  those. In the protocol, `shell-message.drag` starts it: the pointer that
+  pressed, the clip, a label and where it was. The press ends cancelled in
+  the editor, the root draws the label beside the pointer, and the view under it
+  that takes the pointer (a main view or a dock view given the frame, never a
+  bar) hears `editor-event.drag` with the point, the clip and the `DropAction`,
+  the source's own views too (`drag-over.own`). `EditorHost::accept_drag`
+  says whether it goes there, for the cursor, and `shell-message.dropped`
+  answers each drop with where it was put, where the label glides, or none,
+  when it glides home. The source hears `drag-ended` either way.
+- It ends with nothing dropped on Escape, once the source takes it back
+  (its row went: `drag` with none), and when the source's app stops; a target
+  that stops before it answers took nothing.
+- The editor that takes a move does all of it, by asking the host to move the
+  block; the source removes nothing
+  (projects/be3/decisions/a_drag_between_apps_is_a_clip_its_target_places.md).
+- The keyboard moves an item between apps by cutting and pasting the same
+  clip; a carry it lifts stays in its app.
 - `present(on)` asks for the whole window; the host may take it away (Escape,
   another instance on screen), so read `presenting()` rather than remembering
   what you asked.

@@ -19,6 +19,7 @@ fn a_tree_row_decides_which_part_of_it_is_clickable() {
         };
         view! {
             <unstyled::Tree
+                parts={styled::Movement::Settle.spring()}
                 @node_ref=&tree
                 keys={vec![0usize, 1]}
                 item

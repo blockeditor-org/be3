@@ -19,7 +19,9 @@ fn a_node_that_changes_while_a_replica_draws_it_is_drawn_changed() {
         view! {
             <List spacing=10.0>
                 {item}
-                <Frame @test_id="shown" width=40.0 height=20.0><Replica of={Some(item)} /></Frame>
+                <Frame @test_id="shown" width=40.0 height=20.0>
+                    <Replica of={Some(item)} />
+                </Frame>
             </List>
         }
     });

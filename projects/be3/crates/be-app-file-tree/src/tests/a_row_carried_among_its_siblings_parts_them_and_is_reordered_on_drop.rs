@@ -20,7 +20,7 @@ fn a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop() {
     fixture.lift(todo.id);
     let below_notes = across(fixture.row(notes.id), 0.8);
     assert!(
-        fixture.carry(todo.id, PLAIN, below_notes),
+        fixture.carry(below_notes),
         "the lower half of a sibling takes the row after it"
     );
     fixture.test.record();
@@ -40,7 +40,7 @@ fn a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop() {
         .snapshot("a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop");
 
     fixture.test.take_block_commands();
-    fixture.put_down(todo.id, PLAIN, below_notes);
+    fixture.put_down(below_notes);
     let asked = fixture.test.take_block_commands();
     assert_eq!(
         asked,

@@ -142,7 +142,8 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Tells the editor `instance` what its root saw that the app protocol says as an event,
     /// sent with the next `step`: the keyboard went into a child of it (`child-focused`), a
-    /// child asked for its details (`child-details`), a block dragged over one of its views (`drag`), a
+    /// child asked for its details (`child-details`), something dragged over one of its
+    /// views (`drag`) or out of it carried no more (`drag-ended`), a
     /// dismissal its placer asked of it shown as a dialog that answers one itself (`dismiss`,
     /// Escape in a picker over the creation it shows), or the person ending the full screen it
     /// asked for (`stop-presenting`). Any other event is the host's to send, and is dropped.
@@ -152,6 +153,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             EditorEvent::ChildFocused(_)
                 | EditorEvent::ChildDetails(_)
                 | EditorEvent::Drag(_)
+                | EditorEvent::DragEnded
                 | EditorEvent::Dismiss
                 | EditorEvent::StopPresenting
         ) {

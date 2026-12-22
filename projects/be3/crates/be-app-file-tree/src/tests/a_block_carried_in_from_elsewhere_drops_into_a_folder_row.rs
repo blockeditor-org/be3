@@ -16,11 +16,11 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
     let carried = Uuid::from_u128(9);
 
     assert!(
-        !fixture.carry(carried, PLAIN, fixture.row(notes.id).center()),
+        !fixture.arrive(carried, fixture.row(notes.id).center()),
         "a block that holds nothing takes no drop"
     );
     let folder = fixture.row(listed.id).center();
-    assert!(fixture.carry(carried, PLAIN, folder), "a folder takes it");
+    assert!(fixture.arrive(carried, folder), "a folder takes it");
     fixture
         .test
         .snapshot("a_block_carried_in_from_elsewhere_over_a_folder_row");
