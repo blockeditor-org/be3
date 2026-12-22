@@ -10,7 +10,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, CursorIcon, Key, KeyPress, NodeId, Vec2};
-use be_sdk_beui::{ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor};
+use be_sdk_beui::{ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, LoadingPane};
 use uuid::Uuid;
 
 use super::slides::{Notes, Slides};
@@ -227,18 +227,23 @@ fn Stage(
 
 #[component]
 fn SlideStatus(state: ReadSignal<ChildState>) -> NodeId {
-    let hidden = create_memo(move || state.with(|state| !state.available || state.error.is_some()));
-    let message = create_memo(move || {
+    let opening = create_memo(move || {
+        state.with(|state| !state.available && state.placed && state.error.is_none())
+    });
+    let failed = create_memo(move || {
         state.with(|state| match &state.error {
-            Some(error) => error.clone(),
-            None if state.placed => "Loading this slide…".to_owned(),
-            None => "This slide's block could not be found.".to_owned(),
+            Some(error) => Some(error.clone()),
+            None => (!state.available && !state.placed)
+                .then(|| "This slide's block could not be found.".to_owned()),
         })
     });
     view! {
         <Layers>
-            <Show value={hidden}>
-                <Text size=TextSize::Sm color=TextColor::Muted>{message}</Text>
+            <Show value={opening}>
+                <LoadingPane label="Loading this slide…" />
+            </Show>
+            <Show value={failed}>|failed: ReadSignal<String>|
+                <Text size=TextSize::Sm color=TextColor::Muted>{failed}</Text>
             </Show>
         </Layers>
     }
