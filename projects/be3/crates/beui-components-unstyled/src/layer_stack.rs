@@ -480,9 +480,9 @@ impl Default for Beak {
 /// (projects/be3/guides/beui/overlays.md, Dismissing). Without `on_dismiss`, or with `dismissable` false, it
 /// closes on none of them. A layer closed because its parent closed hears
 /// `Dismiss::WithParent`. It stays shown while what its content registers lingers
-/// (`OverlayPresence::linger_while`), provides that presence and whether it is modal to its
-/// content, and counts in the `OverlaysWithin` around it unless `Inert`. Every other prop is the
-/// base `Overlay`'s.
+/// (`OverlayPresence::linger_while`), `Inert` from the moment it closes. It provides that presence
+/// and whether it is modal to its content, and counts in the `OverlaysWithin` around it unless
+/// `Inert`. Every other prop is the base `Overlay`'s.
 #[component]
 pub fn Overlay(
     anchor: Prop<OverlayAnchor>,
@@ -505,7 +505,11 @@ pub fn Overlay(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let open = create_memo(move || open.get());
-    let policy = create_memo(move || policy.get());
+    // On its way out it takes no input and covers nothing, so a press goes to what it lands on.
+    let policy = create_memo(move || match open.get() {
+        true => policy.get(),
+        false => LayerPolicy::Inert,
+    });
     let level = create_memo(move || level.get());
     let dismissable = create_memo(move || dismissable.get());
     let presence = OverlayPresence::new(
