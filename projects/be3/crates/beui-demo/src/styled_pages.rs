@@ -3895,31 +3895,24 @@ fn DiskTiles() -> NodeId {
                         pasted.set(format!("Pasted \u{201c}{text}\u{201d} on {}", DISK[at].0));
                     }}
                     on_select={move |at: usize| selected.set(Some(at))}
-                >|face: TileFace<usize>| {
-                    let at = face.key;
-                    view! {
-                        <Frame width=TILE_WIDTH>
-                            <List align=Align::Center spacing=Space::Xs>
-                                <Text
-                                    size=TextSize::Xl2
-                                    color=TextColor::Muted
-                                    align=TextAlign::Center
-                                >
-                                    <Icon
-                                        glyph={match DISK[at].3 {
-                                            true => ICON_FOLDER,
-                                            false => ICON_FILE,
-                                        }}
-                                    />
-                                </Text>
-                                <Text align=TextAlign::Center>{DISK[at].0}</Text>
-                                <Text style=TextStyle::CAPTION align=TextAlign::Center>
-                                    {disk_size(DISK[at].2)}
-                                </Text>
-                            </List>
-                        </Frame>
-                    }
-                }</TileGrid>
+                >|at: usize|
+                    <Frame width=TILE_WIDTH>
+                        <List align=Align::Center spacing=Space::Xs>
+                            <Text size=TextSize::Xl2 color=TextColor::Muted align=TextAlign::Center>
+                                <Icon
+                                    glyph={match DISK[at].3 {
+                                        true => ICON_FOLDER,
+                                        false => ICON_FILE,
+                                    }}
+                                />
+                            </Text>
+                            <Text align=TextAlign::Center>{DISK[at].0}</Text>
+                            <Text style=TextStyle::CAPTION align=TextAlign::Center>
+                                {disk_size(DISK[at].2)}
+                            </Text>
+                        </List>
+                    </Frame>
+                </TileGrid>
             </ListItem>
         </List>
     }
@@ -4121,7 +4114,7 @@ fn ProjectTree() -> NodeId {
                         chosen.set(None);
                         selected.set(Some(row));
                     }}
-                    leading={move |row: TreeRowFace<usize>| {
+                    leading={move |row: TreeRow<usize>| {
                         let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
                             true => ICON_FOLDER,
                             false => ICON_FILE,
@@ -4159,7 +4152,7 @@ fn ProjectTree() -> NodeId {
                             nodes.set(moved);
                         }
                     }}
-                >|row: TreeRowFace<usize>|
+                >|row: TreeRow<usize>|
                     <Text>{create_memo(move || name(row.key))}</Text>
                 </Tree>
             </ListItem>
