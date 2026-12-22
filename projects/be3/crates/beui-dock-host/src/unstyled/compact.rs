@@ -228,17 +228,13 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
             }</ForEach>
         </List>
     };
-    let menu = create_memo(move || {
-        let shown = shown.get();
-        let rows = tabs.get().into_iter().map(|tab| {
-            let id = format!("tab.{}", dock.test_key(tab));
-            (id, Entry::Tab(tab), shown == Some(tab))
-        });
-        strip_menu(dock, rows, move |entry| {
-            if let Entry::Tab(tab) = entry {
-                pick_gathered(dock, tab);
-            }
-        })
+    let entries =
+        create_memo(move || tabs.with(|tabs| tabs.iter().copied().map(Entry::Tab).collect()));
+    let shown_entry = create_memo(move || shown.get().map(Entry::Tab));
+    let menu = strip_menu(dock, entries, shown_entry, move |entry| {
+        if let Entry::Tab(tab) = entry {
+            pick_gathered(dock, tab);
+        }
     });
     let strip = dock.strip.call(DockStripHandle {
         direction,

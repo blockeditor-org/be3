@@ -7,8 +7,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use beui_dock::{
-    DockBodies, DockDeclaration, DockDeclaredDialog, DockHostEvent, DockHostLink, DockHostSlot,
-    DockHosted, DockJoin, DockRequest,
+    DockBodies, DockDeclaration, DockDeclaredDialog, DockDeclaredTab, DockHostEvent, DockHostLink,
+    DockHostSlot, DockHosted, DockJoin, DockRequest,
 };
 use beui_dock_state::{
     DockAlign, DockEdge, DockFullscreen, DockMode, DockSpec, DockSpecNode, DockState, GroupId,
@@ -32,11 +32,17 @@ pub use manager::{DockArea, DockWindowActions, holding_area};
 pub use snap::DockSnap;
 use snap::Snapped;
 
+/// Every tab `declaration` describes: its own, then those that host joined docks.
+fn described(declaration: &DockDeclaration) -> impl Iterator<Item = &DockDeclaredTab> {
+    let hosts = declaration.hosts.iter().map(|host| &host.tab);
+    declaration.tabs.iter().chain(hosts)
+}
+
 #[derive(PartialEq)]
 struct Declared {
     declaration: DockDeclaration,
-    tabs: HashMap<TabId, usize>,
-    hosts: HashMap<TabId, usize>,
+    /// Its tabs, and the tabs that host joined docks: what each says is in `DockHostLayout::tabs`.
+    tabs: HashSet<TabId>,
     dialogs: HashMap<TabId, usize>,
     bars: HashMap<TabId, usize>,
 }
@@ -50,8 +56,7 @@ impl Declared {
                 .collect::<HashMap<_, _>>()
         };
         Self {
-            tabs: index(declaration.tabs.iter().map(|tab| tab.tab).collect()),
-            hosts: index(declaration.hosts.iter().map(|host| host.tab.tab).collect()),
+            tabs: described(&declaration).map(|tab| tab.tab).collect(),
             dialogs: index(
                 declaration
                     .dialogs
@@ -64,14 +69,6 @@ impl Declared {
         }
     }
 
-    fn tab(&self, tab: TabId) -> Option<&beui_dock::DockDeclaredTab> {
-        if let Some(at) = self.tabs.get(&tab) {
-            return self.declaration.tabs.get(*at);
-        }
-        let at = self.hosts.get(&tab)?;
-        self.declaration.hosts.get(*at).map(|host| &host.tab)
-    }
-
     fn dialog(&self, tab: TabId) -> Option<&DockDeclaredDialog> {
         self.declaration.dialogs.get(*self.dialogs.get(&tab)?)
     }
@@ -81,15 +78,11 @@ impl Declared {
     }
 
     fn knows(&self, tab: TabId) -> bool {
-        self.tabs.contains_key(&tab)
-            || self.hosts.contains_key(&tab)
-            || self.dialogs.contains_key(&tab)
-            || self.bars.contains_key(&tab)
+        self.tabs.contains(&tab) || self.dialogs.contains_key(&tab) || self.bars.contains_key(&tab)
     }
 
     fn frames(&self, tab: TabId) -> bool {
-        (self.tabs.contains_key(&tab) || self.hosts.contains_key(&tab))
-            && !self.declaration.spec.see_through.contains(&tab)
+        self.tabs.contains(&tab) && !self.declaration.spec.see_through.contains(&tab)
     }
 }
 
@@ -151,6 +144,9 @@ pub struct DockHostLayout {
     areas: Signal<Vec<DockArea>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
+    /// What each declared tab says of itself, on a signal of its own, so one renamed derives
+    /// nothing of the tabs beside it.
+    tabs: KeyedStore<TabId, DockDeclaredTab>,
     inner: Stored<HostInner>,
 }
 
@@ -211,6 +207,7 @@ impl DockHostLayout {
             areas: create_signal(Vec::new()),
             cleared: create_signal(None),
             declared: create_signal(None),
+            tabs: KeyedStore::new(),
             inner: store(inner),
         }
     }
@@ -327,8 +324,14 @@ impl DockHostLayout {
     }
 
     fn declared_group(&self, tab: TabId) -> Option<String> {
-        self.declared
-            .with(|declared| declared.as_ref()?.tab(tab)?.group.clone())
+        self.declared_tab(tab, |declared| declared.group.clone())?
+    }
+
+    /// What `tab`'s declaration says that `read` takes from it, if it is declared. Tracked: rerun
+    /// as that tab says something else and as tabs come and go.
+    fn declared_tab<R>(&self, tab: TabId, read: impl FnOnce(&DockDeclaredTab) -> R) -> Option<R> {
+        self.tabs.keys().track();
+        self.tabs.try_get(&tab).map(|declared| declared.with(read))
     }
 
     fn dialog_parent(&self, tab: TabId) -> Option<TabId> {
@@ -589,6 +592,8 @@ impl DockHostLink for LocalLink {
         if !changed {
             return;
         }
+        let tabs = described(&declared.declaration);
+        self.layout.tabs.reconcile(tabs.map(|tab| (tab.tab, tab)));
         self.layout.declared.set(Some(declared));
     }
 
@@ -616,6 +621,7 @@ impl DockHostLink for LocalLink {
 
     fn withdraw(&self) {
         if self.layout.declared.is_alive() {
+            self.layout.tabs.reconcile([]);
             self.layout.declared.set(None);
         }
     }
@@ -675,13 +681,19 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let placed = inner.placed;
     let bars_hosted = inner.bars_hosted;
     let bars_joined = inner.bars_link.borrow().is_some();
-    let read = move |tab: TabId| declared.with(|declared| declared.as_ref()?.tab(tab).cloned());
-    let title = Func::new(move |tab: TabId| read(tab).map(|tab| tab.title).unwrap_or_default());
-    let icon = Func::new(move |tab: TabId| read(tab).and_then(|tab| tab.icon));
-    let picture = Func::new(move |tab: TabId| read(tab).and_then(|tab| tab.picture));
-    let unread = Func::new(move |tab: TabId| read(tab).map_or(0, |tab| tab.unread));
-    let closable = Func::new(move |tab: TabId| read(tab).is_some_and(|tab| tab.closable));
-    let back_closes = Func::new(move |tab: TabId| read(tab).is_none_or(|tab| tab.back_closes));
+    let title = Func::new(move |tab: TabId| {
+        let title = layout.declared_tab(tab, |tab| tab.title.clone());
+        title.unwrap_or_default()
+    });
+    let icon = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.icon)?);
+    let picture =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.picture.clone())?);
+    let unread =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.unread).unwrap_or(0));
+    let closable =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
+    let back_closes =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes) != Some(false));
     let group_host = Func::new(move |group: GroupId| {
         layout
             .state
@@ -787,12 +799,12 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         declared.with(|declared| Some(declared.as_ref()?.bar(bar)?.kind.clone()))
     });
     let tab_key = Func::new(move |tab: TabId| {
-        declared.with(|declared| {
-            let declared = declared.as_ref()?;
-            match declared.tab(tab) {
-                Some(found) => Some(found.key.clone()),
-                None => Some(declared.dialog(tab)?.key.clone()).filter(|key| !key.is_empty()),
-            }
+        let key = layout.declared_tab(tab, |tab| tab.key.clone());
+        key.or_else(|| {
+            declared.with(|declared| {
+                let key = &declared.as_ref()?.dialog(tab)?.key;
+                (!key.is_empty()).then(|| key.clone())
+            })
         })
     });
     view! {
