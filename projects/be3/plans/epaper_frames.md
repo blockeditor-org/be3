@@ -37,7 +37,7 @@ chat, a file opened in a program), switching the side pane's tabs, renaming in t
 the editors' menus and the block picker, the desktop's Apps panel and Status bar, bringing a
 window to the front, the on-screen keyboard, typing and pasting into a long text,
 scrolling (finger, wheel), pinch and pan, a pen stroke and the eraser on a canvas, a hovering pen,
-importing a file and a `.epub` reaching a reader program (projects/be3/guides/pinenote.md, Reading books), and
+importing a file, and
 a restart keeping view state.
 
 ## Steps
@@ -47,21 +47,57 @@ a restart keeping view state.
      text editor's first and last visible lines to grey, which reads as ghosting: the E-paper
      theme fades no edges. The text editor's input was also 12 px taller than its pane and ran
      under the formatting bar: check it under the root.
-5. **Measure under the root.** Run the method above over every gesture
-   listed, and write what fails the targets into this plan as steps, one per cause, each with its
-   gesture, what `drive epaper` reported and the crates it likely touches. Before the switch, the
-   own UI showed these, which the measurement should look for first: an opening editor drawing a
-   chain of placeholders (and the side pane's editors opened again on every tab switch rather
-   than kept); a view with no editor, or one still loading, painting no background so the window
-   behind shows through; an editor's header settling in pieces; a renamed row showing its old
-   name for a frame; a paste scrolling to the caret in two steps; a menu closing and the picker
-   it opened drawing heavily over the same area; the Apps panel drawing its icons twice; a
-   scroll bar fading out as an update of its own; a window brought to the front changing the one
-   behind it again; each wheel step redrawing the pane heavily; a new canvas or imported file
-   opening in a floating window behind rather than in front, as a new text does; a text's tab
-   taking the program editors' icon and losing its close buttons once loaded; a `.epub` that a
-   listed reader program's `.desktop` entry takes saying no app edits it; the text editor's scroll
-   position lost across a restart; importing or switching to Files focusing Filter files (which
-   brings up the on-screen keyboard); a new session opening as a window smaller than the screen;
-   and half the pen's samples inked a frame late (the canvas app's round trip). Done when: this plan
-   lists the fixes as steps.
+
+Steps 5 to 13 are what the method above found over every gesture listed, on a release build
+headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's second recording. What
+met its targets: ink and eraser (every sample inked in the frame that delivers it), pinching and
+panning a canvas, scrolling by finger, typing, pasting, the editors' menus, Quick settings,
+closing the keyboard, and a text's scroll position across a restart.
+
+5. **The picker blanks the screen.** Picking "New in My files…" draws one frame with nothing on
+   the whole screen, the desktop's bars included, and the next draws it all back (47096 px drawn
+   heavily twice, 110 to 140 ms apart), on any display and not only e-paper. The picker then says
+   "New in Untitled" until its location's name arrives. Done when: a host test finds the session
+   in every frame while the picker opens, and the picker's first frame names its location.
+   Crates: be-root, be-sdk-root, be-app-workspace (`picker`).
+6. **Only a field a person touches raises the keyboard.** A field focused as its view opens raises
+   the on-screen keyboard over what the person came for, as a second heavy update of most of the
+   screen: the Apps panel (its search; the keyboard hides every program), More blocks (its
+   search), a new session, an import and switching to Files (Filter files), and switching to a
+   text's tab. Reported: `twice` and `short-lived` over 50580 px 163 ms apart for the Apps panel,
+   over 14132 px for More blocks. Done when: a host test opens each of them by touch with no
+   keyboard attached and sees no on-screen keyboard until the field is tapped. Crates:
+   beui-keyboard, be-root, be-app-desktop, be-app-file-tree, be-app-workspace.
+7. **An opening editor draws once.** Making a text or a canvas draws 13 heavy updates in about
+   2.5 s, importing an image up to 20, and showing a chat again 6: an empty pane, "This block is loading…" (be-sdk-shell), "the
+   block's editor is opening" (be-host-blocks), an empty pane again, the header's buttons in two
+   or three pieces, then the editor's own bars. A new session does the same for its side pane
+   (13 heavy updates). Done when: opening a new and an existing block of each kind draws nothing
+   between the last state and the editor's first frame with its header whole. Crates:
+   be-sdk-shell, be-host-blocks, be-app-workspace, be-root.
+8. **Hidden editors are kept.** The side pane's editors (Files, Settings) and a chat are opened
+   again at every switch to their tab, through step 7's whole chain (4 to 6 heavy updates each
+   time), while a text's and a canvas's are kept and draw once. Crates: be-app-workspace,
+   be-sdk-shell.
+9. **A loaded editor's tab stays its block's.** Once a text, a canvas or an image has loaded, its
+   tab takes the program editors' icon and loses its close button, and tapping its row in Files
+   no longer brings the tab forward. A chat's tab keeps both, and its row works. Crates: be-app-workspace, beui-dock,
+   be-sdk-shell.
+10. **Renaming ends once.** Enter in a renamed row draws 4 or 5 heavy updates: the typed name, the
+    row out of its field, the keyboard closing, the name again with its new weight, then the tab
+    (`twice` and `short-lived` within 122 ms). Crates: be-app-file-tree, be-app-workspace.
+11. **A wheel's step and a raised window settle once.** Each wheel turn over a text redraws the
+    pane heavily two or three times (about 122000 px each, 66 to 106 ms apart): the panel should
+    take a wheel's scroll as it takes a finger's, fast until it ends. Raising a window from its
+    chip draws the window, then the window behind and the chips, then the keyboard. Crates:
+    beui-platform-drm (`epaper.rs`), be-tool-drive (`epaper.rs`), be-app-desktop.
+12. **A hovering pen draws nothing.** With a drawing tool picked, the canvas draws the tool's badge
+    beside the hovering pen, a heavy update for every sample (about 800 px each), and leaves it on
+    the page when the pen lifts. With Select it draws nothing. Crates: be-app-infinite-canvas.
+13. **A session fills the screen and comes back as it was.** A new session opens as a floating
+    window of 776 × 640 points on the 936 × 1248 screen, and a restart shows a session's first tab
+    rather than the one shown before. Crates: be-app-desktop, be-app-workspace, beui-dock-state.
+
+Only a device can tell how these look and how long they last: the panel's waveform times and
+ghosting, whether its own slower refresh merges two updates recorded here apart, frame times on
+its CPU and GPU with the apps' code cold, and the digitizer's own latency under the pen.
