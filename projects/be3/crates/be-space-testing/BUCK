@@ -1,0 +1,12 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+# A wrong root in be-space's place, which be-host-tests stages.
+app_module(
+    name = "module",
+    module = "be_space_testing",
+)
+
+cargo_library()

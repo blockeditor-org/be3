@@ -13,6 +13,7 @@ FAMILIES = [
     "be-sdk",
     "be-server",
     "be-sim",
+    "be-space",
     "be-tool",
     "be-type",
     "be-wasm",
@@ -34,6 +35,7 @@ LAYERS = {
         "be-host",
         "be-root",
         "be-sdk",
+        "be-space",
         "be-type",
         "be-block",
         "be-server",
@@ -52,6 +54,8 @@ LAYERS = {
     # be-sim-host runs a root on be-host's runtime and test server under it, its network
     # be-block-client's dialing the server in process.
     "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
+    # The root that shows another's windows in 3D, a guest as be-root is.
+    "be-space": ["be-sdk", "beui", "be-lib", "be-wasm"],
     "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "tabletop"],
     # The guest ABI and running wasm guests: the base, under be-lib.
     "be-wasm": ["be-wasm"],

@@ -22,6 +22,7 @@ use beui_vello::vello_common::kurbo::Affine;
 mod composite;
 pub mod filter;
 mod group;
+pub mod mips;
 pub mod present;
 mod resources;
 mod scene;

@@ -72,6 +72,8 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
+#[cfg(not(target_arch = "wasm32"))]
+mod space;
 pub(crate) mod start;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
@@ -87,7 +89,7 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host};
-use be_lib_layers::LayerList;
+use be_lib_layers::{Affine, LayerList};
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_lib_ui_types::window::{WindowReport, WindowRequest};
@@ -241,6 +243,10 @@ impl Sim {
 /// with the host (projects/be3/crates/be-root/BUCK).
 pub const BE_ROOT: &str = "be_root.wasm";
 
+/// The root that shows be-root's windows in space, under `BEUI_LAYERS=space`.
+#[cfg(not(target_arch = "wasm32"))]
+const BE_SPACE: &str = be_space::ENTRY;
+
 /// The directory under be-host's data directory that holds the directories the root grants the
 /// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
 /// the web it is a directory of the origin private file system beside be-host's own files.
@@ -259,6 +265,15 @@ pub(crate) async fn run(
     let mut shell = RootShell::new(BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
     shell.opened_links.extend(opened_link);
+    #[cfg(not(target_arch = "wasm32"))]
+    let options = beui_host_window::RunOptions {
+        shows_space: true,
+        ..options
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if beui_host_window::asked_for_space() {
+        shell.show_in(BE_SPACE);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     shell.start_before_window();
     beui_host_window::run_program(options, shell).await?;
@@ -300,6 +315,9 @@ pub struct RootShell {
     /// outside it, in order.
     input: Vec<Taken>,
     root: Option<Root>,
+    /// The root the window shows over it, which shows its windows in space, if any.
+    #[cfg(not(target_arch = "wasm32"))]
+    over: Option<space::Over>,
     /// The device the root and its apps draw on, which the window's setup connects once it has
     /// it (`window::connect`).
     #[cfg(not(target_arch = "wasm32"))]
@@ -437,9 +455,18 @@ fn take_tree(
     Ok(())
 }
 
+/// How the points of a window shown at `area` map to the window's showing it.
+fn whole(area: beui::Rect) -> Affine {
+    Affine {
+        x: area.min.x,
+        y: area.min.y,
+        ..Affine::IDENTITY
+    }
+}
+
 /// Grafts the root's tree, as its frames described it (`take_tree`), under the window's, where
-/// the root is drawn (`area`), as be-host grafts an app's screen: once a host frame, however
-/// many times it drew the root, as a document is one fragment of the window's tree and one
+/// the root is drawn (`area`, its points mapped there by `transform`), as be-host grafts an
+/// app's screen: once a host frame, however many times it drew the root, as a document is one fragment of the window's tree and one
 /// published twice would list its root twice, a duplicate child accesskit rejects. Actions
 /// taken on its nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the
 /// root to do (`input.act`).
@@ -452,6 +479,7 @@ fn publish_tree(
     graft: &mut be_sdk_app_host::accessibility::Graft,
     context: &beui::native::Context,
     area: beui::Rect,
+    transform: Affine,
 ) -> Vec<be_sdk_api::accessibility::ActionRequest> {
     let document = graft.document();
     // Actions on the root's nodes (a screen reader's, drive's `a11y`) go to the root, in its own
@@ -470,10 +498,17 @@ fn publish_tree(
         be_sdk_app_host::accessibility::Placing {
             title: None,
             area,
-            transform: be_sdk_api::accesskit::Affine::translate((
-                area.min.x.into(),
-                area.min.y.into(),
-            )),
+            transform: be_sdk_api::accesskit::Affine::new(
+                [
+                    transform.xx,
+                    transform.xy,
+                    transform.yx,
+                    transform.yy,
+                    transform.x,
+                    transform.y,
+                ]
+                .map(f64::from),
+            ),
         },
         true,
         !context.accessibility().known(document),
@@ -506,7 +541,7 @@ fn take_acts(
 struct Requests {
     cursor: CursorIcon,
     /// The program window the pointer is over, whose own cursor shows in place of `cursor`.
-    cursor_window: Option<HostWindowId>,
+    cursor_window: Option<u64>,
     pointer_locked: bool,
     every_sample: bool,
     fullscreen: bool,
@@ -538,6 +573,58 @@ fn reached_by_press(
         .collect()
 }
 
+/// Hands `root` its windows' `input`, in order, a call for each run of one window's, each input
+/// with the frame clock's time it was sampled at, counted from `origin` as the frames' are. A
+/// sample's time is the platform's real instant, so while drive's clock is stopped it can be
+/// later than the frame's. The main window is the one the layer list names as none.
+fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), String> {
+    for run in input.chunk_by(|left, right| match (left, right) {
+        (Taken::Input(left, _, left_scale, _), Taken::Input(right, _, right_scale, _)) => {
+            left == right && left_scale == right_scale
+        }
+        _ => false,
+    }) {
+        match &run[0] {
+            Taken::Files(window, drag) => {
+                root.drag_files((!window.is_main()).then(|| window.raw()), drag.clone())?;
+            }
+            Taken::Act(window, request) => root.act(
+                (!window.is_main()).then(|| window.raw()),
+                be_sdk_api::ops::encode(request),
+            )?,
+            Taken::Input(window, _, scale, _) => {
+                let window = (!window.is_main()).then(|| window.raw());
+                let events: Vec<Timed> = run
+                    .iter()
+                    .filter_map(|taken| match taken {
+                        Taken::Input(_, input, _, time) => Some(Timed {
+                            input: input.clone(),
+                            time: time.map(|at| nanos(at.saturating_duration_since(origin))),
+                        }),
+                        Taken::Files(..) | Taken::Act(..) => None,
+                    })
+                    .collect();
+                root.input(window, *scale, be_lib_ui_types::input::encode(&events))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Moves `root`'s clocks as its host's: the frame clock, which the instances it granted timers
+/// sleep on, to where it is `held`, so their sleeps fire only as it moves; and their wall clock,
+/// which commits are stamped with, to the host's while a test pins it.
+fn set_clocks(root: &mut Root, held: Option<Instant>) {
+    root.hold_clock(held);
+    #[cfg(not(target_arch = "wasm32"))]
+    root.pin_wall_clock(beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock));
+}
+
+/// The cursor the program window `window` asks for, which a layer list names by it.
+fn program_cursor(window: u64) -> (CursorIcon, Option<beui::CursorImage>) {
+    Host::cursor(HostWindowId(window))
+}
+
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
         let (document, surfaces) = Surfaces::document(core.desktop);
@@ -555,6 +642,8 @@ impl RootShell {
             layers: be_lib_layers::WindowLayers::default(),
             input: Vec::new(),
             root: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            over: None,
             #[cfg(not(target_arch = "wasm32"))]
             display: Default::default(),
             time_origin: None,
@@ -726,11 +815,18 @@ impl RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_before_window(&mut self) {
         self.start_root();
-        if let Some(root) = &mut self.root
-            && let Err(why) = root.prepare()
-        {
+        let over = self.over.as_mut().and_then(|over| over.root.as_mut());
+        let prepared = self.root.iter_mut().chain(over).try_for_each(Root::prepare);
+        if let Err(why) = prepared {
             self.stopped(&format!("it did not start: {why}"));
         }
+    }
+
+    /// Has the root `app` show the root's windows, in the host's one window (`space`): before the
+    /// root starts.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn show_in(&mut self, app: &str) {
+        self.over = Some(space::Over::new(app.to_owned()));
     }
 
     /// Starts the root on a display its window's setup
@@ -753,6 +849,15 @@ impl RootShell {
             }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
+        if let Some(over) = &mut self.over
+            && let Err(why) = over.start(self.core.data_dir.join(GRANTED_FILES), self.sim.as_ref())
+        {
+            let why = format!(
+                "{}, which shows its windows, did not start: {why}",
+                over.app
+            );
+            self.stopped(&why);
+        }
     }
 
     /// Connects the root it started to the window `setup` sets up: the device it and its apps
@@ -765,6 +870,9 @@ impl RootShell {
         self.surfaces.connect(setup);
         if let Some(root) = &mut self.root {
             window::connect(root, &self.display, setup, simulated);
+        }
+        if let Some(over) = &mut self.over {
+            over.connect(setup, simulated);
         }
     }
 
@@ -779,6 +887,10 @@ impl RootShell {
             self.surfaces.clear(self.root.as_ref());
         }
         self.root = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &mut self.over {
+            over.root = None;
+        }
         self.let_go_of_root();
     }
 
@@ -793,12 +905,8 @@ impl RootShell {
         self.requests = Requests::default();
     }
 
-    /// Hands the root its windows' input since it was last handed it, in order, a call for each
-    /// run of one window's, each input with the frame clock's time it was sampled at, counted
-    /// from `origin` as the frames' are. A sample's time is the platform's real instant, so
-    /// while drive's clock is stopped it can be later than the frame's. The main window is the
-    /// one the layer list names as none. As the session is locked it waits for the root's lock
-    /// screen.
+    /// Hands the root its windows' input since it was last handed it (`hand`). As the session is
+    /// locked it waits for the root's lock screen.
     fn deliver_input(&mut self, origin: Instant) {
         if self.platform.holds_input(&self.core) {
             return;
@@ -807,41 +915,11 @@ impl RootShell {
         let Some(root) = &mut self.root else {
             return;
         };
-        for run in input.chunk_by(|left, right| match (left, right) {
-            (Taken::Input(left, _, left_scale, _), Taken::Input(right, _, right_scale, _)) => {
-                left == right && left_scale == right_scale
-            }
-            _ => false,
-        }) {
-            let handed = match &run[0] {
-                Taken::Files(window, drag) => {
-                    root.drag_files((!window.is_main()).then(|| window.raw()), drag.clone())
-                }
-                Taken::Act(window, request) => root.act(
-                    (!window.is_main()).then(|| window.raw()),
-                    be_sdk_api::ops::encode(request),
-                ),
-                Taken::Input(window, _, scale, _) => {
-                    let window = (!window.is_main()).then(|| window.raw());
-                    let events: Vec<Timed> = run
-                        .iter()
-                        .filter_map(|taken| match taken {
-                            Taken::Input(_, input, _, time) => Some(Timed {
-                                input: input.clone(),
-                                time: time.map(|at| nanos(at.saturating_duration_since(origin))),
-                            }),
-                            Taken::Files(..) | Taken::Act(..) => None,
-                        })
-                        .collect();
-                    root.input(window, *scale, be_lib_ui_types::input::encode(&events))
-                }
-            };
-            if let Err(why) = handed {
-                return self.stopped(&why);
-            }
-            #[cfg(target_arch = "wasm32")]
-            self.surfaces.handed(root);
+        if let Err(why) = hand(root, input, origin) {
+            return self.stopped(&why);
         }
+        #[cfg(target_arch = "wasm32")]
+        self.surfaces.handed(root);
     }
 
     /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
@@ -899,10 +977,29 @@ impl RootShell {
         self.push.take_syncs()
     }
 
+    /// Locks the session, with a screen lock of its own unless its platform runs one
+    /// (`crate::testing`).
+    #[cfg(target_os = "linux")]
+    pub(crate) fn lock(&mut self) {
+        self.core.start_screen_lock();
+        if let Some(lock) = &mut self.core.screen_lock {
+            lock.lock(crate::login_session::Trigger::Idle);
+        }
+    }
+
     /// Runs it under `sim` (`Sim`): before the window starts it (`setup`).
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn simulated(&mut self, sim: Sim) {
         self.sim = Some(sim);
+    }
+
+    /// The input of the host's window, which the root shown in it takes.
+    fn window_input(&mut self) -> &mut Vec<Taken> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &mut self.over {
+            return &mut over.input;
+        }
+        &mut self.input
     }
 
     /// Asks the root for a frame for `time` and shows its layer list.
@@ -921,7 +1018,6 @@ impl RootShell {
                 None => {}
             }
         }
-        let utc_offset = self.utc_offset();
         let Some(root) = &mut self.root else {
             // No root to send the host's writes to its settings through: the host applies them.
             self.core.drain_display_writes(None);
@@ -932,22 +1028,15 @@ impl RootShell {
         for link in self.opened_links.drain(..) {
             root.open_link(be_wasm_root_api::host::Password::from(link));
         }
-        // The frame clock, which the instances the root granted timers sleep on: held where it
-        // stands while drive's clock is stopped, so their sleeps fire only as it moves.
-        // Under `sim` always: its frame clock is a test's, which a running clock moves on by a
-        // frame each frame, never the system's.
+        // Held where it stands while drive's clock is stopped. Under `sim` always: its frame clock
+        // is a test's, which a running clock moves on by a frame each frame, never the system's.
         #[cfg(not(target_arch = "wasm32"))]
         let simulated = self.sim.is_some();
         #[cfg(target_arch = "wasm32")]
         let simulated = false;
         self.clock_held = (context.clock_stopped() || simulated).then(|| context.now());
         self.held = context.drive().held();
-        root.hold_clock(self.clock_held);
-        // Their wall clock, which commits are stamped with, is the host's while a test pins it.
-        #[cfg(not(target_arch = "wasm32"))]
-        root.pin_wall_clock(
-            beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
-        );
+        set_clocks(root, self.clock_held);
         // The host's writes to the settings it applies itself go to the stack's instance through
         // the root (`settings-writes`) while the root reaches one; they are applied and kept on
         // the device either way.
@@ -978,13 +1067,21 @@ impl RootShell {
             context.pacing().last_prepared().map(since),
         );
         self.pass += 1;
+        // What the window shows is asked of the root it shows.
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown = match &mut self.over {
+            Some(over) => over.root.as_mut().unwrap_or(&mut *root),
+            None => &mut *root,
+        };
+        #[cfg(target_arch = "wasm32")]
+        let shown = &mut *root;
         if self.painting
-            && let Err(why) = root.ask_paintings()
+            && let Err(why) = shown.ask_paintings()
         {
             return self.stopped(&why);
         }
         if let Some(at) = self.hit_at.take() {
-            if let Err(why) = root.ask_hit(None, at.x, at.y) {
+            if let Err(why) = shown.ask_hit(None, at.x, at.y) {
                 return self.stopped(&why);
             }
             self.hitting = true;
@@ -1007,56 +1104,21 @@ impl RootShell {
             context.request_repaint();
         }
         self.describing = describing;
-        // The host's own window, and natively each the root opened.
-        #[cfg(not(target_arch = "wasm32"))]
-        let windows = {
-            self.window_reports
-                .extend(self.surfaces.take_reports(&mut self.document));
-            self.surfaces
-                .windows((area.width(), area.height()), context.pixels_per_point())
-        };
-        #[cfg(target_arch = "wasm32")]
-        let windows = vec![be_wasm_root_api::ShownWindow {
-            window: None,
-            size: be_wasm_root_api::WindowSize {
-                width: area.width(),
-                height: area.height(),
-                pixels_per_point: context.pixels_per_point(),
-            },
-        }];
-        let request = FrameRequest {
-            time: nanos(time),
-            wall_clock: nanos(beui::reactive::wall_clock()),
-            utc_offset,
-            preferences: be_sdk_api::ops::encode(&context.preferences()),
-            windows,
-            reports: WindowReport::encode_all(&std::mem::take(&mut self.window_reports)),
-            describe: describing,
-            // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
-            // `drive present late`).
-            held: context.drive().held(),
-            presents_late: context.drive().presents_late(),
-            clock_stopped: context.clock_stopped(),
-            // The popups of the program windows it placed, which it shows over every window.
-            #[cfg(not(target_arch = "wasm32"))]
-            host_popups: self.surfaces.host_popups(),
-            // Program windows run only natively.
-            #[cfg(target_arch = "wasm32")]
-            host_popups: Vec::new(),
-            #[cfg(not(target_arch = "wasm32"))]
-            displays: self.surfaces.displays(),
-            // The page is on no display of its own.
-            #[cfg(target_arch = "wasm32")]
-            displays: Vec::new(),
-        };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(sim) = &mut self.sim {
             (sim.advance)(time);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let mut request = request;
+        if self.over.is_some() && self.sim.is_none() && !context.clock_stopped() {
+            let started = since(Instant::now());
+            if let Some(window) = self.step_compositor(context, time, area, deadline) {
+                self.show_window(context, window);
+            }
+            self.publish_trees(context, area);
+            self.clock.settled(started, since(Instant::now()), false);
+        } else {
+            let mut request = self.request(context, time, area);
             let started = since(Instant::now());
             let mut passes = 0;
             let mut until = deadline;
@@ -1141,16 +1203,7 @@ impl RootShell {
                 until = Instant::now();
             };
             self.show_window(context, window);
-            let acts = publish_tree(&mut self.tree, context, area);
-            take_acts(&mut self.input, WindowId::MAIN, context, acts);
-            // Each of its own windows' trees, where the window shows.
-            for (window, tree) in &mut self.window_trees {
-                let Some(shown) = self.surfaces.shown(*window) else {
-                    continue;
-                };
-                let acts = publish_tree(tree, context, shown);
-                take_acts(&mut self.input, *window, context, acts);
-            }
+            self.publish_trees(context, area);
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
@@ -1172,6 +1225,7 @@ impl RootShell {
         // does.
         #[cfg(target_arch = "wasm32")]
         {
+            let request = self.request(context, time, area);
             let mut passes = 0;
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
@@ -1217,7 +1271,7 @@ impl RootShell {
             // While a frame is still being drawn, the window's tree holds the root's as its last
             // frame described it: beui drops a document no frame publishes, and the next answer
             // would resend the whole tree.
-            let acts = publish_tree(&mut self.tree, context, area);
+            let acts = publish_tree(&mut self.tree, context, area, whole(area));
             if drawing {
                 // Handed over with the frame after the one still being drawn, whose answer wakes
                 // the host: no frame is asked for meanwhile.
@@ -1230,6 +1284,96 @@ impl RootShell {
             } else {
                 take_acts(&mut self.input, WindowId::MAIN, context, acts);
             }
+        }
+    }
+
+    /// The host's own window, as a frame is drawn in it.
+    fn host_window(
+        &self,
+        context: &beui::native::Context,
+        area: beui::Rect,
+    ) -> Vec<be_wasm_root_api::ShownWindow> {
+        vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: be_wasm_root_api::WindowSize {
+                width: area.width(),
+                height: area.height(),
+                pixels_per_point: context.pixels_per_point(),
+            },
+        }]
+    }
+
+    /// A frame at `time` in `windows`, the host's own first.
+    fn request_in(
+        &self,
+        context: &beui::native::Context,
+        time: Duration,
+        windows: Vec<be_wasm_root_api::ShownWindow>,
+    ) -> FrameRequest {
+        FrameRequest {
+            time: nanos(time),
+            wall_clock: nanos(beui::reactive::wall_clock()),
+            utc_offset: self.utc_offset(),
+            preferences: be_sdk_api::ops::encode(&context.preferences()),
+            windows,
+            reports: Vec::new(),
+            describe: false,
+            // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
+            // `drive present late`).
+            held: context.drive().held(),
+            presents_late: context.drive().presents_late(),
+            clock_stopped: context.clock_stopped(),
+            // Program windows and displays are only natively.
+            host_popups: Vec::new(),
+            displays: Vec::new(),
+        }
+    }
+
+    /// The root's next frame, at `time`.
+    fn request(
+        &mut self,
+        context: &beui::native::Context,
+        time: Duration,
+        area: beui::Rect,
+    ) -> FrameRequest {
+        let mut request = self.request_in(context, time, self.host_window(context, area));
+        request.describe = self.describing;
+        // Natively in each window it opened too, with the popups of the program windows it placed,
+        // which it shows over every window.
+        #[cfg(not(target_arch = "wasm32"))]
+        match self.over {
+            Some(_) => self.windows_in_space(&mut request),
+            None => {
+                self.window_reports
+                    .extend(self.surfaces.take_reports(&mut self.document));
+                let main = request.windows.remove(0);
+                request.windows = self.surfaces.windows(main);
+                request.host_popups = self.surfaces.host_popups();
+                request.displays = self.surfaces.displays();
+            }
+        }
+        request.reports = WindowReport::encode_all(&std::mem::take(&mut self.window_reports));
+        request
+    }
+
+    /// Grafts the root's trees where each of its windows shows, and takes the actions on them.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn publish_trees(&mut self, context: &beui::native::Context, area: beui::Rect) {
+        let own = std::iter::once((&WindowId::MAIN, &mut self.tree));
+        for (window, tree) in own.chain(&mut self.window_trees) {
+            let shown = match &self.over {
+                Some(over) => over.shown(*window),
+                None if window.is_main() => Some((area, whole(area))),
+                None => self
+                    .surfaces
+                    .shown(*window)
+                    .map(|shown| (shown, whole(shown))),
+            };
+            let Some((shown, transform)) = shown else {
+                continue;
+            };
+            let acts = publish_tree(tree, context, shown, transform);
+            take_acts(&mut self.input, *window, context, acts);
         }
     }
 
@@ -1251,7 +1395,10 @@ impl RootShell {
             }
         };
         #[cfg(not(target_arch = "wasm32"))]
-        self.surfaces.request(requests, &mut self.document);
+        match &mut self.over {
+            Some(over) => over.asked(requests),
+            None => self.surfaces.request(requests, &mut self.document),
+        }
         // The page shows one window: each the root asks open is closed again at once.
         #[cfg(target_arch = "wasm32")]
         self.window_reports.extend(
@@ -1292,7 +1439,11 @@ impl RootShell {
         // window the pointer is over, and the input method and pastes of the window last pressed
         // in; every window's tree is grafted where it shows.
         #[cfg(not(target_arch = "wasm32"))]
-        let (pointer, focus) = (self.surfaces.hovered(), self.surfaces.focused());
+        let (pointer, focus) = match &self.over {
+            // Each window's cursor is its picture's.
+            Some(over) => (WindowId::MAIN, over.focused()),
+            None => (self.surfaces.hovered(), self.surfaces.focused()),
+        };
         #[cfg(target_arch = "wasm32")]
         let (pointer, focus) = (WindowId::MAIN, WindowId::MAIN);
         let asked_of = |window: WindowId| {
@@ -1312,7 +1463,10 @@ impl RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let open = self.surfaces.open_windows();
+            let open = match &self.over {
+                Some(over) => over.open_windows(),
+                None => self.surfaces.open_windows(),
+            };
             self.window_trees.retain(|window, _| open.contains(window));
             for window in open {
                 let tree = self.window_trees.entry(window).or_insert_with(|| {
@@ -1337,13 +1491,18 @@ impl RootShell {
         // Input in a window shown in the host's comes through the host's window.
         let every_sample = done.windows.iter().any(|asked| asked.every_sample);
         #[cfg(not(target_arch = "wasm32"))]
-        let ime_origin = self
-            .surfaces
-            .overlay(focus)
-            .filter(|_| !focus.is_main())
-            .map_or(beui::Vec2::ZERO, |rect| rect.min.to_vec2());
+        let ime_in = match &self.over {
+            Some(over) => over
+                .shown(focus)
+                .map_or(Affine::IDENTITY, |(_, transform)| transform),
+            None => self
+                .surfaces
+                .overlay(focus)
+                .filter(|_| !focus.is_main())
+                .map_or(Affine::IDENTITY, whole),
+        };
         #[cfg(target_arch = "wasm32")]
-        let ime_origin = beui::Vec2::ZERO;
+        let ime_in = Affine::IDENTITY;
         let root = self.root.as_mut()?;
         clipboard(context, root, &self.pasted);
         // What the root asked of the host itself in this frame, done at once, before it is shown
@@ -1397,12 +1556,23 @@ impl RootShell {
         }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
-        self.requests = Requests {
-            cursor: CursorIcon::from_name(&pointed.cursor).unwrap_or_default(),
-            cursor_window: pointed.cursor_window.map(HostWindowId),
-            pointer_locked: pointed.pointer_locked,
-            every_sample,
-            fullscreen: main.fullscreen,
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown_over = self.over.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let shown_over = false;
+        self.requests = match shown_over {
+            // The rest is what the root over it asks (`frame_over`).
+            true => Requests {
+                fullscreen: main.fullscreen,
+                ..self.requests
+            },
+            false => Requests {
+                cursor: CursorIcon::from_name(&pointed.cursor).unwrap_or_default(),
+                cursor_window: pointed.cursor_window,
+                pointer_locked: pointed.pointer_locked,
+                every_sample,
+                fullscreen: main.fullscreen,
+            },
         };
         self.pastes = focused.pastes;
         // be-wasm-root-host fills in what the root left out as its last frame's.
@@ -1412,8 +1582,10 @@ impl RootShell {
                 be_wasm_root_api::ImeShown::At(area) => Some(area),
                 be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
             },
-            ime_origin,
+            ime_in,
             layers: done.layers.unwrap_or_default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            asked: done.windows,
         })
     }
 
@@ -1427,7 +1599,11 @@ impl RootShell {
             return;
         }
         let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
-            Ok(ime) => ime.map(|area| area.translated(window.ime_origin)),
+            Ok(ime) => ime.map(|area| beui::ImeArea {
+                rect: window.ime_in.bounds(area.rect),
+                cursor: window.ime_in.bounds(area.cursor),
+                ..area
+            }),
             Err(why) => return self.stopped(&why),
         };
         context.set_ime_area(ime);
@@ -1435,6 +1611,10 @@ impl RootShell {
             Ok(list) => list,
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.over.is_some() {
+            return self.show_pictures(list, window.asked);
+        }
         // The host has one window, which the list names as none.
         if context.drive().automated()
             && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
@@ -1448,12 +1628,8 @@ impl RootShell {
             crate::android_activity::root_shown();
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.surfaces.show(
-            self.core.desktop,
-            root,
-            list,
-            &mut self.document,
-        );
+        self.surfaces
+            .show(self.core.desktop, root, list, &mut self.document);
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
@@ -1466,11 +1642,13 @@ impl RootShell {
 struct RootWindow {
     /// Whether the frame is held back, as it does not show the lock screen of a locked session.
     held: bool,
-    /// The input method's area, in the window holding the keyboard, and where that window's top
-    /// left is in the host's.
+    /// The input method's area, in the window holding the keyboard, and how that window's points
+    /// map to the host's.
     ime: Option<Vec<u8>>,
-    ime_origin: beui::Vec2,
+    ime_in: Affine,
     layers: Vec<u8>,
+    #[cfg(not(target_arch = "wasm32"))]
+    asked: Vec<be_wasm_root_api::AskedOfWindow>,
 }
 
 /// What drive reads of the block stack the root reaches, the stack's instance it spawned: what
@@ -1586,6 +1764,10 @@ impl RootShell {
             .any(|taken| matches!(taken, Taken::Act(..)))
         {
             busy.push("the root has yet to take an action on its tree".to_owned());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.over.is_some() && self.root.as_ref().is_some_and(Root::drawing) {
+            busy.push(format!("the root {} draws a frame", self.app));
         }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
@@ -1725,6 +1907,8 @@ impl beui::native::Program for RootShell {
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
         self.frame(context, time, rect);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.frame_over(context, time, rect);
         // What the root asked of its host in its frame starts with this host frame: the file
         // dialogs open as its end opens them (`be_host_base::host::finish`), and the reads start
         // off its thread, each waking the host once read. Left for the next, nothing would say
@@ -1747,7 +1931,7 @@ impl beui::native::Program for RootShell {
         } = self.requests;
         // Over a program window, the cursor its program asks for, as its view showed it.
         let (cursor, image) = match cursor_window.filter(|_| self.core.desktop) {
-            Some(window) => Host::cursor(window),
+            Some(window) => program_cursor(window),
             None => (cursor, None),
         };
         context.set_cursor_icon(cursor);
@@ -1788,7 +1972,11 @@ impl beui::native::Program for RootShell {
             context.close_window();
             return;
         }
-        match self.next {
+        #[cfg(not(target_arch = "wasm32"))]
+        let next = [self.next, self.over.as_ref().and_then(|over| over.next)];
+        #[cfg(target_arch = "wasm32")]
+        let next = [self.next];
+        match next.into_iter().flatten().min() {
             Some(at) if at <= time => context.request_repaint(),
             Some(at) => context.request_repaint_after(at - time),
             None => {}
@@ -1824,7 +2012,8 @@ impl beui::native::Program for RootShell {
         let (window, input) = self.surfaces.retarget(window, input.clone(), scale);
         #[cfg(target_arch = "wasm32")]
         let input = input.clone();
-        self.input.push(Taken::Input(window, input, scale, time));
+        self.window_input()
+            .push(Taken::Input(window, input, scale, time));
         true
     }
 
@@ -1854,14 +2043,16 @@ impl beui::native::Program for RootShell {
                         size,
                     )
                 });
-                if let Some(Taken::Files(_, FileDrag::Dropped(held))) = self.input.last_mut() {
+                if let Some(Taken::Files(_, FileDrag::Dropped(held))) =
+                    self.window_input().last_mut()
+                {
                     held.extend(dropped);
                     return true;
                 }
                 FileDrag::Dropped(dropped.into_iter().collect())
             }
         };
-        self.input.push(Taken::Files(window, drag));
+        self.window_input().push(Taken::Files(window, drag));
         true
     }
 
@@ -2051,6 +2242,10 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &mut self.over {
+            over.root = None;
+        }
         if self.core.desktop {
             Host::exiting();
         }

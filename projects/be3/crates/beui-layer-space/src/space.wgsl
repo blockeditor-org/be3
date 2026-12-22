@@ -267,7 +267,6 @@ struct Blit {
 
 @group(0) @binding(0) var<uniform> blit: Blit;
 @group(0) @binding(1) var source: texture_2d<f32>;
-@group(0) @binding(2) var source_sampler: sampler;
 
 struct BlitOut {
     @builtin(position) position: vec4<f32>,
@@ -289,18 +288,4 @@ fn blit_fragment(input: BlitOut) -> @location(0) vec4<f32> {
     let size = vec2<i32>(textureDimensions(source)) - 1;
     let texel = clamp(vec2<i32>(floor(input.position.xy - blit.rect.xy)), vec2<i32>(0), size);
     return textureLoad(source, texel, 0);
-}
-
-@vertex
-fn mip_vertex(@builtin(vertex_index) index: u32) -> BlitOut {
-    let weight = corner(index);
-    var out: BlitOut;
-    out.position = vec4<f32>(weight * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
-    out.uv = weight;
-    return out;
-}
-
-@fragment
-fn mip_fragment(input: BlitOut) -> @location(0) vec4<f32> {
-    return textureSample(source, source_sampler, input.uv);
 }

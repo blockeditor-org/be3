@@ -3,8 +3,12 @@ load("@root//projects/be3/buck/program:defs.bzl", "program")
 
 # What every test's host stages whatever else it names: the apps the host
 # needs to open the dev workspace and show the Files, and be-root, which
-# be-host runs by default, with the block stack's instance it spawns.
-ROOTS = ["//projects/be3/crates/be-root", "//projects/be3/crates/be-host-stack-instance"]
+# be-host runs, be-space, which shows it in space, and the block stack's instance be-root spawns.
+ROOTS = [
+    "//projects/be3/crates/be-root",
+    "//projects/be3/crates/be-space",
+    "//projects/be3/crates/be-host-stack-instance",
+]
 BASE = ["file-tree", "workspace"] + ROOTS
 
 # What a test's host runs from (be-lib-build-id's BE_BUNDLE): the apps it stages,

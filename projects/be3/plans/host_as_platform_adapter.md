@@ -127,8 +127,8 @@ answer.
 
 Its rules: it is be-host's own module, staged with it, never one from user bytes; it never
 blocks its main thread (no waiting on atomics or on locks another thread may hold); its own calls
-have no deadline, only waiting for children does; while Space is on, Space is the root and drives
-the compositor in the same host frame (step 30); on the web it runs on the page's main thread,
+have no deadline, only waiting for children does; while Space is on, the window shows Space, a second root, over
+the compositor's pictures (projects/be3/guides/beui/space.md); on the web it runs on the page's main thread,
 called from `requestAnimationFrame` or the XR session's frame callback, since WebXR runs only there
 and a page cannot call into a worker synchronously.
 

@@ -1876,7 +1876,7 @@ impl Space {
         self.compose(&output.windows, &output.window_requests, view)
     }
 
-    pub(crate) fn compose(
+    pub fn compose(
         &mut self,
         windows: &[WindowOutput],
         requests: &[WindowRequest],
@@ -2109,9 +2109,35 @@ pub struct ViewTarget<'a> {
 }
 
 impl Space {
+    /// Shows `texture`, which whoever hands it over draws and mipmaps, as the panel of `window`,
+    /// or nothing: `compose` hears of its later changes as `WindowOutput::changed`.
+    pub fn picture(&mut self, window: WindowId, texture: Option<wgpu::Texture>) {
+        if let Some(compositor) = &self.compositor {
+            compositor.picture(window, texture);
+        }
+    }
+
+    /// What the scene shows of `windows`, for a painting.
+    pub fn painting(&mut self, windows: &[WindowOutput]) -> Option<beui_core::painting::Painting> {
+        let now = self.clock?;
+        let frame = self.scene(
+            windows,
+            &LayerView {
+                platform: self.platform,
+                pixels_per_point: self.pixels_per_point,
+                now,
+            },
+        );
+        let size = self.platform / self.pixels_per_point;
+        crate::picture::painting(&frame, Rect::from_min_size(Pos2::ZERO, size))
+    }
+
+    /// Draws the scene as each target's eye sees it, with the cursor the program's `windows` ask
+    /// for.
     pub fn draw(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
+        windows: &[WindowOutput],
         targets: &[ViewTarget<'_>],
         layers: &[LayerTarget<'_>],
     ) {
@@ -2120,7 +2146,7 @@ impl Space {
         };
         let views = self.views();
         let frame = self.scene(
-            &[],
+            windows,
             &LayerView {
                 platform: self.platform,
                 pixels_per_point: self.pixels_per_point,

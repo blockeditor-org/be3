@@ -497,30 +497,22 @@ impl Surfaces {
     }
 
     /// The windows the root's next frame is drawn in: the host's own at `main`, then each it
-    /// opened at its size, at `pixels_per_point` but for those the platform shows at their own.
+    /// opened at its size, at `main`'s pixels a point but for those the platform shows at their own.
     pub(super) fn windows(
         &self,
-        main: (f32, f32),
-        pixels_per_point: f32,
+        main: be_wasm_root_api::ShownWindow,
     ) -> Vec<be_wasm_root_api::ShownWindow> {
-        let size = |width, height, pixels_per_point| be_wasm_root_api::WindowSize {
-            width,
-            height,
-            pixels_per_point,
-        };
-        let mut windows = vec![be_wasm_root_api::ShownWindow {
-            window: None,
-            size: size(main.0, main.1, pixels_per_point),
-        }];
+        let pixels_per_point = main.size.pixels_per_point;
+        let mut windows = vec![main];
         windows.extend(self.opened.get_untracked().into_iter().map(|opened| {
             let shown = opened.size.get_untracked();
             be_wasm_root_api::ShownWindow {
                 window: Some(opened.id.raw()),
-                size: size(
-                    shown.x,
-                    shown.y,
-                    opened.pixels_per_point.get().unwrap_or(pixels_per_point),
-                ),
+                size: be_wasm_root_api::WindowSize {
+                    width: shown.x,
+                    height: shown.y,
+                    pixels_per_point: opened.pixels_per_point.get().unwrap_or(pixels_per_point),
+                },
             }
         }));
         windows
@@ -531,20 +523,57 @@ impl Surfaces {
         self.displays = setup.get::<Displays>().cloned();
     }
 
-    /// The popups of the program windows the last frame showed: each popup surface's rect, in
-    /// its window's logical pixels, by the window's surface.
+    /// The popups of the program windows the last frame showed (`host_popups`).
     pub(super) fn host_popups(&self) -> Vec<be_wasm_root_api::HostPopup> {
-        let mut popups: Vec<be_wasm_root_api::HostPopup> = Vec::new();
-        let mut seen = Vec::new();
         let opened = self.opened.get_untracked();
-        let opened = opened
+        let opened: Vec<_> = opened
             .iter()
-            .map(|opened| Rc::clone(&opened.composited.borrow().drawn));
-        let drawn: Vec<_> = std::iter::once(Rc::clone(&self.main.drawn))
-            .chain(opened)
+            .map(|opened| Rc::clone(&opened.composited.borrow().drawn))
             .collect();
-        let drawn: Vec<_> = drawn.iter().map(|drawn| drawn.borrow()).collect();
-        for (layer, shown) in drawn.iter().flat_map(|drawn| drawn.iter()) {
+        host_popups(std::iter::once(&self.main.drawn).chain(&opened))
+    }
+
+    /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
+    /// window's paintings.
+    pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
+        *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
+    }
+
+    /// Shows the layers of `list` in its windows: each texture the root or an app it embeds
+    /// drew, and under `--desktop` each program window it placed in the host's own window or on a
+    /// display, which this places on the desktop. A window it names that is not open shows nothing.
+    pub(super) fn show(
+        &mut self,
+        desktop: bool,
+        root: &mut Root,
+        list: LayerList,
+        document: &mut beui::native::Document,
+    ) {
+        let mut shown = resolve(desktop, root, list, |window| match window {
+            None => Some(self.origin(None).unwrap_or_default()),
+            opened => self.origin(opened),
+        });
+        let main = shown.remove(&WindowId::MAIN).unwrap_or_default();
+        self.main.show(main, &self.paintings, document);
+        for opened in self.opened.get_untracked() {
+            let layers = shown.remove(&opened.id).unwrap_or_default();
+            opened
+                .composited
+                .borrow_mut()
+                .show(layers, &self.paintings, document);
+        }
+    }
+}
+
+/// Each popup surface's rect, in its window's logical pixels, by the window's surface, of the
+/// program windows shown in `drawn`.
+pub(super) fn host_popups<'a>(
+    drawn: impl Iterator<Item = &'a Rc<RefCell<Vec<(Layer, Shown)>>>>,
+) -> Vec<be_wasm_root_api::HostPopup> {
+    let mut popups: Vec<be_wasm_root_api::HostPopup> = Vec::new();
+    let mut seen = Vec::new();
+    for drawn in drawn {
+        for (layer, shown) in drawn.borrow().iter() {
             let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
                 continue;
             };
@@ -568,81 +597,57 @@ impl Surfaces {
                     }),
             );
         }
-        popups
     }
+    popups
+}
 
-    /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
-    /// window's paintings.
-    pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
-        *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
-    }
-
-    /// Shows the layers of `list` in its windows: each texture the root or an app it embeds
-    /// drew, and under `--desktop` each program window it placed in the host's own window or on a
-    /// display, which this places on the desktop. A window it names that is not open shows nothing.
-    pub(super) fn show(
-        &mut self,
-        desktop: bool,
-        root: &mut Root,
-        list: LayerList,
-        document: &mut beui::native::Document,
-    ) {
-        // What a surface of an app the root embeds showed stays while the list names it, shown
-        // or not: the last frame the root keeps of a view hidden while its app draws it anew
-        // (be-sdk-root's `Embedded::kept_layers`), as be-host keeps its own views'.
-        let named: HashSet<(u64, u32)> =
-            list.windows
-                .iter()
-                .flat_map(|window| &window.layers)
-                .filter_map(|layer| match layer.surface {
-                    Surface::Screen { instance, surface }
-                    | Surface::Anchored { instance, surface } => Some((instance, surface)),
-                    Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
-                })
-                .collect();
-        root.retain(|instance, surface| named.contains(&(instance, surface)));
-        let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
-        let mut main = Vec::new();
-        let mut others: Vec<(WindowId, Vec<(Layer, Shown)>)> = Vec::new();
-        for window in list.windows {
-            let at = match window.window {
-                None => Some(self.origin(None).unwrap_or_default()),
-                opened => self.origin(opened),
-            };
-            let layers = window
-                .layers
-                .into_iter()
-                .filter(|layer| layer.shown)
-                .filter_map(|layer| {
-                    let shown = shown_of(
-                        &layer,
-                        root,
-                        at.filter(|_| desktop).map(|at| (&mut placed, at)),
-                    )?;
-                    Some((layer, shown))
-                })
-                .collect();
-            match window.window {
-                None => main = layers,
-                Some(id) => others.push((id, layers)),
+/// The shown layers of `list` by their window, each with what it shows. Under `--desktop` this
+/// places each program window it shows on the desktop, where its window's points start at
+/// `origin`: one in a window with none shows nothing.
+pub(super) fn resolve(
+    desktop: bool,
+    root: &mut Root,
+    list: LayerList,
+    origin: impl Fn(Option<WindowId>) -> Option<beui::Vec2>,
+) -> BTreeMap<WindowId, Vec<(Layer, Shown)>> {
+    // What a surface of an app the root embeds showed stays while the list names it, shown
+    // or not: the last frame the root keeps of a view hidden while its app draws it anew
+    // (be-sdk-root's `Embedded::kept_layers`), as be-host keeps its own views'.
+    let named: HashSet<(u64, u32)> = list
+        .windows
+        .iter()
+        .flat_map(|window| &window.layers)
+        .filter_map(|layer| match layer.surface {
+            Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+                Some((instance, surface))
             }
-        }
-        if desktop {
-            Host::place_windows(&placed);
-        }
-        self.main.show(main, &self.paintings, document);
-        for opened in self.opened.get_untracked() {
-            let layers = others
-                .iter()
-                .position(|(id, _)| *id == opened.id)
-                .map(|at| others.swap_remove(at).1)
-                .unwrap_or_default();
-            opened
-                .composited
-                .borrow_mut()
-                .show(layers, &self.paintings, document);
-        }
+            Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
+        })
+        .collect();
+    root.retain(|instance, surface| named.contains(&(instance, surface)));
+    let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
+    let mut windows = BTreeMap::new();
+    for window in list.windows {
+        let at = origin(window.window);
+        let layers = window
+            .layers
+            .into_iter()
+            .filter(|layer| layer.shown)
+            .filter_map(|layer| {
+                let shown = shown_of(
+                    &layer,
+                    root,
+                    at.filter(|_| desktop).map(|at| (&mut placed, at)),
+                )?;
+                Some((layer, shown))
+            })
+            .collect();
+        windows.insert(window.window.unwrap_or(WindowId::MAIN), layers);
     }
+    if desktop {
+        Host::place_windows(&placed);
+    }
+    windows
 }
 
 /// What `layer` shows: a texture the root or an app it embeds drew, its painting alone under a
@@ -727,12 +732,10 @@ impl Composited {
         let drawing = match (damage, &self.drawing) {
             (Some(damage), Some(drawing)) => Some(drawing.redrawn(damage)),
             _ => (!self.drawn.borrow().is_empty()).then(|| {
-                beui::native::painted_drawing(ShownLayers {
-                    layers: Rc::clone(&self.drawn),
-                    quads: Quads::default(),
-                    paintings: Rc::clone(paintings),
-                    fills: RefCell::default(),
-                })
+                beui::native::painted_drawing(ShownLayers::new(
+                    Rc::clone(&self.drawn),
+                    Rc::clone(paintings),
+                ))
             }),
         };
         self.drawing = drawing.clone();
@@ -974,7 +977,7 @@ pub(super) fn connect(
 /// What a layer of the root's frame shows: what the root or an app presented, or a program
 /// window's picture.
 #[derive(Clone)]
-enum Shown {
+pub(super) enum Shown {
     Texture(PresentedTexture),
     Window(WindowPicture),
     /// A surface of a root whose host does not draw (`Root::draws`), which only paints.
@@ -988,7 +991,7 @@ impl Shown {
     /// What it shows anew since `was`: nothing for the same present or picture, what a present
     /// changed of the one drawn just before it, and all of it otherwise. Presents are told apart
     /// by their serials, not their textures, since a surface alternates between two.
-    fn change(&self, was: &Self) -> Change {
+    pub(super) fn change(&self, was: &Self) -> Change {
         match (self, was) {
             (Self::Texture(now), Self::Texture(was)) if now.serial == was.serial => Change::Nothing,
             (Self::Texture(now), Self::Texture(was)) if now.previous == Some(was.serial) => {
@@ -1059,7 +1062,7 @@ fn surface_layer(window: &Layer, surface: &PictureSurface) -> Option<Layer> {
 }
 
 /// The surfaces of the root's frame the window shows, bottom first, each with what it shows.
-struct ShownLayers {
+pub(super) struct ShownLayers {
     /// Shared with `Surfaces`, which changes them and redraws where they changed.
     layers: Rc<RefCell<Vec<(Layer, Shown)>>>,
     quads: Quads,
@@ -1071,6 +1074,18 @@ struct ShownLayers {
 }
 
 impl ShownLayers {
+    pub(super) fn new(
+        layers: Rc<RefCell<Vec<(Layer, Shown)>>>,
+        paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
+    ) -> Self {
+        Self {
+            layers,
+            quads: Quads::default(),
+            paintings,
+            fills: RefCell::default(),
+        }
+    }
+
     /// A texture of one pixel of `fill`, premultiplied, made once for `renderer`.
     fn fill_pixel(
         &self,

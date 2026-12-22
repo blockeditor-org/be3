@@ -1,0 +1,23 @@
+[package]
+name = "be-space-testing"
+description = "A root for the host's tests in be-space's place, which goes wrong: it draws the first picture of the compositor's window it was ever given, whatever the host shows it after"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-layers = { path = "../be-lib-layers" }
+be-sdk-root = { path = "../be-sdk-root" }
+be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
+wgpu.workspace = true
+
+[lints]
+workspace = true

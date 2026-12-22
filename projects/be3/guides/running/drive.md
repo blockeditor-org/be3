@@ -383,8 +383,9 @@ With other layers in the stack, drive has a tap under each. Input still reaches 
 default; `--into=LAYER` sends it into that layer from below, as the platform's input would
 come: `drive --into=space click '"Save"'` clicks through space's projection wherever the panel
 is. Under `--into`, `X,Y` is that place's own pixels. `BEUI_LAYERS=space` on beui-demo's `:dev` runs
-`drive,space,drive` (projects/be3/guides/beui/space.md); be-host offers no Space until its root does
-(projects/be3/plans/host_as_platform_adapter.md, step 30).
+`drive,space,drive` (projects/be3/guides/beui/space.md). On be-host Space is no layer but the root its
+window shows, so there is no `--into`: a target is clicked where its panel shows it, `X,Y` is the
+3D view's own point, and `drive paint` paints the view, its panels blank.
 
 - `drive shot` takes the 3D view; `drive paint` still paints the program's own window flat.
 - Space's steering takes keys and motion from below: `drive --into=space keydown ctrl shift w`

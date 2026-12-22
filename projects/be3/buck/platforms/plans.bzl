@@ -74,8 +74,8 @@ PLANS = [
     # as an app, the guests that drive the gpu (one through wasi:webgpu's bindings, one awaiting
     # it across its steps), the guest that asks its spawner, and its worker, the guests that test
     # capabilities and the block stack's crates over them, the block stack's instance, the apps'
-    # workers, beui's demo, the paint review, whose tests paint as an app's do, be-root, the
-    # root linked as apps are (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and
+    # workers, beui's demo, the paint review, whose tests paint as an app's do, be-root and be-space, the
+    # roots linked as apps are (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and
     # the pure guests: the games, every app's type module (be-type-bundle runs them in process on
     # the host), the remap module and the testing root, which the host's own tests run. A plan of
     # their own, single-threaded wasm32-wasip1
@@ -114,6 +114,8 @@ PLANS = [
                 "beui-demo",
                 "be-tool-paint-review",
                 "be-root",
+                "be-space",
+                "be-space-testing",
                 {"prefix": "tabletop-rules-"},
                 {"except": ["be-type-bundle"], "prefix": "be-type-"},
                 "be-lib-remap-module",

@@ -32,6 +32,8 @@ mod options;
 #[cfg(not(target_arch = "wasm32"))]
 mod runner;
 #[cfg(not(target_arch = "wasm32"))]
+pub use runner::asked_for_space;
+#[cfg(not(target_arch = "wasm32"))]
 mod saved_preferences;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
