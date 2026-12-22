@@ -16,7 +16,6 @@ fn a_time_list_moves_through_its_times_and_picks_one() {
                         <ListItem grow=1.0>
                             <TimeList
                                 value={Binding::new(Some(Time::new(10, 7)), move |time| picked.update(|picked| picked.push(time)))}
-                                step_minutes=30
                                 focused=true
                             >|times: TimeListHandle|
                                 <List spacing=0.0>
@@ -47,6 +46,6 @@ fn a_time_list_moves_through_its_times_and_picks_one() {
 
     assert_eq!(
         picked.get_untracked(),
-        [Some(Time::new(10, 0)), Some(Time::new(12, 0))]
+        [Some(Time::new(10, 0)), Some(Time::new(11, 30))]
     );
 }

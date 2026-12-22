@@ -6,6 +6,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{CursorIcon, Key, KeyPress};
 
+const FIRST_WEEKDAY: Weekday = Weekday::Monday;
 const WEEKS: usize = 6;
 const DAYS_PER_WEEK: usize = 7;
 const MONTH_COLUMNS: usize = 3;
@@ -95,7 +96,6 @@ struct State {
     min: Memo<Option<Date>>,
     max: Memo<Option<Date>>,
     today: Date,
-    first_weekday: Weekday,
     label: Memo<String>,
 }
 
@@ -113,7 +113,7 @@ impl State {
 /// grid, so a page of another month keeps its cells. Each grid is one Tab stop, at
 /// its focused cell, else the one of the active date. In days, Left/Right move a
 /// day and Up/Down a week, crossing months; Home/End reach the start and end of
-/// the week (from `first_weekday`); Page Up/Down move a month and Shift+Page
+/// the week (from Monday); Page Up/Down move a month and Shift+Page
 /// Up/Down a year, keeping the day within the month. In months, the arrows move
 /// a month and a row, Home/End reach January and December, and Page Up/Down a
 /// year. In years, the arrows move a year and a row, Home/End reach the ends of
@@ -126,7 +126,6 @@ pub fn Calendar(
     #[prop(default = None)] min: Prop<Option<Date>>,
     #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = Weekday::Monday)] first_weekday: Weekday,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = None)] show: Prop<Option<Date>>,
     #[prop(children)] face: Render<CalendarHandle, NodeId>,
@@ -140,7 +139,7 @@ pub fn Calendar(
         .clamp_to(min.get_untracked(), max.get_untracked());
     let active = create_signal(starting);
     let grid_start =
-        create_memo(move || active.get().first_of_month().start_of_week(first_weekday));
+        create_memo(move || active.get().first_of_month().start_of_week(FIRST_WEEKDAY));
     let first_year = create_memo(move || page_start(active.get().year));
     let days = Roving::new(
         create_memo(|| (0..(WEEKS * DAYS_PER_WEEK) as i64).collect()),
@@ -197,7 +196,6 @@ pub fn Calendar(
         min,
         max,
         today,
-        first_weekday,
         label,
     };
     api.fill(CalendarApi(state));
@@ -267,7 +265,7 @@ pub fn Calendar(
     let month_toggle_name = toggle_name(month_label, "choose a month", months_open);
     let year_toggle_name = toggle_name(year_label, "choose a year", years_open);
     face.call(CalendarHandle {
-        weekdays: std::array::from_fn(|at| first_weekday.offset(at as u32)),
+        weekdays: std::array::from_fn(|at| FIRST_WEEKDAY.offset(at as u32)),
         month: shown_month,
         label,
         month_label,
@@ -575,9 +573,9 @@ fn day_key(state: State, date: Date, press: KeyPress) -> bool {
         Key::ArrowRight => date.add_days(1),
         Key::ArrowUp => date.add_days(-(DAYS_PER_WEEK as i64)),
         Key::ArrowDown => date.add_days(DAYS_PER_WEEK as i64),
-        Key::Home => date.start_of_week(state.first_weekday),
+        Key::Home => date.start_of_week(FIRST_WEEKDAY),
         Key::End => date
-            .start_of_week(state.first_weekday)
+            .start_of_week(FIRST_WEEKDAY)
             .add_days(DAYS_PER_WEEK as i64 - 1),
         Key::PageUp if press.modifiers.shift => date.add_years(-1),
         Key::PageDown if press.modifiers.shift => date.add_years(1),

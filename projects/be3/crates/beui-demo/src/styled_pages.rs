@@ -1792,7 +1792,7 @@ fn AlarmField() -> NodeId {
     let today = today();
     let alarm = create_signal(Some(DateTime::new(today, Time::new(7, 30))));
     let alarm_text = create_memo(move || match alarm.get() {
-        Some(alarm) => format!("The alarm rings at {}", alarm.time.format(HourCycle::H12)),
+        Some(alarm) => format!("The alarm rings at {}", alarm.time.format(HourCycle::H24)),
         None => "No alarm".to_owned(),
     });
     view! {
@@ -1800,7 +1800,6 @@ fn AlarmField() -> NodeId {
             <DateTimeField
                 value={alarm}
                 parts=DateTimeParts::Time
-                hour_cycle=HourCycle::H12
                 label="Alarm"
                 today={Some(today)}
             />
@@ -1828,8 +1827,6 @@ fn MeetingField() -> NodeId {
                 value={meeting}
                 label="Meeting"
                 today={Some(today)}
-                clearable=true
-                step_minutes=30
             />
             <Text style=TextStyle::CAPTION>{meeting_text}</Text>
         </List>

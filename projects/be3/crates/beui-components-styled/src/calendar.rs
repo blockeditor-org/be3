@@ -29,7 +29,6 @@ pub fn Calendar(
     #[prop(default = None)] min: Prop<Option<Date>>,
     #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = Weekday::Monday)] first_weekday: Weekday,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = None)] show: Prop<Option<Date>>,
     #[prop(default = Length::Size(Size::Custom(CALENDAR_WIDTH)))] width: Prop<Length>,
@@ -41,7 +40,6 @@ pub fn Calendar(
                 min
                 max
                 today
-                first_weekday
                 focused
                 show
             >|handle: CalendarHandle| {
