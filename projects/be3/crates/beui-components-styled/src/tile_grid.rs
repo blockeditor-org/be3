@@ -28,8 +28,8 @@ pub struct TileFace<K> {
 /// highlight that follows `selected` and the pointer, in a focus ring. It owns its `Scroll`,
 /// with `padding` inside (by default enough for the rings of the tiles at its edges) and the
 /// tree's `bleed`. `spacing`, between the tiles, is fixed when it is built. As the tree's
-/// rows, a tile takes `outline`'s border (where a carried block would land), and given
-/// `reorder` the tiles part where a carried tile would go among them.
+/// rows, `drag` gives what a tile lifts and `drops` what lands into a tile, which is outlined,
+/// or among the tiles, which part for it.
 #[component]
 pub fn TileGrid<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::TileGridApi<K>>,
@@ -40,15 +40,14 @@ pub fn TileGrid<K>(
     #[prop(default = Space::Xs)] padding: Prop<Space>,
     #[prop(default = Bleed::NONE)] bleed: Bleed,
     tile_test_id: Option<Func<K, String>>,
-    outline: Option<Func<K, Option<ColorRole>>>,
     menu: Option<Func<K, Option<ItemMenu>>>,
-    #[prop(default = false)] reorder: bool,
+    drag: Option<unstyled::RowDrag<K>>,
+    #[prop(default = Vec::new())] drops: Vec<unstyled::RowDrops<K>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
     on_open: Callback<K>,
     on_edit: Callback<K>,
-    on_drag_start: Callback<K>,
     #[prop(children)] content: Option<RenderFn<TileFace<K>, NodeId>>,
 ) -> NodeId
 where
@@ -56,7 +55,6 @@ where
 {
     let content = content.expect("a tile grid requires a `content` builder");
     let spacing = spacing.px();
-    let outline = outline.unwrap_or_else(|| Func::new(|_| None));
     view! {
         <Scroll bleed>
             <Frame padding={padding.map(Padding::all)}>
@@ -73,23 +71,23 @@ where
                         }),
                         menu,
                     ))}
-                    reorder={reorder.then(|| Movement::Settle.spring())}
+                    parts={Movement::Settle.spring()}
+                    drag
+                    drops={drops.clone()}
                     pastes
                     on_paste={on_paste}
                     on_select={on_select}
                     on_open={on_open}
                     on_edit={on_edit}
-                    on_drag_start={on_drag_start}
                 >|handle: TileHandle<K>| {
-                    let TileHandle { key, item, selected, focused, hovered, .. } = handle;
+                    let TileHandle { key, item, selected, landing, focused, hovered, .. } = handle;
                     let fill = create_memo(move || match (selected.get(), hovered.get()) {
                         (true, _) => ColorRole::AccentSoft,
                         (false, true) => ColorRole::Hover,
                         (false, false) => ColorRole::None,
                     });
-                    let border = create_memo({
-                        let key = key.clone();
-                        move || outline.call(key.clone()).map(|color| Border::new(color).width(OUTLINE_WIDTH))
+                    let border = create_memo(move || {
+                        landing.get().then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
                     });
                     let face = content.call(TileFace { key, item, selected, focused, hovered });
                     view! {
