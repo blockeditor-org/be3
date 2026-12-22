@@ -146,6 +146,24 @@ impl TouchpadGesture {
         }
         self
     }
+
+    /// How a gesture this begins ends when it is cancelled; `None` where it begins none.
+    pub fn cancelled(self) -> Option<Self> {
+        match self {
+            Self::SwipeBegan(_) => Some(Self::SwipeEnded(true)),
+            Self::PinchBegan(_) => Some(Self::PinchEnded(true)),
+            Self::HoldBegan(_) => Some(Self::HoldEnded(true)),
+            _ => None,
+        }
+    }
+
+    /// Whether this ends a gesture.
+    pub fn ends(self) -> bool {
+        matches!(
+            self,
+            Self::SwipeEnded(_) | Self::PinchEnded(_) | Self::HoldEnded(_)
+        )
+    }
 }
 
 /// An input and when the platform sampled it, as a host hands a root guest its window's input.

@@ -99,7 +99,11 @@ The root draws the lock screen and asks the host through `be3:root`'s lock calls
 (`src/root/platform.rs`): be-root locks on Super+L and the palette's Lock with `host.lock-session`. A
 frame that drew the lock screen in every window it has open, each at its display's size, says so (`frame-done.locked`): while the session is locked the host
 shows only such frames, so after a lock request or a resume the window shows nothing new until one
-comes, and the login session counts them as the lock drawn.
+comes, and the login session counts them as the lock drawn. Input waits for the first of them too
+(`Shown::holds_input`), as the root routes it over the layers it drew last.
+With no display plugged in, or the screens off, the platform runs the program once a second without
+presenting it (`Session::unseen`), so the session still locks, and draws what it last ran before a
+display shows it again.
 logind's `Unlock` is not obeyed; only a password unlocks.
 
 - **The password** is checked by PAM (`pam.rs`, libpam `dlopen`ed on a thread) with the service

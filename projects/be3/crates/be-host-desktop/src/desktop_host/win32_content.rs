@@ -4,7 +4,7 @@
 //! click on the content. A hover, a press that becomes a drag, a press that began elsewhere (a
 //! grab handle, space's chrome) and the shell giving the window the keyboard never start it.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use beui::reactive::*;
@@ -58,7 +58,7 @@ pub fn CapturedContent(
         );
     }
     let press = RefCell::new(ContentPress::default());
-    let held = Cell::new(false);
+    let held = RefCell::default();
     let hover = input.clone();
     view! {
         <Interactive
@@ -77,7 +77,7 @@ pub fn CapturedContent(
 
 fn route(
     press: &RefCell<ContentPress>,
-    held: &Cell<bool>,
+    held: &RefCell<Vec<PointerButton>>,
     forwarded: &ForwardedInput,
     input: &dyn ContentInput,
     lasers: bool,
@@ -99,16 +99,18 @@ fn route(
             }
             let laser = match event.phase {
                 PointerPhase::Down(button) => {
-                    held.set(true);
+                    held.borrow_mut().push(button);
                     Laser::Press(button)
                 }
                 PointerPhase::Up(button) => {
-                    held.set(false);
+                    held.borrow_mut().retain(|held| *held != button);
                     Laser::Release(button)
                 }
-                PointerPhase::Move if held.get() => Laser::Move,
+                PointerPhase::Move if !held.borrow().is_empty() => Laser::Move,
                 PointerPhase::Cancel | PointerPhase::Gone => {
-                    held.set(false);
+                    for button in held.take() {
+                        input.laser(at, Laser::Release(button), panel);
+                    }
                     continue;
                 }
                 _ => continue,

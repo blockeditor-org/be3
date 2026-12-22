@@ -263,7 +263,21 @@ impl State {
         self.constraints.held.as_ref().map(|held| held.kind)
     }
 
+    /// Ends the scroll and the touchpad gesture in progress.
+    pub fn end_gestures(&mut self) {
+        self.pointer_fingers_scrolling(false);
+        if let Some(end) = self.gesture_end {
+            self.touchpad(end);
+        }
+    }
+
+    /// Hands the pointer's window `gesture`. The end of one it was told the end of reaches
+    /// nothing.
     pub fn touchpad(&mut self, gesture: TouchpadGesture) {
+        if gesture.ends() && self.gesture_end.take().is_none() {
+            return;
+        }
+        self.gesture_end = gesture.cancelled().or(self.gesture_end);
         let pointer = self.pointer();
         let time = self.time();
         let serial = SERIAL_COUNTER.next_serial();

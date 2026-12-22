@@ -46,6 +46,7 @@ be-host-win32-input = { path = "../be-host-win32-input" }
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # The Windows host's mapping to the desktop's types, tested everywhere.
 be-host-win32 = { path = "../be-host-win32" }
+beui-types = { path = "../beui-types" }
 pollster.workspace = true
 
 [lints]

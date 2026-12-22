@@ -368,6 +368,10 @@ pub struct Catch {
     pointer: Option<Pos2>,
     modifiers: Modifiers,
     focused: bool,
+    /// The fingers on it and where each was last, and the pen while it is pressed, which a
+    /// cancel ends each of.
+    fingers: Vec<(crate::input::TouchId, Pos2)>,
+    pen: Option<(Pos2, crate::input::Pen)>,
 }
 
 impl Catch {
@@ -481,7 +485,21 @@ impl Catch {
                 self.pointer = None;
                 Forwarded::Left
             }
-            Input::PointersCancelled => pointer(PointerId::Mouse, PointerPhase::Cancel, at),
+            // Every pointer that holds something on it, the mouse, whose buttons a finger or
+            // the pen may be pressing in its place, last.
+            Input::PointersCancelled => {
+                for (id, at) in std::mem::take(&mut self.fingers) {
+                    events.push(pointer(PointerId::Touch(id), PointerPhase::Cancel, at));
+                }
+                if let Some((at, pen)) = self.pen.take() {
+                    let mut gone = pointer(PointerId::Pen, PointerPhase::Cancel, at);
+                    if let Forwarded::Pointer { event, .. } = &mut gone {
+                        event.pen = Some(pen);
+                    }
+                    events.push(gone);
+                }
+                pointer(PointerId::Mouse, PointerPhase::Cancel, at)
+            }
             Input::PointerButton {
                 pos,
                 button,
@@ -524,6 +542,10 @@ impl Catch {
                 pos,
                 force,
             } => {
+                self.fingers.retain(|(held, _)| *held != id);
+                if matches!(phase, TouchPhase::Start | TouchPhase::Move) {
+                    self.fingers.push((id, pos));
+                }
                 let phase = match phase {
                     TouchPhase::Start => PointerPhase::Down(crate::input::PointerButton::Primary),
                     TouchPhase::Move => PointerPhase::Move,
@@ -537,6 +559,11 @@ impl Catch {
                 touched
             }
             Input::Pen { phase, pos, pen } => {
+                self.pen = match phase {
+                    PenPhase::Down(_) => Some((pos, pen)),
+                    PenPhase::Move => self.pen.map(|_| (pos, pen)),
+                    PenPhase::Up(_) | PenPhase::Gone => None,
+                };
                 let phase = match phase {
                     PenPhase::Move => PointerPhase::Move,
                     PenPhase::Down(button) => PointerPhase::Down(button),

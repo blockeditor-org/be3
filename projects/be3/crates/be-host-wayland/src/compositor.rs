@@ -157,6 +157,9 @@ impl Compositor {
         }
         self.server.state.dismiss_popups();
         self.server.state.release_all_pointers();
+        self.server.state.end_touches();
+        self.server.state.pen_gone();
+        self.server.state.end_gestures();
         self.server.state.release_buttons();
         if self.server.state.pointer_window().is_some() {
             self.server.state.pointer_motion(None);
@@ -841,15 +844,25 @@ impl Compositor {
                             let flip = |v: beui::Vec2| (-f64::from(v.x), -f64::from(v.y));
                             state.pointer_axis(flip(delta), notches.map(flip));
                         }
-                        PointerPhase::ScrollStarted | PointerPhase::ScrollEnded { .. } => {
+                        PointerPhase::ScrollStarted => {
                             if state.pointer_window() != Some(id) {
                                 state.pointer_motion(at(over, event.pos));
                             }
-                            let started = matches!(event.phase, PointerPhase::ScrollStarted);
-                            state.pointer_fingers_scrolling(started);
+                            state.pointer_fingers_scrolling(true);
+                        }
+                        PointerPhase::ScrollEnded { .. } => state.pointer_fingers_scrolling(false),
+                        // What it was dragging is dropped nowhere.
+                        PointerPhase::Cancel
+                            if state.buttons_held()
+                                && (dragging || state.pointer_window() == Some(id)) =>
+                        {
+                            if dragging {
+                                state.pointer_motion(None);
+                            }
+                            state.release_buttons();
                         }
                         PointerPhase::Touchpad(gesture) => {
-                            if state.pointer_window() != Some(id) {
+                            if !gesture.ends() && state.pointer_window() != Some(id) {
                                 state.pointer_motion(at(over, event.pos));
                             }
                             state.touchpad(gesture);

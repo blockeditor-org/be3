@@ -32,6 +32,8 @@ struct Held {
     slot: u32,
     window: Option<WindowId>,
     serial: Serial,
+    /// Where it was last.
+    location: Point<f64, Logical>,
 }
 
 impl Touch {
@@ -113,6 +115,7 @@ impl State {
                     slot,
                     window: Some(window),
                     serial,
+                    location,
                 });
                 let event = DownEvent {
                     slot: TouchSlot::from(Some(slot)),
@@ -142,6 +145,11 @@ impl State {
         let Some((_, location, _)) = self.under(target) else {
             return;
         };
+        for held in &mut self.touch.points {
+            if held.id == id {
+                held.location = location;
+            }
+        }
         let event = MotionEvent {
             slot,
             location,
@@ -180,6 +188,14 @@ impl State {
         }
     }
 
+    /// Ends every finger held on a window, as another opens over them all.
+    pub fn end_touches(&mut self) {
+        if let Some(id) = self.touch.emulated {
+            self.touch_up(id);
+        }
+        self.touch_cancel_all();
+    }
+
     pub fn touch_frame(&mut self) {
         if let Some(touch) = self.seat.get_touch() {
             touch.frame(self);
@@ -187,12 +203,25 @@ impl State {
     }
 
     fn touch_cancel_all(&mut self) {
-        if std::mem::take(&mut self.touch.points).is_empty() {
+        let points = std::mem::take(&mut self.touch.points);
+        let Some(touch) = self.seat.get_touch().filter(|_| !points.is_empty()) else {
             return;
+        };
+        // smithay cancels nothing of a finger that did not move since the last frame, so one of
+        // each window's moves to where it is.
+        let mut told = Vec::new();
+        for held in points {
+            if !told.contains(&held.window) {
+                told.push(held.window);
+                let event = MotionEvent {
+                    slot: TouchSlot::from(Some(held.slot)),
+                    location: held.location,
+                    time: self.time(),
+                };
+                touch.motion(self, None, &event);
+            }
         }
-        if let Some(touch) = self.seat.get_touch() {
-            touch.cancel(self);
-        }
+        touch.cancel(self);
     }
 
     fn current_touch(&self, touch: &WlTouch) -> bool {
