@@ -70,11 +70,8 @@ pub(crate) enum Output {
     Dropped,
     Inherited,
     Kept(Arc<Mutex<Vec<u8>>>),
-    /// Kept, and written to the host's standard error unless held.
-    Tee {
-        kept: Arc<Mutex<Vec<u8>>>,
-        held: bool,
-    },
+    /// Kept, and written to the host's stream.
+    Tee(Arc<Mutex<Vec<u8>>>),
 }
 
 impl Output {
@@ -98,10 +95,8 @@ impl Output {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend_from_slice(bytes),
-            Self::Tee { kept, held } => {
-                if !held {
-                    echo(bytes);
-                }
+            Self::Tee(kept) => {
+                echo(bytes);
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .extend_from_slice(bytes);
@@ -112,7 +107,7 @@ impl Output {
     /// What it kept, as text.
     pub(crate) fn contents(&self) -> String {
         match self {
-            Self::Kept(kept) | Self::Tee { kept, .. } => {
+            Self::Kept(kept) | Self::Tee(kept) => {
                 String::from_utf8_lossy(&kept.lock().unwrap_or_else(PoisonError::into_inner))
                     .into_owned()
             }
