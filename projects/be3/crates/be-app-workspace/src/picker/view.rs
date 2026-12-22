@@ -166,22 +166,15 @@ fn PickerCard(
     act: Act,
     failure: NodeRef,
 ) -> NodeId {
-    let shown = create_memo(move || {
-        match (
-            error.with(Option::is_some),
-            held.with(|held| held.as_ref().is_some_and(Pick::surface_open)),
-        ) {
-            (true, _) => Some(Shows::Error),
-            (false, true) => Some(Shows::Surface),
-            (false, false) => None,
-        }
+    let failed = create_memo(move || error.with(Option::is_some));
+    let surface = create_memo(move || {
+        !failed.get() && held.with(|held| held.as_ref().is_some_and(Pick::surface_open))
     });
-    let leave = move || match shown.get_untracked() {
-        Some(Shows::Error) => act.call(PickAction::DismissError),
-        Some(Shows::Surface) => close_surface(picker),
-        None => {}
+    let leave = move || match failed.get_untracked() {
+        true => act.call(PickAction::DismissError),
+        false => close_surface(picker),
     };
-    let open = create_memo(move || shown.get().is_some());
+    let open = create_memo(move || failed.get() || surface.get());
     on_back(open, move |gesture| {
         if gesture == BackGesture::Invoked {
             leave();
@@ -204,48 +197,29 @@ fn PickerCard(
     );
     view! {
         <List spacing=Space::None>
-            <Dynamic value={shown}>|shown: Option<Shows>| {
-                match shown {
-                    Some(Shows::Error) => view! {
-                        <ListItem>
-                            <Frame
-                                @node_ref={&failure}
-                                width={Size::Popover}
-                                fill=ColorRole::Surface
-                            >
-                                <DialogBody
-                                    kind=DialogKind::Alert
-                                    title={error_title(error)}
-                                    actions={vec![DialogAction::cancel("Dismiss")]}
-                                    on_dismiss={leave}
-                                >
-                                    <ErrorMessage error />
-                                </DialogBody>
-                            </Frame>
-                        </ListItem>
-                    },
-                    Some(Shows::Surface) => view! {
-                        <ListItem grow=1.0>
-                            <Frame fill=ColorRole::Surface>
-                                <PickerSurface picker />
-                            </Frame>
-                        </ListItem>
-                    },
-                    None => view! {
-                        <ListItem>
-                            <Frame />
-                        </ListItem>
-                    },
-                }
-            }</Dynamic>
+            <Show value={failed}>
+                <ListItem>
+                    <Frame @node_ref={&failure} width={Size::Popover} fill=ColorRole::Surface>
+                        <DialogBody
+                            kind=DialogKind::Alert
+                            title={error_title(error)}
+                            actions={vec![DialogAction::cancel("Dismiss")]}
+                            on_dismiss={leave}
+                        >
+                            <ErrorMessage error />
+                        </DialogBody>
+                    </Frame>
+                </ListItem>
+            </Show>
+            <Show value={surface}>
+                <ListItem grow=1.0>
+                    <Frame fill=ColorRole::Surface>
+                        <PickerSurface picker />
+                    </Frame>
+                </ListItem>
+            </Show>
         </List>
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Shows {
-    Surface,
-    Error,
 }
 
 #[component]
