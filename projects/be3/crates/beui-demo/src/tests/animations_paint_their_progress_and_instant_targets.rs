@@ -16,7 +16,10 @@ fn animations_paint_their_progress_and_instant_targets() {
     test.click("animation.stop");
     test.snapshot("animation_interrupted");
     test.click("animation.instant");
-    assert_eq!(test.context().motion(), Motion::Instant);
+    assert_eq!(
+        test.context().preferences().current().motion,
+        Motion::Instant
+    );
     test.click("animation.retarget");
     test.snapshot("animation_instant");
 }

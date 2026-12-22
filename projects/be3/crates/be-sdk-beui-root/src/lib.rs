@@ -224,7 +224,7 @@ impl BeuiRoot {
     fn pin(&self, context: &Context) {
         let (time, wall_clock) = self.0.clock.get();
         let now = self.0.epoch + time;
-        context.set_clock(now);
+        context.clock().set(now);
         beui_core::timer::pin_wall_clock(Some((now, wall_clock)));
     }
 }

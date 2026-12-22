@@ -3065,7 +3065,7 @@ impl Program for Seeing {
     fn update(&mut self, context: &Context, _rect: Rect) {
         context.input(|input| self.0.borrow_mut().extend(input.events.iter().cloned()));
         if let Some((request, kinds)) = self.1.borrow_mut().take() {
-            context.accept_pastes(&kinds);
+            context.requests().accept_pastes(&kinds);
             match request {
                 be_lib_window_system::clipboard::PasteRequest::Asked => {
                     context.requests().request_paste()
@@ -3131,7 +3131,7 @@ impl Intaken {
                 Setup::new(Waker::new(|| {})),
             )
             .expect("the screen loads");
-        runner.context().stop_clock();
+        runner.context().clock().stop();
         Self {
             runner,
             platform: IntakePlatform::default(),

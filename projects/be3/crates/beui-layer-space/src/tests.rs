@@ -341,7 +341,7 @@ fn program_frame(cursor: CursorIcon) -> FrameOutput {
     let fonts = beui_font_skrifa::SkrifaFonts::new(beui_font_skrifa::FontLibrary::new(
         beui_font_skrifa::FontSources::default(),
     ));
-    Context::new(fonts).run(|context| context.set_cursor_icon(cursor))
+    Context::new(fonts).run(|context| context.cursor().set_icon(cursor))
 }
 
 fn eye_distance(space: &Space) -> f32 {
@@ -593,7 +593,7 @@ impl InSpace {
                 Setup::new(Waker::new(|| {})),
             )
             .expect("the renderer loads");
-        context.stop_clock();
+        context.clock().stop();
         Self {
             runner,
             space,
@@ -647,7 +647,8 @@ impl InSpace {
         for _ in 0..40 {
             self.runner
                 .context()
-                .advance_clock(std::time::Duration::from_millis(50));
+                .clock()
+                .advance(std::time::Duration::from_millis(50));
             self.frame([]);
         }
     }

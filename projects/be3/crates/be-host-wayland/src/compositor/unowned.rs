@@ -50,7 +50,7 @@ impl Compositor {
         if self.owned() || self.server.state.windows().is_empty() {
             return;
         }
-        let now = context.now();
+        let now = context.clock().now();
         let due = |pinged: Option<Instant>| pinged.map_or(now, |pinged| pinged + PING_TIMEOUT);
         if due(self.unowned.pinged) <= now {
             self.unowned.pinged = Some(now);

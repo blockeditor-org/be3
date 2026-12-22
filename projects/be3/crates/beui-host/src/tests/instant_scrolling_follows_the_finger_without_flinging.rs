@@ -23,7 +23,7 @@ fn instant_scrolling_follows_the_finger_without_flinging() {
     });
     let scroll = scroll.get();
     let mut harness = Harness::new(document);
-    harness.context().set_preference_layer(
+    harness.context().preferences().set_layer(
         PreferenceSource::System,
         PreferenceLayer {
             motion: Some(Motion::Instant),

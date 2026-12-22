@@ -390,7 +390,7 @@ pub fn show_with_keyboard(
         document.relayout_window(window);
     }
     if let Some(window) = left {
-        ctx.request_window(WindowRequest::Close(window));
+        ctx.windows().request(WindowRequest::Close(window));
     }
     if changed {
         ctx.request_repaint();
@@ -461,6 +461,6 @@ fn damage_uncovered(ctx: &Context, uncovered: Option<(WindowId, Rect)>) {
 }
 
 fn remember(ctx: &Context) {
-    let area = ctx.ime_area();
+    let area = ctx.text_input().ime_area();
     ctx.keyboard(|state| state.area = area);
 }

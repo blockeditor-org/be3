@@ -13,8 +13,13 @@ impl Program for Chooses {
     fn update(&mut self, context: &Context, _: Rect) {
         let chosen = PreferenceLayer {
             motion: Some(self.0),
-            ..context.preference_layer(PreferenceSource::Program)
+            ..context
+                .preferences()
+                .layers()
+                .layer(PreferenceSource::Program)
         };
-        context.set_preference_layer(PreferenceSource::Program, chosen);
+        context
+            .preferences()
+            .set_layer(PreferenceSource::Program, chosen);
     }
 }

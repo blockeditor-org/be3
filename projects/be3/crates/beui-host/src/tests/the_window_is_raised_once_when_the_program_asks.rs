@@ -19,7 +19,7 @@ struct Asking(Signal<bool>);
 impl Program for Asking {
     fn update(&mut self, context: &Context, _rect: Rect) {
         if self.0.update(std::mem::take) {
-            context.raise_window();
+            context.windows().raise();
         }
     }
 }

@@ -43,7 +43,7 @@ fn a_window_no_shell_owns_gets_no_input_and_is_still_pinged() {
 
     harness.client.received.ignores_pings = true;
     harness.client.received.pings.clear();
-    harness.context().advance_clock(PING_TIMEOUT);
+    harness.context().clock().advance(PING_TIMEOUT);
     harness.settle();
     assert!(
         !harness.client.received.pings.is_empty(),
@@ -53,7 +53,7 @@ fn a_window_no_shell_owns_gets_no_input_and_is_still_pinged() {
         harness.output.as_ref().unwrap().repaint_after <= PING_TIMEOUT,
         "the compositor wakes for the next ping"
     );
-    harness.context().advance_clock(PING_TIMEOUT);
+    harness.context().clock().advance(PING_TIMEOUT);
     harness.settle();
     assert!(
         !harness.responding(id),

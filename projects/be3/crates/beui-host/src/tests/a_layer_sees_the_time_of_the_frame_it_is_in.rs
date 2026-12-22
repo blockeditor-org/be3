@@ -43,7 +43,9 @@ struct Clocked(Log);
 
 impl Program for Clocked {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        self.0.borrow_mut().push(Seen::Program(context.now()));
+        self.0
+            .borrow_mut()
+            .push(Seen::Program(context.clock().now()));
     }
 }
 

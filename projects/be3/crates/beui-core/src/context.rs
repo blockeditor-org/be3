@@ -18,14 +18,13 @@ use be_lib_window_system::window::Appearance;
 use beui_text_layout::Galley;
 use beui_types::Event;
 use beui_types::NodeId;
+use beui_types::PreferenceLayers;
 use beui_types::Vec2;
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, ImeArea, KeyChord};
 use beui_types::{FontId, TextLayout};
 use beui_types::{Pos2, Rect, pos2};
-use beui_types::{PreferenceLayer, Preferences};
-use beui_types::{PreferenceLayers, PreferenceSource};
 use beui_types::{WindowId, WindowReport, WindowRequest};
 
 #[derive(Clone)]
@@ -50,9 +49,10 @@ struct Inner {
     woken: Cell<bool>,
     zones_woken_in_frame: RefCell<Vec<u64>>,
     renderer_info: RefCell<Option<RendererInfo>>,
+    /// The time the clock stopped at, while it is stopped.
     clock: Cell<Option<Instant>>,
     /// While set, a running clock moves on this much each frame rather than reading the
-    /// system's (`step_running_clock`).
+    /// system's (`Clock::run_in_steps`).
     running_step: Cell<Option<Duration>>,
     now: Cell<Instant>,
     simulation: crate::simulation::SimulationState,
@@ -66,7 +66,10 @@ struct Inner {
 mod handles;
 
 pub use crate::simulation::InputSimulation;
-pub use handles::{Accessibility, Actions, Drive, Pacing, Requests, Simulation, Windows};
+pub use handles::{
+    Accessibility, Actions, Clock, ContextPreferences, Cursor, Drive, Pacing, Requests, Simulation,
+    TextInput, Windows,
+};
 
 impl Inner {
     fn wake(&self) {
@@ -199,53 +202,9 @@ impl Context {
         self.inner.drive.hit_answers.borrow_mut().push(answer);
     }
 
-    pub fn now(&self) -> Instant {
-        self.inner.now.get()
-    }
-
-    pub fn stop_clock(&self) {
-        self.inner.clock.set(Some(self.inner.now.get()));
-    }
-
-    pub fn run_clock(&self) {
-        self.inner.clock.set(None);
-    }
-
-    pub fn clock_stopped(&self) -> bool {
-        self.inner.clock.get().is_some()
-    }
-
-    pub fn set_clock(&self, now: Instant) {
-        self.inner.clock.set(Some(now));
-        self.inner.now.set(now);
-        crate::timer::set_frame_clock(now);
-    }
-
-    pub fn advance_clock(&self, by: Duration) {
-        let now = self
-            .inner
-            .clock
-            .get()
-            .unwrap_or_else(|| self.inner.now.get())
-            + by;
-        self.inner.clock.set(Some(now));
-        self.inner.now.set(now);
-        crate::timer::set_frame_clock(now);
-    }
-
-    /// Has a running clock move on `step` each frame rather than read the system's, or read it
-    /// again for none: a program a test steps in process, whose frames run as fast as they can,
-    /// sees time pass with its frames, the same every run.
-    pub fn step_running_clock(&self, step: Option<Duration>) {
-        self.inner.running_step.set(step);
-    }
-
-    pub fn frame_time(&self) -> Instant {
-        match (self.inner.clock.get(), self.inner.running_step.get()) {
-            (Some(stopped), _) => stopped,
-            (None, Some(step)) => self.inner.now.get() + step,
-            (None, None) => Instant::now(),
-        }
+    /// The time its frames are at: read, stopped and moved on by hand.
+    pub fn clock(&self) -> Clock<'_> {
+        Clock { context: self }
     }
 
     fn begin_frame(&self, events: Vec<Event>, now: Instant) {
@@ -509,7 +468,7 @@ impl Context {
     }
 
     pub fn run(&self, frame: impl FnOnce(&Self)) -> FrameOutput {
-        self.run_with(Vec::new(), self.frame_time(), frame)
+        self.run_with(Vec::new(), self.clock().frame_time(), frame)
     }
 
     pub fn run_with(
@@ -527,36 +486,6 @@ impl Context {
         reader(&self.inner.input.borrow())
     }
 
-    pub fn set_ime_area(&self, area: Option<ImeArea>) {
-        self.inner.windows.window.borrow_mut().requests.ime = area;
-    }
-
-    pub(crate) fn ime_area(&self) -> Option<ImeArea> {
-        self.inner.windows.window.borrow().requests.ime.clone()
-    }
-
-    pub fn set_fullscreen(&self, fullscreen: bool) {
-        self.inner.windows.fullscreen.set(Some(fullscreen));
-    }
-
-    pub fn fullscreen(&self) -> bool {
-        self.inner.windows.fullscreen_shown.get()
-    }
-
-    pub fn fullscreen_changed(&self, fullscreen: bool) {
-        if self.inner.windows.fullscreen_shown.replace(fullscreen) != fullscreen {
-            self.request_repaint();
-        }
-    }
-
-    pub fn close_window(&self) {
-        self.inner.windows.close_requested.set(true);
-    }
-
-    pub fn raise_window(&self) {
-        self.inner.windows.raise_requested.set(true);
-    }
-
     pub(crate) fn tabbed_past(&self, end: beui_types::window::TabEnd) {
         self.inner.windows.window.borrow_mut().requests.tabbed_past = Some(end);
     }
@@ -565,23 +494,7 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.handles_back = true;
     }
 
-    pub fn want_keyboard(&self) {
-        self.inner
-            .windows
-            .window
-            .borrow_mut()
-            .requests
-            .wants_keyboard = true;
-    }
-
-    pub fn want_every_sample(&self, window: WindowId) {
-        let mut windows = self.inner.windows.every_sample.borrow_mut();
-        if !windows.contains(&window) {
-            windows.push(window);
-        }
-    }
-
-    pub fn intercept_keys(&self, chords: &[KeyChord]) {
+    pub(crate) fn intercept_keys(&self, chords: &[KeyChord]) {
         let mut window = self.inner.windows.window.borrow_mut();
         for chord in chords {
             if !window.requests.intercepted_keys.contains(chord) {
@@ -592,10 +505,6 @@ impl Context {
 
     pub fn painter(&self) -> Painter {
         Painter::new(self.clone(), Rect::EVERYTHING)
-    }
-
-    pub fn accept_pastes(&self, formats: &[String]) {
-        self.inner.windows.window.borrow_mut().requests.pastes = formats.to_vec();
     }
 
     pub(crate) fn take_clipboard_keys(&self, keys: bool) {
@@ -614,36 +523,6 @@ impl Context {
         Requests { context: self }
     }
 
-    pub fn set_pointer_locked(&self, locked: bool) {
-        let changed = std::mem::replace(
-            &mut self
-                .inner
-                .windows
-                .window
-                .borrow_mut()
-                .requests
-                .pointer_locked,
-            locked,
-        ) != locked;
-        if changed {
-            self.request_repaint();
-        }
-    }
-
-    pub fn pointer_locked(&self) -> bool {
-        self.inner.windows.window.borrow().requests.pointer_locked
-    }
-
-    pub fn set_cursor_icon(&self, cursor_icon: CursorIcon) {
-        self.inner.windows.window.borrow_mut().requests.cursor = cursor_icon;
-    }
-
-    /// Shows `image` as the window's cursor in place of its icon, as a program's own cursor
-    /// shows over its window; `None` shows the icon.
-    pub fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
-        self.inner.windows.window.borrow_mut().cursor_image = image.as_ref().map(Into::into);
-    }
-
     pub(crate) fn set_appearance(&self, appearance: &Appearance) {
         let mut window = self.inner.windows.window.borrow_mut();
         if window.appearance != *appearance {
@@ -651,23 +530,24 @@ impl Context {
         }
     }
 
-    pub fn cursor_icon(&self) -> CursorIcon {
-        self.inner.windows.window.borrow().requests.cursor
-    }
-
-    pub fn request_window(&self, request: WindowRequest) {
-        self.inner
-            .windows
-            .window_requests
-            .borrow_mut()
-            .push(request);
-    }
-
     /// The windows the context knows and shows, as its host and platform configure and report
     /// them: which windows it may open and whether it shows the main one, the layer spaces of
-    /// the host's layers, and each window's size, placement and origin.
+    /// the host's layers, and each window's size, placement and origin; and what is asked of
+    /// them: fullscreen, closing, raising, and requests of one window. Views use
+    /// `Document::windows()`, whose answers they can follow.
     pub fn windows(&self) -> Windows<'_> {
         Windows { context: self }
+    }
+
+    /// The cursor of the window the pointer is in, and whether the pointer is locked to it.
+    pub fn cursor(&self) -> Cursor<'_> {
+        Cursor { context: self }
+    }
+
+    /// The typing the window with the keyboard takes: where an input method composes, and whether a
+    /// keyboard is wanted.
+    pub fn text_input(&self) -> TextInput<'_> {
+        TextInput { context: self }
     }
 
     pub(crate) fn layer_spaces(&self) -> be_lib_stable_hash::HashMap<WindowId, LayerSpace> {
@@ -693,7 +573,7 @@ impl Context {
             .unwrap_or_else(|| self.inner.scale.applied())
     }
 
-    pub fn window_painter(&self, window: WindowId) -> Painter {
+    pub(crate) fn window_painter(&self, window: WindowId) -> Painter {
         let raster = self.window_pixels_per_point(window) / self.inner.scale.applied();
         let painter = self.painter();
         match raster == 1.0 {
@@ -716,63 +596,10 @@ impl Context {
         self.inner.windows.keyboard_window.set(window);
     }
 
-    pub fn show_window(
-        &self,
-        id: WindowId,
-        size: Vec2,
-        painting: &[(Rc<Display>, Vec2)],
-        damage: Region,
-        moved: Option<Moved>,
-        title: Option<String>,
-        notice: Option<String>,
-        appearance: Option<&Appearance>,
-    ) {
-        let layers = painting
-            .iter()
-            .map(|(display, at)| Layer::Display(*at, Rc::clone(display)))
-            .collect();
-        self.inner
-            .windows
-            .shown_windows
-            .borrow_mut()
-            .push(ShownWindow {
-                id,
-                size,
-                layers,
-                damage,
-                moved,
-                title,
-                notice,
-                appearance: appearance.cloned(),
-            });
-    }
-
-    pub fn preferences(&self) -> Preferences {
-        self.inner.preferences.get().resolve()
-    }
-
-    /// The motion of the preferences the platform gives every document; a view reads its own
-    /// document's, `Document::motion`, which a document's own layers may change.
-    pub fn motion(&self) -> beui_types::Motion {
-        self.preferences().motion
-    }
-
-    pub fn preference_layers(&self) -> PreferenceLayers {
-        self.inner.preferences.get()
-    }
-
-    pub fn preference_layer(&self, source: PreferenceSource) -> PreferenceLayer {
-        self.inner.preferences.get().layer(source)
-    }
-
-    pub fn set_preference_layer(&self, source: PreferenceSource, layer: PreferenceLayer) {
-        let mut layers = self.inner.preferences.get();
-        if layers.layer(source) == layer {
-            return;
-        }
-        *layers.layer_mut(source) = layer;
-        self.inner.preferences.set(layers);
-        self.request_repaint();
+    /// The preferences the platform gives every document it shows, and the layers they come
+    /// from. A view reads its own document's, which a document's own layers may change.
+    pub fn preferences(&self) -> ContextPreferences<'_> {
+        ContextPreferences { context: self }
     }
 
     pub fn touchscreen_attached(&self) -> bool {
@@ -806,17 +633,6 @@ impl Context {
         Simulation { context: self }
     }
 
-    pub fn measure_mouse_simulation(&self, viewport: Rect) -> f32 {
-        let scale = self.native_pixels_per_point() / self.pixels_per_point();
-        self.inner.simulation.simulation_area.set((viewport, scale));
-        let mut simulation = self.inner.simulation.input_simulation.borrow_mut();
-        let Some(simulation) = simulation.as_mut() else {
-            return 0.0;
-        };
-        simulation.measure(viewport, scale);
-        simulation.reserved()
-    }
-
     fn paint_mouse_simulation(&self, viewport: Rect) {
         let scale = self.native_pixels_per_point() / self.pixels_per_point();
         let Some(mut simulation) = self.inner.simulation.input_simulation.borrow_mut().take()
@@ -824,7 +640,7 @@ impl Context {
             return;
         };
         if simulation.painting() {
-            let icon = self.cursor_icon();
+            let icon = self.cursor().icon();
             self.scaled(scale, || {
                 let painter = self
                     .painter()
@@ -874,11 +690,11 @@ impl Context {
         self.inner.paint.note_delay(delay);
     }
 
-    pub fn note_animating(&self) {
+    pub(crate) fn note_animating(&self) {
         self.inner.animating.set(true);
     }
 
-    pub fn same(&self, other: &Self) -> bool {
+    pub(crate) fn same(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.inner, &other.inner)
     }
 
@@ -892,6 +708,9 @@ impl Context {
         self.inner.paint.verifying.set(verifying);
     }
 
+    /// Whether what is painted now is painted only for the core to check it against what a frame
+    /// kept, so a test counting paints leaves it out. Only the core knows, as it paints the check
+    /// inside the frame.
     pub fn is_verifying_paint(&self) -> bool {
         self.inner.paint.verifying.get()
     }
@@ -924,7 +743,7 @@ impl Context {
         let frame = self.pop_paint_frame();
         Recorded {
             items: frame.items,
-            deadline: (frame.delay < Duration::MAX).then(|| self.now() + frame.delay),
+            deadline: (frame.delay < Duration::MAX).then(|| self.clock().now() + frame.delay),
             reads: false,
         }
     }
@@ -1031,10 +850,6 @@ impl Context {
     /// read the ones their document was shown at, `Document::pixels_per_point`.
     pub fn pixels_per_point(&self) -> f32 {
         self.inner.scale.applied()
-    }
-
-    pub fn set_long_press_delay(&self, delay: Duration) {
-        self.inner.input.borrow_mut().long_press_delay = delay;
     }
 
     pub fn set_pixels_per_point(&self, pixels_per_point: f32) {

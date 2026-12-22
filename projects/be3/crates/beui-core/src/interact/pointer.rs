@@ -1,10 +1,10 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::base::interactive::{InteractiveNode, local_in, press_at};
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
 use crate::document::{Acted, Document};
-use crate::input::FINGER_TAP_TIME;
+use crate::input::{FINGER_TAP_TIME, LONG_PRESS_DELAY};
 use crate::node::{NodeOf, Rects};
 use beui_types::Direction;
 use beui_types::NodeId;
@@ -345,7 +345,6 @@ pub(crate) struct Frame<'a> {
     ctx: &'a Context,
     rects: &'a Rects,
     now: Instant,
-    long_press: Duration,
 }
 
 impl<'a> Frame<'a> {
@@ -353,8 +352,7 @@ impl<'a> Frame<'a> {
         Self {
             ctx,
             rects,
-            now: ctx.now(),
-            long_press: ctx.input(|input| input.long_press_delay),
+            now: ctx.clock().now(),
         }
     }
 }
@@ -523,7 +521,7 @@ fn kept_off(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> bool {
     let held = doc.pointers.kept_off.contains(&id);
     match event.phase {
         PointerPhase::Down(_) => {
-            let off = !frame.ctx.preferences().canvas_touch.reaches()
+            let off = !frame.ctx.preferences().current().canvas_touch.reaches()
                 && find(doc, event.pointer, None).is_none()
                 && on_drawing(doc, frame, event.window, event.pos);
             if off && !held {
@@ -810,8 +808,8 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
     }
     session.pressed_focus = focused;
     if session.kind.settles {
-        session.long_press = Some(frame.now + frame.long_press);
-        frame.ctx.request_repaint_after(frame.long_press);
+        session.long_press = Some(frame.now + LONG_PRESS_DELAY);
+        frame.ctx.request_repaint_after(LONG_PRESS_DELAY);
     } else if doc.focused_node() == focused {
         doc.press_focus(session.focus);
     }
@@ -1740,8 +1738,8 @@ fn cursor(doc: &Document, frame: &Frame) {
             .find_map(|id| shown(*id))
     };
     if let Some(node) = grabbed.or_else(held) {
-        frame.ctx.set_cursor_icon(node.cursor.unwrap_or_default());
-        frame.ctx.set_cursor_image(node.cursor_image.clone());
+        frame.ctx.cursor().set_icon(node.cursor.unwrap_or_default());
+        frame.ctx.cursor().set_image(node.cursor_image.clone());
     }
 }
 

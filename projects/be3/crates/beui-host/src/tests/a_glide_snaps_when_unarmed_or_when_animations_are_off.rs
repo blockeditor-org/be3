@@ -19,7 +19,7 @@ fn a_glide_snaps_when_unarmed_or_when_animations_are_off() {
     );
     assert_eq!(harness.frames_to_settle(), 0, "and starts nothing");
 
-    harness.context().set_preference_layer(
+    harness.context().preferences().set_layer(
         PreferenceSource::System,
         PreferenceLayer {
             motion: Some(Motion::Instant),
