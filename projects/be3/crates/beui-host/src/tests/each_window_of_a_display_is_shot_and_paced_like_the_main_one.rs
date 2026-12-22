@@ -36,13 +36,16 @@ fn each_window_of_a_display_is_shot_and_paced_like_the_main_one() {
         view! {
             <Frame fill={Color32::from_rgb(0, 0, 255)} width={60.0} height={30.0}>
                 <List spacing=0.0>
-                <Text color=Color32::WHITE>"Main"</Text>
-                <Window id=beside size={vec2(80.0, 20.0)} placement={placement.clone()}>
-                    |_: WindowHandle|
-                    <Frame fill={Color32::from_rgb(255, 0, 0)} width={80.0} height={20.0}>
-                        <Text color=Color32::WHITE>"Beside"</Text>
-                    </Frame>
-                </Window>
+                    <Text color=Color32::WHITE>"Main"</Text>
+                    <Window
+                        id=beside
+                        size={vec2(80.0, 20.0)}
+                        placement={placement.clone()}
+                    >|_: WindowHandle|
+                        <Frame fill={Color32::from_rgb(255, 0, 0)} width={80.0} height={20.0}>
+                            <Text color=Color32::WHITE>"Beside"</Text>
+                        </Frame>
+                    </Window>
                 </List>
             </Frame>
         }

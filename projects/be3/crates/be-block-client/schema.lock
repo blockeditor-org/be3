@@ -74,6 +74,7 @@ struct JournalHead
   1 tag
   2 base
   3 order
+  4 base_here
 
 enum KeptChange
   1 AddChild

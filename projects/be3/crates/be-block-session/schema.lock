@@ -24,7 +24,8 @@ struct Resume#Publish
 struct Resume#Sealed
   1 commit
   2 through
-  3 restarts
+  3 retired restarts
+  4 numbered_here
 
 struct Sequencer
   1 sequence

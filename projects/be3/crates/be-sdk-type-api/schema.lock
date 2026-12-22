@@ -107,6 +107,9 @@ struct HostReportStatusArgs
 
 struct HostResumeSessionArgs
   1 local
+  2 on
+  3 sealed
+  4 restarts
 
 struct HostSendArgs
   1 to
@@ -118,6 +121,8 @@ struct HostSleepUntilArgs
 struct HostStashArgs
   1 parent
   2 content
+  3 sealed_through
+  4 restarts
 
 struct HostSubmitArgs
   1 epoch
