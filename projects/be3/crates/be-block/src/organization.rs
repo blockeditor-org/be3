@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use be_block_commit::DAY;
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -51,26 +52,32 @@ pub fn is_workspace_type(content_type: Uuid) -> bool {
         && content_type != <crate::AccountBlock as be_block_content::Root>::CONTENT_TYPE
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Allowance {
     #[default]
+    #[schema(default)]
     Allowed,
     Blocked,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum WhoMay {
     #[default]
+    #[schema(default)]
     Everyone,
     Administrators,
 }
 
 /// Who a share link on the organization's blocks may admit (projects/be3/guides/blocks/keys.md, "Share
 /// links"): the most its maker may choose.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum LinkSharing {
     /// Its members alone.
     #[default]
+    #[schema(default)]
     Members,
     /// Any account on the server, which joins as a guest; only while the organization shares
     /// outside it.
@@ -80,6 +87,7 @@ pub enum LinkSharing {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct OrganizationPolicies {
     pub outside_sharing: Option<Allowance>,
     pub workspace_creation: Option<WhoMay>,
@@ -158,22 +166,27 @@ impl Layered for OrganizationPolicies {
 
 pub type OrganizationPoliciesContent = Document<OrganizationPolicies>;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum OfflinePolicy {
     Required,
     #[default]
+    #[schema(default)]
     Allowed,
     Blocked,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Schema, Serialize)]
+#[schema(unfrozen, closed)]
 pub enum LostAccess {
     #[default]
+    #[schema(default)]
     Keep,
     Delete,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct OfflineSettings {
     pub policy: Option<OfflinePolicy>,
     pub workspaces: Map<Uuid, bool>,

@@ -1,14 +1,12 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-use be_sdk_beui::be_block_content::be_block_model::{
-    BLOB_REF, BLOCK_REF, CRITICAL, Stored, from_cbor, read_stored,
-};
+use be_sdk_beui::be_block_content::be_block_model::read_stored;
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::{BlockInfo, BlockParent, HeadRead};
+use be_wasm_schema::{Error, ItemsReader, Key, Reader, Value, Wire};
 use uuid::Uuid;
 
-const UUID_TAG: u64 = 37;
 const SHOWN_BYTES: usize = 32;
 const OPEN_DEPTH: usize = 2;
 
@@ -115,79 +113,65 @@ pub(crate) fn content(head: &HeadRead, types: &dyn BlockTypes) -> Entry {
         ),
         Entry::leaf("size", format!("{} bytes", content.bytes.len())),
     ];
-    let read = read_stored(&content.bytes)
+    // A document's fields by their ids, as nothing here knows its type; any other content is
+    // its own bytes.
+    let fields = read_stored(&content.bytes)
         .ok()
-        .or_else(|| from_cbor::<Stored>(&content.bytes));
-    match read {
-        Some(Stored::Map(fields)) => children.extend(
-            fields
-                .iter()
-                .map(|(key, value)| stored(&stored_key(key), value)),
-        ),
-        Some(document) => children.push(stored("document", &document)),
+        .and_then(|message| fields(Value::outermost(Wire::Message, &message).ok()?).ok());
+    match fields {
+        Some(fields) => children.extend(fields),
         None => children.push(Entry::leaf("bytes", hex(&content.bytes))),
     }
     Entry::branch("content", String::new(), children)
 }
 
-fn stored_key(key: &Stored) -> String {
-    match key {
-        Stored::Text(text) => text.clone(),
-        other => scalar(other).unwrap_or_else(|| "key".to_owned()),
+fn field_name(key: Key) -> String {
+    match key.critical {
+        true => format!("{} critical", key.id),
+        false => key.id.to_string(),
     }
 }
 
-fn stored(key: &str, value: &Stored) -> Entry {
-    match value {
-        Stored::Map(fields) => Entry::branch(
-            key,
-            format!("{{{}}}", fields.len()),
-            fields
-                .iter()
-                .map(|(key, value)| stored(&stored_key(key), value))
-                .collect(),
-        ),
-        Stored::Array(items) => Entry::branch(
-            key,
-            format!("[{}]", items.len()),
-            items
-                .iter()
-                .enumerate()
-                .map(|(index, item)| stored(&index.to_string(), item))
-                .collect(),
-        ),
-        Stored::Tag(BLOCK_REF, inner) => tagged(key, "block", inner),
-        Stored::Tag(BLOB_REF, inner) => tagged(key, "blob", inner),
-        Stored::Tag(CRITICAL, inner) => tagged(key, "critical", inner),
-        Stored::Tag(tag, inner) => match scalar(value) {
-            Some(shown) => Entry::leaf(key, shown),
-            None => tagged(key, &format!("tag {tag}"), inner),
+fn fields(message: Value<'_>) -> Result<Vec<Entry>, Error> {
+    let mut reader = Reader::of(message)?;
+    let mut entries = Vec::new();
+    while !reader.is_empty() {
+        let (key, value) = reader.field()?;
+        entries.push(stored(field_name(key), value)?);
+    }
+    Ok(entries)
+}
+
+fn stored(key: String, value: Value<'_>) -> Result<Entry, Error> {
+    let shown = match value {
+        Value::Empty => "empty".to_owned(),
+        Value::Fixed8(value) => value.to_string(),
+        Value::Fixed16(value) => value.to_string(),
+        Value::Fixed32(value) => format!("{value} ({:e})", f32::from_bits(value)),
+        Value::Fixed64(value) => format!("{value} ({:e})", f64::from_bits(value)),
+        Value::Fixed128(value) => Uuid::from_bytes(value.to_le_bytes()).to_string(),
+        Value::Reference(reference) => format!("block {}", Uuid::from_bytes(reference.0)),
+        Value::Bytes(bytes) => match std::str::from_utf8(bytes) {
+            Ok(text) => format!("{text:?}"),
+            Err(_) => hex(bytes),
         },
-        other => Entry::leaf(key, scalar(other).unwrap_or_default()),
-    }
-}
-
-fn tagged(key: &str, tag: &str, inner: &Stored) -> Entry {
-    match scalar(inner) {
-        Some(shown) => Entry::leaf(key, format!("{tag} {shown}")),
-        None => Entry::branch(key, tag, vec![stored("value", inner)]),
-    }
-}
-
-fn scalar(value: &Stored) -> Option<String> {
-    Some(match value {
-        Stored::Null => "null".to_owned(),
-        Stored::Bool(value) => value.to_string(),
-        Stored::Integer(value) => i128::from(*value).to_string(),
-        Stored::Float(value) => value.to_string(),
-        Stored::Text(value) => format!("{value:?}"),
-        Stored::Bytes(bytes) => hex(bytes),
-        Stored::Tag(UUID_TAG, inner) => {
-            let bytes = inner.as_bytes()?;
-            Uuid::from_slice(bytes).ok()?.to_string()
+        Value::Packed(packed) => hex(packed.bytes),
+        Value::Parts(parts) => hex(parts),
+        Value::Message(_) => {
+            let fields = fields(value)?;
+            return Ok(Entry::branch(key, format!("{{{}}}", fields.len()), fields));
         }
-        _ => return None,
-    })
+        Value::List(list) => {
+            let mut items = ItemsReader::any(list)?;
+            let mut entries = Vec::new();
+            while let Some(item) = items.next() {
+                entries.push(stored(entries.len().to_string(), item?)?);
+            }
+            items.finish()?;
+            return Ok(Entry::branch(key, format!("[{}]", entries.len()), entries));
+        }
+    };
+    Ok(Entry::leaf(key, shown))
 }
 
 fn hex(bytes: &[u8]) -> String {

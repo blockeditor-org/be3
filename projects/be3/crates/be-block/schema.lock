@@ -2,6 +2,135 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct AccountBlock
+  1 contacts
+  2 links
+  3 pins
+  4 shares
+  5 retired
+  6 log_heads
+
+enum Allowance
+  1 Allowed
+  2 Blocked
+
+struct Arrangement
+  1 main
+  2 places
+
+enum DeviceClass
+  1 Desktop
+  2 Phone
+  3 Tablet
+  4 EpaperTablet
+
+struct DisplaySettings
+  1 theme
+  2 scale_percent
+  3 screen_modes
+  4 screen_rotations
+  5 screen_scale_percents
+  6 screen_uses
+  7 rotate_in_bar
+  8 screen_off
+  9 lock_after
+  10 motion
+  11 canvas_touch
+  12 keyboard_percent
+  13 docks
+  14 keyboard_in_bar
+  15 arrangement
+
+struct Home
+  1 landing
+  2 pinned
+  3 templates
+
+struct Kept
+  1 offline
+
+enum LinkSharing
+  1 Members
+  2 Anyone
+  3 Off
+
+enum LockAfter
+  1 WithScreens
+  2 After
+  3 Never
+
+struct LockAfter#After
+  1 minutes
+
+enum LostAccess
+  1 Keep
+  2 Delete
+
+struct NestedSource
+  1 block
+  2 source
+
+enum OfflinePolicy
+  1 Required
+  2 Allowed
+  3 Blocked
+
+struct OfflineSettings
+  1 policy
+  2 workspaces
+  3 on_lost_access
+  4 grace_days
+
+struct OrganizationPolicies
+  1 outside_sharing
+  2 workspace_creation
+  3 history_days
+  4 storage_quota
+  5 link_sharing
+
+struct PrefixRegistry
+  1 databases
+
+enum ScreenOff
+  1 After
+  2 Never
+
+struct ScreenOff#After
+  1 minutes
+
+struct ScreenPlace
+  1 id
+  2 x
+  3 y
+
+enum ScreenUse
+  1 Desktop
+  2 Mirror
+  3 Off
+
+struct ScreenUse#Mirror
+  1 of
+
+struct Settings
+  1 kinds
+  2 profiles
+  3 sessions
+  4 device_profiles
+  5 device_sessions
+  6 policies
+
+struct SettingsProfile
+  1 kinds
+  2 class
+
+struct Shown
+  1 color
+  2 size
+
+struct Tag
+  1 name
+  2 color
+
 enum TagColor
   1 Gray
   2 Blue
@@ -12,3 +141,17 @@ enum TagColor
   7 Red
   8 Pink
   9 Purple
+
+struct Tags
+  1 tags
+
+struct ThumbnailHeader
+  1 source
+  2 nested
+  3 app
+  4 width
+  5 height
+
+enum WhoMay
+  1 Everyone
+  2 Administrators

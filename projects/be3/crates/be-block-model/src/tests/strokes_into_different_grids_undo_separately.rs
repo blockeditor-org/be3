@@ -1,6 +1,7 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Layers {
     back: Grid<[u8; 1]>,
     front: Grid<[u8; 1]>,

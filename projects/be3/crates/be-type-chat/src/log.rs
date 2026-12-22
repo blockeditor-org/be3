@@ -2,13 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use be_block_content::{Announcement, LogItem, Signer};
 use be_block_model::BlockRef;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 /// An entry of a chat's signed log, each its author's: who wrote it, when the server took it
 /// and who signed it are the log's (`LogItem`), so an entry says only what its author wrote.
 /// A message is named by its place in the log.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ChatEntry {
     Message {
         /// When its author says it was written, in milliseconds since the Unix epoch.
@@ -41,11 +42,11 @@ pub enum ChatEntry {
 
 impl ChatEntry {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a chat entry always encodes")
+        be_wasm_schema::encode(self).expect("a chat entry always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 
     /// What a sent message tells the chat's members who are away: its body, under `key`

@@ -14,7 +14,7 @@ fn pasting_puts_the_objects_under_the_pointer() {
     let items = CanvasItems {
         canvas: Uuid::new_v4(),
         blocks: Vec::new(),
-        entities: serde_json::to_vec(&[first, second]).expect("entities encode"),
+        entities: be_wasm_schema::encode(&vec![first, second]).expect("entities encode"),
     };
 
     editor.click(pointer);

@@ -8,10 +8,9 @@ use std::{
     sync::OnceLock,
 };
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
-mod byte_string;
 mod carry;
 mod diff;
 mod field;
@@ -32,17 +31,15 @@ mod tree;
 pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
 pub use be_lib_sequence::{LOADED, Pos, SeqOp, Sequence, Span, Splice};
-pub use byte_string::{Bytes, bytes};
 pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, Register};
 pub use grid::{Bounds, Cell, Cells, Grid, Paint};
 pub use history::Step;
 pub use items::Items;
 pub use latest::{Latest, LatestMap, Stamp, Stamped};
-pub use parts::{DocumentPart, PART, SPLICE, read as read_stored};
+pub use parts::{DocumentPart, read as read_stored};
 pub use references::BlockRef;
 pub use schema::{Kind, Property, Shape};
 pub use series::Series;
-pub use stored::{BLOB_REF, BLOCK_REF, CRITICAL, Stored, decode as from_cbor, encode as to_cbor};
 pub use text::{RichText, Text};
 pub use tree::Tree;
 
@@ -59,9 +56,8 @@ pub fn set_local_client(client: u64) {
     CLIENT.with(|held| held.set(client));
 }
 
-#[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct ObjectId(Uuid);
 
 impl ObjectId {
@@ -86,13 +82,15 @@ impl fmt::Display for ObjectId {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct Place {
     pub object: ObjectId,
     pub field: u16,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Anchor {
     Start,
     After(ObjectId),
@@ -107,7 +105,8 @@ pub enum Touched {
     Subtree(ObjectId),
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Value {
     Register(Vec<u8>),
     Count(i64),
@@ -115,53 +114,43 @@ pub enum Value {
     Map(BTreeMap<Vec<u8>, Vec<u8>>),
     Grid(Cells),
     Latest(BTreeMap<Vec<u8>, Stamped>),
-    Text(#[serde(with = "text_bytes")] Sequence<u8>),
+    Text(Sequence<u8>),
     Rich(marks::Rich),
     Series(Sequence<Vec<u8>>),
 }
 
-/// A text's bytes as one byte string rather than byte by byte, which postcard writes the
-/// same way but reads at once.
-mod text_bytes {
-    use serde::{Deserializer, Serializer};
-
-    use crate::{Sequence, bytes};
-
-    pub(crate) fn serialize<S: Serializer>(
-        text: &Sequence<u8>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        bytes::serialize(&text.visible(), serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Sequence<u8>, D::Error> {
-        bytes::deserialize(deserializer).map(Sequence::from_items)
-    }
+/// What an object's stored form held that this build could not read, by its field's id, written
+/// back as it was.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Kept {
+    fields: BTreeMap<u32, KeptField>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct Kept {
-    kind: Option<String>,
-    properties: BTreeMap<String, Vec<u8>>,
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct KeptField {
+    /// A message of the field as field 1, with its flags.
+    bytes: Vec<u8>,
+    /// Whether the object may not be changed while it holds it: the field is one a newer build
+    /// says must be understood (`#[schema(critical)]`), or one this build knows and could not
+    /// decode, which a change would write over.
+    locks: bool,
 }
 
 impl Kept {
-    pub fn kind(&self) -> Option<&str> {
-        self.kind.as_deref()
-    }
-
-    pub fn properties(&self) -> &BTreeMap<String, Vec<u8>> {
-        &self.properties
+    /// The ids of the fields kept.
+    pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.fields.keys().copied()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.kind.is_none() && self.properties.is_empty()
+        self.fields.is_empty()
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Object {
     parent: Option<Place>,
     fields: Vec<Value>,
@@ -190,16 +179,15 @@ impl Object {
     }
 
     pub fn is_locked(&self) -> bool {
-        self.kept.kind.is_some()
-            || self
-                .kept
-                .properties
-                .values()
-                .any(|bytes| stored::is_critical(bytes))
+        self.kept.fields.values().any(|field| field.locks)
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// A change to a document. A build that does not know one a newer build made refuses the
+/// whole edit (closed), which locks the document rather than guess
+/// (projects/be3/guides/type_modules.md).
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Change {
     Set {
         object: ObjectId,
@@ -313,7 +301,8 @@ impl Change {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Edit(pub Vec<Change>);
 
 impl From<Change> for Edit {
@@ -328,7 +317,10 @@ impl FromIterator<Change> for Edit {
     }
 }
 
-pub trait Model: Sized {
+/// A struct whose fields each merge on their own. Derived with `#[derive(Model)]`, which makes
+/// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
+/// crate's `schema.lock`.
+pub trait Model: Encode + for<'a> Decode<'a> {
     fn blank() -> Vec<Value>;
 
     fn read(tree: &Tree, id: ObjectId) -> Self;
@@ -545,14 +537,14 @@ impl<R: Model> Document<R> {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Malformed> {
-        stored::load(parts::read(bytes)?, &R::kind()).map(Self::from_tree)
+        stored::load(&parts::read(bytes)?, R::kind()).map(Self::from_tree)
     }
 
     /// The stored form split into parts: the root part, naming the parts below
     /// it. An unchanged object or stretch of text gives the same part each
     /// save, so a save stores only the parts on the path to what changed.
     pub fn to_parts(&self) -> DocumentPart {
-        parts::split_document(self.to_stored(), &self.chunked)
+        parts::split_document(&stored::document(&self.tree, R::kind()), &self.chunked)
     }
 
     /// `to_parts` as the vault saves them, handing back every part unchanged
@@ -573,10 +565,6 @@ impl<R: Model> Document<R> {
         let mut document = Self::from_bytes(&stored.bytes)?;
         document.saved = std::sync::Arc::new(parts::saved(stored));
         Ok(document)
-    }
-
-    pub fn to_stored(&self) -> Stored {
-        stored::document(&self.tree, &R::kind())
     }
 
     pub fn is_locked(&self, id: ObjectId) -> bool {

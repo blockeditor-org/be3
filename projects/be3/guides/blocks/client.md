@@ -319,8 +319,10 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
   (`be_host_stack::conflicts`) and shows "See both versions".
 - **Incompatible entries.** An entry this build cannot decode marks the session
   incompatible; every replica of the build passes over it alike, so their copies
-  agree. A replica whose build is not the session's is diverged and refuses to
-  edit or seal.
+  agree. An operation it does not know, which a newer build made, also leaves the
+  replica diverged: it refuses to edit or seal, so the journal keeps the operation
+  for a build that knows it, and the block opens again once such a build sealed
+  it. A replica whose build is not the session's is diverged the same way.
 - **Offline**, there is no server to order: the device numbers submissions in its
   own order over its own journal (`Refs::number_offline`, which numbers an OpId
   once, as the server does), and the replica, which

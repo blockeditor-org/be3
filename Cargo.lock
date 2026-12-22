@@ -971,6 +971,7 @@ dependencies = [
  "be-sdk-beui",
  "be-sdk-test",
  "be-type-example-counter",
+ "be-wasm-schema",
  "beui",
  "uuid",
 ]
@@ -1062,6 +1063,7 @@ dependencies = [
  "be-type-image",
  "be-type-infinite-canvas",
  "be-type-workspace",
+ "be-wasm-schema",
  "beui",
  "beui-paint-raster",
  "beui-text-editor-core",
@@ -1227,7 +1229,6 @@ dependencies = [
  "be-lib-ui-preferences",
  "be-sdk-manifest",
  "be-wasm-schema",
- "postcard",
  "serde",
  "uuid",
 ]
@@ -1373,7 +1374,7 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-lib-ui-preferences",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -1404,13 +1405,9 @@ dependencies = [
  "be-block-commit",
  "be-block-model-derive",
  "be-block-store",
- "be-lib-cbor",
  "be-lib-sequence",
  "be-tool-bench",
  "be-wasm-schema",
- "ciborium",
- "postcard",
- "serde",
  "uuid",
 ]
 
@@ -1418,6 +1415,7 @@ dependencies = [
 name = "be-block-model-derive"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-schema-lock",
  "proc-macro2",
  "quote",
  "syn 2.0.117",
@@ -1445,7 +1443,6 @@ dependencies = [
  "be-block-model",
  "be-block-store",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -1458,8 +1455,7 @@ dependencies = [
  "be-block-graph",
  "be-block-store",
  "be-lib-search",
- "postcard",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -2315,8 +2311,8 @@ dependencies = [
 name = "be-lib-sequence"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-schema",
  "memchr",
- "postcard",
  "serde",
 ]
 
@@ -2806,6 +2802,7 @@ dependencies = [
  "be-sdk-type-api",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+ "be-wasm-schema",
  "pollster",
  "postcard",
  "serde",
@@ -2832,6 +2829,7 @@ dependencies = [
  "be-block-content",
  "be-sdk-type-api",
  "be-sdk-type-guest",
+ "be-wasm-schema",
  "postcard",
  "serde",
  "uuid",
@@ -3350,7 +3348,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-content",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -3362,7 +3360,7 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -3406,9 +3404,8 @@ dependencies = [
  "be-block-model",
  "be-block-store",
  "be-sdk-type-guest",
+ "be-wasm-schema",
  "pollster",
- "postcard",
- "serde",
  "uuid",
 ]
 
@@ -3432,8 +3429,8 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk-type-guest",
+ "be-wasm-schema",
  "pollster",
- "serde",
  "uuid",
 ]
 
@@ -3445,7 +3442,7 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -3510,8 +3507,8 @@ dependencies = [
  "be-block-commit",
  "be-block-content",
  "be-sdk-type-guest",
+ "be-wasm-schema",
  "pollster",
- "serde",
  "uuid",
 ]
 
@@ -3524,6 +3521,7 @@ dependencies = [
  "be-block-model",
  "be-sdk-type-guest",
  "be-type-database",
+ "be-wasm-schema",
  "pollster",
  "serde",
  "uuid",
@@ -3537,7 +3535,7 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -3547,7 +3545,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-content",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -3592,6 +3590,7 @@ dependencies = [
  "be-block-model",
  "be-lib-ui-keys",
  "be-sdk-type-guest",
+ "be-wasm-schema",
  "serde",
  "uuid",
 ]
@@ -3604,8 +3603,8 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk-type-guest",
+ "be-wasm-schema",
  "pollster",
- "serde",
  "uuid",
 ]
 
@@ -3617,7 +3616,7 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -3630,7 +3629,7 @@ dependencies = [
  "be-block-graph",
  "be-block-model",
  "be-sdk-type-guest",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 

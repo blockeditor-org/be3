@@ -6,11 +6,13 @@ use uuid::Uuid;
 use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Presentation {
     pub slides: List<Slide>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct Slide {
     pub block: Option<Uuid>,
     pub notes: Option<Uuid>,

@@ -12,7 +12,8 @@
 //! frozen.rs).
 
 use be_wasm_schema_lock::{
-    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, schema_default,
+    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, read_beside,
+    schema_default,
     schema_with,
 };
 use proc_macro2::{Span, TokenStream};
@@ -36,21 +37,8 @@ pub fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     }
 }
 
-/// A file beside the crate's `Cargo.toml`, or `None` when there is none.
-fn read_beside(file: &str) -> Result<Option<String>, Vec<String>> {
-    let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") else {
-        return Ok(None);
-    };
-    let path = std::path::Path::new(&root).join(file);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(vec![format!("{}: {error}", path.display())]),
-    }
-}
-
 fn read_lock() -> Result<Lock, Vec<String>> {
-    match read_beside(be_wasm_schema_lock::FILE)? {
+    match read_beside(be_wasm_schema_lock::FILE).map_err(|error| vec![error])? {
         Some(text) => Lock::parse(&text).map_err(|error| vec![error]),
         None => Ok(Lock::default()),
     }
@@ -446,7 +434,9 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     };
     let frozen_test = if frozen && !generics.generic {
         let recorded =
-            match read_beside(FROZEN_FILE)?.and_then(|text| frozen_record(&text, &type_name)) {
+            match read_beside(FROZEN_FILE)
+                .map_err(|error| vec![error])?
+                .and_then(|text| frozen_record(&text, &type_name)) {
                 Some(record) => quote!(Some(#record)),
                 None => quote!(None),
             };

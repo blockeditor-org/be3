@@ -12,7 +12,7 @@ use crate::{
 
 /// A value kept as it was read, to be written back unchanged: its wire type and contents (its
 /// fixed bytes, or what follows its length).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Raw {
     wire: Wire,
     contents: Vec<u8>,
@@ -28,7 +28,7 @@ impl Raw {
             Value::Fixed64(value) => value.to_le_bytes().to_vec(),
             Value::Fixed128(value) => value.to_le_bytes().to_vec(),
             Value::Reference(reference) => reference.0.to_vec(),
-            Value::Bytes(bytes) => bytes.to_vec(),
+            Value::Bytes(bytes) | Value::Parts(bytes) => bytes.to_vec(),
             Value::Message(nested) => nested.bytes.to_vec(),
             Value::List(items) => items.payload.to_vec(),
             Value::Packed(packed) => {
@@ -58,22 +58,8 @@ impl Raw {
         }
     }
 
-    fn write_value(&self, w: &mut Writer) -> Result<(), Error> {
-        if self.wire.has_length() {
-            w.length(self.wire, |w| {
-                w.bytes(&self.contents);
-                Ok(())
-            })
-            .map(drop)
-        } else {
-            w.bytes(&self.contents);
-            Ok(())
-        }
-    }
-
     fn write_field(&self, id: u32, w: &mut Writer) -> Result<(), Error> {
-        w.key(Key::new(id), self.wire);
-        self.write_value(w)
+        w.raw_field(Key::new(id), self.wire, &self.contents)
     }
 }
 
@@ -132,7 +118,7 @@ impl Unknown {
 
 /// A variant its enum does not know, kept by a `#[schema(unknown)]` case so it can be written
 /// back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UnknownVariant {
     pub id: u32,
     raw: Raw,

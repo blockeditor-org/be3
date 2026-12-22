@@ -3,7 +3,7 @@
 //! record is the bytes its keeper encodes (`be_block_client::contacts::OwnContact`), sealed only
 //! by the block's own keys, which no one but the account opens.
 
-use be_block_model::{Bytes, Document, Edit, Map, Model, ObjectId};
+use be_block_model::{Document, Edit, Map, Model, ObjectId};
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
@@ -22,26 +22,27 @@ pub fn account_block_of(organization: Uuid, block: Uuid) -> Uuid {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 pub struct AccountBlock {
     /// The account's record of each contact, by the contact's account.
-    pub contacts: Map<Uuid, Bytes>,
+    pub contacts: Map<Uuid, Vec<u8>>,
     /// The code of each link the account made and what it does, by link, until it is finished.
-    pub links: Map<Uuid, Bytes>,
+    pub links: Map<Uuid, Vec<u8>>,
     /// What the account pins for each company organization it is in: its access log's root and
     /// escrow key, by organization.
-    pub pins: Map<Uuid, Bytes>,
+    pub pins: Map<Uuid, Vec<u8>>,
     /// The code of each share link the account made and the block it is on, by link, until it
     /// is revoked (projects/be3/guides/blocks/keys.md, "Share links").
-    pub shares: Map<Uuid, Bytes>,
+    pub shares: Map<Uuid, Vec<u8>>,
     /// Each identity secret the account replaced with a new phrase, by the first 16 bytes of
     /// its public key: a contact's key change sealed to an old key before the contact followed
     /// the new one still opens (projects/be3/guides/blocks/keys.md, "Contacts").
-    pub retired: Map<Uuid, Bytes>,
+    pub retired: Map<Uuid, Vec<u8>>,
     /// The head of each block's signed log one of the account's devices verified, signed, by
     /// organization and block (a block id is unique only within its organization): what its
     /// other devices compare theirs with (projects/be3/guides/blocks/keys.md, "Forks"). Bounded: past
     /// `be_block_client`'s `KEPT_HEADS` the oldest shared go.
-    pub log_heads: Map<(Uuid, Uuid), Bytes>,
+    pub log_heads: Map<(Uuid, Uuid), Vec<u8>>,
 }
 
 impl AccountBlock {
@@ -51,7 +52,7 @@ impl AccountBlock {
 
     pub fn set_contact(account: Uuid, record: Option<Vec<u8>>) -> Edit {
         Self::CONTACTS
-            .put(ObjectId::ROOT, &account, record.map(Bytes::from).as_ref())
+            .put(ObjectId::ROOT, &account, record.as_ref())
             .into()
     }
 
@@ -60,9 +61,7 @@ impl AccountBlock {
     }
 
     pub fn set_link(link: Uuid, kept: Option<Vec<u8>>) -> Edit {
-        Self::LINKS
-            .put(ObjectId::ROOT, &link, kept.map(Bytes::from).as_ref())
-            .into()
+        Self::LINKS.put(ObjectId::ROOT, &link, kept.as_ref()).into()
     }
 
     pub fn share(&self, link: Uuid) -> Option<&[u8]> {
@@ -71,7 +70,7 @@ impl AccountBlock {
 
     pub fn set_share(link: Uuid, kept: Option<Vec<u8>>) -> Edit {
         Self::SHARES
-            .put(ObjectId::ROOT, &link, kept.map(Bytes::from).as_ref())
+            .put(ObjectId::ROOT, &link, kept.as_ref())
             .into()
     }
 
@@ -83,7 +82,7 @@ impl AccountBlock {
     /// Keeps `secret`, retired, under `key` (the first 16 bytes of its public key).
     pub fn set_retired(key: Uuid, secret: Option<Vec<u8>>) -> Edit {
         Self::RETIRED
-            .put(ObjectId::ROOT, &key, secret.map(Bytes::from).as_ref())
+            .put(ObjectId::ROOT, &key, secret.as_ref())
             .into()
     }
 
@@ -101,11 +100,7 @@ impl AccountBlock {
 
     pub fn set_log_head(organization: Uuid, block: Uuid, head: Option<Vec<u8>>) -> Edit {
         Self::LOG_HEADS
-            .put(
-                ObjectId::ROOT,
-                &(organization, block),
-                head.map(Bytes::from).as_ref(),
-            )
+            .put(ObjectId::ROOT, &(organization, block), head.as_ref())
             .into()
     }
 
@@ -115,11 +110,7 @@ impl AccountBlock {
 
     pub fn set_pin(organization: Uuid, pinned: Option<Vec<u8>>) -> Edit {
         Self::PINS
-            .put(
-                ObjectId::ROOT,
-                &organization,
-                pinned.map(Bytes::from).as_ref(),
-            )
+            .put(ObjectId::ROOT, &organization, pinned.as_ref())
             .into()
     }
 }
