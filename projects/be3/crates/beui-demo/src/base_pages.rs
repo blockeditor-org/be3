@@ -11,6 +11,7 @@ use beui::primitives::Drawing;
 use beui::primitives::Frame;
 use beui::primitives::Gap;
 use beui::primitives::Icon;
+use beui::primitives::Interactive;
 use beui::primitives::Span;
 use beui::primitives::Text;
 use beui::primitives::{Grid, List};
