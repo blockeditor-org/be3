@@ -617,10 +617,14 @@ pub mod host {
             journal_parts: Vec<be_block_store::PartRef>,
             restarts: u64,
         ) -> Result<Publication, String>;
-        /// Writes a commit that moves no head.
+        /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
+        /// past its head as it merges another in, is as `publish`'s, in the run `restarts`: the
+        /// merge goes over it, and the journal holds its entries until the merge's reload lands.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
             content: Written,
+            sealed_through: Option<u64>,
+            restarts: u64,
         ) -> Result<be_block_commit::CommitId, String>;
         /// Appends `bytes` to the block's signed log (a type with `type-info.log`):
         /// the host signs them as this app's, for the person, so a module can neither

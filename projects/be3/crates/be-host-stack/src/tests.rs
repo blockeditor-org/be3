@@ -26,6 +26,7 @@ mod a_block_named_before_it_arrives_is_created_with_that_name;
 mod a_block_of_a_type_without_a_module_is_found_by_its_name_until_a_full_put;
 mod a_block_offered_to_this_account_is_listed_until_the_offer_is_withdrawn_or_accepted;
 mod a_block_offered_to_this_account_leaves_the_offers_once_its_access_ends;
+mod a_block_opened_before_the_outbox_drained_counts_each_edit_once;
 mod a_block_opened_on_a_session_journal_older_than_its_head_takes_the_head;
 mod a_block_opens_from_what_this_device_saved_before_its_session_is_joined;
 mod a_block_renamed_in_the_files_is_found_by_its_new_name;
@@ -137,6 +138,7 @@ mod a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone;
 mod a_recheck_drops_only_the_admission_it_checked;
 mod a_reconnected_session_hears_the_edits_of_what_it_versions;
 mod a_redactions_removal_outlasts_an_edit_the_clock_estimate_lags;
+mod a_rejoin_after_a_drain_that_failed_counts_each_edit_once;
 mod a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
 mod a_saved_change_is_undone_and_later_edits_stay;
@@ -191,6 +193,7 @@ mod an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_n
 mod an_edit_in_a_block_opened_offline_is_lacking_until_it_is_published;
 mod an_edit_left_unsent_when_a_switch_reads_its_block_is_sent_and_written_over_once;
 mod an_edit_made_across_a_takeover_is_kept;
+mod an_edit_made_offline_after_a_crash_is_sealed_apart_from_one_the_server_ordered;
 mod an_edit_made_offline_is_lacking_until_the_drain_publishes_it;
 mod an_edit_made_offline_survives_a_restart_and_reaches_the_server_on_reconnect;
 mod an_edit_made_offline_to_a_note_changed_elsewhere_is_held_once_the_merge_publishes;
@@ -202,6 +205,7 @@ mod an_edit_submitted_before_a_crash_that_reaches_the_server_after_it_is_given_a
 mod an_edit_submitted_just_before_a_crash_is_sent_once_and_the_next_edit_lands;
 mod an_edit_the_server_ordered_before_a_crash_lands_once_after_another_device_sealed_it;
 mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_once_across_a_crash;
+mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
 mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
@@ -1804,4 +1808,72 @@ impl Member {
             .expect("the logout is answered")
             .expect("the member signs out");
     }
+}
+
+/// A counter of this device's holding 1 sealed online, 2 the server ordered and this device
+/// sealed only once the connection was gone, and 4 made and sealed offline above it: both seals
+/// wait in the outbox, and the server's journal is still on the commit under them.
+fn counter_with_two_seals_waiting(harness: &Harness) -> Uuid {
+    let block = counter_with_an_edit_ordered_past_its_seal();
+    harness.relay().offline(true);
+    wait_until("noticed the server was gone", |shared| !shared.connected);
+    flush();
+    wait_until("sealed the ordered edit on the device", |shared| {
+        shared.waiting > 0
+    });
+    add(block, 4);
+    wait_for_count(block, 7);
+    flush();
+    wait_until("sealed the offline edit above it", |shared| {
+        shared.waiting > 1
+    });
+    block
+}
+
+/// A counter of this device's holding 1 sealed online, and 2 the server ordered and no seal
+/// holds.
+fn counter_with_an_edit_ordered_past_its_seal() -> Uuid {
+    let block = Uuid::new_v4();
+    open(block, CounterContent::CONTENT_TYPE);
+    add(block, 1);
+    wait_for_count(block, 1);
+    flush_and_send();
+    add(block, 2);
+    wait_for_count(block, 3);
+    wait_until("owes a seal for the edit", |shared| shared.owing > 0);
+    block
+}
+
+/// Waits until `block`'s replica rejoined and the outbox drained, and checks that it, the
+/// server's head and the counter opened again each count `expected`.
+fn settles_at(harness: &Harness, block: Uuid, expected: i64) {
+    let live = |shared: &Shared| {
+        shared.connected
+            && !shared.arriving
+            && shared.blocks.contains_key(&block)
+            && !shared.previewed.contains(&block)
+    };
+    wait_until("rejoined and drained the outbox", |shared| {
+        live(shared) && shared.waiting == 0 && !shared.draining
+    });
+    flush_and_send();
+    assert_eq!(count_of(block), Some(expected), "the replica that rejoined");
+    let saved = runtime().block_on(async {
+        harness
+            .outside_peer()
+            .await
+            .open::<CounterContent>(block)
+            .await
+            .expect("the counter opens from the server")
+            .map(|counter| counter.root().value())
+    });
+    assert_eq!(saved, Some(expected), "the server's head");
+    close(block);
+    wait_until("closed the counter", |shared| {
+        !shared.blocks.contains_key(&block)
+    });
+    open(block, CounterContent::CONTENT_TYPE);
+    wait_until("opened the counter again", live);
+    flush_and_send();
+    assert_eq!(count_of(block), Some(expected), "opened again");
 }

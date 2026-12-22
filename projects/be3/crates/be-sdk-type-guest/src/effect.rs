@@ -34,6 +34,9 @@ pub(crate) enum Effect {
         token: Token,
         parent: Option<CommitId>,
         content: Written,
+        /// As a publish's.
+        sealed_through: Option<u64>,
+        restarts: u64,
     },
     Load {
         replica: ReplicaId,

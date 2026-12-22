@@ -975,6 +975,9 @@ pub enum HeadFrom {
 struct JournalHead {
     tag: Hash,
     base: JournalBase,
+    /// This device numbered the entry the base stands at, offline: the server's of that number
+    /// is another one.
+    base_here: bool,
     /// Where the order stands: what this device heard the server number, or numbered itself
     /// offline.
     order: be_block_session::Sequencer,
@@ -1388,6 +1391,7 @@ impl State {
                                 state: Vec::new(),
                                 parts: Vec::new(),
                             },
+                            base_here: false,
                             order: be_block_session::Sequencer::starting(0),
                         },
                         entries: BTreeMap::new(),
@@ -3118,6 +3122,15 @@ impl Refs {
         })
     }
 
+    /// Whether this device numbered the entry `block`'s journal starts at (`JournalHead`).
+    pub fn base_numbered_here(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        state
+            .journals
+            .get(&block)
+            .is_some_and(|journal| journal.head.base_here)
+    }
+
     fn journaled(state: &mut State, block: Uuid, tag: Hash) -> &mut Journaled {
         state.journals.entry(block).or_insert_with(|| Journaled {
             head: JournalHead {
@@ -3128,6 +3141,7 @@ impl Refs {
                     state: Vec::new(),
                     parts: Vec::new(),
                 },
+                base_here: false,
                 order: be_block_session::Sequencer::starting(0),
             },
             entries: BTreeMap::new(),
@@ -3238,6 +3252,7 @@ impl Refs {
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
+            let held = state.journals.contains_key(&block);
             let journal = Self::journaled(&mut state, block, tag);
             let other = journal.head.tag != tag;
             let order = journal.head.order;
@@ -3247,9 +3262,20 @@ impl Refs {
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
             }
-            // The base holds the order through its sequence, whatever of it this device heard:
-            // numbered at or before it, the next entry would be passed over as applied.
+            // The journal holds all its replica was told (`Open::hear` in be-block-type-host), so
+            // never less than the replica sealed. Behind the base all the same, it numbers on
+            // from there: the next entry would be passed over as applied.
+            debug_assert!(
+                !held || journal.head.order.sequence >= base.sequence,
+                "a seal through {} of an order heard through {}",
+                base.sequence,
+                journal.head.order.sequence
+            );
             journal.head.order.sequence = journal.head.order.sequence.max(base.sequence);
+            let here = match journal.entries.get(&base.sequence) {
+                Some(entry) => entry.received.is_none(),
+                None => journal.head.base_here && base.sequence == journal.head.base.sequence,
+            };
             let cut = match other {
                 true => u64::MAX,
                 false => base.sequence,
@@ -3265,6 +3291,7 @@ impl Refs {
             }
             journal.head.tag = tag;
             journal.head.base = base;
+            journal.head.base_here = here;
             rows.push(row(
                 Table::JournalBase,
                 block.as_bytes().to_vec(),
@@ -3296,6 +3323,7 @@ impl Refs {
             held.head = JournalHead {
                 tag: journal.tag,
                 base: journal.base,
+                base_here: false,
                 order,
             };
             for entry in journal.entries {

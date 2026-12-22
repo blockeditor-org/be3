@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use be_block_store::{ObjectStore, Part, StoreError, Vault};
 use uuid::Uuid;
 
-use crate::{Commit, CommitId};
+use crate::{Commit, CommitId, SealedThrough};
 
 /// Walks the commit DAG tolerating pruned history: a missing commit truncates a chain instead
 /// of breaking it, so `first_parent_chain`, `ancestry` and `common_ancestor` keep working after
@@ -208,9 +208,65 @@ impl<S: ObjectStore> CommitStore<S> {
         })
     }
 
+    /// The seal in `head`'s history made on `base` itself that holds the most of the order,
+    /// among those `wanted` takes. What lies past `base` is not walked.
+    pub fn seal_on(
+        &self,
+        head: CommitId,
+        base: Option<CommitId>,
+        wanted: impl Fn(&SealedThrough) -> bool,
+    ) -> Result<Option<(CommitId, SealedThrough)>, StoreError> {
+        let mut found: Option<(CommitId, SealedThrough)> = None;
+        let mut seen = HashSet::new();
+        let mut queue = VecDeque::from([head]);
+        while let Some(id) = queue.pop_front() {
+            if Some(id) == base || !seen.insert(id) {
+                continue;
+            }
+            let Some(commit) = self.try_get(id)? else {
+                continue;
+            };
+            if let Some(sealed) = commit.sealed_through
+                && commit.parents.as_slice() == base.as_slice()
+                && wanted(&sealed)
+                && found.is_none_or(|(_, held)| held.sequence < sealed.sequence)
+            {
+                found = Some((id, sealed));
+            }
+            queue.extend(commit.parents);
+        }
+        Ok(found)
+    }
+
+    /// The commit a merge of `ours` and `theirs`, which meet at `base`, starts from: `base`, or,
+    /// when each side holds a seal of the server's order made on it in the same run, the one of
+    /// the two seals that holds less. Both sides hold what it holds, though neither history has
+    /// the other's seal, and a merge from `base` would count that twice.
+    fn sealed_alike(
+        &self,
+        base: CommitId,
+        ours: CommitId,
+        theirs: CommitId,
+    ) -> Result<CommitId, StoreError> {
+        let Some((our_seal, ours)) =
+            self.seal_on(ours, Some(base), |sealed| sealed.offline.is_none())?
+        else {
+            return Ok(base);
+        };
+        let theirs = self.seal_on(theirs, Some(base), |sealed| {
+            sealed.offline.is_none() && sealed.restarts == ours.restarts
+        })?;
+        Ok(match theirs {
+            Some((their_seal, theirs)) if theirs.sequence < ours.sequence => their_seal,
+            Some(_) => our_seal,
+            None => base,
+        })
+    }
+
     /// The common ancestor of `ours` and `theirs` nearest `ours`, walking both histories whole:
     /// `Behind` when `theirs` is in `ours`'s history, and `Unreached` rather than `Unrelated`
-    /// when they did not meet and a side passed a commit the store lacks.
+    /// when they did not meet and a side passed a commit the store lacks. When both sides sealed
+    /// the server's order on that ancestor, it is the seal that holds less (`sealed_alike`).
     pub fn common_ancestor(
         &self,
         ours: CommitId,
@@ -252,7 +308,7 @@ impl<S: ObjectStore> CommitStore<S> {
             }
         }
         Ok(match (best, cut) {
-            (Some((base, _)), _) => MergeBase::Base(base),
+            (Some((base, _)), _) => MergeBase::Base(self.sealed_alike(base, ours, theirs)?),
             (None, true) => MergeBase::Unreached,
             (None, false) => MergeBase::Unrelated,
         })

@@ -893,8 +893,12 @@ impl Module {
                 token,
                 parent,
                 content,
+                sealed_through,
+                restarts,
             } => {
-                let pending = ops::with_parent(replica, || host::stash(parent, content));
+                let pending = ops::with_parent(replica, || {
+                    host::stash(parent, content, sealed_through, restarts)
+                });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {
                         Ok(commit) => HeadEvent::Stashed { token, commit },

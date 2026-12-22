@@ -633,12 +633,14 @@ order: presence, channel messages and held layers. The rules an agent most needs
   replica that takes the lease next seals on it even before the head reaches it
   as the block's (`head-moved`); the host trims
   this device's journal too. With nothing to commit, the host trims with no new
-  commit. It goes on applying the order while the seal is out, but for a reload: that reads its commit, a wait of its own, so it and what follows wait for the seal (`passes_a_seal`). A rejected seal reconciles
+  commit. In a made-up session, what the server numbered and what the device did
+  are sealed apart (`Boundary`). It goes on applying the order while the seal is out, but for a reload: that reads its commit, a wait of its own, so it and what follows wait for the seal (`passes_a_seal`). A rejected seal reconciles
   and seals once more; a head moved from elsewhere reconciles the holder, which
   merges what it holds into whatever it fast-forwards or merges onto (a
   fast-forward too: loaded as it is, the head would hold none of the
-  identities the edits on their way name), stashes its side when the merge
-  conflicts, publishes the result and submits it as a head `Reload` carrying
+  identities the edits on their way name), stashes its side first when it holds
+  entries no seal does, marked with the last sequence it holds
+  (`stash_ours`), publishes the result and submits it as a head `Reload` carrying
   the merge's session state (inline, or past `LARGEST_RELAYED_OPERATION` by
   the part it is put as, which every replica reads first), so every replica
   takes those identities and what the order numbers after the merge lands on

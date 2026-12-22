@@ -285,6 +285,12 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.journal(block)
     }
 
+    /// Whether the base of this device's journal of `block` stands at a number this device gave
+    /// offline, not the server.
+    pub fn base_numbered_here(&self, block: Uuid) -> bool {
+        self.refs.base_numbered_here(block)
+    }
+
     /// This device's journal of `block`, opened.
     pub fn local_journal(&self, block: Uuid) -> Result<Option<Journal>, ClientError> {
         self.refs

@@ -1659,6 +1659,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 reply,
                 parent,
                 content,
+                ..
             } => {
                 let parts = be_block_store::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();

@@ -309,10 +309,12 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
   membership (`Membership::holder`), and a claim (`Connection::claim`, a host's
   `Event::Claim`) takes it at once (a terminal host takes the block from the
   viewer that opened it).
-- **Conflicts.** A merge that conflicts first stashes the holder's unsaved side
+- **Conflicts.** A merge over entries no seal holds, conflicting or not, first
+  stashes the holder's side
   as a commit (`Command::Stash`, `Peer::stash`, held for the block until a commit
   takes them or the upload grace passes; offline the hold waits in the outbox, which names its objects for
-  `collect_unnamed` meanwhile), so the merge has both sides as parents, and
+  `collect_unnamed` meanwhile), so the merge has both sides as parents. The stash is marked with what
+  it holds of the order, as a seal is ("The journal", below). A merge that conflicts
   reports a `be_block_type_host::Conflict`; be-host keeps it per block
   (`be_host_stack::conflicts`) and shows "See both versions".
 - **Incompatible entries.** An entry this build cannot decode marks the session
@@ -366,19 +368,22 @@ arrives.
   an error when one of its pending submissions comes back so). It holds just
   what the replica was told (`Open::hear`): an entry that arrives while a join is on
   its way is parked (`Open::parked`), and kept only as the replica takes it past the
-  join's journal (`hear_parked`), or neither has it if the connection drops first. A
+  join's journal (`hear_parked`), or neither has it if the connection drops first; past
+  an entry that was lost, the replica joins again. A
   journal behind its replica also marks a seal of the server's entries as made
   offline, which leaves the server's journal untrimmed and its edits counted twice. A
-  replica opened offline past this device's journal, on another head, starts the
-  device's order afresh there (`mirror_afresh`). A block whose
+  made-up session is opened in one place (`loads_made_up`), whether offline, before a slow
+  join is answered or after a module restarts: on this device's journal, on the commit it
+  starts from, or, when a seal of this device's order in the head's history holds all of
+  it, on the head with the device's order started afresh there (`mirror_afresh`). A block whose
   journal holds entries this device numbered offline, their only copy, does
   not join on opening: it opens on that journal, seals, and joins once a drain
   sent the seal (`Replicas::created`), as a block made offline does. A seal made
-  offline (`SealedThrough::offline`) counts the device's own order, so on the
+  offline (`SealedThrough::offline`, the origin whose device numbered it) counts the device's own order, so on the
   server's journal it is a head to merge, never a seal the journal reaches. A
   seal made in a made-up session that holds only entries the server numbered,
-  every one past this device's journal's base on a base the server holds
-  (`server_numbered`), counts the server's order and is not marked so: a journal
+  every one past this device's journal's base on a base the server holds and numbered
+  (`server_numbered`, `Peer::base_numbered_here`), counts the server's order and is not marked so: a journal
   the server answers on that base reaches it, as a replica that sealed after a
   crash and joins finds, rather than merging it in on top of the entries it
   holds. Other devices' replicas take such a seal as their session's seal
@@ -397,6 +402,18 @@ arrives.
   So every seal of the server's order made on the journal's base trims it as it,
   or a merge over it, wins the head
   (`every_seal_of_the_order_made_on_the_journals_base_trims_it`).
+- **A head past the journal's base.** A replica can open on a journal whose entries the head
+  holds already: the seals wait in the outbox when it joins, or the crash came before a
+  merge's reload trimmed the journal. Merged in from the journal's base, the head would count
+  them twice. So the replica first settles at the seal made on that base, found in the head's
+  history (`CommitStore::seal_on`), and merges the head from there. That needs every commit
+  that holds ordered entries to have such a seal in its history, counting one order: a seal
+  never mixes what the server numbered with what the device did (the guest seals up to the
+  `Boundary` between them, then the rest), and a merge over unsealed entries has its marked
+  stash. Where two devices sealed the same order on the same base, the seal that holds less is
+  the base their heads merge from (`common_ancestor`)
+  (be-host-stack's `a_block_opened_before_the_outbox_drained_counts_each_edit_once`,
+  `an_edit_two_devices_seal_counts_once_as_their_seals_merge`).
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the

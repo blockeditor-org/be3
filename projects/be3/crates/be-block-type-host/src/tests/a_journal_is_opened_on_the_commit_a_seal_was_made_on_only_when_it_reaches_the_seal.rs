@@ -38,7 +38,7 @@ async fn seal(
     let write = Write::encoded(Sections::CONTENT_TYPE, content.parts(), parent).sealed_through(
         Some(SealedThrough {
             sequence: through,
-            offline: true,
+            offline: Some(9),
             restarts: 0,
         }),
     );

@@ -2606,21 +2606,6 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.head(block)
     }
 
-    /// For a commit this device holds that sealed a session: the commit it was sealed on and
-    /// where in its session it stands (`Commit::sealed_through`).
-    pub fn sealed_on(
-        &self,
-        commit: CommitId,
-    ) -> Option<(Option<CommitId>, be_block_commit::SealedThrough)> {
-        let commit = self.commits.try_get(commit).ok().flatten()?;
-        let through = commit.sealed_through?;
-        match commit.parents.as_slice() {
-            [] => Some((None, through)),
-            [parent] => Some((Some(*parent), through)),
-            _ => None,
-        }
-    }
-
     /// The blocks the search indexer let go after their commit could not be read, kept on this
     /// device across restarts (projects/be3/guides/blocks/host.md, "Catching up").
     pub fn let_go_blocks(&self) -> Vec<(Uuid, Option<ListedBlock>)> {
@@ -4568,7 +4553,8 @@ impl<S: ObjectStore> Peer<S> {
         let commit = Commit::new(manifest, self.account, self.commit_time(parent.as_ref()))
             .with_parent(write.expected)
             .with_references(write.references)
-            .with_metadata(metadata.encode());
+            .with_metadata(metadata.encode())
+            .with_sealed_through(write.sealed_through);
         let id = self.commits.put(key, &commit)?;
         let mut objects = vec![id.hash()];
         objects.extend(self.objects_of(&commit.manifest).await?);

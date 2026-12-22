@@ -427,7 +427,7 @@ the connection a stopping stack closed.
   its made-up session numbers and seals none of them while it joins, whatever
   asks (its timer, a flush): the seal `reconnect` asks holds only what came
   before, the order this device's journal replayed as the server numbered it,
-  which the seal counts in the server's order (`SealedThrough::offline` false,
+  which the seal counts in the server's order (`SealedThrough::offline` none,
   projects/be3/guides/blocks/client.md). The join opens on the server's journal reaching
   that seal, whether it is still in the outbox or a drain published it after
   the server answered (be-host-stack's

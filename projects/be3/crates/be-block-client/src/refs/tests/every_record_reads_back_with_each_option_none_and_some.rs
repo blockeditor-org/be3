@@ -235,6 +235,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 state: vec![9],
                 parts: Vec::new(),
             },
+            base_here: some,
             order: be_block_session::Sequencer {
                 sequence: 5,
                 barrier: 3,

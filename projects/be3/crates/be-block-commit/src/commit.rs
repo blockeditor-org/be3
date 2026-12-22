@@ -128,9 +128,10 @@ pub struct LogThrough {
 #[schema(unfrozen)]
 pub struct SealedThrough {
     pub sequence: u64,
-    /// Sealed from this device's own order, numbered offline, not the server's: its sequence
-    /// counts in that order alone.
-    pub offline: bool,
+    /// The origin of the replica whose device numbered the order it counts, offline; none when
+    /// the server did. Its sequence counts in that device's order alone: another device numbers
+    /// other entries there.
+    pub offline: Option<u64>,
     /// How many times the session had started over: `sequence` counts in that run alone.
     pub restarts: u64,
 }
