@@ -23,9 +23,9 @@ use be_sdk_api::ScreenRequest;
 use be_sdk_api::ViewRef;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell_types::ChildCreation;
-use be_sdk_api::shell_types::DragStart;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::SurfaceEvent;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -64,6 +64,8 @@ pub enum AppCall {
         request: be_sdk_api::accessibility::ActionRequest,
     },
     Paintings,
+    /// What the person did with an editor where the host shows it.
+    Surface(EditorInstanceId, SurfaceEvent),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,6 +114,7 @@ impl AppCall {
             | Self::BlockTypes(_)
             | Self::DebugTemplates(_)
             | Self::Describe(_)
+            | Self::Surface(..)
             | Self::Paintings => false,
         }
     }
@@ -200,11 +203,6 @@ impl BlockIds for Outbound {
                         .visit_block_ids(&mut |id| visit(*instance, BlockIdRole::Existing, id));
                 }
             }
-            Self::Event(instance, EditorEvent::Drag(Some(drag))) => {
-                for item in &mut drag.items {
-                    visit_refs(*instance, &mut item.refs, visit);
-                }
-            }
             Self::Anew(_) | Self::Event(..) | Self::Editor(..) => {}
         }
     }
@@ -225,9 +223,6 @@ impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
         let (instance, messages) = self;
         for message in messages {
             match message {
-                ShellMessage::DragBlock(DragStart { block_id, .. }) => {
-                    visit(*instance, BlockIdRole::Existing, block_id)
-                }
                 ShellMessage::CommitChild(ChildCreation {
                     parent: BlockLocation::Block(block_id),
                     ..

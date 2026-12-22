@@ -55,8 +55,8 @@ uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
 It exports `app`: `resource editor`, one open editor instance, whose drop closes
-it, and whose content the app holds by a grant (An editor's content, below). The editor reads what happens around it (`editor-event`: drags, dismissals,
-dialogs) from its `editor-events-watch`, one list in order. Two of those ask it
+it, and whose content the app holds by a grant (An editor's content, below). The editor reads what happens to what it edits (`editor-event`) from its
+`editor-events-watch`, one list in order. Two of those ask it
 to do something, make a creation's block (`commit-creation`) or generate its
 artifact again (`regenerate-artifact`), and it answers with a call
 (`creation-committed`, `artifact-regenerated`) once it did, reading on
@@ -233,8 +233,8 @@ blocks anything around its dialog, so the host says as `modal` whether the
 dialog blocks everything else it shows, and the instance tells assistive
 technology that the dialog is modal only then. Escape, back and a press outside it go to
 the instance first, so a form with unsaved changes can ask before closing: the
-editor showing it calls `dismiss-child`, the host calls the instance's
-`dismiss`, and the instance answers with `close-dialog`, which reaches the
+editor showing it calls `dismiss-child`, the host sends the instance
+`surface-event.dismiss`, and the instance answers with `close-dialog`, which reaches the
 editor showing it as the child's `child-status.answer`. Whether an instance answers
 is decided up front rather than by waiting: it says `editor-state.handles-dismiss`
 while it can, and until it does the host answers a `dismiss-child` for it at
@@ -246,9 +246,9 @@ opaque settings the host stores on it. The instance answers with the block the
 artifact was generated from and a short description of what the settings
 produce, or with why they cannot be read (`editor-state.artifact`), as the
 settings stand. The host gives the saved settings as `editor-context.artifact`;
-the instance's settings view edits its own copy and says it while it differs
-from them (`editor-state.artifact-draft`), which the host stores on the
-artifact only once the user applies it. Only an instance given no view makes the
+the instance's settings view edits its own copy, which the host hears only once
+the user applies it (`shell-message.apply-settings`) and then stores on the
+artifact. Only an instance given no view makes the
 artifact, again whenever its source changes; one showing the settings view writes
 nothing, or the two would each undo what the other made. A
 regeneration request carries the settings to rebuild from and is answered
@@ -672,7 +672,7 @@ An editor's features belong to the view that holds its content, not to view
 holding none of the editor's content, such as a bar of its tools or a window
 of its own, reports `none`, and so does a docked main view whose content is in
 a dock tab. The host hands the camera to the view holding the content
-(`screen-request.view-frame`, `change-view`), shows a child that takes the frame over (an
+(`editor-shown.view-frame`, `change-view`), shows a child that takes the frame over (an
 `active` or `live` child placed without `own-frame`) over that view, and says
 whether the instance's chrome is drawn through that view's `frame` (a dock
 view holding the content is requested with one; the chrome of a docked main
@@ -974,7 +974,7 @@ itself. The host bounds how many children of one view it will run as editors and
 falls back to preview rendering for the rest.
 
 A placement may also carry the size the parent is giving the child, which the
-host passes on as the size the child was resized to (`editor-context.size`), and the rotation and opacity
+host passes on as the size the child was resized to (`editor-shown.size`), and the rotation and opacity
 to draw a preview child at, which is what lets an editor with a world of its own
 lay a block out at an angle or fade it. Rotation and opacity are the host's to
 apply to a picture it draws; a child it runs as an editor is drawn upright and
@@ -1041,18 +1041,28 @@ that replaces the one before it. An instance says what it is now as one
 (`layout-commit.editors` and `views`), each only when it differs from what it last sent;
 an app of no screens answers a `draw` with such a commit too. The host relays
 an editor's to whoever placed it as it is, in that child's status. The other way, the
-host says what holds of an editor (whether it may be edited, is presented, shows
-its user's presence, where the focus is, whether this device hosts its block, the
-size it was given, the settings of its artifact) as one `editor-context`: in its
+host says what holds of an editor (whether it may be edited, shows
+its user's presence, where the focus is, whether this device hosts its block,
+the settings of its artifact) as one `editor-context`: in its
 `opening`, and after that from its `editor-context-watch`, whole and only the
-latest. What is left to `shell-message` and `editor-event` happens once.
+latest. How it is shown (the view of its world, whether it is presented, the size
+it was given) comes with the screens it is shown on, as `screen-request.shown`.
+What is left to `shell-message`, `editor-event` and `surface-event` happens once.
+
+What an editor edits and how it is shown reach it as two streams: the first from
+what serves it over its grant, the second (its screens and input, and
+`app.surface-event`: a drag over it, a dismissal, its child focused or asking for
+its details, the end of its presentation) from the host that shows it. Nothing
+orders one against the other. An editor the host shows nowhere has only the
+first: it is given no screens, and what it tells a shell (`shell.tell`) is
+refused as `denied`.
 
 An editor instance may ask the host to present it: to give it the whole window
 and show nothing else of the host, which is what a slideshow or a video played
 back full screen wants. It says so as `editor-state.presents`. The host owns the
-answer and says it as `editor-context.presenting`, to every instance shown within
+answer and says it as `editor-shown.presenting`, to every instance shown within
 the one presented too, since it may refuse; when it ends it, as the user does with
-Escape, it sends `stop-presenting`, and the instance presents no more. A presenting instance is a frame owner
+Escape, it sends `surface-event.stop-presenting`, and the instance presents no more. A presenting instance is a frame owner
 with no chrome bands, so it draws its content the same way either way; only the
 size it is given changes.
 

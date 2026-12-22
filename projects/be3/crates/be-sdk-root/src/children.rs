@@ -77,7 +77,7 @@ use be_sdk_api::{
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, ParentView,
     Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2, ViewFrame,
     ViewId, ViewPlacement, ViewRef, ViewportMetrics,
-    shell_types::EditorEvent,
+    shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
@@ -377,9 +377,8 @@ struct Editor {
     nested: RefCell<Children>,
     /// The views of its dock a joined dock places, each a screen of its app.
     tabs: RefCell<Vec<TabScreen>>,
-    /// The size it is laid out at, placed with an intrinsic size, as the stack's instance was told last
-    /// (`stack.assign-size`).
-    told_size: Cell<Option<be_lib_geometry::Vec2>>,
+    /// The editor that places it, once followed, with the app running that.
+    placer: RefCell<Option<(Embedded, EditorInstanceId)>>,
     /// What its place asked of it in the settle under way, while placed.
     asks: RefCell<Option<PlaceAsk>>,
     /// The views of its dock the joined docks place, asked in the settle under way.
@@ -456,7 +455,7 @@ impl Editor {
             showing: RefCell::new(showing),
             nested: RefCell::new(Children::default()),
             tabs: RefCell::new(Vec::new()),
-            told_size: Cell::new(None),
+            placer: RefCell::new(None),
             asks: RefCell::new(None),
             tab_asks: RefCell::new(Vec::new()),
             main: RefCell::new(None),
@@ -576,8 +575,7 @@ impl Editor {
 
     /// Asks its app for the screens its place asked for in the settle just made, once it is
     /// open (`Embedded::show_editor`): its main view, or its preview view while placed as a
-    /// preview, and the views of its dock the joined docks place. Then tells the host where its
-    /// content shows and the size it is laid out at.
+    /// preview, and the views of its dock the joined docks place, with how it is shown.
     fn show(&self, docks: &Docks) {
         let asks = self.asks.borrow();
         let main_place = asks.as_ref().filter(|ask| !ask.previewed());
@@ -586,6 +584,13 @@ impl Editor {
             self.tabs.borrow_mut().clear();
             return;
         };
+        let within = (self.placer.borrow().as_ref())
+            .is_some_and(|(placer, placing)| placer.in_presentation(*placing));
+        let size = main_place
+            .filter(|ask| ask.framing.is_none())
+            .and_then(|ask| placed_zoom(&ask.placement, self.pans()))
+            .map(|(size, _)| size);
+        app.set_placed(editor, within, size);
         // One that presents is asked for its main view over the whole window, its frame drawn
         // with no top bar, and for nothing else.
         if app.presents(editor)
@@ -730,41 +735,12 @@ impl Editor {
         app.show_editor(editor, screens);
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
-        if let Some(ask) = main_place.filter(|ask| ask.framing.is_none()) {
-            self.assign_size(&app, editor, ask);
-        }
     }
 
     /// What shows of its place while it takes its placer's frame, as it was last asked for it:
     /// its frame's content.
     fn shown_content(&self) -> Option<Rect> {
         self.main.borrow().as_ref()?.frame.as_ref()?.content
-    }
-
-    /// Tells the stack's instance the size it is laid out at, placed with an intrinsic size, once that
-    /// changed (`stack.assign-size`), as be-host tells a child it lays out so.
-    fn assign_size(&self, app: &Embedded, editor: EditorInstanceId, ask: &PlaceAsk) {
-        let Some((size, _)) = placed_zoom(&ask.placement, self.pans()) else {
-            return;
-        };
-        if self.told_size.get() == Some(size) {
-            return;
-        }
-        self.told_size.set(Some(size));
-        let told = crate::stack::reached(|stack| {
-            stack.assign_size(
-                app.instance(),
-                editor.0,
-                ViewSize {
-                    width: size.x,
-                    height: size.y,
-                },
-            )
-        });
-        be_wasm_ops::guest::spawn(async move {
-            // A host that stopped answering stops the root too.
-            let _ = told.await;
-        });
     }
 }
 
@@ -1513,8 +1489,8 @@ impl Children {
         };
         let block = above.last().map(|block| Uuid::from_bytes(*block));
         // A creation a placer committed reaches its child's editor before this settle closes
-        // that editor, as the placer let go of the child it committed: its host applies the
-        // commit (a dialog's accepted settings) only while the editor is open.
+        // that editor, as the placer let go of the child it committed: its host makes the
+        // block only while the editor is open.
         self.take_commits(parent);
         self.settle_in(
             parent,
@@ -1864,6 +1840,7 @@ impl Children {
                 &settling.live,
             );
             let editor = Rc::clone(&child.editor);
+            *editor.placer.borrow_mut() = Some((parent.clone(), child.placer));
             editor.tab_asks.borrow_mut().clear();
             POOL.with_borrow_mut(|pool| pool.settled.push(Rc::clone(&editor)));
             let failed = match &*editor.showing.borrow() {
@@ -2051,7 +2028,7 @@ impl Children {
             }
             // An ask for a docked child's details goes to its placer.
             for (placer, child) in docks.take_details(&key) {
-                tell_editor(app.instance(), placer, &EditorEvent::ChildDetails(child));
+                tell_editor(app.instance(), placer, SurfaceEvent::ChildDetails(child));
             }
         }
         // Every app's updates were just handed to the stack, whose answer to an editor's dock
@@ -2091,7 +2068,7 @@ impl Children {
                         if !docks.details(editor)
                             && let Some((instance, placer, child)) = self.placer_of(editor)
                         {
-                            tell_editor(instance, placer, &EditorEvent::ChildDetails(child));
+                            tell_editor(instance, placer, SurfaceEvent::ChildDetails(child));
                         }
                     }
                     ShellMessage::RunAction(run) => self.run_action_of(&apps, editor, run, docks),
@@ -2157,7 +2134,7 @@ impl Children {
             return;
         };
         match app.said(editor, |said| said.handles_dismiss) {
-            true => tell_editor(app.instance(), editor, &EditorEvent::Dismiss),
+            true => tell_editor(app.instance(), editor, SurfaceEvent::Dismiss),
             false => app.tell_shell(
                 editor,
                 vec![ShellMessage::CloseDialog(
@@ -3754,7 +3731,7 @@ pub fn child_screen(
         anchor_space: None,
         fit: fit.is_some(),
         origin: None,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 
@@ -3897,7 +3874,7 @@ pub fn framing_screen(
         anchor_space: placer.anchor_space,
         fit: false,
         origin: None,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 
@@ -4080,7 +4057,7 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         }),
         fit: false,
         origin: None,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     })
 }
 

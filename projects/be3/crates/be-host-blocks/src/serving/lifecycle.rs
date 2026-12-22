@@ -3,7 +3,7 @@
 //! what it told the shell (`hear_shell`).
 
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::{EditorInstanceId, EditorState, shell_types::ShellMessage};
+use be_sdk_api::{DialogAnswer, EditorInstanceId, EditorState, shell_types::ShellMessage};
 use be_sdk_app_host::calls::BlockIds;
 use uuid::Uuid;
 
@@ -116,6 +116,9 @@ impl Serving {
                 }
                 ShellMessage::CloseDialog(answer) => {
                     entry.state.answer.get_or_insert(answer);
+                }
+                ShellMessage::ApplySettings(_) => {
+                    entry.state.answer.get_or_insert(DialogAnswer::Accepted);
                 }
                 ShellMessage::Copying(copy) => host.copying(instance, copy),
                 ShellMessage::Copy(copied) => host.copy(instance, copied),

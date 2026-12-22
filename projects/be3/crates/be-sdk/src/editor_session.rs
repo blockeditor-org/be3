@@ -9,9 +9,9 @@ use be_sdk_api::shell_types::{ActionOf, ShellMessage, ViewEnd};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ArtifactDescription, ChildContent, ChildId, ChildPlacement,
     ChildPlacements, ChildStatus, DockTabPath, EditorContext, EditorInstanceId, EditorReport,
-    EditorState, Failure, FrameChrome, FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS,
-    MenuEntry, Occluder, ParentView, ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput,
-    View, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
+    EditorShown, EditorState, Failure, FrameChrome, FrameReport, HostView, MAX_CHILDREN,
+    MAX_COLLECTION_ITEMS, MenuEntry, Occluder, ParentView, ScreenPlacement, ScreenRequest,
+    ScreenWindow, TimedInput, View, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -46,6 +46,7 @@ pub struct EditorSession {
     artifact: Option<ArtifactState>,
     /// What the host last said of it.
     context: EditorContext,
+    shown: EditorShown,
     /// What it last sent of itself, none before its first, and of each of its views
     /// (`report_states`).
     sent: Option<EditorState>,
@@ -61,23 +62,7 @@ pub struct EditorSession {
 
 struct ArtifactState {
     data: Vec<u8>,
-    draft: Vec<u8>,
     regenerating: Option<Sender<Result<(), Failure>>>,
-}
-
-impl ArtifactState {
-    fn new(data: Vec<u8>) -> Self {
-        Self {
-            draft: data.clone(),
-            data,
-            regenerating: None,
-        }
-    }
-
-    fn settings(&mut self, data: Vec<u8>) {
-        self.draft.clone_from(&data);
-        self.data = data;
-    }
 }
 
 type ReportedChildren = (Vec<ChildPlacement>, Vec<Occluder>);
@@ -173,6 +158,7 @@ impl EditorSession {
             dragged: None,
             artifact: None,
             context: EditorContext::default(),
+            shown: EditorShown::default(),
             sent: None,
             sent_views: std::collections::BTreeMap::new(),
             restated: false,
@@ -300,9 +286,6 @@ impl EditorSession {
         if held.editable != context.editable {
             self.host.set_editable(context.editable);
         }
-        if held.presenting != context.presenting {
-            self.host.set_presenting(context.presenting);
-        }
         if held.focus != context.focus {
             self.host
                 .set_focused_block(crate::host::FocusedBlock::decode(context.focus));
@@ -313,18 +296,29 @@ impl EditorSession {
         if let Some(artifact) = &mut self.artifact
             && artifact.data != context.artifact
         {
-            artifact.settings(context.artifact);
-            self.host.say(|said| {
-                said.artifact = None;
-                said.artifact_draft = None;
-            });
+            artifact.data.clone_from(&context.artifact);
+            self.host.set_saved_settings(context.artifact);
+            self.host.say(|said| said.artifact = None);
         }
         if held.presence != context.presence {
             self.presence_visible(context.presence);
         }
-        if let Some(size) = context.size
-            && held.size != Some(size)
+    }
+
+    /// Takes how the host shows the editor now: it hears each part that differs from what it
+    /// last heard.
+    pub(crate) fn set_shown(&mut self, shown: EditorShown) {
+        let held = std::mem::replace(&mut self.shown, shown);
+        if let Some(frame) = shown
+            .view_frame
+            .filter(|_| held.view_frame != shown.view_frame)
         {
+            self.host.set_view(frame.view, frame.scale);
+        }
+        if held.presenting != shown.presenting {
+            self.host.set_presenting(shown.presenting);
+        }
+        if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
             self.editor.resized(size);
         }
     }
@@ -349,10 +343,6 @@ impl EditorSession {
 
     pub(crate) fn show_dialog(&self, block_id: Uuid, dialog: be_sdk_api::ShellDialog) {
         self.host.show_dialog(block_id, dialog);
-    }
-
-    pub(crate) fn set_view(&self, view: Rect, scale: f32) {
-        self.host.set_view(view, scale);
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
@@ -433,7 +423,11 @@ impl EditorSession {
     pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact) {
         let data = self.context.artifact.clone();
         self.editor.connect_artifact(artifact, &data);
-        self.artifact = Some(ArtifactState::new(data));
+        self.host.set_saved_settings(data.clone());
+        self.artifact = Some(ArtifactState {
+            data,
+            regenerating: None,
+        });
     }
 
     pub(crate) fn regenerate_artifact(
@@ -925,22 +919,11 @@ impl EditorSession {
             .as_ref()
             .and_then(|(over, dragged)| (*over == view).then(|| dragged.clone()));
         self.host.set_drag(view, dragged);
-        if view == ViewId::ARTIFACT_SETTINGS {
-            let draft = self.artifact.as_ref().map(|artifact| crate::SettingsDraft {
-                saved: artifact.data.clone(),
-                draft: artifact.draft.clone(),
-            });
-            self.host.open_settings_draft(draft);
-        }
         context
     }
 
     pub fn finish(&mut self, view: ViewId, mut frame: Frame) -> Frame {
         let host = self.rect(view);
-        let draft = match view {
-            ViewId::ARTIFACT_SETTINGS => self.host.close_settings_draft(),
-            _ => None,
-        };
         let delivered_drop = self
             .dragged
             .as_ref()
@@ -954,11 +937,6 @@ impl EditorSession {
         self.asks.append(&mut frame.asks);
         if let Some(delay) = self.host.take_frame_request(view) {
             frame.repaint_after = Some(frame.repaint_after.map_or(delay, |held| held.min(delay)));
-        }
-        if let (Some(artifact), Some(draft)) = (self.artifact.as_mut(), draft) {
-            let unsaved = (draft != artifact.data).then(|| draft.clone());
-            artifact.draft = draft;
-            self.host.say(|said| said.artifact_draft = unsaved);
         }
         let (mut placed, mut occluders) = self.host.end_view(view);
         if let Some(anchored) = self.views.get(&view).and_then(|state| state.anchored) {

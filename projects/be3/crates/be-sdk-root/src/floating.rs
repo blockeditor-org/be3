@@ -103,7 +103,7 @@ impl Floating {
             // Where it is among its opener's windows, as be-host tells a window it floats: in the
             // root's points, the desktop's, which be-root tells the session's views theirs in.
             origin: Some(self.rect.min),
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
         }
     }
 }

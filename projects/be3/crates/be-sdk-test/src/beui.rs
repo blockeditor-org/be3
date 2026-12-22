@@ -7,7 +7,7 @@ use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Started;
 use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
-use be_sdk_api::shell_types::{DialogRequest, EditorEvent};
+use be_sdk_api::shell_types::{DialogRequest, EditorEvent, SurfaceEvent};
 use be_sdk_api::{
     BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea, FrameChrome,
     FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock,
@@ -143,9 +143,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     view_states: BTreeMap<ViewId, be_sdk_api::ViewState>,
     docked: bool,
     anchor_space: Option<be_sdk_api::AnchorSpace>,
-    /// The part of its world the host's camera shows the editor, sent with its screen
-    /// (`screen-request.view-frame`).
-    view_frame: Option<be_sdk_api::ViewFrame>,
+    /// How the host shows the editor, sent with its screen.
+    shown: be_sdk_api::EditorShown,
     docks: Vec<be_sdk_api::DockMessage>,
     output: Option<beui::native::FrameOutput>,
     shown_window: Option<beui::WindowId>,
@@ -170,7 +169,6 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     exited: bool,
     /// Whether the app closed the editor (`close`).
     closed: bool,
-    draft: Vec<u8>,
     requests: Vec<(Option<OpId>, Call)>,
     /// Each revision preview the editor holds, by its op, with its block and commit.
     revision_previews: BTreeMap<OpId, ([u8; 16], [u8; 32])>,
@@ -563,7 +561,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             view_states: BTreeMap::new(),
             docked: false,
             anchor_space: None,
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
             docks: Vec::new(),
             output: None,
             shown_window: None,
@@ -582,7 +580,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             context,
             exited: false,
             closed: false,
-            draft: data,
             requests: Vec::new(),
             revision_previews: BTreeMap::new(),
             preview_asks: Vec::new(),
@@ -610,7 +607,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         );
         test.deliver(Inbound::pushed(move |app| app.accept(accepted)));
         test.editor_wire.open(open);
-        test.wire.open(INSTANCE, GRANT.to_owned());
+        test.wire.open(INSTANCE, GRANT.to_owned(), true);
         let frames = test.outbound();
         test.deliver(Inbound::Frames(frames));
         // It holds the editor, and is told what it opens as before its first frame.
@@ -677,7 +674,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 docked: self.docked,
                 anchor_space: self.anchor_space,
                 fit: false,
-                view_frame: self.view_frame.clone(),
+                shown: self.shown,
             }]
         })
     }
@@ -685,7 +682,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Hands the editor the part of its world the host's camera shows, with its screen asked
     /// for again: what goes to it next, held for the frame it comes with.
     fn reframed(&mut self, view: Rect, scale: f32) -> Inbound {
-        self.view_frame = Some(be_sdk_api::ViewFrame { view, scale });
+        self.shown.view_frame = Some(be_sdk_api::ViewFrame { view, scale });
         let screens = self.screens();
         self.wire.send([AppCall::Screens(screens)]);
         Inbound::Frames(self.outbound())
@@ -750,10 +747,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.store.seeded()
     }
 
-    pub fn draft(&self) -> &[u8] {
-        &self.draft
-    }
-
     /// Asks the artifact instance to make its artifact again from `data`, its settings as the
     /// host applied them, as be-host does on Apply and Regenerate.
     pub fn regenerate(&mut self, data: Vec<u8>) {
@@ -764,11 +757,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// What the editor answered of what the host asked it (`regenerate`).
     pub fn take_answers(&mut self) -> Vec<EditorAnswer> {
         std::mem::take(&mut self.answers)
-    }
-
-    pub fn set_draft(&mut self, data: Vec<u8>) {
-        self.draft.clone_from(&data);
-        self.change_context(|context| context.artifact = data);
     }
 
     pub fn with_top_bar(self, closable: bool) -> Self {
@@ -866,7 +854,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn dismiss(&mut self) {
-        self.tell(vec![EditorEvent::Dismiss]);
+        self.surface(SurfaceEvent::Dismiss);
         self.run();
     }
 
@@ -938,7 +926,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     /// The host asks for the details of `child`, from the child's bar.
     pub fn child_details(&mut self, child: ChildId) {
-        self.tell(vec![EditorEvent::ChildDetails(child)]);
+        self.surface(SurfaceEvent::ChildDetails(child));
     }
 
     pub fn set_view(&mut self, view: Rect, scale: f32) {
@@ -994,7 +982,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             action,
             dropped,
         };
-        self.tell(vec![EditorEvent::Drag(Some(drag))]);
+        self.surface(SurfaceEvent::Drag(Some(drag)));
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files
@@ -1019,7 +1007,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             action: be_sdk_api::DropAction::Copy,
             dropped,
         };
-        self.tell(vec![EditorEvent::Drag(Some(drag))]);
+        self.surface(SurfaceEvent::Drag(Some(drag)));
     }
 
     /// Lays the view out as if its points sat at `origin` in the host, unscaled, so what it
@@ -1202,7 +1190,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             x: size.x,
             y: size.y,
         };
-        self.change_context(|context| context.size = Some(size));
+        self.shown.size = Some(size);
+        self.place();
         self.run();
     }
 
@@ -1449,9 +1438,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.reported += commit.editors.len() + commit.views.len();
         for report in commit.editors {
             self.said = report.state;
-            if let Some(draft) = &self.said.artifact_draft {
-                self.draft.clone_from(draft);
-            }
         }
         for report in commit.views {
             self.view_states.insert(report.view, report.state);
@@ -1506,6 +1492,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             self.window = window.window;
         }
         self.desk_asked(asked, &reports);
+    }
+
+    /// Tells the editor what the person did with it (`app.surface-event`), with the next frame.
+    fn surface(&mut self, event: SurfaceEvent) {
+        self.wire.send([AppCall::Surface(INSTANCE, event)]);
+        self.send();
     }
 
     /// Tells the editor `events` (`editor-events-watch`), with the next frame.

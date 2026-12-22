@@ -97,7 +97,7 @@ top bar, asked for at the window's metrics (`be_sdk_root::set_window`) and for n
 layers and its children's drawn over everything of the session's (`presented_layers`); the
 window goes fullscreen (`frame-done.fullscreen`), it takes the keyboard, and a press in it
 gives the keyboard to nothing else. It and every editor within it hear they are presented
-(`editor-context.presenting`, `StackEditors::follow_states`), so a slide's canvas hides its
+(`editor-shown.presenting`, `Embedded::set_placed`), so a slide's canvas hides its
 tools. Escape,
 which the root intercepts meanwhile, and the system back stop it (`Embedded::stop_presenting`, which tells it `stop-presenting`),
 and the layer that had the keyboard gets it back.
@@ -157,8 +157,9 @@ A child is drawn where it was placed: turned by its
 children with it, since each layer is placed through its placer's transform).
 One placed with an intrinsic size, whose editor does not pan and zoom, is laid
 out at its place's size over the zoom that fits that size in it and drawn at
-that zoom (`child_screen`), and the stack's instance tells its editor that size
-(`stack.assign-size`, its `editor-context.size`). One placed to `fit`
+that zoom (`child_screen`), and its editor is told that size with its screens
+(`Embedded::set_placed`, `editor-shown.size`), as it is whether it shows within
+an editor that presents (`editor-shown.presenting`). One placed to `fit`
 its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
 (`layout-commit.sizes`) as its status's `state.intrinsic`. A view's occluders give the placer the presses over the children
@@ -178,8 +179,8 @@ docks or its placer, a command it runs of what it placed
 editor whose menu names it, and `leave-frame` gives the frame back. A block an
 editor drags (`drag-block`) is carried by the router of the window its press is
 in (be-lib-input-router's `start_drag`) over the views under the pointer that
-take a drag, each told through the stack's instance (`stack.tell-editor`,
-`editor-event.drag`),
+take a drag, each told by the root (`surface-event.drag`) with the id it knows
+the block by, which differs within a checkout (`stack.known-as`),
 dropped on release and put down by Escape.
 
 A picker, a rename form or an Export dialog an editor places is a dialog the

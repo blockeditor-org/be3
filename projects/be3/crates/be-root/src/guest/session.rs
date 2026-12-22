@@ -799,7 +799,6 @@ impl Root {
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
         let told = self.focused_children.replace(into.clone());
-        let mut telling = false;
         for (instance, editor, child) in into {
             if told.contains(&(instance, editor, child)) {
                 continue;
@@ -807,13 +806,8 @@ impl Root {
             be_sdk_root::tell_editor(
                 instance,
                 editor,
-                &be_sdk_api::shell_types::EditorEvent::ChildFocused(child),
+                be_sdk_api::shell_types::SurfaceEvent::ChildFocused(child),
             );
-            telling = true;
-        }
-        // Its host takes what it was told with the next frame.
-        if telling {
-            self.waker.wake();
         }
     }
 
@@ -905,7 +899,7 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
         // what a window drags out of it to where it lands (a tab docked on the desktop).
         origin: windows.then_some(shown.at),
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 

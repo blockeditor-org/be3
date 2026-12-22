@@ -780,7 +780,7 @@ pub mod input {
         async fn deliver(window: Option<u64>, scale: f32, events: Vec<u8>);
         /// Hands the root files dragged over `window` from outside it, which it
         /// carries to the view under the pointer that takes a drag, as an editor's
-        /// dragged block is carried (`editor-event.drag`, its items a `Files`
+        /// dragged block is carried (`surface-event.drag`, its items a `Files`
         /// clip): it answers once it has.
         async fn drag_files(window: Option<u64>, drag: FileDrag);
         /// An assistive technology's action (a screen reader's, drive's `a11y`)

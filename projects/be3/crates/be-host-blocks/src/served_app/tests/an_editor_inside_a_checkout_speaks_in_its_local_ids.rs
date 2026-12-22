@@ -81,6 +81,13 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
         Some(copy.into_bytes()),
         "and so does a pick"
     );
+    let mut dragged = local.into_bytes();
+    editor.served.translate(editor.instance, &mut dragged, true);
+    assert_eq!(Uuid::from_bytes(dragged), copy, "a block dragged out of it");
+    editor
+        .served
+        .translate(editor.instance, &mut dragged, false);
+    assert_eq!(Uuid::from_bytes(dragged), local, "and one dragged into it");
 
     let mut outside = Editor::open(elsewhere, TextContent::CONTENT_TYPE);
     assert_eq!(told(&mut outside, copy), (copy, in_checkout));

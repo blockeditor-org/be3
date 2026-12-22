@@ -105,18 +105,15 @@ impl Watch<Encoded> {
 
 impl crate::shell_types::EditorEvent {
     /// Adds `event` to the `events` an editor has yet to take. Of a kind where only the latest
-    /// matters (where a drag is, the child focused, the place revealed, the settings an artifact
-    /// is made again with) the one waiting goes, and any other is kept once, at its latest place;
-    /// only what a host channel carried, a drop, and a dismissal, each of which ends one more of
-    /// what the editor shows, is never replaced. The stack keeps a channel's news back while any
+    /// matters (the place revealed, the settings an artifact is made again with) the one waiting
+    /// goes, and any other is kept once, at its latest place; only what a host channel carried is
+    /// never replaced. The stack keeps a channel's news back while any
     /// waits here.
     pub fn queue(events: &mut Vec<Self>, event: Self) {
         events.retain(|waiting| match (waiting, &event) {
-            (Self::Drag(drag), Self::Drag(_)) => drag.as_ref().is_some_and(|drag| drag.dropped),
-            (Self::ChildFocused(_), Self::ChildFocused(_))
-            | (Self::Reveal(_), Self::Reveal(_))
+            (Self::Reveal(_), Self::Reveal(_))
             | (Self::RegenerateArtifact(_), Self::RegenerateArtifact(_)) => false,
-            (Self::Dismiss | Self::Member(_) | Self::Channel(_), _) => true,
+            (Self::Member(_) | Self::Channel(_), _) => true,
             (waiting, event) => waiting != event,
         });
         events.push(event);

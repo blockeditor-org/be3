@@ -126,7 +126,7 @@ fn view_screen(
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: crate::EditorShown::default(),
     }
 }
 

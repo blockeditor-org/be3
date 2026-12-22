@@ -60,8 +60,8 @@ fn shows_an_artifacts_settings() {
     host.run(&["click", SCALE]);
     host.run(&["settle"]);
     host.snapshot("be_root_opens_an_artifacts_settings_list_past_its_dialog");
-    // Scale set to 1x from the list's search, then Apply: the workspace commits the child,
-    // and the host keeps the settings and makes the image again with them, at half the
+    // Scale set to 1x from the list's search, then Apply: the host keeps the settings the
+    // dialog accepts and makes the image again with them, at half the
     // pixels, which the image shows coarser.
     host.type_text("1x");
     host.key("enter");

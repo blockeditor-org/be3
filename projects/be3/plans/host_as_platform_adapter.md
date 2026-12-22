@@ -290,20 +290,11 @@ Each step lands on its own.
     be-sdk-app-host, which take their descriptors from it. Once be-sdk-api no longer brings it,
     add be-sdk-manifest to `HOST_PLATFORM_DENY` (projects/be3/buck/layers.bzl).
 
-43. **The surface as a grant.** The root grants an editor its surface (screens,
-    frames, presents, input) under its handle and grants a headless editor none, and what names
-    headless in the app protocol goes. A guest narrows the surface it holds to a region of its view
+43. **The surface as a grant.** A guest narrows the surface it holds
+    (screens, frames, presents, input) to a region of its view
     and grants it to an instance it spawned, which the root then serves directly; the layer list
-    names that instance's textures as it names an app's. What the root sees of how an editor is
-    shown (`MenuPick`, `ChildFocused`, `ChildDetails`, `Drag`, `Dismiss`, `PresentingChanged` and
-    `Resized`) goes from it to the editor over the surface, and `stack.tell_editor` and
-    `stack.assign_size` go: what the stack's instance needs of it (a menu pick noted, its own part
-    in presenting, a checkout's local ids in a drag) it is told as a fact of its own. An editor
-    then hears its content and its surface as two streams, and nothing relies on the order between
-    them. One place does today: accepting an artifact's settings applies the draft the dialog last
-    said over its grant, though the commit comes through the root (`StackEditors::tell_shell`), so
-    the answer that accepts them should carry them. Done when: a headless editor's calls of the surface are refused, and an app shows what a
-    child it spawned draws, with input reaching the child, each with a test. Touches
+    names that instance's textures as it names an app's. Done when: an app shows what a
+    child it spawned draws, with input reaching the child, with a test. Touches
     be-wasm-sandbox-api, be-wasm-sandbox-host, be-lib-layers, be-sdk-root, be-sdk-app-host and
     be-sdk.
 
