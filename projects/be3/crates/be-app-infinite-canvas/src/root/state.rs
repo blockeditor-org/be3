@@ -2553,8 +2553,18 @@ impl CanvasState {
         }
     }
 
-    /// `entities` as canvas items, for a clip; none, said to the person, where they do not encode.
-    pub(super) fn canvas_items(&self, entities: &[CanvasEntity]) -> Option<CanvasItems> {
+    /// What a copy or a drag of `entities` gives other programs: canvas items, and the blocks they
+    /// show, for what takes blocks alone; none, said to the person, where they do not encode.
+    pub(super) fn clip_items(&self, entities: &[CanvasEntity]) -> Option<Vec<ClipItem>> {
+        let mut items = vec![self.canvas_items(entities)?.to_item()];
+        let blocks = self.blocks_of(entities);
+        if !blocks.blocks.is_empty() {
+            items.push(blocks.to_item());
+        }
+        Some(items)
+    }
+
+    fn canvas_items(&self, entities: &[CanvasEntity]) -> Option<CanvasItems> {
         let mut blank = entities.to_vec();
         let mut blocks = Vec::new();
         for entity in &mut blank {
@@ -2591,14 +2601,10 @@ impl CanvasState {
         if entities.is_empty() {
             return false;
         }
-        let Some(items) = self.canvas_items(&entities) else {
+        let Some(items) = self.clip_items(&entities) else {
             return false;
         };
-        let mut clip = Clip::new().with(items.to_item());
-        let blocks = self.blocks_of(&entities);
-        if !blocks.blocks.is_empty() {
-            clip = clip.with(blocks.to_item());
-        }
+        let mut clip = Clip::items(items);
         let items: Vec<Uuid> = entities.iter().map(|entity| entity.id).collect();
         let state = *self;
         clip = clip.with_lazy(formats::PNG, move |answer| {
@@ -3589,10 +3595,10 @@ impl CanvasState {
 
     /// Whether what is dragged in from elsewhere can go on the canvas.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        let own = |blocks: Vec<ClipBlock>| blocks.iter().any(|block| block.id == self.block_id());
-        self.focused_editor.get_untracked().is_none()
+        self.editor.editable().get_untracked()
+            && self.focused_editor.get_untracked().is_none()
             && (arrival.files().is_some()
-                || arrival.blocks().is_some_and(|blocks| !own(blocks))
+                || arrival.blocks_into(self.block_id()).is_some()
                 || arrival
                     .read::<CanvasItems>()
                     .is_some_and(|items| !items.blocks.contains(&self.block_id())))

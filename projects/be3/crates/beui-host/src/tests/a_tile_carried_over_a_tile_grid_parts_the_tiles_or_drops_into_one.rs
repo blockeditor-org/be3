@@ -21,9 +21,11 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
     };
     // Tile 3 takes a drop into it, and every place among the tiles that moves one.
     let drops = RowDrops::new(
-        move |key: &usize, drop: &RowDrop<usize>| match drop {
-            RowDrop::Into(into) => *into == 3,
-            RowDrop::Among { after, .. } => moved(*key, *after) != keys.get_untracked(),
+        move |&key: &usize| {
+            move |drop: &RowDrop<usize>| match drop {
+                RowDrop::Into(into) => *into == 3,
+                RowDrop::Among { after, .. } => moved(key, *after) != keys.get_untracked(),
+            }
         },
         move |key: usize, drop: RowDrop<usize>| match drop {
             RowDrop::Into(_) => filed.set(Some(key)),

@@ -600,6 +600,14 @@ impl Embedding {
         }
         let blocked = self.blocked(window);
         self.dismiss_outside(window, &events);
+        // A drop its app never answers holds nothing up: the next press lets go of it.
+        if events.iter().any(|event| presses(&event.input).is_some())
+            && let Some(carried) = &mut self.carried
+            && carried.dropped
+        {
+            carried.answer.get_or_insert(None);
+            self.land();
+        }
         let lifted = self.lift();
         // Where the pointer is in each window, which files dragged there are over.
         for event in &events {
@@ -994,7 +1002,11 @@ impl Embedding {
                 _ => None,
             };
             let Some((cancelled, home)) = lifted else {
-                tell_editor(source.instance(), editor, &EditorEvent::DragEnded);
+                tell_editor(
+                    source.instance(),
+                    editor,
+                    &EditorEvent::DragEnded { taken: false },
+                );
                 continue;
             };
             delivered.extend(cancelled);
@@ -1014,7 +1026,10 @@ impl Embedding {
 
     /// Whether `app` is still embedded and runs.
     fn runs(&self, app: &Embedded) -> bool {
-        self.apps.iter().any(|held| held.instance() == app.instance()) && app.failure().is_none()
+        self.apps
+            .iter()
+            .any(|held| held.instance() == app.instance())
+            && app.failure().is_none()
     }
 
     /// `rect`, in the points of the view `view` of `app`'s editor `editor`, in the points of the
@@ -1110,7 +1125,11 @@ impl Embedding {
                 dropped,
                 own,
             };
-            tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(Some(drag)));
+            tell_editor(
+                over.app.instance(),
+                over.editor,
+                &EditorEvent::Drag(Some(drag)),
+            );
             carried.over = Some(over);
             carried.dropped = dropped;
         }
@@ -1120,7 +1139,8 @@ impl Embedding {
     }
 
     /// Ends the carry its pointer let go of: at once when it was put down or dropped where no
-    /// editor takes a drag, else once the editor it was dropped on says where it put it, or goes.
+    /// editor takes a drag, else once the editor it was dropped on says where it put it, or goes,
+    /// or a new press lets go of it (`route`).
     fn land(&mut self) {
         let Some(carried) = &self.carried else {
             return;
@@ -1145,7 +1165,8 @@ impl Embedding {
             }
         };
         let source = (carried.source.instance(), carried.editor);
-        tell_editor(source.0, source.1, &EditorEvent::DragEnded);
+        let taken = put.is_some();
+        tell_editor(source.0, source.1, &EditorEvent::DragEnded { taken });
         self.landed = self.carried.take().map(|carried| Landed {
             from: carried.at,
             to: put.unwrap_or(carried.home),
@@ -1288,16 +1309,17 @@ impl Embedding {
                 .files
                 .as_ref()
                 .and_then(|files| files.over.as_ref())
-                .is_some_and(|(was, _)| {
-                    site.as_ref().is_none_or(|(over, _)| !was.same(over))
-                });
+                .is_some_and(|(was, _)| site.as_ref().is_none_or(|(over, _)| !was.same(over)));
             if moved {
                 self.leave_files();
             }
             let Some((over, pos)) = site else {
                 continue;
             };
-            let enters = self.files.as_ref().is_some_and(|files| files.over.is_none());
+            let enters = self
+                .files
+                .as_ref()
+                .is_some_and(|files| files.over.is_none());
             let unnamed = StoredFiles { files: Vec::new() };
             let hovering = DragOver {
                 view: over.view,

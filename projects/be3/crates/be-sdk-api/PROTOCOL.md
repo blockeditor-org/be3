@@ -302,10 +302,14 @@ lists the organization's blocks mark where the user is. The instance that owns
 the tabs reports it the other way, with the same call: only it knows which
 tab has focus, and the host passes what it says on to every other instance.
 
-An editor instance may tell the host that it has started dragging one of the
-blocks it draws. The host carries the drag from there, reporting it to
-whatever the pointer moves over, so a block dragged out of one editor may be
-dropped into another. The drag ends with the pointer, and is not answered.
+An editor instance may drag something out of itself (`shell-message.drag`):
+what it is as clip items, as a copy of it would give them, a label, where it
+lies in the view, and the pointer that holds a press in that view. The host
+takes the pointer over, cancelling the press, and carries it from there over
+any editor, drawing the label beside the pointer except over the editor it
+came from, which draws it itself. Once it is carried no more the host says so
+(`editor-event.drag-ended`), and whether another editor took it. The editor may
+take back what it dragged, when that is gone.
 
 An editor instance may ask the host to act on one of the blocks it draws: to
 share it, to replace an occurrence of it inside a named container
@@ -372,11 +376,11 @@ which the manifest's resize mode allows - is told the size it was given, in
 its own points. Only an editor whose block records its size answers by
 writing it; the rest ignore it and keep reporting the size they want.
 
-Files the user drags onto a view reach the instance the way a dragged block
-does: while they are only hovering the instance is told where they are and
-nothing else, and on the drop it is told the same position along with each
-file's name and the bytes the host read. Only the host can read a file on
-every platform, so an app never sees a path.
+Files the user drags onto a view from outside the host reach the instance the
+way what another editor drags does, as a copy of a `be3/files` item: it names
+no files while they hover, and with the drop each file's name, its size and the
+part of the instance's block the host stored it as. Only the host can read a
+file on every platform, so an app never sees a path.
 
 Only the host can read the clipboard on any platform. Each frame an editor
 instance reports the kinds of paste its focus takes (text, images), in the
@@ -441,11 +445,19 @@ its display name, the codepoint of the host's icon font, and which of the
 host's structural edits - adding, deleting and replacing a child - blocks of
 that type accept.
 
-The host reports a block dragged over an editor instance's view in that
-screen's own logical coordinates, once per frame while it hovers, once more
-when it is let go, and reports that the drag has moved off the instance again.
-An instance answers with whether it would take the block, which only decides
-the cursor the host shows; a drop is delivered whether or not it was accepted.
+The host reports what is dragged over a view that holds an editor instance's
+content (`editor-event.drag`) in the view's own points: as it moves, with what
+the keys held make of a drop (move, copy or link), once more when it is dropped
+there, and once with nothing when it left. It names what is dragged as it comes
+over the view, not again while it stays, and not at all to the editor it came
+from. The instance says whether it would take it there
+(`editor-state.accepts-drag`), which only decides the cursor the host shows; a
+drop is delivered whether or not it was accepted. The instance does all of what
+the drop does, a move's removal included, and answers it
+(`shell-message.dropped`) in the frame it hears it in, with where it put it or
+that it did not take it; what was dropped glides there, or back where it came
+from. Until an answer the host shows it where it was let go, or until the next
+press lets go of it.
 
 An instance draws its views: each a surface of its own, named by a `view-id`
 unique among the instance's views, and placed by exactly one placer, which

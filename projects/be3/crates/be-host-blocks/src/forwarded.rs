@@ -153,7 +153,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             EditorEvent::ChildFocused(_)
                 | EditorEvent::ChildDetails(_)
                 | EditorEvent::Drag(_)
-                | EditorEvent::DragEnded
+                | EditorEvent::DragEnded { .. }
                 | EditorEvent::Dismiss
                 | EditorEvent::StopPresenting
         ) {

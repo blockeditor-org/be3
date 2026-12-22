@@ -1004,14 +1004,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             own: true,
         };
         let mut events = vec![EditorEvent::Drag(Some(drag))];
-        events.extend(dropped.then_some(EditorEvent::DragEnded));
+        events.extend(dropped.then_some(EditorEvent::DragEnded { taken: true }));
         self.tell(events);
     }
 
     /// Ends the drag of what the editor dragged out of itself, as the host does once it was put
-    /// down or landed.
-    pub fn drag_ended(&mut self) {
-        self.tell(vec![EditorEvent::DragEnded]);
+    /// down or, `taken`, landed on another editor.
+    pub fn drag_ended(&mut self, taken: bool) {
+        self.tell(vec![EditorEvent::DragEnded { taken }]);
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files

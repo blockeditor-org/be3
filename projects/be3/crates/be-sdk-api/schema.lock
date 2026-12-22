@@ -916,6 +916,9 @@ enum EditorEvent
   17 StopPresenting
   18 DragEnded
 
+struct EditorEvent#DragEnded
+  1 taken
+
 newtype EditorInstanceId
 
 struct EditorReport

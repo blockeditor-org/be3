@@ -36,8 +36,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     let surface = NodeRef::new();
     let site = use_drop_site(
         Func::new(move |arrival: Arrival| {
-            let blocks = arrival.blocks();
-            blocks.is_some_and(|blocks| blocks.iter().all(|block| block.id != state.block_id))
+            state.editor.editable().get_untracked() && arrival.blocks_into(state.block_id).is_some()
         }),
         Func::new(move |_: Arrival| {
             drag::custom(surface, move |_, at| untrack(|| drop_target(state, at.pos)))
