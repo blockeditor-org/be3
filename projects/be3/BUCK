@@ -14,27 +14,30 @@ fixer(
 )
 
 # The ids of every #[interface] in be3 (be-wasm-schema-lock), which each crate that may define
-# one reads (rust_manifest_sources in PACKAGE), and :interfaces rewrites from every be3 crate's
-# Rust files.
+# one reads (rust_manifest_sources in PACKAGE).
 export_file(
     name = "interfaces.lock",
     src = "interfaces.lock",
 )
 
+# interfaces.lock and every be3 crate's schema.lock, rewritten from every be3 crate's Rust files:
+# projects/be3/scripts/locks runs the same fixer over the checkout.
+LOCK_SUFFIXES = [".rs", "/schema.lock", "/schema.frozen"]
+
 fixer(
-    name = "fix-interfaces",
-    args = ["--interfaces"],
+    name = "fix-locks",
+    args = ["--locks"],
     files = False,
-    suffixes = [".rs"],
+    suffixes = LOCK_SUFFIXES,
     tool = "//projects/be3/crates/be-tool-fix-rust-source:bin",
 )
 
 combined_fix(
-    name = "interfaces",
-    fixers = [":fix-interfaces"],
+    name = "locks",
+    fixers = [":fix-locks"],
     fixes = ["//{}:fix".format(path) for path in members if path.startswith("projects/be3/")],
     srcs = {"projects/be3/interfaces.lock": "interfaces.lock"},
-    suffixes = [".rs"],
+    suffixes = LOCK_SUFFIXES,
 )
 
 # The commands a person runs in be3:
