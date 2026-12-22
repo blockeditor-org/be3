@@ -359,7 +359,7 @@ caller's own. It is the one place that presents a dialog by its kind
 centred with a scrim (`WindowAnchor::Centre`), a small form beside its control
 (`WindowAnchor::Node`) or rect with a beak, or at the top of its window when
 neither shows (`Top`), a large one centred on its frame; or a `ModalSheet` (a
-narrow window, below `SHEET_BELOW`, or one a finger opened). The command
+narrow window, below 400 points, or one a finger opened). The command
 palette is a blocking window at the top centre. Which anchor to pass:
 
 - A small form about one control: `DialogAnchor::Control` of that control

@@ -3,7 +3,7 @@ use beui_components_unstyled::{
     LeafStyle, TextFold, TextGutter, TextInline, TextLeaf, TextRow, TextRuns, TextTone,
     WidgetHandle,
 };
-use beui_text_editor_core::{SynHlColorScope, SynHlStyle};
+use beui_text_editor_core::SynHlColorScope;
 use beui_view::primitives::{self, Span};
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
@@ -20,9 +20,6 @@ use crate::tokens::{Padding, Size, Space};
 
 const PLACEHOLDER_ALPHA: f32 = 0.4;
 const REMOTE_SELECTION_ALPHA: f32 = 70.0 / 255.0;
-const RUN_CHIP_HEIGHT: Size = Size::Xs;
-const RUN_CHIP_PADDING: Space = Space::Xs;
-const RUN_CHIP_RADIUS: Radius = Radius::Custom(3.0);
 const WIDGET_HEIGHT: Size = Size::Md;
 const WIDGET_RADIUS: Radius = Radius::Custom(5.0);
 const WIDGET_ICON_WIDTH: Size = Size::Custom(26.0);
@@ -36,16 +33,13 @@ pub(super) struct TextInk {
     theme: ThemeStore,
     /// The one colour of all the text, else each piece has its syntax's.
     plain: Memo<Option<TextColor>>,
-    /// The colours of those whose writing is told apart.
-    authors: Memo<Vec<(u64, Color)>>,
 }
 
 impl TextInk {
-    pub(super) fn new(plain: Memo<Option<TextColor>>, authors: Memo<Vec<(u64, Color)>>) -> Self {
+    pub(super) fn new(plain: Memo<Option<TextColor>>) -> Self {
         Self {
             theme: use_theme(),
             plain,
-            authors,
         }
     }
 
@@ -60,22 +54,9 @@ impl TextInk {
         }
     }
 
-    fn author(&self, author: u64) -> Option<Color> {
-        self.authors.with(|authors| {
-            let named = authors.iter().find(|(named, _)| *named == author);
-            named.map(|(_, color)| *color)
-        })
-    }
-
-    fn tone(&self, tone: TextTone, syntax: Option<SynHlStyle>) -> Color {
+    fn tone(&self, tone: TextTone) -> Color {
         match tone {
             TextTone::Scope(scope) => self.scope(scope),
-            TextTone::Author(author) => self.author(author).unwrap_or_else(|| {
-                self.scope(syntax.map_or(SynHlColorScope::Unstyled, |style| style.color))
-            }),
-            TextTone::Removed(author) => self
-                .author(author)
-                .unwrap_or_else(|| self.theme.text_muted.get()),
             TextTone::Placeholder => match self.plain.get() {
                 None | Some(TextColor::Default) => self.theme.text_muted.get(),
                 Some(color) => color.resolve(&self.theme).scale_alpha(PLACEHOLDER_ALPHA),
@@ -88,36 +69,23 @@ impl TextInk {
 
 /// The ink of the text area drawn in, or the theme's outside one of ours.
 pub(super) fn use_ink() -> TextInk {
-    use_context::<TextInk>()
-        .unwrap_or_else(|| TextInk::new(create_memo(|| None), create_memo(Vec::new)))
+    use_context::<TextInk>().unwrap_or_else(|| TextInk::new(create_memo(|| None)))
 }
 
 /// A row of a document's text, for an unstyled `TextArea`'s `text`.
 #[component]
-pub fn DocumentText(
-    row: TextRow,
-    /// Draws the list markers and rich text's inline items, else as a [`DocumentMarker`].
-    marker: Option<RenderFn<unstyled::TextMarker, NodeId>>,
-) -> NodeId {
+pub fn DocumentText(row: TextRow) -> NodeId {
     let ink = use_ink();
-    let marker = marker.unwrap_or_else(|| {
-        RenderFn::new(|marker: unstyled::TextMarker| {
-            view! {
-                <DocumentMarker marker />
-            }
-        })
-    });
     view! {
         <RowText
             row
             ink
             item={Some(RenderFn::new(move |item: TextInline| match item {
-                TextInline::Marker(it) => marker.call(it),
+                TextInline::Marker(marker) => view! {
+                    <DocumentMarker marker />
+                },
                 TextInline::Widget(widget) => view! {
                     <WidgetPill widget />
-                },
-                TextInline::Run { label, author } => view! {
-                    <RunChip label author />
                 },
             }))}
         />
@@ -127,10 +95,7 @@ pub fn DocumentText(
 /// The line of a field's text, for an unstyled `TextInput`'s `text`.
 #[component]
 pub fn FieldText(row: TextRow) -> NodeId {
-    let ink = TextInk::new(
-        create_memo(|| Some(TextColor::Default)),
-        create_memo(Vec::new),
-    );
+    let ink = TextInk::new(create_memo(|| Some(TextColor::Default)));
     view! {
         <RowText row ink item=None />
     }
@@ -222,36 +187,13 @@ fn Leaf(leaf: TextLeaf, ink: TextInk) -> Span {
     view! {
         <Span
             font={Some(font)}
-            color={create_memo(move || Some(ink.tone(tone, syntax)))}
+            color={create_memo(move || Some(ink.tone(tone)))}
             underline={Some(underline)}
             strikethrough={Some(strikethrough)}
             background
         >
             {text}
         </Span>
-    }
-}
-
-/// A run's client and where in its writing it starts.
-#[component]
-fn RunChip(label: Memo<String>, author: Memo<u64>) -> NodeId {
-    let ink = use_ink();
-    view! {
-        <Frame
-            height=RUN_CHIP_HEIGHT
-            fill=ColorRole::Pressed
-            radius=RUN_CHIP_RADIUS
-            padding={Padding::horizontal(RUN_CHIP_PADDING)}
-        >
-            <primitives::Text
-                font={FontId::monospace(TextSize::Xs.px())}
-                color={move || ink.tone(TextTone::Removed(author.get()), None)}
-                align=TextAlign::Center
-                vertical_align=TextAlign::Center
-            >
-                {label}
-            </primitives::Text>
-        </Frame>
     }
 }
 
@@ -268,7 +210,7 @@ fn WidgetPill(widget: WidgetHandle) -> NodeId {
         true => ColorRole::DangerSoft,
         false => ColorRole::Pressed,
     });
-    let color = create_memo(move || ink.tone(style.get().tone, None));
+    let color = create_memo(move || ink.tone(style.get().tone));
     let font = create_memo(move || style.get().font);
     view! {
         <Frame height=WIDGET_HEIGHT fill radius=WIDGET_RADIUS>

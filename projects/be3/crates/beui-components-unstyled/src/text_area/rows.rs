@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use beui_text_editor_core::{
     LineLook, ListMarker, MarkSet, SynHlColorScope, SynHlFontFamily, SynHlStyle, SynHlTextSize,
-    TableRow, TextLanguage, TextRun, VOID,
+    TableRow, TextLanguage, VOID,
 };
 
 use beui_view::reactive::*;
@@ -41,17 +41,12 @@ const ELLIPSIS: &str = "...";
 const CONTROL_NAME_EM: f32 = 0.7;
 /// Set either side of a control character's name, so it does not run into the text.
 const CONTROL_SPACE: char = '\u{2009}';
-const DELETED_PREVIEW: usize = 48;
 
 /// What a piece of a row's text is, for a face to colour.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum TextTone {
     /// The document's own text, by what it is in its syntax.
     Scope(SynHlColorScope),
-    /// Text written by this client, while who wrote what is shown.
-    Author(u64),
-    /// Text this client deleted, while who wrote what is shown.
-    Removed(u64),
     Placeholder,
     /// The dots after a folded section's first line.
     Fold,
@@ -172,8 +167,6 @@ pub enum Inline {
     Marker(ListMarker),
     Quote,
     Widget(usize),
-    /// A run's mark, by who wrote it.
-    Run(u64),
     Void,
 }
 
@@ -642,39 +635,6 @@ impl Builder<'_> {
         });
     }
 
-    fn author(&self, index: usize) -> Option<u64> {
-        let runs = self.inputs.snapshot.runs.as_deref()?;
-        let before = runs.partition_point(|run| run.at <= index);
-        let run = runs[..before].iter().rev().find(|run| run.visible)?;
-        (run.at + run.len > index).then_some(run.pos.client)
-    }
-
-    fn runs(&mut self, runs: &[TextRun], at: usize, style: LeafStyle) {
-        let first = runs.partition_point(|run| run.at < at);
-        for run in runs[first..].iter().take_while(|run| run.at == at) {
-            let mut label = format!("@{}+{}", run.pos.client, run.pos.offset);
-            if !run.visible && run.deleted.is_empty() {
-                label.push_str(&format!(" -{}", run.len));
-            }
-            self.inline(Inline::Run(run.pos.client), at..at, style, label);
-            if !run.visible && !run.deleted.is_empty() {
-                let struck = LeafStyle {
-                    tone: TextTone::Removed(run.pos.client),
-                    strikethrough: true,
-                    underline: false,
-                    ..style
-                };
-                self.push(
-                    &deleted_preview(&run.deleted),
-                    at..at,
-                    false,
-                    struck,
-                    SpanKind::Text,
-                );
-            }
-        }
-    }
-
     fn inline(&mut self, inline: Inline, source: Range<usize>, style: LeafStyle, label: String) {
         let index = self.push_inline(inline, style, label);
         self.push(OBJECT, source, false, style, SpanKind::Inline(index));
@@ -711,23 +671,6 @@ fn marker_label(list: Option<ListMarker>, shown: &str) -> String {
     }
 }
 
-fn deleted_preview(deleted: &[u8]) -> String {
-    let text = String::from_utf8_lossy(deleted);
-    let mut preview: String = text
-        .chars()
-        .take(DELETED_PREVIEW)
-        .map(|character| match character {
-            '\n' => NEWLINE_MARKER.to_owned(),
-            other => other.to_string(),
-        })
-        .collect();
-    let shown: usize = text.chars().take(DELETED_PREVIEW).map(char::len_utf8).sum();
-    if shown < text.len() {
-        preview.push_str(&format!("{ELLIPSIS} +{} bytes", text.len() - shown));
-    }
-    preview
-}
-
 pub fn widget_label(widget: &TextWidget) -> String {
     format!(" {} ", widget.label)
 }
@@ -754,17 +697,14 @@ impl RowKey {
     }
 }
 
-pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> Option<RowKey> {
+pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> RowKey {
     let snapshot = inputs.snapshot;
-    if snapshot.runs.is_some() {
-        return None;
-    }
     let bytes = &snapshot.bytes;
     let highlight = snapshot.highlight();
     let held = start.min(bytes.len().saturating_sub(1));
     let relative =
         |range: &Range<usize>| range.start.saturating_sub(start)..range.end.saturating_sub(start);
-    Some(RowKey {
+    RowKey {
         bytes: bytes[start..end].to_vec(),
         newline,
         styles: highlight.styles_in(held..(end + 1).min(bytes.len())),
@@ -811,7 +751,7 @@ pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> O
                     .collect()
             }),
         columns: inputs.columns.clone(),
-    })
+    }
 }
 
 pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newline: bool) -> Row {
@@ -918,11 +858,6 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
         .iter()
         .rposition(|byte| !matches!(*byte, b' ' | b'\t' | b'\r'))
         .map_or(start, |index| start + index + 1);
-    let runs = match options.mask {
-        true => &[][..],
-        false => snapshot.runs_in(start, end),
-    };
-    let run_starts = |at: usize| runs.binary_search_by_key(&at, |run| run.at).is_ok();
     let shared = marker.is_empty();
     let mut rule = None;
     if look.rule && !options.mask {
@@ -941,8 +876,6 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
             index = marker.end;
             continue;
         }
-        let base = builder.span_style(style_at(index));
-        builder.runs(runs, index, base);
         let base = builder.span_style(style_at(index));
         let base = LeafStyle {
             underline: base.underline || composed(index),
@@ -1016,7 +949,6 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
                     .iter()
                     .any(|widget| widget.range.start == stop)
                 || style_at(stop) != style
-                || run_starts(stop)
                 || (formats.is_some() && bytes[stop..end].starts_with(VOID.as_bytes()))
                 || (invisibles && control_marker(bytes[stop]).is_some())
             {
@@ -1028,18 +960,10 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
             stop += len;
         }
         let text = String::from_utf8_lossy(&bytes[index..stop]).into_owned();
-        let base = match builder.author(index) {
-            Some(author) => LeafStyle {
-                tone: TextTone::Author(author),
-                ..base
-            },
-            None => base,
-        };
         builder.push(&text, index..stop, true, base, SpanKind::Text);
         builder.leaf(style);
         index = stop;
     }
-    builder.runs(runs, end, builder.span_style(style_at(end)));
     let ending = builder.span_style(style_at(end)).font;
     if !builder.fonts.contains(&ending) {
         builder.fonts.push(ending);

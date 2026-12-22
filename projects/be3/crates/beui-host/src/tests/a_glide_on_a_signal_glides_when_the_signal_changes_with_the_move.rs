@@ -7,12 +7,13 @@ fn a_glide_on_a_signal_glides_when_the_signal_changes_with_the_move() {
     let _root = RootScope::new();
     let above = create_signal(0.0_f32);
     let document = build_node(move || {
+        unstyled::provide_settle(styled::Movement::Settle.spring());
         view! {
             <List spacing=0.0>
                 <Frame height={above} />
-                <styled::Glide @test_id="slot" on={above}>
+                <unstyled::Glide @test_id="slot" on={above}>
                     <Frame @test_id="row" height=GLIDE_ROW />
-                </styled::Glide>
+                </unstyled::Glide>
             </List>
         }
     });
