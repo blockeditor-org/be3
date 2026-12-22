@@ -349,7 +349,6 @@ fn RestoreChip(workspace: Workspace, vertical: Memo<bool>) -> NodeId {
             icon_only={vertical}
             variant=ButtonVariant::Primary
             size=ButtonSize::Compact
-            press_focus=false
             @test_id={"desktop.windows.restore"}
             on_click={move || workspace.open_placeholders()}
         />
@@ -501,7 +500,6 @@ fn WindowChip(
                 label={title}
                 glyph={move || tab_glyph.get().or(Some(ICON_APP_WINDOW))}
                 icon_only={icons}
-                press_focus=false
                 toggled={focused}
                 status
                 variant={move || match (ringing.get(), shown.get()) {

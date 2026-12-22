@@ -590,8 +590,11 @@ mod web {
             element: &web_sys::Element,
             event: &web_sys::PointerEvent,
         ) -> bool {
-            if !self.switches.press_focus.get() {
-                event.prevent_default();
+            match (self.switches.press_focus.get(), self.takes_text()) {
+                (true, true) => mark(event, TYPED_INTO),
+                (true, false) => {}
+                (false, _) if marked(event, TYPED_INTO) => {}
+                (false, _) => event.prevent_default(),
             }
             let mut done = self.pointer(event, PointerStage::Down);
             if event.button() == 0 {
@@ -985,11 +988,23 @@ mod web {
     /// pointer's owners afresh.
     const OWNED: &str = "beuiOwned";
 
+    /// Set on a press by a node typed into, which takes the focus inside one whose presses
+    /// leave it.
+    const TYPED_INTO: &str = "beuiTypedInto";
+
+    fn marked(event: &web_sys::PointerEvent, mark: &str) -> bool {
+        js_sys::Reflect::get(event, &mark.into()).is_ok_and(|held| held.is_truthy())
+    }
+
+    fn mark(event: &web_sys::PointerEvent, mark: &str) {
+        let _ = js_sys::Reflect::set(event, &mark.into(), &true.into());
+    }
+
     /// Notes `state` an owner of `event`'s press, after those inside it.
     fn own_press(state: &Rc<State>, event: &web_sys::PointerEvent) {
         let pointer = event.pointer_id();
-        let first = !js_sys::Reflect::get(event, &OWNED.into()).is_ok_and(|held| held.is_truthy());
-        let _ = js_sys::Reflect::set(event, &OWNED.into(), &true.into());
+        let first = !marked(event, OWNED);
+        mark(event, OWNED);
         OWNERS.with(|owners| {
             let mut owners = owners.borrow_mut();
             let held = owners.entry(pointer).or_default();

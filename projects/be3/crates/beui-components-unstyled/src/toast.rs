@@ -2,7 +2,7 @@ use crate::layer_policy::LayerPolicy;
 use be_lib_motion::SpringMotion;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::layer_stack::Overlay;
 use crate::settle::{Settle, use_settle};
@@ -97,9 +97,9 @@ impl Stack {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct ToastHandle {
-    pub toast: Toast,
+    pub toast: ReadSignal<Toast>,
     pub dismiss: Callback<()>,
     pub activate: Callback<()>,
     pub act: Callback<String>,
@@ -107,7 +107,8 @@ pub struct ToastHandle {
 
 /// The toast stack: a `Pass` overlay at `LayerLevel::Top`, so toasts stay
 /// pressable over a dialog, with a live region (an error is an assertive
-/// alert).
+/// alert). One whose owner changes it under the same `id` changes in place, its
+/// time beginning again.
 ///
 /// Only the newest `limit` show, the rest counted in `ToastsHandle::hidden`; a
 /// hidden toast's timer, on the frame clock, starts once it shows. A toast that
@@ -219,6 +220,73 @@ fn keep_leaving(shown: &[Toast], wanted: Vec<Toast>, off: &mut Vec<u64>) -> Vec<
         next.insert(at, toast.clone());
     }
     next
+}
+
+/// A toast nothing answers, shown a moment each time `shown` fires: it holds for `duration` from
+/// the last time, then fades over `fade`. It takes no press and no focus.
+#[component]
+pub fn BriefToast(
+    anchor: Prop<OverlayAnchor>,
+    placement: Placement,
+    shown: Trigger,
+    duration: Duration,
+    fade: Duration,
+    /// Draws it at the opacity it is given.
+    #[prop(children)]
+    face: RenderFn<ReadSignal<f32>, NodeId>,
+) -> NodeId {
+    let since = StoredCell::new(None::<Instant>);
+    let opacity = create_signal(0.0_f32);
+    let step = move |at: Instant| {
+        let Some(started) = since.get() else {
+            return false;
+        };
+        let progress = tween(
+            at.saturating_duration_since(started)
+                .saturating_sub(duration)
+                .as_secs_f32(),
+            fade.as_secs_f32(),
+            Easing::Linear,
+        );
+        opacity.set(1.0 - progress);
+        progress < 1.0
+    };
+    let fading = create_animation(
+        move |frame| step(frame.now),
+        move || {
+            since.set(None);
+            opacity.set(0.0);
+        },
+    );
+    let ticking = create_timer(move || {
+        fading.start();
+        if fading.running() && !step(now()) {
+            fading.finish();
+        }
+        None
+    });
+    create_effect_on_change(
+        move || shown.track(),
+        move |_, _| {
+            fading.stop();
+            since.set(Some(now()));
+            opacity.set(1.0);
+            ticking.restart(duration);
+        },
+    );
+    let open = create_memo(move || opacity.get() > 0.0);
+    view! {
+        <Overlay
+            anchor
+            placement
+            policy=LayerPolicy::Inert
+            level=LayerLevel::Top
+            contains_focus=false
+            open
+        >|| {
+            face.call(opacity.read_only())
+        }</Overlay>
+    }
 }
 
 /// The live region a stack's toasts are read from as they come, around the list of them.
@@ -489,7 +557,10 @@ impl Motion {
 
 /// One toast of the stack: it slides in and off, is swiped, and goes when its time is up.
 #[component]
-pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeId>) -> NodeId {
+pub fn ToastItem(
+    toast: ReadSignal<Toast>,
+    #[prop(children)] face: Render<ToastHandle, NodeId>,
+) -> NodeId {
     let Stack {
         toasts,
         shown,
@@ -501,11 +572,7 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
         on_activate,
         ..
     } = Stack::of("ToastItem");
-    let id = toast.id;
-    let lasts = match toast.expires() {
-        true => duration.get_untracked(),
-        false => None,
-    };
+    let id = toast.with_untracked(|toast| toast.id);
     // Whether its owner took it away, which sends it off.
     let taken =
         create_memo(move || toasts.with(|toasts| !toasts.iter().any(|toast| toast.id == id)));
@@ -546,9 +613,13 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
         motion.value().dismiss();
         None
     });
-    if let Some(lasts) = lasts {
-        expiry.start(lasts);
-    }
+    create_effect_on(
+        move || toast.with(Toast::expires).then(|| duration.get()).flatten(),
+        move |lasts, _| match *lasts {
+            Some(lasts) => expiry.restart(lasts),
+            None => expiry.stop(),
+        },
+    );
     create_effect_on(
         move || taken.get(),
         move |&taken, was| match (taken, was.copied().unwrap_or(false)) {
@@ -558,24 +629,22 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
             (false, false) => {}
         },
     );
-    let mut node = match toast.danger {
-        true => Node::new(Role::Alert),
-        false => Node::new(Role::Status),
-    };
-    node.set_live(match toast.danger {
-        true => Live::Assertive,
-        false => Live::Polite,
-    });
-    node.set_label(spoken(&toast));
-    component_accessibility(node);
-    let activate = match toast.activates {
-        true => Callback::new(move |()| on_activate.call(id)),
-        false => Callback::empty(),
-    };
+    component_accessibility(create_memo(move || {
+        toast.with(|toast| {
+            let (role, live) = match toast.danger {
+                true => (Role::Alert, Live::Assertive),
+                false => (Role::Status, Live::Polite),
+            };
+            let mut node = Node::new(role);
+            node.set_live(live);
+            node.set_label(spoken(toast));
+            node
+        })
+    }));
     let handle = ToastHandle {
         toast,
         dismiss: Callback::new(move |()| motion.value().dismiss()),
-        activate,
+        activate: Callback::new(move |()| on_activate.call(id)),
         act: Callback::new(move |key: String| on_action.call((id, key))),
     };
     let translate = create_memo(move || vec2(offset.get(), 0.0));

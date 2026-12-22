@@ -155,7 +155,7 @@ mod the_desktop_away_from_linux_hides_what_its_host_does_not_offer;
 mod the_desktop_keeps_each_programs_window_to_bring_back;
 mod the_desktop_starts_with_nothing_open_but_its_bar;
 mod the_desktops_three_bars_share_one_band_along_its_foot;
-mod the_ending_bar_waits_for_the_programs_still_open_and_answers;
+mod the_ending_toast_waits_for_the_programs_still_open_and_answers;
 mod the_keyboard_button_shows_when_the_display_settings_ask_for_it;
 mod the_layout_indicator_shows_the_active_layout_and_switches_from_its_menu_or_super_space;
 mod the_layout_notice_shows_above_the_desktops_windows;
@@ -629,6 +629,27 @@ impl Fixture {
     fn wifi(&mut self, status: WifiStatus) {
         self.test.set_watched::<WifiWatch>(&status);
         self.settle();
+    }
+
+    /// Whether the focus is on or in `test_id`.
+    fn focused_on(&self, test_id: &str) -> bool {
+        let document = self.test.document();
+        document
+            .find_test_id(test_id)
+            .is_some_and(|node| document.focus_is_within(node))
+    }
+
+    /// Moves the focus to `test_id` with Tab and the right arrow, which walks the bars: a press
+    /// on a bar leaves the focus where it is.
+    fn walk_to(&mut self, test_id: &str) {
+        for key in [Key::Tab, Key::ArrowRight].into_iter().cycle().take(64) {
+            if self.focused_on(test_id) {
+                return;
+            }
+            self.test.key(key, Modifiers::NONE);
+            self.settle();
+        }
+        panic!("the keyboard never reached {test_id}");
     }
 
     fn settle(&mut self) {

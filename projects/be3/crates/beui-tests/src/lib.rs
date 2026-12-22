@@ -775,6 +775,25 @@ fn FocusFixture() -> NodeId {
                     <Frame width=80.0 height=40.0 fill={INK} />
                 </Interactive>
             </List>
+            <Interactive press_focus=false>
+                <List direction={Direction::Horizontal} spacing=12.0>
+                    <Interactive
+                        @test_id="focus.tool"
+                        focusable=true
+                        on_focus_change={focus_on("tool")}
+                    >
+                        <Frame width=80.0 height=40.0 fill={BLUE} />
+                    </Interactive>
+                    <Interactive
+                        @test_id="focus.field"
+                        focusable=true
+                        on_text={|_: String| {}}
+                        on_focus_change={focus_on("field")}
+                    >
+                        <Frame width=80.0 height=40.0 fill={GREEN} />
+                    </Interactive>
+                </List>
+            </Interactive>
             <Text color={INK}>{report}</Text>
             <Text color={INK}>{asked_report}</Text>
         </List>

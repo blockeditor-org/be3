@@ -1,5 +1,4 @@
 use be_sdk_beui::BlockParent;
-use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::{BlockFilter, be_sdk_ui::BlockLabel};
@@ -176,7 +175,7 @@ pub(crate) fn format_actions(state: State) -> Vec<Action> {
 
 /// The format bar: a tool bar of the editor's dock, beside the text's bottom edge until it is moved
 /// (`DockBar`, projects/be3/guides/beui/docking.md). It stays while the text shows, rather than hiding when
-/// the text loses the keyboard. A press on it leaves the keyboard in the text.
+/// the text loses the keyboard.
 #[component]
 pub(crate) fn FormatBar(state: State, formats: Vec<Action>) -> NodeId {
     let keyboard = state.text.touch_mode();
@@ -195,23 +194,21 @@ pub(crate) fn FormatBar(state: State, formats: Vec<Action>) -> NodeId {
         }
     };
     view! {
-        <Interactive press_focus=false @test_id={"text.format"}>
-            <DockBarSurface spacing=TOOLBAR_SPACING>
-                <Frame @test_id={"text.format.grip"}>
-                    <DockBarGrip />
-                </Frame>
-                <Show value={keyboard}>
-                    <Button
-                        icon_only=true
-                        glyph=ICON_KEYBOARD_OFF
-                        label="Done"
-                        @test_id={"text.format.done"}
-                        on_click={|| set_focus(None)}
-                    />
-                </Show>
-                <Show value={markdown} then={move |_| controls()} />
-            </DockBarSurface>
-        </Interactive>
+        <DockBarSurface spacing=TOOLBAR_SPACING @test_id={"text.format"}>
+            <Frame @test_id={"text.format.grip"}>
+                <DockBarGrip />
+            </Frame>
+            <Show value={keyboard}>
+                <Button
+                    icon_only=true
+                    glyph=ICON_KEYBOARD_OFF
+                    label="Done"
+                    @test_id={"text.format.done"}
+                    on_click={|| set_focus(None)}
+                />
+            </Show>
+            <Show value={markdown} then={move |_| controls()} />
+        </DockBarSurface>
     }
 }
 

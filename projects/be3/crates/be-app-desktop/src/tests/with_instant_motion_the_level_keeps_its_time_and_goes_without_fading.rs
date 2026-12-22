@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::root::osd::OSD_DURATION;
+use be_sdk_beui::beui::styled::LEVEL_TOAST_DURATION;
 
 use super::*;
 
@@ -25,7 +25,7 @@ fn with_instant_motion_the_level_keeps_its_time_and_goes_without_fading() {
     fixture.settle();
     fixture
         .test
-        .advance(OSD_DURATION - Duration::from_millis(100));
+        .advance(LEVEL_TOAST_DURATION - Duration::from_millis(100));
     fixture.test.run();
     fixture.settle();
     assert!(
