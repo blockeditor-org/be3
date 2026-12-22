@@ -1482,7 +1482,6 @@ dependencies = [
  "be-block-keys",
  "be-wasm-schema",
  "libc",
- "rand 0.9.4",
  "serde",
  "sha2 0.10.9",
  "uuid",
@@ -2394,8 +2393,10 @@ name = "be-lib-web-push"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "hkdf 0.12.4",
  "p256 0.13.2",
  "ring",
+ "sha2 0.10.9",
  "zeroize",
 ]
 

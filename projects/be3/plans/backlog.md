@@ -55,13 +55,17 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
 
 ## 59. Audits
 
-- **Crypto as small and simple as it can be.** None of the block stack's cryptography
-  (be-block-keys, sealing, signed access, escrow, pairing) has been reviewed yet; it is made as
-  small and simple as it can be before it is frozen and properly reviewed, so this is ordinary
-  simplification work. Look for parallel ways to do one thing, hand-rolled constructions where a
-  standard one fits, keys used for two purposes and missing domain separation, and fix what is
-  unsafe along the way. Done when: findings fixed or written as backlog items, and
-  projects/be3/guides/blocks/keys.md current.
+- **An import's signature can pass for something its importer said.** An author signs an entry's
+  id and a hash (`be_block_protocol::log_signed`): for what they say, of the salt, the app's id
+  and the payload (`Said::hash`); for history they import, of `IMPORTED`, its place, the history's
+  length and the entry (`ExportedEntry::sealed`). Only the second hash covers which of the two it
+  is, so bytes signed as one can be read as the other. The first 32 bytes of an import's are then
+  the salt, and the app's id and its length fall in the exported entry's id, which whoever made
+  the file chose. So someone who gives an account an export to import, holds the new block's key
+  and has the server's help could show that import's entry as a message the importer wrote. Done
+  when: `Said::hash` covers `SAID` first, as what it seals does, a test shows an import's
+  signature verifies as nothing said, and projects/be3/guides/blocks/keys.md ("Signing what a
+  person writes") says so. Depends on: the user's word, since it changes what is signed.
 
 ## 60. Flaky host tests
 

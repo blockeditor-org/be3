@@ -258,18 +258,13 @@ impl BackupKey {
     /// `SEALED_MAGIC`, a random nonce, then the ciphertext, which authenticates the magic and
     /// the name, so an older snapshot renamed to look newer opens nothing.
     fn seal(&self, name: &str, plain: &[u8]) -> Vec<u8> {
-        let nonce = aead::random_nonce();
-        let ciphertext = aead::seal(&self.0, &nonce, &associated(name), plain);
-        [SEALED_MAGIC, &nonce, &ciphertext].concat()
+        let sealed = aead::seal(&self.0, &aead::random_nonce(), &associated(name), plain);
+        [SEALED_MAGIC, &sealed].concat()
     }
 
     fn open(&self, name: &str, sealed: &[u8]) -> Result<Vec<u8>, BackupError> {
         let rest = sealed.strip_prefix(SEALED_MAGIC).ok_or(BackupError::Key)?;
-        let (nonce, ciphertext) = rest
-            .split_at_checked(aead::NONCE_LEN)
-            .ok_or(BackupError::Key)?;
-        let nonce: aead::Nonce = nonce.try_into().map_err(|_| BackupError::Key)?;
-        aead::open(&self.0, &nonce, &associated(name), ciphertext).map_err(|_| BackupError::Key)
+        aead::open(&self.0, &associated(name), rest).map_err(|_| BackupError::Key)
     }
 }
 

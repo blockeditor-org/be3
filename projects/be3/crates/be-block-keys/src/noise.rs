@@ -66,7 +66,7 @@ impl Cipher {
             Cipher::XChaChaPoly => {
                 let mut nonce = [0u8; aead::NONCE_LEN];
                 nonce[..8].copy_from_slice(&counter.to_le_bytes());
-                aead::seal(key, &nonce, associated, plain)
+                aead::encrypt(key, &nonce, associated, plain)
             }
             #[cfg(test)]
             Cipher::ChaChaPoly => {
@@ -97,7 +97,7 @@ impl Cipher {
             Cipher::XChaChaPoly => {
                 let mut nonce = [0u8; aead::NONCE_LEN];
                 nonce[..8].copy_from_slice(&counter.to_le_bytes());
-                aead::open(key, &nonce, associated, sealed).map_err(|_| KeyError::Corrupt)
+                aead::decrypt(key, &nonce, associated, sealed).map_err(|_| KeyError::Corrupt)
             }
             #[cfg(test)]
             Cipher::ChaChaPoly => {

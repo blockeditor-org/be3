@@ -1,6 +1,5 @@
 use be_block_keys::aead;
 use be_wasm_schema::{Decode, Encode};
-use rand::TryRngCore;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -22,7 +21,6 @@ use crate::{
     store::ObjectStore,
 };
 
-pub const NONCE_LEN: usize = aead::NONCE_LEN;
 pub const TAG: &[u8; 4] = b"be3K";
 const HEADER_LEN: usize = TAG.len() + 16;
 const GROUP_MINIMUM: usize = 4;
@@ -34,11 +32,7 @@ pub struct ContentKey([u8; 32]);
 
 impl ContentKey {
     pub fn random() -> Self {
-        let mut bytes = [0u8; 32];
-        rand::rngs::OsRng
-            .try_fill_bytes(&mut bytes)
-            .expect("the operating system has entropy");
-        Self(bytes)
+        Self(be_block_keys::random())
     }
 
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
@@ -59,26 +53,12 @@ impl ContentKey {
             true => aead::derived_nonce(self.as_bytes(), block.as_bytes(), plain),
             false => aead::random_nonce(),
         };
-        let mut sealed = Vec::with_capacity(HEADER_LEN + NONCE_LEN + plain.len() + 16);
-        sealed.extend_from_slice(TAG);
-        sealed.extend_from_slice(id.as_bytes());
-        sealed.extend_from_slice(&nonce);
-        sealed.extend_from_slice(&aead::seal(
-            self.as_bytes(),
-            &nonce,
-            &associated(id, block),
-            plain,
-        ));
-        sealed
+        let body = aead::seal(self.as_bytes(), &nonce, &associated(id, block), plain);
+        [&TAG[..], id.as_bytes(), &body].concat()
     }
 
     fn open_body(&self, id: Uuid, block: Uuid, body: &[u8]) -> Result<Vec<u8>, StoreError> {
-        let (nonce, ciphertext) = body
-            .split_at_checked(NONCE_LEN)
-            .ok_or(StoreError::Corrupt)?;
-        let nonce: aead::Nonce = nonce.try_into().map_err(|_| StoreError::Corrupt)?;
-        aead::open(self.as_bytes(), &nonce, &associated(id, block), ciphertext)
-            .map_err(|_| StoreError::Corrupt)
+        aead::open(self.as_bytes(), &associated(id, block), body).map_err(|_| StoreError::Corrupt)
     }
 }
 

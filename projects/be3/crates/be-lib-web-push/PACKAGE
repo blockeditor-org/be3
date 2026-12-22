@@ -17,8 +17,10 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -31,8 +33,10 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -45,8 +49,10 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -59,8 +65,10 @@ write_package_value("rust.crate", {
         "linux-x86_64-html": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -71,8 +79,10 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -85,8 +95,10 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -99,8 +111,10 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -111,8 +125,10 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},
@@ -125,8 +141,10 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//third-party/rust:hkdf-0.12.4",
                 "//third-party/rust:p256-0.13.2",
                 "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:zeroize-1.9.0",
             ],
             "examples": {},

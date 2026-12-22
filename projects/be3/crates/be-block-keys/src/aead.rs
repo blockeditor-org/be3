@@ -20,9 +20,20 @@ pub type Nonce = [u8; NONCE_LEN];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Unopened;
 
-/// `plain` sealed under `key` with `nonce`, authenticating `associated` too: the ciphertext and
-/// its tag, without the nonce, which the caller keeps beside it.
+/// `plain` sealed under `key` with `nonce`, authenticating `associated` too: the nonce, then the
+/// ciphertext and its tag.
 pub fn seal(key: &[u8; 32], nonce: &Nonce, associated: &[u8], plain: &[u8]) -> Vec<u8> {
+    [&nonce[..], &encrypt(key, nonce, associated, plain)].concat()
+}
+
+/// Opens what `seal` made with the same key and associated data.
+pub fn open(key: &[u8; 32], associated: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Unopened> {
+    let (nonce, ciphertext) = sealed.split_first_chunk().ok_or(Unopened)?;
+    decrypt(key, nonce, associated, ciphertext)
+}
+
+/// `seal` without the nonce, for a channel whose two sides count it (`crate::noise`).
+pub(crate) fn encrypt(key: &[u8; 32], nonce: &Nonce, associated: &[u8], plain: &[u8]) -> Vec<u8> {
     XChaCha20Poly1305::new(key.into())
         .encrypt(
             XNonce::from_slice(nonce),
@@ -34,8 +45,8 @@ pub fn seal(key: &[u8; 32], nonce: &Nonce, associated: &[u8], plain: &[u8]) -> V
         .expect("xchacha20poly1305 never fails on a valid key and nonce")
 }
 
-/// Opens what `seal` made with the same key, nonce and associated data.
-pub fn open(
+/// Opens what `encrypt` made with the same key, nonce and associated data.
+pub(crate) fn decrypt(
     key: &[u8; 32],
     nonce: &Nonce,
     associated: &[u8],
