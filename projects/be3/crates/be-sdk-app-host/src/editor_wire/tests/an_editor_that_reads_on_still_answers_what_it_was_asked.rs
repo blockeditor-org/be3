@@ -17,11 +17,9 @@ fn an_editor_that_reads_on_still_answers_what_it_was_asked() {
 
     editing.happens(EditorEvent::CommitCreation);
     assert!(editing.asks().is_empty());
-    let watch = Rc::downgrade(&editing.watch);
-    editing.watch = editing
-        .holding
-        .under(|| Rc::new(EditorEventsWatch::new()));
-    assert!(watch.upgrade().is_none());
+    let watch = editing.watch.take().expect("the editor reads what happens");
+    assert_eq!(Rc::strong_count(&watch), 1);
+    drop(watch);
     assert_eq!(
         editing.answers(),
         [EditorAnswer::Created(Err(be_sdk_api::Failure::Unavailable))]
