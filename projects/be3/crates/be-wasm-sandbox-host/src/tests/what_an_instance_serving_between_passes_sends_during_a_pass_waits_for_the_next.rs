@@ -1,6 +1,6 @@
 use super::*;
 
-/// What an instance served between passes (`config.between-passes`, the block stack's) sends while its host holds it waits in the server, its guest's `next` unanswered,
+/// What an instance served between passes (`Config::between_passes`, the block stack's) sends while its host holds it waits in the server, its guest's `next` unanswered,
 /// until the guest's next pass starts (`Server::pass_starts`), however soon it came.
 #[test]
 fn what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next() {

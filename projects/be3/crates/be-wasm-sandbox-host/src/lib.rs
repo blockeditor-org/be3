@@ -207,6 +207,10 @@ impl Holds {
 pub type Platform =
     Arc<dyn Fn(&str, u64, bool) -> Option<be_wasm_host::capabilities::MakeInterface> + Send + Sync>;
 
+/// The most bytes of an instance's frames one `next` answers, but for a longer frame alone: far
+/// under the longest frame that crosses to a guest (be-wasm-canonical's `LONGEST`).
+const NEXT_BYTES: usize = 64 << 20;
+
 /// Why timers, files and the display are not granted to an instance that runs, nor taken back:
 /// they are its clock, its WASI preopens and its device, set up as it starts.
 const GRANTED_AS_IT_STARTS: &str =
@@ -243,7 +247,7 @@ struct Served {
     pure: bool,
     /// What it holds, granted at spawn or since.
     holds: Holds,
-    /// Whether it serves the guest rather than draws for it (`config.between-passes`): what it
+    /// Whether it serves the guest rather than draws for it (`Config::between_passes`): what it
     /// sends the guest takes in only as a pass of the guest's starts while `holding`.
     between_passes: bool,
     received: Vec<Vec<u8>>,
@@ -255,6 +259,18 @@ struct Served {
 }
 
 impl Served {
+    /// The frames it sent that its spawner's `next` is answered now: what is past `NEXT_BYTES`
+    /// waits for the `next` after, as all of it is one frame to the spawner.
+    fn take_received(&mut self) -> Vec<Vec<u8>> {
+        let mut bytes = 0;
+        let within = self.received.iter().take_while(|frame| {
+            bytes += frame.len();
+            bytes <= NEXT_BYTES
+        });
+        let count = within.count().max(1);
+        self.received.drain(..count).collect()
+    }
+
     /// How many instances and how many bytes of memory it takes of its spawner's, its own and
     /// what it may have (`SandboxGrant`), while it runs.
     fn takes(&self) -> (u32, u64) {
@@ -303,7 +319,7 @@ impl Server {
         &self.holds.host
     }
 
-    /// A pass of the guest's starts: what the instances serving between passes (`config.between-passes`) sent before
+    /// A pass of the guest's starts: what the instances serving between passes (`Config::between_passes`) sent before
     /// it is answered now, and, while `hold`, what they send from now on waits for the next
     /// pass, so which pass takes it in does not depend on how fast their threads ran. Whether it
     /// answered anything, which the guest takes in only once stepped.
@@ -353,7 +369,7 @@ impl Server {
     }
 
     /// When each sleep of the instances that serve the guest between its passes
-    /// (`config.between-passes`) falls due, soonest first, as `pending_sleeps`: what they have
+    /// (`Config::between_passes`) falls due, soonest first, as `pending_sleeps`: what they have
     /// next to do on the clock.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pending_sleeps_between_passes(&self) -> Vec<std::time::Instant> {
@@ -1284,7 +1300,7 @@ impl Server {
             let held = self.holding && served.between_passes;
             let answer = match &served.instance {
                 _ if served.next.is_none() || held => continue,
-                _ if !served.received.is_empty() => Ok(std::mem::take(&mut served.received)),
+                _ if !served.received.is_empty() => Ok(served.take_received()),
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
             };
