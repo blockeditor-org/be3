@@ -1,0 +1,12 @@
+#!/bin/sh
+#
+# Brings projects/be3/interfaces.lock and every be3 crate's schema.lock up to date with the
+# source, as ./scripts/verify does, and changes nothing else: run it after changing a type that
+# derives Schema or an #[interface], so tests before the next verify number them as it will.
+#
+# Usage:
+#   ./projects/be3/scripts/locks [--check]
+set -eu
+
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+exec "$root/scripts/buck" run //projects/be3/crates/be-tool-fix-rust-source:bin -- --locks "$@" "$root"
