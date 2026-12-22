@@ -571,19 +571,6 @@ impl Document {
         }
     }
 
-    pub fn scroll_overscroll(&self, scroll: NodeId) -> f32 {
-        self.first_offset_within(scroll).map_or(0.0, |offset| {
-            let node = self.arena.get_as::<OffsetNode>(offset);
-            node.position.map_or(0.0, |position| {
-                ScrollPosition {
-                    offset: node.offset,
-                    ..position
-                }
-                .overscroll()
-            })
-        })
-    }
-
     pub fn set_offset_on_change(
         &mut self,
         offset: NodeOf<OffsetNode>,

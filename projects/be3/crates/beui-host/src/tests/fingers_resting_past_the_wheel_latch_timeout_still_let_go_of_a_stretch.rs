@@ -10,11 +10,12 @@ fn fingers_resting_past_the_wheel_latch_timeout_still_let_go_of_a_stretch() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <PlainScroll @node_ref=&scroll>
+                    <styled::Scroll @node_ref=&scroll>
+                        <Frame @test_id="first" />
                         <ForEach value={indices(300)}>|index: usize|
                             <LabelledButton label={format!("Row {index}")} on_click={|| {}} />
                         </ForEach>
-                    </PlainScroll>
+                    </styled::Scroll>
                 </ListItem>
             </List>
         }
@@ -30,7 +31,7 @@ fn fingers_resting_past_the_wheel_latch_timeout_still_let_go_of_a_stretch() {
         harness.frame(vec![Input::Scroll(ScrollDelta::Pixels(vec2(0.0, 15.0)))]);
     }
     assert!(
-        harness.document().scroll_overscroll(scroll) < -1.0,
+        banded(&harness, scroll) < -1.0,
         "the fingers stretch it past its start"
     );
     harness.advance(WHEEL_LATCH_TIMEOUT * 2);
@@ -42,7 +43,7 @@ fn fingers_resting_past_the_wheel_latch_timeout_still_let_go_of_a_stretch() {
         harness.frame(Vec::new());
     }
     assert_eq!(
-        harness.document().scroll_overscroll(scroll),
+        banded(&harness, scroll),
         0.0,
         "lifted, however long they rested, the fingers let it spring back"
     );

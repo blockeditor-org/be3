@@ -12,7 +12,7 @@ use crate::drag_board::drag_board;
 use crate::gestures::{self, AUTOSCROLL_DEAD_ZONE};
 use crate::wheel_latch::WheelLatch;
 use be_lib_motion::Spring;
-use be_lib_motion::rubber_band::{MINIMUM_VELOCITY, bounce, rubber_band, spring_back};
+use be_lib_motion::rubber_band::{MINIMUM_VELOCITY, spring_back};
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::EdgeScroller;
 use beui_view::escape::beui_html::{
@@ -35,8 +35,8 @@ use beui_view::types::{
 use beui_view::types::{Direction, FingerClaim, ScrollPosition};
 use beui_view::{CORE, Core};
 
-/// How a scroll pulled past an end springs back, and settles on a stop: near critical, with the
-/// fling's friction and the band's give part of how it moves.
+/// How a scroll settles on a stop: near critical, at the speed a gesture let it go at. It moves
+/// the offset itself, so it is the scroll's and not a face's.
 const SPRING: Spring = Spring {
     stiffness: 180.0,
     damping: 26.832_815,
@@ -77,6 +77,8 @@ pub(crate) struct ScrollRoot {
     origin: Signal<Option<Pos2>>,
     /// The bar, once one is placed.
     pub(crate) bar: Registered<NodeRef>,
+    /// How far past an end it is pulled.
+    pub(crate) pull: Memo<f32>,
     /// Whether a mouse is over the edge the bar lies along.
     pub(crate) near: Signal<bool>,
     wheel: StoredCell<Callback<WheelInput, bool>>,
@@ -120,10 +122,15 @@ impl ScrollRoot {
 struct Watch {
     coasting: bool,
     moving: bool,
+    pull: f32,
+    let_go: Option<f32>,
 }
 
 struct Momentum {
-    stretch: f32,
+    /// How far past an end it was pulled, in points: before the start negative.
+    pull: f32,
+    /// The speed the pull was let go at, once it is the face's to bring back.
+    let_go: Option<f32>,
     drag: Option<f32>,
     dragging: bool,
     velocity: f32,
@@ -145,7 +152,8 @@ struct Momentum {
 impl Momentum {
     fn new() -> Self {
         Self {
-            stretch: 0.0,
+            pull: 0.0,
+            let_go: None,
             drag: None,
             dragging: false,
             velocity: 0.0,
@@ -160,15 +168,19 @@ impl Momentum {
     }
 
     fn moving(&self) -> bool {
-        self.stretch != 0.0
-            || self.velocity != 0.0
+        self.pull != 0.0 || self.runs()
+    }
+
+    /// Whether the scroll moves it itself, rather than a finger or what brings its pull back.
+    fn runs(&self) -> bool {
+        self.velocity != 0.0
             || self.fling.is_some()
             || self.snap.is_some()
             || self.autoscroll != 0.0
     }
 
     fn flinging(&self) -> bool {
-        self.fling.is_some() && self.stretch == 0.0 && self.drag.is_none()
+        self.fling.is_some() && self.pull == 0.0 && self.drag.is_none()
     }
 
     /// What effects watch of it: whether it coasts, and whether it moves at all.
@@ -176,11 +188,13 @@ impl Momentum {
         Watch {
             coasting: self.coasting(),
             moving: self.moving(),
+            pull: self.pull,
+            let_go: self.let_go,
         }
     }
 
     fn coasting(&self) -> bool {
-        (self.fling.is_some() || (self.snap.is_some() && !self.asked) || self.stretch != 0.0)
+        (self.fling.is_some() || (self.snap.is_some() && !self.asked) || self.pull != 0.0)
             && self.drag.is_none()
     }
 
@@ -228,7 +242,8 @@ impl Momentum {
     }
 
     fn rest(&mut self) {
-        self.stretch = 0.0;
+        self.pull = 0.0;
+        self.let_go = None;
         self.drag = None;
         self.velocity = 0.0;
         self.fling = None;
@@ -239,18 +254,19 @@ impl Momentum {
     }
 
     fn grab(&mut self, position: &ScrollPosition) {
-        self.drag = Some(position.offset + self.stretch);
+        self.drag = Some(position.offset + self.pull);
+        self.let_go = None;
         self.velocity = 0.0;
         self.fling = None;
         self.snap = None;
         self.asked = false;
     }
 
-    fn drag(&mut self, position: &mut ScrollPosition, delta: f32, banding: bool) {
+    fn drag(&mut self, position: &mut ScrollPosition, delta: f32, pulls: bool) {
         let raw = self.drag.unwrap_or(position.offset) - delta;
         position.offset = raw.clamp(0.0, position.max_offset());
-        self.drag = Some(if banding { raw } else { position.offset });
-        self.stretch = match banding {
+        self.drag = Some(if pulls { raw } else { position.offset });
+        self.pull = match pulls {
             true => raw - position.offset,
             false => 0.0,
         };
@@ -261,9 +277,25 @@ impl Momentum {
         self.drag = None;
         self.asked = false;
         self.velocity = velocity;
-        if self.stretch == 0.0 {
+        if self.pull == 0.0 {
             self.coast(position);
+            return;
         }
+        // Thrown back in hard enough to pass the end, it flings through it and on; else what
+        // was pulled is the face's to bring back.
+        self.fling = Fling::new(velocity).filter(|fling| {
+            velocity * self.pull < 0.0 && fling.distance().abs() >= self.pull.abs()
+        });
+        if self.fling.is_none() {
+            self.let_go();
+        }
+    }
+
+    /// Leaves the pull to the face, at the speed it has: the scroll itself does nothing until
+    /// it is back.
+    fn let_go(&mut self) {
+        self.let_go = Some(std::mem::take(&mut self.velocity));
+        self.fling = None;
     }
 
     /// Coasts on from `position`: towards the snap stop the coast would land nearest, given
@@ -280,7 +312,7 @@ impl Momentum {
         self.velocity = self.fling.map_or(0.0, |fling| fling.velocity());
     }
 
-    fn animate(&mut self, position: &mut ScrollPosition, elapsed: f32, banding: bool) {
+    fn animate(&mut self, position: &mut ScrollPosition, elapsed: f32, pulls: bool) {
         if elapsed <= 0.0 {
             return;
         }
@@ -289,17 +321,6 @@ impl Momentum {
             position.offset = raw.clamp(0.0, position.max_offset());
             if raw != position.offset {
                 self.autoscroll = 0.0;
-            }
-            return;
-        }
-        if self.stretch != 0.0 {
-            let back = bounce(&mut self.stretch, &mut self.velocity, elapsed, SPRING);
-            if self.stretch == 0.0 {
-                self.velocity = back;
-                self.coast(position);
-                if self.snap.is_some() {
-                    self.reached = self.snap;
-                }
             }
             return;
         }
@@ -323,7 +344,8 @@ impl Momentum {
             return;
         };
         let from = position.offset;
-        let raw = position.offset + fling.advance(elapsed);
+        let pulled = std::mem::take(&mut self.pull);
+        let raw = position.offset + pulled + fling.advance(elapsed);
         self.velocity = fling.velocity();
         if fling.done() {
             self.fling = None;
@@ -350,12 +372,26 @@ impl Momentum {
             return;
         }
         position.offset = raw.clamp(0.0, position.max_offset());
-        if raw != position.offset {
-            self.fling = None;
-            match banding {
-                true => self.stretch = raw - position.offset,
-                false => self.velocity = 0.0,
+        let past = raw - position.offset;
+        if past == 0.0 {
+            if pulled != 0.0 {
+                self.coast(position);
+                self.reached = self.snap;
             }
+            return;
+        }
+        if past * pulled > 0.0 && past * self.velocity < 0.0 {
+            // Still on its way back in.
+            self.pull = past;
+            return;
+        }
+        self.fling = None;
+        match pulls {
+            true => {
+                self.pull = past;
+                self.let_go();
+            }
+            false => self.velocity = 0.0,
         }
     }
 }
@@ -473,7 +509,7 @@ fn autoscroll_speed(distance: f32) -> f32 {
     distance.signum() * (beyond * AUTOSCROLL_GAIN + beyond * beyond * AUTOSCROLL_ACCELERATION)
 }
 
-fn rubber_banding() -> bool {
+fn animates() -> bool {
     motion().animates()
 }
 
@@ -502,7 +538,9 @@ struct Motion {
     /// The wheel gesture latched to it, while one is (`None` for a browser's scroll, which
     /// latches its own).
     latch: Option<WheelLatch>,
-    /// The offset it last drove the scroll to, without its stretch.
+    /// The [`ScrollOverscroll`] placed in it.
+    overscroll: Registered<()>,
+    /// The offset it last drove the scroll to.
     driven: Cell<f32>,
 }
 
@@ -522,12 +560,42 @@ impl Motion {
         })
     }
 
-    fn publish(&self, momentum: &Momentum, position: &ScrollPosition, offset: f32) {
+    /// Whether it can be pulled past an end: with something placed to show it, and motion.
+    fn overscrolls(&self) -> bool {
+        animates() && untrack(|| self.overscroll.any())
+    }
+
+    /// Where the face has brought back the pull it was left, until a finger takes it again. Back
+    /// at 0 the scroll settles on a stop, given any.
+    fn bring_back(&self, pull: f32) {
+        let Ok(mut momentum) = self.momentum.try_borrow_mut() else {
+            return;
+        };
+        if momentum.let_go.is_none() {
+            return;
+        }
+        momentum.pull = pull;
+        if pull != 0.0 {
+            return;
+        }
+        momentum.let_go = None;
+        if let Some(position) = self.placed() {
+            momentum.coast(&position);
+            self.animate(&mut momentum);
+        }
+        let chosen = momentum.snap;
+        drop(momentum);
+        if let Some(stop) = chosen {
+            self.on_snap.call(stop);
+        }
+    }
+
+    fn publish(&self, offset: f32) {
         let Some(node) = self.node.get() else {
             return;
         };
         self.driven.set(offset);
-        node.drive_offset(offset + rubber_band(momentum.stretch, position.viewport));
+        node.drive_offset(offset);
     }
 
     fn settle(&self, position: ScrollPosition) -> bool {
@@ -537,7 +605,7 @@ impl Motion {
         let Ok(momentum) = self.momentum.try_borrow() else {
             return false;
         };
-        let stray = position.overscroll() != 0.0 && momentum.drag.is_none() && !momentum.moving();
+        let stray = position.overscroll() != 0.0 && momentum.drag.is_none() && !momentum.runs();
         if stray {
             node.drive_offset(position.clamped());
         }
@@ -553,7 +621,7 @@ impl Motion {
         if momentum.snap.is_some()
             && !momentum.asked
             && momentum.drag.is_none()
-            && momentum.stretch == 0.0
+            && momentum.pull == 0.0
             && let Some(position) = self.placed()
         {
             momentum.velocity = 0.0;
@@ -601,17 +669,17 @@ impl Motion {
         if let Some(animation) = self.animation.get() {
             animation.stop();
         }
-        if gesture.held && rubber_banding() {
+        if gesture.held && animates() {
             if momentum.drag.is_none() {
                 momentum.grab(&position);
             }
-            momentum.drag(&mut position, wheel, true);
-            self.publish(&momentum, &position, position.offset);
+            momentum.drag(&mut position, wheel, self.overscrolls());
+            self.publish(position.offset);
             return;
         }
         if momentum.drag.is_some() && !momentum.dragging {
             self.release(&mut momentum, -fling, &position);
-            self.publish(&momentum, &position, position.offset);
+            self.publish(position.offset);
             self.animate(&mut momentum);
             return;
         }
@@ -650,8 +718,8 @@ impl Motion {
             }
             offset = offset.max(last);
         }
-        self.publish(&momentum, &position, offset);
-        if fling != 0.0 && rubber_banding() {
+        self.publish(offset);
+        if fling != 0.0 && animates() {
             let moved = ScrollPosition { offset, ..position };
             self.release(&mut momentum, -fling, &moved);
             momentum.floor = last;
@@ -680,7 +748,7 @@ impl Motion {
         }
         let dragged = self.axis().main(gesture.delta);
         if dragged != 0.0 {
-            momentum.drag(&mut position, dragged, rubber_banding());
+            momentum.drag(&mut position, dragged, self.overscrolls());
         }
         if gesture.ended {
             // Without motion the velocity still chooses a stop, but carries nothing on.
@@ -689,7 +757,7 @@ impl Motion {
         } else if gesture.cancelled {
             self.release(&mut momentum, 0.0, &position);
         }
-        self.publish(&momentum, &position, position.offset);
+        self.publish(position.offset);
         if gesture.ended || gesture.cancelled {
             self.animate(&mut momentum);
         }
@@ -704,11 +772,11 @@ impl Motion {
             momentum.autoscroll = 0.0;
             return;
         }
-        if momentum.stretch != 0.0
+        if momentum.pull != 0.0
             && let Some(position) = self.placed()
         {
             momentum.rest();
-            self.publish(&momentum, &position, position.offset);
+            self.publish(position.offset);
         }
         momentum.drag = None;
         momentum.velocity = 0.0;
@@ -722,8 +790,11 @@ impl Motion {
     /// Lets go at `velocity` from `position`, settling on a snap stop if the scroll has any.
     fn release(&self, momentum: &mut Momentum, velocity: f32, position: &ScrollPosition) {
         self.take_snaps(momentum);
+        if !self.overscrolls() {
+            momentum.pull = 0.0;
+        }
         momentum.release(velocity, position);
-        if !rubber_banding() && momentum.snap.is_none() {
+        if !animates() && momentum.snap.is_none() {
             momentum.fling = None;
             momentum.velocity = 0.0;
         }
@@ -743,7 +814,7 @@ impl Motion {
         }
     }
 
-    /// Settles on `offset` as on a snap stop, starting at `velocity`: on the overscroll spring,
+    /// Settles on `offset` as on a snap stop, starting at `velocity`: on its spring,
     /// or at once without motion.
     fn settle_to(&self, offset: f32, velocity: f32) {
         if self.placed().is_none() {
@@ -759,20 +830,20 @@ impl Motion {
     }
 
     fn animate(&self, momentum: &mut Momentum) {
-        if !rubber_banding() {
+        if !animates() {
             // Without motion a scroll settling on a stop goes straight there.
             if let Some(stop) = momentum.snap.take()
                 && let Some(position) = self.placed()
             {
                 momentum.velocity = 0.0;
-                self.publish(momentum, &position, stop.clamp(0.0, position.max_offset()));
+                self.publish(stop.clamp(0.0, position.max_offset()));
             }
             return;
         }
         let Some(animation) = self.animation.get() else {
             return;
         };
-        if momentum.moving() {
+        if momentum.runs() {
             animation.start();
         }
     }
@@ -786,7 +857,7 @@ impl Motion {
             *hold += by;
         }
         let offset = (position.offset + by).clamp(0.0, position.max_offset());
-        self.publish(&momentum, &position, offset);
+        self.publish(offset);
     }
 
     fn scroll_to(&self, offset: f32) {
@@ -795,11 +866,7 @@ impl Motion {
         };
         let mut momentum = self.momentum.borrow_mut();
         momentum.rest();
-        self.publish(
-            &momentum,
-            &position,
-            offset.clamp(0.0, position.max_offset()),
-        );
+        self.publish(offset.clamp(0.0, position.max_offset()));
     }
 
     fn to_end(&self) {
@@ -844,7 +911,7 @@ impl Motion {
         if press.pressed {
             let mut momentum = self.momentum.borrow_mut();
             momentum.rest();
-            self.publish(&momentum, &position, offset);
+            self.publish(offset);
         }
         true
     }
@@ -885,7 +952,7 @@ impl Motion {
         let from = self.driven.get();
         let goes_on = momentum.asked
             && momentum.drag.is_none()
-            && momentum.stretch == 0.0
+            && momentum.pull == 0.0
             && momentum
                 .snap
                 .zip(self.placed())
@@ -904,13 +971,16 @@ impl Motion {
             return;
         };
         let mut momentum = self.momentum.borrow_mut();
-        let autoscroll = momentum.autoscroll;
+        let (autoscroll, pull, let_go) = (momentum.autoscroll, momentum.pull, momentum.let_go);
         let settled = momentum.snap.map_or(position.offset, |stop| {
             stop.clamp(0.0, position.max_offset())
         });
         momentum.rest();
         momentum.autoscroll = autoscroll;
-        self.publish(&momentum, &position, settled);
+        if let_go.is_some() {
+            (momentum.pull, momentum.let_go) = (pull, let_go);
+        }
+        self.publish(settled);
     }
 
     fn step(&self, elapsed: f32) -> Option<Duration> {
@@ -923,13 +993,13 @@ impl Motion {
             return Some(Duration::ZERO);
         }
         momentum.drag = None;
-        if !momentum.moving() {
+        if !momentum.runs() {
             return None;
         }
         let mut position = self.placed()?;
-        momentum.animate(&mut position, elapsed, rubber_banding());
-        self.publish(&momentum, &position, position.offset);
-        let moving = momentum.moving();
+        momentum.animate(&mut position, elapsed, self.overscrolls());
+        self.publish(position.offset);
+        let moving = momentum.runs();
         let reached = momentum.reached.take();
         drop(momentum);
         if let Some(stop) = reached {
@@ -939,15 +1009,15 @@ impl Motion {
     }
 }
 
-/// The root of a scroll along `direction` with wheel, touch drag, arrow keys, momentum and
-/// rubber banding, over a base `Offset`. It lays out nothing itself: its parts, placed among
-/// what it builds, are a [`ScrollViewport`] around what scrolls and, for a scroll that shows
+/// The root of a scroll along `direction` with wheel, touch drag, arrow keys and
+/// momentum, over a base `Offset`. It lays out nothing itself: its parts, placed among
+/// what it builds, are a [`ScrollViewport`] around what scrolls with a [`ScrollOverscroll`] in it and, for a scroll that shows
 /// them, a [`Scrollbar`](crate::Scrollbar) with its thumb and a [`ScrollMarker`].
 ///
 /// A gesture that starts with the scroll already at its edge that way is turned
 /// down so an enclosing scroll takes it; the choice is made once per gesture, so
-/// a fling into the band never moves the outer scroll mid-gesture. Unclaimed input
-/// is taken even at the edge, so the outermost scroll still bands.
+/// a fling past the end never moves the outer scroll mid-gesture. Unclaimed input
+/// is taken even at the edge, so the outermost scroll can still be pulled.
 ///
 /// `fit` makes it as long as its content, up to what it is given; a `Frame` with
 /// a maximum around a scroll does not, since such a frame fills up to its maximum.
@@ -1013,6 +1083,7 @@ pub fn Scroll(
         autoscrolling: Cell::default(),
         autoscrolled: Cell::new(now()),
         latch: (!browser).then(WheelLatch::new),
+        overscroll: Registered::new(),
         driven: Cell::new(0.0),
     });
     api.fill(ScrollApi(motion));
@@ -1032,6 +1103,7 @@ pub fn Scroll(
         focused,
         origin: create_signal(None),
         bar: Registered::new(),
+        pull: create_memo(move || motion.with(|motion| motion.momentum.flag().get().pull)),
         near: create_signal(false),
         wheel: StoredCell::new(Callback::empty()),
     });
@@ -1058,6 +1130,66 @@ pub fn ScrollViewport(children: Child) -> NodeId {
             <Scrolling root>{children}</Scrolling>
         },
     }
+}
+
+/// What a [`ScrollOverscroll`] tells its face.
+#[derive(Clone, Copy)]
+pub struct OverscrollHandle {
+    /// Whether the scroll is ever pulled: false where the browser scrolls, whose own effect
+    /// shows.
+    pub pulls: bool,
+    /// How far past an end the scroll is pulled, in points as the finger moved: negative before
+    /// the start.
+    pub pull: Memo<f32>,
+    /// The speed the pull was let go at, in points a second, from then until it is back at 0;
+    /// `None` while a finger holds it and at rest.
+    pub let_go: Memo<Option<f32>>,
+    /// Told the pull as the face brings it back, to 0. Nothing changes while a finger holds it.
+    pub bring_back: Callback<f32>,
+    /// How long the scroll shows of what it holds.
+    pub viewport: Memo<f32>,
+    pub direction: Prop<Direction>,
+}
+
+/// What shows that its [`Scroll`] is pulled past an end, placed in the [`ScrollViewport`] around
+/// what scrolls. The offset stays within its ends; the face draws the pull (moving, stretching or
+/// lighting what scrolls, in paint alone) and, once let go, brings it back to 0 however it likes.
+/// A finger taking hold again goes on from where the pull is then. Without one a scroll stops at
+/// its ends, as it does without motion.
+#[component]
+pub fn ScrollOverscroll(#[prop(children)] face: Render<OverscrollHandle, NodeId>) -> NodeId {
+    let ScrollRoot {
+        motion,
+        position,
+        direction,
+        browser,
+        pull,
+        ..
+    } = ScrollRoot::of("ScrollOverscroll");
+    motion.with(|motion| motion.overscroll.add(()));
+    let bring_back = Callback::new(move |pull: f32| {
+        if let Some(motion) = motion.try_value() {
+            motion.bring_back(pull);
+        }
+    });
+    on_cleanup(move || {
+        // With nothing left to bring it back, it is back.
+        if let Some(motion) = motion.try_value()
+            && let Ok(mut momentum) = motion.momentum.try_borrow_mut()
+            && momentum.let_go.take().is_some()
+        {
+            momentum.pull = 0.0;
+        }
+    });
+    let watched = motion.with(|motion| motion.momentum.flag());
+    face.call(OverscrollHandle {
+        pulls: !browser,
+        pull,
+        let_go: create_memo(move || watched.get().let_go),
+        bring_back,
+        viewport: create_memo(move || position.get().viewport),
+        direction,
+    })
 }
 
 /// Shown where a middle-button autoscroll of its [`Scroll`] started, while it runs. Nothing
@@ -1596,7 +1728,7 @@ impl ScrollApi {
     }
 
     /// Moves to `offset` as it settles on a snap stop, starting at `velocity` (offsets a
-    /// second, what a gesture let it go at): on the overscroll spring, or at once without
+    /// second, what a gesture let it go at): on its spring, or at once without
     /// motion; the browser's own scroll (on the HTML core, without stops) goes at once.
     pub fn settle_to(&self, offset: f32, velocity: f32) {
         if let Some(motion) = self.0.try_value() {

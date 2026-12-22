@@ -31,6 +31,8 @@ pub struct ScrollbarHandle {
     /// lies past it.
     pub position: Memo<ScrollPosition>,
     pub direction: Prop<Direction>,
+    /// How far past an end the scroll is pulled (`OverscrollHandle::pull`).
+    pub pull: Memo<f32>,
     /// How much of it shows, from 0 to 1: it fades out once the scroll rests.
     pub visibility: ReadSignal<f32>,
     /// Whether a mouse is over the thumb.
@@ -47,25 +49,8 @@ struct Bar {
     direction: Prop<Direction>,
 }
 
-fn thumb_length(position: ScrollPosition) -> f32 {
-    let length = resting_length(position);
-    if position.overscroll() == 0.0 || position.viewport <= 0.0 {
-        return length;
-    }
-    let squish = position.viewport / (position.viewport + position.overscroll().abs());
-    (length * squish).max(MINIMUM_THUMB.min(length) * 0.5)
-}
-
-/// Where the thumb starts, as a fraction of the track. Painting and hit testing
-/// both use this and [`thumb_length`], so what is drawn and what is pressed cannot
-/// drift apart.
+/// Where the thumb starts, as a fraction of the track.
 fn thumb_start(position: ScrollPosition) -> f32 {
-    if position.overscroll() > 0.0 {
-        return 1.0 - thumb_length(position);
-    }
-    if position.overscroll() < 0.0 {
-        return 0.0;
-    }
     thumb_travel(position) * progress(position)
 }
 
@@ -103,7 +88,7 @@ pub fn ScrollThumb(draw: Prop<Draw>) -> NodeId {
     }
 }
 
-fn resting_length(position: ScrollPosition) -> f32 {
+fn thumb_length(position: ScrollPosition) -> f32 {
     if position.content > 0.0 {
         (position.viewport / position.content).clamp(MINIMUM_THUMB, 1.0)
     } else {
@@ -112,7 +97,7 @@ fn resting_length(position: ScrollPosition) -> f32 {
 }
 
 fn thumb_travel(position: ScrollPosition) -> f32 {
-    1.0 - resting_length(position)
+    1.0 - thumb_length(position)
 }
 
 fn progress(position: ScrollPosition) -> f32 {
@@ -249,6 +234,7 @@ pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> 
     let content_node = content.call(ScrollbarHandle {
         position,
         direction,
+        pull: root.pull,
         visibility,
         hovered: hovered.read_only(),
         dragging,
@@ -354,7 +340,7 @@ fn reveal(
         if root.reported().with(Option::is_none) {
             return;
         }
-        let at = position.get().offset;
+        let at = position.get().offset + root.pull.get();
         // At or short of `bar_from` there is no bar: what lies past it is not being scrolled
         // (a sheet's grip lowering it).
         let short = root.position.get().offset < from.get() + START_SLACK;

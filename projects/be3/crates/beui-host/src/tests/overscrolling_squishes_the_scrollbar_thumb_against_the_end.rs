@@ -13,6 +13,7 @@ fn overscrolling_squishes_the_scrollbar_thumb_against_the_end() {
             <List spacing=0.0>
                 <ListItem grow=1.0>
                     <Scroll @node_ref=&scroll>
+                        <Frame @test_id="first" />
                         <Frame height=1200.0 />
                     </Scroll>
                 </ListItem>
@@ -36,7 +37,7 @@ fn overscrolling_squishes_the_scrollbar_thumb_against_the_end() {
     let x = harness.rect(scroll).center().x - 40.0;
     harness.touch(TouchPhase::Start, pos2(x, 40.0));
     harness.touch(TouchPhase::Move, pos2(x, 240.0));
-    assert!(harness.document().scroll_overscroll(scroll) < 0.0);
+    assert!(banded(&harness, scroll) < 0.0);
     let (_, squished) = thumb(&mut harness);
     assert_eq!(squished.top(), bar.top(), "the thumb stays against the top");
     assert!(

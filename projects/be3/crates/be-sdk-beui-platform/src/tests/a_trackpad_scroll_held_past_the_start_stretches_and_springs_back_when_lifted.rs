@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted() {
     let _root = RootScope::new();
-    let scroll = NodeRef::new();
+    let (scroll, first) = (NodeRef::new(), NodeRef::new());
     let document = Rc::default();
     let mut surface = launched(
         &EditorHost::default(),
@@ -17,6 +17,7 @@ fn a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted(
                 <List spacing=Space::None>
                     <ListItem grow=1.0>
                         <Scroll @node_ref=&scroll>
+                            <Frame @node_ref=&first />
                             <ForEach value={(0..40).collect::<Vec<usize>>()}>|_: usize|
                                 <Frame padding={Padding::vertical(Space::Xl2)}>
                                     <Frame />
@@ -33,7 +34,7 @@ fn a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted(
     let start = surface.regions().context().now();
     surface.regions().context().set_clock(start);
     one(&mut surface, &shown);
-    let scroll = scroll.get();
+    let (scroll, first) = (scroll.get(), first.get());
     surface.input(
         &shown,
         &TimedInput::from(Input::PointerMoved(pos2(50.0, 50.0))),
@@ -55,7 +56,8 @@ fn a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted(
             .borrow()
             .as_ref()
             .map_or(f32::NAN, |document: &Document| {
-                document.scroll_overscroll(scroll)
+                let top = |node| document.node_rect(node).map_or(f32::NAN, |rect| rect.top());
+                top(scroll) - top(first) - document.scroll_offset(scroll)
             })
     };
     for _ in 0..3 {

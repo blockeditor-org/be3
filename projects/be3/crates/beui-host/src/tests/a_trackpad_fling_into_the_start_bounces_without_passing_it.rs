@@ -10,11 +10,12 @@ fn a_trackpad_fling_into_the_start_bounces_without_passing_it() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <PlainScroll @node_ref=&scroll>
+                    <styled::Scroll @node_ref=&scroll>
+                        <Frame @test_id="first" />
                         <ForEach value={indices(300)}>|index: usize|
                             <LabelledButton label={format!("Row {index}")} on_click={|| {}} />
                         </ForEach>
-                    </PlainScroll>
+                    </styled::Scroll>
                 </ListItem>
             </List>
         }
@@ -36,7 +37,7 @@ fn a_trackpad_fling_into_the_start_bounces_without_passing_it() {
     let mut deepest = 0.0_f32;
     for _ in 0..240 {
         harness.frame(Vec::new());
-        let overscroll = harness.document().scroll_overscroll(scroll);
+        let overscroll = banded(&harness, scroll);
         assert!(
             overscroll <= 0.0,
             "the bounce never springs past the start towards the end: {overscroll}"
@@ -47,6 +48,6 @@ fn a_trackpad_fling_into_the_start_bounces_without_passing_it() {
         deepest < -1.0,
         "the fling stretches past the start: {deepest}"
     );
-    assert_eq!(harness.document().scroll_overscroll(scroll), 0.0);
+    assert_eq!(banded(&harness, scroll), 0.0);
     assert_eq!(harness.document().scroll_offset(scroll), 0.0);
 }

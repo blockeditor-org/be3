@@ -170,7 +170,10 @@ pub use roving::{
     CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
     Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
 };
-pub use scroll::{Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollViewport};
+pub use scroll::{
+    OverscrollHandle, Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollOverscroll,
+    ScrollViewport,
+};
 pub use scrollbar::{
     SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, ScrollThumb, Scrollbar, ScrollbarHandle,
 };
