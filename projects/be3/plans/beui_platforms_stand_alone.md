@@ -6,7 +6,7 @@ beui's platforms become a cross-platform way to open windows and get every event
 GLFW, knowing nothing of beui. beui's runner becomes one program built on them; be-host's
 native shell under projects/be3/plans/host_as_platform_adapter.md is another. The reason is the contract,
 not be-host's dependencies: the window interface the host serves the root guest
-(projects/be3/plans/host_as_platform_adapter.md step 23) and Space serves the compositor
+(`be3:root`, projects/be3/guides/apps/runtime.md) and Space serves the compositor
 (projects/be3/plans/space_in_a_guest.md) is this contract, so every platform answers one interface the same
 way, and a feature or a fix is made once rather than per platform. Whether be-host still links
 beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's question.

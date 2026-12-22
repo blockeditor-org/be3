@@ -32,8 +32,8 @@ struct Shared {
 }
 
 #[derive(Clone, Default)]
-/// The displays on the desktop, handed to the app through `Setup`. The app opens a
-/// window per display at `placement(id)` and the display's size; one placed nowhere
+/// The displays on the desktop, handed to the app through `Setup`, the one the main window is on
+/// first. The app opens a window on each other at `placement(id)` and the display's size; one placed nowhere
 /// else is an overlay in the window it was opened in. Mirrors and displays turned
 /// off are not listed.
 pub struct Displays(Rc<Shared>);
@@ -65,7 +65,12 @@ impl Displays {
     }
 
     pub fn placement(&self, id: &str) -> WindowPlacement {
-        WindowPlacement::Host(placement_of(id))
+        WindowPlacement::Host(Self::placement_of(id))
+    }
+
+    /// The place the window filling the display `id` opens at, by itself.
+    pub fn placement_of(id: &str) -> HostPlacement {
+        HostPlacement(format!("drm display {id}"))
     }
 
     pub fn placed(&self, placement: &HostPlacement) -> Option<String> {
@@ -73,7 +78,7 @@ impl Displays {
             .displays
             .borrow()
             .iter()
-            .find(|display| placement_of(&display.id) == *placement)
+            .find(|display| Self::placement_of(&display.id) == *placement)
             .map(|display| display.id.clone())
     }
 
@@ -87,8 +92,4 @@ impl Displays {
             watcher();
         }
     }
-}
-
-fn placement_of(id: &str) -> HostPlacement {
-    HostPlacement(format!("drm display {id}"))
 }

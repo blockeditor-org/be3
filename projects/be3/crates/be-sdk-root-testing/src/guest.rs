@@ -198,7 +198,11 @@ impl Root {
         let mut windows = self.windows.borrow_mut();
         match windows.is_open(second) {
             true => windows.close(second),
-            false => windows.open(second, vec2(SECOND_SIZE.0, SECOND_SIZE.1)),
+            false => windows.open(
+                second,
+                be_lib_ui_types::WindowPlacement::AtPointer,
+                vec2(SECOND_SIZE.0, SECOND_SIZE.1),
+            ),
         }
         self.waker.wake();
     }
@@ -209,7 +213,11 @@ impl Root {
         let mut windows = self.windows.borrow_mut();
         match windows.is_open(offscreen) {
             true => windows.close(offscreen),
-            false => windows.open_offscreen(offscreen, vec2(OFFSCREEN_SIZE.0, OFFSCREEN_SIZE.1)),
+            false => windows.open(
+                offscreen,
+                be_lib_ui_types::WindowPlacement::Offscreen,
+                vec2(OFFSCREEN_SIZE.0, OFFSCREEN_SIZE.1),
+            ),
         }
         self.waker.wake();
     }
@@ -660,6 +668,7 @@ impl Root {
                     Some(key) if key == OPENS_MAIN_WINDOW => {
                         self.windows.borrow_mut().open(
                             be_lib_ui_types::WindowId::MAIN,
+                            be_lib_ui_types::WindowPlacement::AtPointer,
                             vec2(SECOND_SIZE.0, SECOND_SIZE.1),
                         );
                         self.waker.wake();

@@ -233,6 +233,7 @@ APPS = {
     "the_canvas_menu_ticks_its_grid_and_profile_in_submenus": ["infinite-canvas"],
     "the_canvas_zoom_bar_floats_at_any_corner_and_stays_there": ["infinite-canvas"],
     "the_desktop_shell_opens_and_closes_cleanly": ["desktop"],
+    "the_desktop_shows_a_view_on_each_display_and_locks_them_all": ["desktop"],
     "the_files_new_menu_row_loses_its_highlight_when_the_pointer_leaves": [],
     "the_host_opens_its_files_and_closes_cleanly": [],
     "the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer": ["example-triangle", "//projects/be3/crates/be-sdk-root-testing"],

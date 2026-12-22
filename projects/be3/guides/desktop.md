@@ -179,7 +179,8 @@ session's editor placed (`close-child`, be-sdk-root's `children`, `host.close-wi
 The desktop is one space in points: the displays as arranged in Settings > Display, or side by
 side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rect` and `scale`.
 
-- Each display gets a window with its own view of the shell: display 0 the main view,
+- Each display gets a window of the root's (be-root's `guest/displays.rs`: the host's own on the
+  first, one it opens on each other) with its own view of the shell: display 0 the main view,
   each further one a `HostView::Display(n)` of the same instance. The
   desktop app draws in each a dock with that display's bars and its level display; the frame alone
   draws windows, pickers and toasts (`root.rs`, `DesktopRoot`).
@@ -215,11 +216,14 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   windows, and only its overlays (menus, scrims) above them, for drawing and input.
 - A raised dock bar (`bar_level` `Raised`) is a floating layer above windows; a bar popped into its
   own window opens at `WindowLevel::Above`. A fullscreen window drops bars to `Normal`.
-- The pointer crosses display windows with a press held (beui's cross-window rules) and between the
+- The root routes the displays' input as one space
+  (projects/be3/decisions/the_displays_are_one_space_with_one_router.md), so the pointer crosses
+  displays with a press held, and between the
   shell's views by the protocol's `over`, so a tab dragged from one window lands on another's bar
   on any display.
 
-A windowed or headless `--desktop` is one display, be-host's window.
+A windowed `--desktop` is one display, be-host's window, and so is a headless one unless
+`BEUI_HEADLESS_DISPLAYS` gives it several (`Options::displays` in a host test).
 
 App tests use be-sdk-test's `BeuiTest::show_on_displays`, which hosts the views and windows as
 be-host does: input in desktop points (`desk_press`, `desk_drag`, `desk_moves`, and `click`,

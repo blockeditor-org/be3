@@ -21,6 +21,7 @@ fn a_frame_waits_for_its_child_and_shows_it() {
                     presents_late: false,
                     clock_stopped: false,
                     host_popups: Vec::new(),
+                    displays: Vec::new(),
                 },
                 Instant::now() + PATIENT,
             )

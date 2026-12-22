@@ -875,6 +875,26 @@ pub mod frames {
         /// The popups of the program windows the root placed, which the root
         /// shows over every window.
         pub host_popups: Vec<HostPopup>,
+        /// The displays the host shows windows on, the one its own window is
+        /// on first: none where the host's window is no display's, as in a
+        /// window of another desktop or on a page. Each of the others shows
+        /// nothing until the root opens a window on it.
+        pub displays: Vec<Display>,
+    }
+
+    /// A display (`frame-request.displays`), which is one with the others in
+    /// a desktop of points.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Display {
+        /// Where a window opens to fill it: the `HostPlacement` of the
+        /// `WindowRequest` that opens one, which no other display has.
+        pub placement: String,
+        /// Its top left corner on the desktop.
+        pub x: f32,
+        pub y: f32,
+        /// Its size, and the pixels a point is drawn at on it.
+        pub size: WindowSize,
     }
 
     /// Where one of a program window's popups shows, in the window's logical
@@ -952,9 +972,9 @@ pub mod frames {
         /// its layer list, input and `frame-request.windows`, and hears what
         /// came of it in `frame-request.reports`.
         pub window_requests: Vec<u8>,
-        /// Whether the frame shows the root's lock screen over everything:
-        /// it was shown the session locked (`host.lock`), and drew its lock
-        /// screen in this frame. While the session is locked the host shows
+        /// Whether the frame shows the root's lock screen over everything in
+        /// every window the root has open: it was shown the session locked
+        /// (`host.lock`), and drew its lock screen in each in this frame. While the session is locked the host shows
         /// only such a frame, so nothing the lock hides shows after a lock
         /// request or a resume, and counts them as the lock drawn, which a
         /// suspend waits for.
@@ -1136,7 +1156,8 @@ pub fn executor<
 }
 
 pub use frames::{
-    AskedOfWindow, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow, WindowSize,
+    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow,
+    WindowSize,
 };
 
 impl AskedOfWindow {

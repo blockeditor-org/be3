@@ -312,6 +312,7 @@ impl SimHost {
                 presents_late: false,
                 clock_stopped: true,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             self.base + self.now + FRAME,
         )?;

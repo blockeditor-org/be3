@@ -25,6 +25,7 @@ fn a_surface_a_child_let_go_of_shows_only_while_the_list_names_it() {
                     presents_late: false,
                     clock_stopped: false,
                     host_popups: Vec::new(),
+                    displays: Vec::new(),
                 },
                 Instant::now() + PATIENT,
             )

@@ -16,6 +16,7 @@ fn request(windows: Vec<ShownWindow>, reports: &[WindowReport]) -> FrameRequest 
         presents_late: false,
         clock_stopped: false,
         host_popups: Vec::new(),
+        displays: Vec::new(),
     }
 }
 
@@ -29,8 +30,8 @@ const SHOWN: WindowSize = WindowSize {
 fn a_root_asks_for_its_windows_and_forgets_those_its_host_closed() {
     let (second, third) = (WindowId::from_raw(7), WindowId::from_raw(8));
     let mut windows = OpenedWindows::default();
-    windows.open(second, vec2(120.0, 90.0));
-    windows.open(third, vec2(10.0, 10.0));
+    windows.open(second, WindowPlacement::AtPointer, vec2(120.0, 90.0));
+    windows.open(third, WindowPlacement::AtPointer, vec2(10.0, 10.0));
     let asked = WindowRequest::decode_all(&windows.take_requests()).expect("its requests read");
     assert_eq!(
         asked.iter().map(WindowRequest::window).collect::<Vec<_>>(),

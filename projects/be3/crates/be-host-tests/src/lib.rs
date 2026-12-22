@@ -52,6 +52,8 @@ pub struct HostTest {
     recorded: Option<Snapshot>,
     overflows: Vec<String>,
     crop: Option<String>,
+    /// The window `snapshot` paints, as `windows` numbers it, where not the main one.
+    window: Option<String>,
     started: Instant,
     reported: Cell<bool>,
     /// Whether it runs the desktop (`--desktop`).
@@ -77,6 +79,10 @@ pub struct Options {
     /// A preview's texture paints without it, in process, as the same shape. It costs a test
     /// about a tenth more CPU.
     pub gpu: bool,
+    /// The displays it shows windows on, as `BEUI_HEADLESS_DISPLAYS` takes them
+    /// (projects/be3/guides/running/drive.md), in place of its one window: with
+    /// [`Options::desktop`], which shows each display's view.
+    pub displays: Option<&'static str>,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
@@ -183,6 +189,11 @@ impl HostTest {
             .chain(options.desktop.then_some("--desktop"))
             .map(str::to_owned)
             .collect();
+        start.environment.extend(
+            options
+                .displays
+                .map(|displays| ("BEUI_HEADLESS_DISPLAYS".to_owned(), displays.to_owned())),
+        );
         Self::begin(start, ready, None)
     }
 
@@ -404,6 +415,7 @@ impl HostTest {
             recorded: None,
             overflows: Vec::new(),
             crop: None,
+            window: None,
             started,
             reported: Cell::new(false),
             desktop,
@@ -634,6 +646,12 @@ impl HostTest {
         }
     }
 
+    /// Paints the window `drive windows` numbers `window` from now on, such as a further
+    /// display's, in place of the main one.
+    pub fn paint_window(&mut self, window: &str) {
+        self.window = Some(window.to_owned());
+    }
+
     /// Paints only that target's area from here on. Block ids are random, so a painting that
     /// shows one, or the file tree's order by id, differs every run: crop to `#workspace.block`.
     pub fn crop(&mut self, target: &str) {
@@ -794,6 +812,9 @@ impl HostTest {
             words.insert(0, "--no-settle");
         }
         words.extend(self.crop.as_deref());
+        if let Some(window) = &self.window {
+            words.extend(["in", window]);
+        }
         // A replay writes the painting to the temporary directory, never where it is run from.
         let replayed = std::env::temp_dir().join("painted.paint");
         self.steps.push(line(&words).replacen(

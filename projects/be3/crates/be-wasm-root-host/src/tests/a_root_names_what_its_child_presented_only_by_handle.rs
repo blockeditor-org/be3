@@ -20,6 +20,7 @@ fn a_root_names_what_its_child_presented_only_by_handle() {
                 presents_late: false,
                 clock_stopped: false,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

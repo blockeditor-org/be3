@@ -217,6 +217,7 @@ fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Pai
             presents_late: false,
             clock_stopped: false,
             host_popups: Vec::new(),
+            displays: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -358,6 +359,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             presents_late: false,
             clock_stopped: false,
             host_popups: Vec::new(),
+            displays: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

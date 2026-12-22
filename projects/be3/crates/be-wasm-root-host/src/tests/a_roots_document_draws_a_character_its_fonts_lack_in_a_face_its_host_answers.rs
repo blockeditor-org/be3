@@ -40,6 +40,7 @@ fn frame(root: &mut Root, time: u64) {
             presents_late: false,
             clock_stopped: false,
             host_popups: Vec::new(),
+            displays: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

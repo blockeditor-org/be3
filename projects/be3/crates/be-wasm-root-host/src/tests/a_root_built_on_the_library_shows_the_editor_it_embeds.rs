@@ -25,6 +25,7 @@ fn drawn(root: &mut Root, time: u64) -> Vec<Layer> {
                 presents_late: false,
                 clock_stopped: false,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

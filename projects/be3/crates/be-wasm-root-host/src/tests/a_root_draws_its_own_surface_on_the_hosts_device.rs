@@ -28,6 +28,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
                 presents_late: false,
                 clock_stopped: false,
                 host_popups: Vec::new(),
+                displays: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
@@ -71,6 +72,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             presents_late: false,
             clock_stopped: false,
             host_popups: Vec::new(),
+            displays: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -104,6 +106,7 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             presents_late: false,
             clock_stopped: false,
             host_popups: Vec::new(),
+            displays: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

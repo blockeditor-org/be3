@@ -148,9 +148,10 @@ root's `instance` handle), surfaces the host owns such as program windows (`Host
   or where its surface presented changes, for e-paper's `FB_DAMAGE_CLIPS`.
 - **OS windows:** the root opens, sizes and closes them (one per display, dock tabs floated out,
   popups that escape their window) with `WindowRequests`, and the host answers with
-  `WindowReports`. Today the root has the host's one window (step 23).
+  `WindowReports` (projects/be3/guides/apps/runtime.md). Several under winit are set aside
+  (projects/be3/plans/deferred/desktop_multiple_windows.md).
 - **Offscreen windows:** the root may also open a window the host composites into a texture or a
-  headset swapchain image instead of onto a screen. Only Space uses them (step 23).
+  headset swapchain image instead of onto a screen. Only Space uses them.
 - OS compositor planes may later take over the native pass.
 
 ## Input
@@ -249,30 +250,6 @@ Each step lands on its own.
     - Background sync has no caller until a platform schedules one.
 
 
-23. **The root opens OS windows and offscreen windows.** The root opens windows beside the host's
-    own (made: projects/be3/guides/apps/runtime.md; `frame-done.window-requests` and
-    `frame-request.windows` and `reports`, in be-lib-ui-types' `WindowRequest` and `WindowReport`).
-    Offscreen windows are made too (`WindowPlacement::Offscreen`, shown through
-    `Surface::Offscreen`). What is left, each landing on its own: with them the root opens a window
-    per display, floats dock tabs out and lets popups escape their window; input to an offscreen
-    window as the layer showing it is hit. With them, a lock layer per window or
-    display, each its size; a floating window kept within the work area of the display it is on,
-    not the view it opened from; an `at-pointer` window opened at the pointer as the window it was
-    last seen in saw it, in desktop points (`Opener::pointer` is noted only for the main window in
-    `Root::input`); intercepted chords per window; and files dragged from outside
-    named by the window they are over (beui's `Incoming::FileDrag`, `Program::file_drag` and
-    be-host's `Taken::Files` name none, so the host hands the root every drag as its main
-    window's). What a frame asks of each window is the root's per window (`frame-done.windows`);
-    while its windows show as overlays in the host's one window, be-host shows the cursor and
-    pointer lock of the window the pointer is over and the input method and pastes of the one
-    last pressed in. The window contract has a `WindowState` per window (`App::windows`); a
-    cursor and an input method per OS window come with several OS windows
-    (projects/be3/plans/deferred/desktop_multiple_windows.md). Done when: a root test
-    shows each of these. The root's window interface is the window contract's
-    (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
-    API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
-    be-root, be-host's `src/root*`.
-
 26. **The editor as a grant.** Write the design note
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
     editor's frames, rendering and input as a grant the root hands an app, its grants per editor
@@ -283,11 +260,11 @@ Each step lands on its own.
     shell flag). Done when: the decision records what was decided, and later steps are added here.
 
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
-    Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.
+    Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md and projects/be3/plans/beui_platforms_stand_alone.md.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and
     drives the compositor, which, like every app, knows nothing of VR. The host's part is OpenXR
     (beui-layer-xr without its beui `Layer` wrapper) and compositing a composition layer's panel
-    straight into its swapchain image (other panels are step 23's offscreen windows), with the latest poses latched into the root's GPU work. The detail is
+    straight into its swapchain image (other panels are offscreen windows), with the latest poses latched into the root's GPU work. The detail is
     projects/be3/plans/space_in_a_guest.md.
 
 31. **Strip the host.** In three parts.
@@ -367,8 +344,7 @@ Each step lands on its own.
       drawing on the page and pastes into an app and into the root's dialog move to be-root's
       `*-web-host-test`s or to the minimal root on the page. The rest of be-wasm-root-web-testing,
       the web sandbox and capabilities suite, stays.
-    From now on a `be3:root` feature lands in be-root with its test, never in a fixture first;
-    step 23's remaining parts land that way.
+    From now on a `be3:root` feature lands in be-root with its test, never in a fixture first.
     Done when: be-sdk-root-testing is deleted, with its staging in be-host-tests', be-sim-host's
     and be-wasm-root-web-testing's BUCK; `HostTest::root` and the web page's `?root=` go if no
     test still names another root; and projects/be3/guides/testing_a_gui.md,

@@ -10,6 +10,7 @@ use super::*;
 mod a_fullscreen_window_is_left_over_the_bars_its_opener_keeps_others_clear_of;
 mod a_move_follows_only_the_pointer_that_pressed_the_window;
 mod a_window_closed_leaves_the_windows_opened_over_it;
+mod a_window_follows_the_display_it_is_mostly_on;
 mod a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved;
 mod a_window_is_kept_within_its_openers_work_area_but_while_it_moves;
 mod a_window_opened_at_the_pointer_opens_under_it;
@@ -23,12 +24,16 @@ mod raising_a_window_puts_it_on_top;
 
 const EDITOR: EditorInstanceId = EditorInstanceId(3);
 
+/// The display the editor's main view fills, with a bar 40 points tall along its bottom.
+const BARRED: DisplayRoom = DisplayRoom {
+    area: Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 600.0)),
+    work: Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 560.0)),
+    pixels_per_point: 2.0,
+};
+
 /// Follows `held` to `at` on a band of its own, each window kept within its opener's bounds.
 fn dragged(windows: &mut [Floating], held: Held, at: Pos2) -> bool {
-    let areas: Vec<_> = windows
-        .iter()
-        .map(|window| areas_of(window, None))
-        .collect();
+    let areas: Vec<_> = windows.iter().map(|window| areas_of(window)).collect();
     drag(
         windows,
         held,
