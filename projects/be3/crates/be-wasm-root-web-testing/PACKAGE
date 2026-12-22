@@ -18,7 +18,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
-                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-capabilities-testing:be-wasm-capabilities-testing",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",

@@ -1,5 +1,5 @@
 use super::*;
-use be_wasm_canonical::unruly;
+use be_wasm_capabilities_testing::unruly;
 
 /// The guest `unruly.wat`, stepped with the rule it breaks and then a frame.
 fn stepped(rule: u8) -> (Result<(), String>, Vec<Vec<u8>>) {
