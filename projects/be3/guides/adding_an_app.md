@@ -255,7 +255,7 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
 - `network` lists the host names `fetch` may reach, matched whole against an
   `https://` URL's host, or `"*"` for any (still https only), which
   first-party apps use for now; `extensions` the protocol
-  packages beyond the core it uses (`be_sdk_api::EXTENSIONS`, only
+  packages beyond the core it uses (`be_sdk_descriptors::EXTENSIONS`, only
   `be3:desktop`). The host denies anything else.
 - `"block_agents": true` lets the app make agents bound to one block
   (projects/be3/guides/apps/host_services.md, Asking and answering); the host denies those calls

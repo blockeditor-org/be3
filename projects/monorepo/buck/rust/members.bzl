@@ -116,6 +116,7 @@ members = [
     "projects/be3/crates/be-sdk-beui-platform-api",
     "projects/be3/crates/be-sdk-beui-root",
     "projects/be3/crates/be-sdk-database",
+    "projects/be3/crates/be-sdk-descriptors",
     "projects/be3/crates/be-sdk-library-base",
     "projects/be3/crates/be-sdk-library-beui",
     "projects/be3/crates/be-sdk-library-test",

@@ -14,8 +14,8 @@ pub mod types {
     pub use be_lib_ui_types::types::Modifiers;
     pub use be_lib_ui_types::types::WindowLevel;
     pub use be_lib_ui_types::types::WindowRequests;
-    pub use be_sdk_manifest::types::AppIdentity;
-    pub use be_sdk_manifest::types::ParentView;
+    pub use be_sdk_descriptors::AppIdentity;
+    pub use be_sdk_descriptors::ParentView;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
@@ -2969,12 +2969,12 @@ pub mod shell_types {
     pub use super::types::Picture;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
-    pub use be_sdk_manifest::types::BlockTypeDescriptor;
-    pub use be_sdk_manifest::types::EditorCapabilities;
-    pub use be_sdk_manifest::types::Edits;
-    pub use be_sdk_manifest::types::InteractionMode;
-    pub use be_sdk_manifest::types::ResizeMode;
-    pub use be_sdk_manifest::types::TemplateCategory;
+    pub use be_sdk_descriptors::BlockTypeDescriptor;
+    pub use be_sdk_descriptors::EditorCapabilities;
+    pub use be_sdk_descriptors::Edits;
+    pub use be_sdk_descriptors::InteractionMode;
+    pub use be_sdk_descriptors::ResizeMode;
+    pub use be_sdk_descriptors::TemplateCategory;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::ImageId;
@@ -6589,11 +6589,8 @@ pub use be_lib_ui_types::{
     Preferences, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowLevel, WindowRequests};
-use be_sdk_manifest::extension_of;
-pub use be_sdk_manifest::{
-    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory,
-};
+use be_sdk_descriptors::extension_of;
+pub use be_sdk_descriptors::{AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode, MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory};
 pub use block_ids::BlockIdRole;
 pub use docking::{
     DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING, dock_prefix,

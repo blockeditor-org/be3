@@ -501,7 +501,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             one_frame: false,
             inbox: Vec::new(),
             wire: Wire::granting(
-                be_sdk_manifest::EXTENSIONS
+                be_sdk_descriptors::EXTENSIONS
                     .iter()
                     .map(|extension| (*extension).to_owned())
                     .collect(),
@@ -2502,14 +2502,14 @@ fn roundtrip<T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any>>
 /// What `A`'s manifest says its editor can do, as be-sdk hands it the editor it opens
 /// (`EditorHost::capabilities`): its first editor's, which a root several editors share is given
 /// alike.
-fn capabilities<A: AppEditor>() -> be_sdk_manifest::EditorCapabilities {
+fn capabilities<A: AppEditor>() -> be_sdk_descriptors::EditorCapabilities {
     let manifest =
         be_sdk_manifest::ManifestDocument::parse(A::MANIFEST).expect("the app's manifest parses");
     let editor = A::EDITORS[0];
     match manifest.editors.0.iter().find(|(name, _)| *name == editor) {
         Some((_, document)) => document.capabilities,
         // A host component is no editor: it has no frame to be capable of anything in.
-        None if is_host(&manifest, editor) => be_sdk_manifest::EditorCapabilities::default(),
+        None if is_host(&manifest, editor) => be_sdk_descriptors::EditorCapabilities::default(),
         None => panic!("the app's manifest names no editor {editor:?}"),
     }
 }

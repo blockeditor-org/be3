@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     let app = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_descriptors::AppIdentity {
             id: "be3.counter".to_owned(),
             name: "Counter".to_owned(),
             version: "0.1.0".to_owned(),
@@ -140,7 +140,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
 
     // Nor does one open in a root's instance that runs another app.
     let other = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_descriptors::AppIdentity {
             id: "be3.other".to_owned(),
             ..app.identity.clone()
         },

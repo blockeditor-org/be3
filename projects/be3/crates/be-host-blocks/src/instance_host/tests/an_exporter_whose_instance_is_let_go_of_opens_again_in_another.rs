@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     let app = Arc::new(be_sdk_manifest::AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
+        identity: be_sdk_descriptors::AppIdentity {
             id: "be3.chart".to_owned(),
             name: "Chart".to_owned(),
             version: "0.1.0".to_owned(),
