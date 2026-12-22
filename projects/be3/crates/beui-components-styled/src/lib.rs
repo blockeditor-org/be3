@@ -139,7 +139,7 @@ pub use link::Link;
 pub use list::{Grid, List, Spacer};
 pub use list_row::ListRow;
 pub use menu_button::MenuButton;
-pub use number_input::{NumberInput, NumberInputTextApi};
+pub use number_input::NumberInput;
 pub use page::{Page, Section};
 pub use picture::Picture;
 pub use popover::{Popover, PopoverPopup};
@@ -193,10 +193,9 @@ pub mod toggle_button;
 pub use beui_components_unstyled::SelectableState;
 pub use beui_components_unstyled::{
     ButtonApi, CalendarApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi,
-    ContextMenuApi, DateTimeFieldApi, DateTimeParts, DisclosureApi, InputKind, ItemMenu,
-    MenuPanelApi, NumberInputApi, PopoverApi, ScrollApi, SelectApi, SliderApi, TOAST_DURATION,
-    TextAreaApi, TextInputApi, TileGridApi, TileItem, TimeListApi, Toast, ToastAction, ToggleApi,
-    TreeApi,
+    ContextMenuApi, DateTimeParts, DisclosureApi, InputKind, ItemMenu, MenuPanelApi, PopoverApi,
+    ScrollApi, SelectApi, SliderApi, TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi,
+    TileItem, TimeListApi, Toast, ToastAction, ToggleApi, TreeApi,
 };
 pub use radio_group::RadioGroup;
 pub use toggle_button::ToggleButton;
