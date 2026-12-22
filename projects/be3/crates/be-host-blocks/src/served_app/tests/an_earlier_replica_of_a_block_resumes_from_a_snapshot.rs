@@ -18,7 +18,7 @@ fn an_earlier_replica_of_a_block_resumes_from_a_snapshot() {
     let sent = editor.from_replica_until(block, |sent| !sent.is_empty());
     assert!(!sent.is_empty());
     let held = |editor: &Editor| {
-        editor.forwarded.serving.blocks[&editor.instance]
+        editor.served.serving.blocks[&editor.instance]
             .held
             .replica(block)
     };

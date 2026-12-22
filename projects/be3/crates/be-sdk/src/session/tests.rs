@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_api::{
-    HelloAccepted, InputBatch, OpenBlock, Opening, OpeningKind, ParentView, ScreenRequest,
+    HelloAccepted, InputBatch, ParentView, ScreenRequest,
     SurfaceFormat, SurfaceSpec, ViewId, ViewPlacement, ViewportMetrics,
 };
 
@@ -18,28 +18,6 @@ fn accept(session: &mut ClientSession) {
         render: true,
     };
     session.receive(&accepted(Some(surface))).unwrap();
-}
-
-fn opening(instance: EditorInstanceId) -> Delivery {
-    Delivery::Open(Opening {
-        instance,
-        editor: [6; 16],
-        account_id: [3; 16],
-        organization_id: [4; 16],
-        client_id: [5; 16],
-        offers_share: true,
-        context: be_sdk_api::EditorContext {
-            editable: true,
-            ..Default::default()
-        },
-        kind: OpeningKind::Block(OpenBlock {
-            block_id: [1; 16],
-            block_type: [2; 16],
-            view_block: None,
-            page_origin: String::new(),
-            host_palette: false,
-        }),
-    })
 }
 
 fn input(screen: ScreenId) -> Delivery {

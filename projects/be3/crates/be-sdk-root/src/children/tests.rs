@@ -80,7 +80,7 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
 
 /// The child `placement` places in editor 1's main view, as `settle` takes it in.
 fn wanted(placement: ChildPlacement) -> Child {
-    Child::placed(EditorInstanceId(1), ViewId::MAIN, 1.0, placement, false)
+    Child::placed(EditorInstanceId(1), ViewId::MAIN, 1.0, placement, false, None)
         .expect("a block child placed to run its editor is shown")
 }
 

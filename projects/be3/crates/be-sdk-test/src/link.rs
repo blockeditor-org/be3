@@ -10,7 +10,7 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::{
     blocks::{self, BlockStore, Created, CreatedOfFile, EditorBlocks, Reply, Subject, Written},
-    wire::Wire,
+    editor_wire::EditorWire,
 };
 use be_sdk_beui::FromEditor;
 use uuid::Uuid;
@@ -26,7 +26,7 @@ pub(crate) enum Sent {
 
 /// The editor's block calls, answered from the test's `ContentStore` by the library's dispatcher
 /// (`be_sdk_app_host::blocks`) through the editor's wire, which holds its watches' `next`s, its
-/// replicas' streams and its sends (`Wire`).
+/// replicas' streams and its sends (`EditorWire`).
 pub(crate) struct Link {
     instance: EditorInstanceId,
     held: EditorBlocks,
@@ -215,7 +215,7 @@ impl Link {
 
     /// `author` is the account the editor's host is signed in to, which the blocks it makes
     /// are by. Each call is answered at once, as be-host's runtime answers it.
-    pub(crate) fn call(&mut self, call: Call, store: &ContentStore, wire: &mut Wire, author: Uuid) {
+    pub(crate) fn call(&mut self, call: Call, store: &ContentStore, wire: &mut EditorWire, author: Uuid) {
         let instance = self.instance;
         match blocks::call(&mut self.linked(store, Some(author)), instance, call).reply {
             Some(Reply::Answer(op, outcome)) => wire.answer(op, outcome),
@@ -262,7 +262,7 @@ impl Link {
 
     /// Relays what the store has for the editor's replicas, and answers each watch the editor
     /// waits on that has a new value.
-    pub(crate) fn answer(&mut self, store: &ContentStore, wire: &mut Wire) {
+    pub(crate) fn answer(&mut self, store: &ContentStore, wire: &mut EditorWire) {
         self.watch_store(store);
         let held = &self.held;
         let outgoing = store.outgoing(self.instance, |block, frame| {

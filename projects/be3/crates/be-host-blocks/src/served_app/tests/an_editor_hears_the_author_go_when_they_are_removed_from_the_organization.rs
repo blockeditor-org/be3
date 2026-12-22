@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::*;
 
 use be_type_example_counter::CounterContent;

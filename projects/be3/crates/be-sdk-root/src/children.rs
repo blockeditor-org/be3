@@ -83,7 +83,7 @@ use be_sdk_api::{
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_host_types::ViewSize;
 use be_wasm_stack_api::{
-    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow,
+    OpenedIn, PlacedAfter, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow,
 };
 use uuid::Uuid;
 
@@ -338,6 +338,9 @@ struct Child {
     /// What it shows: its block, with the editor and view block its placement names, or a
     /// dialog (a picker, a rename form, an Export dialog), which its placement is.
     shown: Shown,
+    /// The last call its placer made as it was first placed (`ChildPlacements::after`), which may
+    /// make its block.
+    after: Option<u64>,
     /// Its block, for a block child: what no child of its editor's may show again.
     block: Option<[u8; 16]>,
     /// Its placement, as its placer's latest layout said.
@@ -1001,6 +1004,7 @@ impl Child {
         raster: f32,
         placement: ChildPlacement,
         sheet: bool,
+        after: Option<u64>,
     ) -> Option<Self> {
         if !runs_editor(placement.mode) {
             return None;
@@ -1040,6 +1044,7 @@ impl Child {
             child: placement.child,
             editor: Editor::new(shown.clone(), Showing::Opening),
             shown,
+            after,
             block,
             placement,
             raster,
@@ -1048,6 +1053,15 @@ impl Child {
             placed: true,
             framing: false,
             took: false,
+        })
+    }
+
+    /// The call that may make its block, its placer's in the app `placer`.
+    fn made_after(&self, placer: u64) -> Option<PlacedAfter> {
+        self.after.map(|op| PlacedAfter {
+            instance: placer,
+            editor: self.placer.0,
+            op,
         })
     }
 
@@ -1750,6 +1764,7 @@ impl Children {
                     raster,
                     in_view(placement, placements.view),
                     sheets.contains(&(placements.instance, placements.view)),
+                    placements.after,
                 ) {
                     Some(child) => wanted.push(child),
                     None => self.unshown.push((
@@ -2040,10 +2055,9 @@ impl Children {
                 tell_editor(app.instance(), placer, &EditorEvent::ChildDetails(child));
             }
         }
-        // Every app's
-        // updates were just taken and handed to the host, whose relayed answer to an editor's
-        // dock watch wakes its app, and what the app lays out then reaches the root as any
-        // layout does (`Embedded::wants`): there is nothing left to mark.
+        // Every app's updates were just handed to the stack, whose answer to an editor's dock
+        // watch wakes its app, and what the app lays out then reaches the root as any layout does
+        // (`Embedded::wants`): there is nothing left to mark.
         let _ = docks.take_changed();
     }
 
@@ -4110,6 +4124,7 @@ fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
     }
     let editor = Rc::downgrade(&child.editor);
     let shown = child.editor.shown.clone();
+    let after = child.made_after(placer);
     let preview = child.previewed();
     let with = SpawnWith {
         surface: spawning.surface.clone(),
@@ -4118,7 +4133,7 @@ fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
     };
     let wake = Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
-        let opened = open(shown, preview, &with).await;
+        let opened = open(shown, after, preview, &with).await;
         opened_editor(&editor, opened, &wake);
     });
 }
@@ -4157,8 +4172,13 @@ enum Unopened {
 
 /// Opens `shown`'s editor, for a preview only when `preview`, in the app the stack's instance names
 /// for it (`stack.editor-of`): the one the root runs already, or one spawned for it.
-async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, Unopened> {
-    let editor = crate::stack::reached(|stack| stack.editor_of(shown.clone()))
+async fn open(
+    shown: Shown,
+    after: Option<PlacedAfter>,
+    preview: bool,
+    with: &SpawnWith,
+) -> Result<Hosted, Unopened> {
+    let editor = crate::stack::reached(|stack| stack.editor_of(shown.clone(), after))
         .await
         .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
         .and_then(|editor| editor)

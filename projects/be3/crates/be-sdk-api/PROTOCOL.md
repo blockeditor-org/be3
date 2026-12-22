@@ -55,7 +55,7 @@ uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
 It exports `app`: `resource editor`, one open editor instance, whose drop closes
-it. The editor reads what happens around it (`editor-event`: drags, dismissals,
+it, and whose content the app holds by a grant (An editor's content, below). The editor reads what happens around it (`editor-event`: drags, dismissals,
 dialogs) from its `editor-events-watch`, one list in order. Two of those ask it
 to do something, make a creation's block (`commit-creation`) or generate its
 artifact again (`regenerate-artifact`), and it answers with a call
@@ -74,9 +74,7 @@ command (`version`), `share`, `leave`, `close-editor`, `set-parent` and
 a call of its own. Shapes shared by several
 interfaces are in `types` and `accessibility`, which mirrors AccessKit.
 
-Every call an app makes about an editor instance is made under that editor's
-resource, so the host knows the instance from the call's parent and closing an
-editor ends everything it opened. A value the app follows is a resource
+A value the app follows is a resource
 whose `next` answers with the latest value once it changed; a change made while
 the app does not ask is kept, folded into the ones after it, until it does.
 One named `*-watch` with a `constructor()` and `next` and nothing else is a
@@ -99,6 +97,50 @@ interface each belongs to: one heard while the host draws a frame waits for the
 next frame together with every call after it, so a `create-block` is done before
 a `read-plain-file` or `fetch` the app made after it. Only what a frame
 itself carries (its layout, `frame-needed`, paintings) is taken at once.
+
+## An editor's content
+
+Two hosts serve an editor. The one that runs the app opens it, shows it and hears what it tells
+its shell (`shell.tell`), on the app's own connection. The one that keeps the blocks serves its
+content: `blocks`, `host-services`, `network`, `debug` but the paintings, the extensions, and of
+`shell` all but `tell` and the block types. The app reaches it by a grant (`be3:sandbox`'s
+`held`), and what they say to each other passes no one else. An app needs no more than the four
+steps below, whatever draws it.
+
+**Opening.** The host makes the app an `editor` (`editor.constructor`) with its `instance`, by
+which it names the editor from then on, and the name of its `grant`, which the app holds by then.
+The app:
+1. starts `held.constructor` with that name, on its own connection. The call is not answered: it
+   is what the editor's other calls are made under, and it ends when they do;
+2. calls `shell.opening`, its parent that `held`, which answers what to open: the block or the
+   dialog, its view block, and whether it may be edited.
+
+The app draws the editor once it has the `opening`, and until then answers a `draw` with what else
+it shows.
+
+**Reading.** Every call of the interfaces above is made with the `held` as its parent, or a
+resource made under it (a replica's `send`, a watch's `next`): that is how the host knows which
+editor asks. One made anywhere else is refused. The app numbers its ops, those under every
+`held` with the rest, so no two editors' ops are ever the same. The host answers and starts
+nothing: what it has for the editor the app reads from its watches.
+
+**Opening anew.** The host may end the `held` `canceled`, and with it all that is under it. The
+editor is still open, and the grant still the app's: what it opens as changed, such as from
+joining its block to viewing it. The app drops what it made under the `held`, and takes both
+steps of Opening again, with the same name.
+
+**Closing.** The host drops the `editor`. The app sends what it has left to say of the editor's
+content, such as an edit not sent yet, drops the `held`, and only then answers the drop. Then the
+host takes the grant back, once the content's host was given all the app sent, so the last edit is
+kept. A grant taken back earlier ends the `held` `denied`, with all that is under it: the editor
+is closed or its host gone, and the app starts no other. So how the `held` ended says which it
+was, and nothing depends on when it did.
+
+**Placing a block it made.** An app may make a block and place it as a child in one pass. The two
+reach different hosts, in either order, so `child-placements.after` names the op of the last call
+of the editor's that made a block. The host opens the child once the content's host took that call.
+
+## The host and the app
 
 The accepted handshake carries the theme the host is drawn in, which is what
 an app's own interface follows, so an editor looks the same as the host it is

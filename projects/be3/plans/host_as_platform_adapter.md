@@ -276,23 +276,7 @@ Each step lands on its own.
    projects/be3/guides/testing_a_gui.md.
 
 
-42. **The editor as a grant.** The design is
-    projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md (The editor as a
-    grant). The stack's instance opens an editor by the root granting the app an `editor`, whose
-    content the instance serves (`Grant::Sibling`, by which the instance only answers). What it
-    calls an app's editor for today becomes, where it is about the editor's content (`hear`,
-    `commit_creation`, `regenerate_artifact`), state or a stream the app reads from its editor,
-    and where it starts or shows something (opening an editor, `render_clip`), the root's.
-    The `editor` is the handle projects/be3/plans/a_smaller_app_protocol.md step 1 moves every
-    per-editor call under.
-    `stack.open-editor`, `stack.forward`, `stack.forwarded`, be-host-blocks' `Forwarded` and
-    be-wasm-ops' `RELAYED_BIT` go, and
-    projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md is
-    rewritten. Done when: no frame of an editor's content reaches the root, and closing an editor
-    revokes its grant and ends what was open under it, with a test. Touches be-wasm-root-host,
-    be-sdk-root, be-root, be-host-stack-instance, be-host-blocks, be-sdk-app-host and be-sdk.
-
-43. **The surface as a grant.** Depends on step 42. The root grants an editor its surface (screens,
+43. **The surface as a grant.** The root grants an editor its surface (screens,
     frames, presents, input) under its handle and grants a headless editor none, and what names
     headless in the app protocol goes. A guest narrows the surface it holds to a region of its view
     and grants it to an instance it spawned, which the root then serves directly; the layer list

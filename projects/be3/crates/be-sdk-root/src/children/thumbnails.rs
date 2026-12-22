@@ -232,6 +232,7 @@ pub(super) fn spawn(
     let editor = std::rc::Rc::downgrade(&child.editor);
     *child.editor.thumbnail.borrow_mut() = Thumb::Asking { stale };
     let shown = child.editor.shown.clone();
+    let after = child.made_after(placer);
     let with = SpawnWith {
         surface: spawning.surface.clone(),
         fonts: std::rc::Rc::clone(&spawning.fonts),
@@ -239,7 +240,7 @@ pub(super) fn spawn(
     };
     let wake = std::rc::Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
-        let app = crate::stack::reached(|stack| stack.editor_of(shown.clone())).await;
+        let app = crate::stack::reached(|stack| stack.editor_of(shown.clone(), after)).await;
         let app = match app {
             Ok(Ok(app)) => app,
             Ok(Err(why)) => return fail(&editor, why, &wake),
@@ -360,7 +361,7 @@ fn go_live(child: &Child, stale: Option<u64>, spawning: &Spawning, now: Duration
     };
     let wake = std::rc::Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
-        match crate::stack::reached(|stack| stack.editor_of(shown.clone())).await {
+        match crate::stack::reached(|stack| stack.editor_of(shown.clone(), None)).await {
             Ok(Ok(app)) => live(app, shown, &with, &editor, &wake).await,
             Ok(Err(why)) => fail(&editor, why, &wake),
             Err(error) => fail(

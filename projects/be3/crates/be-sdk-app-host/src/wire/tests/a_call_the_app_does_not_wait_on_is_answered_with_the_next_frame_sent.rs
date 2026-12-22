@@ -34,7 +34,7 @@ fn a_call_the_app_does_not_wait_on_is_answered_with_the_next_frame_sent() {
         "the answer alone would step the app for nothing, so it waits"
     );
 
-    wire.app_call(AppCall::Configure(1));
+    wire.send([AppCall::Configure(1)]);
     let mut sent = Vec::new();
     guest
         .step(wire.take_outbound(), &mut sent)

@@ -1,5 +1,6 @@
-//! What a host and an app say to each other on a `Wire`, in the host's terms: `Outbound` and the
-//! calls it carries, `Heard`, and visiting the block ids that cross the protocol (`BlockIds`).
+//! What a host and an app say to each other, in the host's terms: on the app's wire (`Wire`),
+//! `AppCall` and `Heard`; on an editor's (`EditorWire`), `Outbound` and `EditorHeard`; and
+//! visiting the block ids that cross the protocol (`BlockIds`).
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::BlockLocation;
 use be_sdk_api::Catalog;
@@ -21,7 +22,6 @@ use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::ViewRef;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
-use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::ChildCreation;
 use be_sdk_api::shell_types::DragStart;
 use be_sdk_api::shell_types::EditorEvent;
@@ -31,11 +31,11 @@ use uuid::Uuid;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outbound {
     Open(Box<Opening>),
-    Close(EditorInstanceId),
+    /// What the app holds of an editor ends, before an `Open` it opens anew as.
+    Anew(EditorInstanceId),
     /// What happened around an editor, for it to read in order (`editor-events-watch`).
     Event(EditorInstanceId, EditorEvent),
     Editor(EditorInstanceId, EditorCall),
-    App(AppCall),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,47 +84,35 @@ pub enum EditorAnswer {
     Regenerated(Result<(), Failure>),
 }
 
-impl From<AppCall> for Outbound {
-    fn from(call: AppCall) -> Self {
-        Self::App(call)
+impl Outbound {
+    pub fn instance(&self) -> EditorInstanceId {
+        match self {
+            Self::Open(opening) => opening.instance,
+            Self::Anew(instance) | Self::Event(instance, _) | Self::Editor(instance, _) => {
+                *instance
+            }
+        }
     }
 }
 
-impl Outbound {
-    pub fn instance(&self) -> Option<EditorInstanceId> {
-        match self {
-            Self::Open(opening) => Some(opening.instance),
-            Self::Close(instance) | Self::Event(instance, _) | Self::Editor(instance, _) => {
-                Some(*instance)
-            }
-            Self::App(_) => None,
-        }
-    }
-
-    pub fn closes(&self) -> bool {
-        matches!(self, Self::Close(_))
-    }
-
+impl AppCall {
     /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
     /// app asks none of its own: input and an action. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
-        // No wildcard: a message added to the protocol says here whether it comes with one.
+        // No wildcard: a call added to the protocol says here whether it comes with one.
         match self {
-            Self::Open(_) | Self::Close(_) | Self::Event(..) | Self::Editor(..) => false,
-            Self::App(call) => match call {
-                AppCall::Input(_) | AppCall::RunAction { .. } | AppCall::NodeAction { .. } => true,
-                AppCall::Preferences(_)
-                | AppCall::UtcOffset(_)
-                | AppCall::Fonts(_)
-                | AppCall::Screens(_)
-                | AppCall::Configure(_)
-                | AppCall::Draw { .. }
-                | AppCall::BlockTypes(_)
-                | AppCall::DebugTemplates(_)
-                | AppCall::Describe(_)
-                | AppCall::Paintings => false,
-            },
+            Self::Input(_) | Self::RunAction { .. } | Self::NodeAction { .. } => true,
+            Self::Preferences(_)
+            | Self::UtcOffset(_)
+            | Self::Fonts(_)
+            | Self::Screens(_)
+            | Self::Configure(_)
+            | Self::Draw { .. }
+            | Self::BlockTypes(_)
+            | Self::DebugTemplates(_)
+            | Self::Describe(_)
+            | Self::Paintings => false,
         }
     }
 }
@@ -139,39 +127,27 @@ pub enum Heard {
     Presented(be_sdk_api::PresentCommit),
     ShutDown,
     Unanswered(String),
-    Shell(ShellCall),
-    Answer(EditorInstanceId, EditorAnswer),
+    /// What an editor told the shell.
+    Told(EditorInstanceId, Vec<ShellMessage>),
+    /// The app closed an editor, having sent the last of what it had to say.
+    Closed(EditorInstanceId),
     Paintings(Vec<u8>),
-    Blocks(EditorInstanceId, be_sdk_api::blocks::embed::Call),
-    /// The app opened a published watch: its editor, what opens it, and the watch's own op.
-    Watch(
-        EditorInstanceId,
-        be_sdk_api::ops::MethodId,
-        be_sdk_api::ops::OpId,
-    ),
-    Unwatch(EditorInstanceId, be_sdk_api::ops::MethodId),
-    Published(EditorInstanceId, be_sdk_api::ops::Started),
-    Debug(EditorInstanceId, DebugCall),
-    Ended(be_sdk_api::ops::OpId),
-    Service(crate::wire::Service),
-    Network(EditorInstanceId, be_sdk_api::network::embed::Call),
-    Withdrawn(be_sdk_api::ops::OpId),
 }
 
-pub fn instance_of(call: &ShellCall) -> Option<EditorInstanceId> {
-    match call {
-        ShellCall::Tell { instance, .. }
-        | ShellCall::ChildStatusesWatchNew { instance, .. }
-        | ShellCall::EditorContextWatchNew { instance, .. }
-        | ShellCall::EditorEventsWatchNew { instance, .. }
-        | ShellCall::CreationCommitted { instance, .. }
-        | ShellCall::ArtifactRegenerated { instance, .. } => Some(*instance),
-        ShellCall::ChildStatusesWatchNext { .. }
-        | ShellCall::EditorContextWatchNext { .. }
-        | ShellCall::EditorEventsWatchNext { .. }
-        | ShellCall::BlockTypesWatchNew { .. }
-        | ShellCall::BlockTypesWatchNext { .. } => None,
-    }
+/// What an app asks for an editor, and what it answers for it.
+#[derive(Debug)]
+pub enum EditorHeard {
+    Answer(EditorAnswer),
+    Blocks(be_sdk_api::blocks::embed::Call),
+    /// The app opened a published watch: what opens it, and the watch's own op.
+    Watch(be_sdk_api::ops::MethodId, be_sdk_api::ops::OpId),
+    Unwatch(be_sdk_api::ops::MethodId),
+    Published(be_sdk_api::ops::Started),
+    Debug(DebugCall),
+    Ended(be_sdk_api::ops::OpId),
+    Service(be_sdk_api::host_services::embed::Call),
+    Network(be_sdk_api::network::embed::Call),
+    Withdrawn(be_sdk_api::ops::OpId),
 }
 
 pub type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut [u8; 16]) + 'a;
@@ -229,7 +205,7 @@ impl BlockIds for Outbound {
                     visit_refs(*instance, &mut item.refs, visit);
                 }
             }
-            Self::Close(_) | Self::Event(..) | Self::Editor(..) | Self::App(_) => {}
+            Self::Anew(_) | Self::Event(..) | Self::Editor(..) => {}
         }
     }
 }
@@ -242,47 +218,30 @@ impl BlockIds for (EditorInstanceId, DebugCall) {
     }
 }
 
-impl BlockIds for ShellCall {
-    fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
-        let Some(instance) = instance_of(self) else {
-            return;
-        };
-        let Self::Tell { messages, .. } = self else {
-            return;
-        };
-        visit_told(instance, messages, visit);
-    }
-}
-
 /// What the editor `instance` told the shell, as its root relays it (`be3:stack`'s
 /// `tell-shell`): the block ids it names cross as a `Tell`'s do.
 impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let (instance, messages) = self;
-        visit_told(*instance, messages, visit);
-    }
-}
-
-/// The block ids `messages`, told the shell by the editor `instance`, name.
-fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: &mut Visit<'_>) {
-    for message in messages {
-        match message {
-            ShellMessage::DragBlock(DragStart { block_id, .. }) => {
-                visit(instance, BlockIdRole::Existing, block_id)
-            }
-            ShellMessage::CommitChild(ChildCreation {
-                parent: BlockLocation::Block(block_id),
-                ..
-            })
-            | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
-                visit(instance, BlockIdRole::Existing, block_id)
-            }
-            ShellMessage::Copy(copied) => {
-                for item in &mut copied.items {
-                    visit_refs(instance, &mut item.refs, visit);
+        for message in messages {
+            match message {
+                ShellMessage::DragBlock(DragStart { block_id, .. }) => {
+                    visit(*instance, BlockIdRole::Existing, block_id)
                 }
+                ShellMessage::CommitChild(ChildCreation {
+                    parent: BlockLocation::Block(block_id),
+                    ..
+                })
+                | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
+                    visit(*instance, BlockIdRole::Existing, block_id)
+                }
+                ShellMessage::Copy(copied) => {
+                    for item in &mut copied.items {
+                        visit_refs(*instance, &mut item.refs, visit);
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
 }

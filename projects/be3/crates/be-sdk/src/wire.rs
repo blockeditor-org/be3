@@ -16,6 +16,7 @@ use be_sdk_api::app::exports::GuestEditor;
 use be_sdk_api::debug::debug::guest as debug;
 use be_sdk_api::debug::paintings::exports as paintings;
 use be_sdk_api::host::guest as host;
+use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::guest::Executor;
 use be_sdk_api::ops::guest::LocalFuture;
@@ -28,7 +29,9 @@ use be_sdk_api::shell_types::DialogRequest;
 use be_sdk_api::shell_types::DragOver;
 use be_sdk_api::shell_types::EditorEvent;
 
-use crate::asked::follow;
+use be_wasm_sandbox_api::held::guest::Held;
+
+use crate::asked::{Task, follow};
 use crate::editor_session::EditorSession;
 
 pub(crate) type EditorCall = Box<dyn FnOnce(&mut EditorSession)>;
@@ -47,8 +50,13 @@ pub(crate) enum Delivery {
         seen: bool,
     },
     Shutdown,
+    /// An editor the host opens, whose `Open` follows once what serves it says what it opens as.
+    New(EditorInstanceId),
     Open(Opening),
-    Close(EditorInstanceId),
+    /// An editor is to open anew: an `Open` follows at once.
+    Ended(EditorInstanceId),
+    /// Closes an editor, answered once it sent the last of what it had to say.
+    Close(EditorInstanceId, Sender<()>),
     /// A call on an editor's session.
     Editor(EditorInstanceId, EditorCall),
     /// A call on the screens, and whether it comes with a frame (`comes_with_frame`).
@@ -63,7 +71,7 @@ pub(crate) enum Delivery {
 impl Delivery {
     /// Whether the host asks the app for a frame with it, so the app asks none of its own:
     /// input and an action (`run-action`, `node-action`), as be-sdk-app-host's
-    /// `Outbound::comes_with_frame` says for every host. Asked again, its
+    /// `AppCall::comes_with_frame` says for every host. Asked again, its
     /// `frame-needed` would reach the host while that frame is in flight and have it ask for
     /// one more after it, an empty frame what comes next then waits behind.
     #[cfg_attr(
@@ -85,8 +93,10 @@ impl Delivery {
             Self::Input(_) => "input",
             Self::Draw { .. } => "a draw request",
             Self::Shutdown => "a shutdown",
-            Self::Open(_) => "an editor instance",
-            Self::Close(_) => "a close",
+            Self::New(_) => "an editor instance",
+            Self::Open(_) => "what an editor opens as",
+            Self::Ended(_) => "an editor's end",
+            Self::Close(..) => "a close",
             Self::Editor(..) => "an editor call",
             Self::Call(..) => "a call",
             Self::Paintings(_) => "a paintings request",
@@ -212,6 +222,8 @@ struct Exports(Shared);
 pub(crate) struct OpenEditor {
     wire: Shared,
     instance: EditorInstanceId,
+    /// Holds the editor's grant.
+    holding: Task,
 }
 
 impl paintings::Guest for Exports {
@@ -225,38 +237,12 @@ impl paintings::Guest for Exports {
 impl Guest for Exports {
     type Editor = OpenEditor;
 
-    fn new_editor(&self, op: OpId, opening: Opening) -> OpenEditor {
-        let instance = opening.instance;
-        crate::asked::opened(instance, op);
-        self.0.push(Delivery::Open(opening));
-        let watch = with_parent(op, || shell::ChildStatusesWatch::new(instance));
-        let wire = self.0.clone();
-        spawn(async move {
-            while let Ok(statuses) = watch.next().await {
-                wire.call(instance, move |session| {
-                    session.set_child_statuses(statuses)
-                });
-            }
-        });
-        let watch = with_parent(op, || shell::EditorContextWatch::new(instance));
-        let wire = self.0.clone();
-        spawn(async move {
-            while let Ok(context) = watch.next().await {
-                wire.call(instance, move |session| session.set_context(context));
-            }
-        });
-        let watch = with_parent(op, || shell::EditorEventsWatch::new(instance));
-        let wire = self.0.clone();
-        spawn(async move {
-            while let Ok(events) = watch.next().await {
-                for event in events {
-                    wire.happened(op, instance, event);
-                }
-            }
-        });
+    fn new_editor(&self, _: OpId, instance: EditorInstanceId, grant: String) -> OpenEditor {
+        self.0.push(Delivery::New(instance));
         OpenEditor {
             wire: self.0.clone(),
             instance,
+            holding: crate::asked::spawn(self.0.clone().hold(instance, grant)),
         }
     }
 
@@ -323,7 +309,45 @@ impl Guest for Exports {
 }
 
 impl Shared {
-    /// Hands `event` to the session of `instance`, opened as `editor`. One that asks something is
+    /// Holds the grant `grant` the editor `instance` is served by, and hands its session what
+    /// it is told under it, until it is closed: what serves it ends the hold to have it open
+    /// anew, as what a new one is answered.
+    async fn hold(self, instance: EditorInstanceId, grant: String) {
+        let mut opened = false;
+        loop {
+            let held = Held::new(grant.clone());
+            let under = held.op();
+            crate::asked::held(instance, under);
+            match with_parent(under, shell::opening).await {
+                Ok(opening) => {
+                    if std::mem::replace(&mut opened, true) {
+                        self.push(Delivery::Ended(instance));
+                    }
+                    self.push(Delivery::Open(opening));
+                }
+                Err(OpError::Canceled) => continue,
+                Err(_) => return,
+            }
+            let wire = self.clone();
+            follow::<shell::ChildStatusesWatch>(Some(instance), move |statuses| {
+                wire.call(instance, move |session| {
+                    session.set_child_statuses(statuses)
+                });
+            });
+            let wire = self.clone();
+            follow::<shell::EditorContextWatch>(Some(instance), move |context| {
+                wire.call(instance, move |session| session.set_context(context));
+            });
+            let events = with_parent(under, shell::EditorEventsWatch::new);
+            while let Ok(events) = events.next().await {
+                for event in events {
+                    self.happened(under, instance, event);
+                }
+            }
+        }
+    }
+
+    /// Hands `event` to the session of `instance`, held as `editor`. One that asks something is
     /// answered once the session did it, which what happens next does not wait for.
     fn happened(&self, editor: OpId, instance: EditorInstanceId, event: EditorEvent) {
         match event {
@@ -364,8 +388,7 @@ impl Shared {
                 spawn(async move {
                     let created = created.await.unwrap_or(Err(Failure::Unavailable));
                     // A host that no longer waits for it closed the editor.
-                    let _ =
-                        with_parent(editor, || shell::creation_committed(instance, created)).await;
+                    let _ = with_parent(editor, || shell::creation_committed(created)).await;
                 });
             }
             EditorEvent::RegenerateArtifact(settings) => {
@@ -378,7 +401,7 @@ impl Shared {
                     // Let go of once newer settings take its place, which are answered instead.
                     if let Some(outcome) = regenerated.await {
                         let _ = with_parent(editor, || {
-                            shell::artifact_regenerated(instance, settings, outcome)
+                            shell::artifact_regenerated(settings, outcome)
                         })
                         .await;
                     }
@@ -423,8 +446,13 @@ fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
 
 impl GuestEditor for OpenEditor {
     fn on_drop(&self) -> LocalFuture<()> {
-        crate::asked::closed(self.instance);
-        self.wire.push(Delivery::Close(self.instance));
-        Box::pin(async {})
+        let (sender, closed) = oneshot();
+        self.wire.push(Delivery::Close(self.instance, sender));
+        let (instance, holding) = (self.instance, self.holding.clone());
+        Box::pin(async move {
+            closed.await;
+            holding.cancel();
+            crate::asked::closed(instance);
+        })
     }
 }

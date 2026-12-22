@@ -721,6 +721,11 @@ pub mod types {
     pub struct ChildPlacements {
         pub instance: crate::EditorInstanceId,
         pub view: crate::ViewId,
+        /// The op of the last call the app made for the editor before this that makes a block
+        /// (`blocks.create-block`, `create-block-of-file`), `none` before the first. The commit
+        /// and that call reach their hosts by ways of their own, so the children open only once
+        /// the block stack took a call of the editor's of that op or a later one.
+        pub after: Option<u64>,
         pub children: Vec<ChildPlacement>,
         pub occluders: Vec<Occluder>,
     }
@@ -3301,6 +3306,7 @@ pub mod shell {
     pub use super::shell_types::ShellMessage;
     pub use super::types::EditorContext;
     pub use super::types::Failure;
+    pub use super::types::Opening;
     pub use be_wasm_ops::ids::BlockId;
 
     /// The statuses of the children an editor placed. `next` answers with every
@@ -3308,7 +3314,7 @@ pub mod shell {
     #[resource]
     pub trait ChildStatusesWatch {
         #[constructor]
-        fn new(instance: crate::EditorInstanceId);
+        fn new();
         async fn next(&self) -> Vec<ChildStatus>;
     }
 
@@ -3318,7 +3324,7 @@ pub mod shell {
     #[resource]
     pub trait EditorContextWatch {
         #[constructor]
-        fn new(instance: crate::EditorInstanceId);
+        fn new();
         async fn next(&self) -> EditorContext;
     }
 
@@ -3332,7 +3338,7 @@ pub mod shell {
     #[resource]
     pub trait EditorEventsWatch {
         #[constructor]
-        fn new(instance: crate::EditorInstanceId);
+        fn new();
         async fn next(&self) -> Vec<EditorEvent>;
     }
 
@@ -3346,23 +3352,21 @@ pub mod shell {
     }
 
     pub trait Shell {
+        /// What the editor opens as, asked first under each `held` made of its grant. The
+        /// block stack ends a `held` to open the editor anew, as when its access came to be to
+        /// join its block or stopped being so: another `held`, asked this, says as what. It
+        /// fails `denied` once the editor is closed.
+        async fn opening() -> Opening;
         /// What the editor tells the shell: one pass's messages, in the order the
         /// guest sends them. The host answers once the whole list is taken.
         async fn tell(instance: crate::EditorInstanceId, messages: Vec<ShellMessage>);
         /// The block an editor asked to make it (`editor-event.commit-creation`)
         /// made, or why it made none.
-        async fn creation_committed(
-            instance: crate::EditorInstanceId,
-            created: Result<BlockId, Failure>,
-        );
+        async fn creation_committed(created: Result<BlockId, Failure>);
         /// How an editor asked to generate its artifact again
         /// (`editor-event.regenerate-artifact`) with `settings` did, once it is
         /// done.
-        async fn artifact_regenerated(
-            instance: crate::EditorInstanceId,
-            settings: Vec<u8>,
-            outcome: Result<(), Failure>,
-        );
+        async fn artifact_regenerated(settings: Vec<u8>, outcome: Result<(), Failure>);
     }
 }
 
@@ -4069,15 +4073,17 @@ pub mod host {
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
     pub use super::accessibility::ActionRequest;
-    pub use super::types::Opening;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
 
-    /// An editor instance. Dropping it closes it.
+    /// An editor instance, whose content the block stack serves the app through the grant
+    /// `grant` (`be3:sandbox`'s `held`): the app holds it, asks what to open (`shell.opening`)
+    /// and makes every call about the editor's content under it. Dropping this closes the
+    /// editor, which it answers once the editor sent the last of what it had to say.
     #[resource]
     pub trait Editor {
         #[constructor]
-        fn new(opening: Opening);
+        fn new(instance: crate::EditorInstanceId, grant: String);
     }
 
     pub trait App {
@@ -4801,7 +4807,7 @@ pub mod dock {
     #[resource]
     pub trait DockWatch {
         #[constructor]
-        fn new(instance: crate::EditorInstanceId);
+        fn new();
         async fn next(&self) -> Vec<DockUpdate>;
     }
 }

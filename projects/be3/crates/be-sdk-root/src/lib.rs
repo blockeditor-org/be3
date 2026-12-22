@@ -14,9 +14,8 @@
 //!   the screens it embeds.
 //! - `Embedded::spawn_block` embeds a block's editor the stack's instance opens and serves
 //!   (projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): `be3:stack`'s
-//!   `editor-of` names the app, `stack.open-editor` opens the editor, and everything the app
-//!   sends under it the root forwards (`stack.forward`) and relays what the stack's instance answers
-//!   (`stack.forwarded`), as be-wasm-ops frames it never reads.
+//!   `editor-of` names the app, `stack.open-editor` opens the editor, and the app reads and
+//!   writes it over a grant of the stack's (`Grant::Sibling`), whose frames never reach the root.
 //! - `Children` shows the block children the editors of an embedded app place: each is its
 //!   block's editor, opened by the stack's instance in the one app running its staged app
 //!   (`Embedded::open_editor`) and composited where it was placed, with its own children

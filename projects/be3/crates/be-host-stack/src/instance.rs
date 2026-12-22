@@ -18,8 +18,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
     EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
-    PreviewedHead, PreviewedHeads, RelayedFrames, SavingState, SecretCommand, Shown, ShownChild,
+    PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
     StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -51,31 +52,31 @@ pub struct Shell {
 
 /// The editors the stack opens in apps the root spawned and serves as be-host serves an app of
 /// its own (`be3:stack`'s editor calls), each step after the stack's: be-host-blocks'
-/// `StackEditors`, over its `Forwarded`.
+/// `StackEditors`, over its `ServedApp`.
 pub trait Editors {
-    /// The editor that shows `shown`, or why none does; none while the stack may yet list its
-    /// block, which it is asked again for each step. The session's block opens in the `shell`.
+    /// The editor that shows `shown`, or why none does; none while the call `after` that may make
+    /// its block has yet to come, or the stack may yet list it, which it is asked again for each
+    /// step. The session's block opens in the `shell`.
     fn editor_of(
         &mut self,
         shown: &Shown,
+        after: Option<PlacedAfter>,
         shell: Option<Shell>,
     ) -> Option<Result<EditorApp, String>>;
-    /// Opens `shown`'s editor in the root's `instance`, for the device `client`, or says why
+    /// Opens `shown`'s editor in the root's `instance`, for the device `client`, serving it over
+    /// the grant `grant` until that ends, or says why
     /// not; none while the stack may yet list its block, as `editor_of`. The `shell`, the
     /// session's editor, shows the dialogs editors ask for.
     fn open_editor(
         &mut self,
         instance: u64,
         shown: &Shown,
+        grant: &str,
         client: Uuid,
         shell: Option<Shell>,
     ) -> Option<Result<OpenedEditor, String>>;
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
     fn report_editor(&mut self, instance: u64, editor: u64, state: Vec<u8>);
-    fn close_editor(&mut self, instance: u64, editor: u64);
-    /// Lets go of every editor opened in the root's `instance`, which is gone.
-    fn let_go(&mut self, instance: u64);
-    fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>);
     /// The children the view `view` of an editor places, as the root shows them, whose
     /// statuses its editor is told; the `shell` is the session's editor.
     fn show_children(
@@ -92,9 +93,9 @@ pub trait Editors {
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
     /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
     /// session's editor being the one showing `showing` (the `shell`, once its editor is
-    /// known), and serves the editors what the stack changed: what they sent the apps since the
-    /// last step, each app's in order.
-    fn step(&mut self, showing: Option<Uuid>, shell: Option<Shell>) -> Vec<RelayedFrames>;
+    /// known), and serves the editors what they asked and what the stack changed. Whether it
+    /// heard from an app or sent one anything.
+    fn step(&mut self, showing: Option<Uuid>, shell: Option<Shell>) -> bool;
     /// The blocks the editors asked to leave since this was last called, which the core asks
     /// the person about (`Core::ask_to_leave`).
     fn take_leaving(&mut self) -> Vec<Uuid>;
@@ -107,6 +108,7 @@ pub trait Editors {
         &mut self,
         instance: u64,
         key: u64,
+        grant: &str,
         client: Uuid,
     ) -> Result<OpenedEditor, String>;
     /// Takes in that the headless editor `key` failed, for `why` (`headless-failed`).
@@ -258,13 +260,18 @@ pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
 /// not, which `core` shows until it can.
 pub type OpenCore = Box<dyn Fn(&str) -> Result<Box<dyn Core>, String>>;
 
-/// An ask for an editor waiting for the stack to list its block (`Editors::editor_of`).
+/// An ask for an editor waiting for its block to be made and listed (`Editors::editor_of`).
 enum Ask {
-    EditorOf(Shown, oneshot::Sender<Result<EditorApp, String>>),
+    EditorOf(
+        Shown,
+        Option<PlacedAfter>,
+        oneshot::Sender<Result<EditorApp, String>>,
+    ),
     Find(String, oneshot::Sender<Vec<OpenableBlock>>),
     Open(
         u64,
         Shown,
+        String,
         Uuid,
         oneshot::Sender<Result<OpenedEditor, String>>,
     ),
@@ -278,10 +285,6 @@ struct Served {
     /// The pressed notifications' blocks that wait for their organization to open and the stack
     /// to list them (`open-pushed`).
     pressed: RefCell<Vec<Pressed>>,
-    /// What the editors sent the apps that no `forwarded` call took yet.
-    relayed: RefCell<Vec<RelayedFrames>>,
-    /// The `forwarded` calls waiting for some.
-    forwarding: RefCell<Vec<oneshot::Sender<Vec<RelayedFrames>>>>,
     /// The pages the core asked to open that no `sign-in-pages` call took yet.
     pages: RefCell<Vec<String>>,
     /// The `sign-in-pages` calls waiting for some.
@@ -560,8 +563,6 @@ impl Stack {
             device_settings: Watch::default(),
             asks: RefCell::default(),
             pressed: RefCell::default(),
-            relayed: RefCell::default(),
-            forwarding: RefCell::default(),
             pages: RefCell::default(),
             paging: RefCell::default(),
             saving: Watch::default(),
@@ -703,7 +704,7 @@ impl Stack {
         let held = self.hold();
         let asked = self.ask_editors();
         let pressed = self.open_pressed();
-        let relayed = self.relay(executor);
+        let served = self.step_editors(executor);
         let headless = self.0.headless.count(HeadlessEditors {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
@@ -723,7 +724,7 @@ impl Stack {
             || held
             || asked
             || pressed
-            || relayed
+            || served
             || headless
             || handed
             || paged
@@ -819,15 +820,15 @@ impl Stack {
                     }
                     None => self.0.asks.borrow_mut().push(Ask::Find(text, answer)),
                 },
-                Ask::EditorOf(shown, answer) => match editors.editor_of(&shown, shell) {
+                Ask::EditorOf(shown, after, answer) => match editors.editor_of(&shown, after, shell) {
                     Some(editor) => {
                         let _ = answer.send(editor);
                         answered = true;
                     }
-                    None => self.0.asks.borrow_mut().push(Ask::EditorOf(shown, answer)),
+                    None => self.0.asks.borrow_mut().push(Ask::EditorOf(shown, after, answer)),
                 },
-                Ask::Open(instance, shown, client, answer) => {
-                    match editors.open_editor(instance, &shown, client, shell) {
+                Ask::Open(instance, shown, grant, client, answer) => {
+                    match editors.open_editor(instance, &shown, &grant, client, shell) {
                         Some(opened) => {
                             let _ = answer.send(opened);
                             answered = true;
@@ -836,7 +837,7 @@ impl Stack {
                             .0
                             .asks
                             .borrow_mut()
-                            .push(Ask::Open(instance, shown, client, answer)),
+                            .push(Ask::Open(instance, shown, grant, client, answer)),
                     }
                 }
             }
@@ -844,41 +845,24 @@ impl Stack {
         answered
     }
 
-    /// Steps the editors, answering the `forwarded` calls waiting: the first that is still
-    /// waited for with what they sent the apps, and any after it with nothing, as it was taken.
-    /// Whether it answered one.
-    fn relay(&self, executor: &Executor) -> bool {
+    /// Steps the editors. Whether they heard from an app or sent one anything.
+    fn step_editors(&self, executor: &Executor) -> bool {
         let (showing, shell) = (self.showing(), self.shell());
         // Entered, as the core's step is: what the editors' step does may call the host (an
-        // artifact's export, a copy rendered for the clipboard).
-        let (relayed, leaving) = executor.enter(|| {
+        // artifact's export, a copy rendered for the clipboard, an editor's answers).
+        let (served, leaving) = executor.enter(|| {
             let mut editors = self.0.editors.borrow_mut();
             (editors.step(showing, shell), editors.take_leaving())
         });
         for block in leaving {
             self.with_core(|core| core.ask_to_leave(block));
         }
-        let mut held = self.0.relayed.borrow_mut();
-        held.extend(
-            relayed
-                .into_iter()
-                .filter(|app| !app.frames.is_empty() || app.broke.is_some()),
-        );
-        if held.is_empty() {
-            return false;
-        }
-        let mut answered = false;
-        for waiting in std::mem::take(&mut *self.0.forwarding.borrow_mut()) {
-            match waiting.send(std::mem::take(&mut *held)) {
-                Ok(()) => answered = true,
-                Err(unanswered) => *held = unanswered,
-            }
-        }
-        answered
+        served
     }
 
     /// Answers the `sign-in-pages` calls waiting with the pages the core asked to open: the
-    /// first still waited for with all of them, as `relay` does. Whether it answered one.
+    /// first still waited for with all of them, and any after it with none, as they were taken.
+    /// Whether it answered one.
     fn page(&self) -> bool {
         let mut held = self.0.pages.borrow_mut();
         if held.is_empty() {
@@ -1028,12 +1012,12 @@ impl stack::Guest for Stack {
         self.0.headless.get(seen, Rc::clone(&self.0))
     }
 
-    fn open_headless(&self, instance: u64, key: u64) -> LocalFuture<Result<OpenedEditor, String>> {
+    fn open_headless(&self, instance: u64, key: u64, grant: String) -> LocalFuture<Result<OpenedEditor, String>> {
         let opened = self.client().and_then(|client| {
             self.0
                 .editors
                 .borrow_mut()
-                .open_headless(instance, key, client)
+                .open_headless(instance, key, &grant, client)
         });
         Box::pin(async move { opened })
     }
@@ -1185,13 +1169,13 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn editor_of(&self, shown: Shown) -> LocalFuture<Result<EditorApp, String>> {
+    fn editor_of(&self, shown: Shown, after: Option<PlacedAfter>) -> LocalFuture<Result<EditorApp, String>> {
         let shell = self.shell();
-        if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown, shell) {
+        if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown, after, shell) {
             return Box::pin(async move { editor });
         }
         let (answer, answered) = oneshot::channel();
-        self.0.asks.borrow_mut().push(Ask::EditorOf(shown, answer));
+        self.0.asks.borrow_mut().push(Ask::EditorOf(shown, after, answer));
         let served = Rc::clone(&self.0);
         Box::pin(async move {
             let editor = answered.await;
@@ -1204,6 +1188,7 @@ impl stack::Guest for Stack {
         &self,
         instance: u64,
         shown: Shown,
+        grant: String,
     ) -> LocalFuture<Result<OpenedEditor, String>> {
         let client = match self.client() {
             Ok(client) => client,
@@ -1214,7 +1199,7 @@ impl stack::Guest for Stack {
             .0
             .editors
             .borrow_mut()
-            .open_editor(instance, &shown, client, shell);
+            .open_editor(instance, &shown, &grant, client, shell);
         if let Some(opened) = opened {
             return Box::pin(async move { opened });
         }
@@ -1222,7 +1207,7 @@ impl stack::Guest for Stack {
         self.0
             .asks
             .borrow_mut()
-            .push(Ask::Open(instance, shown, client, answer));
+            .push(Ask::Open(instance, shown, grant, client, answer));
         let served = Rc::clone(&self.0);
         Box::pin(async move {
             let opened = answered.await;
@@ -1244,21 +1229,6 @@ impl stack::Guest for Stack {
             .editors
             .borrow_mut()
             .report_editor(instance, editor, state);
-        Box::pin(async {})
-    }
-
-    fn close_editor(&self, instance: u64, editor: u64) -> LocalFuture<()> {
-        self.0.editors.borrow_mut().close_editor(instance, editor);
-        Box::pin(async {})
-    }
-
-    fn let_go(&self, instance: u64) -> LocalFuture<()> {
-        self.0.editors.borrow_mut().let_go(instance);
-        Box::pin(async {})
-    }
-
-    fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> LocalFuture<()> {
-        self.0.editors.borrow_mut().forward(instance, frames);
         Box::pin(async {})
     }
 
@@ -1433,21 +1403,6 @@ impl stack::Guest for Stack {
             let pages = answered.await;
             drop(served);
             pages.unwrap_or_default()
-        })
-    }
-
-    fn forwarded(&self) -> LocalFuture<Vec<RelayedFrames>> {
-        let held = std::mem::take(&mut *self.0.relayed.borrow_mut());
-        if !held.is_empty() {
-            return Box::pin(async move { held });
-        }
-        let (answer, answered) = oneshot::channel();
-        self.0.forwarding.borrow_mut().push(answer);
-        let served = Rc::clone(&self.0);
-        Box::pin(async move {
-            let relayed = answered.await;
-            drop(served);
-            relayed.unwrap_or_default()
         })
     }
 
