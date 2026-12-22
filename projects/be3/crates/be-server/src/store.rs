@@ -1150,40 +1150,70 @@ impl ServerStore {
     }
 }
 
-/// The database a `ServerStore::batch` holds, lent to each of its jobs in turn.
 /// The database a `ServerStore::batch` holds, lent to each of its jobs in turn: a job waits
 /// for it, and gives it back however it ends, even when the call that started it was dropped
-/// or it panicked, so the batch can always end its transaction.
+/// or it panicked, so the batch can always end its transaction. A job whose call was dropped may
+/// first ask for it once the batch has ended, and fails.
 struct Lent {
-    database: std::sync::Mutex<Option<tokio::sync::OwnedMutexGuard<Connection>>>,
+    loan: std::sync::Mutex<Loan>,
     back: std::sync::Condvar,
+}
+
+struct Loan {
+    /// The database, unless a job has it or the batch ended.
+    database: Option<tokio::sync::OwnedMutexGuard<Connection>>,
+    ended: bool,
 }
 
 type Batch = Arc<Lent>;
 
 impl Lent {
-    fn take(&self) -> tokio::sync::OwnedMutexGuard<Connection> {
-        let mut held = self
-            .database
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        loop {
-            if let Some(database) = held.take() {
-                return database;
-            }
-            held = self
-                .back
-                .wait(held)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+    fn new(database: tokio::sync::OwnedMutexGuard<Connection>) -> Self {
+        Self {
+            loan: std::sync::Mutex::new(Loan {
+                database: Some(database),
+                ended: false,
+            }),
+            back: std::sync::Condvar::new(),
         }
     }
 
+    /// The database for a job, which gives it back, or an error once the batch has ended.
+    fn take(&self) -> Result<tokio::sync::OwnedMutexGuard<Connection>, ServerError> {
+        Self::taken(&mut self.wait())
+    }
+
+    /// The database for the batch's end, which keeps it: every job still waiting for it, or that
+    /// asks later, fails.
+    fn take_back(&self) -> Result<tokio::sync::OwnedMutexGuard<Connection>, ServerError> {
+        let mut loan = self.wait();
+        loan.ended = true;
+        self.back.notify_all();
+        Self::taken(&mut loan)
+    }
+
+    /// Waits until no job has the database.
+    fn wait(&self) -> std::sync::MutexGuard<'_, Loan> {
+        self.back
+            .wait_while(self.loan(), |loan| loan.database.is_none() && !loan.ended)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn taken(loan: &mut Loan) -> Result<tokio::sync::OwnedMutexGuard<Connection>, ServerError> {
+        loan.database
+            .take()
+            .ok_or_else(|| ServerError::Io(std::io::Error::other("the batch ended")))
+    }
+
     fn give(&self, database: tokio::sync::OwnedMutexGuard<Connection>) {
-        *self
-            .database
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(database);
+        self.loan().database = Some(database);
         self.back.notify_one();
+    }
+
+    fn loan(&self) -> std::sync::MutexGuard<'_, Loan> {
+        self.loan
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -1193,7 +1223,8 @@ tokio::task_local! {
 
 /// Runs `job` with the database `held` by the batch this task is in, on the blocking pool. One
 /// job runs at a time (a second waits for the first to give the database back); a job that
-/// panics fails, with the database given back.
+/// panics fails, with the database given back, and one that starts once the batch ended does not
+/// run.
 async fn in_batch<R: Send + 'static>(
     store: &ServerStore,
     held: &Batch,
@@ -1201,7 +1232,7 @@ async fn in_batch<R: Send + 'static>(
 ) -> Result<R, ServerError> {
     let held = Arc::clone(held);
     blocking(store.outside(), move || {
-        let database = held.take();
+        let database = held.take()?;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&database)));
         held.give(database);
         result.unwrap_or_else(|_| {
@@ -1237,7 +1268,7 @@ impl Ending {
     /// Commits or rolls back `held`'s transaction, and forgets what a rollback undid.
     fn end(store: &ServerStore, held: &Lent, kept: bool) -> Result<(), ServerError> {
         let _unbatching = Unbatching(store);
-        let database = held.take();
+        let database = held.take_back()?;
         let ended = match (kept, database.is_autocommit()) {
             // Nothing began (a BEGIN that failed): nothing to undo.
             (false, true) => Ok(()),
@@ -1621,10 +1652,7 @@ impl ServerStore {
         let database = Arc::clone(&self.database).lock_owned().await;
         self.batching
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let held: Batch = Arc::new(Lent {
-            database: std::sync::Mutex::new(Some(database)),
-            back: std::sync::Condvar::new(),
-        });
+        let held: Batch = Arc::new(Lent::new(database));
         let mut ending = Ending {
             store: self.clone(),
             held: Some(Arc::clone(&held)),
@@ -1637,7 +1665,7 @@ impl ServerStore {
         let store = self.clone();
         let lent = Arc::clone(&held);
         blocking(self.outside(), move || {
-            let database = lent.take();
+            let database = lent.take()?;
             outside_any_transaction(&store, &database);
             let begun = database.execute_batch("BEGIN IMMEDIATE");
             lent.give(database);
@@ -2467,3 +2495,6 @@ fn member_grants(graph: &BlockGraph, account: Uuid) -> Vec<(Uuid, Uuid)> {
         .map(|block| (block, account))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
