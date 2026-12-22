@@ -94,6 +94,7 @@ HOST_PLATFORM = [
     "be-host-grants",
     "be-host-programs",
     "be-host-remap-host",
+    "be-host-root",
     "be-host-services",
     "be-host-staged",
     "be-host-wayland",

@@ -1,210 +1,201 @@
-//! Runs an app's host component headless (projects/be3/guides/apps/runtime.md, "Headless"): the component of the
-//! app whose manifest's `hosts` names the block's type, through be-host-runtime with no window,
-//! presenter or gpu (`be_host_runtime::Headless`), on a block stack the caller started. The app is
-//! staged beside `be`, or downloaded from a deployed `be`'s release as the runtime reads it
-//! (`crate::release`).
+//! Hosts a block with no window (`be BLOCK host`, projects/be3/guides/apps/runtime.md,
+//! "Headless"): runs be-root without a UI, as be-host runs it with one, and hands it the block
+//! as its task (`host.task`). The stack's instance the root spawns signs in as the account and
+//! runs the host component of the app whose manifest's `hosts` names the block's type whenever
+//! no other device hosts it. The apps are staged beside `be`, or downloaded from a deployed
+//! `be`'s release (`crate::release`).
 
-use std::{sync::Arc, time::Duration};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
-use be_sdk_api::EditorInstanceId;
+use be_wasm_host_types::InStep;
+use be_wasm_password::Password;
+use be_wasm_root_api::{FrameRequest, ShownWindow, WindowSize};
+use be_wasm_root_host::Root;
+use be_wasm_stack_api::HostTask;
 use uuid::Uuid;
 
-/// A host component running on one block, until dropped.
+/// How long a frame of the root waits for the apps it frames.
+const FRAME: Duration = Duration::from_millis(16);
+
+/// How long a host asked to stop waits for what its component wrote to be saved.
+const SAVES_WITHIN: Duration = Duration::from_secs(10);
+
+/// How long it waits for the root's instances to end once it let go of the root.
+const ENDS_WITHIN: Duration = Duration::from_secs(2);
+
+/// What wakes a `Hosting` that waits between the root's frames.
+enum Woken {
+    Root,
+    Stop,
+}
+
+/// Asks a `Hosting` to stop, from any thread.
+#[derive(Clone)]
+pub struct Stopper(mpsc::Sender<Woken>);
+
+impl Stopper {
+    pub fn stop(&self) {
+        // One that ended already has stopped.
+        let _ = self.0.send(Woken::Stop);
+    }
+}
+
+/// be-root hosting a block, on the thread that started it.
 pub struct Hosting {
-    headless: be_host_runtime::Headless,
-    app: String,
-    instance: EditorInstanceId,
+    root: Root,
+    woken: mpsc::Receiver<Woken>,
+    wake: mpsc::Sender<Woken>,
+    /// How the root last said what it runs stands.
+    in_step: Option<InStep>,
 }
 
 impl Hosting {
-    /// Starts the host component for `block`, of `block_type`, as the device `client`, its app
-    /// read as `crate::release::serve` set discovery up to.
-    pub fn start(block: Uuid, block_type: Uuid, client: Uuid) -> Result<Self, String> {
-        let (app, host) = host_of(block_type)?;
-        let headless = be_host_runtime::Headless::start();
-        let instance = EditorInstanceId(1);
-        if let be_host_runtime::CreationState::Failed(error) = be_host_runtime::host(
-            &app,
-            &Arc::new(be_host_blocks::serving::AppCatalog::default()),
-            client,
-            instance,
-            host,
-            be_host_blocks::serving::EditorBlock {
-                id: block,
-                block_type,
-                view_block: None,
+    /// Starts be-root to do `task`, the directories it grants what it spawns kept under
+    /// `data_dir`, with the apps read as `crate::release::serve` set discovery up to.
+    pub fn start(task: &HostTask, data_dir: &std::path::Path) -> Result<Self, String> {
+        hosted_by_an_app(Uuid::from_bytes(task.block_type))?;
+        be_host_staged::discovery::runs_only(|app| app.root || app.stack || !app.hosts.is_empty());
+        let (_, apps) = be_host_staged::staged_for_instance();
+        // Its own build, which the server is greeted with: a deployed `be` reads its release's
+        // apps, never its metadata.
+        let build = be_lib_build_id::metadata()?.for_be();
+        let root = be_host_root::start_root(
+            be_host_root::BE_ROOT,
+            be_host_root::RootStart {
+                display: None,
+                granted: data_dir.join(be_host_root::GRANTED_FILES),
+                net: Arc::new(be_lib_net::Native::default()),
+                audio: None,
+                platform: None,
+                stack_start: Some(be_wasm_root_api::StackStart {
+                    dev_workspace: None,
+                    device: be_wasm_root_api::DeviceClass::Desktop,
+                    desktop: false,
+                    device_name: "be".to_owned(),
+                    apps,
+                    build: Some(build),
+                    utc_offset: be_host_base::platform::utc_offset(),
+                }),
+                warm_apps: Vec::new(),
+                kept: Vec::new(),
             },
-        ) {
-            return Err(format!(
-                "{}'s host component could not start: {error}",
-                app.identity.id
-            ));
-        }
+        )?
+        .in_background()
+        .with_task(Password::new(be_wasm_ops::wire::encode::<
+            be_wasm_ops::wire::Schema,
+            _,
+        >(task)));
+        let (wake, woken) = mpsc::channel();
+        let wakes = wake.clone();
+        root.on_wake(move || {
+            let _ = wakes.send(Woken::Root);
+        });
         Ok(Self {
-            headless,
-            app: app.identity.id.clone(),
-            instance,
+            root,
+            woken,
+            wake,
+            in_step: None,
         })
     }
 
-    /// Runs the component until `done` answers, for at most `within`.
-    pub fn run_until<T>(&mut self, within: Duration, done: impl FnMut() -> Option<T>) -> Option<T> {
-        self.headless.run_until(within, done)
+    pub fn stopper(&self) -> Stopper {
+        Stopper(self.wake.clone())
     }
-}
 
-/// How long `host_block` sleeps at most before it looks again: it is woken by whatever it
-/// waits on (the stack handing over a change, the app making progress, `wake` from a stop),
-/// so this only bounds a wait nothing woke.
-const LONGEST_SLEEP: Duration = Duration::from_secs(3600);
-
-/// Wakes a `host_block` that sleeps, from any thread: one asked to stop looks at `stop` then.
-pub fn wake() {
-    be_host_base::host::wake();
-}
-
-/// Hosts `block`, of `block_type`, as the device `client` (`be BLOCK host`, projects/be3/guides/apps/runtime.md,
-/// "Headless"), on a block stack the caller started, until `stop` answers true: holds the block's
-/// replica open, so this device is in its session, starts the type's host component whenever
-/// no one hosts it (starting claims the lease, projects/be3/guides/blocks/hosted.md, "Who hosts"), and stops it,
-/// standing by, while another device does. It refuses a block this account may not edit, as a
-/// claim of it would be refused. `told` hears what the server says of who hosts it, each time
-/// that changes. It sleeps until woken: by the stack handing over a change, by the app, or by
-/// `wake`, which whoever sets `stop` calls.
-pub fn host_block(
-    block: Uuid,
-    block_type: Uuid,
-    client: Uuid,
-    mut stop: impl FnMut() -> bool,
-    mut told: impl FnMut(&str),
-) -> Result<(), String> {
-    let (app, host) = host_of(block_type)?;
-    let mut headless = be_host_runtime::Headless::start();
-    be_host_stack::open(block, block_type);
-    // The account's access, once the stack knows the block.
-    let access = loop {
-        if stop() {
-            be_host_stack::close(block);
-            return Ok(());
-        }
-        if let Some(node) = be_host_stack::node(block) {
-            break node.access;
-        }
-        headless.run_until(LONGEST_SLEEP, || {
-            (stop() || be_host_stack::node(block).is_some()).then_some(())
-        });
-    };
-    if !access.can_edit() {
-        be_host_stack::close(block);
-        return Err(format!(
-            "hosting a block needs Edit on it, and this account has {access:?} on {block}"
-        ));
+    /// Hosts the block until its `Stopper` stops it, or the root says why it cannot. `told`
+    /// hears how it stands, each time that changes.
+    pub fn run(mut self, told: impl FnMut(&str)) -> Result<(), String> {
+        let hosted = self.host(told);
+        drop(self);
+        be_wasm_guest_host::thread::wait_for_workers(ENDS_WITHIN);
+        be_wasm_host::persist();
+        hosted
     }
-    let editor_block = be_host_blocks::serving::EditorBlock {
-        id: block,
-        block_type,
-        view_block: None,
-    };
-    let catalog = Arc::new(be_host_blocks::serving::AppCatalog::default());
-    let mut instances = 0;
-    // The component running, and whether its app has opened it yet.
-    let mut running: Option<(EditorInstanceId, bool)> = None;
-    let mut said = None;
-    let mut failed = None;
-    loop {
-        be_host_stack::take_updates_in_frame();
-        // What the server says now, not what was asked of it: hosting once it names this device.
-        let saying = match (
-            be_host_stack::hosted().contains(&block),
-            be_host_stack::session_host(block),
-        ) {
-            (true, _) => "hosting",
-            (false, Some(Some(false))) => "another device hosts it; standing by",
-            _ => "standing by until no one else hosts it",
-        };
-        if said != Some(saying) {
-            told(saying);
-            said = Some(saying);
-        }
-        if stop() {
-            break;
-        }
-        let may_host = be_host_stack::may_host(block);
-        match running {
-            None if may_host => {
-                instances += 1;
-                be_host_stack::restart_host(block);
-                running = Some((EditorInstanceId(instances), false));
+
+    fn host(&mut self, mut told: impl FnMut(&str)) -> Result<(), String> {
+        // Once asked to stop, when it stops though something is not saved yet.
+        let mut stops_at: Option<Instant> = None;
+        loop {
+            let next = self.frame()?;
+            for said in self.root.take_task_said() {
+                told(&said?);
             }
-            // Another device hosts it: the component stops, and its claim stays in the session
-            // with no release_host, so once that device goes the server names this one host
-            // again and the component starts again here, which `be host` always wants. The
-            // stack still counts a component running here, so a reconnect that answers no one
-            // hosts claims again while it stands by, until the next step starts one.
-            Some((instance, _)) if !may_host => {
-                be_host_runtime::close(&app.identity.id, instance);
-                running = None;
+            let unsaved = self.in_step.as_ref().is_some_and(|said| said.unsaved);
+            if stops_at.is_some_and(|at| !unsaved || Instant::now() >= at) {
+                return Ok(());
             }
-            _ => {}
-        }
-        let revision = be_host_stack::lease_revision();
-        // Reported, as be-host reports a component each frame, until its app opens it; it sleeps
-        // until the stack, the app or a stop wakes it. Each step takes what the stack handed
-        // over first (`Headless::step` begins a host frame, `begin_host_frame`), so the lease
-        // revision read here is current.
-        headless.run_until(LONGEST_SLEEP, || {
-            if let Some((instance, false)) = running {
-                match be_host_runtime::host(&app, &catalog, client, instance, host, editor_block) {
-                    be_host_runtime::CreationState::Ready => running = Some((instance, true)),
-                    be_host_runtime::CreationState::Failed(error) => {
-                        failed = Some(error);
-                        return Some(());
-                    }
-                    _ => {}
+            let until = [next, stops_at].into_iter().flatten().min();
+            let woken = match until {
+                Some(until) => self
+                    .woken
+                    .recv_timeout(until.saturating_duration_since(Instant::now())),
+                // It holds a sender itself, so the channel stays open.
+                None => self.woken.recv().map_err(Into::into),
+            };
+            for woken in woken.into_iter().chain(self.woken.try_iter()) {
+                if matches!(woken, Woken::Stop) {
+                    stops_at.get_or_insert_with(|| Instant::now() + SAVES_WITHIN);
                 }
             }
-            (stop() || be_host_stack::lease_revision() != revision).then_some(())
-        });
-        if let Some(error) = failed.take() {
-            be_host_stack::close(block);
-            return Err(format!(
-                "{}'s host component could not start: {error}",
-                app.identity.id
-            ));
         }
     }
-    if let Some((instance, _)) = running {
-        be_host_runtime::close(&app.identity.id, instance);
-        headless.step();
+
+    /// Steps the root through a frame, answering when it wants the next.
+    fn frame(&mut self) -> Result<Option<Instant>, String> {
+        let seen = self.in_step.as_ref().map_or(0, |said| said.generation);
+        self.root.ask_in_step(seen)?;
+        let origin = be_wasm_host::Clock::origin();
+        let now = Instant::now();
+        let nanos = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        let done = self.root.frame(
+            FrameRequest {
+                time: nanos(now.saturating_duration_since(origin)),
+                wall_clock: nanos(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default(),
+                ),
+                utc_offset: be_host_base::platform::utc_offset(),
+                preferences: Vec::new(),
+                // It shows none, but lays out the host's own all the same.
+                windows: vec![ShownWindow {
+                    window: None,
+                    size: WindowSize {
+                        width: 1.0,
+                        height: 1.0,
+                        pixels_per_point: 1.0,
+                    },
+                }],
+                reports: Vec::new(),
+                describe: false,
+                held: None,
+                presents_late: false,
+                clock_stopped: false,
+                host_popups: Vec::new(),
+            },
+            now + FRAME,
+        )?;
+        if let Some(said) = self.root.take_in_step() {
+            self.in_step = Some(said?);
+        }
+        Ok(done.next.map(|at| origin + Duration::from_nanos(at)))
     }
-    be_host_stack::close(block);
-    Ok(())
 }
 
-/// The app whose manifest's `hosts` names `block_type`, and its host component.
-fn host_of(block_type: Uuid) -> Result<(Arc<be_sdk_manifest::AppManifest>, Uuid), String> {
-    crate::apps::found()
+/// Refuses a `block_type` no app's manifest names a host component of (`hosts`).
+fn hosted_by_an_app(block_type: Uuid) -> Result<(), String> {
+    let hosted = crate::apps::found()
         .manifests()
         .iter()
-        .find_map(|manifest| {
-            let host = manifest
-                .hosts
-                .iter()
-                .find(|host| Uuid::from_bytes(host.edits) == block_type)?;
-            Some((Arc::clone(manifest), Uuid::from_bytes(host.id)))
-        })
-        .ok_or_else(|| {
-            format!(
-                "no app of this build hosts blocks of type {block_type}: a be built here has \
-                 only the apps staged beside it (`./scripts/buck run //projects/be3/crates/be-tool-cli:dev`, \
-                 with `-c be3.apps=NAME,...` for more), and a deployed one its release's"
-            )
-        })
-}
-
-impl Drop for Hosting {
-    fn drop(&mut self) {
-        be_host_runtime::close(&self.app, self.instance);
-        self.headless.step();
+        .flat_map(|manifest| &manifest.hosts)
+        .any(|host| Uuid::from_bytes(host.edits) == block_type);
+    match hosted {
+        true => Ok(()),
+        false => Err(format!(
+            "no app of this build hosts blocks of type {block_type}: a be built here has \
+             only the apps staged beside it (`./scripts/buck run //projects/be3/crates/be-tool-cli:dev`, \
+             with `-c be3.apps=NAME,...` for more), and a deployed one its release's"
+        )),
     }
 }

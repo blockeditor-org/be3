@@ -9,8 +9,7 @@ use be_tool_cli::tracker::Tracker;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // A panic a host component's run contains (be-host-runtime) is reported in full, with its
-    // backtrace, as be-host reports it.
+    // A panic is reported in full, with its backtrace, as be-host reports it.
     be_host_base::panic_guard::install();
     match run().await {
         Ok(output) => {
@@ -143,43 +142,40 @@ fn private_directory() -> Result<std::path::PathBuf, String> {
     Ok(path)
 }
 
-/// `be BLOCK host` (projects/be3/guides/apps/runtime.md, "Headless"): the block's type's host component, run
-/// headless on a block stack signed in as this account, until Ctrl-C.
+/// `be BLOCK host` (projects/be3/guides/apps/runtime.md, "Headless"): the block hosted as this
+/// account by be-root, run without a UI, until Ctrl-C.
 async fn host_block(settings: &Settings, target: &str) -> Result<String, String> {
     let tracker = Tracker::new(connect_live(settings).await?, sources());
     let entry = tracker.resolve(target).await?;
     let (block, block_type, label) = (entry.id, entry.block_type, entry.label());
     drop(tracker);
-    let config = be_tool_cli::session::stack_config(settings).await?;
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let stopping = std::sync::Arc::clone(&stop);
-    // The first Ctrl-C stops hosting, closing the component and leaving the session; a second
-    // exits at once.
-    tokio::spawn(async move {
-        while tokio::signal::ctrl_c().await.is_ok() {
-            if stopping.swap(true, std::sync::atomic::Ordering::AcqRel) {
-                eprintln!("be: stopped without closing the host component");
-                std::process::exit(130);
-            }
-            eprintln!("be: stopping; press Ctrl-C again to exit at once");
-            be_tool_cli::hosting::wake();
-        }
+    let (task, data_dir) = be_tool_cli::session::host_task(settings, block, block_type).await?;
+    let _held = be_tool_cli::session::hold_host_data(&data_dir)?;
+    let (started, starting) = tokio::sync::oneshot::channel();
+    // The root steps on the thread that started it.
+    let hosted = tokio::task::spawn_blocking(move || {
+        let hosting = be_tool_cli::hosting::Hosting::start(&task, &data_dir)?;
+        let _ = started.send(hosting.stopper());
+        hosting.run(|said| eprintln!("be: {label}: {said}"))
     });
-    // The stack and the runtime keep their state on the thread that runs them.
-    tokio::task::spawn_blocking(move || {
-        be_host_stack::start(config);
-        let hosted = be_tool_cli::hosting::host_block(
-            block,
-            block_type,
-            uuid::Uuid::new_v4(),
-            || stop.load(std::sync::atomic::Ordering::Acquire),
-            |said| eprintln!("be: {label}: {said}"),
-        );
-        be_host_stack::stop_and_wait();
-        hosted
-    })
-    .await
-    .map_err(|error| format!("the host stopped: {error}"))??;
+    // The first Ctrl-C stops hosting once what the component wrote is saved; a second exits at
+    // once.
+    if let Ok(stopper) = starting.await {
+        tokio::spawn(async move {
+            let mut stopping = false;
+            while tokio::signal::ctrl_c().await.is_ok() {
+                if std::mem::replace(&mut stopping, true) {
+                    eprintln!("be: stopped without waiting for the host component");
+                    std::process::exit(130);
+                }
+                eprintln!("be: stopping; press Ctrl-C again to exit at once");
+                stopper.stop();
+            }
+        });
+    }
+    hosted
+        .await
+        .map_err(|error| format!("the host stopped: {error}"))??;
     Ok(String::new())
 }
 

@@ -58,6 +58,8 @@ pub struct Kept {
     pub block: Uuid,
     pub block_type: Uuid,
     pub now: bool,
+    /// Whether its component failed to start or stopped, which it does not again while kept.
+    pub failed: bool,
 }
 
 /// The host component of each block's type, from the apps' manifests (`hosts`).
@@ -120,11 +122,18 @@ impl Hosts {
                 let Some(running) = self.running.get(&block) else {
                     return;
                 };
-                if self.kept.insert(block, running.block).is_none() {
-                    be_host_stack::open(block, running.block.block_type);
-                }
+                self.host(running.block);
             }
             false => self.let_go(block),
+        }
+        self.seen = None;
+    }
+
+    /// Hosts `block` with no editor of it open here, whether or not its component runs yet, as
+    /// one kept is.
+    pub fn host(&mut self, block: EditorBlock) {
+        if self.kept.insert(block.id, block).is_none() {
+            be_host_stack::open(block.id, block.block_type);
         }
         self.seen = None;
     }
@@ -143,6 +152,7 @@ impl Hosts {
                 block: *block,
                 block_type: kept.block_type,
                 now: self.told.contains_key(block),
+                failed: self.failed.contains(block),
             })
             .collect()
     }

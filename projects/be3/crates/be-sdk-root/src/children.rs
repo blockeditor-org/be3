@@ -1445,8 +1445,7 @@ fn chrome_owner(editor: &Rc<Editor>) -> Rc<Editor> {
     owner
 }
 
-/// The view of `editor` whose menu its frame shows and a pick from it names, as be-host-runtime's
-/// `content_view` says: its main view while that holds its content, else the view of its dock's
+/// The view of `editor` whose menu its frame shows and a pick from it names: its main view while that holds its content, else the view of its dock's
 /// tab its content moved to, else its main view.
 fn menu_view(editor: &Editor) -> ViewId {
     let Some((app, opened)) = editor.hosted() else {
@@ -2087,7 +2086,7 @@ impl Children {
                 });
             }
             // A pick from a joined dock's tab menu goes to the editor whose menu it is, and an
-            // ask for a docked child's details to its placer, as be-host-runtime sends them.
+            // ask for a docked child's details to its placer.
             for (owner, view, id, anchor) in docks.take_picks(&key) {
                 let pick = MenuChoice { view, id, anchor };
                 app.note_menu_pick(owner);
@@ -2097,7 +2096,7 @@ impl Children {
                 tell_editor(app.instance(), placer, &EditorEvent::ChildDetails(child));
             }
         }
-        // be-host-runtime marks the apps `take_changed` names for a frame. Here every app's
+        // Every app's
         // updates were just taken and handed to the host, whose relayed answer to an editor's
         // dock watch wakes its app, and what the app lays out then reaches the root as any
         // layout does (`Embedded::wants`): there is nothing left to mark.
@@ -3619,7 +3618,7 @@ fn framing_hit(
 /// `placement` takes the presses of: its place, `room` big from its top left and turned as it
 /// is drawn (`placed_transform`), within its clip and the placer's `clip`. Presses on the rest,
 /// where the child is clipped away, stay its placer's, and so do those on the occluders placed
-/// after it, which hide it, as be-host-runtime's holes say: the caller adds those.
+/// after it, which hide it: the caller adds those.
 fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, clip: Rect) -> Hole {
     let to_pixels =
         placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0)).then(&Affine::scaling(pixels));
@@ -3630,8 +3629,8 @@ fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, cl
     }
 }
 
-/// The occluders of `placements` that hide its child `index`: those placed after it, as
-/// be-host-runtime's `Instances` says, in the view's points. None hides a child placed
+/// The occluders of `placements` that hide its child `index`: those placed after it,
+/// in the view's points. None hides a child placed
 /// `ChildLayer::Above`, which nothing its placer draws covers: it keeps the presses where it
 /// shows, over them.
 fn occluders_of(placements: &ChildPlacements, index: usize) -> Vec<Rect> {
@@ -3694,7 +3693,7 @@ fn runs_editor(mode: ChildMode) -> bool {
 }
 
 /// `placement` as its placer's view `view` shows it: a child placed in a preview is a preview
-/// too, as be-host-runtime's `Instances` makes it, unless it is kept placed hidden.
+/// too, unless it is kept placed hidden.
 fn in_view(placement: &ChildPlacement, view: ViewId) -> ChildPlacement {
     let mut placement = placement.clone();
     if view == ViewId::PREVIEW && placement.mode != ChildMode::Hidden {

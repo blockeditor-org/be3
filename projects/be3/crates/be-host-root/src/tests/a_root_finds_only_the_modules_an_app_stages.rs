@@ -18,9 +18,8 @@ fn a_root_finds_only_the_modules_an_app_stages() {
                     "display_name": "Notes", "icon": "x", "views": ["Main"]}}}"#,
         ),
     ]);
-    let entry = |module: &str| {
-        super::super::staged_app("be3.map", module).map(|staged| staged.entry().to_owned())
-    };
+    let entry =
+        |module: &str| crate::staged_app("be3.map", module).map(|staged| staged.entry().to_owned());
     assert_eq!(entry("map.wasm"), Ok("map.wasm".to_owned()));
     assert_eq!(
         entry("tiles.wasm"),
@@ -39,7 +38,7 @@ fn a_root_finds_only_the_modules_an_app_stages() {
         );
     }
     assert_eq!(
-        super::super::staged_app("be3.nowhere", "map.wasm").err(),
+        crate::staged_app("be3.nowhere", "map.wasm").err(),
         Some("no staged app has the id be3.nowhere".to_owned())
     );
 }

@@ -928,6 +928,28 @@ pub mod types {
         /// Whether it hosts it now: its component runs and the server names
         /// this device host, rather than standing by while another hosts it.
         pub now: bool,
+        /// Whether its component failed here, and does not run again while it is kept.
+        pub failed: bool,
+    }
+
+    /// A block a stack hosts with no person at it (`be BLOCK host`), as a device of the account
+    /// it names, which it neither keeps nor lists among this device's accounts: how it stands
+    /// is `core-view.hosting`'s.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen)]
+    pub struct HostTask {
+        /// The address of the account's server.
+        pub server: String,
+        /// The credential its gateway takes, if it needs one.
+        pub gateway: Option<Password>,
+        /// The account's session with the server.
+        pub token: Password,
+        pub account: AccountId,
+        pub organization: OrganizationId,
+        /// The secret keys of the account's identity, 32 bytes.
+        pub identity: Password,
+        pub block: BlockId,
+        pub block_type: BlockTypeId,
     }
 
     /// An editor the stack wants run with no view (`headless`): the root spawns its app, opens
@@ -971,6 +993,9 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CoreCommand {
+        /// Host a block with no person at it, for as long as the stack runs, which runs the
+        /// task's organization in place of what this device has open.
+        HostBlock(HostTask),
         /// Stop hosting a block kept hosting (`core-view.hosting`).
         StopHosting(BlockId),
         /// Send a block's unsent changes again.
@@ -1782,9 +1807,9 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
     CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp, HeadlessEditor,
-    HeadlessEditors, HeadlessRole, HostedBlock, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock,
-    OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    HeadlessEditors, HeadlessRole, HostTask, HostedBlock, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
+    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
     SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea,

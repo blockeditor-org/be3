@@ -48,19 +48,16 @@ be-host-base = { path = "../be-host-base" }
 # The sound output the root grants its apps (`be3:capabilities`' `audio`), natively.
 be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
+be-host-root = { path = "../be-host-root" }
 be-host-staged = { path = "../be-host-staged" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
-be-sdk-manifest = { path = "../be-sdk-manifest" }
-# The root's staged apps and type modules, as its sandbox spawns them (src/root/start.rs).
+# What the page grants its root (src/root/page.rs).
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
-# The fonts the host bundles, which it tells its root.
-beui-font-skrifa = { path = "../beui-font-skrifa" }
 # A thumbnail's picture, kept as PNG (src/root/thumbnails/pictures.rs).
 image = { workspace = true, features = ["png"] }
 be-lib-build-id = { path = "../be-lib-build-id" }
 futures-util = { workspace = true, features = ["default", "io"] }
-beui-reactive = { path = "../beui-reactive" }
 postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
@@ -71,7 +68,6 @@ uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 beui-host-window = { path = "../beui-host-window" }
-be-sdk-window-stack = { path = "../be-sdk-window-stack" }
 # A root guest in place of the host's own UI (src/root.rs), on every platform.
 be-lib-layers = { path = "../be-lib-layers" }
 beui-root-painting = { path = "../beui-root-painting" }

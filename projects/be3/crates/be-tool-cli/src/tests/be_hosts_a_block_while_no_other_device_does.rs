@@ -1,13 +1,25 @@
 use super::*;
 
 use be_type_example_counter::CounterContent;
+use be_wasm_password::Password;
 
-/// `be BLOCK host` (projects/be3/guides/apps/runtime.md, "Headless") holds the block's replica open, and once no
-/// other device hosts it starts the type's host component, which claims the lease: this device
-/// hosts the block, and the counter's component adds one to it.
+/// `be BLOCK host` (projects/be3/guides/apps/runtime.md, "Headless") hosts a block with no
+/// display: be-root, run without a UI, has the stack's instance sign in as another device of
+/// the account and run the counter's host component, which claims the lease and adds one to the
+/// counter, as this device sees. It stops once asked, what the component wrote saved.
 #[test]
 fn be_hosts_a_block_while_no_other_device_does() {
-    let harness = be_host_testing::Harness::start();
+    manifests();
+    // Both devices run the staged type modules: a session names as its host only one running the
+    // build of the type it speaks.
+    let server = be_host_server::testing::Server::start();
+    let counter = server.account("Counter");
+    let harness = be_host_stack::testing::Harness::start(be_host_stack::testing::SignIn {
+        url: server.url(),
+        account: counter.id,
+        token: server.token(counter.id),
+        email: counter.email,
+    });
     harness.connect();
     be_host_stack::wait_until("knew the counter type", |_| {
         be_host_stack::is_known(CounterContent::CONTENT_TYPE).then_some(())
@@ -16,44 +28,54 @@ fn be_hosts_a_block_while_no_other_device_does() {
     be_host_stack::create(
         block,
         CounterContent::CONTENT_TYPE,
-        be_block_graph::BlockParent::Root,
-        be_block_content::BlockMetadata::default(),
+        BlockParent::Root,
+        BlockMetadata::default(),
         None,
         false,
     );
     be_host_stack::flush_and_send();
+    be_host_stack::hold(block, CounterContent::CONTENT_TYPE);
     be_host_stack::wait_until("listed the counter", |shared| {
         shared.graph.get(block).map(|_| ())
     });
 
-    let mut told = Vec::new();
-    let mut hosted_and_added = false;
-    crate::hosting::host_block(
-        block,
-        CounterContent::CONTENT_TYPE,
-        Uuid::new_v4(),
-        || {
-            let hosted =
-                be_host_stack::read_seen(|seen| seen.hosted.contains(&block)).unwrap_or(false);
-            let added = be_host_stack::content(block)
-                .and_then(|content| CounterContent::decode(content.bytes()).ok())
-                .is_some_and(|counter| counter.root().value() >= 1);
-            hosted_and_added = hosted && added;
-            hosted_and_added
-        },
-        |said| told.push(said.to_owned()),
-    )
-    .expect("the host runs");
-    assert!(
-        hosted_and_added,
-        "this device hosts the block and its component added one"
-    );
-    assert_eq!(
-        told.first().map(String::as_str),
-        Some("standing by until no one else hosts it")
-    );
+    let task = be_wasm_stack_api::HostTask {
+        server: harness.url().to_owned(),
+        gateway: None,
+        token: Password::from(harness.token().to_owned()),
+        account: harness.account().into_bytes(),
+        organization: harness.organization().into_bytes(),
+        identity: Password::new(harness.identity().to_vec()),
+        block: block.into_bytes(),
+        block_type: CounterContent::CONTENT_TYPE.into_bytes(),
+    };
+    let directory = std::env::temp_dir().join(format!("be-hosting-{}", Uuid::new_v4().simple()));
+    let (started, starting) = std::sync::mpsc::channel();
+    let kept = directory.clone();
+    let hosted = std::thread::spawn(move || {
+        let hosting = crate::hosting::Hosting::start(&task, &kept)?;
+        started.send(hosting.stopper()).expect("the test waits");
+        let mut told = Vec::new();
+        hosting.run(|said| told.push(said.to_owned()))?;
+        Ok::<_, String>(told)
+    });
+    let Ok(stopper) = starting.recv() else {
+        panic!("be-root did not start: {:?}", hosted.join());
+    };
+    be_host_stack::wait_until("the host component added one", |_| {
+        be_host_stack::content(block)
+            .and_then(|content| CounterContent::decode(content.bytes()).ok())
+            .is_some_and(|counter| counter.root().value() >= 1)
+            .then_some(())
+    });
+    stopper.stop();
+    let told = hosted
+        .join()
+        .expect("the host ends")
+        .expect("the host runs");
     assert!(
         told.iter().any(|said| said == "hosting"),
         "it said it hosts: {told:?}"
     );
+    let _ = std::fs::remove_dir_all(&directory);
 }

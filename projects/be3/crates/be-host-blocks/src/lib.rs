@@ -1,7 +1,6 @@
 //! What the host serves an editor of a block, apart from drawing it
-//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): built on by be-host-runtime, which
-//! serves its own apps' editors and those a root embeds (`Forwarded`), and by the block stack's
-//! instance. It links no beui, wgpu or V8.
+//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): built on by the block stack's
+//! instance, which serves the editors of the apps a root embeds (`Forwarded`). It links no beui, wgpu or V8.
 //!
 //! - `heads`: the stored heads an editor's blocks follow (`Heads`), read off its thread.
 //! - `members`: a block's members by name, read off its thread (`Members`).

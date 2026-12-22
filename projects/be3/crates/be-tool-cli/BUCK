@@ -6,6 +6,10 @@ cargo_package()
 
 cargo_library()
 
+# What `be` hosts a block with: be-root and the block stack's instance it spawns, which every
+# bundle that hosts stages beside its apps.
+ROOTS = ["projects/be3/crates/be-root", "projects/be3/crates/be-host-stack-instance"]
+
 # The apps whose host components `be` runs (projects/be3/guides/apps/host_services.md, "Host
 # components"). No app's manifest, type module or wasm is compiled into `be`: one built here
 # reads the apps staged beside it, as be-host does, and a deployed `be` ships alone and reads
@@ -13,13 +17,15 @@ cargo_library()
 # relinks it. The tests point it at :test-host-apps (BE_BUNDLE).
 HOST_APPS = ["example-counter"]
 
+test_packages = ["projects/be3/crates/be-app-{}".format(app) for app in HOST_APPS] + ROOTS
+
 program(
     name = "test-host-apps",
-    app_types = ["//projects/be3/crates/be-app-{}:types".format(app) for app in HOST_APPS],
-    data = ["//projects/be3/crates/be-app-{}:data".format(app) for app in HOST_APPS],
+    app_types = ["//{}:types".format(package) for package in test_packages],
+    data = ["//{}:data".format(package) for package in test_packages],
     index = True,
-    manifests = ["//projects/be3/crates/be-app-{}:manifest".format(app) for app in HOST_APPS],
-    modules = ["//projects/be3/crates/be-app-{}:module".format(app) for app in HOST_APPS],
+    manifests = ["//{}:manifest".format(package) for package in test_packages],
+    modules = ["//{}:module".format(package) for package in test_packages],
 )
 
 # The tests name block types from every editor's manifest, as a `be` with every app
@@ -50,7 +56,7 @@ app_names = [package.removeprefix("projects/be3/crates/be-app-") for package in 
 
 # be with apps beside it, as a deployed be reads its release's:
 # `./scripts/buck run //projects/be3/crates/be-tool-cli:dev -- ARGS`. It stages every app's manifest and type
-# module, and the modules and data of HOST_APPS and those `-c be3.apps=text,database` names,
+# module, ROOTS, and the modules and data of HOST_APPS and those `-c be3.apps=text,database` names,
 # each projects/be3/crates/be-app-NAME by its NAME, as be-host's :dev takes it, whose host components it
 # runs. The bundle is named after them, :dev-database-text, so each selection has outputs of
 # its own.
@@ -65,23 +71,23 @@ dev_extra_apps = sorted({name.strip(): None for name in read_config("be3", "apps
 dev_bundle = "-".join(["dev"] + dev_extra_apps) if dev_extra_apps else "dev-bundle"
 
 # Each is be with every app's manifest and type module beside it, which it reads blocks
-# through, and the modules and data of the apps whose host components it runs alone:
+# through, and the modules and data of the apps whose host components it runs, with ROOTS:
 # :terminal-host is what a development build of be-host uploads as a terminal host
 # (projects/be3/guides/terminal.md), built into ~/.cache/be3/terminal-host/ARCH with
 # `--target-platforms root//projects/monorepo/buck/platforms:linux_ARCH --out`, and runs none.
 [
     program(
         name = name,
-        app_types = ["//projects/be3/crates/be-app-{}:types".format(app) for app in app_names],
+        app_types = ["//projects/be3/crates/be-app-{}:types".format(app) for app in app_names] + ["//{}:types".format(root) for root in roots],
         binary = ":bin",
-        data = ["//projects/be3/crates/be-app-{}:data".format(app) if app in hosted else None for app in app_names],
+        data = ["//projects/be3/crates/be-app-{}:data".format(app) if app in hosted else None for app in app_names] + ["//{}:data".format(root) for root in roots],
         executable_name = "be",
         files = ["//projects/be3/buck/program:build-info.json"],
         index = True,
-        manifests = ["//projects/be3/crates/be-app-{}:manifest".format(app) for app in app_names],
-        modules = ["//projects/be3/crates/be-app-{}:module".format(app) if app in hosted else None for app in app_names],
+        manifests = ["//projects/be3/crates/be-app-{}:manifest".format(app) for app in app_names] + ["//{}:manifest".format(root) for root in roots],
+        modules = ["//projects/be3/crates/be-app-{}:module".format(app) if app in hosted else None for app in app_names] + ["//{}:module".format(root) for root in roots],
     )
-    for name, hosted in [("terminal-host", []), (dev_bundle, HOST_APPS + dev_extra_apps)]
+    for name, hosted, roots in [("terminal-host", [], []), (dev_bundle, HOST_APPS + dev_extra_apps, ROOTS)]
 ]
 
 alias(

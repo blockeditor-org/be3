@@ -94,13 +94,6 @@ struct HostAnswerPushArgs
   1 id
   2 answer
 
-struct HostApplyRemapArgs
-  1 run
-
-struct HostApplySettingsArgs
-  1 kind
-  2 held
-
 struct HostAskHostArgs
   1 command
 
@@ -114,7 +107,7 @@ struct HostCloseWindowArgs
 
 enum HostCommand
   1 retired OpenSignInPage
-  2 CycleTheme
+  2 retired CycleTheme
   3 retired ChooseSession
   4 retired CloseSessions
   5 retired OpenSession
@@ -126,14 +119,21 @@ enum HostCommand
   11 retired CancelDiscard
   12 retired StopHosting
   13 Restart
-  14 DeleteClientDatabase
+  14 retired DeleteClientDatabase
   15 Exit
   16 Close
   17 OpenInspector
   18 KeepStorage
+  19 DeleteHostState
 
 struct HostCommand#KeepStorage
   1 tell
+
+struct HostConfigureDisplaysArgs
+  1 config
+
+struct HostConfigureInputArgs
+  1 config
 
 struct HostCopyArgs
   1 items
@@ -146,8 +146,12 @@ struct HostDeadlineArgs
 struct HostDismissNoticeArgs
   1 id
 
+struct HostDisplayChangesArgs
+
 struct HostDisplaysArgs
   1 seen
+
+struct HostDisplaysOffArgs
 
 struct HostDrawsArgs
 
@@ -156,10 +160,16 @@ struct HostFallbacksArgs
 
 struct HostFontsArgs
 
+struct HostIdleArgs
+  1 after
+
 struct HostInput
   1 surface
   2 events
   3 over
+
+struct HostKeepArgs
+  1 kept
 
 struct HostKeepPictureArgs
   1 placer
@@ -168,6 +178,8 @@ struct HostKeepPictureArgs
   4 width
   5 height
   6 image
+
+struct HostKeptArgs
 
 struct HostLetGoDroppedArgs
   1 file
@@ -245,8 +257,6 @@ struct HostSetPushDeviceArgs
   1 instance
   2 on
 
-struct HostSettingsWritesArgs
-
 struct HostShareArgs
   1 items
 
@@ -265,6 +275,11 @@ struct HostStatisticsArgs
 
 struct HostSyncPushArgs
   1 sync
+
+struct HostTaskArgs
+
+struct HostTaskSaidArgs
+  1 said
 
 struct HostUnlockArgs
   1 password
@@ -318,10 +333,6 @@ struct KeptPicture
   1 width
   2 height
   3 picture
-
-struct KindWrites
-  1 kind
-  2 writes
 
 struct LockState
   1 generation
@@ -402,10 +413,6 @@ struct ShownWindow
   1 window
   2 size
 
-struct StackInStep
-  1 generation
-  2 instance
-
 struct StackStart
   1 dev_workspace
   2 device
@@ -414,9 +421,6 @@ struct StackStart
   5 apps
   6 build
   7 utc_offset
-
-struct StackStateInStepArgs
-  1 seen
 
 struct StagedApp
   1 name
@@ -429,6 +433,9 @@ struct StatisticRow
   3 current
   4 average
   5 peak
+
+struct StatusInStepArgs
+  1 seen
 
 struct ViewRect
   1 min_x
@@ -492,8 +499,8 @@ interface host
   40 open_page
   41 dismiss_notice
   42 retired settings_blocks
-  43 apply_settings
-  44 settings_writes
+  43 retired apply_settings
+  44 retired settings_writes
   45 retired program_editors
   46 retired offer_thumbnail
   47 keep_picture
@@ -531,8 +538,17 @@ interface host
   79 warm_apps
   80 memory_pressure
   81 passes_pictures
-  82 apply_remap
+  82 retired apply_remap
   83 offer_png
+  84 task
+  85 task_said
+  86 configure_displays
+  87 display_changes
+  88 configure_input
+  89 idle
+  90 displays_off
+  91 kept
+  92 keep
 
 interface input
   1 deliver
@@ -543,5 +559,5 @@ interface paintings
   1 paintings
   2 hit
 
-interface stack_state
+interface status
   1 in_step

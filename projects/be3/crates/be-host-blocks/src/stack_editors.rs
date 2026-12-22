@@ -979,6 +979,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                     block: kept.block.into_bytes(),
                     name,
                     now: kept.now,
+                    failed: kept.failed,
                 }
             })
             .collect();
@@ -988,6 +989,14 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .then(left.block.cmp(&right.block))
         });
         kept
+    }
+
+    fn host(&mut self, block: Uuid, block_type: Uuid) {
+        self.hosts.host(crate::serving::EditorBlock {
+            id: block,
+            block_type,
+            view_block: None,
+        });
     }
 
     fn stop_hosting(&mut self, block: Uuid) {
@@ -1122,10 +1131,12 @@ impl be_host_stack::instance::Editors for StackEditors {
             .filter_map(|text| crate::quick_open::search_ask(text))
             .collect();
         be_host_stack::want_searches(be_host_stack::Owner::Root, searching);
-        // The stack lists what was asked after and every block an editor it opened shows.
+        // The stack lists what was asked after, every block an editor it opened shows, and those
+        // kept hosting, whose access says whether they may be.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
             .into_iter()
             .chain(self.opened.values().filter_map(|opened| opened.block))
+            .chain(self.hosts.kept().into_iter().map(|kept| kept.block))
             .collect();
         wanted.sort_unstable();
         wanted.dedup();

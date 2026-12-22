@@ -345,15 +345,6 @@ impl Docks {
         self.changed.drain().collect()
     }
 
-    /// The app and instance that place a docked instance, and the child it is to them.
-    pub fn placed_by(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Option<(String, EditorInstanceId, ChildId)> {
-        let (placer, child, _) = self.placer_of(instance)?;
-        Some((self.apps.get(&placer)?.clone(), placer, child))
-    }
-
     /// Whether the instance's view `view` is one of the bars its dock declares.
     pub fn is_bar(&self, instance: EditorInstanceId, view: u64) -> bool {
         self.declared
