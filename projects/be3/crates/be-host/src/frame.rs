@@ -51,18 +51,26 @@ pub(crate) fn begin(context: &beui::native::Context) {
         ..Frame::default()
     };
     frame.preferences = context.preferences();
-    let layers = context.preference_layers();
-    be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
-        &be_sdk_api::HostPreferenceSources {
-            system: layers.layer(beui::PreferenceSource::System),
-            developer: layers.layer(beui::PreferenceSource::Developer),
-        },
-    );
+    be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(&preference_sources(
+        context,
+    ));
     frame.screen_scale = context.simulation().screen_scale();
     frame.pixels_per_point = context.pixels_per_point() * frame.screen_scale;
     frame.opens_windows = context.windows().opens_windows();
     // The frame's clock, and the letters waiting for it.
     host::start(frame);
+}
+
+/// The preferences the platform has, and those its inspector sets, which the root puts the
+/// person's between.
+pub(crate) fn preference_sources(
+    context: &beui::native::Context,
+) -> be_sdk_api::HostPreferenceSources {
+    let layers = context.preference_layers();
+    be_sdk_api::HostPreferenceSources {
+        system: layers.layer(beui::PreferenceSource::System),
+        developer: layers.layer(beui::PreferenceSource::Developer),
+    }
 }
 
 /// Opens the file dialogs asked for in a frame (`host::pick_file`, `host::save_file`), each

@@ -48,7 +48,7 @@ fn repeated_wrong_passwords_make_the_next_attempt_wait() {
     now += LONGEST_WAIT;
     lock.submit(password("right"), now, &mut recorder);
     assert!(lock.answered(recorder.last(), Verdict::Accepted, now));
-    lock.lock(Trigger::Idle);
+    lock.lock(Trigger::Root);
     deny(&mut lock, &mut recorder, now);
     assert_eq!(lock.wait(now), None, "unlocking forgives the failures");
 }

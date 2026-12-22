@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use super::{DesktopHost, DesktopSettings};
 use crate::known_window::KnownWindow;
@@ -25,9 +26,11 @@ struct Running {
     flips: Option<beui_platform_drm::Flips>,
     displays: Option<be_lib_window_system::display::Displays>,
     screenshots: Option<beui_platform_drm::Screenshots>,
-    blanked: bool,
-    lock_due: bool,
-    lock_noticed: bool,
+    /// The displays are off, and since when nobody had used the session as they were turned off:
+    /// they turn on once it was used since.
+    off: Option<Option<Instant>>,
+    /// The frame clock's time of the last frame.
+    now: Option<Instant>,
 }
 
 #[derive(Clone, Default)]
@@ -160,9 +163,8 @@ impl DesktopHost for Linux {
                 flips,
                 displays,
                 screenshots,
-                blanked: false,
-                lock_due: false,
-                lock_noticed: false,
+                off: None,
+                now: None,
             });
         });
     }
@@ -239,17 +241,14 @@ impl DesktopHost for Linux {
             if let Some(flips) = &running.flips {
                 flips.watch(running.compositor.awaits_flip());
             }
-            let due = running.compositor.lock_due();
-            if due && !running.lock_due {
-                running.lock_noticed = true;
-            }
-            running.lock_due = due;
-            let blanked = running.compositor.idle();
+            running.now = Some(context.now());
             if let Some(display) = &running.display
-                && blanked != running.blanked
+                && running
+                    .off
+                    .is_some_and(|since| since != running.compositor.idle_since())
             {
-                running.blanked = blanked;
-                display.set_blanked(blanked);
+                running.off = None;
+                display.set_blanked(false);
             }
             if let Some(cursor) = &running.cursor {
                 cursor.set(running.compositor.cursor_image().map(|image| {
@@ -269,12 +268,25 @@ impl DesktopHost for Linux {
         with(|running| apply(&mut running.compositor, settings));
     }
 
-    fn take_lock_due() -> bool {
-        with(|running| std::mem::take(&mut running.lock_noticed)).unwrap_or(false)
+    fn idle_for() -> Option<Duration> {
+        with(|running| {
+            let since = running.compositor.idle_since()?;
+            Some(running.now?.saturating_duration_since(since))
+        })
+        .flatten()
     }
 
-    fn idle() -> bool {
-        with(|running| running.blanked).unwrap_or(false)
+    fn turn_displays_off() {
+        with(|running| {
+            if let Some(display) = &running.display {
+                running.off = Some(running.compositor.idle_since());
+                display.set_blanked(true);
+            }
+        });
+    }
+
+    fn displays_off() -> bool {
+        with(|running| running.off.is_some()).unwrap_or(false)
     }
 
     fn set_locked(locked: bool) {
@@ -545,8 +557,6 @@ fn windows() -> Option<Windows> {
 
 fn apply(compositor: &mut Compositor, settings: &DesktopSettings) {
     compositor.set_owned(settings.owned);
-    compositor.set_blank_after(settings.blank_after);
-    compositor.set_lock_after(settings.lock_after);
     compositor.set_primary_selection(settings.primary_selection);
 }
 
@@ -554,7 +564,7 @@ fn with<R>(act: impl FnOnce(&mut Running) -> R) -> Option<R> {
     RUNNING.with(|running| running.borrow_mut().as_mut().map(act))
 }
 
-pub fn set_keyboard(keyboard: &be_host_wayland::KeyboardConfig) -> bool {
+pub fn set_keyboard(keyboard: &be_lib_ui_types::KeyboardConfig) -> bool {
     with(|running| running.compositor.set_keyboard(keyboard)).unwrap_or(true)
 }
 

@@ -8,8 +8,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{
-    ChangesToast, DisplaysWatch, Editor, HostDisplay, HostInputDevice, InputDevicesWatch,
-    InputReachWatch, LayeredSettings, LayeredSettingsRow, SettingHandle,
+    ChangesToast, DisplaysWatch, Editor, HostDisplay, InputDevicesWatch, InputReachWatch,
+    LayeredSettings, LayeredSettingsRow, PointerDevice, SettingHandle,
 };
 
 use super::remapper::RemapperSetting;
@@ -146,7 +146,7 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     }
 }
 
-fn device_key(device: &HostInputDevice) -> DeviceKey {
+fn device_key(device: &PointerDevice) -> DeviceKey {
     (
         device.device.name.clone(),
         device.device.vendor,
@@ -171,10 +171,10 @@ struct FieldState<T> {
 
 fn field_state<T: Copy + PartialEq>(
     effective: &InputSettings,
-    devices: &[HostInputDevice],
+    devices: &[PointerDevice],
     scope: Option<&DeviceKey>,
     get: fn(&PointerSettings) -> Option<T>,
-    default: fn(&HostInputDevice) -> Option<T>,
+    default: fn(&PointerDevice) -> Option<T>,
     fallback: T,
 ) -> FieldState<T> {
     if let Some(key) = scope {
@@ -213,7 +213,7 @@ fn field_state<T: Copy + PartialEq>(
 #[component]
 fn Pointers(
     settings: Settings,
-    devices: Memo<Vec<HostInputDevice>>,
+    devices: Memo<Vec<PointerDevice>>,
     displays: Memo<Vec<HostDisplay>>,
     read_only: Memo<bool>,
 ) -> NodeId {
@@ -270,7 +270,7 @@ fn Pointers(
 #[component]
 fn PointerRows(
     settings: Settings,
-    devices: Memo<Vec<HostInputDevice>>,
+    devices: Memo<Vec<PointerDevice>>,
     displays: Memo<Vec<HostDisplay>>,
     scope: Option<DeviceKey>,
     read_only: Memo<bool>,
@@ -297,7 +297,7 @@ fn PointerRows(
     let tap_setting = InputSettings::pointer_setting(device.clone(), PointerField::TapToClick);
     let natural_setting = InputSettings::pointer_setting(device, PointerField::NaturalScroll);
     let state = |get: fn(&PointerSettings) -> Option<bool>,
-                 default: fn(&HostInputDevice) -> Option<bool>| {
+                 default: fn(&PointerDevice) -> Option<bool>| {
         let scope = scope.clone();
         create_memo(move || {
             let effective = effective.get();
@@ -407,7 +407,7 @@ fn PointerRows(
 #[component]
 fn DisplayChoice(
     settings: Settings,
-    devices: Memo<Vec<HostInputDevice>>,
+    devices: Memo<Vec<PointerDevice>>,
     displays: Memo<Vec<HostDisplay>>,
     key: DeviceKey,
     read_only: Memo<bool>,

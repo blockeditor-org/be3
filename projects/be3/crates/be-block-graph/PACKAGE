@@ -173,20 +173,6 @@ write_package_value("rust.crate", {
             ],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//projects/be3/crates/be-block-commit:be-block-commit",
-                "//projects/be3/crates/be-block-store:be-block-store",
-                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:uuid-1.29.1",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [

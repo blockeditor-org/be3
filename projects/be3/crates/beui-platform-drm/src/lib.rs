@@ -25,14 +25,11 @@ mod screenshot;
 mod swapchain;
 mod wake;
 
-pub use display::{DisplayConfig, DisplayControl, DisplayMode, DisplayUse, Monitor};
+pub use display::{DisplayControl, Monitor};
 pub use epaper::Epaper;
 pub use flips::{Flip, Flips};
 pub use gpu::{CursorImage, SoftwareCursor};
-pub use input::{
-    InputConfig, InputControl, InputDevice, InputFilter, PointerDevice, PointerSettings,
-    PointerSpeed, Pointing, RawInput, SharedFilter,
-};
+pub use input::{InputControl, InputFilter, RawInput, SharedFilter};
 pub use problems::Problems;
 pub use rotation::Rotation;
 pub use runner::{Loop, Session};

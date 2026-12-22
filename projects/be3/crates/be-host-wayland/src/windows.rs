@@ -139,7 +139,6 @@ struct Inner {
     revision: Signal<u64>,
     cursor: Signal<CursorIcon>,
     cursor_image: Signal<Option<CursorImage>>,
-    idle: Signal<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -150,7 +149,6 @@ impl Windows {
         let list = create_signal(Vec::new());
         let cursor = create_signal(CursorIcon::Default);
         let cursor_image = create_signal(None);
-        let idle = create_signal(false);
         let revision = create_signal(0);
         Self(store(Inner {
             windows: RefCell::new(HashMap::new()),
@@ -171,7 +169,6 @@ impl Windows {
             revision,
             cursor,
             cursor_image,
-            idle,
         }))
     }
 
@@ -208,16 +205,6 @@ impl Windows {
     pub fn cursor_image(&self) -> ReadSignal<Option<CursorImage>> {
         let inner = self.0.value();
         inner.cursor_image.read_only()
-    }
-
-    pub fn idle(&self) -> ReadSignal<bool> {
-        let inner = self.0.value();
-        inner.idle.read_only()
-    }
-
-    pub(crate) fn set_idle(&self, idle: bool) {
-        let inner = self.0.value();
-        inner.idle.set(idle);
     }
 
     pub fn request_fullscreen(&self, id: WindowId, fullscreen: bool) {

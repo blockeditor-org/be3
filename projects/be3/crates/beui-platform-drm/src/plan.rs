@@ -1,7 +1,10 @@
 use crate::display::{DisplayConfig, DisplayUse};
 
+/// Which displays of `ids` are on the desktop, mirror another or are off, the main one first. A
+/// display mirroring one that is not on the desktop is on the desktop itself; with none left on
+/// it the main one is, so a session always has one. One that is off keeps its connector and CRTC.
 pub fn plan(ids: &[&str], config: &DisplayConfig) -> Vec<(usize, DisplayUse)> {
-    let wanted: Vec<DisplayUse> = ids.iter().map(|id| config.used(id)).collect();
+    let wanted: Vec<DisplayUse> = ids.iter().map(|id| config.display(id).used).collect();
     let mut desktop: Vec<bool> = wanted
         .iter()
         .map(|used| *used == DisplayUse::Desktop)

@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::state::KeyboardConfig;
+use be_lib_ui_types::KeyboardConfig;
 
 #[test]
 fn a_keyboard_config_reaches_the_clients() {

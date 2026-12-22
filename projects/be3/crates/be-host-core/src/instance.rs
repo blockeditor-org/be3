@@ -1,24 +1,23 @@
 //! The block stack's state as the stack's instance serves it (be-host-stack's
 //! `instance::Core`): `core`, `ask-core` and `make-secret` answered from a `StackState` over the
 //! accounts in the directory the instance was granted, as be-host answers a root from its own;
-//! and the settings the host applies itself (`instance::Settings`), held as `HeldSettings`.
+//! and the settings the device itself takes (`instance::Settings`), held as `HeldSettings`.
 
 use std::path::Path;
 
 use be_block::DisplaySettings;
-use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Layers, Root};
+use be_block_content::Root;
 use be_block_input::InputSettings;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
-use be_host_stack::instance::{Answer, Core, Settings};
+use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
+use be_wasm_host_types::DisplayChange;
+use be_wasm_stack_api::DeviceSettings;
 use be_wasm_stack_api::{CoreCommand, CoreView, SecretCommand};
-use be_wasm_stack_api::{HeldLayers, HeldRemap, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
 use crate::held_settings::HeldSettings;
 use crate::secrets::Secrets;
-use crate::{StackEvent, StackState, workspaces};
-use be_host_settings::{Kind, LayerContents};
+use crate::{StackEvent, StackState, device_settings, workspaces};
 
 /// The stack's state the instance serves, and the secrets a root asked it for.
 pub struct InstanceCore {
@@ -290,18 +289,12 @@ impl Core for InstanceCore {
         }
     }
 
-    /// The layer blocks of `kind` this device's settings name.
-    fn settings_layers(&self, kind: SettingsKind) -> Option<Layers> {
-        if !self.running {
-            return Some(Layers::default());
-        }
+    /// The settings' layer blocks this device's settings name.
+    fn settings_layers(&self) -> Option<SettingsLayers> {
         let settings = &self.stack.root_settings;
-        settings.loaded().then(|| {
-            let content_type = match kind {
-                SettingsKind::Display => DisplaySettings::CONTENT_TYPE,
-                SettingsKind::Input => InputSettings::CONTENT_TYPE,
-            };
-            settings.layers(content_type, self.stack.client)
+        (self.running && settings.loaded()).then(|| SettingsLayers {
+            display: settings.layers(DisplaySettings::CONTENT_TYPE, self.stack.client),
+            input: settings.layers(InputSettings::CONTENT_TYPE, self.stack.client),
         })
     }
 
@@ -370,11 +363,11 @@ impl Core for InstanceCore {
     }
 }
 
-/// The settings the host applies itself, as the instance holds them: each kind's
-/// `HeldSettings`, read again as the stack changes.
+/// The settings the device itself takes, as the instance holds them: each kind's
+/// `HeldSettings`, read again as the stack changes, and what they have the device do.
 pub struct InstanceSettings {
-    display: Held<DisplaySettings>,
-    input: Held<InputSettings>,
+    display: HeldSettings<DisplaySettings>,
+    input: HeldSettings<InputSettings>,
     /// The remapper block the input settings name, and the remaps read from it.
     remap: crate::remap::Remap,
     /// What the stack changed since the last step.
@@ -384,8 +377,8 @@ pub struct InstanceSettings {
 impl Default for InstanceSettings {
     fn default() -> Self {
         Self {
-            display: Held::default(),
-            input: Held::default(),
+            display: HeldSettings::default(),
+            input: HeldSettings::default(),
             remap: crate::remap::Remap::default(),
             changes: be_host_stack::ChangeWatch::new(),
         }
@@ -393,103 +386,46 @@ impl Default for InstanceSettings {
 }
 
 impl Settings for InstanceSettings {
-    fn hold(&mut self, kind: SettingsKind, layers: Layers) {
-        match kind {
-            SettingsKind::Display => self.display.held.set_layers(layers),
-            SettingsKind::Input => self.input.held.set_layers(layers),
-        }
+    fn hold(&mut self, layers: SettingsLayers) {
+        self.display.set_layers(layers.display);
+        self.input.set_layers(layers.input);
     }
 
-    fn write(&mut self, kind: SettingsKind, writes: Vec<SettingsWrite>) -> Result<(), String> {
-        match kind {
-            SettingsKind::Display => self.display.write(writes),
-            SettingsKind::Input => self.input.write(writes),
-        }
+    fn change_displays(&mut self, change: DisplayChange) -> Result<(), String> {
+        device_settings::change_displays(&mut self.display, &change)
+    }
+
+    fn set_theme(&mut self, theme: Option<Vec<u8>>) -> Result<(), String> {
+        device_settings::set_theme(&mut self.display, theme.as_deref())
     }
 
     fn step(&mut self) {
         let changes = self.changes.take();
-        self.display.step(&changes);
-        self.input.step(&changes);
+        self.display.heard(&changes);
+        self.display.sync();
+        self.input.heard(&changes);
+        self.input.sync();
         let chosen = self
             .input
-            .held
             .read()
             .map(|read| read.layered().remapper.map(|choice| choice.block));
         self.remap
             .step(chosen, &changes, &mut crate::held_settings::Stack);
     }
 
-    fn held(&self, kind: SettingsKind) -> HeldLayers {
-        let read = match kind {
-            SettingsKind::Display => self.display.answered.clone(),
-            SettingsKind::Input => self.input.answered.clone(),
-        };
-        HeldLayers {
+    fn resolved(&self) -> DeviceSettings {
+        let input = self.input.read().filter(|_| self.remap.read());
+        DeviceSettings {
             generation: 0,
-            read,
+            display: self
+                .display
+                .read()
+                .map(|read| device_settings::session(&read.layered())),
+            input: input.map(|read| {
+                device_settings::input(&read.layered(), self.remap.run().cloned()).encode()
+            }),
         }
     }
-
-    fn remap(&self) -> HeldRemap {
-        HeldRemap {
-            generation: 0,
-            read: self.remap.read(),
-            run: self.remap.run().cloned(),
-        }
-    }
-}
-
-/// A kind of settings held, and what `held-settings` answers of it.
-struct Held<R> {
-    held: HeldSettings<R>,
-    /// What it last answered, and its encoding: a document's encoding is made anew, its
-    /// objects with new ids, each time, so it is encoded again only when the settings changed.
-    shown: Option<LayerContents<R>>,
-    answered: Option<LayerSettings>,
-}
-
-impl<R> Default for Held<R> {
-    fn default() -> Self {
-        Self {
-            held: HeldSettings::default(),
-            shown: None,
-            answered: None,
-        }
-    }
-}
-
-impl<R: Kind> Held<R> {
-    /// Writes `writes`, or none if any one's settings do not decode.
-    fn write(&mut self, writes: Vec<SettingsWrite>) -> Result<(), String> {
-        let writes = be_host_settings::decode_writes::<R>(writes)?;
-        self.held.commit(writes, None);
-        self.show();
-        Ok(())
-    }
-
-    fn step(&mut self, changes: &be_host_stack::Changes) {
-        self.held.heard(changes);
-        self.held.sync();
-        self.show();
-    }
-
-    /// Encodes what it holds, if it changed since it was last encoded.
-    fn show(&mut self) {
-        let read = self.held.read();
-        if read == self.shown.as_ref() {
-            return;
-        }
-        self.answered = read.map(|read| LayerSettings {
-            every_device: read.every_device.as_ref().map(encoded),
-            this_device: read.this_device.as_ref().map(encoded),
-        });
-        self.shown = read.cloned();
-    }
-}
-
-fn encoded<R: Kind>(settings: &R) -> Vec<u8> {
-    Document::new(settings).encode()
 }
 
 /// The kind of device the stack's instance was told it runs on, as be-block names it.

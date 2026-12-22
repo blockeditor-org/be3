@@ -8,7 +8,6 @@ license.workspace = true
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 
 [lints]

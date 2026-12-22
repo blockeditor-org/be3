@@ -83,9 +83,9 @@ pub enum PushDeviceState {
     Denied,
 }
 
-/// What drive waits on of the block stack (projects/be3/guides/running/drive.md): why it is
-/// busy (`busy`, `settle`), why it is not in step with its server
-/// (`synced`), and whether it is connected to it (`offline`).
+/// How what a guest runs stands, for its host's drive
+/// (projects/be3/guides/running/drive.md): why it is busy (`busy`, `settle`), why it is not in
+/// step with its server (`synced`), and whether it is connected to it (`offline`).
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct InStep {
@@ -103,12 +103,11 @@ pub struct InStep {
     pub unsynced: Vec<String>,
     /// Whether it is connected to its server.
     pub connected: bool,
-    /// Whether some change is not saved to this device yet, as `saving` says: a
+    /// Whether some change is not saved to this device yet: a
     /// close asks the person first, which a host that must answer at once (a
     /// browser tab's) answers from this.
     pub unsaved: bool,
-    /// Each editor it opened, as drive's `running` lists it (be-host-blocks'
-    /// `child_status::running`).
+    /// Each thing it runs, as drive's `running` lists it.
     pub running: Vec<String>,
 }
 
@@ -159,16 +158,18 @@ pub struct ViewSize {
     pub height: f32,
 }
 
-/// The input remaps the host runs (be-block-input's `InputRemapper`, the block the
-/// account's input settings name): the staged app `app`'s module `module`, with its
-/// configuration: named among the app's files by the stack's instance, and by its path among those
-/// shipped with the host as the root hands it on (`host.apply-remap`).
+/// A change the host's platform made to how its displays are set up, which the account's settings
+/// take in: a change the person did not keep put back, or a mode this device showed kept.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub struct RemapRun {
-    pub app: String,
-    pub module: String,
-    pub config: Vec<u8>,
+pub struct DisplayChange {
+    /// How they were set up, and are now: be-lib-ui-types' `DisplayConfig` in its encoding
+    /// (`DisplayConfig::encode`).
+    pub from: Vec<u8>,
+    pub to: Vec<u8>,
+    /// The displays, by id, whose mode set for them this device showed and nobody kept, so it
+    /// shows another: what every other device shows there stays as it is.
+    pub fallen_back: Vec<String>,
 }
 
 /// The size in pixels of a picture the host offered an app.

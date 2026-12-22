@@ -9,11 +9,10 @@ fn reverting_a_change_restores_the_mode_before_it() {
         "a second change before the first is answered still waits"
     );
 
-    let edits = guard.revert();
     assert_eq!(
-        edits,
-        vec![change(Some(slow()))],
-        "the block is put back to the mode that was showing before either change"
+        guard.revert(),
+        change(&saved(Some(fast())), &saved(Some(slow()))),
+        "the setup is put back to the mode that was showing before either change"
     );
     assert_eq!(guard.applied(), &saved(Some(slow())));
     assert!(!guard.asking());

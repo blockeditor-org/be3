@@ -48,10 +48,10 @@ fn changed(block: Uuid) -> be_host_stack::Changes {
     }
 }
 
-fn run(app: &str, module: &str, config: &[u8]) -> RemapRun {
-    RemapRun {
+fn run(app: &str, module: &str, config: &[u8]) -> InputRemap {
+    InputRemap {
         app: app.to_owned(),
-        module: module.to_owned(),
+        module: be_sdk_manifest::staged::data_file(app, Some(module)),
         config: config.to_vec(),
     }
 }

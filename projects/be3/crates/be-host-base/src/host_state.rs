@@ -3,7 +3,7 @@ use std::fmt;
 mod kept;
 mod store;
 
-pub use kept::{Keeper, Write, open_or_clear, parse_uuid, settings};
+pub use kept::{Keeper, Kept, Write, open_or_clear, parse_uuid, settings};
 pub use store::{Held, HostStateStore};
 
 /// The file the host's own state is kept in, in the device's data directory.

@@ -27,5 +27,5 @@ fn a_change_no_one_answers_expires_once_the_time_to_answer_is_up() {
 
     guard.revert();
     assert_eq!(guard.prompt(start + ANSWER_WITHIN), Prompt::Settled);
-    assert_eq!(guard.applied().mode(MONITOR), Some(slow()));
+    assert_eq!(guard.applied().display(MONITOR).mode, Some(slow()));
 }

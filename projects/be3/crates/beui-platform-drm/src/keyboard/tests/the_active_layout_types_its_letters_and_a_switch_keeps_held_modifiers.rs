@@ -11,16 +11,16 @@ fn typed(keyboard: &mut Keyboard, code: u32) -> Option<String> {
 
 #[test]
 fn the_active_layout_types_its_letters_and_a_switch_keeps_held_modifiers() {
-    let two = InputConfig {
+    let two = KeyboardConfig {
         layout: "us,de".to_owned(),
-        active_layout: 1,
-        ..InputConfig::default()
+        ..KeyboardConfig::default()
     };
     let mut keyboard = Keyboard::new(&two).expect("the keymap compiles");
+    keyboard.set_layout(1);
     assert_eq!(
         typed(&mut keyboard, KEY_Y).as_deref(),
         Some("z"),
-        "a keyboard starts on the config's active layout"
+        "the second layout is typed with once it is switched to"
     );
 
     keyboard.set_layout(0);

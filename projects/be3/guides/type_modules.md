@@ -5,7 +5,7 @@ A block type lives in its app's *type module*: a pure wasm guest
 every open block of its types (content, live session, undo stack), which
 talks to its host only through typed operations. be-host's peer, `be` and
 `be sync` hold every block through these modules (projects/be3/guides/blocks/host.md). An app names its module in its manifest's
-`block_types` (projects/be3/guides/adding_a_block.md); the types be-host applies itself
+`block_types` (projects/be3/guides/adding_a_block.md); the types the block stack reads itself
 (`projects/be3/crates/be-sdk-type-host`) run in process.
 
 - `projects/be3/crates/be-sdk-type-api`: the protocol, `be3:block-type`: `#[interface]` modules
@@ -30,7 +30,7 @@ apps (projects/be3/guides/app_libraries.md, Pure guests) and runs as a pure gues
 or C++ and no crate made for hosts. Its types crate depends
 on `projects/be3/crates/be-block-content` (`BlockContent` and the traits beside it,
 metadata, `Root`, blobs, settings kinds' `Layered`) and never on
-`projects/be3/crates/be-block`, which holds the types the host applies itself and their
+`projects/be3/crates/be-block`, which holds the types the block stack reads itself and their
 heavier dependencies, such as the search index's. What a type needs that
 only be-block has moves to be-block-content, or out of the type.
 

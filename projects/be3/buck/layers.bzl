@@ -86,13 +86,12 @@ HOST_PLATFORM_DENY = [
     "be-host-staged",
 ]
 
-# The crates be-host links for the platform that already depend on none of HOST_PLATFORM_DENY.
-# be-host, be-host-desktop, be-host-settings, be-wasm-root-api and be-wasm-root-host join once
-# the settings reach the host as the root resolved them (host_as_platform_adapter.md, be-host
-# knows no blocks).
+# be-host and the crates it links for the platform, which depend on none of HOST_PLATFORM_DENY.
 HOST_PLATFORM = [
+    "be-host",
     "be-host-audio",
     "be-host-base",
+    "be-host-desktop",
     "be-host-grants",
     "be-host-programs",
     "be-host-remap-host",
@@ -108,6 +107,8 @@ HOST_PLATFORM = [
     "be-wasm-host-types",
     "be-wasm-panic",
     "be-wasm-password",
+    "be-wasm-root-api",
+    "be-wasm-root-host",
     "be-wasm-sandbox-host",
     "be-wasm-threads",
 ]

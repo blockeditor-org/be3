@@ -12,7 +12,12 @@ fn another_terminal_takes_the_displays_and_gives_them_back() {
     rig.fill(BLUE);
     assert_eq!(rig.frames(), []);
 
+    assert!(!rig.session.seat.display.take_woken());
     rig.session.seat_event(SessionEvent::ActivateSession);
+    assert!(
+        rig.session.seat.display.take_woken(),
+        "switching back to it counts as a use"
+    );
     rig.shows(&[("A", Some(BLUE))]);
     assert_eq!(rig.frames(), [("A".to_owned(), BLUE)]);
 }

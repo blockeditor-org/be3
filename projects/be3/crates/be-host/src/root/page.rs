@@ -220,12 +220,14 @@ impl Surfaces {
 
     /// Starts loading the root whose module is `root` among the page's files, waking the host once
     /// it has. It holds what it does natively (`start::root_holds`), its instances' directories
-    /// under `granted` in the origin private file system, apart from be-host's own files.
+    /// under `granted` in the origin private file system, apart from be-host's own files. It
+    /// starts from what it had this browser keep for it (`kept`).
     pub(super) fn load(
         &mut self,
         root: String,
         granted: std::path::PathBuf,
         dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+        kept: Vec<u8>,
         waker: be_lib_window_system::app::Waker,
     ) {
         let loaded = Rc::clone(&self.loaded);
@@ -239,6 +241,7 @@ impl Surfaces {
                     root.with_fonts(super::start::root_fonts())
                         .with_paste_shortcut(true)
                         .with_stack_start(stack_start(dev_workspace))
+                        .with_kept(kept)
                 });
             if let Ok(root) = &root {
                 let waker = waker.clone();

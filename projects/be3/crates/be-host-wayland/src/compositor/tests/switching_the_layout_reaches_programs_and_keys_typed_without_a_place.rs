@@ -3,7 +3,7 @@ use super::*;
 use beui::Modifiers;
 use beui::input::typing::typed;
 
-use crate::state::KeyboardConfig;
+use be_lib_ui_types::KeyboardConfig;
 
 const KEY_Y: u32 = 21;
 const KEY_Z: u32 = 44;

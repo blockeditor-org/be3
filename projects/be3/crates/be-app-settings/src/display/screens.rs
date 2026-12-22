@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block::DisplaySettings;
-use be_sdk_beui::be_block::display_settings::{Arrangement, DisplayMode, Rotation, ScreenUse};
+use be_sdk_beui::be_block::display_settings::{Arrangement, DisplayMode, DisplayUse, Rotation};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_ROTATE_CCW;
 use be_sdk_beui::beui::reactive::*;
@@ -120,16 +120,14 @@ pub(super) fn ScreenSection(
         let id = id.clone();
         move || {
             displays.with(|displays| {
-                std::iter::once((ScreenUse::Desktop, "Part of the desktop".to_owned()))
+                std::iter::once((DisplayUse::Desktop, "Part of the desktop".to_owned()))
                     .chain(displays.iter().filter(|other| other.id != id).map(|other| {
                         (
-                            ScreenUse::Mirror {
-                                of: other.id.clone(),
-                            },
+                            DisplayUse::Mirror(other.id.clone()),
                             format!("The same as {}", other.name),
                         )
                     }))
-                    .chain(std::iter::once((ScreenUse::Off, "Off".to_owned())))
+                    .chain(std::iter::once((DisplayUse::Off, "Off".to_owned())))
                     .collect::<Vec<_>>()
             })
         }
@@ -197,15 +195,15 @@ pub(super) fn ScreenSection(
                         <Select
                             width={Extent::fraction(1.0)}
                             options={view! {
-                                <ForEach value={choices}>|(choice, label): (ScreenUse, String)|
+                                <ForEach value={choices}>|(choice, label): (DisplayUse, String)|
                                     <ChoiceOption value={choice} label={label} />
                                 </ForEach>
                             }}
-                            selected={Binding::new(use_selected, move |chosen: Option<ScreenUse>| {
+                            selected={Binding::new(use_selected, move |chosen: Option<DisplayUse>| {
                                 let Some(choice) = chosen else {
                                     return;
                                 };
-                                set_used.call((choice != ScreenUse::Desktop).then_some(choice));
+                                set_used.call((choice != DisplayUse::Desktop).then_some(choice));
                             })}
                             label="Use"
                             disabled={read_only}
