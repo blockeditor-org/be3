@@ -35,6 +35,9 @@ enum Look {
 pub struct Outputs {
     pub outputs: Vec<Output>,
     pub pointer: Pos2,
+    /// Whether the pointer is drawn: not on e-paper until a mouse moves it, nor once a pen or a
+    /// finger presses.
+    pointing: bool,
     /// The cursor image of the window the pointer is over, as the program handed it over.
     pub image: Option<Handed>,
     pub gpu: Rc<Gpu>,
@@ -88,6 +91,7 @@ impl Outputs {
             outputs: Vec::new(),
             flips: Flips::default(),
             pointer: Pos2::ZERO,
+            pointing: true,
             image: None,
             gpu,
             cursor,
@@ -158,11 +162,23 @@ impl Outputs {
             .filter(|output| output.shows().is_some())
     }
 
-    pub fn moved_pointer(&mut self) {
+    /// Draws the pointer at `pointer`.
+    pub fn place_pointer(&mut self, pointer: Pos2) {
+        self.pointer = pointer;
+        self.pointing = true;
         self.replace_pointer();
     }
 
+    /// Draws no pointer until it is placed again.
+    pub fn hide_pointer(&mut self) {
+        self.pointing = false;
+        self.follow_cursor();
+    }
+
     fn look(&self) -> Look {
+        if !self.pointing {
+            return Look::Hidden;
+        }
         self.cursor
             .with(|image| {
                 image.map(|image| Look::Client {
@@ -249,7 +265,7 @@ impl Outputs {
     pub fn present(&mut self) {
         let gpu = Rc::clone(&self.gpu);
         let client = self.cursor.with(|image| {
-            image.map(|image| {
+            image.filter(|_| self.pointing).map(|image| {
                 (
                     gpu.sprite(&image.texture, image.opaque),
                     image.size,
@@ -259,7 +275,8 @@ impl Outputs {
         });
         let themed = match client {
             Some(_) => None,
-            None => self.shape(),
+            None if self.pointing => self.shape(),
+            None => None,
         };
         for output in &mut self.outputs {
             if !output.wants_frame() {

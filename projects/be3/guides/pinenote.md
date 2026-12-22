@@ -12,7 +12,7 @@ framebuffer on the CPU (linear XRGB8888, RGB565 or R8) and turns it into wavefor
 draws, through panfrost's render node and Mesa's panvk.
 
 beui-platform-drm handles any such pair: when its Vulkan device's render node is not the display
-device (`buffers` in `runner.rs`), it allocates buffers with GBM on the render node and imports
+device (`buffers` in `hardware.rs`), it allocates buffers with GBM on the render node and imports
 them into the display device by PRIME (`swapchain.rs`, `Imported`). simpledrm and evdi displays
 take the same path. Every frame carries `FB_DAMAGE_CLIPS`, so the driver reads only what changed;
 a rotated screen (projects/be3/guides/desktop/login_session.md, Rotation and pointing devices) is turned on the
@@ -34,7 +34,8 @@ desktop app then shows a refresh button on the Status bar and a tile in Quick se
 ## Input
 
 The touchscreen (`cyttsp5`) and the stylus are ordinary libinput devices; the stylus becomes
-`Event::Pen`. Their calibration matrices (pinenote-dist's udev rule) must match the unturned
+`Input::Pen`. On e-paper the pen moves no drawn pointer, since each move would be an update of the
+panel; one shows only while a mouse points, until a pen or finger presses. Their calibration matrices (pinenote-dist's udev rule) must match the unturned
 panel: the platform turns touch, pen and tilt by the screen's rotation itself, so a rotating
 matrix would turn them twice. There are no letter keys, so the on-screen keyboard opens by
 itself when a field is tapped. Holding four fingers for three seconds ends the session
