@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use be_block_commit::{CommitId, Descent, MergeBase, now_milliseconds};
@@ -346,13 +346,13 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The server holds `head` of `block`: drops from the outbox every commit `head` is or
-    /// descends from.
+    /// descends from. Fetch `head`'s history first (`fetch_history`): a commit past what this
+    /// device holds of it is not found.
     pub(super) fn settle(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
         let mut waiting = Vec::new();
-        // A commit built on `head` is not below it. Leaving those out, the walk below finds the
-        // rest at once where it would otherwise read the whole history for one it never meets.
-        // The outbox alone can not tell the others: a commit the server took unanswered waits
-        // below a head another device published on it.
+        // A commit built on `head` is not below it: left out, or the walk below would read the
+        // whole history for one it never meets. The outbox alone can not tell the others: a
+        // commit the server took unanswered waits below a head another device published on it.
         let mut above = HashSet::from([head]);
         for (sequence, op) in self.refs.pending_for(block) {
             let Op::Publish(pending) = op else { continue };
@@ -399,31 +399,31 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.ancestors_among(commit, &ahead)?.len() < ahead.len())
     }
 
+    /// Which of `targets` `head` is or descends from. Read breadth first until all are found, so
+    /// recent ones on one side of a merge are found without the whole history of the other.
     fn ancestors_among(
         &self,
         head: CommitId,
         targets: &HashSet<CommitId>,
     ) -> Result<HashSet<CommitId>, ClientError> {
-        let mut reached = HashSet::new();
-        let mut seen = HashSet::new();
-        let mut frontier = vec![head];
-        while reached.len() < targets.len()
-            && let Some(id) = frontier.pop()
+        let mut missing = targets.clone();
+        missing.remove(&head);
+        let mut seen = HashSet::from([head]);
+        let mut frontier = VecDeque::from([head]);
+        while !missing.is_empty()
+            && let Some(id) = frontier.pop_front()
         {
-            if !seen.insert(id) {
+            let Some(commit) = self.commits.try_get(id)? else {
                 continue;
-            }
-            if targets.contains(&id) {
-                reached.insert(id);
-                if reached.len() == targets.len() {
-                    break;
+            };
+            for parent in commit.parents {
+                if seen.insert(parent) {
+                    missing.remove(&parent);
+                    frontier.push_back(parent);
                 }
             }
-            if let Some(commit) = self.commits.try_get(id)? {
-                frontier.extend(commit.parents);
-            }
         }
-        Ok(reached)
+        Ok(targets.difference(&missing).copied().collect())
     }
 
     pub(super) fn create_locally(

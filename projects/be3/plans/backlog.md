@@ -88,3 +88,9 @@ Each fails a whole `./scripts/verify` when it flakes.
   size a canvas is embedded at, so covering the strokes there moves the content of every embedded
   canvas. Done when: a thumbnail of one thick-outlined rectangle shows its whole outline, with
   the exporter and the region taking one reach.
+
+## 63. The outbox's waiting edits
+
+- **Sending many waiting edits costs their square.** Each edit sent reads every one still waiting
+  of its block (`Refs::pending_for`), and each read copies every waiting commit with its list of
+  chunks. Done when: sending n waiting edits copies each a bounded number of times.
