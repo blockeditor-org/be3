@@ -44,13 +44,6 @@ a restart keeping view state.
 
 ## Steps
 
-1. **A pen draws no pointer.** beui-platform-drm draws the pointer sprite itself and moves it on
-   every `TabletToolAxis` and `TabletToolProximity` (`place_pointer` in `runner.rs`, for pen
-   input too while gated); hovering is not held input, so each move is a four-grey update of the
-   cursor's area, and the pen's lift redraws it again after the settle. A pen moves no drawn
-   pointer (the pen is the pointer), on e-paper at least; a mouse still does. Done when: a test in
-   beui-platform-drm shows a pen's axis and proximity events leave the drawn pointer where it was.
-   Crates: beui-platform-drm.
 3. **A headless PineNote.** The headless platform reports no keyboard
    (`beui-platform-headless`'s `platform.rs` never calls `reports().keyboard_attached`, which
    beui-platform-drm does), so the on-screen keyboard cannot be tried in `:dev`: the Status bar's
