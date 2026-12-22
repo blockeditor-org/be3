@@ -135,10 +135,9 @@ Done when each dialog and each way of closing has exactly one form in the protoc
 - `ScreenRequest` carries flags that restate `ViewPlacement` (`docked`, `windows`,
   `host_place`, `anchor_space`, `origin`): each placement variant carries its own data.
 - `FrameReport` has eight lists of rectangles (`painted`, `floating`, `floating_painted`,
-  `marks`, `marks_painted`, `scrims`, `drawing`, `claims`). Either they become one list of
-  typed regions, or overlays drawn inside a view become anchored views, as
-  projects/be3/decisions/anchored_views_for_everything_that_escapes_a_frame.md did for popups, and most of
-  the lists go. Measure what the extra surfaces cost before choosing the second.
+  `marks`, `marks_painted`, `scrims`, `drawing`, `claims`): they become one list of typed
+  regions, each a rectangle and what it is. Overlays drawn inside a view stay in it, since an
+  anchored view for each would cost a surface.
 
 Done when a frame is one call from the host, a layout commit and a present commit, and each fact
 about a screen is said once.

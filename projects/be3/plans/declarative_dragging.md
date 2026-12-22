@@ -19,7 +19,7 @@ the press, whose press ends cancelled; the router reports what the carry does ov
 takes a drag (`Embedded::drop_site`: the main view, or a dock view framed for the content), with
 the modifiers that say what a drop does. The editor reads the drag as a point and a block
 (`EditorHost::drag`, a `BlockDrag`) and answers only whether it takes it
-(`ShellMessage::DragAccepted`), which sets the cursor. It carries one block, the source never
+(`EditorState::accepts_drag`), which sets the cursor. It carries one block, the source never
 hears what the target did with it, and the app's own board plays no part.
 
 ## The design
@@ -44,7 +44,7 @@ hears what the target did with it, and the app's own board plays no part.
 ## Steps
 
 1. **Drag-over and drop carry the payload and the board's answer.** Replace `DragStart`,
-   `BlockDrag` and `DragAccepted` with a cross-app carry: the source starts it with a clip
+   `BlockDrag` and `EditorState::accepts_drag` with a cross-app carry: the source starts it with a clip
    (from `DragSource`'s `Carry`, so an app's own drag can leave it), the root's router routes it
    as today, and each app view it is over feeds it to that app's board as a carry arriving from
    outside, as an `Into` region. The app answers accepted and the chosen rect; the root glides
