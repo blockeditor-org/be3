@@ -45,7 +45,7 @@ External textures and `copyExternalImageToTexture` (projects/be3/plans/deferred/
 when they come, they go in `be3:gpu/host`.
 
 Multiview, which WebGPU lacks and headsets gain from: it goes in `be3:gpu/host`. What it takes is
-in projects/be3/plans/space_in_a_guest.md, step 1.
+in projects/be3/plans/space_in_a_guest.md, The design.
 
 Wide-gamut and HDR displays: no display the host draws on shows display-p3 or extended range
 yet, so be-wasm-gpu-host's `looks.rs` clips such a canvas to sRGB. When one does, its

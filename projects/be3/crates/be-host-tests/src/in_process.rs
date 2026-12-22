@@ -17,6 +17,8 @@ use std::{
 use be_host_root::BE_ROOT;
 use beui_layer_drive::Reply;
 
+use crate::Options;
+
 /// How many frames a command may run in process per second a test would give it over drive's
 /// socket: a frame runs only once what it waits on in process is done, so a wait that runs out
 /// of them waits on what never comes.
@@ -128,23 +130,23 @@ pub(crate) struct InProcess {
 
 impl InProcess {
     /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
-    /// server's address does, in a world of its own, drawn when `gpu`.
-    pub(crate) fn start(gpu: bool) -> Result<Self, String> {
+    /// server's address does, in a world of its own, drawn as `options` says.
+    pub(crate) fn start(options: &Options) -> Result<Self, String> {
         let world = World::new()?;
         let workspace = be_wasm_root_api::DevWorkspace {
             server: None,
             token: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, BE_ROOT, Some(workspace), gpu)
+        Self::open(world, net, None, BE_ROOT, Some(workspace), options)
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
-    /// root the module `app`, drawn when `gpu`.
-    pub(crate) fn root(app: &str, gpu: bool) -> Result<Self, String> {
+    /// root the module `app`, drawn as `options` says.
+    pub(crate) fn root(app: &str, options: &Options) -> Result<Self, String> {
         let world = World::new()?;
         let net = world.seams.net().clone();
-        Self::open(world, net, None, app, None, gpu)
+        Self::open(world, net, None, app, None, options)
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
@@ -158,7 +160,14 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), BE_ROOT, Some(workspace), false)
+        Self::open(
+            world,
+            net,
+            Some(link),
+            BE_ROOT,
+            Some(workspace),
+            &Options::default(),
+        )
     }
 
     fn open(
@@ -167,7 +176,7 @@ impl InProcess {
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
         workspace: Option<be_wasm_root_api::DevWorkspace>,
-        gpu: bool,
+        options: &Options,
     ) -> Result<Self, String> {
         let opening = Opening {
             data_dir: world.directory(),
@@ -176,7 +185,8 @@ impl InProcess {
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
             app: app.to_owned(),
             workspace,
-            gpu,
+            gpu: options.gpu,
+            over: options.space.map(str::to_owned),
             share_sheet: false,
             others: Arc::clone(&world.hosts),
         };
@@ -244,6 +254,10 @@ impl InProcess {
         self.done(Job::StartScreenLock)
     }
 
+    pub(crate) fn lock(&mut self) -> Result<(), String> {
+        self.done(Job::Lock)
+    }
+
     /// Gives its window a share sheet from its next start on: the root asks for one as it starts.
     pub(crate) fn give_share_sheet(&mut self) -> Result<(), String> {
         self.done(Job::GiveShareSheet)
@@ -303,6 +317,8 @@ struct Opening {
     app: String,
     /// The dev workspace it opens; none for no account.
     workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// The root that shows its windows in space (`Options::space`).
+    over: Option<String>,
     /// Whether its window is drawn (`Options::gpu`).
     gpu: bool,
     /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
@@ -315,6 +331,7 @@ impl Opening {
         let advance = Arc::clone(&self.advance);
         let mut host = be_host::testing::root(be_host::testing::Seams {
             app: self.app.clone(),
+            over: self.over.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
             pacer: Arc::clone(&self.pacer),
@@ -351,6 +368,8 @@ enum Job {
     PressMemory(bool),
     /// Gives the session a screen lock (`be_host::testing::InProcess::start_screen_lock`).
     StartScreenLock,
+    /// Locks the session (`be_host::testing::InProcess::lock`).
+    Lock,
     /// Opens with a share sheet from its next start on.
     GiveShareSheet,
     Close(usize),
@@ -461,6 +480,13 @@ fn run(
             Job::StartScreenLock => Answer::Done(match &mut host {
                 Some(host) => {
                     host.start_screen_lock();
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Lock => Answer::Done(match &mut host {
+                Some(host) => {
+                    host.lock();
                     Ok(())
                 }
                 None => Err("the host is not running".to_owned()),

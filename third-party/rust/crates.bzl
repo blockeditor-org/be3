@@ -20420,6 +20420,12 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi-guest": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "default",

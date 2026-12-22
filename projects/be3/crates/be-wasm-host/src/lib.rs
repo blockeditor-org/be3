@@ -994,6 +994,11 @@ impl App {
         }
     }
 
+    /// The textures the app may import, by the number it imports each by.
+    pub fn imports(&mut self) -> Imports {
+        Arc::clone(&self.state_mut().imports)
+    }
+
     /// The surfaces the app or its host let go of since the last call.
     pub fn take_released(&mut self) -> Vec<u32> {
         self.state_mut()

@@ -4,12 +4,12 @@ Space (`projects/be3/crates/beui-layer-space`) is a beui `Layer` that shows a pr
 windows as panels in a first-person 3D scene. It is both the VR simulator,
 which runs on any wgpu adapter with a mouse and keyboard, and the scene an
 OpenXR headset shows through `projects/be3/crates/beui-layer-xr`. `BEUI_LAYERS=space` stacks
-the simulator over a beui program's native or headless (`:dev`) run, beui-demo's for now: be-host
-offers no Space until its root does (projects/be3/plans/host_as_platform_adapter.md, step 30); `BEUI_LAYERS=xr` uses a
-headset instead and falls back to the simulator while there is none. Layers in
+the simulator over a beui program's native or headless (`:dev`) run, beui-demo's say; be-host runs it as a
+root guest instead ([Under be-host](#under-be-host)). `BEUI_LAYERS=xr` uses a
+headset instead and falls back to the simulator while there is none, on be-host not yet. Layers in
 general, `LayerView` and `RunOptions` are in [programs](programs.md); windows,
 `WindowRequest` and `WindowReport` in [docking](docking.md). What remains to
-build is in projects/be3/plans/deferred/vr.md.
+build is in projects/be3/plans/space_in_a_guest.md and projects/be3/plans/deferred/vr.md.
 
 No platform knows about space, and all its 3D math (`glam`) stays in its crate.
 It works entirely through the `Layer` hooks: it opens every window itself
@@ -32,6 +32,32 @@ beui-layer-xr: `host.rs` (`XrSpace`, the layer wrapping `Space`), `link.rs`
 (finding a headset, opening the GPU), `runtime.rs` (loading the OpenXR
 runtime), `headset.rs` (session, frames, swapchains, layers), `controllers.rs`,
 and `unsupported.rs` for every platform but Linux and Windows.
+
+## Under be-host
+
+Under `BEUI_LAYERS=space` be-host (natively) runs two root guests: be-root, the compositor, as
+ever, and `be-space`, whose frame the host's window shows (`RunOptions::shows_space` keeps the
+layer out). `be-space/src/guest.rs` runs the same `Space` over `be3:root/compositor`
+(`be-wasm-root-api/src/compositor.rs`), which the host serves the root shown over another and
+which knows nothing of panels or 3D: a root that lays another's windows out any other way uses it
+as well (be-wasm-root-host's `Root::showing_compositor`). The host's half is
+`be-host/src/root/space.rs`.
+
+- `set-windows` says what the compositor's windows should be: sizes, scales, the focused one and,
+  for the accessibility tree and drive, the affine map nearest to where each shows. `deliver` hands
+  one its input, in its own pixels.
+- `pictures(seen)` answers each window's latest picture once they differ from those seen: an image
+  (`be3:gpu/host`'s `import-texture`), how often it was drawn, and what the compositor asks of the
+  window. The host composites a window into its image, mipmaps included, only when it changed.
+- Neither root waits for the other. The host steps the compositor as far as its apps have answered
+  (`RootShell::step_compositor`), and Space draws each frame from the latest pictures. Under a
+  test's rounds and while drive's clock is stopped the compositor draws its whole frame first, so
+  each run is the same.
+- The host enforces the lock on the pictures: as the session locks it empties and withdraws every
+  image, and gives new ones only of frames drawn with the lock screen. Input waits for the first.
+
+A host test runs it with `Options::space` (projects/be3/guides/testing_a_gui.md): `be_host_root::BE_SPACE`, or
+`be_space_testing::ENTRY`, a root that goes on drawing an old picture.
 
 ## Panels and windows
 

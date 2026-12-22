@@ -2018,6 +2018,7 @@ dependencies = [
  "be-sdk-api",
  "be-sdk-type-api",
  "be-sim-host",
+ "be-space-testing",
  "be-tool-drive",
  "be-wasm-guest-host",
  "be-wasm-host-types",
@@ -2996,6 +2997,44 @@ dependencies = [
  "beui",
  "beui-layer-drive",
  "uuid",
+ "wgpu",
+]
+
+[[package]]
+name = "be-space"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-layers",
+ "be-lib-ui-types",
+ "be-lib-window-system",
+ "be-sdk-root",
+ "be-wasm-gpu-guest",
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+ "be-wasm-root-api",
+ "beui",
+ "beui-core",
+ "beui-font-skrifa",
+ "beui-layer-space",
+ "beui-paint-format",
+ "beui-renderer-wgpu",
+ "beui-runner",
+ "wgpu",
+]
+
+[[package]]
+name = "be-space-testing"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-layers",
+ "be-sdk-root",
+ "be-wasm-gpu-guest",
+ "be-wasm-guest-abi",
+ "be-wasm-ops",
+ "be-wasm-root-api",
+ "beui-renderer-wgpu",
  "wgpu",
 ]
 
