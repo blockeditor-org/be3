@@ -4,7 +4,7 @@ use be_sdk_beui::beui::{PenPhase, PointerButton};
 
 fn drawing(held: &BTreeMap<Uuid, Vec<u8>>) -> Option<Uuid> {
     let cursor: CanvasCursor =
-        serde_json::from_slice(&held[&CanvasCursor::ID]).expect("the drawer shows its cursor");
+        CanvasCursor::decoded(&held[&CanvasCursor::ID]).expect("the drawer shows its cursor");
     cursor.drawing
 }
 

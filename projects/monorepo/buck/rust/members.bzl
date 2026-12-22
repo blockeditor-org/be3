@@ -215,6 +215,7 @@ members = [
     "projects/be3/crates/be-wasm-sandbox-host",
     "projects/be3/crates/be-wasm-schema",
     "projects/be3/crates/be-wasm-schema-derive",
+    "projects/be3/crates/be-wasm-schema-json",
     "projects/be3/crates/be-wasm-schema-lock",
     "projects/be3/crates/be-wasm-stack-api",
     "projects/be3/crates/be-wasm-threads",

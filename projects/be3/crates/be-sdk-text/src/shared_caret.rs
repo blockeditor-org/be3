@@ -1,10 +1,11 @@
 use be_block_content::presence::PresenceColor;
+use be_wasm_schema::Schema;
 use beui_text_editor_core::Position;
-use serde::{Deserialize, Serialize};
 
 use beui::styled::{RemoteTextCursor, TextAreaState};
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct SharedCaret {
     pub anchor: Position,
     pub focus: Position,

@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-schema-json = { path = "../be-wasm-schema-json" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 
@@ -19,7 +20,6 @@ be-lib-window-dummy = { path = "../be-lib-window-dummy" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 beui-runner = { path = "../beui-runner" }
 pollster.workspace = true
-serde_json.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 beui-platform-android = { path = "../beui-platform-android" }

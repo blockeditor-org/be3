@@ -5,17 +5,18 @@ use std::rc::{Rc, Weak};
 use be_block::DisplaySettings;
 use be_sdk::EditorHost;
 use be_sdk_api as api;
+use be_wasm_schema::Schema;
 use beui::dock::{
     DockHostLink, DockKeeper, DockKept, DockOutside, DockOutsidePlace, DockRequest, DockSpec,
     DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDEBAR_WIDTH, TabId,
 };
 use beui::reactive::*;
-use serde::{Deserialize, Serialize};
 
 use super::{ProtocolLink, layout_to_spec, own_path, spec_to_layout};
 use crate::{Editor, LayeredSettings};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 struct SavedDock {
     layout: api::DockLayout,
     keys: Vec<(u64, String)>,
@@ -24,7 +25,7 @@ struct SavedDock {
 /// What a dock's layout keeper last saw kept.
 #[derive(Default)]
 pub(super) struct Saving {
-    seen: RefCell<Option<String>>,
+    seen: RefCell<Option<Vec<u8>>>,
 }
 
 trait Kept {
@@ -123,17 +124,17 @@ fn keep_layout<T: Kept + 'static>(
     });
 }
 
-fn encoded(kept: &impl Kept) -> Option<String> {
+fn encoded(kept: &impl Kept) -> Option<Vec<u8>> {
     let mut layout = kept.layout()?;
     layout.tree.focus = None;
-    serde_json::to_string(&SavedDock {
+    be_wasm_schema::encode(&SavedDock {
         layout,
         keys: kept.keys(),
     })
     .ok()
 }
 
-fn follow_saved(kept: &impl Kept, saved: Option<String>) {
+fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
     let saving = kept.saving();
     if *saving.seen.borrow() == saved {
         return;
@@ -142,7 +143,7 @@ fn follow_saved(kept: &impl Kept, saved: Option<String>) {
     let Some(saved) = saved else {
         return;
     };
-    let Ok(saved) = serde_json::from_str::<SavedDock>(&saved) else {
+    let Ok(saved) = be_wasm_schema::decode::<SavedDock>(&saved) else {
         return;
     };
     let current: HashMap<String, TabId> = kept
@@ -158,7 +159,7 @@ fn follow_saved(kept: &impl Kept, saved: Option<String>) {
     kept.restore(spec);
 }
 
-fn changed_layout(kept: &impl Kept) -> Option<String> {
+fn changed_layout(kept: &impl Kept) -> Option<Vec<u8>> {
     let saving = kept.saving();
     let encoded = encoded(kept)?;
     if saving.seen.borrow().as_ref() == Some(&encoded) {
