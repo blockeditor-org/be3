@@ -104,8 +104,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   itself, so on the web, where each worker would need a device of its own, it needs none. One
   instance may serve another of the same spawner (`Grant::Sibling`, given while both run): every
   call the other makes under its `Held`, but those the host answers, crosses straight between their
-  threads (`be_wasm_guest_host::pipe`, routed by be-wasm-capabilities-host's `siblings`), and the
-  spawner sees only, natively, what is under way there, which counts in its `settled` and
+  threads or workers (`be_wasm_guest_host::pipe`, routed by be-wasm-capabilities-host's
+  `siblings`), and the spawner sees only what is under way there, which counts in its `settled` and
   `awaited`. What an
   instance the root spawned with the display presented, the root names in its layer list as
   `Surface::Screen { instance, surface }`, `instance` being the op of its

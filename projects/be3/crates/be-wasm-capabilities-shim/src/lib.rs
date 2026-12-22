@@ -118,15 +118,16 @@ pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
         }
         "sibling" => {
             let value = Array::from(&value);
+            let serves = value.get(1).is_truthy();
             Regrant::Sibling(
                 value.get(0).as_string().unwrap_or_default(),
-                match value.get(1).is_truthy() {
+                match serves {
                     true => Role::Serves,
                     false => Role::Holds,
                 },
                 value.get(2).dyn_into().ok().map(|port| {
                     let end = value.get(3).as_f64().unwrap_or_default() as u32;
-                    End::over(Handed { port, end })
+                    End::over(Handed { port, end }, !serves)
                 }),
             )
         }
