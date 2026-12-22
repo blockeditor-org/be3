@@ -844,9 +844,19 @@ impl be_host_stack::instance::Editors for StackEditors {
         >(&state) else {
             return;
         };
-        forwarded.report(EditorInstanceId(editor), state);
+        let id = EditorInstanceId(editor);
+        let said = |forwarded: &Forwarded<InstanceHost>| {
+            forwarded
+                .said(id)
+                .map(|said| (said.presents, said.focus.clone()))
+        };
+        let before = said(forwarded);
+        forwarded.report(id, state);
         self.told = true;
-        self.follow_states();
+        // Those of the rest go by these alone.
+        if said(forwarded) != before {
+            self.follow_states();
+        }
     }
 
     fn close_editor(&mut self, instance: u64, editor: u64) {

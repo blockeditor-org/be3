@@ -317,6 +317,9 @@ struct State {
     /// What its editors last said of their views (`layout-commit.views`): the actions the
     /// root's palette lists, and the menus their placers show.
     view_states: HashMap<ViewRef, ViewState>,
+    /// Of each, its menu with the actions that names (`ViewState::of_menu`), encoded as its
+    /// placer's status carries it: made as the view says it, since every settle reads it.
+    view_menus: HashMap<ViewRef, Vec<u8>>,
     /// The palette an editor of it asked the root to open (`shell-message.open-palette`),
     /// until the root takes it.
     palette_asked: Option<(EditorInstanceId, be_sdk_api::PaletteMode)>,
@@ -572,6 +575,7 @@ impl Embedded {
             docks: Vec::new(),
             told: Vec::new(),
             view_states: HashMap::default(),
+            view_menus: HashMap::default(),
             palette_asked: None,
             keyboard: HashSet::default(),
             this: Weak::new(),
@@ -720,6 +724,7 @@ impl Embedded {
             state.views.remove(&editor);
             state.editors.remove(&editor);
             state.view_states.retain(|view, _| view.instance != editor);
+            state.view_menus.retain(|view, _| view.instance != editor);
             state.menu_picked.remove(&editor);
             state.kinds.remove(&editor);
         }
@@ -989,9 +994,11 @@ impl Embedded {
             .collect()
     }
 
-    /// What its editor last said of its view `view`, if anything.
-    pub(crate) fn view_state(&self, view: ViewRef) -> Option<ViewState> {
-        self.state.borrow().view_states.get(&view).cloned()
+    /// The menu its editor last said of its view `view`, encoded as its placer's status carries
+    /// it; empty if it said none.
+    pub(crate) fn view_menu(&self, view: ViewRef) -> Vec<u8> {
+        let state = self.state.borrow();
+        state.view_menus.get(&view).cloned().unwrap_or_default()
     }
 
     /// The view a block dragged over the point `local` of its surface `surface` (in the
@@ -2976,6 +2983,7 @@ impl State {
                 let earlier: Vec<_> = views.filter(|view| view.instance == instance).collect();
                 for view in earlier {
                     self.view_states.remove(&view);
+                    self.view_menus.remove(&view);
                     self.views_said.push(view);
                 }
             }
@@ -2995,9 +3003,16 @@ impl State {
             }
             let view = ViewRef { instance, view };
             match state == ViewState::default() {
-                true => self.view_states.remove(&view),
-                false => self.view_states.insert(view, state),
-            };
+                true => {
+                    self.view_states.remove(&view);
+                    self.view_menus.remove(&view);
+                }
+                false => {
+                    let menu = be_wasm_ops::encode(&state.of_menu());
+                    self.view_menus.insert(view, menu);
+                    self.view_states.insert(view, state);
+                }
+            }
             self.views_said.push(view);
             self.wake();
         }
