@@ -1,3 +1,4 @@
+use beui::canvas::Drawing;
 use beui::canvas::{Canvas, CanvasItem};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
