@@ -11,8 +11,10 @@ use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::icons::{ICON_FILE, ICON_FOLDER};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, ImageFit, Key, KeyPhase, NodeId, TextAlign};
-use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor};
+use be_sdk_beui::beui::{ImageFit, Key, KeyPhase, NodeId, TextAlign};
+use be_sdk_beui::{
+    ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor, block_icon_color,
+};
 use beui::{Align, Justify, Overflow};
 
 use super::arrange::Display;
@@ -219,11 +221,10 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, shape: Shape) -> NodeId {
             })
         })
     });
+    let theme = use_theme();
     let color = create_memo(move || {
-        row.with(|row| row.as_ref().and_then(|row| row.icon_color))
-            .map_or(TextColor::Muted, |[r, g, b]| {
-                TextColor::Custom(Color32::from_rgb(r, g, b).into())
-            })
+        let color = row.with(|row| row.as_ref().and_then(|row| row.icon_color));
+        block_icon_color(&theme, color)
     });
     let target = create_memo(move || {
         row.get()
