@@ -178,8 +178,7 @@ impl BlockList {
 
     /// The ids of the blocks found, in order, waiting as `read` does: a reader that takes each
     /// block's info from `Blocks::info` runs again only when the blocks or their order change,
-    /// and each block's reader only when that block's info does, so a rename touches one reader
-    /// (projects/be3/plans/file_tree_rows_by_key.md).
+    /// and each block's reader only when that block's info does, so a rename touches one reader.
     pub fn ids(&self) -> Ready<Vec<Uuid>> {
         self.reordered.track();
         self.answered.get()?;

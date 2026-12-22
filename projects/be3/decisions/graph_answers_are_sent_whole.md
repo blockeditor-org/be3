@@ -2,8 +2,8 @@
 
 The host answers a `BlockQuery` with every block it finds, again after each change, and be-sdk's
 graph (`GraphState::set_result`) compares the new answer with the last by id, once, so each
-reader hears only the blocks that changed (projects/be3/plans/file_tree_rows_by_key.md). The app protocol
-does not send what changed in an answer instead.
+reader hears only the blocks that changed. The app protocol does not send what changed in an
+answer instead.
 
 ## Why
 
