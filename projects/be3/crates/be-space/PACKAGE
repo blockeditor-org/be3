@@ -72,6 +72,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-renderer-wgpu:beui-renderer-wgpu",
                 "//projects/be3/crates/beui-runner:beui-runner",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:wgpu-30.0.2",
             ],

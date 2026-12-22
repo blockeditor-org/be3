@@ -20,21 +20,22 @@ use beui_types::geometry::Region;
 use beui_types::{CursorIcon, Input, Key, Keystroke, Modifiers, PointerButton, TouchPhase};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 use beui_types::{WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRole};
+use beui_view::reactive::view;
 use glam::{Mat4, Quat, Vec3};
 
 use crate::carry::{Carry, NEAREST};
-use crate::chrome::{self, Chrome, Corner, Gesture, Look, Part, Side};
+use crate::chrome::{self, Bars, Chrome, Corner, Gesture, Look, Part, Side};
 use crate::contact;
-use crate::cursor::{self, Sprite};
+use crate::cursor::{self, Cursor};
 use crate::head::{Body, Head, Ray, TURN_PER_PIXEL, View, Views};
 use crate::hold::Hold;
 use crate::laser::{self, Ending, Laser};
 use crate::layers::{Allowance, Candidate, PanelLayer};
-use crate::notice::{self, Notice};
+use crate::notice::{Notice, NoticeCard};
 use crate::panel::{Hit, Panel, Pose, pick};
 use crate::render::{Beam, ChromeFrame, Compositor, Frame, Outline, PanelFrame};
 use crate::resize::Resize;
-use crate::tuning::Tuning;
+use crate::sheet::Sheet;
 
 pub const SKY: Color32 = Color32::from_rgb(22, 25, 31);
 const MOST_SECONDS: f32 = 0.1;
@@ -133,12 +134,12 @@ struct Shown {
     head: Head,
     panels: Vec<Panel>,
     cursor: Option<Vec3>,
-    look: Option<cursor::Look>,
-    chrome: Vec<(WindowId, Look, f32)>,
+    /// The version of each of space's own sheets shown (`Sheet::version`).
+    sprite: Option<u64>,
+    chrome: Vec<(WindowId, u64, f32)>,
     beams: Vec<Beam>,
     outlines: Vec<Outline>,
-    notice: Option<Notice>,
-    label: Option<String>,
+    notice: Option<u64>,
 }
 
 /// The VR simulator, and the scene a headset shows: every window of the program
@@ -160,7 +161,7 @@ pub struct Space {
     pub chrome: Chrome,
     compositor: Option<Compositor>,
     context: Option<Context>,
-    chrome_shown: Vec<(WindowId, Look, WindowOutput)>,
+    chrome_shown: Vec<(WindowId, Sheet<Look>)>,
     platform: Vec2,
     pixels_per_point: f32,
     now: Option<Instant>,
@@ -172,7 +173,9 @@ pub struct Space {
     hold: Hold,
     regrabbing: Vec<PointerButton>,
     program_locked: bool,
-    sprite: Sprite,
+    sprite: Option<Sheet<cursor::Look>>,
+    sprite_window: WindowId,
+    notice_shown: Option<Sheet<Notice>>,
     focused: Option<WindowId>,
     keyboards: Vec<WindowId>,
     popups: Vec<(WindowId, Option<WindowId>)>,
@@ -192,7 +195,6 @@ pub struct Space {
     titles: Vec<(WindowId, chrome::Title)>,
     flashes: Vec<(WindowId, Instant)>,
     notice: Option<Notice>,
-    pub tuning: Tuning,
 }
 
 impl Default for Space {
@@ -228,7 +230,9 @@ impl Space {
             hold: Hold::default(),
             regrabbing: Vec::new(),
             program_locked: false,
-            sprite: Sprite::new(),
+            sprite: None,
+            sprite_window: WindowId::next(),
+            notice_shown: None,
             focused: None,
             keyboards: Vec::new(),
             popups: Vec::new(),
@@ -248,7 +252,6 @@ impl Space {
             titles: Vec::new(),
             flashes: Vec::new(),
             notice: None,
-            tuning: Tuning::default(),
         }
     }
 
@@ -651,16 +654,14 @@ impl Space {
         let scale = self.cursor_scale(at);
         let rotation = self.head.rotation();
         let (right, up) = (rotation * Vec3::X, rotation * Vec3::Y);
-        let size = self.sprite.size();
-        let centre = size / 2.0 - cursor::HOTSPOT.to_vec2();
-        let middle = at + (right * centre.x - up * centre.y) * scale;
+        let size = cursor::SIZE;
         PanelFrame {
-            window: self.sprite.window,
+            window: self.sprite_window,
             model: Mat4::from_cols(
                 (right * size.x * scale).extend(0.0),
                 (up * size.y * scale).extend(0.0),
                 (rotation * Vec3::Z).extend(0.0),
-                middle.extend(1.0),
+                at.extend(1.0),
             ),
             metres: glam::Vec2::ONE,
             bend: 0.0,
@@ -830,8 +831,7 @@ impl Space {
 
     fn swung(&self, direction: Vec3, pixels: Vec2) -> Vec3 {
         let angles = glam::Vec2::new(pixels.x, -pixels.y) / Head::pixels_per_radian(self.platform);
-        let up = self.tuning.up(self.tracked.is_some()).of(&self.head);
-        self.head.swing(direction, angles, up)
+        self.head.swing(direction, angles)
     }
 
     fn move_cursor(&mut self, pixels: Vec2, out: &mut Vec<Incoming>) {
@@ -1097,20 +1097,6 @@ impl Space {
             && let Some(key) = placed
         {
             self.walking.retain(|held| *held != key);
-        }
-        if keystroke.pressed
-            && self.modifiers.ctrl
-            && self.modifiers.alt
-            && !self.modifiers.shift
-            && let Some(key) = keystroke.key
-            && self
-                .tuning
-                .key(key, keystroke.repeat, self.tracked.is_some(), self.clock)
-        {
-            if !self.swallowed.contains(&stroke) {
-                self.swallowed.push(stroke);
-            }
-            return;
         }
         if self.swallowed.contains(&stroke) {
             if !keystroke.pressed {
@@ -1805,7 +1791,8 @@ impl Space {
         self.compositor = setup.get::<GpuSetup>().map(Compositor::new);
         self.context = setup.get::<Context>().cloned();
         self.shown = None;
-        self.sprite.repaint();
+        self.sprite = None;
+        self.notice_shown = None;
         self.chrome_shown.clear();
         self.titles.clear();
     }
@@ -1923,16 +1910,13 @@ impl Space {
             || self.flashing();
         let repaint_after = match animating || !self.reports.is_empty() {
             true => Duration::ZERO,
-            false => self
-                .settled_in()
-                .min(self.hold.due_in(self.clock))
-                .min(self.tuning.due_in(self.clock)),
+            false => self.settled_in().min(self.hold.due_in(self.clock)),
         };
         self.program_locked = self.program_locks(windows);
         let main = find(windows, WindowId::MAIN).expect("the program shows its main window");
         let icon = self.icon_over(windows);
         let state = Self::window_state(main, self.cursor_shown(), icon);
-        let chrome_changed = self.refresh_chrome(view.pixels_per_point);
+        self.refresh_chrome(view.pixels_per_point);
         let Some(compositor) = self.compositor.clone() else {
             return Composed {
                 window: WindowOutput {
@@ -1942,39 +1926,29 @@ impl Space {
                 repaint_after,
             };
         };
-        let mut changed = chrome_changed;
+        let mut changed = false;
         for window in windows {
             if self.panel(window.id).is_some() {
                 changed |= compositor.update(window);
             }
         }
         let look = self.sprite_look(icon);
-        let label = self.tuning.label(self.clock);
-        if let Some(look) = look
-            && self
-                .sprite
-                .changed(look, label.as_deref(), view.pixels_per_point)
-        {
-            let sprite = self
-                .sprite
-                .paint(look, label.as_deref(), view.pixels_per_point);
-            changed |= compositor.update(&sprite);
-        }
+        self.refresh_sprite(look, view.pixels_per_point);
+        self.refresh_notice(view);
         let shown = Shown {
             platform: view.platform,
             head: self.head,
             panels: self.panels.clone(),
             cursor: self.sprite_at(),
-            look,
+            sprite: look.and(self.sprite.as_ref()).map(Sheet::version),
             chrome: self
                 .chrome_shown
                 .iter()
-                .map(|(window, look, _)| (*window, look.clone(), self.chrome_opacity(*window)))
+                .map(|(window, sheet)| (*window, sheet.version(), self.chrome_opacity(*window)))
                 .collect(),
             beams: self.beams(),
             outlines: self.outlines(),
-            notice: self.notice.clone(),
-            label,
+            notice: self.shown_notice().map(Sheet::version),
         };
         let size = view.platform / view.pixels_per_point;
         if let Some((last, window)) = &mut self.shown
@@ -1994,7 +1968,7 @@ impl Space {
         let window = WindowOutput {
             id: WindowId::MAIN,
             size,
-            layers: Rc::new(self.mirror(compositor.drawing(frame), rect, view)),
+            layers: Rc::new(self.mirror(compositor.drawing(frame), rect)),
             window: state,
             changed: true,
             damage: Region::NOTHING,
@@ -2010,19 +1984,18 @@ impl Space {
 }
 
 impl Space {
-    fn mirror(&self, drawing: Drawing, rect: Rect, view: &LayerView) -> Vec<Layer> {
+    fn shown_notice(&self) -> Option<&Sheet<Notice>> {
+        self.notice.as_ref().and(self.notice_shown.as_ref())
+    }
+
+    fn mirror(&self, drawing: Drawing, rect: Rect) -> Vec<Layer> {
         let mut layers = vec![Layer::Shape(Shape::Drawing {
             rect,
             drawing,
             clip: rect.expand(1.0),
         })];
-        if let (Some(notice), Some(context)) = (&self.notice, &self.context) {
-            layers.extend(notice::layers(
-                notice,
-                context,
-                rect.size(),
-                view.pixels_per_point,
-            ));
+        if let Some(notice) = self.shown_notice() {
+            layers.extend(notice.output().layers.iter().cloned());
         }
         layers
     }
@@ -2170,15 +2143,7 @@ impl Space {
     pub(crate) fn scene(&mut self, windows: &[WindowOutput], view: &LayerView) -> Frame {
         self.refresh_chrome(view.pixels_per_point);
         let look = self.sprite_look(self.icon_over(windows));
-        let label = self.tuning.label(self.clock);
-        if let Some(look) = look
-            && self
-                .sprite
-                .changed(look, label.as_deref(), view.pixels_per_point)
-        {
-            self.sprite
-                .paint(look, label.as_deref(), view.pixels_per_point);
-        }
+        self.refresh_sprite(look, view.pixels_per_point);
         let cursor = look.and(self.sprite_at()).map(|at| self.cursor_frame(at));
         Frame {
             pixels_per_point: view.pixels_per_point,
@@ -2186,13 +2151,16 @@ impl Space {
             chrome: self
                 .chrome_shown
                 .iter()
-                .map(|(_, _, output)| output.clone())
+                .map(|(_, sheet)| sheet.output().clone())
                 .collect(),
             view_projection: self.head.view_projection(view.platform),
             eye: self.head.position,
             right: self.head.rotation() * Vec3::X,
             up: self.head.rotation() * Vec3::Y,
-            sprite: cursor.as_ref().and(self.sprite.output().cloned()),
+            sprite: cursor
+                .as_ref()
+                .and(self.sprite.as_ref())
+                .map(|sprite| sprite.output().clone()),
             cursor,
             beams: self.beams(),
             outlines: self.outlines(),
@@ -2228,46 +2196,78 @@ impl Space {
         }
     }
 
-    fn refresh_chrome(&mut self, pixels_per_point: f32) -> bool {
-        let mut changed = false;
-        let mut shown = Vec::with_capacity(self.panels.len());
+    /// Draws the chrome of each panel that has some.
+    fn refresh_chrome(&mut self, pixels_per_point: f32) {
+        let Some(context) = self.context.clone() else {
+            return;
+        };
+        let mut shown = std::mem::take(&mut self.chrome_shown);
+        shown.retain(|(window, _)| self.panel(*window).is_some_and(Panel::framed));
         for panel in self.panels.iter().filter(|panel| panel.framed()) {
-            let scale = match self.scale(panel.window) {
-                Some(window) => chrome::pixels_per_point(panel, window),
-                None => self
-                    .context
-                    .as_ref()
-                    .map_or(pixels_per_point, Context::pixels_per_point),
-            };
+            let window = panel.window;
             let held = self
                 .holders()
                 .filter_map(|held| held.gesture)
-                .find(|gesture| gesture.window() == panel.window)
+                .find(|gesture| gesture.window() == window)
                 .map(|gesture| gesture.part());
             let title = self
                 .titles
                 .iter()
-                .find(|(window, _)| *window == panel.window)
+                .find(|(on, _)| *on == window)
                 .map(|(_, title)| title);
-            let look = chrome::look(panel, &self.chrome, held, scale, title);
-            let held = self
-                .chrome_shown
-                .iter()
-                .find(|(window, held, _)| *window == panel.window && *held == look);
-            match held {
-                Some(held) => shown.push(held.clone()),
-                None => {
-                    let output = chrome::output(panel.window, &look, self.context.as_ref());
-                    if let Some(compositor) = &self.compositor {
-                        compositor.update_chrome(&output);
-                    }
-                    changed = true;
-                    shown.push((panel.window, look, output));
-                }
+            let look = chrome::look(panel, &self.chrome, held, title);
+            let scale = self.scale(window).unwrap_or(pixels_per_point);
+            let scale = chrome::pixels_per_point(panel, scale);
+            let known = shown.iter().position(|(on, _)| *on == window);
+            let at = known.unwrap_or_else(|| {
+                let sheet = Sheet::new(window, &context, look.clone(), |look| {
+                    view! { <Bars look /> }
+                });
+                shown.push((window, sheet));
+                shown.len() - 1
+            });
+            let sheet = &mut shown[at].1;
+            let size = look.size();
+            if sheet.draw(look, size, scale)
+                && let Some(compositor) = &self.compositor
+            {
+                compositor.update_chrome(sheet.output());
             }
         }
         self.chrome_shown = shown;
-        changed
+    }
+
+    /// Draws the cursor as `look`.
+    fn refresh_sprite(&mut self, look: Option<cursor::Look>, pixels_per_point: f32) {
+        let (Some(look), Some(context)) = (look, &self.context) else {
+            return;
+        };
+        let window = self.sprite_window;
+        let sprite = self.sprite.get_or_insert_with(|| {
+            Sheet::new(window, context, look, |look| view! { <Cursor look /> })
+        });
+        if sprite.draw(look, cursor::SIZE, pixels_per_point)
+            && let Some(compositor) = &self.compositor
+        {
+            compositor.update(sprite.output());
+        }
+    }
+
+    /// Draws the notice over the simulator's window, if there is one.
+    fn refresh_notice(&mut self, view: &LayerView) {
+        let (Some(notice), Some(context)) = (&self.notice, &self.context) else {
+            return;
+        };
+        let shown = self.notice_shown.get_or_insert_with(|| {
+            Sheet::new(WindowId::MAIN, context, notice.clone(), |notice| {
+                view! { <NoticeCard notice /> }
+            })
+        });
+        shown.draw(
+            notice.clone(),
+            view.platform / view.pixels_per_point,
+            view.pixels_per_point,
+        );
     }
 
     fn fit_chrome(&mut self) {
@@ -2819,6 +2819,6 @@ impl Space {
     pub(crate) fn cursor_drawn(&self) -> Option<(u64, (u32, u32))> {
         let compositor = self.compositor.as_ref()?;
         compositor.paint_windows();
-        compositor.drawn(self.sprite.window)
+        compositor.drawn(self.sprite_window)
     }
 }

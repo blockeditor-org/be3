@@ -25,8 +25,8 @@ the cursor, composition); `panel.rs` a window's surface in the world and its
 placement string; `head.rs` the head, views and the body; `carry.rs`,
 `contact.rs`, `resize.rs` and `chrome.rs` moving and reshaping panels;
 `laser.rs` controllers; `scale.rs` raster density; `layers.rs` headset
-composition layers; `render.rs` and `space.wgsl` the GPU compositor;
-`picture.rs` the scene as a painting for tests.
+composition layers; `sheet.rs` what space draws of its own; `render.rs` and
+`space.wgsl` the GPU compositor; `picture.rs` the scene as a painting for tests.
 
 beui-layer-xr: `host.rs` (`XrSpace`, the layer wrapping `Space`), `link.rs`
 (finding a headset, opening the GPU), `runtime.rs` (loading the OpenXR
@@ -109,8 +109,7 @@ under a resting cursor sends a move to whatever the cursor is now over
 
 **Steering.** Ctrl and Shift held together steer: mouse motion turns the head,
 W, A, S and D walk, Q and E roll. Nothing pressed while steering reaches the
-program, so a program in space never sees a Ctrl+Shift chord; nor do
-Ctrl+Alt+M and Ctrl+Alt+arrows (`tuning.rs`).
+program, so a program in space never sees a Ctrl+Shift chord.
 
 **Pointers.** The mouse and each controller's laser are separate pointers
 (`space::Pointer`), each with its own held state (`space::Held`), so both hands
@@ -159,6 +158,15 @@ title is the `Window` component's `title`; its `notice` (which the dock sets for
 a tab that wants attention) shows in the title's place. Input on chrome never
 reaches the program.
 
+What space draws of its own (a panel's chrome, `chrome::Bars`; the cursor,
+`cursor::Cursor`; a notice, `notice::NoticeCard`) is styled components, each in a
+small document of its own (`sheet::Sheet`) with a context beside the program's
+(`Context::beside`), so in the program's fonts and following its preferences. It
+hears no input: `chrome::layout` says in metres where each part is, for the rays
+and the components alike, and what is pointed at or held comes to them as a
+signal. Chrome is laid out at `chrome::DENSITY` points a metre whatever its size,
+which only changes its pixels per point.
+
 ## Drawing
 
 Space draws through a list of `head::View`s. The simulator has one, the head over the platform window; an XR
@@ -185,7 +193,7 @@ region's window as `Rastered`, so app content is as sharp as the window without
 relayout.
 
 **Cursor.** While space holds the pointer, or a program locks it, space hides
-the platform's cursor and draws its own in the scene (`cursor::Sprite`, with
+the platform's cursor and draws its own in the scene (`cursor::Cursor`, with
 `beui_core::drawn_cursor::paint`), showing the icon the window under it asks
 for. Once the grab lets go, the platform draws the cursor.
 

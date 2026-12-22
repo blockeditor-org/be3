@@ -1,31 +1,23 @@
 use std::f32::consts::TAU;
+use std::rc::Rc;
 
-use beui_core::context::Context;
+use beui_components_styled::{Border, ColorRole, Frame, Icon, Radius, Text, TextSize};
 use beui_core::drawn_cursor;
-use beui_core::frame_output::WindowOutput;
-use beui_core::icons;
-use beui_core::painter::Painter;
-use beui_font_skrifa::{FontLibrary, FontSources, SkrifaFonts};
-use beui_types::Color32;
-use beui_types::CursorIcon;
-use beui_types::FontId;
-use beui_types::TextLayout;
-use beui_types::WindowId;
-use beui_types::geometry::Region;
-use beui_types::{Pos2, Rect, Vec2, pos2, vec2};
+use beui_types::{Color32, CursorIcon, Pos2, Vec2, vec2};
+use beui_view::native_api::core_painter;
+use beui_view::primitives::{Canvas, CanvasItem, Drawing};
+use beui_view::reactive::*;
+use beui_view::types::Align2;
+use beui_view::types::icons::{Glyph, ICON_ARROW_UP, ICON_MOUSE};
 
 pub const COLOR: Color32 = Color32::WHITE;
 pub const SIZE: Vec2 = Vec2::splat(drawn_cursor::EXTENT);
 pub const HOTSPOT: Pos2 = Pos2::new(drawn_cursor::EXTENT / 2.0, drawn_cursor::EXTENT / 2.0);
 pub const AWAY_INSET: f32 = 36.0;
 pub const AWAY_STEPS: i32 = 90;
-const MOUSE_SIZE: f32 = 22.0;
-const ARROW_SIZE: f32 = 18.0;
-const ARROW_OFFSET: f32 = 22.0;
-const LABEL_SIZE: f32 = 16.0;
-const LABEL_PADDING: f32 = 8.0;
-const LABEL_RADIUS: f32 = 6.0;
-const LABEL_CARD: Color32 = Color32::from_rgba_unmultiplied(30, 34, 43, 235);
+const MOUSE_SIZE: f32 = 32.0;
+const ARROW_SIZE: f32 = 20.0;
+const ARROW_OFFSET: f32 = 28.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Look {
@@ -44,97 +36,70 @@ impl Look {
     }
 }
 
-pub struct Sprite {
-    context: Context,
-    pub window: WindowId,
-    painted: Option<(Look, Option<String>, f32)>,
-    output: Option<WindowOutput>,
-}
-
-impl Default for Sprite {
-    fn default() -> Self {
-        Self::new()
+/// The cursor, its hotspot at `HOTSPOT`, or a mouse with an arrow to where it is away.
+#[component]
+pub fn Cursor(look: ReadSignal<Look>) -> NodeId {
+    let icon = move || match look.get() {
+        Look::Icon(icon) => Some(icon),
+        Look::Away(_) => None,
+    };
+    let away = move || match look.get() {
+        Look::Icon(_) => None,
+        Look::Away(steps) => Some(Look::angle(steps)),
+    };
+    view! {
+        <Canvas>
+            <Show value={icon}>|icon: ReadSignal<CursorIcon>|
+                <CanvasItem width={SIZE.x} height={SIZE.y}>
+                    <Drawing
+                        draw={move || -> Draw {
+                            let icon = icon.get();
+                            Rc::new(move |painter, _| {
+                                drawn_cursor::paint(core_painter(painter), HOTSPOT, icon, COLOR);
+                            })
+                        }}
+                    />
+                </CanvasItem>
+            </Show>
+            <Show value={away}>|angle: ReadSignal<f32>|
+                <CanvasItem width={SIZE.x} height={SIZE.y}>
+                    <Frame rotate={angle}>
+                        <Canvas>
+                            <Badge
+                                at={HOTSPOT - vec2(0.0, ARROW_OFFSET)}
+                                across=ARROW_SIZE
+                                glyph=ICON_ARROW_UP
+                                size=TextSize::Sm
+                            />
+                        </Canvas>
+                    </Frame>
+                </CanvasItem>
+                <Badge at=HOTSPOT across=MOUSE_SIZE glyph=ICON_MOUSE size=TextSize::Lg />
+            </Show>
+        </Canvas>
     }
 }
 
-impl Sprite {
-    pub fn new() -> Self {
-        Self {
-            context: Context::new(SkrifaFonts::new(FontLibrary::new(FontSources::bundled()))),
-            window: WindowId::next(),
-            painted: None,
-            output: None,
-        }
+/// An icon on a round ground of its own, which shows it over anything.
+#[component]
+fn Badge(at: Pos2, across: f32, glyph: Glyph, size: TextSize) -> CanvasItem {
+    view! {
+        <CanvasItem
+            x={at.x - across / 2.0}
+            y={at.y - across / 2.0}
+            width={across}
+            height={across}
+        >
+            <Frame
+                fill=ColorRole::Surface
+                border=Border::DEFAULT
+                radius=Radius::Full
+                align=Align2::CENTER
+            >
+                <Text size>
+                    <Icon glyph={Some(glyph)} />
+                </Text>
+            </Frame>
+        </CanvasItem>
     }
-
-    pub fn repaint(&mut self) {
-        self.painted = None;
-    }
-
-    pub fn changed(&self, look: Look, label: Option<&str>, scale: f32) -> bool {
-        self.painted.as_ref().is_none_or(|(painted, text, at)| {
-            (*painted, text.as_deref(), *at) != (look, label, scale)
-        })
-    }
-
-    pub fn size(&self) -> Vec2 {
-        self.output.as_ref().map_or(SIZE, |output| output.size)
-    }
-
-    pub fn output(&self) -> Option<&WindowOutput> {
-        self.output.as_ref()
-    }
-
-    pub fn paint(&mut self, look: Look, label: Option<&str>, scale: f32) -> WindowOutput {
-        self.painted = Some((look, label.map(str::to_owned), scale));
-        self.context.set_pixels_per_point(scale);
-        let galley = label.map(|label| {
-            self.context
-                .layout(label, FontId::proportional(LABEL_SIZE), TextLayout::DEFAULT)
-        });
-        let card = galley.as_ref().map(|galley| {
-            Rect::from_min_size(
-                pos2(SIZE.x, HOTSPOT.y),
-                galley.size() + Vec2::splat(2.0 * LABEL_PADDING),
-            )
-        });
-        let size = card.map_or(SIZE, |card| vec2(card.max.x, card.max.y.max(SIZE.y)));
-        let mut output = self.context.run(|context| {
-            let painter = context.painter();
-            match look {
-                Look::Icon(icon) => {
-                    drawn_cursor::paint(&painter, HOTSPOT, icon, COLOR);
-                }
-                Look::Away(steps) => away(&painter, Look::angle(steps)),
-            }
-            if let (Some(card), Some(galley)) = (card, galley.clone()) {
-                painter.rect_filled(card, LABEL_RADIUS, LABEL_CARD);
-                painter.galley(card.min + Vec2::splat(LABEL_PADDING), galley, COLOR);
-            }
-        });
-        let mut window = output.windows.swap_remove(0);
-        window.id = self.window;
-        window.size = size;
-        window.changed = true;
-        window.damage = Region::from(Rect::from_min_size(Pos2::ZERO, size));
-        window.window.appearance.clear_color = be_lib_window_system::window::Rgba::TRANSPARENT;
-        self.output = Some(window.clone());
-        window
-    }
-}
-
-fn away(painter: &Painter, angle: f32) {
-    glyph(painter, icons::ICON_MOUSE, HOTSPOT, MOUSE_SIZE);
-    let arrow = painter.rotated(HOTSPOT, angle);
-    glyph(
-        &arrow,
-        icons::ICON_ARROW_UP,
-        HOTSPOT - vec2(0.0, ARROW_OFFSET),
-        ARROW_SIZE,
-    );
-}
-
-fn glyph(painter: &Painter, glyph: icons::Glyph, centre: Pos2, size: f32) {
-    let galley = painter.layout(glyph.as_str(), FontId::icons(size), f32::INFINITY);
-    drawn_cursor::outlined(painter, centre - drawn_cursor::CENTRE * size, galley, COLOR);
 }

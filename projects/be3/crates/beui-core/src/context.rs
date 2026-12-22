@@ -34,12 +34,12 @@ pub struct Context {
 }
 
 struct Inner {
-    fonts: RefCell<Fonts>,
+    fonts: Rc<RefCell<Fonts>>,
     paint: crate::paint_recorder::PaintRecorder,
     pacing: crate::pacing::PacingState,
     input: RefCell<InputState>,
     touchscreen: Cell<bool>,
-    preferences: Cell<PreferenceLayers>,
+    preferences: Rc<Cell<PreferenceLayers>>,
     keyboard: RefCell<crate::software_keyboard::KeyboardState>,
     scale: crate::scale::Scale,
     repaint: Cell<bool>,
@@ -91,14 +91,30 @@ impl Context {
     }
 
     pub fn with_fonts(fonts: Box<dyn FontBackend>) -> Self {
+        Self::over(
+            Rc::new(RefCell::new(Fonts::boxed(fonts))),
+            Rc::new(Cell::new(PreferenceLayers::default())),
+        )
+    }
+
+    /// Another context, for documents drawn beside this one's rather than in its frames, with
+    /// the same fonts and preferences as they change.
+    pub fn beside(&self) -> Self {
+        Self::over(
+            Rc::clone(&self.inner.fonts),
+            Rc::clone(&self.inner.preferences),
+        )
+    }
+
+    fn over(fonts: Rc<RefCell<Fonts>>, preferences: Rc<Cell<PreferenceLayers>>) -> Self {
         Self {
             inner: Rc::new(Inner {
-                fonts: RefCell::new(Fonts::boxed(fonts)),
+                fonts,
                 paint: Default::default(),
                 pacing: Default::default(),
                 input: RefCell::new(InputState::default()),
                 touchscreen: Cell::new(false),
-                preferences: Cell::new(PreferenceLayers::default()),
+                preferences,
                 keyboard: RefCell::new(Default::default()),
                 scale: Default::default(),
                 repaint: Cell::new(false),
