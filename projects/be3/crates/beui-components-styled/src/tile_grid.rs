@@ -1,4 +1,3 @@
-use crate::state_shade::StateShade;
 use std::hash::Hash;
 
 use crate::context_menu::MenuFace;
@@ -6,6 +5,7 @@ use crate::focus_ring::FocusRing;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::scroll::{Bleed, Scroll};
 use crate::tokens::{Movement, Padding, Space, Stroke};
+use crate::tree::background;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ItemMenu, PopupHandle, TileHandle, TileItem};
 use beui_view::reactive::NodeId;
@@ -72,11 +72,9 @@ where
                     on_open={on_open}
                     on_edit={on_edit}
                 >|handle: TileHandle<K>| {
-                    let TileHandle { key, selected, landing, focused, hovered, .. } = handle;
-                    let fill = create_memo(move || match (selected.get(), hovered.get()) {
-                        (true, _) => ColorRole::AccentSoft,
-                        (false, true) => ColorRole::State(StateShade::Hover),
-                        (false, false) => ColorRole::None,
+                    let TileHandle { key, selected, landing, focused, hovered, active, .. } = handle;
+                    let fill = create_memo(move || {
+                        background(selected.get(), hovered.get(), active.get())
                     });
                     let border = create_memo(move || {
                         landing.get().then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))

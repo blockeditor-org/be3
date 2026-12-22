@@ -80,20 +80,24 @@ Notes on particular calls:
   an `Arrival` (`blocks()`, `files()`, `read::<F>()`, `action()`), which its board
   chooses among as for any carry (projects/be3/guides/beui/components.md, Carries
   and drop sites); be-sdk-beui's `drags.rs` turns the protocol below into
-  those. In the protocol, `shell-message.drag` starts it: the pointer that
+  those. While the pointer is over the views of the editor it was lifted in, the
+  carry is that editor's own; once it is over none of them,
+  `shell-message.drag` hands it to the root: the pointer that
   pressed, the clip, a label and where it was. The press ends cancelled in
   the editor, the root draws the label beside the pointer, and the view under it
   that takes the pointer (a main view or a dock view given the frame, never a
-  bar) hears `editor-event.drag` with the point, the clip and the `DropAction`,
-  the source's own views too (`drag-over.own`). `EditorHost::accept_drag`
+  bar) hears `editor-event.drag` with the point, the clip as it comes in, and the
+  `DropAction`. Back over the source's own views it hears so too
+  (`drag-over.own`) and draws the item again itself. `EditorHost::accept_drag`
   says whether it goes there, for the cursor, and `shell-message.dropped`
   answers each drop with where it was put, where the label glides, or none,
   when it glides home. The source hears `drag-ended` either way.
 - It ends with nothing dropped on Escape, once the source takes it back
   (its row went: `drag` with none), and when the source's app stops; a target
   that stops before it answers took nothing.
-- The editor that takes a move does all of it, by asking the host to move the
-  block; the source removes nothing
+- The editor that takes a move does all of it; the source removes nothing. It
+  asks the host to move a block, and writes an editor's own items in its block
+  before it removes them from theirs through `content_of`
   (projects/be3/decisions/a_drag_between_apps_is_a_clip_its_target_places.md).
 - The keyboard moves an item between apps by cutting and pasting the same
   clip; a carry it lifts stays in its app.

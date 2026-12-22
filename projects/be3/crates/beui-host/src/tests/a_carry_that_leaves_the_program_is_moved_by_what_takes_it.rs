@@ -6,18 +6,21 @@ use crate::primitives::*;
 use crate::reactive::*;
 use beui::unstyled::{Leaving, drag_board, use_drop_site};
 
-/// A carry with a clip, once taken outside, follows the points relayed for it and not the
-/// pointer that lifted it, and is drawn out there; the keyboard's is never offered.
+/// A carry with a clip is this program's until it is taken outside; then it follows the points
+/// relayed for it and not the pointer that lifted it, and is drawn out there until one comes back
+/// in. The keyboard's is never offered.
 #[test]
 fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     let _root = RootScope::new();
     let left = create_signal::<Vec<(String, Rect)>>(Vec::new());
     let taken = create_signal(None::<u32>);
-    let red = Color32::from_rgb(200, 30, 30);
     let document = build_node(move || {
         drag_board().on_leave(move |leaving: Leaving| {
-            left.update(|left| left.push((leaving.clip.label.clone(), leaving.item)));
-            true
+            let out = leaving.at.pos.x < 0.0;
+            if out {
+                left.update(|left| left.push((leaving.clip.label.clone(), leaving.home)));
+            }
+            out
         });
         let source = beui::styled::DragSource::new(Func::new(|_: PointerPress| {
             Some(Carry::new(7_u32).leaves_as(Vec::new(), "Seven"))
@@ -40,7 +43,7 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
                     takes={source.takes_none()}
                 >
                     <beui::styled::CarryFace carried={source.clone()}>
-                        <Frame @test_id="item" width=100.0 height=40.0 fill=red />
+                        <Frame @test_id="item" width=100.0 height=40.0 />
                     </beui::styled::CarryFace>
                 </Interactive>
                 <Frame @node_ref={&site} @test_id="site" width=100.0 height=40.0 />
@@ -51,33 +54,34 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     harness.settle();
     let home = harness.rect(harness.find("item"));
     let site = harness.rect(harness.find("site"));
-    let red_at = |harness: &mut Harness| -> Vec<Pos2> {
-        harness
-            .frame(Vec::new())
-            .main()
-            .shapes()
-            .iter()
-            .filter_map(|shape| match shape {
-                crate::painter::Shape::Rect { rect, color, .. } if *color == red => Some(rect.min),
-                _ => None,
-            })
-            .collect()
+    let away = |harness: &mut Harness| {
+        with_reactive_scope(harness.document_mut(), || {
+            drag_board().frame_of(&7_u32).map(|frame| frame.drawn_elsewhere)
+        })
     };
     let lift = |harness: &mut Harness| {
         harness.down(home.center(), PointerButton::Primary);
         harness.hover(home.center() + vec2(0.0, 10.0));
         harness.hover(site.center());
+        assert_eq!(away(harness), Some(false), "inside, it is drawn here");
+        harness.hover(pos2(-20.0, 0.0));
         harness.up(site.center(), PointerButton::Primary);
         harness.settle();
     };
     let carried = |harness: &mut Harness| {
         with_reactive_scope(harness.document_mut(), || drag_board().carries(&7_u32))
     };
-    let let_go = |harness: &mut Harness, cancelled: bool| {
+    let flat = |_: NodeId| (Vec::new(), WindowId::MAIN);
+    let relay = |harness: &mut Harness, to: Pos2| {
         with_reactive_scope(harness.document_mut(), || {
-            let flat = |_: NodeId| (Vec::new(), WindowId::MAIN);
-            let point = DragPoint::at(site.center(), Modifiers::NONE).by(PointerId::Relayed);
+            let point = DragPoint::at(to, Modifiers::NONE).by(PointerId::Relayed);
             drag_board().track(point, &flat);
+        });
+        harness.settle();
+    };
+    let let_go = |harness: &mut Harness, cancelled: bool| {
+        relay(harness, site.center());
+        with_reactive_scope(harness.document_mut(), || {
             drag_board().release(PointerId::Relayed, cancelled, &flat);
         });
         harness.settle();
@@ -89,7 +93,9 @@ fn a_carry_that_leaves_the_program_is_moved_by_what_takes_it() {
     assert_eq!(offered[0].0, "Seven");
     assert_eq!(offered[0].1.size(), home.size());
     assert!(carried(&mut harness), "the lifting pointer's release is not its own");
-    assert_eq!(red_at(&mut harness), [home.min], "nothing floats here for it");
+    assert_eq!(away(&mut harness), Some(true), "it is drawn out there");
+    relay(&mut harness, site.center());
+    assert_eq!(away(&mut harness), Some(false), "it is drawn here again once it is back");
     let_go(&mut harness, false);
     assert_eq!(taken.get_untracked(), Some(7));
     assert!(!carried(&mut harness));
