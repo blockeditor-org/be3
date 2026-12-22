@@ -102,7 +102,9 @@ each present in shows its layers, projects/be3/guides/apps/runtime.md), placed b
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a
 hidden view, projects/be3/guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
-the background; the root fills its own surface, under everything, with the backdrop of the view
+the background. `root/page.rs` and `root/window.rs` each define the `Surfaces` be-host's root.rs
+calls, and `./scripts/verify` builds only the latter: compile `//projects/be3/crates/be-host:web`
+before pushing a change to `root.rs` or `root/`. The root fills its own surface, under everything, with the backdrop of the view
 its session shows. The host asks the root for frames only as its answers want them, none while
 one it asked for is still being drawn, and one more when the root rang between frames (an app's
 answer arriving after the root's frame ended, which only a step of its next frame takes in:
