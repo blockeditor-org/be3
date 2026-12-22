@@ -11,11 +11,13 @@ use std::{
 use be_wasm_host::{App, Display, PresentedTexture};
 use be_wasm_host_types::Notice;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
+    FrameDone, FrameRequest, Picture, host::LockState, host::PowerAction, host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Holds, Server};
 
-use crate::{Core, FileReply, Inline, Password, Progress, WindowScale};
+use crate::{
+    Asked, Core, FileReply, Inline, Password, Progress, WindowScale, compositor::Compositor,
+};
 
 /// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
 /// frame's bound does not depend on how fast the machine runs it.
@@ -59,6 +61,15 @@ impl Inline for App {
         let read = (core.sandbox.host().shipped)(path).and_then(be_wasm_host::Stored::into_bytes);
         reply.send(&mut core.connection, &read);
     }
+}
+
+/// How far a frame got without waiting (`Root::poll_frame`).
+pub enum Polled {
+    Drawn(Result<FrameDone, String>),
+    /// The root waits for its children, until this at most.
+    Pending {
+        until: Instant,
+    },
 }
 
 /// Rung whenever something the root waits on may have arrived: an instance it spawned sent
@@ -800,16 +811,7 @@ impl Root {
                 self.frame_in_rounds(&*pacer, request)
             });
         }
-        let clock_stopped = request.clock_stopped;
-        self.core.begin(request, deadline)?;
-        // With the clock stopped, what the block stack's instance sent before this pass is taken
-        // in as it starts, and what it sends during the pass waits for the next
-        // (`Server::pass_starts`), as be-host served the root between passes: so an answer of
-        // the stack's never reaches an app part way through its frame, by how fast the stack ran.
-        let core = &mut self.core;
-        core.unstepped |= core
-            .sandbox
-            .pass_starts(clock_stopped, &mut core.connection);
+        self.begin_frame(request, deadline)?;
         self.waited = Duration::ZERO;
         loop {
             let since = self.bell.rung();
@@ -825,6 +827,67 @@ impl Root {
                 Progress::Yielded => {}
             }
         }
+    }
+
+    /// Asks the root for a frame for `request` without waiting for it: `poll_frame` draws it. As
+    /// `frame`, but the root's children have until `deadline` while the host goes on drawing.
+    pub fn begin_frame(&mut self, request: FrameRequest, deadline: Instant) -> Result<(), String> {
+        let clock_stopped = request.clock_stopped;
+        self.core.begin(request, deadline)?;
+        // With the clock stopped, what the block stack's instance sent before this pass is taken
+        // in as it starts, and what it sends during the pass waits for the next
+        // (`Server::pass_starts`), as be-host served the root between passes: so an answer of
+        // the stack's never reaches an app part way through its frame, by how fast the stack ran.
+        let core = &mut self.core;
+        core.unstepped |= core
+            .sandbox
+            .pass_starts(clock_stopped, &mut core.connection);
+        Ok(())
+    }
+
+    /// Whether a frame begun (`begin_frame`) is still being drawn.
+    pub fn drawing(&self) -> bool {
+        self.core.drawing.is_some()
+    }
+
+    /// Steps the root as far as the frame begun (`begin_frame`) goes without waiting. The host
+    /// calls it again once woken (`on_wake`), or at the time a pending frame says.
+    pub fn poll_frame(&mut self) -> Polled {
+        loop {
+            match self.core.advance(None) {
+                Progress::Drawn(drawn) => return Polled::Drawn(self.drawn(drawn)),
+                Progress::Pending { until } => return Polled::Pending { until },
+                Progress::Yielded => {}
+            }
+        }
+    }
+
+    /// Serves the root `be3:root/compositor`, as it shows the windows of another root: what the
+    /// host shows it of them (`show_pictures`), and what it asks of them
+    /// (`take_asked_of_compositor`).
+    pub fn showing_compositor(mut self) -> Self {
+        self.core.compositor = Some(Default::default());
+        self
+    }
+
+    /// Shows the root the compositor's windows as they are now, and what the compositor's frame
+    /// asked of them (be-lib-ui-types' `WindowRequest`s, encoded), if anything.
+    pub fn show_pictures(&mut self, windows: Vec<Picture>, requests: Option<Vec<u8>>) {
+        let core = &mut self.core;
+        if let Some(compositor) = &mut core.compositor
+            && compositor.show(windows, requests, &mut core.connection)
+        {
+            self.bell.ring();
+        }
+    }
+
+    /// What the root asked of the compositor's windows since the last call, in order.
+    pub fn take_asked_of_compositor(&mut self) -> Vec<Asked> {
+        self.core
+            .compositor
+            .as_mut()
+            .map(Compositor::take_asked)
+            .unwrap_or_default()
     }
 
     /// A frame under `sim` (`start`): the root steps until it waits on its instances, which then
