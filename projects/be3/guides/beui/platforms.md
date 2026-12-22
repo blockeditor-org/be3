@@ -210,12 +210,12 @@ Per-device behaviour that spans platforms:
 
 A copy is a `Clip` (`beui-types/src/clip.rs`): representations of the same
 content, richest first, each a format id and its data, or a `Render` that makes
-the data only when a paste asks for it. Format ids and the be3 formats (serde
-types encoded with postcard: `TextFragment`, `Blocks`, `CanvasItems`, `Files`)
+the data only when a paste asks for it. Format ids and the be3 formats (types
+in be-wasm-schema's encoding: `TextFragment`, `Blocks`, `CanvasItems`, `Files`)
 are in `be-lib-ui-types/src/clipboard.rs`; standard ones keep their MIME type
 (`text/plain`, `text/html`, `image/png`). An item names blocks only in its
 `refs`, beside its bytes, which index them by position (a format's
-`ClipFormat::refs` and `set_refs`; its ids are `#[serde(skip)]`, as a `TextFragment`'s embeds are), so whoever
+`ClipFormat::refs` and `set_refs`; its data holds nil in their place, as for a `TextFragment`'s embeds), so whoever
 carries a clip translates them without decoding it: be-host-blocks does for an
 instance in a checkout on every path a clip crosses (a copy, a render on
 request, a drag, a paste into a screen). `reactive::copy(Clip)` or

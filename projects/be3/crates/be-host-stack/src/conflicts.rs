@@ -9,7 +9,8 @@ pub enum Side {
     Theirs,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Comparison {
     pub block: Uuid,
     pub ours: Option<Result<Uuid, String>>,

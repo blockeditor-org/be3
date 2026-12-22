@@ -15,11 +15,9 @@ be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 rusqlite = { workspace = true, features = ["bundled"] }
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 

@@ -1,7 +1,6 @@
 //! Signing in, and the account's other devices.
 
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, ClientId, LinkId, OrganizationId, Secret};
 
@@ -55,9 +54,7 @@ pub struct PairingMessage {
 }
 
 /// What this account's storage holds against its quota.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct AccountStorage {
     /// Bytes of the distinct objects held by the blocks this account pays for: the blocks it

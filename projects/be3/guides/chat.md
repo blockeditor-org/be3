@@ -10,7 +10,7 @@ deletes it (projects/be3/decisions/a_blocks_records_that_only_grow_are_a_signed_
 
 ## The log
 
-`ChatEntry` (postcard) is what an entry says; who wrote it, when the server
+`ChatEntry` is what an entry says; who wrote it, when the server
 took it (its arrival) and who signed it are the log's (`LogItem`). A message
 is named by its place in the log (its seq).
 

@@ -179,8 +179,7 @@ pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
     be_wasm_schema::decode(value).ok().flatten()
 }
 
-// Its serde is for the frames between the block stack's page and worker, never for what is saved.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BlockMetadata {
     pub defined: Entries,

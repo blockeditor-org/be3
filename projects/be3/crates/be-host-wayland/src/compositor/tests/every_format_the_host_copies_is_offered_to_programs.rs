@@ -11,7 +11,7 @@ fn every_format_the_host_copies_is_offered_to_programs() {
 
     let mut fragment = ClipItem::new(formats::TEXT_FRAGMENT, b"fragment".to_vec());
     fragment.refs = vec![Default::default()];
-    let stored = String::from_utf8(fragment.stored()).expect("these stored bytes are text");
+    let stored = fragment.stored();
     harness.stepped.program_mut().copy = Some(
         be_lib_window_system::clip::Clip::new()
             .with(fragment)
@@ -27,12 +27,12 @@ fn every_format_the_host_copies_is_offered_to_programs() {
         assert!(offered.contains(&mime.to_owned()), "{mime} in {offered:?}");
     }
     for (mime, data) in [
-        (formats::PNG, "PNG bytes"),
-        (formats::TEXT_FRAGMENT, stored.as_str()),
-        (client::TEXT, "plain"),
+        (formats::PNG, b"PNG bytes".as_slice()),
+        (formats::TEXT_FRAGMENT, stored.as_slice()),
+        (client::TEXT, b"plain"),
     ] {
         let answer = client::ask_as(&offer, mime);
         harness.settle();
-        assert_eq!(client::answer(answer), data, "as {mime}");
+        assert_eq!(client::answered(answer), data, "as {mime}");
     }
 }

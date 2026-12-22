@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -14,7 +15,6 @@ use beui::reactive::*;
 use beui::styled::TextAreaState;
 use beui::{Rect, Vec2};
 use beui_text_editor_core::{EditorCommand, TextLanguage};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::document::{BlockDocument, TextBody, inside_block_url};
@@ -25,7 +25,8 @@ use be_type_image::ImageContent;
 use be_type_text::TextContent;
 
 /// Whether the gutter of line numbers is shown, kept in the view's state.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct LineNumbers(pub bool);
 
 impl ViewStateKind for LineNumbers {

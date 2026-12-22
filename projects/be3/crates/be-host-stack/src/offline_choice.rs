@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 /// What the settings choose to keep offline. The page works it out (`publish`) and sends it to
 /// the stack's worker, which reads it (`choice`).
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Choices {
     workspaces: HashMap<Uuid, OfflineChoice>,
     otherwise: OfflineChoice,

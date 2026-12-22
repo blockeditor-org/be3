@@ -3,14 +3,11 @@
 //! key, and the server learns only which block it is about and whom it mentions.
 
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::BlockId;
 
 /// The service a device takes pushes from.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum PushService {
     /// Web Push (RFC 8030): `address` is the URL the server posts to, a browser's subscription or a
@@ -24,7 +21,7 @@ pub enum PushService {
 /// Where one device takes pushes, and the keys each push is encrypted to (RFC 8291): `p256dh`, the
 /// device's P-256 public key, uncompressed (65 bytes), and `auth`, its 16-byte authentication
 /// secret.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct PushEndpoint {
     pub service: PushService,
@@ -34,9 +31,7 @@ pub struct PushEndpoint {
 }
 
 /// Which notifications about a block reach an account.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum NotifyMode {
     All,

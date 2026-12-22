@@ -38,7 +38,7 @@ fn writer_of(shared: &Shared, block: Uuid) -> Option<u64> {
 }
 
 fn send(block: Uuid, host: u64, message: TerminalMessage) {
-    send_to_peers(block, Some(host), TerminalMessage::ID, message.encode());
+    send_to_peers(block, Some(host), TerminalMessage::ID, message.encoded());
 }
 
 #[test]

@@ -1,27 +1,13 @@
-use serde::{Deserialize, Serialize};
-
 /// Closed in the remap protocol's format (`protocol`): a key or a button is all an input device
 /// presses, and another kind would be another protocol.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Deserialize,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Serialize,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Source {
     Key(u16),
     Button(u16),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Modifier {
     Shift,
     Ctrl,

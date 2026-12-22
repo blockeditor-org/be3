@@ -1,7 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use serde::{Deserialize, Serialize};
-
 use crate::names::{Modifier, Source};
 use crate::rules::{Action, Chord, Group, Held, Rule, Step, Trigger, Wheel, Window};
 
@@ -11,7 +9,7 @@ const MOST_SCHEDULED: usize = 512;
 
 /// Closed in the remap protocol's format (`protocol`), as `Source` is: what a device does is a
 /// press, a release or a wheel turned.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Input {
     Press(Source),

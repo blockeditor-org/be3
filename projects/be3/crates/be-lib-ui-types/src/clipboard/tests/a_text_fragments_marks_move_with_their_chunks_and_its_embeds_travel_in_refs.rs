@@ -26,7 +26,7 @@ fn a_text_fragments_marks_move_with_their_chunks_and_its_embeds_travel_in_refs()
         shape: TextShape::Chars,
         schema: Some("basic".to_owned()),
     };
-    let mut item = fragment.encode();
+    let mut item = fragment.to_item();
     assert_eq!(item.refs, vec![embed], "the embed's block is a ref");
     assert_eq!(item.decode::<TextFragment>(), Some(fragment.clone()));
 

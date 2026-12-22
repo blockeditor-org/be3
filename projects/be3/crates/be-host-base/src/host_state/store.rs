@@ -17,7 +17,8 @@ use super::{
 
 /// What `host.sqlite3` holds that the host reads: its settings (the apps in use, the display
 /// modes tried) and what it keeps for the root (`Kept`).
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Held {
     pub(super) settings: BTreeMap<String, Vec<u8>>,
     pub(super) kept: BTreeMap<String, Vec<u8>>,
@@ -26,10 +27,10 @@ pub struct Held {
 impl Held {
     fn apply(&mut self, write: &Write) {
         match write {
-            Write::SetSetting(key, value) => {
+            Write::SetSetting { key, value } => {
                 self.settings.insert(key.clone(), value.clone());
             }
-            Write::Keep(kept, content) => {
+            Write::Keep { kept, content } => {
                 self.kept.insert(kept.name().to_owned(), content.clone());
             }
         }
@@ -93,7 +94,10 @@ impl HostStateStore {
 
     fn set_setting<T: Encode + ?Sized>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
         let value = be_wasm_schema::encode(value)?;
-        self.write(Write::SetSetting(key.to_owned(), value))
+        self.write(Write::SetSetting {
+            key: key.to_owned(),
+            value,
+        })
     }
 
     pub fn warm_apps(&self) -> Result<Vec<String>, HostStateError> {
@@ -109,7 +113,7 @@ impl HostStateStore {
     }
 
     pub fn keep(&self, kept: Kept, content: Vec<u8>) -> Result<(), HostStateError> {
-        self.write(Write::Keep(kept, content))
+        self.write(Write::Keep { kept, content })
     }
 
     /// The mode each display showed that the person kept, by the display's id.

@@ -4,7 +4,6 @@
 
 use be_block_content::blob::{Blob, BlobKind, BlobOp};
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// The most pixels along a thumbnail's longer side: a Large icons tile at three pixels a point,
@@ -17,7 +16,7 @@ pub const MAX_THUMBNAIL_BYTES: u64 = 1024 * 1024;
 
 /// What a thumbnail's picture shows: the content it was drawn from, and the editor that drew it.
 /// A picture whose `source`, `nested` blocks and `app` are still the block's is current.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Schema, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ThumbnailHeader {
     /// The hash of the manifest root of the commit it was drawn from: the content alone, so a
@@ -34,7 +33,7 @@ pub struct ThumbnailHeader {
 }
 
 /// A block drawn inside a thumbnail's picture, and the content it was drawn from.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Schema, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct NestedSource {
     pub block: Uuid,
