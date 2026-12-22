@@ -1,15 +1,12 @@
 use be_sdk_beui::Editor;
-use be_sdk_beui::beui::icons::ICON_GLOBE;
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Align, Direction, NodeId};
 
 use super::list::Sandboxes;
 use super::sign_in::SignIn;
 use super::state::State;
 
-pub(super) const PADDING: Space = Space::Xl2;
-pub(super) const SECTION_SPACING: Space = Space::Xl;
 pub(super) const SPACING: Space = Space::Sm;
 
 /// The block's page: why it can't run on the web, the sign-in page while the viewer has no
@@ -31,32 +28,22 @@ pub fn Boat(editor: Editor) -> NodeId {
         }
     };
     view! {
-        <Scroll>
-            <Frame padding=PADDING>
-                <List spacing=SECTION_SPACING>
-                    <Show value={web} fallback={not_on_the_web}>
-                        <OnTheWeb />
-                    </Show>
-                </List>
-            </Frame>
-        </Scroll>
+        <Frame>
+            <Show value={web} fallback={not_on_the_web}>
+                <OnTheWeb />
+            </Show>
+        </Frame>
     }
 }
 
 #[component]
 fn OnTheWeb() -> NodeId {
     view! {
-        <List spacing=SPACING @test_id="boat.web">
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <Text style=TextStyle::HEADING>
-                    <Icon glyph=ICON_GLOBE />
-                </Text>
-                <Text style=TextStyle::HEADING>"boat.dev is not available on the web"</Text>
-            </List>
+        <Page title="boat.dev is not available on the web" @test_id="boat.web">
             <Text style=TextStyle::PARAGRAPH>
                 "boat.dev answers only its own pages, so a browser keeps this page from reaching \
                  it. Open this block in the be3 app on a computer to see and start your sandboxes."
             </Text>
-        </List>
+        </Page>
     }
 }

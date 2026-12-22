@@ -6,8 +6,6 @@ use be_sdk_beui::beui::{NodeId, icons::*};
 use beui::{Align, Direction};
 use uuid::Uuid;
 
-const PADDING: Space = Space::Xl3;
-
 pub fn setup_command(block: Uuid) -> String {
     format!("BE3_AGENT_CREDENTIALS='<the agent's credentials>' be {block} terminal-host")
 }
@@ -15,24 +13,12 @@ pub fn setup_command(block: Uuid) -> String {
 #[component]
 pub(crate) fn Offline(editor: Editor) -> NodeId {
     view! {
-        <Scroll>
-            <Frame padding=PADDING>
-                <List spacing=Space::Xl>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Text size=TextSize::Xl2>
-                            <Icon glyph={ICON_UNPLUG.to_owned()} />
-                        </Text>
-                        <Text style=TextStyle::TITLE @test_id={"terminal.offline"}>
-                            "No machine is running this terminal"
-                        </Text>
-                    </List>
-                    <SetupSteps editor={editor} />
-                    <Text style=TextStyle::CAPTION>
-                        "This page changes to the terminal as soon as the machine connects."
-                    </Text>
-                </List>
-            </Frame>
-        </Scroll>
+        <Page title="No machine is running this terminal">
+            <SetupSteps editor={editor} />
+            <Text style=TextStyle::CAPTION>
+                "This page changes to the terminal as soon as the machine connects."
+            </Text>
+        </Page>
     }
 }
 

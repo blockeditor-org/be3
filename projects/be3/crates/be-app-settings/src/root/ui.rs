@@ -23,19 +23,16 @@ use beui::Overflow;
 use uuid::Uuid;
 
 use super::block;
-use super::setup::{DeviceSection, DeviceSetup, DifferencesSection, SetUpDone, SetUpHeading};
+use super::setup::{
+    DeviceSection, DeviceSetup, DifferencesSection, SET_UP, SET_UP_CAPTION, SetUpDone,
+};
 use super::{DEVICES_EDITOR, ORGANIZATION_EDITOR, STORAGE_EDITOR};
 use beui::{Align, Direction};
 
-const PADDING: Space = Space::Xl;
-const SPACING: Space = Space::Md;
-const SECTION_SPACING: Space = Space::Xl;
-const CAPTION_SPACING: Space = Space::Xs2;
 const ROW_SPACING: Space = Space::Xs2;
 const ROW_PADDING: Space = Space::Xs;
 const ROW_GAP: Space = Space::Lg;
 const CARD_PADDING: Space = Space::Sm;
-const NOTICE_INSET: Space = Space::Xl3;
 
 const NOT_OURS: &str = "These settings belong to another account. This device never uses them, and they stay as they are.";
 const ONLY_YOURS: &str = "Your organization's administrators can recover your settings, except those only you can read, such as an app's key for another service. If you lose your recovery phrase, those are lost.";
@@ -79,61 +76,57 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let shown = shown_block(editor);
     let push_device = editor.watch::<PushDeviceWatch>();
     view! {
-        <Scroll>
-            <Frame padding=PADDING>
-                <List spacing=SECTION_SPACING>
-                    <Show value={move || !own.get()}>
-                        <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
+        <Page>
+            <Show value={move || !own.get()}>
+                <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
+            </Show>
+            <Section title="This device">
+                <List spacing=ROW_SPACING>
+                    <Kinds
+                        editor={editor}
+                        layer={settings}
+                        blocked={blocked}
+                        shown={shown}
+                        summarize={own}
+                    />
+                    <OfflineRow
+                        editor={editor}
+                        settings={settings}
+                        blocked={blocked}
+                        shown={shown}
+                    />
+                    <Show value={move || push_device.with(Option::is_some)}>
+                        <PushRow editor={editor} device={push_device} />
                     </Show>
-                    <Section title="This device" caption="">
-                        <List spacing=ROW_SPACING>
-                            <Kinds
-                                editor={editor}
-                                layer={settings}
-                                blocked={blocked}
-                                shown={shown}
-                                summarize={own}
-                            />
-                            <OfflineRow
-                                editor={editor}
-                                settings={settings}
-                                blocked={blocked}
-                                shown={shown}
-                            />
-                            <Show value={move || push_device.with(Option::is_some)}>
-                                <PushRow editor={editor} device={push_device} />
-                            </Show>
-                        </List>
-                    </Section>
-                    <Devices editor={editor} settings={settings} blocked={blocked} shown={shown} />
-                    <Workspaces editor={editor} shown={shown} />
-                    <Show value={own}>
-                        <Section title="You" caption="">
-                            <List spacing=ROW_SPACING>
-                                <StorageRow editor={editor} />
-                                <SettingRow
-                                    label="Your tags"
-                                    detail="Only you see them"
-                                    glyph=ICON_TAG
-                                    @test_id={"settings.personal-tags"}
-                                    on_click={move || {
-                                        if let Some(tags) = editor.personal_tags() {
-                                            editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
-                                        }
-                                    }}
-                                />
-                                <Show value={move || editor.organization_settings().is_some()}>
-                                    <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
-                                        {ONLY_YOURS}
-                                    </Text>
-                                </Show>
-                            </List>
-                        </Section>
-                    </Show>
-                    <Organization editor={editor} shown={shown} />
                 </List>
-            </Frame>
-        </Scroll>
+            </Section>
+            <Devices editor={editor} settings={settings} blocked={blocked} shown={shown} />
+            <Workspaces editor={editor} shown={shown} />
+            <Show value={own}>
+                <Section title="You">
+                    <List spacing=ROW_SPACING>
+                        <StorageRow editor={editor} />
+                        <SettingRow
+                            label="Your tags"
+                            detail="Only you see them"
+                            glyph=ICON_TAG
+                            @test_id={"settings.personal-tags"}
+                            on_click={move || {
+                                if let Some(tags) = editor.personal_tags() {
+                                    editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
+                                }
+                            }}
+                        />
+                        <Show value={move || editor.organization_settings().is_some()}>
+                            <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
+                                {ONLY_YOURS}
+                            </Text>
+                        </Show>
+                    </List>
+                </Section>
+            </Show>
+            <Organization editor={editor} shown={shown} />
+        </Page>
     }
 }
 
@@ -269,7 +262,7 @@ fn Workspaces(editor: Editor, shown: Memo<Option<Uuid>>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={move || !workspaces.with(Vec::is_empty)}>
-                <Section title="Workspaces" caption="">
+                <Section title="Workspaces">
                     <List spacing=ROW_SPACING>
                         <ForEach value={workspaces}>|workspace: Uuid| {
                             let settings = create_memo(move || editor.settings_block(workspace));
@@ -314,7 +307,7 @@ fn Devices(
     let children = editor.watch_blocks(BlockQuery::Children(block));
     let comparing = shown_with(editor, block, DEVICES_EDITOR);
     view! {
-        <Section title="Devices" caption="">
+        <Section title="Devices">
             <List spacing=ROW_SPACING>
                 <SettingRow
                     label="Compare devices"
@@ -400,7 +393,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Uuid>>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={settings}>|settings: ReadSignal<Uuid>|
-                <Section title="Organization" caption="">
+                <Section title="Organization">
                     <SettingRow
                         label="Policies"
                         detail={move || {
@@ -463,7 +456,8 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
         create_memo(move || used.get() && differs.get() && !blocked.get() && !finished.get());
     let browsing = move || {
         view! {
-            <SettingsSection
+            <Section
+                grouped=true
                 title="Settings profile"
                 description="What is set here replaces the settings for every device, on the devices that use this profile. What is not set follows them."
             >
@@ -488,23 +482,27 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                         />
                     </Show>
                 </SettingsRow>
-            </SettingsSection>
-            <SettingsSection title="In this profile">
+            </Section>
+            <Section grouped=true title="In this profile">
                 <Frame padding=CARD_PADDING>
                     <Kinds editor={editor} layer={profile} blocked={blocked} shown={shown} />
                 </Frame>
-            </SettingsSection>
+            </Section>
         }
     };
     view! {
-        <SettingsPage>
+        <Page
+            title={move || match setting_up.get() {
+                true => SET_UP.to_owned(),
+                false => String::new(),
+            }}
+            description={move || match setting_up.get() {
+                true => SET_UP_CAPTION.to_owned(),
+                false => String::new(),
+            }}
+        >
             <Show value={move || !own.get()}>
-                <Frame padding={Padding::horizontal(NOTICE_INSET)}>
-                    <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
-                </Frame>
-            </Show>
-            <Show value={setting_up}>
-                <SetUpHeading />
+                <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
             </Show>
             <DeviceSection setup={setup} blocked={blocked} />
             <Show value={differs}>
@@ -513,22 +511,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
             <Show value={setting_up} fallback={browsing}>
                 <SetUpDone on_done={move || finished.set(true)} />
             </Show>
-        </SettingsPage>
-    }
-}
-
-#[component]
-pub(super) fn Section(title: &'static str, caption: &'static str, children: Child) -> NodeId {
-    view! {
-        <List spacing=SPACING>
-            <List spacing=CAPTION_SPACING>
-                <Text style=TextStyle::HEADING>{title}</Text>
-                {(!caption.is_empty()).then(|| view! {
-                    <Text style=TextStyle::CAPTION>{caption}</Text>
-                })}
-            </List>
-            {children}
-        </List>
+        </Page>
     }
 }
 

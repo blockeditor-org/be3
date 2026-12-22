@@ -33,8 +33,9 @@ fn PrefixesView(editor: Editor) -> NodeId {
     let registry = editor.block_content::<PrefixRegistryContent>();
     let listed = registry.project(|registry| registry.root().prefixes());
     view! {
-        <SettingsPage>
-            <SettingsSection
+        <Page>
+            <Section
+                grouped=true
                 title="Database prefixes"
                 description="The prefix in front of each row id, and the databases here that use it. A row id resolves through this list; a prefix two databases share names neither."
             >
@@ -61,8 +62,8 @@ fn PrefixesView(editor: Editor) -> NodeId {
                         </SettingsRow>
                     }
                 }</ForEach>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
 

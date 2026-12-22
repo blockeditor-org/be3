@@ -175,28 +175,28 @@ pub(super) fn OrganizationPage(editor: Editor) -> NodeId {
     let settings = create_memo(move || Some(block));
     let locked = create_memo(move || !editor.blocks().access(block).can_manage());
     view! {
-        <SettingsPage>
-            <SettingsSection title="Sharing and workspaces" description={ABOUT}>
+        <Page>
+            <Section grouped=true title="Sharing and workspaces" description={ABOUT}>
                 <List spacing=Space::None>
                     <PolicyRow editor settings policy={&SHARING} locked separated=false />
                     <PolicyRow editor settings policy={&SHARE_LINKS} locked separated=true />
                     <PolicyRow editor settings policy={&WORKSPACES} locked separated=true />
                 </List>
-            </SettingsSection>
-            <SettingsSection title="History and storage">
+            </Section>
+            <Section grouped=true title="History and storage">
                 <List spacing=Space::None>
                     <PolicyRow editor settings policy={&HISTORY} locked separated=false />
                     <PolicyRow editor settings policy={&QUOTA} locked separated=true />
                 </List>
-            </SettingsSection>
-            <SettingsSection title="Devices">
+            </Section>
+            <Section grouped=true title="Devices">
                 <List spacing=Space::None>
                     <PolicyRow editor settings policy={&OFFLINE} locked separated=false />
                     <PolicyRow editor settings policy={&LOST_ACCESS} locked separated=true />
                     <PolicyRow editor settings policy={&GRACE} locked separated=true />
                 </List>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
 
@@ -282,8 +282,8 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
     let layered = LayeredSettings::<OfflineSettings>::this_device(editor);
     let resolved = editor.resolved_settings::<OfflineSettings>(editor.block_id());
     view! {
-        <SettingsPage>
-            <SettingsSection title="Offline" description={OFFLINE_ABOUT}>
+        <Page>
+            <Section grouped=true title="Offline" description={OFFLINE_ABOUT}>
                 <ForEach
                     value={workspaces}
                     fallback={|| view! {
@@ -319,7 +319,7 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                         </SettingsRow>
                     }
                 }</ForEach>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }

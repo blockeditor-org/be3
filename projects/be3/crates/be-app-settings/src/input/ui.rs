@@ -48,16 +48,17 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let pasting = create_memo(move || reach.get().middle_click_paste);
     let page = NodeRef::new();
     view! {
-        <SettingsPage @node_ref=&page>
+        <Page @node_ref=&page>
             <Show value={move || !keyboard.get() && !pasting.get() && !pointers.get()}>
-                <SettingsSection title="Input">
+                <Section grouped=true title="Input">
                     <SettingsRow
                         label="These settings take effect in a desktop session on Linux, and this session is not one."
                     />
-                </SettingsSection>
+                </Section>
             </Show>
             <Show value={keyboard}>
-                <SettingsSection
+                <Section
+                    grouped=true
                     title="Keyboard"
                     description={move || match pointers.get() {
                         true => String::new(),
@@ -114,7 +115,7 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                             set_rate.call(rate.map(|rate| rate.round() as u32))
                         }}
                     />
-                </SettingsSection>
+                </Section>
             </Show>
             <Show value={pointers}>
                 <Pointers
@@ -125,7 +126,7 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                 />
             </Show>
             <Show value={pasting}>
-                <SettingsSection title="Programs">
+                <Section grouped=true title="Programs">
                     <SwitchSetting
                         label="Middle-click paste"
                         description="Lets programs paste the text last selected in them with the middle button."
@@ -136,13 +137,13 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                         separated=false
                         on_change={move |on: Option<bool>| set_paste.call(on)}
                     />
-                </SettingsSection>
+                </Section>
             </Show>
             <Show value={pointers}>
                 <RemapperSetting editor={editor} settings={settings} read_only={read_only} />
             </Show>
             <ChangesToast changes={settings.changes()} anchor={page} />
-        </SettingsPage>
+        </Page>
     }
 }
 
@@ -233,7 +234,7 @@ fn Pointers(
         false => String::new(),
     };
     view! {
-        <SettingsSection title="Pointers" description={description}>
+        <Section grouped=true title="Pointers" description={description}>
             <SettingsRow label="Change" description="Every pointer at once, or one on its own.">
                 <ListItem grow=1.0>
                     <Select
@@ -263,7 +264,7 @@ fn Pointers(
                     read_only={read_only}
                 />
             </ForEach>
-        </SettingsSection>
+        </Section>
     }
 }
 
