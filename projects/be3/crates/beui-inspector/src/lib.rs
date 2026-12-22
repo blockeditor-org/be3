@@ -641,7 +641,6 @@ impl Inspector {
         let layers = self.document.layers();
         layers.iter().skip(1).any(|layer| {
             layer.window.is_main()
-                && layer.kind != beui_core::layer::LayerKind::Inert
                 && self
                     .document
                     .layer_covers(layer)
