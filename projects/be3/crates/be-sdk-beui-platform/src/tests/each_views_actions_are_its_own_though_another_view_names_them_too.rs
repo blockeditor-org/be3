@@ -1,6 +1,7 @@
 use super::*;
 
-/// Two canvases of one app each have an Undo, and one can undo while the other cannot.
+/// Two canvases of one app each have an Undo, and one can undo while the other cannot. Only the
+/// second is hosted, so only it offers to keep hosting.
 #[test]
 fn each_views_actions_are_its_own_though_another_view_names_them_too() {
     let _root = RootScope::new();
@@ -11,6 +12,9 @@ fn each_views_actions_are_its_own_though_another_view_names_them_too() {
             styled::Action::new("undo", "Undo", || {})
                 .enabled(move || id.instance != second)
                 .register();
+            if id.instance == second {
+                styled::Action::new("host", "Keep hosting", || {}).register();
+            }
             view! {
                 <styled::Frame />
             }
@@ -33,5 +37,6 @@ fn each_views_actions_are_its_own_though_another_view_names_them_too() {
     }
     let named = |id: &str, enabled| (id.to_owned(), enabled);
     assert_eq!(said[0], [named("undo", true)], "the first view's");
-    assert_eq!(said[1], [named("undo", false)], "the second view's");
+    let second = [named("undo", false), named("host", true)];
+    assert_eq!(said[1], second, "the second view's");
 }
