@@ -380,6 +380,10 @@ as unused. They are:
   in December 2026.
 - the host tests named in `THOROUGH` in projects/be3/crates/be-host-tests/BUCK, each with what it costs,
   grouped apart as `:test-thorough-<apps>-<n>`.
+- the tests a crate's `cargo_test` names in `thorough` (projects/monorepo/buck/rust/defs.bzl), each as
+  `:test-<file>`: be-block-type-host's
+  `each_edit_counts_once_wherever_a_network_or_a_process_stops`, 100 seeded runs of three devices,
+  45 CPU seconds. `:test` keeps the named runs and the sweep that go with it (13).
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//projects/be3/crates/beui-demo:web-html-test` and
   `//projects/be3/crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component

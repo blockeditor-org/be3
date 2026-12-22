@@ -3,7 +3,7 @@ use std::time::Duration;
 use super::fleet::*;
 
 /// How many runs, and how many steps each takes.
-const RUNS: u64 = 40;
+const RUNS: u64 = 100;
 const STEPS: usize = 40;
 
 /// Three devices edit one counter while each one's network goes, comes back, or stops in the

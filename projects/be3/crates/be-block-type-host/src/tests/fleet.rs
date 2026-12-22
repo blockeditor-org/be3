@@ -782,10 +782,22 @@ pub(super) enum Step {
     Settle,
 }
 
-/// Takes `steps`, brings every device back, and answers how the edits count unless each does
-/// once everywhere.
-pub(super) fn run(steps: &[Step]) -> Result<(), String> {
+/// How many writes `device`'s network carries to the server, and from it, once `steps` were taken
+/// and it connects again, until nothing is ready.
+pub(super) fn writes(steps: &[Step], device: usize) -> [u64; 2] {
     let mut fleet = Fleet::new(DEVICES);
+    take(&mut fleet, steps);
+    fleet.carries(device, Carries::Next(u64::MAX), Carries::Next(u64::MAX));
+    take(&mut fleet, &[Step::Away(device, false), Step::Settle]);
+    let wire = &fleet.devices[device].wire;
+    [&wire.up, &wire.down].map(|carries| match *carries.borrow() {
+        Carries::Next(left) => u64::MAX - left,
+        Carries::Everything => unreachable!("it stayed connected"),
+    })
+}
+
+/// Has `fleet` take `steps`: how many edits it made.
+fn take(fleet: &mut Fleet, steps: &[Step]) -> u32 {
     let mut edits = 0;
     for step in steps {
         let next = 16_i64.pow(edits);
@@ -812,7 +824,7 @@ pub(super) fn run(steps: &[Step]) -> Result<(), String> {
                 }
             }
             Step::Carries(device, up, down) => fleet.carries(device, up, down),
-            // What it was told, it did: an edit made as it stops is kept or it is not.
+            // It has done what it was told by then.
             Step::Stop(device) if fleet.runs(device) => {
                 fleet.settle();
                 fleet.crash(device);
@@ -823,6 +835,14 @@ pub(super) fn run(steps: &[Step]) -> Result<(), String> {
             Step::Settle => fleet.settle(),
         }
     }
+    edits
+}
+
+/// Takes `steps`, brings every device back, and answers how the edits count unless each does
+/// once everywhere.
+pub(super) fn run(steps: &[Step]) -> Result<(), String> {
+    let mut fleet = Fleet::new(DEVICES);
+    let edits = take(&mut fleet, steps);
     for device in 0..DEVICES {
         fleet.offline(device, false);
         fleet.carries(device, Carries::Everything, Carries::Everything);
