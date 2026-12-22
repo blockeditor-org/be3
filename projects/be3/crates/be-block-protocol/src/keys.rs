@@ -1,16 +1,13 @@
 //! The keys of the organization this connection opened, and the account's own recovery key.
 
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     AccountId, BlockId, EntryHash, EscrowKey, KeyId, KeySet, OrganizationId, PublicKey, SealedKey,
 };
 
 /// What an access log is the log of (projects/be3/guides/blocks/keys.md).
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum LogKind {
     Block,
@@ -18,7 +15,7 @@ pub enum LogKind {
 }
 
 /// An access log the account holds a signed record in, at its head now.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct SignedLog {
     pub organization: OrganizationId,
@@ -33,9 +30,7 @@ pub struct SignedLog {
 
 /// A block below a log, as of an entry of the block's own log: what an entry that lowers someone or
 /// retires a key commits to (`be_block_keys::Below`).
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Below {
     pub block: BlockId,
@@ -43,7 +38,7 @@ pub struct Below {
 }
 
 /// An entry retiring the account's old keys, for one of its signed logs.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Retirement {
     pub organization: OrganizationId,
@@ -54,7 +49,7 @@ pub struct Retirement {
 
 /// An account's signing key as the server has it, which nothing verified
 /// (projects/be3/plans/authorship.md).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct SigningKey {
     pub account: AccountId,
@@ -65,7 +60,7 @@ pub struct SigningKey {
     pub name: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct RecoveryKey {
     pub public: Option<PublicKey>,
@@ -85,7 +80,7 @@ pub struct RecoveryKey {
 
 /// An organization's access log from its root, as a proof path for the account it is served to
 /// (`be_block_keys::proof_path`).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct OrganizationPath {
     pub organization: OrganizationId,
@@ -93,9 +88,7 @@ pub struct OrganizationPath {
 }
 
 /// A scope or escrow key not yet sealed to an account that should hold it.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Unsealed {
     pub key: KeyId,
@@ -103,7 +96,7 @@ pub struct Unsealed {
 }
 
 /// A page of `Query::Keys`, and the last key it holds when more follow.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct KeyPage {
     pub keys: KeySet,
@@ -112,9 +105,7 @@ pub struct KeyPage {
 
 /// A grant a block's log names that the server revoked on its own (remove-contact, delete-agent),
 /// until a device signs the revocation.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Revocation {
     pub block: BlockId,
@@ -128,7 +119,7 @@ pub struct Revocation {
 /// in as they accept an invitation and an agent as it is made, so such a member is one the server
 /// added on its own, or an agent its maker's device has yet to sign in, and administrators open
 /// none of their escrow wraps.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct KeyWork {
     pub rotations: Vec<BlockId>,

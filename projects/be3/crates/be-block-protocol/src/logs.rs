@@ -5,7 +5,6 @@
 
 use be_block_store::Hash;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AccountId;
@@ -16,9 +15,7 @@ pub type EntryId = Uuid;
 
 /// A log's head: how many entries it holds, and the root of the Merkle tree over them
 /// (`be_block_keys::merkle`).
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct LogHead {
     pub size: u64,
@@ -28,7 +25,7 @@ pub struct LogHead {
 /// An entry the log holds. Its leaf in the tree is `be_block_protocol::LogEntry::leaf`: its place,
 /// arrival, author, id, the hash of its payload and its signature, so a redacted entry, whose
 /// payload is gone, still verifies.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct LogEntry {
     /// Its place in the log, from zero.
@@ -47,7 +44,7 @@ pub struct LogEntry {
 }
 
 /// An entry to append.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct NewEntry {
     pub id: EntryId,
@@ -57,9 +54,7 @@ pub struct NewEntry {
 }
 
 /// Where an appended entry went.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Logged {
     pub seq: u64,
@@ -69,7 +64,7 @@ pub struct Logged {
 /// A page of a log: entries from `from`, the head as the server read them, `proof` tying the
 /// entries to it (`be_block_keys::merkle::range_proof`), and with `known`, a `consistency` proof
 /// from that head to this one.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct LogPage {
     pub head: LogHead,

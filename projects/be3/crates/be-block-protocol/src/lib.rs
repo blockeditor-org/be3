@@ -429,7 +429,7 @@ impl BlockSummary {
 /// (`EscrowKey::chained`): a device takes it only from an administrator its checked organization
 /// log names, once that log reaches `head`. Clients seal its bytes too (`encode`: a pinned escrow
 /// key, an invitation's or a link's).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Schema, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct EscrowKey {
     pub id: Uuid,

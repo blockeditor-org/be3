@@ -8,7 +8,7 @@ use crate::{AccountId, ClientId, LinkId, OrganizationId};
 /// A browser sign-in waiting for approval: the code a person approves in the browser, the secret
 /// that proves this client began it, the fewest seconds between two polls of it, and the seconds
 /// until it expires.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BrowserLogin {
     pub code: String,
@@ -18,7 +18,7 @@ pub struct BrowserLogin {
 }
 
 /// Where a browser sign-in stands, as a poll finds it.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum BrowserLoginState {
     /// Not yet approved or denied.
@@ -35,7 +35,7 @@ pub enum BrowserLoginState {
 /// A signed-in connection, as the server's greeting tells it (`Welcome`). `token` is empty when the
 /// token came in the request's Authorization header, and in a sign-in a poll approved, which signs
 /// no connection in, `client` is 0.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Authenticated {
     pub account: AccountId,
@@ -47,7 +47,7 @@ pub struct Authenticated {
 }
 
 /// A message from another connection of the same account.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct PairingMessage {
     pub from: ClientId,
@@ -56,7 +56,7 @@ pub struct PairingMessage {
 
 /// What this account's storage holds against its quota.
 #[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
 )]
 #[schema(unfrozen)]
 pub struct AccountStorage {
@@ -72,7 +72,7 @@ pub struct AccountStorage {
 
 /// One message in an account's mailbox (`Query::Mailbox`), kept until a device of the account
 /// deletes it (`Op::DeleteMessage`).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Message {
     pub id: u64,
@@ -85,7 +85,7 @@ pub struct Message {
 
 /// What a message says. The server writes each in the transaction of the change it tells, so none
 /// is lost between a change and its telling.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Letter {
     /// The server's notice: a way to sign in added or removed, or the email changing. In its first

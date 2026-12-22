@@ -5,14 +5,11 @@
 
 use be_block_commit::CommitId;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{ClientId, JoinerChange, JournalEntry, MembershipEntry, SessionHost};
 
 /// Who hosts a session now, as of the membership entry that made it so.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct HostChange {
     pub host: Option<SessionHost>,
@@ -23,7 +20,7 @@ pub struct HostChange {
 }
 
 /// What happens in a session (`Event::Session`).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum SessionEvent {
     /// The server wrote a membership entry.

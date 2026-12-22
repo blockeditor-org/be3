@@ -23,8 +23,7 @@ fn escrow() -> EscrowKey {
 }
 
 /// Every record the refs database keeps reads back as it was written, with each optional field
-/// absent and present. Records are postcard, which is not self-describing: a field written as
-/// nothing (`skip_serializing_if`) never reads back, and `default` changes nothing.
+/// absent and present.
 #[test]
 fn every_record_reads_back_with_each_option_none_and_some() {
     let block = Uuid::new_v4();
@@ -125,7 +124,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
         let creator = be_block_keys::RecoveryPhrase::generate().secret();
         let root =
             be_block_keys::Entry::root(&creator, [1; 16], be_block_keys::LogKind::Block, [2; 16]);
-        reads_back_schema(&KeptLog {
+        reads_back(&KeptLog {
             head: root.hash(),
             place: 0,
             lowering_place: 0,
@@ -147,7 +146,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 false => Vec::new(),
             },
         });
-        reads_back_schema(&KeptLogHead {
+        reads_back(&KeptLogHead {
             size: 1,
             root: [13; 32],
             frontier: some.then_some(frontier),
@@ -162,7 +161,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             payload: some.then(|| vec![15]),
         });
         // The table's row holds a block's set-aside edits, a list.
-        reads_back_schema(&vec![SetAside {
+        reads_back(&vec![SetAside {
             id: Uuid::new_v4(),
             count: 2,
             kept: some.then(|| OpenEdits {
@@ -180,19 +179,19 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             ops: vec![Op::Publish(pending)],
             refused: some.then_some(crate::refs::Aside::Refused(ErrorCode::OverQuota)),
         });
-        reads_back_schema(&some.then_some(ListedBlock {
+        reads_back(&some.then_some(ListedBlock {
             root: Uuid::new_v4(),
             content_type: Uuid::new_v4(),
             head: some.then_some(commit(b"listed")),
         }));
         // Refused entries, redactions, name cards and replaced commits.
-        reads_back_schema(&RefusedEntry {
+        reads_back(&RefusedEntry {
             id: Uuid::new_v4(),
             payload: vec![1, 2],
             why: "over quota".into(),
         });
-        reads_back_schema(&3u64);
-        reads_back_schema(&(
+        reads_back(&3u64);
+        reads_back(&(
             [8u8; 32],
             be_block_keys::NameCard {
                 account: [9; 16],
@@ -201,11 +200,11 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 dated: 10,
             },
         ));
-        reads_back_schema(&(Uuid::new_v4(), commit(b"after")));
+        reads_back(&(Uuid::new_v4(), commit(b"after")));
         // Heads, contacts, names, unmade blocks and awaited keys.
-        reads_back_schema(&commit(b"head"));
-        reads_back_schema(&vec![(Uuid::new_v4(), "Ada".to_owned())]);
-        reads_back_schema(&vec![(
+        reads_back(&commit(b"head"));
+        reads_back(&vec![(Uuid::new_v4(), "Ada".to_owned())]);
+        reads_back(&vec![(
             Uuid::new_v4(),
             crate::contacts::OwnContact {
                 card: be_block_keys::ContactCard {
@@ -220,9 +219,9 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 holds: some.then_some(be_block_keys::RecoveryPublic([6; 32])),
             },
         )]);
-        reads_back_schema(&vec![Uuid::new_v4()]);
-        reads_back_schema(&std::collections::BTreeSet::from([[6u8; 32], [7; 32]]));
-        reads_back_schema(&vec![KnownSigner {
+        reads_back(&vec![Uuid::new_v4()]);
+        reads_back(&std::collections::BTreeSet::from([[6u8; 32], [7; 32]]));
+        reads_back(&vec![KnownSigner {
             key: [5; 32],
             verified: some,
             replaced: some.then_some(7),
@@ -251,7 +250,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             payload: vec![10],
         });
         for sent in [false, true] {
-            reads_back_schema(&Waiting {
+            reads_back(&Waiting {
                 order: 11,
                 sent,
                 made: Made {
