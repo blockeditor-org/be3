@@ -2677,14 +2677,14 @@ async fn drain_outbox(
                             .drained_head(*block, *head);
                     }
                     be_block_client::Drained::Created { block } => {
-                        let parent = peer
+                        let node = peer
                             .known_summary(*block)
-                            .and_then(|summary| summary.parent);
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .graph
-                            .relist_around(*block, parent);
+                            .map(|summary| node_of(peer, &summary));
+                        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        match node {
+                            Some(node) => held.graph.created(node),
+                            None => held.graph.relist_around(*block, None),
+                        }
                     }
                     be_block_client::Drained::Moved { block, from } => {
                         let parent = peer

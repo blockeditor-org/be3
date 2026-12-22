@@ -24,7 +24,7 @@ fn a_block_made_here_stays_listed_until_an_answer_from_after_the_drain_sent_it()
     // The roots are asked for while the drain sends it, and answered from before it arrived.
     graph.relist(roots);
     assert!(!graph.take_wanted().is_empty());
-    graph.relist_around(session, Some(BlockParent::Root));
+    graph.created(changed_at(node(session), 1));
     graph.listed(roots, Vec::new(), 2);
     assert!(
         graph.get(session).is_some(),
