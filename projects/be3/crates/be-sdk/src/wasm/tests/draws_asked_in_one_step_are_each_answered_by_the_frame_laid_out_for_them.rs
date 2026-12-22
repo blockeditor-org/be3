@@ -28,6 +28,7 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
                 format: SurfaceFormat::Rgba8Unorm,
                 render: true,
             }),
+            Delivery::New(INSTANCE),
             opening(),
         ],
     );

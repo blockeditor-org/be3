@@ -91,6 +91,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
             .open(&mut served, 9, 5, Uuid::nil(), make)
             .is_err()
     );
+    served.get_mut(&9).expect("its app is served").step();
     let mut runner = Runner {
         editing: Vec::new(),
         headless: &mut headless,

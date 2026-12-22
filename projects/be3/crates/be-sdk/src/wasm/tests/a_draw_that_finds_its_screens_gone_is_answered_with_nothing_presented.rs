@@ -27,6 +27,7 @@ fn a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented() {
                 format: SurfaceFormat::Rgba8Unorm,
                 render: true,
             }),
+            Delivery::New(INSTANCE),
             opening(),
         ],
     );

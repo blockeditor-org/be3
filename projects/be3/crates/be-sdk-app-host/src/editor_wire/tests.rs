@@ -88,7 +88,7 @@ fn opening() -> Opening {
 /// An app with one editor open, which asks for what happened around it only when told to.
 struct Editing {
     holding: Holding,
-    watch: Rc<EditorEventsWatch>,
+    watch: Option<Rc<EditorEventsWatch>>,
     took: Rc<RefCell<Vec<Vec<EditorEvent>>>>,
 }
 
@@ -98,7 +98,7 @@ impl Editing {
         let watch = holding.under(|| Rc::new(EditorEventsWatch::new()));
         let mut editing = Self {
             holding,
-            watch,
+            watch: Some(watch),
             took: Rc::default(),
         };
         assert!(editing.answers().is_empty());
@@ -123,10 +123,10 @@ impl Editing {
 
     /// The editor asks for what happened next, once.
     fn asks(&mut self) -> Vec<EditorAnswer> {
-        let (watch, took) = (Rc::clone(&self.watch), Rc::clone(&self.took));
+        let (watch, took) = (self.watch.clone(), Rc::clone(&self.took));
         self.holding.guest.enter(|| {
             spawn(async move {
-                if let Ok(events) = watch.next().await {
+                if let Ok(events) = watch.expect("the editor reads what happens").next().await {
                     took.borrow_mut().push(events);
                 }
             });
