@@ -228,7 +228,7 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   known. The be worker joins queued `Open`s concurrently, but awaits listings between commands,
   so a query making several listing requests holds up everything behind it: a block's
   references come in one `ListReferences`.
-- On the web, app manifests are fetched together before the first frame. workspace-ui keeps
+- The root learns of every app from one file, `apps.json`, which it reads before it spawns any. workspace-ui keeps
   tab titles in the view state, so a restored tab is named before its block loads.
 
 ## Memory
