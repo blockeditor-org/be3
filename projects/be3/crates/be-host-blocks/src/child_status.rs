@@ -12,10 +12,6 @@ use uuid::Uuid;
 use crate::forwarded::Forwarded;
 use crate::serving::ServingHost;
 
-/// Said of a child the root shows nothing of and gave no reason for: one whose editor is still
-/// being opened.
-pub const CHILD_OPENING: &str = "the block's editor is opening";
-
 /// What the host knows of a child beside what the root says of it.
 pub struct ChildFacts<'a, H: ServingHost + Default> {
     /// The editor showing it, once open: its manifest, the block it shows (none for a dialog),
@@ -44,10 +40,11 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
 pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window";
 
 /// The status of `child`, which `view` places: available once an editor shows it, with what its
-/// app's manifest says of that editor. A preview is available at once: waiting while its editor
-/// opens, then shown in its placer as a picture, or drawn as its block's label by its placer when
-/// its editor draws none. A dialog (a picker, a rename form, an Export dialog) is available at
-/// once too: its placer shows its frame while its editor opens.
+/// app's manifest says of that editor; neither available nor failed while its editor opens. A
+/// preview is available at once: waiting while its editor opens, then shown in its placer as a
+/// picture, or drawn as its block's label by its placer when its editor draws none. A dialog (a
+/// picker, a rename form, an Export dialog) is available at once too: its placer shows its frame
+/// while its editor opens.
 pub fn child_status<H: ServingHost + Default>(
     (_, placer, view): PlacingView,
     child: &ShownChild,
@@ -84,8 +81,7 @@ pub fn child_status<H: ServingHost + Default>(
         .shown
         .and_then(|(_, block, ..)| block)
         .and_then(be_host_stack::revisions::error)
-        .or_else(|| child.error.clone())
-        .or_else(|| (!available).then(|| CHILD_OPENING.to_owned()));
+        .or_else(|| child.error.clone());
     let mut state = facts
         .shown
         .and_then(|(_, _, forwarded, editor)| forwarded.said(editor))
