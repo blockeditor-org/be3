@@ -280,6 +280,48 @@ being laid out, keeping scrolling to one layout a frame.
 A new window size lays out from the root, but every node offered the space it
 had keeps its measurement, placement and paint.
 
+## Insets
+
+A `Frame`'s `padding` is offered to what it holds as insets. A child that doesn't take them is
+placed inside them, as padding places it anywhere. A `Frame` with `takes_insets` reaches out over
+them on the sides it names, to the edge they were cut from, and `on_insets` hears by how much, so
+its content can keep clear (a scroll pads its content by it, a highlighted row its text):
+
+```rust
+<Frame padding=16.0 fill={theme.control}>
+    <List>
+        <Text>"In the padding"</Text>
+        <Frame takes_insets={InsetSides::HORIZONTAL}>{picture}</Frame>
+        <Frame takes_insets={InsetSides::HORIZONTAL} on_insets={taken} fill={theme.accent_soft} padding={taken}>
+            <Text>"Lined up with the text above"</Text>
+        </Frame>
+    </List>
+</Frame>
+```
+
+So a child never repeats its container's padding, as a negative margin would. `on_insets` is a
+callback the caller fills with a signal of its own, since a `Frame`'s children are built before it.
+
+What reaches a frame depends on where it sits:
+
+- A `List` offers the insets across it to every child, the one at its start to the first shown and
+  the one at its end to the last. A wrapping list offers none.
+- A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an
+  `Interactive` all to its child, and a `VirtualList` the ones across it to its rows.
+- A `Frame` adds its padding to what it was offered and has not taken, so a picture in a padded
+  section reaches the card's edge. One with a fill, a radius, an outline or faded edges is a
+  surface: it offers its own padding and nothing from outside it.
+- Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
+
+A frame that takes insets measures as what is left of it without them, so its parent lays out as
+if it reached nowhere; its own `width`, a fraction of its parent and its `measure` are of all of
+it. A frame narrower than its parent still reaches out by what it is offered, on both sides.
+
+Both cores work out what is taken with `beui_types::insets`, over their own trees, before laying
+out: only when a document has a frame that takes insets, going over the children of what holds
+one once each. A container of a new kind says what its children are offered in
+`Element::pass_insets`, and in a `Role` on the HTML core (`beui-core-html/src/insets.rs`).
+
 ## Measurement
 
 `measure(node)`, `measure_text(node)` and `lay_out_text` are in
@@ -579,6 +621,10 @@ of their own (`scroll`, `rows`, `canvas`, `overlay`, `portal`, `text`) are
 modules of `beui-core-html`, each registering a pass with `frame::on_layout`
 that runs before paint; `ResizeObserver`s call `frame::relayout()` so a resize
 is corrected in the same frame.
+
+A `Frame` that takes insets has a second element, its slot (`document::create_reaching`): what its
+parent sets to place it and its own lengths go on the slot, less what it takes, and its element
+fills the slot and past it by negative margins.
 
 An `Interactive` that drags captures the pointer on press, so the drag goes on outside it,
 unless a node inside it takes that press's click (a button in a `Reorder` row, a dock tab):

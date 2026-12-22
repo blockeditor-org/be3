@@ -11,7 +11,8 @@ use crate::node::{Element, NodeOf, Rects};
 use beui_tree::child_list::ChildList;
 use beui_types::NodeId;
 
-use beui_types::{Align, Direction, ItemSize, Justify, Sizing};
+use beui_types::insets::pass_along;
+use beui_types::{Align, Direction, ItemSize, Justify, Sides, Sizing};
 
 #[derive(Clone, Copy)]
 pub struct ListEntry {
@@ -555,6 +556,15 @@ impl Element for ListNode {
 
     fn remove_child(&mut self, child: NodeId) {
         crate::child_list::remove_hosted(self, child);
+    }
+
+    /// A wrapping list passes none: which child is at an edge changes with its width.
+    fn pass_insets(&self, doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        if self.wrap {
+            return;
+        }
+        let shown = |item: &ListEntry| (item.child, !doc.arena.get(item.child).collapsed());
+        pass_along(self.direction, offered, self.items.iter().map(shown), offer);
     }
 
     fn passes_scroll_anchor(&self) -> bool {

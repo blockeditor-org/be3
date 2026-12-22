@@ -5,6 +5,7 @@ use std::rc::{Rc, Weak};
 
 use beui_html::Node;
 use beui_reactive::ScopeContext;
+use beui_tree::reactive::IntoSlotHost;
 use beui_types::Direction;
 
 use beui_types::node::NodeCell;
@@ -23,6 +24,38 @@ pub(crate) struct Shared {
     /// The node `set_description` last described for this one (itself or one within it).
     describing: Option<(Node, Weak<RefCell<Shared>>)>,
     aria: Vec<(&'static str, String)>,
+    /// The element that stands in its parent for the node (`create_reaching`), which holds the
+    /// node's own: what a parent sets to place a child is set on it.
+    slot: Option<Slot>,
+    pub(crate) insets: crate::insets::Role,
+    /// How many of a grid's columns it spans.
+    pub(crate) span: usize,
+}
+
+struct Slot {
+    element: Node,
+    style: Vec<(&'static str, String)>,
+}
+
+/// The styles that make a frame a surface (`FrameInsets::surface`), as each is set only then.
+const SURFACE: [&str; 4] = ["background-color", "border-radius", "outline", "mask-image"];
+
+impl Shared {
+    fn styled(&self, property: &str) -> Option<&str> {
+        let held = self.style.iter().find(|(name, _)| *name == property)?;
+        Some(&held.1)
+    }
+
+    /// Whether it is left out of the layout altogether, as a collapsed frame is.
+    pub(crate) fn collapsed(&self) -> bool {
+        self.styled("display") == Some("none")
+    }
+
+    pub(crate) fn is_surface(&self) -> bool {
+        SURFACE
+            .iter()
+            .any(|property| self.styled(property).is_some())
+    }
 }
 
 pub(crate) struct Entry {
@@ -43,11 +76,10 @@ struct Arena {
     slots: Vec<(u32, Option<Entry>)>,
     free: Vec<u32>,
     extensions: HashMap<std::any::TypeId, Rc<dyn Any>>,
-    /// Every element whose node has accessibility of its own, by `Node::key`, so
-    /// `set_description` finds the first within a subtree by walking only that subtree. It
-    /// holds the element, so a key is never reused while its entry stands; `remove_released`
-    /// drops an entry once no node holds its `Shared`.
-    accessible: HashMap<usize, (Node, Weak<RefCell<Shared>>)>,
+    /// Every node's element by `Node::key`, for walks over the elements. It holds
+    /// the element, so a key is never reused while its entry stands; `remove_released` drops an
+    /// entry once no node holds its `Shared`.
+    elements: HashMap<usize, (Node, Weak<RefCell<Shared>>)>,
 }
 
 #[derive(Default)]
@@ -155,11 +187,11 @@ fn remove_released() {
         let mut arena = arena.borrow_mut();
         for key in keys {
             if arena
-                .accessible
+                .elements
                 .get(&key)
                 .is_some_and(|(_, shared)| shared.strong_count() == 0)
             {
-                arena.accessible.remove(&key);
+                arena.elements.remove(&key);
             }
         }
     });
@@ -175,6 +207,12 @@ pub(crate) fn fill_ref(node: NodeId, cell: Weak<NodeCell>) {
 fn create_on(kind: &'static str, element: Node, shared: Rc<RefCell<Shared>>, wraps: u32) -> NodeId {
     crate::tree::install_hooks();
     remove_released();
+    if wraps == 0 {
+        ARENA.with(|arena| {
+            let held = (element.clone(), Rc::downgrade(&shared));
+            arena.borrow_mut().elements.insert(element.key(), held);
+        });
+    }
     let entry = Entry {
         element,
         kind,
@@ -208,8 +246,45 @@ fn create_on(kind: &'static str, element: Node, shared: Rc<RefCell<Shared>>, wra
     node
 }
 
+pub(crate) fn shared_of(element: &Node) -> Option<Rc<RefCell<Shared>>> {
+    ARENA.with(|arena| {
+        let arena = arena.borrow();
+        arena.elements.get(&element.key())?.1.upgrade()
+    })
+}
+
+/// The node that `element` is the slot of.
+pub(crate) fn slot_holds(element: &Node) -> Option<Rc<RefCell<Shared>>> {
+    let shared = shared_of(element.children().first()?)?;
+    let holds = shared
+        .borrow()
+        .slot
+        .as_ref()
+        .is_some_and(|slot| slot.element.key() == element.key());
+    holds.then_some(shared)
+}
+
 pub fn create(kind: &'static str, tag: &'static str) -> NodeId {
     create_on(kind, Node::element(tag), Rc::default(), 0)
+}
+
+/// A node that can reach past where its parent places it: a slot stands for it in its parent,
+/// placed as it would be, and holds its element, which margins of its own pull past the slot.
+pub fn create_reaching(kind: &'static str, tag: &'static str) -> NodeId {
+    let node = create(kind, tag);
+    let slot = Node::element("div");
+    if let (Some(element), Some(shared)) = (element(node), shared(node)) {
+        IntoSlotHost::<Node>::into_slot_host(&slot).append(element);
+        shared.borrow_mut().slot = Some(Slot {
+            element: slot,
+            style: Vec::new(),
+        });
+    }
+    node
+}
+
+fn shared(node: NodeId) -> Option<Rc<RefCell<Shared>>> {
+    with_entry(node, |entry| Rc::clone(&entry.shared))
 }
 
 pub fn adopt(kind: &'static str, element: Node) -> NodeId {
@@ -228,6 +303,7 @@ pub fn wrap(kind: &'static str, child: NodeId) -> NodeId {
             "grid-template",
             Some("minmax(0, 1fr) / minmax(0, 1fr)".to_owned()),
         );
+        set_insets(node, crate::insets::Role::Passes);
         append(node, child);
         return node;
     }
@@ -257,6 +333,34 @@ pub fn contains(node: NodeId) -> bool {
 
 pub fn element(node: NodeId) -> Option<Node> {
     with_entry(node, |entry| entry.element.clone())
+}
+
+/// The element that stands for `node` in its parent: its own, or its slot (`create_reaching`).
+pub fn placed_element(node: NodeId) -> Option<Node> {
+    let shared = shared(node)?;
+    let slot = shared
+        .borrow()
+        .slot
+        .as_ref()
+        .map(|slot| slot.element.clone());
+    slot.or_else(|| element(node))
+}
+
+/// Says what `node` does with insets (`insets`).
+pub fn set_insets(node: NodeId, role: crate::insets::Role) {
+    if let Some(shared) = shared(node)
+        && shared.borrow().insets != role
+    {
+        shared.borrow_mut().insets = role;
+        crate::insets::changed();
+    }
+}
+
+pub(crate) fn set_span(node: NodeId, span: usize) {
+    if let Some(shared) = shared(node) {
+        shared.borrow_mut().span = span;
+        crate::insets::changed();
+    }
 }
 
 pub fn kind(node: NodeId) -> Option<&'static str> {
@@ -310,21 +414,50 @@ fn write(
 fn restyle(node: NodeId, change: impl FnOnce(&mut Shared) -> bool) {
     let written = with_entry(node, |entry| {
         let mut shared = entry.shared.borrow_mut();
-        change(&mut shared).then(|| {
-            (
+        change(&mut shared).then(|| match &shared.slot {
+            Some(slot) => {
+                let display = ("display", if shared.collapsed() { "none" } else { "grid" });
+                let grid = ("grid-template", "minmax(0, 1fr) / minmax(0, 1fr)");
+                let mut own = Vec::from([display, grid].map(|(name, value)| (name, value.to_owned())));
+                own.extend(slot.style.iter().cloned());
+                vec![
+                    (slot.element.clone(), serialize(&own, &shared.placed)),
+                    (entry.element.clone(), serialize(&shared.style, &[])),
+                ]
+            }
+            None => vec![(
                 entry.element.clone(),
                 serialize(&shared.style, &shared.placed),
-            )
+            )],
         })
     })
     .flatten();
-    if let Some((element, style)) = written {
+    for (element, style) in written.into_iter().flatten() {
         element.set_attribute("style", (!style.is_empty()).then_some(style));
     }
 }
 
 pub fn set_style(node: NodeId, property: &'static str, value: Option<String>) {
-    restyle(node, |entry| write(&mut entry.style, property, value));
+    let mut insets = false;
+    restyle(node, |entry| {
+        let set = entry.styled(property).is_some();
+        let changed = write(&mut entry.style, property, value);
+        insets = changed
+            && (property == "display"
+                || SURFACE.contains(&property) && set != entry.styled(property).is_some());
+        changed
+    });
+    if insets {
+        crate::insets::changed();
+    }
+}
+
+/// Sets a style of the slot that stands for `node` in its parent (`create_reaching`).
+pub fn set_slot_style(node: NodeId, property: &'static str, value: Option<String>) {
+    restyle(node, |entry| {
+        let slot = entry.slot.as_mut();
+        slot.is_some_and(|slot| write(&mut slot.style, property, value))
+    });
 }
 
 /// Every style a parent sets to place a child goes through here, so a host node passes it on
@@ -369,11 +502,11 @@ pub fn set_markup(node: NodeId, markup: Option<String>) {
 }
 
 pub fn append(parent: NodeId, child: NodeId) {
-    let (Some(parent), Some(child)) = (element(parent), element(child)) else {
+    let (Some(parent), Some(child)) = (element(parent), placed_element(child)) else {
         return;
     };
-    let host = beui_tree::reactive::IntoSlotHost::<Node>::into_slot_host(&parent);
-    host.append(child);
+    IntoSlotHost::<Node>::into_slot_host(&parent).append(child);
+    crate::insets::changed();
 }
 
 pub fn add_test_id(node: NodeId, id: String) {
@@ -467,15 +600,6 @@ pub fn set_accessibility(node: NodeId, accessibility: accesskit::Node, rank: u64
     {
         return;
     }
-    ARENA.with(|arena| {
-        let mut arena = arena.borrow_mut();
-        let held = arena.accessible.get(&element.key());
-        if !held.is_some_and(|(_, held)| held.ptr_eq(&Rc::downgrade(&shared))) {
-            arena
-                .accessible
-                .insert(element.key(), (element.clone(), Rc::downgrade(&shared)));
-        }
-    });
     shared.borrow_mut().described = Some((rank, accessibility));
     apply_aria(&element, &shared);
 }
@@ -533,11 +657,12 @@ pub fn set_description(node: NodeId, description: Option<String>) {
             let arena = arena.borrow();
             let found = element.find(&|candidate: &Node| {
                 arena
-                    .accessible
+                    .elements
                     .get(&candidate.key())
-                    .is_some_and(|(_, shared)| shared.strong_count() > 0)
+                    .and_then(|(_, shared)| shared.upgrade())
+                    .is_some_and(|shared| shared.borrow().described.is_some())
             })?;
-            let (found, shared) = arena.accessible.get(&found.key())?;
+            let (found, shared) = arena.elements.get(&found.key())?;
             Some((found.clone(), shared.upgrade()?))
         })
         .unwrap_or((element, own.clone()));
@@ -559,10 +684,10 @@ pub fn set_description(node: NodeId, description: Option<String>) {
     apply_aria(&target_element, &target);
 }
 
-/// How many elements the accessible index holds, for tests that it lets released ones go.
+/// How many elements the index holds, for tests that it lets released ones go.
 #[cfg(test)]
-pub(crate) fn accessible_count() -> usize {
-    ARENA.with(|arena| arena.borrow().accessible.len())
+pub(crate) fn indexed_count() -> usize {
+    ARENA.with(|arena| arena.borrow().elements.len())
 }
 
 pub fn in_document_scope<T>(run: impl FnOnce() -> T) -> T {

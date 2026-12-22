@@ -9,7 +9,8 @@ use beui_tree::child_list::ChildList;
 use beui_types::NodeId;
 use beui_types::{Rect, Vec2, pos2, vec2};
 
-use beui_types::Track;
+use beui_types::insets::{GridCell, grid_cells, pass_to_cells};
+use beui_types::{Sides, Track};
 
 #[derive(Clone, Copy)]
 pub struct GridItem {
@@ -81,28 +82,17 @@ impl GridNode {
     }
 
     fn cells(&self, count: usize) -> Vec<Cell> {
-        let mut cells = Vec::with_capacity(self.items.iter().count());
-        let mut row = 0;
-        let mut column = 0;
-        for item in self.items.iter() {
-            let span = item.span.clamp(1, count);
-            if column > 0 && column + span > count {
-                row += 1;
-                column = 0;
-            }
-            cells.push(Cell {
+        let placed = grid_cells(count, self.items.iter().map(|item| item.span));
+        self.items
+            .iter()
+            .zip(placed)
+            .map(|(item, GridCell { row, column, span })| Cell {
                 child: item.child,
                 row,
                 column,
                 span,
-            });
-            column += span;
-            if column >= count {
-                row += 1;
-                column = 0;
-            }
-        }
-        cells
+            })
+            .collect()
     }
 
     fn plan(&self, doc: &mut Document, painter: &Painter, available_width: f32) -> Plan {
@@ -235,6 +225,11 @@ impl Element for GridNode {
 
     fn remove_child(&mut self, child: NodeId) {
         crate::child_list::remove_hosted(self, child);
+    }
+
+    fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        let children = self.items.iter().map(|item| (item.child, item.span));
+        pass_to_cells(self.tracks().len(), offered, children, offer);
     }
 
     fn kind(&self) -> &'static str {

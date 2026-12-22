@@ -8,7 +8,7 @@ use beui_types::Direction;
 use beui_types::region::{Area, Claim};
 use beui_types::{CursorIcon, CursorImage, Modifiers};
 use beui_types::{FingerClaim, FingerMoves, PointerInput, PointerPress, Presses, WheelInput};
-use beui_types::{Pos2, Rect, Vec2};
+use beui_types::{Pos2, Rect, Sides, Vec2};
 
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects};
@@ -251,6 +251,12 @@ impl Element for InteractiveNode {
     fn for_each_child(&self, visit: &mut dyn FnMut(NodeId)) {
         if let Some(child) = self.child {
             visit(child);
+        }
+    }
+
+    fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        if let Some(child) = self.child {
+            offer(child, offered);
         }
     }
 

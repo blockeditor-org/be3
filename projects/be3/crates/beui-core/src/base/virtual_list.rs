@@ -12,7 +12,7 @@ use ::beui_reactive::{KeyedItems, ScopeContext, numbered, owner_scope};
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::rows::RowMetrics;
-use beui_types::{Rect, Vec2};
+use beui_types::{InsetSides, Rect, Sides, Vec2};
 
 const ROW_LIMIT: usize = 4096;
 const ANCHOR_SLACK: f32 = 4.0;
@@ -501,6 +501,14 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
 
     fn children(&self) -> Vec<NodeId> {
         self.shown().map(|row| row.node).collect()
+    }
+
+    /// The cross direction's, which reach every row; its rows' ends are where it is scrolled to.
+    fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        let across = InsetSides::across(self.direction);
+        for row in self.shown() {
+            offer(row.node, across.of(offered));
+        }
     }
 
     fn remove_child(&mut self, child: NodeId) {

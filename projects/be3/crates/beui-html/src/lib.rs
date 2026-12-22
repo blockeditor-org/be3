@@ -15,6 +15,8 @@ struct NodeData {
     kind: Kind,
     attrs: RefCell<Vec<(String, Option<String>)>>,
     children: RefCell<ChildList<Node>>,
+    /// The node it was last put in.
+    parent: RefCell<Weak<NodeData>>,
     markup: RefCell<Option<String>>,
     #[cfg(target_arch = "wasm32")]
     listeners: RefCell<Vec<(&'static str, Callback<Event>)>>,
@@ -35,6 +37,7 @@ impl Node {
             kind,
             attrs: RefCell::default(),
             children: RefCell::default(),
+            parent: RefCell::default(),
             markup: RefCell::default(),
             #[cfg(target_arch = "wasm32")]
             listeners: RefCell::default(),
@@ -161,6 +164,15 @@ impl Node {
 
     pub fn is(&self, other: &Node) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// The node this was last put in, while that lives.
+    pub fn parent(&self) -> Option<Node> {
+        self.0.parent.borrow().upgrade().map(Node)
+    }
+
+    pub fn children(&self) -> Vec<Node> {
+        self.0.children.borrow().iter().cloned().collect()
     }
 
     pub fn find(&self, found: &impl Fn(&Node) -> bool) -> Option<Node> {
@@ -395,6 +407,7 @@ impl SlotHost<Node> for Host {
                 data.markup.borrow().is_none(),
                 "an element holds markup or children, not both"
             );
+            *node.0.parent.borrow_mut() = self.0.clone();
             data.children.borrow_mut().push(node);
             #[cfg(target_arch = "wasm32")]
             dom::sync_children(&Node(data));
@@ -415,6 +428,9 @@ impl SlotHost<Node> for Host {
     }
     fn fill(&self, slot: SlotId, items: Vec<Node>) {
         if let Some(data) = self.0.upgrade() {
+            for node in &items {
+                *node.0.parent.borrow_mut() = self.0.clone();
+            }
             data.children.borrow_mut().fill(slot, items);
             #[cfg(target_arch = "wasm32")]
             dom::sync_slot(&Node(data), slot);
