@@ -73,78 +73,92 @@ pub fn Checklist(editor: Editor) -> NodeId {
                 }}
                 label="Checklist completion"
             />
-            <Card>
-                <List spacing=Space::Lg>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <ListItem grow=1.0>
-                            <TextInput
-                                value={draft}
-                                placeholder="What needs doing?"
-                                label="New checklist item"
-                                @test_id={"checklist.draft"}
-                                on_submit={move |value| {
-                                    add_item(&checklist, draft, value);
-                                }}
-                            />
-                        </ListItem>
-                        <Button
-                            label="Add task"
-                            variant=ButtonVariant::Primary
-                            @test_id={"checklist.add"}
-                            on_click={move || {
-                                add_item(&checklist, draft, draft.get());
-                            }}
-                        />
-                    </List>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <ListItem grow=1.0>
+            <ListItem sticky=true gap={Some(Space::Lg.px())}>
+                <Frame fill=ColorRole::Background padding={Padding::vertical(Space::Md)}>
+                    <Card>
+                        <List spacing=Space::Lg>
                             <List
                                 direction=Direction::Horizontal
                                 align=Align::Center
-                                spacing=Space::Sm
+                                spacing=Space::Md
                             >
-                                <ToggleButton
-                                    label="All"
-                                    pressed={Binding::new(selected_filter.memo(Filter::All), move |_| filter.set(Filter::All))}
-                                    @test_id={"checklist.filter.all"}
-                                />
-                                <ToggleButton
-                                    label="Open"
-                                    pressed={Binding::new(selected_filter.memo(Filter::Open), move |_| filter.set(Filter::Open))}
-                                    @test_id={"checklist.filter.open"}
-                                />
-                                <ToggleButton
-                                    label="Done"
-                                    pressed={Binding::new(selected_filter.memo(Filter::Done), move |_| filter.set(Filter::Done))}
-                                    @test_id={"checklist.filter.done"}
+                                <ListItem grow=1.0>
+                                    <TextInput
+                                        value={draft}
+                                        placeholder="What needs doing?"
+                                        label="New checklist item"
+                                        @test_id={"checklist.draft"}
+                                        on_submit={move |value| {
+                                            add_item(&checklist, draft, value);
+                                        }}
+                                    />
+                                </ListItem>
+                                <Button
+                                    label="Add task"
+                                    variant=ButtonVariant::Primary
+                                    @test_id={"checklist.add"}
+                                    on_click={move || {
+                                        add_item(&checklist, draft, draft.get());
+                                    }}
                                 />
                             </List>
-                        </ListItem>
-                        <Button
-                            label="Clear completed"
-                            variant=ButtonVariant::Secondary
-                            disabled={move || done_count.get() == 0}
-                            @test_id={"checklist.clear-done"}
-                            on_click={move || {
-                                if let Ok(edit) = checklist.read(|content| content.root().clear_done()) {
-                                    checklist.operate(edit);
-                                }
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <ListItem grow=1.0>
+                                    <List
+                                        direction=Direction::Horizontal
+                                        align=Align::Center
+                                        spacing=Space::Sm
+                                    >
+                                        <ToggleButton
+                                            label="All"
+                                            pressed={Binding::new(selected_filter.memo(Filter::All), move |_| filter.set(Filter::All))}
+                                            @test_id={"checklist.filter.all"}
+                                        />
+                                        <ToggleButton
+                                            label="Open"
+                                            pressed={Binding::new(selected_filter.memo(Filter::Open), move |_| filter.set(Filter::Open))}
+                                            @test_id={"checklist.filter.open"}
+                                        />
+                                        <ToggleButton
+                                            label="Done"
+                                            pressed={Binding::new(selected_filter.memo(Filter::Done), move |_| filter.set(Filter::Done))}
+                                            @test_id={"checklist.filter.done"}
+                                        />
+                                    </List>
+                                </ListItem>
+                                <Button
+                                    label="Clear completed"
+                                    variant=ButtonVariant::Secondary
+                                    disabled={move || done_count.get() == 0}
+                                    @test_id={"checklist.clear-done"}
+                                    on_click={move || {
+                                        if let Ok(edit) = checklist.read(|content| content.root().clear_done()) {
+                                            checklist.operate(edit);
+                                        }
+                                    }}
+                                />
+                            </List>
+                        </List>
+                    </Card>
+                </Frame>
+            </ListItem>
+            <ListItem gap={Some(Space::Xs.px())}>
+                <Card>
+                    <List spacing=Space::Md>
+                        <ForEach
+                            value={visible}
+                            view={rows}
+                            fallback={|| view! {
+                                <Text align=TextAlign::Center>"No tasks match this view."</Text>
                             }}
                         />
                     </List>
-                </List>
-            </Card>
-            <Card>
-                <List spacing=Space::Md>
-                    <ForEach
-                        value={visible}
-                        view={rows}
-                        fallback={|| view! {
-                            <Text align=TextAlign::Center>"No tasks match this view."</Text>
-                        }}
-                    />
-                </List>
-            </Card>
+                </Card>
+            </ListItem>
         </Page>
     }
 }

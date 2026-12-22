@@ -349,7 +349,6 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
     };
     view! {
         <Page narrow=true title={FAILURE_TITLE}>
-            <Text style=TextStyle::PARAGRAPH>{message}</Text>
             <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
                 <Button
                     label="Restart"
@@ -368,6 +367,7 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
                     on_click={|| ask_host(HostCommand::Exit)}
                 />
             </List>
+            <Text style=TextStyle::PARAGRAPH>{message}</Text>
             <Dialog
                 open={asking}
                 kind=DialogKind::Alert
@@ -421,31 +421,7 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
         }
     };
     view! {
-        <Page
-            narrow=true
-            title=ORGANIZATIONS_TITLE
-            actions={view! {
-                <MenuButton
-                    label="Account options"
-                    glyph=ICON_ELLIPSIS
-                    icon_only=true
-                    arrow=false
-                    items={view! {
-                        <MenuItem
-                            label={move || be_root_accounts_ui::leave_label(account.get().local).to_owned()}
-                            on_click={leave}
-                        />
-                    }}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_REFRESH_CW
-                    label="Reload organizations"
-                    disabled={busy}
-                    on_click={|| ask_core(CoreCommand::ReloadOrganizations)}
-                />
-            }}
-        >
+        <Page narrow=true title=ORGANIZATIONS_TITLE>
             <Card>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
@@ -459,6 +435,18 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                         glyph=ICON_USERS_ROUND
                         variant=ButtonVariant::Secondary
                         on_click={|| ask_core(CoreCommand::SwitchAccount)}
+                    />
+                    <MenuButton
+                        label="Account options"
+                        glyph=ICON_ELLIPSIS
+                        icon_only=true
+                        arrow=false
+                        items={view! {
+                            <MenuItem
+                                label={move || be_root_accounts_ui::leave_label(account.get().local).to_owned()}
+                                on_click={leave}
+                            />
+                        }}
                     />
                 </List>
             </Card>
@@ -497,6 +485,15 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                         </List>
                     }
                 }</ForEach>
+                <List direction=Direction::Horizontal spacing=Space::None>
+                    <Button
+                        label="Reload organizations"
+                        glyph=ICON_REFRESH_CW
+                        variant=ButtonVariant::Ghost
+                        disabled={busy}
+                        on_click={|| ask_core(CoreCommand::ReloadOrganizations)}
+                    />
+                </List>
             </Section>
             <Section title="Join an organization">
                 <JoinOrganization area={area} busy={busy} />

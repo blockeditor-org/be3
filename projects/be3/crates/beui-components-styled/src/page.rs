@@ -1,7 +1,7 @@
 use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Align2, Direction, Extent};
+use beui_view::types::{Align, Align2, Extent};
 
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
@@ -14,25 +14,23 @@ const NARROW_WIDTH: f32 = 420.0;
 const INSET: Space = Space::Xl2;
 const SMALL_INSET: Space = Space::Lg;
 const SMALL_BELOW: f32 = 480.0;
-const PADDING_VERTICAL: Space = Space::Xl3;
+const PADDING_VERTICAL: Space = Space::Xl2;
 const PAGE_SPACING: Space = Space::Xl3;
 const SECTION_SPACING: Space = Space::Md;
 const CONTENT_SPACING: Space = Space::Lg;
-const ACTION_SPACING: Space = Space::Md;
 const HEADING_SPACING: Space = Space::Xs2;
 const GROUPED_HEADING_INSET: Padding = Padding::horizontal(Space::Xs);
-const SECTION_TITLE: TextStyle = TextStyle::BODY.bold().heading(2);
+const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
-/// wider than reads well and scrolling as a whole. `actions` are what is done to the whole page,
-/// beside its title. `narrow` is for a page that is one short
-/// form, such as a sign-in. What is inside asks the page's width with `narrower_than`.
+/// wider than reads well and scrolling as a whole. A `ListItem sticky=true` in it, filled so what
+/// passes under it is hidden, stays in view above a long list. `narrow` is for a page that asks
+/// one thing, such as signing in or choosing an account. What is inside asks the page's width with `narrower_than`.
 #[component]
 pub fn Page(
     #[prop(default = String::new())] title: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = false)] narrow: bool,
-    #[prop(default = Children::default())] actions: Children<ListItem>,
     #[prop(children)] sections: Build<Children<ListItem>>,
 ) -> NodeId {
     let content = match narrow {
@@ -56,7 +54,6 @@ pub fn Page(
                                         inset=Padding::ZERO
                                         title
                                         description
-                                        actions
                                     />
                                     {sections.call()}
                                 </List>
@@ -100,36 +97,28 @@ pub fn Section(
     }
 }
 
-/// A title over its description, with `actions` beside them, which leaves no
-/// gap in the list around it while it has neither.
+/// A title over its description, which leaves no gap in the list around it while it has neither.
 #[component]
 fn Heading(
     style: TextStyle,
     inset: Padding,
     title: Prop<String>,
     description: Prop<String>,
-    #[prop(default = Children::default())] actions: Children<ListItem>,
 ) -> DynamicSegment<ListItem> {
     let title = create_memo(move || title.get());
     let description = create_memo(move || description.get());
-    let actions = Build::new(move || actions).once();
     let titled = create_memo(move || !title.with(String::is_empty));
     let described = create_memo(move || !description.with(String::is_empty));
     view! {
         <Show value={move || titled.get() || described.get()}>
             <Frame padding=inset>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ACTION_SPACING>
-                    <ListItem grow=1.0>
-                        <List spacing=HEADING_SPACING>
-                            <Show value={titled}>
-                                <Text style>{title}</Text>
-                            </Show>
-                            <Show value={described}>
-                                <Text style=TextStyle::CAPTION>{description}</Text>
-                            </Show>
-                        </List>
-                    </ListItem>
-                    {actions.call()}
+                <List spacing=HEADING_SPACING>
+                    <Show value={titled}>
+                        <Text style>{title}</Text>
+                    </Show>
+                    <Show value={described}>
+                        <Text style=TextStyle::CAPTION>{description}</Text>
+                    </Show>
                 </List>
             </Frame>
         </Show>
