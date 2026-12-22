@@ -332,10 +332,13 @@ pub fn Sheet(
         }
     });
     let enter = move || {
+        let turned_back = leaving.get_untracked() && laid_out();
         gone.set(false);
         leaving.set(false);
         kept.set(0.0);
         match take_offer() {
+            // The offer is its own, made as it set out: it rises back from where it is.
+            _ if turned_back => return settle_on(Aim::Rest, None),
             Some(Offer::Leaving { from, vanish, .. }) => {
                 vanish.call(());
                 take.call(from);
