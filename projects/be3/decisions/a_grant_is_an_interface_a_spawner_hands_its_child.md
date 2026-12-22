@@ -14,6 +14,10 @@ and every other frame goes to the spawner, which steps it.
   from `next`. A grant may be narrowed on the way down. The grant's record leaves room for a
   narrower form, such as some interfaces of an extension, or watches only, and the host checks it
   as a subset of what the spawner holds.
+- **The root is no exception.** Any guest may spawn others with the permissions it holds or fewer,
+  through the one sandbox every guest gets. The root's differs only in holding everything the host
+  offers, never in a rule or a call of its own. Not built yet: the root's sandbox and an app's
+  still differ (projects/be3/plans/host_as_platform_adapter.md, step 40).
 - **A host-served grant is delegated, not relayed.** The root asks for the platform's
   `extension(name)` grant as it spawns an app whose manifest names that extension. The root
   decides from the manifest and the host serves what it grants, trusting its root; its interface
