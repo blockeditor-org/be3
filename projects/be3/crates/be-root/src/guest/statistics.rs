@@ -1,6 +1,7 @@
 //! The panel of its host's statistics and the graph of its memory over time.
 
 use super::*;
+use beui::canvas::Drawing;
 
 /// The host's statistics as its debug panels show them: a row a measurement, under headings,
 /// its performance first and then its memory, scrolling.

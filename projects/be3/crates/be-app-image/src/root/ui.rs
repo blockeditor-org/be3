@@ -1,4 +1,5 @@
 use be_sdk_beui::Fit;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;

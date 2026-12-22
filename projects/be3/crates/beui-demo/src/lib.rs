@@ -29,8 +29,7 @@ use beui::reactive::*;
 use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
 use beui::unstyled::{
-    DateTimeParts, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomHandle, PanZoomView, SliderScale,
-    SyntaxColors, narrower_than,
+    DateTimeParts, MAX_SCALE, MIN_SCALE, SliderScale, SyntaxColors, narrower_than,
 };
 use beui::{
     Color32, Direction, FontId, Image, ImageFit, Key, Modifiers, NodeId, PreferenceLayer,

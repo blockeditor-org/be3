@@ -1,4 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

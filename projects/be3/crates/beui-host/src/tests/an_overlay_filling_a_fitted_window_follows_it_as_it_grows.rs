@@ -2,7 +2,7 @@ use super::*;
 use crate::WindowId;
 use crate::primitives::{Frame, List};
 use crate::reactive::*;
-use crate::styled::Overlay;
+use crate::unstyled::Overlay;
 
 /// An open overlay placed to fill a window fitted to what it holds (`Placement::Fill`) fills it
 /// again once what the window holds grows it: as the card a picker frames under the child it

@@ -1,3 +1,4 @@
+use beui::canvas::{Canvas, CanvasItem};
 use beui::styled::Root;
 use beui::{Align, CanvasView, Rect, Vec2, pos2};
 

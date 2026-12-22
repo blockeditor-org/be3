@@ -1,4 +1,5 @@
 use be_sdk_beui::BlockParent;
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::{BlockFilter, be_sdk_ui::BlockLabel};

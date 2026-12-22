@@ -1,4 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use beui::Overflow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

@@ -1,4 +1,5 @@
 use be_sdk::TimedInput;
+use beui::canvas::Interactive;
 use beui::styled::*;
 
 use super::*;
