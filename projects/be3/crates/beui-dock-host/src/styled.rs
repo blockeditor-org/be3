@@ -14,16 +14,16 @@ pub use crate::unstyled::{
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
-    DockDialogBackdropHandle, DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle,
-    DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle,
-    DockSwitcherHandle, DockTabHandle,
+    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPreviewHandle,
+    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
+    DockTabHandle,
 };
 use beui_components_styled::action_bar::{ActionBar, ActionLabels};
 use beui_components_styled::back_slide::SLIDE_CURVES;
+use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
-use beui_components_styled::dialog::Scrimmed;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::theme::{
@@ -160,15 +160,6 @@ pub fn DockHost(
             }}
             dialog_beak=POINTER_REACH
             curves=CURVES
-            dialog_backdrop={|handle: DockDialogBackdropHandle| view! {
-                <Scrimmed
-                    backdrop={handle.backdrop}
-                    radius={move || match handle.over_dialog.get() {
-                        true => CARD_RADIUS.px(),
-                        false => 0.0,
-                    }}
-                />
-            }}
             window_border=CHROME_BORDER
             tab={move |handle: DockTabHandle| view! {
                 <DockTabFace handle />
@@ -574,6 +565,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         notice,
         icon,
         size,
+        over_dialog,
         focused,
         attention,
         closable,
@@ -601,63 +593,70 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
         .on_drag(move |press: PointerPress| drag.call(press.pos))
         .press(press);
     view! {
-        <Frame
-            @node_ref=&card
-            width=width
-            fill=ColorRole::Surface
-            border={dialog_outline(focused, create_memo(move || attention.get()))}
-            radius=CARD_RADIUS
-            padding=CHROME_PADDING
+        <Backdrop
+            radius={move || match over_dialog.get() {
+                true => CARD_RADIUS,
+                false => Radius::None,
+            }}
         >
-            <List spacing=Space::None>
-                <Interactive
-                    presses={gesture.presses()}
-                    on_pointer={gesture.on_pointer()}
-                    @node_ref=&header
-                    @test_id={format!("dock.dialog.{}.header", tab.value())}
-                    cursor=beui_view::types::CursorIcon::Move
-                >
-                    <Frame
-                        fill={header_fill}
-                        radius=Radius::Md
-                        height=TAB_HEIGHT
-                        padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
+            <Frame
+                @node_ref=&card
+                width=width
+                fill=ColorRole::Surface
+                border={dialog_outline(focused, create_memo(move || attention.get()))}
+                radius=CARD_RADIUS
+                padding=CHROME_PADDING
+            >
+                <List spacing=Space::None>
+                    <Interactive
+                        presses={gesture.presses()}
+                        on_pointer={gesture.on_pointer()}
+                        @node_ref=&header
+                        @test_id={format!("dock.dialog.{}.header", tab.value())}
+                        cursor=beui_view::types::CursorIcon::Move
                     >
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=TAB_SPACING
+                        <Frame
+                            fill={header_fill}
+                            radius=Radius::Md
+                            height=TAB_HEIGHT
+                            padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
                         >
-                            <Show value={move || icon.with(Option::is_some)}>
-                                <Text
-                                    size=TextSize::Sm
-                                    color=TextColor::Muted
-                                    align=TextAlign::Center
-                                >
-                                    <Icon glyph={icon} />
-                                </Text>
-                            </Show>
-                            <ListItem grow=1.0>
-                                <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
-                            </ListItem>
-                            {closable.then(|| view! {
-                                <Button
-                                    icon_only=true
-                                    @test_id={format!("dock.dialog.{}.close", tab.value())}
-                                    glyph=ICON_X
-                                    label="Close"
-                                    size=ButtonSize::Inline
-                                    variant=ButtonVariant::Ghost
-                                    capture_presses=true
-                                    on_click={close}
-                                />
-                            })}
-                        </List>
-                    </Frame>
-                </Interactive>
-                {body}
-            </List>
-        </Frame>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=TAB_SPACING
+                            >
+                                <Show value={move || icon.with(Option::is_some)}>
+                                    <Text
+                                        size=TextSize::Sm
+                                        color=TextColor::Muted
+                                        align=TextAlign::Center
+                                    >
+                                        <Icon glyph={icon} />
+                                    </Text>
+                                </Show>
+                                <ListItem grow=1.0>
+                                    <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
+                                </ListItem>
+                                {closable.then(|| view! {
+                                    <Button
+                                        icon_only=true
+                                        @test_id={format!("dock.dialog.{}.close", tab.value())}
+                                        glyph=ICON_X
+                                        label="Close"
+                                        size=ButtonSize::Inline
+                                        variant=ButtonVariant::Ghost
+                                        capture_presses=true
+                                        on_click={close}
+                                    />
+                                })}
+                            </List>
+                        </Frame>
+                    </Interactive>
+                    {body}
+                </List>
+            </Frame>
+        </Backdrop>
     }
 }
 

@@ -33,9 +33,9 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
                     blocks=true
                     on_dismiss={move |_: Dismiss| dismissed.update(|n| *n += 1)}
                 >|_: WindowHandle|
-                    <WindowBackdrop face={dimmed()}>
+                    <Backdrop color=SCRIM>
                         <Frame />
-                    </WindowBackdrop>
+                    </Backdrop>
                 </Window>
                 <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
                     <Frame />

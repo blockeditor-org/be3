@@ -5,6 +5,7 @@ use beui_view::types::icons::Glyph;
 
 use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use crate::popup_trigger::{PopupTrigger, PopupTriggerHandle};
+use crate::registered::Registered;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -20,6 +21,8 @@ struct PopoverRoot {
     label: Memo<String>,
     disabled: Memo<bool>,
     trigger: NodeRef,
+    /// Whether a [`PopoverTrigger`] is placed.
+    triggered: Registered<()>,
 }
 
 impl PopoverRoot {
@@ -56,6 +59,7 @@ pub fn Popover(
         label: create_memo(move || label.get()),
         disabled,
         trigger: NodeRef::new(),
+        triggered: Registered::new(),
     };
     api.fill(PopoverApi(root));
     provide_context(root);
@@ -74,8 +78,10 @@ pub fn PopoverTrigger(
         label,
         disabled,
         trigger,
+        triggered,
         ..
     } = PopoverRoot::of("PopoverTrigger");
+    triggered.add(());
     view! {
         <PopupTrigger
             @node_ref=&trigger
@@ -109,12 +115,15 @@ pub fn PopoverPopup(
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let PopoverRoot {
-        open, at, trigger, ..
+        open,
+        at,
+        trigger,
+        triggered,
+        ..
     } = PopoverRoot::of("PopoverPopup");
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(trigger)));
     let held = anchor.clone();
-    let has_button = trigger.try_get().is_some();
-    let pressed = create_memo(move || match has_button {
+    let pressed = create_memo(move || match triggered.any() {
         true => Some(trigger),
         false => held.get().node(),
     });

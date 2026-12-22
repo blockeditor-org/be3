@@ -40,11 +40,11 @@ fn a_menu_row_with_a_submenu_shows_an_arrow_the_leaf_rows_do_not() {
         .menu();
     let copy = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     let share = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(1);
 
     let share_arrow = arrow(harness.document(), share).expect("the parent row built an arrow");

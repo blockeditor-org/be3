@@ -5,6 +5,7 @@ use beui::Justify;
 use beui::Rect;
 use beui::accesskit::Role;
 use beui::drag;
+use beui::primitives::Backdrop;
 use beui::text::Phrase;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
@@ -22,9 +23,7 @@ use beui::unstyled::{
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
-use beui::unstyled::{
-    DialogAction, DialogForm, DialogHandle, DialogKind, DialogPanelHandle, WindowBackdropHandle,
-};
+use beui::unstyled::{DialogAction, DialogHandle, DialogKind, DialogPanelHandle};
 use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
@@ -927,7 +926,7 @@ fn RunSplit() -> NodeId {
 fn MenuPanel() -> NodeId {
     view! {
         <PopupPanel>
-            <unstyled::MenuList>||
+            <unstyled::MenuPanel>||
                 <List spacing=Space::Xs2>
                     <unstyled::MenuItems
                         sub={BuildFn::new(|| view! {
@@ -937,7 +936,7 @@ fn MenuPanel() -> NodeId {
                         <MenuRow handle />
                     </unstyled::MenuItems>
                 </List>
-            </unstyled::MenuList>
+            </unstyled::MenuPanel>
         </PopupPanel>
     }
 }
@@ -2077,28 +2076,17 @@ fn DeleteAlert() -> NodeId {
                     />
                 }}
             >|dialog: DialogHandle| {
-                match dialog.form {
-                    DialogForm::Card => view! {
-                        <unstyled::DialogBackdrop
-                            face={|WindowBackdropHandle { content, dims }| view! {
-                                <Backdrop
-                                    color={move || match dims.get() {
-                                        true => SHEET_SCRIM.into(),
-                                        false => Color::TRANSPARENT,
-                                    }}
-                                >
-                                    {content}
-                                </Backdrop>
-                            }}
-                        >
+                match dialog.sheet {
+                    false => view! {
+                        <Backdrop color=SHEET_SCRIM>
                             <Frame width=PANEL_WIDTH fill=ColorRole::Surface radius=Radius::Lg>
                                 {dialog.body.call()}
                             </Frame>
-                        </unstyled::DialogBackdrop>
+                        </Backdrop>
                     },
-                    DialogForm::Sheet { .. } => view! {
+                    true => view! {
                         <unstyled::ModalSheet
-                            open={dialog.open}
+                            open={dialog.shown}
                             fit=true
                             rest=0.9
                             stops={vec![0.9]}

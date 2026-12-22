@@ -32,7 +32,7 @@ fn a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself() {
                     anchor={Some(WindowAnchor::Node(control))}
                     blocks=true
                 >|_: WindowHandle|
-                    <WindowBackdrop face={dimmed()}>
+                    <Backdrop color=SCRIM>
                         <Interactive
                             @node_ref=&inside
                             presses={press_2.presses()}
@@ -40,7 +40,7 @@ fn a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself() {
                         >
                             <Frame />
                         </Interactive>
-                    </WindowBackdrop>
+                    </Backdrop>
                 </Window>
             </List>
         }
