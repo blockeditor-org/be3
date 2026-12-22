@@ -63,7 +63,7 @@ pub(crate) fn generate(
             lifts.extend(generator.lifts(*id)?);
             lowers.extend(generator.lowers(*id)?);
         }
-        let mut methods = TokenStream::new();
+        let (mut methods, mut names) = (TokenStream::new(), TokenStream::new());
         for function in resolve.interfaces[interface].functions.values() {
             if waits(&resolve, function) {
                 continue;
@@ -72,6 +72,7 @@ pub(crate) fn generate(
                 .import(&id, &module, function)
                 .map_err(|error| format!("{id} {}: {error}", function.name))?;
             methods.extend(import.method);
+            names.extend(import.named);
             glue.extend(import.glue);
             listed.extend(import.listed);
         }
@@ -79,6 +80,7 @@ pub(crate) fn generate(
             if let Some(kind) = generator.resources.get(resource) {
                 let import = generator.dropping(&id, &module, *resource, *kind);
                 methods.extend(import.method);
+                names.extend(import.named);
                 glue.extend(import.glue);
                 listed.extend(import.listed);
             }
@@ -89,6 +91,12 @@ pub(crate) fn generate(
                 #types
                 /// The module a guest imports these functions from.
                 pub const MODULE: &str = #id;
+
+                /// The names they have there.
+                #[allow(dead_code)]
+                pub mod names {
+                    #names
+                }
 
                 pub trait Host {
                     #methods
@@ -135,6 +143,8 @@ struct Generator<'a> {
 /// One import: its method of the `Host`, its glue and its line of the listing.
 struct Import {
     method: TokenStream,
+    /// The constant that is its name.
+    named: TokenStream,
     glue: TokenStream,
     listed: TokenStream,
 }
@@ -304,7 +314,7 @@ impl<'a> Generator<'a> {
             Type::ErrorContext => return Err("an error context is not generated".to_owned()),
             Type::Id(id) => match &self.resolve.types[id].kind {
                 TypeDefKind::Handle(Handle::Own(id) | Handle::Borrow(id)) => {
-                    self.resource(*id).0?
+                    self.resource(*id)?.0
                 }
                 TypeDefKind::List(ty) => {
                     let ty = self.rust(ty)?;
@@ -337,10 +347,14 @@ impl<'a> Generator<'a> {
     }
 
     /// A resource's path and number, past aliases.
-    fn resource(&self, id: TypeId) -> (Generated<TokenStream>, u32) {
+    fn resource(&self, id: TypeId) -> Generated<(TokenStream, u32)> {
         match self.target(&Type::Id(id)) {
-            Type::Id(id) => (self.path(id), self.resources.get(&id).copied().unwrap_or(0)),
-            _ => (Err("a handle is to no resource".to_owned()), 0),
+            Type::Id(id) => {
+                let kind = self.resources.get(&id);
+                let kind = kind.ok_or("a handle is to a resource of no interface it imports")?;
+                Ok((self.path(id)?, *kind))
+            }
+            _ => Err("a handle is to no resource".to_owned()),
         }
     }
 
@@ -516,8 +530,7 @@ impl<'a> Generator<'a> {
                         Handle::Own(id) => (id, quote! { take }),
                         Handle::Borrow(id) => (id, quote! { object }),
                     };
-                    let (path, kind) = self.resource(*id);
-                    let (path, handle) = (path?, number(quote! { u32 }));
+                    let ((path, kind), handle) = (self.resource(*id)?, number(quote! { u32 }));
                     return Ok(quote! {
                         #path(::be_wasm_canonical::Guest::handles(guest).#take(#kind, #handle)?)
                     });
@@ -692,7 +705,7 @@ impl<'a> Generator<'a> {
             Type::ErrorContext => return Err("an error context is not generated".to_owned()),
             Type::Id(id) => match &self.resolve.types[id].kind {
                 TypeDefKind::Handle(Handle::Own(id)) => {
-                    let (_, kind) = self.resource(*id);
+                    let (_, kind) = self.resource(*id)?;
                     put(quote! { handles.add(#kind, value.0)?.to_le_bytes() })
                 }
                 TypeDefKind::Handle(Handle::Borrow(_)) => return Err(LENT.to_owned()),
@@ -773,7 +786,7 @@ impl<'a> Generator<'a> {
             Type::U64 | Type::S64 => quote! { value as i64 },
             Type::Id(id) => match &self.resolve.types[id].kind {
                 TypeDefKind::Handle(Handle::Own(id)) => {
-                    let (_, kind) = self.resource(*id);
+                    let (_, kind) = self.resource(*id)?;
                     quote! { ::be_wasm_canonical::Guest::handles(guest).add(#kind, value.0)? as i32 }
                 }
                 TypeDefKind::Handle(Handle::Borrow(_)) => return Err(LENT.to_owned()),
@@ -962,8 +975,10 @@ impl<'a> Generator<'a> {
         let answered = core.clone().unwrap_or(quote! { () });
         let returned = core.map(|ty| quote! { -> #ty });
         let dollar = Punct::new('$', Spacing::Alone);
+        let constant = format_ident!("{}", name.to_string().to_uppercase());
         Import {
             method,
+            named: quote! { pub const #constant: &str = #wit; },
             glue: quote! {
                 #[allow(clippy::too_many_arguments, clippy::unit_arg, unused_variables)]
                 pub fn #glue<G>(guest: &mut G, #(#names: #types),*) -> Result<#answered, String>
@@ -995,9 +1010,16 @@ impl<'a> Generator<'a> {
             definition.name.as_deref().unwrap_or_default().to_upper_camel_case()
         );
         if let TypeDefKind::Resource = definition.kind {
+            let wit = definition.name.as_deref();
             return Ok(quote! {
                 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
                 pub struct #name(pub u32);
+
+                impl #name {
+                    /// Its name in the WIT.
+                    #[allow(dead_code)]
+                    pub const NAME: &str = #wit;
+                }
             });
         }
         if let TypeDefKind::Type(ty) = &definition.kind {

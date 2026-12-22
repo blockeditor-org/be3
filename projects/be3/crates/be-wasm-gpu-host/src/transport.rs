@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use be_wasm_canonical::Memory;
+use be_wasm_canonical::Guest;
 
 #[derive(Default)]
 pub struct Transport {
@@ -8,7 +8,7 @@ pub struct Transport {
     pub outbox: Vec<Vec<u8>>,
 }
 
-pub trait Transported: Memory {
+pub trait Transported: Guest {
     fn transport(&mut self) -> &mut Transport;
 }
 

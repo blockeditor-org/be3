@@ -20,4 +20,5 @@ workspace = true
 
 [dev-dependencies]
 pollster.workspace = true
+wit-parser = { workspace = true, features = ["std"] }
 wgpu = { workspace = true, features = ["noop", "std", "vulkan", "wgsl"] }

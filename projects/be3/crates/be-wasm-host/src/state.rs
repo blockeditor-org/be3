@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_canonical::{Handles, Owed};
+use be_wasm_canonical::{Budget, Handles, Owed};
 use be_wasm_gpu_host::{
     Gpu, Imports,
     transport::{Transport, Transported},
@@ -165,7 +165,8 @@ pub struct State {
     /// The result a gpu call has yet to write into the guest, whose `realloc` it calls.
     pub(crate) owed: Option<Owed>,
     pub(crate) realloc: Option<v8::Global<v8::Function>>,
-    /// Whether the guest runs its `realloc`, during which it calls no host function.
+    /// Whether the guest runs its `realloc`, during which it calls no gpu or transport import. The
+    /// rest (WASI, its wake and its panic) hold nothing of a call's and are answered.
     pub(crate) reallocating: bool,
     pub(crate) transport: Transport,
     pub(crate) interrupt: Arc<Interrupt>,
@@ -289,11 +290,16 @@ const NO_MEMORY: &str = "the app has no memory to read from";
 pub(crate) struct Guest<'a> {
     state: &'a mut State,
     view: View,
+    budget: Budget,
 }
 
 impl<'a> Guest<'a> {
     pub(crate) fn new(state: &'a mut State, view: View) -> Self {
-        Self { state, view }
+        Self {
+            state,
+            view,
+            budget: Budget::default(),
+        }
     }
 }
 
@@ -316,6 +322,10 @@ impl be_wasm_canonical::Guest for Guest<'_> {
 
     fn handles(&mut self) -> &mut Handles {
         &mut self.state.handles
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
     }
 
     #[inline]

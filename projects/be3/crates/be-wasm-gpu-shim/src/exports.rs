@@ -1,4 +1,4 @@
-use be_wasm_canonical::{Handles, Memory, Owed, Realloc};
+use be_wasm_canonical::{Budget, Handles, Memory, Owed, Realloc};
 use be_wasm_gpu_host::Gpu;
 use wasm_bindgen::{JsCast, JsValue};
 
@@ -11,9 +11,11 @@ pub(crate) struct Guest {
     /// The memory's bytes, until it grows: that detaches their buffer, which leaves them empty.
     bytes: Option<js_sys::Uint8Array>,
     realloc: Option<js_sys::Function>,
-    /// Whether the guest runs its `realloc`, during which it calls no host function.
+    /// Whether the guest runs its `realloc`, during which it calls no gpu import.
     reallocating: bool,
     handles: Handles,
+    /// What the call being answered may still hand over.
+    budget: Budget,
     /// The result a gpu call has yet to write into the guest, whose `realloc` it calls.
     owed: Option<Owed>,
 }
@@ -86,6 +88,10 @@ impl be_wasm_canonical::Guest for Shim {
 
     fn handles(&mut self) -> &mut Handles {
         &mut self.guest.handles
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.guest.budget
     }
 
     fn host<R>(
@@ -173,6 +179,7 @@ fn answered<R>(call: impl FnOnce(&mut Shim) -> Result<R, String>) -> Result<R, J
         if shim.guest.reallocating {
             return Err("the app called its host from cabi_realloc".to_owned());
         }
+        shim.guest.budget = Budget::default();
         let result = call(shim)?;
         let owed = shim.guest.owed.take();
         Ok((result, owed.map(|owed| (owed, shim.guest.current()))))

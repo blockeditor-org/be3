@@ -26,6 +26,25 @@ pub use lower::{Lowering, Owed};
 /// The longest list or string, in bytes, that crosses either way.
 const LONGEST: u64 = (1 << 28) - 1;
 
+/// How many bytes of lists and strings one call may still hand the host, `LONGEST` in all: records
+/// that point many times at one range would otherwise have the host copy it many times over.
+pub struct Budget(u64);
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self(LONGEST)
+    }
+}
+
+impl Budget {
+    fn spend(&mut self, bytes: u64) -> Result<(), String> {
+        self.0 = self.0.checked_sub(bytes).ok_or_else(|| {
+            format!("the lists and strings of one call are longer than {LONGEST} bytes")
+        })?;
+        Ok(())
+    }
+}
+
 /// A guest's linear memory. Each call names bytes `check` found inside it.
 pub trait Memory {
     /// How many bytes it has now.
@@ -44,6 +63,8 @@ pub trait Realloc: Memory {
 pub trait Guest: Memory {
     type Host;
     fn handles(&mut self) -> &mut Handles;
+    /// What is left for the call being answered.
+    fn budget(&mut self) -> &mut Budget;
     /// Calls the host for `function`, or says why there is none to answer.
     fn host<R>(
         &mut self,
