@@ -16,7 +16,7 @@ The protocol stays framework-independent: everything below must be implementable
 is not beui (egui, or a hand-written one), and nothing in it names a beui idea.
 
 The protocol is already Rust `#[interface]` traits (be-sdk-api's `src/lib.rs`, on
-be-wasm-interface); what the macro cannot express yet is projects/be3/plans/unified_serialization.md, step 4.
+be-wasm-interface); what the macro cannot express yet is projects/be3/plans/deferred/interface_parts.md.
 
 Docking across apps (the `Dock*` types, `ChildContent::DockTab`, `ViewPlacement::Dock`) is
 projects/be3/plans/a_shared_layout_tree.md, not this plan.
