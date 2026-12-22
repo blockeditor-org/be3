@@ -364,6 +364,9 @@ struct Entry {
     node: Node,
     focus: Option<AccessNodeId>,
     key: Spot,
+    /// The view it was sent in last, none for the main window's
+    /// (`Document::split_into_views`).
+    view: Option<View>,
 }
 
 /// Which view each node sent is in, and the nodes that root each view's tree
@@ -471,6 +474,13 @@ impl AccessibilityTree {
         match key.slot() {
             0 => self.entries.get(&key.node()),
             _ => self.spaces.get(&key).map(|(entry, _)| entry),
+        }
+    }
+
+    fn entry_mut(&mut self, key: SpaceId) -> Option<&mut Entry> {
+        match key.slot() {
+            0 => self.entries.get_mut(&key.node()),
+            _ => self.spaces.get_mut(&key).map(|(entry, _)| entry),
         }
     }
 
@@ -814,7 +824,13 @@ impl Pass<'_> {
             }
             None => self.tree.changed.push(local),
         }
-        let entry = Entry { node, focus, key };
+        let view = self.tree.entry(local).and_then(|old| old.view);
+        let entry = Entry {
+            node,
+            focus,
+            key,
+            view,
+        };
         match local.slot() {
             0 => {
                 self.tree.entries.insert(local.node(), entry);
@@ -947,7 +963,7 @@ impl Document {
         let root = self.refresh_accessibility()?;
         let mut tree = self.accessibility_tree.borrow_mut();
         let mut changed = std::mem::take(&mut tree.changed);
-        let nodes: Vec<(AccessNodeId, Node)> = if full {
+        let mut nodes: Vec<(AccessNodeId, Node)> = if full {
             let held: HashMap<AccessNodeId, &Node> = tree
                 .entries
                 .iter()
@@ -974,7 +990,7 @@ impl Document {
         };
         drop(tree);
         let views = match self.opens_windows() || self.escapes.any() {
-            true => self.split_into_views(&nodes, root, full),
+            true => self.split_into_views(&mut nodes, root, full),
             false => Views::default(),
         };
         let escaped_frames = self.escaped_frames();
@@ -1002,10 +1018,12 @@ impl Document {
     /// parent is in another view, or that have none, whether or not the window's or layer's
     /// own node is described. The roots are kept across frames (`AccessibilityTree::roots`),
     /// worked out anew from a `full` update and otherwise followed through the nodes it sends:
-    /// a node sent says again which of its children are in its own view.
+    /// a node sent says again which of its children are in its own view. A node that moved to
+    /// another view is added to `nodes` with all it holds, though nothing of it changed: that
+    /// view's tree was never sent it.
     fn split_into_views(
         &self,
-        nodes: &[(AccessNodeId, Node)],
+        nodes: &mut Vec<(AccessNodeId, Node)>,
         root: AccessNodeId,
         full: bool,
     ) -> Views {
@@ -1031,19 +1049,33 @@ impl Document {
         {
             roots.insert(0, (root, view));
         }
-        for (id, node) in nodes {
-            let Some(view) = view_of(*id) else {
+        let mut sent: HashSet<AccessNodeId> = nodes.iter().map(|(id, _)| *id).collect();
+        let mut at = 0;
+        while let Some((id, node)) = nodes.get(at) {
+            let (id, children) = (*id, node.children().to_vec());
+            at += 1;
+            let Some(view) = view_of(id) else {
                 continue;
             };
             match view {
-                View::Window(window) if !window.is_main() => views.windows.push((*id, window)),
+                View::Window(window) if !window.is_main() => views.windows.push((id, window)),
                 View::Window(_) => {}
-                View::Layer(layer) => views.escaped.push((*id, layer)),
+                View::Layer(layer) => views.escaped.push((id, layer)),
             }
-            for child in node.children() {
+            if let Some(entry) = self.local_key(id).and_then(|key| tree.entry_mut(key)) {
+                entry.view = Some(view);
+            }
+            for child in &children {
                 let Some(own) = view_of(*child) else {
                     continue;
                 };
+                if !sent.contains(child)
+                    && let Some(entry) = self.local_key(*child).and_then(|key| tree.entry(key))
+                    && entry.view.unwrap_or(View::Window(WindowId::MAIN)) != own
+                {
+                    sent.insert(*child);
+                    nodes.push((*child, entry.node.clone()));
+                }
                 let at = roots.iter().position(|(held, _)| held == child);
                 match (own != view, at) {
                     (true, Some(at)) => roots[at].1 = own,
