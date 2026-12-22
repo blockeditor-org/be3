@@ -485,9 +485,12 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the page the sandbox for modules from bytes. A new op of `be3:root` lands in be-root with its
   test; be-wasm-root-testing grows only what a check of the host needs. That page is the crate's
   `:web-module`, a program-role module through wasm-bindgen, and reads
-  be-wasm-root-testing's constants as a library: only that crate's `:module`,
-  built with its `module` feature, exports a guest's entry points, so the page
-  links none.
+  be-wasm-root-testing's constants as a library: only that crate's modules,
+  built with its `module` feature, export a guest's entry points, so the page
+  links none. The page runs `:gpuless-module`, which imports no gpu (the
+  `paints` feature draws the root's own surface), so it starts as a pure guest,
+  any number a page; a root that imports more is linked through the app.js
+  beside it, one at a time.
 - **Apps in a root.** A root guest embeds apps with `projects/be3/crates/be-sdk-root`, the
   host's half of the app protocol run inside the root. `Embedded::spawn`
   spawns a staged app's entry point through the sandbox and runs it as its

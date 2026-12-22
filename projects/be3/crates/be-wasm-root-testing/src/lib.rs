@@ -14,10 +14,10 @@
 //! crosshair while the pointer is over it, the pointer lock while it has the focus, and every
 //! sample while it shows.
 //!
-//! Told to paint (`PAINTS`), it fills its own surface, spawns a child that paints
-//! (be-wasm-painter-testing) and shows the surface it presented, named only by the instance's
-//! handle (its `instance` resource's op) and the surface's id: the root never sees the pixels,
-//! which stay on the host's device.
+//! Told to paint (`PAINTS`), it fills its own surface (with the `paints` feature), spawns a child
+//! that paints (be-wasm-painter-testing) and shows the surface it presented, named only by the
+//! instance's handle (its `instance` resource's op) and the surface's id: the root never sees the
+//! pixels, which stay on the host's device.
 //!
 //! A frame at `WATCHES_WINDOWS` instead watches the host's program windows (`host.windows`), from
 //! the first such frame on, and shows what the watch heard as `WINDOWS_LAYER`.
@@ -42,7 +42,9 @@ use be_lib_ui_types::{
     input::{self as ui_input, Input, Timed},
 };
 use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
-use be_sdk_root::{Delivery, OpenedWindows, OwnSurface, Windows};
+#[cfg(feature = "paints")]
+use be_sdk_root::OwnSurface;
+use be_sdk_root::{Delivery, OpenedWindows, Windows};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
@@ -197,6 +199,7 @@ struct Frames {
     /// The painter's handle, while the root shows its surface.
     shows_painter: Rc<Cell<Option<u64>>>,
     /// The root's own surface, drawn once it is told to paint.
+    #[cfg(feature = "paints")]
     own: Rc<OwnSurface>,
     spinning: Rc<Cell<bool>>,
     /// Whether the root wakes itself once more after the step it is in (`WAKES_ONCE`).
@@ -239,6 +242,7 @@ impl Default for Frames {
             painter: Rc::default(),
             asks_painter: Rc::default(),
             shows_painter: Rc::default(),
+            #[cfg(feature = "paints")]
             own: Rc::new(OwnSurface::new(0, SIZE)),
             spinning: Rc::default(),
             waking: Rc::default(),
@@ -445,9 +449,9 @@ impl Frames {
             }),
             PAINTS if modifiers.shift => self.shows_painter.set(None),
             PAINTS => {
-                let color = ROOT_COLOR.map(|channel| f64::from(channel) / 255.0);
+                #[cfg(feature = "paints")]
                 self.own
-                    .fill(color)
+                    .fill(ROOT_COLOR.map(|channel| f64::from(channel) / 255.0))
                     .expect("the host draws the root's surface");
                 self.asks_painter.set(true);
             }
