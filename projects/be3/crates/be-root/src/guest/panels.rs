@@ -58,21 +58,18 @@ pub(super) struct RunningApp {
     screens: Vec<String>,
 }
 
-/// A screen an app's instance `instance` shows, as be-host's Running Apps panel listed a
-/// runtime's: the instance, view and screen, its size and scale, and the size and surface it was last painted at. Not the present's
-/// number, which changes with every painting.
-fn screen_line(instance: u64, shown: &be_sdk_root::ScreenShown) -> String {
+/// A screen the app's `instance`th instance shows, counted from 1: the view, its size and scale,
+/// and the size it was last painted at. None of the numbers the root names them by, which say
+/// nothing to a reader.
+fn screen_line(instance: usize, shown: &be_sdk_root::ScreenShown) -> String {
     let size = |size: be_lib_geometry::Vec2| format!("{:.0}x{:.0}", size.x, size.y);
     let painted = match (shown.painted, shown.presented) {
-        (Some((width, height)), Some((surface, _))) => {
-            format!("drawn {width}x{height} px on surface {surface}")
-        }
+        (Some((width, height)), Some(_)) => format!("drawn {width}x{height} px"),
         _ => "not painted yet".to_owned(),
     };
     format!(
-        "instance {instance} · view {} #{} — {} pt @ {:.2}, {painted}{}{}",
+        "instance {instance} · view {} — {} pt @ {:.2}, {painted}{}{}",
         shown.view.0,
-        shown.screen.0,
         size(shown.logical),
         shown.scale_factor,
         shown
@@ -90,7 +87,8 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
     let headless = be_sdk_root::headless::apps();
     for embedded in embedding.apps().iter().chain(&headless) {
         let id = embedded.app();
-        let instance = embedded.instance();
+        let app = running.iter().find(|(app, _)| app.id == id);
+        let instance = app.map_or(0, |(_, instances)| *instances) + 1;
         let screens: Vec<String> = embedded
             .screens_shown()
             .iter()
