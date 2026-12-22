@@ -1234,6 +1234,10 @@ pub fn paint(doc: &Document, painter: &Painter, rects: &Rects, id: NodeId) {
             ctx.measure_paint(|| {
                 for (child, state) in children {
                     if rects.contains_key(&child) {
+                        // A replica redrawn for a change below it lets its lent node through.
+                        if doc.paint_cache.borrow().replica_of(child) == Some(id) {
+                            doc.replicating.set(Some(child));
+                        }
                         paint(doc, &Painter::resumed(ctx.clone(), state), rects, child);
                     }
                 }
