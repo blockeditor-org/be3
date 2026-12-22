@@ -47,7 +47,7 @@ impl PaletteItem {
         Self {
             key: action.id().to_owned(),
             title: action.label().get(),
-            glyph: action.glyph(),
+            glyph: action.glyph().get(),
             shortcut: action.shortcut_label().unwrap_or_default(),
             checked: action.checked().map(|checked| checked.get()),
             disabled: !action.enabled().get(),

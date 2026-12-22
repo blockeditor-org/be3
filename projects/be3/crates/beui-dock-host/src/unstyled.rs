@@ -614,6 +614,14 @@ impl State {
             .and_then(|notice| notice.get())
     }
 
+    /// The tabs of `entry`: a tab's own, whatever the state is, and a group's as it changes.
+    fn entry_tabs(&self, entry: Entry) -> Vec<TabId> {
+        match entry {
+            Entry::Tab(tab) => vec![tab],
+            Entry::Group(group) => self.state.with(|state| state.group_tabs(group)),
+        }
+    }
+
     /// Whether a bar offers to close its pane or window: when every tab it shows is closable.
     fn all_closable(&self, leaves: impl Fn(&DockState) -> Vec<LeafId> + 'static) -> Memo<bool> {
         let dock = *self;
@@ -1045,7 +1053,7 @@ impl State {
             return untrack(|| self.group_host.call(group))
                 .is_some_and(|host| self.closable.call(host));
         }
-        let tabs = self.state.with(|state| state.entry_tabs(entry));
+        let tabs = self.entry_tabs(entry);
         !tabs.is_empty() && tabs.iter().all(|tab| self.closable.call(*tab))
     }
 
@@ -3077,18 +3085,9 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                     revealed.set(Some(entry));
                 }
             });
-            let menu = create_memo(move || {
-                let selected = selected.get();
-                let rows = entries.get().into_iter().enumerate().map(|(index, entry)| {
-                    let id = match entry {
-                        Entry::Tab(tab) => format!("tab.{}", dock.test_key(tab)),
-                        Entry::Group(_) => format!("group.{index}"),
-                    };
-                    let chosen = selected == Some(entry);
-                    (id, entry, chosen)
-                });
-                strip_menu(dock, rows, move |entry| pick.call(entry))
-            });
+            let menu = strip_menu(dock, entries, selected, move |entry| pick.call(entry));
+            let icons_only = dock.icons_only(Some(leaf));
+            let last = create_selector(move || entries.with(|entries| entries.last().copied()));
             let tabs = view! {
                 <Choice
                     @node_ref=&tab_list
@@ -3125,7 +3124,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                     let dock = dock;
                     let entry = handle.value;
                     view! {
-                        <DockTabView dock leaf entry handle vertical />
+                        <DockTabView dock leaf entry last icons_only handle vertical />
                     }
                 }</Choice>
             };
@@ -3164,6 +3163,9 @@ fn DockTabView(
     dock: State,
     leaf: LeafId,
     entry: Entry,
+    /// The last entry of its bar.
+    last: Selector<Option<Entry>>,
+    icons_only: Memo<bool>,
     handle: ChoiceOptionHandle<Entry>,
     vertical: bool,
 ) -> NodeId {
@@ -3179,16 +3181,8 @@ fn DockTabView(
     let icon = create_memo(move || dock.entry_icon(entry));
     let picture = create_memo(move || dock.entry_picture(entry));
     let unread = create_memo(move || dock.entry_unread(entry));
-    let tabs = create_memo(move || state.with(|state| state.entry_tabs(entry)));
-    let has_next = create_memo(move || {
-        state.with(|state| {
-            let entries = state.entries(leaf);
-            entries
-                .iter()
-                .position(|candidate| *candidate == entry)
-                .is_some_and(|index| index + 1 < entries.len())
-        })
-    });
+    let tabs = create_memo(move || dock.entry_tabs(entry));
+    let has_next = create_memo(move || !last.is_selected(&Some(entry)));
     let dragged = create_memo(move || dock.carries(DockDragged::Entry(entry)));
     let close = Callback::new(move |()| dock.close_entry(entry));
     let float = Callback::new(move |()| dock.float_entry(entry));
@@ -3234,7 +3228,6 @@ fn DockTabView(
     let waiting = create_memo(move || tabs.with(|tabs| dock.waiting(tabs)));
     let notice =
         create_memo(move || tabs.with(|tabs| tabs.iter().find_map(|tab| dock.notice(*tab))));
-    let icons_only = dock.icons_only(Some(leaf));
     let grouped = matches!(entry, Entry::Group(_)) && standing.get_untracked().is_none();
     let face = dock.tab.call(DockTabHandle {
         entry,
@@ -4386,20 +4379,32 @@ fn tab_actions(dock: State, keys: Prop<DockTabKeys>, area: NodeRef) {
     .register();
 }
 
-/// A strip's menu of its tabs: a row for each `(id, entry, shown)` that calls `pick`.
+/// A strip's menu of its tabs: a row for each of `entries` that calls `pick`, checked while it is
+/// `shown`. The rows are made again only as `entries` changes: each follows its own tab's title and
+/// icon.
 fn strip_menu(
     dock: State,
-    rows: impl Iterator<Item = (String, Entry, bool)>,
+    entries: Memo<Vec<Entry>>,
+    shown: Memo<Option<Entry>>,
     pick: impl Fn(Entry) + Copy + 'static,
-) -> Vec<MenuNode> {
-    rows.map(|(id, entry, shown)| {
-        let action = Action::new(id, dock.entry_title(entry), move || pick(entry))
-            .glyph(dock.entry_icon(entry))
-            .radio(shown)
-            .detached();
-        MenuNode::action(&action)
+) -> Memo<Vec<MenuNode>> {
+    let shown = create_selector(move || shown.get());
+    create_memo(move || {
+        let entries = entries.get().into_iter().enumerate();
+        let rows = entries.map(|(index, entry)| {
+            let id = match entry {
+                Entry::Tab(tab) => format!("tab.{}", dock.test_key(tab)),
+                Entry::Group(_) => format!("group.{index}"),
+            };
+            let title = move || dock.entry_title(entry);
+            let action = Action::new(id, title, move || pick(entry))
+                .glyph(move || dock.entry_icon(entry))
+                .radio(move || shown.is_selected(&Some(entry)))
+                .detached();
+            MenuNode::action(&action)
+        });
+        rows.collect()
     })
-    .collect()
 }
 
 /// The tab `leaf` shows: its active tab, or for a joined editor's group, the tab its stage shows.

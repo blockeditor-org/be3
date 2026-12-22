@@ -109,7 +109,7 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
                     icon_only=true
                     @node_ref={&block_button}
                     label="Block"
-                    glyph={actions.add_block.glyph().to_owned()}
+                    glyph={actions.add_block.glyph()}
                     disabled={actions.add_block.disabled()}
                     @test_id={"infinite-canvas.dock.block"}
                     on_click={add_block}

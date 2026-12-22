@@ -26,6 +26,7 @@ pub(crate) struct Runtime {
     pub(crate) sequence: Cell<u64>,
     pub(crate) flushes: Cell<u64>,
     pub(crate) removals: Cell<u64>,
+    pub(crate) runs: Cell<u64>,
     #[cfg(debug_assertions)]
     pub(crate) component_body: Cell<bool>,
 }
@@ -50,6 +51,7 @@ impl Runtime {
             sequence: Cell::new(0),
             flushes: Cell::new(0),
             removals: Cell::new(0),
+            runs: Cell::new(0),
             #[cfg(debug_assertions)]
             component_body: Cell::new(false),
         }
@@ -64,6 +66,12 @@ impl Runtime {
 
 thread_local! {
     pub(crate) static RUNTIME: Runtime = const { Runtime::new() };
+}
+
+/// How many times an effect or a memo has run on this thread, first runs among them: what a change
+/// made run is the difference across it.
+pub fn computations_run() -> u64 {
+    RUNTIME.with(|runtime| runtime.runs.get())
 }
 
 pub(crate) struct Reset<T: Copy + 'static> {

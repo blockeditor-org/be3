@@ -188,6 +188,8 @@ pub struct WorkCounters {
     replayed_nodes: Cell<usize>,
     described_nodes: Cell<usize>,
     walked_nodes: Cell<usize>,
+    /// `beui_reactive::computations_run` as the last frame was gathered.
+    computed_before: Cell<u64>,
 }
 
 impl WorkCounters {
@@ -210,6 +212,8 @@ impl WorkCounters {
     }
 
     fn gathered(&self) -> FrameWork {
+        let computed = ::beui_reactive::computations_run();
+        let before = self.computed_before.replace(computed);
         FrameWork {
             measured: self.measured.get(),
             reused_measurements: self.reused_measurements.get(),
@@ -221,6 +225,7 @@ impl WorkCounters {
             replayed_nodes: self.replayed_nodes.get(),
             described_nodes: self.described_nodes.get(),
             walked_nodes: self.walked_nodes.get(),
+            computed: (computed - before) as usize,
         }
     }
 }

@@ -62,9 +62,9 @@ pub(crate) fn ModeMenu(state: CanvasState) -> NodeId {
         actions.raster_profile.glyph(),
     ];
     let glyph = create_memo(move || match profile.get() {
-        CanvasProfile::Prototyping => glyphs[0],
-        CanvasProfile::Vector => glyphs[1],
-        CanvasProfile::Raster => glyphs[2],
+        CanvasProfile::Prototyping => glyphs[0].get(),
+        CanvasProfile::Vector => glyphs[1].get(),
+        CanvasProfile::Raster => glyphs[2].get(),
     });
     let label = create_memo(move || format!("{} profile", profile.get().name()));
     let nodes = vec![
