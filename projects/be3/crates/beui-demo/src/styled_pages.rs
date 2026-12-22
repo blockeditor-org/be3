@@ -16,6 +16,7 @@ use beui::icons::{
 use beui::keyboard::styled::SoftwareKeyboard;
 use beui::text::Phrase;
 use beui::{Align, CanvasView, Extent};
+use beui_components_styled::state_shade::StateShade;
 
 const COLUMN_SPACING: Space = Space::Xl2;
 const COLUMNS_BREAKPOINT: f32 = 460.0;
@@ -3783,7 +3784,7 @@ fn ScrollRowFace(
     });
     let fill_color = create_memo(move || match (selected.get(), hovered.get()) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     view! {

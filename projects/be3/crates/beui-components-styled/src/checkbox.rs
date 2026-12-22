@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::focus_ring::FocusRing;
@@ -110,8 +111,8 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
     }
     match (checked, hovered) {
         (true, false) => ColorRole::Accent,
-        (true, true) => ColorRole::AccentHover,
+        (true, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Control,
-        (false, true) => ColorRole::Pressed,
+        (false, true) => ColorRole::State(StateShade::Pressed),
     }
 }

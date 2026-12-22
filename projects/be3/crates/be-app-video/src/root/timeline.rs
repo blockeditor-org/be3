@@ -346,15 +346,11 @@ impl std::hash::Hash for Tick {
 
 #[component]
 fn LaneStrip(lane: usize, content: Memo<Rect>) -> CanvasItem {
-    let color = match lane {
-        0 => ColorRole::Shade,
-        _ => ColorRole::Surface,
-    };
     let y = RULER_HEIGHT + lane as f32 * (LANE_HEIGHT + LANE_GAP);
     let width = create_memo(move || content.get().width());
     view! {
         <CanvasItem x=0.0 y={y} width={width} height=LANE_HEIGHT>
-            <Frame fill=color radius=Radius::Xs />
+            <Frame fill=ColorRole::Surface radius=Radius::Xs />
         </CanvasItem>
     }
 }
@@ -392,13 +388,6 @@ fn Clip(
             .find(|clip| clip.id == id)
             .map_or_else(String::new, |clip| state.name_of(clip.block_id))
     });
-    let attached = create_memo(move || {
-        clips
-            .get()
-            .iter()
-            .find(|clip| clip.id == id)
-            .is_some_and(|clip| clip.attachment.is_some())
-    });
     let editor = state.editor();
     let element_test_id = format!("video.clip.{}", id);
     let grabbed_at = Rc::new(Cell::new(None::<Pos2>));
@@ -419,7 +408,7 @@ fn Clip(
         }));
         Some(drag::Carry::new(id).preview(move || {
             view! {
-                <Frame fill=ColorRole::Pressed radius=CLIP_RADIUS padding=THUMBNAIL_MARGIN>
+                <Frame fill=ColorRole::Control radius=CLIP_RADIUS padding=THUMBNAIL_MARGIN>
                     <Text>{name}</Text>
                 </Frame>
             }
@@ -440,12 +429,12 @@ fn Clip(
     let face = view! {
         <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame
-                fill={move || match attached.get() {
-                    true => ColorRole::Hover,
-                    false => ColorRole::Pressed,
-                }}
+                fill=ColorRole::Control
                 radius=CLIP_RADIUS
-                border={move || selected.get().then_some(Border::FOCUS)}
+                border={move || match selected.get() {
+                    true => Border::FOCUS,
+                    false => Border::DEFAULT,
+                }}
                 padding=THUMBNAIL_MARGIN
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>

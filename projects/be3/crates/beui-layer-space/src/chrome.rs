@@ -1,3 +1,4 @@
+use beui_components_styled::state_shade::StateShade;
 use beui_components_styled::{
     Border, ColorRole, Frame, Icon, Padding, Radius, Space, Text, TextColor, TextSize, TextStyle,
 };
@@ -741,7 +742,7 @@ fn Button(part: Part, rect: Prop<Rect>, hot: Prop<bool>, on: Prop<bool>) -> Canv
     let lit = on.clone();
     let fill = move || match (on.get(), hot.get()) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     };
     let color = move || match lit.get() {
@@ -764,7 +765,7 @@ fn Label(rect: Prop<Rect>, title: Prop<Title>, hot: Prop<bool>) -> CanvasItem {
     let text = create_memo(move || title.with(|title| title.text.clone()));
     let fill = move || match (notice(), hot.get()) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::Surface,
     };
     let color = move || match notice() {

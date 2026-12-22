@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use accesskit::Role;
 use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
@@ -42,7 +43,7 @@ pub fn TileButton(
         >|handle: unstyled::ButtonHandle| {
             let fill = create_memo(move || match (selected.get(), handle.hovered.get()) {
                 (true, _) => ColorRole::AccentSoft,
-                (false, true) => ColorRole::Hover,
+                (false, true) => ColorRole::State(StateShade::Hover),
                 (false, false) => ColorRole::None,
             });
             let border = create_memo(move || {

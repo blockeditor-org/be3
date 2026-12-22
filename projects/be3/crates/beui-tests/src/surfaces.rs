@@ -5,6 +5,7 @@ use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
 use beui::unstyled::{TimeListHandle, TimeOptionHandle};
 use beui::{Align, Direction, Rect};
+use beui_components_styled::state_shade::StateShade;
 
 fn placed(node: NodeId) -> Memo<Option<Rect>> {
     let measured = measure(node);
@@ -86,7 +87,7 @@ fn TimeFace(option: TimeOptionHandle) -> NodeId {
     } = option;
     let fill = create_memo(move || match (selected.get(), focused.get()) {
         (true, _) => ColorRole::Accent,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::Surface,
     });
     view! {

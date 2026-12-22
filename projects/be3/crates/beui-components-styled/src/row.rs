@@ -1,6 +1,7 @@
 use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
+use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
@@ -119,10 +120,10 @@ pub(crate) fn RowFace(
             return ColorRole::None;
         }
         match (active.get(), selected.get(), hovered.get()) {
-            (true, _, _) => ColorRole::Pressed,
-            (false, true, true) => ColorRole::AccentSoftHover,
+            (true, _, _) => ColorRole::State(StateShade::Pressed),
+            (false, true, true) => ColorRole::State(StateShade::AccentSoftHover),
             (false, true, false) => ColorRole::AccentSoft,
-            (false, false, true) => ColorRole::Hover,
+            (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
         }
     });

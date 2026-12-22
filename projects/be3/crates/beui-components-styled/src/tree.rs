@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use std::hash::Hash;
 
 use crate::button::{Button, ButtonVariant};
@@ -395,8 +396,8 @@ fn RowMenuFace(handle: PopupTriggerHandle, sized: Memo<Metrics>) -> NodeId {
             },
     } = handle;
     let fill = create_memo(move || match (active.get() || open.get(), hovered.get()) {
-        (true, _) => ColorRole::Pressed,
-        (false, true) => ColorRole::Hover,
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     let color = create_memo(move || match hovered.get() || active.get() || open.get() {
@@ -462,9 +463,9 @@ fn ChevronFace(
         expanded,
     } = handle;
     let fill = create_memo(move || match (active.get(), marked.get(), hovered.get()) {
-        (true, _, _) => ColorRole::Pressed,
+        (true, _, _) => ColorRole::State(StateShade::Pressed),
         (false, true, _) => ColorRole::AccentSoft,
-        (false, false, true) => ColorRole::Hover,
+        (false, false, true) => ColorRole::State(StateShade::Hover),
         (false, false, false) => ColorRole::None,
     });
     let color = create_memo(move || match marked.get() || hovered.get() {
@@ -531,10 +532,10 @@ fn chevron_id(named: &str) -> String {
 
 fn background(selected: bool, hovered: bool, active: bool) -> ColorRole {
     match (selected, hovered, active) {
-        (_, _, true) => ColorRole::Pressed,
-        (true, true, _) => ColorRole::AccentSoftHover,
+        (_, _, true) => ColorRole::State(StateShade::Pressed),
+        (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
         (true, false, _) => ColorRole::AccentSoft,
-        (false, true, _) => ColorRole::Hover,
+        (false, true, _) => ColorRole::State(StateShade::Hover),
         (false, false, false) => ColorRole::None,
     }
 }

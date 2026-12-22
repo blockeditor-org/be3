@@ -1,5 +1,6 @@
 use crate::Action;
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_view::types::icons::Glyph;
 
@@ -100,7 +101,7 @@ fn fill_for(pressed: bool, hovered: bool) -> ColorRole {
     if pressed {
         ColorRole::AccentSoft
     } else if hovered {
-        ColorRole::Hover
+        ColorRole::State(StateShade::Hover)
     } else {
         ColorRole::Surface
     }
