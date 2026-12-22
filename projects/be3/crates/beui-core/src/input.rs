@@ -376,6 +376,7 @@ impl InputState {
         };
         self.pen_at = Some(pos);
         self.pointer.place_mouse(pos, self.window);
+        self.pointer.from_pen = true;
         self.emit(PointerId::Pen, phase, pos);
     }
 
@@ -482,6 +483,7 @@ pub struct Pointer {
     pub motion: Vec2,
     clicks: ClickCounter,
     from_touch: bool,
+    from_pen: bool,
     rested: bool,
 }
 
@@ -508,6 +510,14 @@ impl Pointer {
         self.pos.filter(|_| !self.from_touch)
     }
 
+    /// What hovers where the mouse is: the mouse, or the pen that last moved.
+    pub fn hovering(&self) -> PointerId {
+        match self.from_pen {
+            true => PointerId::Pen,
+            false => PointerId::Mouse,
+        }
+    }
+
     /// Whether the mouse came to where it is by resting while what is under it moved or
     /// appeared (`Event::PointerRested`), rather than by moving there.
     pub fn rested(&self) -> bool {
@@ -518,6 +528,7 @@ impl Pointer {
         self.pos = Some(pos);
         self.window = window;
         self.from_touch = false;
+        self.from_pen = false;
         self.rested = false;
     }
 

@@ -1675,7 +1675,9 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
             node.on_pointed_change.clone().call(false);
         }
     }
-    let rested = frame.ctx.input(|input| input.pointer.rested());
+    let (rested, pointing) = frame
+        .ctx
+        .input(|input| (input.pointer.rested(), input.pointer.hovering()));
     let moved = pointer != doc.pointers.hovered_at && !rested;
     doc.pointers.hovered_at = pointer;
     if let Some((_, pos)) = pointer {
@@ -1702,15 +1704,18 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
             };
             if node.hover_pos != Some(pos) {
                 node.hover_pos = Some(pos);
-                let press = press_at(
-                    rect,
-                    scale,
-                    pos,
-                    0,
-                    frame.ctx.input(|input| input.modifiers),
-                    false,
-                    frame.now,
-                );
+                let press = PointerPress {
+                    pointer: pointing,
+                    ..press_at(
+                        rect,
+                        scale,
+                        pos,
+                        0,
+                        frame.ctx.input(|input| input.modifiers),
+                        false,
+                        frame.now,
+                    )
+                };
                 node.on_hover_move.clone().call(press);
             }
         }

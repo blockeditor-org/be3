@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::FingerClaim;
+use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
 use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};
@@ -242,11 +242,14 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             tab_stop={interactive}
             cursor={cursor}
             on_hover_move={move |press: PointerPress| {
-                state.hover(state.world_at(press.pos));
+                match state.world_at(press.pos) {
+                    Some(world) => state.note_pointer(world, press.pointer),
+                    None => state.pointer.set(None),
+                }
             }}
             on_hover_change={move |over: bool| {
                 if !over {
-                    state.hover(None);
+                    state.pointer.set(None);
                 }
             }}
             children={Some(drag_source.face(children))}
@@ -398,10 +401,10 @@ fn LiveOverlay(
             badge: state
                 .pointer
                 .get()
-                .filter(|_| !tool.selects())
-                .map(|at| Badge {
+                .filter(|pointer| pointer.by == PointerId::Mouse && !tool.selects())
+                .map(|pointer| Badge {
                     glyph: tool.glyph(),
-                    at,
+                    at: pointer.at,
                 }),
         };
         if present.get_untracked() == live.is_empty() {

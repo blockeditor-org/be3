@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
-use be_sdk_beui::reactive::{Get, untrack};
+use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
 };
@@ -21,7 +21,7 @@ impl CanvasState {
     }
 
     fn select_cursor(&self) -> CursorIcon {
-        let Some(world) = self.pointer.get() else {
+        let Some(world) = self.pointer.get().map(|pointer| pointer.at) else {
             return CursorIcon::Default;
         };
         if let Some(path) = self.selected_path() {
@@ -54,10 +54,6 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn hover(&self, at: Option<CanvasPoint>) {
-        self.note_pointer(at);
-    }
-
     pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
         self.entities
             .embedding_untracked()
@@ -85,7 +81,7 @@ impl CanvasState {
         let Some(world) = self.world_at(press.pos) else {
             return;
         };
-        self.hover(Some(world));
+        self.note_pointer(world, press.pointer);
         if let Some(child) = self.live_child_at(world) {
             if self.takes_frame(child) {
                 self.focus_editor(Some(child));
@@ -374,7 +370,7 @@ impl CanvasState {
         let Some(world) = self.world_at(press.pos) else {
             return;
         };
-        self.hover(Some(world));
+        self.note_pointer(world, press.pointer);
         let modifiers = press.modifiers;
         match self.gesture.get_untracked() {
             Some(Gesture::Erase { .. }) => {
@@ -510,7 +506,7 @@ impl CanvasState {
 
     pub(crate) fn release(&self) {
         if self.touching() {
-            self.hover(None);
+            self.pointer.set(None);
         }
         self.hold_pointer(false);
         let retapped = self.take_retap();
