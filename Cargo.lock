@@ -2981,6 +2981,7 @@ dependencies = [
  "be-wasm-root-host",
  "be-wasm-stack-api",
  "beui",
+ "beui-layer-drive",
  "uuid",
  "wgpu",
 ]

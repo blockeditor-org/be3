@@ -109,20 +109,26 @@ pub fn nanos(time: Duration) -> u64 {
 
 /// Steps `shell` with no window, beui's `Stepped`: a test's be-host in process
 /// (`crate::testing`) and a root run without a UI (`run_background`) alike. `size` is the
-/// window's in points, a pixel to a point; `clock` pins the frame clock's origin.
+/// window's in points, a pixel to a point; `clock` pins the frame clock's origin. `renderer`
+/// draws it, at a pixel to a point; without one nothing is drawn.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn headless(
     shell: RootShell,
     size: beui::Vec2,
     screen: Option<beui::Vec2>,
     clock: Option<Instant>,
+    renderer: Option<beui_renderer_wgpu::offscreen::OffscreenSurface>,
 ) -> beui_host::native::testing::Stepped<RootShell> {
+    use beui_host::native::testing::Stepped;
     let context = beui::native::Context::new(beui_host::native::SkrifaFonts::default());
     if let Some(origin) = clock {
         context.set_clock(origin);
     }
     let window = be_lib_window_system::window::WindowSize { size, scale: 1.0 };
-    beui_host::native::testing::Stepped::new(context, shell, window, screen)
+    match renderer {
+        Some(renderer) => Stepped::drawn_by(Box::new(renderer), context, shell, window, screen),
+        None => Stepped::new(context, shell, window, screen),
+    }
 }
 
 /// Runs the root `app` without a UI on `core` (`host.background`: Android's push receiver):
@@ -142,7 +148,7 @@ pub(crate) fn run_background(
     for ask in asks {
         shell.ask_push(ask);
     }
-    let mut stepped = headless(shell, beui::vec2(1.0, 1.0), None, None);
+    let mut stepped = headless(shell, beui::vec2(1.0, 1.0), None, None, None);
     let until = Instant::now() + BACKGROUND_PATIENCE;
     let mut answers = Vec::new();
     loop {
