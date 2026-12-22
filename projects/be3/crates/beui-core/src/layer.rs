@@ -915,6 +915,7 @@ impl Document {
         layers
     }
 
+    /// Where `node` is drawn among all the document draws: later is over earlier.
     pub fn paint_order(&self, node: NodeId) -> Vec<usize> {
         let layers = self.layers();
         let mut path = Vec::new();
@@ -929,7 +930,7 @@ impl Document {
                 break 0;
             };
             let index = self
-                .children(parent)
+                .children_as_drawn(parent)
                 .iter()
                 .position(|child| *child == current)
                 .unwrap_or_default();
