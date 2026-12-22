@@ -118,6 +118,7 @@ mod what_a_module_says_during_a_wait_on_it_is_taken_without_another_wake;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_a_restart_of_its_module;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_rejoining;
 mod what_a_wait_on_a_module_handles_is_taken_as_a_change;
+mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless
 /// requests.

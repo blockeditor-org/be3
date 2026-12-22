@@ -6427,15 +6427,24 @@ impl<H: Host> Replicas<H> {
         // number the one before) is not journaled: `replay` gives it again, and no seal commits
         // it, so asking again for it would never end. A join whose seal `reconnect` asked as it
         // began (`sealed_before_joining`) waits alike while that seal failed and backs off.
-        let unsealed = match open.sealed_joining || open.sealed_before_joining {
-            false => open.joined_settled && (!open.status.clean || open.unreported()),
-            true => journaled_unsealed(open) && open.status.owes_seal,
-        };
+        //
+        // Nor does it join while an edit this device numbered is in its journal alone, which its
+        // module may not have said yet: the server's order numbers from its own, so the replica
+        // would pass over what that numbers next, this device's and others' (`numbered_here`,
+        // as in `joined`). It is sealed first, and joins once a drain sent the seal.
+        let numbered =
+            open.made_up && (!open.status.clean || open.unreported()) && numbered_here(peer, block);
+        let unsealed = numbered && open.status.owes_seal
+            || match open.sealed_joining || open.sealed_before_joining {
+                false => open.joined_settled && (!open.status.clean || open.unreported()),
+                true => journaled_unsealed(open) && open.status.owes_seal,
+            };
         if unsealed {
-            open.sealed_joining |= open.joined_settled;
+            open.sealed_joining |= open.joined_settled || numbered;
             self.seal_later(block, false);
         }
-        if self.settling(replica) {
+        let closing = self.open.get(&replica).is_some_and(|open| open.closing);
+        if self.settling(replica) || numbered && !closing {
             return self.hold(
                 replica,
                 Io::Rejoined {
@@ -6449,7 +6458,7 @@ impl<H: Host> Replicas<H> {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
         };
-        let letting_go = open.closing && rejoin_held(open);
+        let letting_go = open.closing && (rejoin_held(open) || numbered);
         open.joining = false;
         open.rejoining = None;
         let early = std::mem::take(&mut open.early);
@@ -6495,8 +6504,11 @@ impl<H: Host> Replicas<H> {
         };
         let on = open.status.head;
         let joined = joined.and_then(|(client, session, head, commits_kept, journal)| {
-            let server = journal.as_ref().map(|(_, opened)| opened.clone());
-            let loads = journal_for(peer, block, server, true, on)?;
+            // Only ever on the server's order: `on` holds all this device numbered.
+            let loads = match journal.as_ref() {
+                Some((_, opened)) => journal_for(peer, block, Some(opened.clone()), true, on)?,
+                None => (None, false, on, None),
+            };
             Ok((client, session, head, commits_kept, journal, loads))
         });
         let (client, session, head, commits_kept, journal, loads) = match joined {
@@ -6550,7 +6562,11 @@ impl<H: Host> Replicas<H> {
             .collect();
         // The join answered whether this account may edit it (`Peer::join_session`).
         open.marked = peer.discarded(block);
-        if let Err(error) = mirror(peer, block, journal.as_ref(), on) {
+        let mirrored = match journal.as_ref() {
+            Some(_) => mirror(peer, block, journal.as_ref(), on),
+            None => mirror_afresh(peer, block, on),
+        };
+        if let Err(error) = mirrored {
             H::record(shared, error);
         }
         open.reported_clean(open.journaled_taken);

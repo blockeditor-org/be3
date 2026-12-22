@@ -4,8 +4,8 @@ use super::*;
 
 /// As `edits_typed_offline_while_a_reload_of_the_replicas_own_is_on_its_way_reach_the_server`,
 /// with a fourth edit typed after the merge, while its reload is on its way and the join waits:
-/// it goes on after the reload, which holds the three. The device keeps it, so the join need not
-/// wait for a seal of it, and the replica that joins seals it: it reaches the server once.
+/// it goes on after the reload, and the seal the join waits for holds it with the three, so it
+/// reaches the server once.
 #[test]
 fn an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_server_once() {
     with_test_types_on(
@@ -41,15 +41,6 @@ fn an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_se
             step_until_replicas(&peer, &shared, &mut replicas, "joined", |replicas, _| {
                 !replicas.joining() && replicas.status(block).is_some()
             })
-            .await;
-            replicas.seal((&peer, &shared), block, false).await;
-            step_until_replicas(
-                &peer,
-                &shared,
-                &mut replicas,
-                "sealed the fourth",
-                |replicas, _| replicas.status(block).is_some_and(|status| status.clean),
-            )
             .await;
             drain_all(&peer, &shared, &mut replicas, block).await;
             let text = text_on_the_server(&peer, block).await;
