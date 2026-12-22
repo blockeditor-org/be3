@@ -6,7 +6,7 @@ cargo_library()
 
 # ROOT_GUEST_WASM is the root the tests run, which spawns the echo guest as a
 # staged app by its id: GUEST_ECHO_APP_WASM, linked against
-# BASE_LIBRARY_WASM. The painter it spawns is src/tests/painter.wat.
+# BASE_LIBRARY_WASM. PAINTER_APP_WASM is the app it spawns to paint.
 # PACED_GPU_WASM is a guest that awaits its gpu across its steps, which a test runs paced on
 # lavapipe, Mesa's software Vulkan, from third-party/sysroot's Vulkan set.
 cargo_test(
@@ -15,6 +15,7 @@ cargo_test(
         "GUEST_ECHO_APP_WASM": "$(location //projects/be3/crates/be-wasm-guest-echo:app)",
         "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
         "PACED_GPU_WASM": "$(location //projects/be3/crates/be-wasm-guest-paced-gpu:module)",
+        "PAINTER_APP_WASM": "$(location //projects/be3/crates/be-wasm-painter-testing:module)",
         "ROOT_GUEST_WASM": "$(location //projects/be3/crates/be-wasm-root-testing:module)",
         "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     },

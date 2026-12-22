@@ -2053,6 +2053,7 @@ dependencies = [
  "be-wasm-guest-host",
  "be-wasm-host-types",
  "be-wasm-ops",
+ "be-wasm-painter-testing",
  "be-wasm-root-api",
  "be-wasm-root-testing",
  "be-wasm-sandbox-api",
@@ -2970,6 +2971,7 @@ dependencies = [
  "be-host-staged",
  "be-lib-layers",
  "be-lib-net",
+ "be-sdk-api",
  "be-sdk-type-api",
  "be-sim",
  "be-wasm-capabilities-api",
@@ -3861,6 +3863,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-painter-testing"
+version = "0.1.0"
+dependencies = [
+ "be-sdk-root",
+ "be-wasm-guest-abi",
+]
+
+[[package]]
 name = "be-wasm-panic"
 version = "0.1.0"
 
@@ -3904,6 +3914,7 @@ dependencies = [
  "be-wasm-host",
  "be-wasm-host-types",
  "be-wasm-ops",
+ "be-wasm-painter-testing",
  "be-wasm-password",
  "be-wasm-pure-wasi",
  "be-wasm-root-api",
@@ -3915,7 +3926,6 @@ dependencies = [
  "pollster",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "wat",
  "web-sys",
  "wgpu",
 ]
@@ -3931,6 +3941,7 @@ dependencies = [
  "be-sdk-root",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+ "be-wasm-painter-testing",
  "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",

@@ -1,0 +1,26 @@
+load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types")
+load("@root//projects/be3/buck/wasm:defs.bzl", "pure_guest_crate")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+# The app that paints one surface, which be-wasm-root-testing's root spawns: in
+# be-wasm-root-host's tests, and staged as an app (:manifest, :module, :data and
+# :types) in be-host's host tests. Only :module exports its entry points.
+pure_guest_crate(
+    extra_features = ["module"],
+    module = "painter",
+)
+
+export_file(
+    name = "manifest",
+    src = "manifest.json",
+)
+
+app_data(
+    name = "data",
+)
+
+app_types(
+    name = "types",
+)

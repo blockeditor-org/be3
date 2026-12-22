@@ -1,0 +1,17 @@
+{
+  "id": "be3.painter",
+  "name": "Painter",
+  "version": "0.1.0",
+  "editors": {
+    "painter": {
+      "id": "7061696e-7465-4372-9000-000000000001",
+      "edits": "7061696e-7465-4372-9000-000000000002",
+      "display_name": "Painter",
+      "icon": "\ue192",
+      "views": [
+        "Main"
+      ]
+    }
+  },
+  "entry_point": "painter.wasm"
+}
