@@ -21,12 +21,12 @@ fn a_stale_offer_answer_offers_nothing() {
 
     named(placer, child, Some(instance), presented(10));
     let (wanted, _) = settled();
-    let first = wanted[0].4;
+    let first = wanted[0].asked;
     // Named by nothing: withdrawn, then named and asked for again.
     assert_eq!(settled(), (Vec::new(), vec![(placer, 10)]));
     named(placer, child, Some(instance), presented(10));
     let (wanted, _) = settled();
-    let second = wanted[0].4;
+    let second = wanted[0].asked;
     assert_ne!(first, second);
     answered(placer, 10, first, Some(size));
     let told = named(placer, child, Some(instance), presented(10));
