@@ -596,6 +596,8 @@ pub(crate) struct CanvasState {
     /// The tool the person chose, None until they do and once one is put down that was chosen
     /// with nothing before it.
     chosen: Signal<Option<Tool>>,
+    /// Whether what last hovered over the canvas or pressed it is a pen.
+    pub(crate) pen_near: Signal<bool>,
     /// The tool a finger or a mouse uses: Select while none is chosen, when a pen draws
     /// (`tool_for`).
     pub(crate) tool: Memo<Tool>,
@@ -776,6 +778,7 @@ impl CanvasState {
             caret,
             entities,
             chosen,
+            pen_near: create_signal(false),
             tool,
             tool_locked: create_signal(false),
             binds: create_signal(true),

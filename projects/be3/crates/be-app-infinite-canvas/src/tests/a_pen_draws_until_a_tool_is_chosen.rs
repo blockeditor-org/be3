@@ -25,6 +25,12 @@ fn a_pen_draws_until_a_tool_is_chosen() {
         let mut editor = open(&canvas, false, &[]);
         let middle = editor.rect_of("infinite-canvas.canvas").center();
         let above = middle - Vec2::new(0.0, 120.0);
+        editor.hover(above);
+        assert!(
+            !editor.window().every_sample,
+            "a mouse moving over the canvas has the host merge its moves"
+        );
+        editor.pen(PenPhase::Move, middle, 0.0);
         assert!(
             editor.window().every_sample,
             "a first stroke loses none of its samples"
