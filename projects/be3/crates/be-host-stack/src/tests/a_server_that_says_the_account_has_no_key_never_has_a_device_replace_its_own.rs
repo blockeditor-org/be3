@@ -22,11 +22,12 @@ fn a_server_that_says_the_account_has_no_key_never_has_a_device_replace_its_own(
         "a device holding the account's key was asked to save a new phrase"
     );
     assert_eq!(holding.lost(), Some(crate::keys::SERVER_LOST_KEY));
-    assert!(holding.recovery_view().words.is_empty());
+    assert_eq!(holding.recovery_view().words, 0);
+    assert!(holding.recovery_phrase().is_none());
 
     let mut fresh = crate::keys::KeyState::default();
     fresh.loaded(keys(), None);
     assert!(fresh.needs_recovery());
     assert_eq!(fresh.lost(), None);
-    assert_eq!(fresh.recovery_view().words.len(), 12);
+    assert_eq!(fresh.recovery_view().words, 12);
 }

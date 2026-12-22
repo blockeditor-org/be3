@@ -1,5 +1,6 @@
 use be_block_client::{ClientError, Connection, ask};
 use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, server};
+use be_wasm_password::Password;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -471,17 +472,35 @@ impl AgentCredentials {
     /// The JSON object `be` reads from `BE3_AGENT_CREDENTIALS`. With `proxy` it holds no token
     /// but `"authentication": "proxy"`, for a proxy that adds the token itself
     /// (projects/be3/guides/hosting.md, Proxy account credentials).
-    pub fn bundle(&self, proxy: bool) -> String {
-        let mut bundle = serde_json::json!({
-            "server": self.server,
-            "organization": self.organization,
-            "recovery_phrase": self.phrase,
-        });
-        match proxy {
-            true => bundle["authentication"] = "proxy".into(),
-            false => bundle["token"] = self.token.clone().into(),
-        }
-        bundle.to_string()
+    pub fn bundle(&self, proxy: bool) -> Password {
+        let organization = self.organization.to_string();
+        let (how, held) = match proxy {
+            true => ("authentication", "proxy"),
+            false => ("token", self.token.as_str()),
+        };
+        let fields = std::collections::BTreeMap::from([
+            ("server", self.server.as_str()),
+            ("organization", &organization),
+            ("recovery_phrase", &self.phrase),
+            (how, held),
+        ]);
+        // Room for it all, each byte escaped at its longest (`\u0000`), so the buffer never grows
+        // and leaves a copy behind.
+        let longest: usize = fields
+            .iter()
+            .map(|(name, value)| 6 * (name.len() + value.len()) + 6)
+            .sum();
+        let mut json = Vec::with_capacity(longest + 2);
+        serde_json::to_writer(&mut json, &fields).expect("text always encodes as JSON");
+        Password::new(json)
+    }
+}
+
+/// What gives access is zeroed.
+impl Drop for AgentCredentials {
+    fn drop(&mut self) {
+        drop(Password::from(std::mem::take(&mut self.token)));
+        drop(Password::from(std::mem::take(&mut self.phrase)));
     }
 }
 

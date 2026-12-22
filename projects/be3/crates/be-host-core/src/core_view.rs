@@ -128,7 +128,7 @@ impl StackState {
             recovery: {
                 let recovery = self.keys.recovery_view();
                 RecoveryArea {
-                    words: u32::try_from(recovery.words.len()).unwrap_or(u32::MAX),
+                    words: u32::try_from(recovery.words).unwrap_or(u32::MAX),
                     // The stack counts the words from 0; the root, as the person does, from 1.
                     checked: recovery
                         .checked
