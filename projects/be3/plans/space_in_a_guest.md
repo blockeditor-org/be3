@@ -89,6 +89,12 @@ it. Dock windows popped out and popups become panels once be-root opens windows 
 No step is tested on a headset: the OpenXR code is compile-checked and reviewed, and behaviour is
 tested headless through the simulator and a fake XR session on Linux.
 
+Still to measure on a real GPU (step 1 was measured on lavapipe, whose times say nothing of one),
+in release at three panels of 1100 × 720 and one of 2560 × 1440, each drawn anew every frame:
+what drawing a window's picture (`Image::draw` in be-host's `root/space.rs`) and its mipmaps take,
+apart, by timestamp queries. Over 1 ms a frame together at 90 Hz, draw the mipmaps of only the
+changed area first. Space's own frame took 0.6 ms of CPU at one to three panels.
+
 ## Steps
 
 3. **Controllers in the shared vocabulary.** Controller poses and buttons, which are
