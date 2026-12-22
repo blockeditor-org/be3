@@ -68,11 +68,6 @@ a restart keeping view state.
 4. **Looks on e-paper.** Each with a painting under the E-paper theme:
    - No line is drawn between the side pane and the editor pane: the workspace dock's splitter
      (`dock.splitter.joined:…/workspace`) is there but invisible. Check it under the root first.
-   - The canvas's mode bar (prototyping, vector, raster; `ModeBar` in
-     be-app-infinite-canvas's `mode.rs`) puts its buttons in a `List` with no spacing, so they
-     touch, unlike the tool bar's.
-   - The empty canvas's hint (`Hint` in be-app-infinite-canvas's `overlay.rs`) has no backing,
-     so the dot grid runs through its letters.
    - The files pane shows its rows' icon colours (`icon_color`, as `TextColor::Custom`, in
      be-app-file-tree's `icons.rs` and `ui.rs`) under the E-paper theme too: orange My files,
      pink text, yellow canvas. The E-paper theme shows them as plain text colour.
