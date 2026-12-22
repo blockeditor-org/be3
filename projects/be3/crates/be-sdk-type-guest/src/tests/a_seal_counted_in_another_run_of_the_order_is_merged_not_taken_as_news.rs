@@ -17,21 +17,17 @@ fn a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news() {
     assert_eq!(count(&sim.head_content()), 1);
     let on = sim.head.expect("sealed");
 
-    sim.stalled = true;
+    // On its way to the server, which starts a run over only while nothing it numbered is unsealed.
+    sim.stalled_submits = true;
     sim.operate(0, 1, Counter::add(5));
     sim.settle();
 
-    // Another run of the order on the same commit sealed this, through the same number.
+    // Another run of the order on the same commit sealed this, through the number the edit gets.
     sim.quiet = true;
     let mut other = sim.head_content();
     other.apply(&Counter::add(100));
     let elsewhere = sim.publish_elsewhere(&other);
-    let through = sim.journal.as_ref().map_or(0, |journal| {
-        journal
-            .entries
-            .last()
-            .map_or(journal.base.sequence, |entry| entry.sequence)
-    });
+    let through = sim.order.sequence + 1;
     let stored = sim.commits.get_mut(&elsewhere).expect("stored");
     assert_eq!(stored.parents, [on]);
     stored.sealed_through = Some((through, 1));

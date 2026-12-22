@@ -416,14 +416,18 @@ arrives.
   a head still says so once the server thinned the seals below it, one commit a minute kept. A
   merge starts from the nearest commit of one side that the other holds all of
   (`CommitStore::common_ancestor`): one in its history; a seal, when the other side holds as much
-  of the order and what the seal goes on from; or a merge of commits it holds. A cut history of
-  the block's head also holds the commit the server last took from this device (`left_head`).
+  of the order and what the seal goes on from; or a session's merge of commits it holds, which
+  adds nothing to them. A seal that keeps a stash has two parents too, and holds the entries it
+  sealed besides, and a repository's merge holds how someone resolved it: neither is held for
+  its parents' sake. A cut history of the block's head also holds the commit the server last
+  took from this device (`left_head`).
   What a device numbered offline counts only on the commit it was numbered on
   (`sealed_offline_on`), and a seal of the server's order counts for a journal or a made-up
   session only through the entries the server numbered there: this device's own entry of a later
   number is another one. Before a merge, a holder stashes the server's order it holds past its
   last seal by itself, marked as a seal is (`stash_ordered`), and asks how the head relates to
-  that. (be-block-commit's `a_merge_starts_from_the_most_of_the_order_both_sides_hold` and
+  that. (be-block-commit's `a_merge_starts_from_the_most_of_the_order_both_sides_hold`,
+  `a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is` and
   `seals_of_one_number_on_different_commits_hold_different_content`, be-host-stack's
   `a_block_opened_before_the_outbox_drained_counts_each_edit_once`.)
 - **A journal that does not open.** This device's journal may hold edits nothing else does, so

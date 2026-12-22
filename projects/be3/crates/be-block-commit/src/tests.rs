@@ -23,6 +23,8 @@ mod walks_tell_a_thinned_gap_from_a_root;
 
 mod a_history_says_what_it_holds_of_the_order_though_its_seals_were_thinned;
 mod a_merge_starts_from_the_most_of_the_order_both_sides_hold;
+mod a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is;
+mod a_snapshot_that_resolved_a_merge_is_held_by_no_other_merge_of_the_same;
 mod seals_of_one_number_on_different_commits_hold_different_content;
 mod two_devices_that_merged_one_head_meet_at_the_merge;
 
@@ -60,9 +62,20 @@ fn commit(
         .unwrap()
 }
 
-/// A commit on `parents` holding the server's order through `sequence`.
+/// A commit on `parents` holding the server's order through `sequence`, keeping any parent past
+/// the first as a session's seal does a stash.
 fn sealed(store: &CommitStore<MemoryStore>, sequence: u64, parents: &[CommitId]) -> CommitId {
-    let text = format!("the order through {sequence}");
+    sealed_by(store, sequence, None, parents)
+}
+
+/// `sealed`, in the order the device of `offline` numbered, if any.
+fn sealed_by(
+    store: &CommitStore<MemoryStore>,
+    sequence: u64,
+    offline: Option<u64>,
+    parents: &[CommitId],
+) -> CommitId {
+    let text = format!("the order through {sequence}, {offline:?}");
     let manifest = store
         .vault()
         .write(KEY, CONTENT, be_block_store::Part::from(text.as_bytes()))
@@ -70,9 +83,12 @@ fn sealed(store: &CommitStore<MemoryStore>, sequence: u64, parents: &[CommitId])
     let mut commit =
         Commit::new(manifest, AUTHOR, 1_000).with_sealed_through(Some(SealedThrough {
             sequence,
-            offline: None,
+            offline,
             restarts: 0,
         }));
+    if parents.len() > 1 {
+        commit = commit.with_kind(CommitKind::Merge);
+    }
     commit.parents = parents.to_vec();
     store.put(KEY, &commit).unwrap()
 }

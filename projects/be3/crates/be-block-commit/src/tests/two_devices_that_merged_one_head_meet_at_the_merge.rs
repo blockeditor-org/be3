@@ -9,7 +9,7 @@ fn two_devices_that_merged_one_head_meet_at_the_merge() {
     let elsewhere = commit(&store, "elsewhere\n", 2_000, Some(base));
     let merge = |seal: CommitId, time| {
         let manifest = store.get(seal).unwrap().manifest;
-        let mut merge = Commit::new(manifest, AUTHOR, time);
+        let mut merge = Commit::new(manifest, AUTHOR, time).with_kind(CommitKind::Merge);
         merge.parents = vec![elsewhere, seal];
         store.put(KEY, &merge).unwrap()
     };

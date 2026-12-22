@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use be_block_store::{ObjectStore, Part, StoreError, Vault};
 use uuid::Uuid;
 
-use crate::{Commit, CommitId, Ordered, SealedThrough};
+use crate::{Commit, CommitId, CommitKind, Ordered, SealedThrough};
 
 /// Walks the commit DAG tolerating pruned history: a missing commit truncates a chain instead
 /// of breaking it, so `first_parent_chain`, `ancestry` and `common_ancestor` keep working after
@@ -334,8 +334,10 @@ impl<S: ObjectStore> CommitStore<S> {
     /// history; or, for a seal of the server's order, when it holds as much of that order and what
     /// the seal goes on from (`Commit::ordered`); or, for a merge, when it holds all it merged. So
     /// two devices that sealed one order, or merged one head into it, meet though neither has the
-    /// other's commits, and so do histories the server thinned. Each side's nearest such commit
-    /// is a base: the one whose history holds more of the order is it, or of two that hold as
+    /// other's commits, and so do histories the server thinned. Only a merge a session made
+    /// (`CommitKind::Merge`) adds nothing to what it merged: a seal that keeps a stash holds the
+    /// entries it sealed, and a repository's merge how someone resolved it. The base is the one
+    /// of them, of either side, whose history holds the most of the order, or of two that hold as
     /// much, `ours`'s.
     ///
     /// `left` is the newest commit of `ours`'s history that `theirs`, a later head of the same
@@ -385,6 +387,9 @@ impl<S: ObjectStore> CommitStore<S> {
             history.cut |= commit.is_none();
             let ordered = commit.as_ref().and_then(|commit| commit.ordered);
             let sealed = commit.as_ref().and_then(|commit| commit.sealed());
+            let merge = commit.as_ref().is_some_and(|commit| {
+                commit.kind == CommitKind::Merge && commit.sealed_through.is_none()
+            });
             let parents = commit.map(|commit| commit.parents).unwrap_or_default();
             let order = ordered.map(|ordered| ordered.count());
             history.order = history.order.max(order);
@@ -398,6 +403,7 @@ impl<S: ObjectStore> CommitStore<S> {
                     depth,
                     order,
                     sealed,
+                    merge,
                     parents,
                 },
             );
@@ -426,6 +432,8 @@ struct Reached {
     order: Option<(u64, u64)>,
     /// What it holds of that order itself, for a seal of it.
     sealed: Option<Ordered>,
+    /// Whether it holds what its parents do and nothing else.
+    merge: bool,
     /// None too for a commit the store lacks.
     parents: Vec<CommitId>,
 }
@@ -435,7 +443,8 @@ impl History {
         self.commits.contains_key(&commit) || self.below.contains(&commit)
     }
 
-    /// The commit nearest this history's head that `other` holds all of (`common_ancestor`).
+    /// Of the commits `other` holds all of that no other such commit goes on from, the one that
+    /// holds the most of the order, then the nearest this history's head (`common_ancestor`).
     fn nearest_in(&self, other: &History) -> Option<CommitId> {
         let mut held: HashSet<CommitId> = self
             .commits
@@ -455,7 +464,7 @@ impl History {
                 .commits
                 .iter()
                 .filter(|(id, reached)| {
-                    reached.parents.len() > 1
+                    reached.merge
                         && !held.contains(id)
                         && reached.parents.iter().all(|parent| held.contains(parent))
                 })
@@ -466,8 +475,21 @@ impl History {
             }
             held.extend(merges);
         }
+        let mut below = HashSet::new();
+        let mut queue: Vec<CommitId> = held.iter().copied().collect();
+        while let Some(id) = queue.pop() {
+            for parent in &self.commits[&id].parents {
+                if below.insert(*parent) {
+                    queue.push(*parent);
+                }
+            }
+        }
         held.into_iter()
-            .min_by_key(|id| (self.commits[id].depth, *id))
+            .filter(|id| !below.contains(id))
+            .min_by_key(|id| {
+                let reached = &self.commits[id];
+                (std::cmp::Reverse(reached.order), reached.depth, *id)
+            })
     }
 }
 

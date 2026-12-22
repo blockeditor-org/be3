@@ -139,6 +139,8 @@ mod a_restart_on_a_seal_the_order_moved_past_keeps_what_came_after;
 mod a_restart_replayed_on_a_journal_from_an_earlier_seal_carries_alike;
 mod a_restart_that_removes_the_dragged_item_ends_it;
 mod a_restart_waits_for_the_holder_to_be_alone_below_the_ceiling;
+mod a_seal_answered_as_the_session_ended_takes_none_of_this_devices_edits;
+mod a_seal_answered_before_the_host_noted_the_session_ended_takes_none_of_this_devices_edits;
 mod a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news;
 mod a_seal_mid_drag_leaves_the_drag_out_of_the_commit;
 mod a_seal_rejected_after_edits_journaled_during_it_merges_and_publishes_them_once;
@@ -651,6 +653,12 @@ struct Sim<C: LiveEdit + Clone + Default> {
     load_stalled: bool,
     /// How often each device's replica asked the host to resume its session.
     resumed: Vec<usize>,
+    /// What the host answers a resumed session with is on its way until `unstall`.
+    stalled_resumes: bool,
+    held_resumes: Vec<(usize, Reply<Result<Resume, String>>, Resume)>,
+    /// The next resume is answered by a host yet to note that the session ended, though it
+    /// numbers submissions offline already.
+    end_unnoted: bool,
     /// Submissions wait until `unstall`.
     stalled_submits: bool,
     /// Holds the submissions of this device alone, as `stalled_submits` holds every device's.
@@ -772,6 +780,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             read_stalled: false,
             load_stalled: false,
             resumed: vec![0; devices],
+            stalled_resumes: false,
+            held_resumes: Vec::new(),
+            end_unnoted: false,
             stalled_submits: false,
             stalled_from: None,
             stalled_appends: false,
@@ -1473,6 +1484,21 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     /// As the host answers it (`be_block_session::resume`, then its `sealed_here`): the replica
     /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
     /// `sealed`, in the run after `restarts` restarts.
+    /// How far the entries a device holds are the server's.
+    fn reach(&self) -> u64 {
+        if self.offline_order.is_none() || self.end_unnoted {
+            return u64::MAX;
+        }
+        self.journal.as_ref().map_or(0, |journal| {
+            journal
+                .entries
+                .iter()
+                .take_while(|entry| entry.received.is_some())
+                .last()
+                .map_or(journal.base.sequence, |entry| entry.sequence)
+        })
+    }
+
     fn resume(
         &self,
         local: Option<CommitId>,
@@ -1490,17 +1516,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         }
         let theirs = self.ancestors(remote);
         let Some(local) = local.filter(|local| !theirs.contains(local)) else {
-            let reach = match self.offline_order.is_some() {
-                true => self.journal.as_ref().map_or(0, |journal| {
-                    journal
-                        .entries
-                        .iter()
-                        .take_while(|entry| entry.received.is_some())
-                        .last()
-                        .map_or(journal.base.sequence, |entry| entry.sequence)
-                }),
-                false => u64::MAX,
-            };
+            let reach = self.reach();
             let from = self.goes_on_from(on);
             let seal = theirs
                 .into_iter()
@@ -1723,11 +1739,17 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 reply,
                 parent,
                 content,
-                ..
+                sealed_through,
+                restarts,
             } => {
                 let parts = be_block_store::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 let commit = self.commit(manifest, parent.into_iter().collect());
+                let offline = sealed_through.is_some_and(|through| through > self.reach());
+                if let Some(stored) = self.commits.get_mut(&commit) {
+                    stored.sealed_through = sealed_through.map(|through| (through, restarts));
+                    stored.sealed_offline = offline;
+                }
                 self.to(device, |host| reply.send(host, &Ok(commit)));
             }
             call @ Call::Load { .. } if self.load_stalled => self.held.push((device, call)),
@@ -1868,7 +1890,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             } => {
                 self.resumed[device] += 1;
                 let resume = self.resume(local, on, self.head, (sealed, restarts));
-                self.to(device, |host| reply.send(host, &Ok(resume)));
+                self.end_unnoted = false;
+                match self.stalled_resumes {
+                    true => self.held_resumes.push((device, reply, resume)),
+                    false => self.to(device, |host| reply.send(host, &Ok(resume))),
+                }
             }
             Call::Claim { reply } => {
                 self.to(device, |host| reply.send(host, &()));
@@ -2085,6 +2111,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.load_stalled = false;
         self.stalled_submits = false;
         self.stalled_appends = false;
+        self.stalled_resumes = false;
+        for (device, reply, resume) in std::mem::take(&mut self.held_resumes) {
+            self.to(device, |host| reply.send(host, &Ok(resume)));
+        }
         for (device, call) in std::mem::take(&mut self.held) {
             self.act(device, call);
         }

@@ -1,10 +1,11 @@
-use be_block_commit::{Commit, CommitId, CommitStore};
+use be_block_commit::{Commit, CommitId, CommitKind, CommitStore, SealedThrough};
 use be_block_store::{ChunkerConfig, ContentKey, Keyring, MemoryStore, Vault};
 use uuid::Uuid;
 
 use super::*;
 
 mod replicas_fed_one_order_agree_on_the_holder_at_every_number;
+mod resuming_beside_a_seal_that_keeps_the_same_stash_merges_from_the_lesser;
 mod resuming_only_merges_when_history_actually_diverged;
 mod resuming_past_thinned_history_merges_on_the_head_it_was_on;
 mod the_first_participant_names_the_build_the_session_speaks;
