@@ -173,7 +173,8 @@ values are bytes to the server; the typed collections (`Head`, `Versions`, `Jour
 
 ## The access design
 
-**Not reviewed yet, and not accepted by the user** (step 1): treat it as a proposal.
+**Not reviewed yet** (step 1): treat it as a proposal. The user accepted what it makes worse than
+today, listed below.
 
 What replaces be-block-keys' `access.rs` and the scope, rotation and escrow parts of
 projects/be3/guides/blocks/keys.md. What is not named here (identities, contacts, phrases,
@@ -374,7 +375,7 @@ Each entry of projects/be3/guides/blocks/keys.md, "Accepted limits", with a spac
 "What the server can and cannot do" stands but for the tree and which key is newest: the epoch is in
 the key, and a device refuses one older than it holds.
 
-**Worse than today**, for the user to accept:
+**Worse than today**, all four accepted by the user:
 
 1. **Someone removed, with the server, can rearrange or rename items inside the space they were in**, by
    headers under the old epoch, on devices that have not seen better. They gain nothing to read: the
@@ -437,11 +438,11 @@ Each differs from today, and the user accepted all five.
 The design is written ("The access design", above) by one author and checked by nobody else. Its table
 against projects/be3/guides/blocks/keys.md, "Accepted limits", is that author's own reading.
 
-- Have it reviewed by someone who did not write it, against each of those limits and "What the server
-  can and cannot do". Nothing may get worse than today beyond what it lists.
-- Have the user accept or refuse its four "Worse than today" entries.
+Have it reviewed by someone who did not write it, against each of those limits and "What the server can
+and cannot do". Nothing may get worse than today beyond the four entries under "Worse than today",
+which the user accepted; anything more the review finds is fixed or put to the user.
 
-Done when both have happened and what they change is in the design. Its choices become decision files
+Done when that has happened and what it changes is in the design. Its choices become decision files
 as step 4 builds them, since until then projects/be3/decisions/ describes what is built.
 
 ### 2. Retention and policies as data
