@@ -140,12 +140,16 @@ impl Realloc for Paid<'_, '_, '_> {
         // unsafe(memory)
         let state = unsafe { state_of(self.data) };
         state.reallocating = false;
-        self.stopped = place.is_none();
+        let Some(place) = place else {
+            // Its exception is on its way to the guest, and V8 is asked nothing more meanwhile.
+            self.stopped = true;
+            return Err("the app stopped in cabi_realloc".to_owned());
+        };
         self.view = state.view_in(self.scope);
         place
-            .and_then(|place| place.int32_value(self.scope))
+            .int32_value(self.scope)
             .map(|place| place as u32)
-            .ok_or_else(|| "the app stopped in cabi_realloc".to_owned())
+            .ok_or_else(|| "cabi_realloc answered no pointer".to_owned())
     }
 }
 

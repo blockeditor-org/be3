@@ -110,7 +110,7 @@ pub struct Owed {
 
 impl Owed {
     /// Asks the guest for room for each list and writes the result. The guest may call no import
-    /// meanwhile: its host refuses it.
+    /// this answers meanwhile: its host refuses it.
     pub fn pay(self, guest: &mut impl Realloc) -> Result<(), String> {
         let Self {
             at,

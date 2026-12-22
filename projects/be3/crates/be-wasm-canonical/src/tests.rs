@@ -5,6 +5,7 @@ mod a_handle_is_of_one_type_and_gone_once_taken;
 mod a_pointer_misaligned_or_past_the_memory_traps;
 mod a_result_with_lists_asks_for_the_outer_before_the_inner;
 mod a_result_without_lists_is_written_at_once;
+mod lists_that_add_up_past_a_calls_budget_trap;
 mod only_text_is_lifted_as_a_string_or_a_character;
 mod room_the_guest_misplaces_traps;
 
@@ -13,6 +14,7 @@ mod room_the_guest_misplaces_traps;
 struct Fake {
     memory: Vec<u8>,
     handles: Handles,
+    budget: Budget,
     owed: Option<Owed>,
     room: u32,
     places: Option<u32>,
@@ -25,6 +27,7 @@ impl Fake {
         Self {
             memory: vec![0; size],
             handles: Handles::default(),
+            budget: Budget::default(),
             owed: None,
             room: 32,
             places: None,
@@ -61,6 +64,10 @@ impl Guest for Fake {
 
     fn handles(&mut self) -> &mut Handles {
         &mut self.handles
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
     }
 
     fn host<R>(

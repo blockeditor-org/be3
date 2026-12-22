@@ -17,6 +17,7 @@ use std::task::{Context, Poll, Waker};
 use tables::{HashMap, HashSet};
 
 use settling::Settling;
+use canonical::webgpu::{self as web, names};
 use tables::Table;
 
 pub use settling::Wake;
@@ -209,19 +210,30 @@ impl Surface {
 /// example-gpu-calls); their time counts in the step's. Ending a pass and finishing a bundle are
 /// timed: that is where wgpu validates and encodes everything recorded.
 pub fn only_records(function: &str) -> bool {
-    [
-        "[method]gpu-render-pass-encoder.",
-        "[method]gpu-compute-pass-encoder.",
-        "[method]gpu-render-bundle-encoder.",
-    ]
-    .iter()
-    .find_map(|pass| function.strip_prefix(pass))
-    .is_some_and(|method| !matches!(method, "end" | "finish"))
+    let recorded = function.strip_prefix("[method]").is_some_and(|method| {
+        [
+            web::GpuRenderPassEncoder::NAME,
+            web::GpuComputePassEncoder::NAME,
+            web::GpuRenderBundleEncoder::NAME,
+        ]
+        .iter()
+        .any(|pass| {
+            let method = method.strip_prefix(pass);
+            method.is_some_and(|method| method.starts_with('.'))
+        })
+    });
+    recorded
+        && !matches!(
+            function,
+            names::GPU_RENDER_PASS_ENCODER_END
+                | names::GPU_COMPUTE_PASS_ENCODER_END
+                | names::GPU_RENDER_BUNDLE_ENCODER_FINISH
+        )
 }
 
 /// Whether a gpu import submits work to the queue, which a host times apart.
 pub fn submits(function: &str) -> bool {
-    function == "[method]gpu-queue.submit"
+    function == names::GPU_QUEUE_SUBMIT
 }
 
 impl Gpu {

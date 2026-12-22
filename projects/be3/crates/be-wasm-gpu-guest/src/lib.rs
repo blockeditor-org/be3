@@ -10,6 +10,7 @@ mod convert;
 mod features;
 mod objects;
 mod passes;
+mod pieces;
 
 #[cfg(test)]
 mod tests;

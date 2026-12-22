@@ -96,7 +96,7 @@ tested headless through the simulator and a fake XR session on Linux.
    the simulator again (`BEUI_LAYERS=space` or its successor), with host tests in place of the
    Space host tests removed with be-host's own UI, and projects/be3/guides/beui/space.md says how. Depends
    on: projects/be3/plans/host_as_platform_adapter.md step 23. Its few async gpu calls (adapter and
-   device requests, async pipelines) keep the ticket lowering until
+   device requests, async pipelines) go through `be3:gpu/tickets` until
    projects/be3/plans/deferred/wasi_webgpu_async.md. Crates: a new Space guest crate, be-host,
    be-wasm-root-host.
 

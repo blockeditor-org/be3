@@ -14,7 +14,8 @@
 //!
 //! A host call that must stop the guest (a trap of the canonical ABI's, or a gpu that could not be
 //! opened) leaves why in `State::fatal`: an ordinary function throws, and a fast one, which may not
-//! throw, terminates its isolate, which stops the guest at its next call or loop.
+//! throw, terminates its isolate, which stops the guest at its next call or loop. Until then no
+//! import does anything (`answered`).
 
 use std::ffi::c_void;
 
@@ -147,6 +148,10 @@ fn answered<R: Default>(
     view: View,
     call: impl FnOnce(&mut Guest<'_>) -> Result<R, String>,
 ) -> R {
+    // It stopped in a fast call, which its code runs on from until V8 next looks.
+    if state.fatal.is_some() {
+        return R::default();
+    }
     let result = match state.reallocating {
         true => Err("the app called its host from cabi_realloc".to_owned()),
         false => contained(|| call(&mut Guest::new(&mut *state, view))).flatten(),
