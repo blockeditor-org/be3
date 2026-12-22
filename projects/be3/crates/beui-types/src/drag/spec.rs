@@ -505,6 +505,16 @@ pub struct Carry {
     /// Whether its places are still read with the pointer outside every window
     /// (`reads_outside`).
     pub reads_outside: bool,
+    /// What it is outside this program, for one that can leave it (`leaves_as`).
+    pub clip: Option<Rc<CarriedClip>>,
+}
+
+/// What a carried item is to another program it is carried into: a clip, as on the clipboard,
+/// richest first, and the name it shows on the way.
+#[derive(Clone, PartialEq, Debug)]
+pub struct CarriedClip {
+    pub items: Vec<crate::ClipItem>,
+    pub label: String,
 }
 
 /// What is drawn for a carried item.
@@ -532,6 +542,7 @@ impl Carry {
             window: None,
             scrolls: true,
             reads_outside: false,
+            clip: None,
         }
     }
 
@@ -541,6 +552,16 @@ impl Carry {
     pub fn reads_outside(self) -> Self {
         Self {
             reads_outside: true,
+            ..self
+        }
+    }
+
+    /// Can leave this program: over another it is `items`, shown as `label`. Where nothing
+    /// carries it further (`Board::on_leave`), it is carried here as any other.
+    pub fn leaves_as(self, items: Vec<crate::ClipItem>, label: impl Into<String>) -> Self {
+        let label = label.into();
+        Self {
+            clip: Some(Rc::new(CarriedClip { items, label })),
             ..self
         }
     }
@@ -660,6 +681,9 @@ pub struct DragFrame {
     pub floating: bool,
     /// Entered a chaining `snap_radius`: ask for the places again.
     pub chain: bool,
+    /// What carries it outside this program draws it (`Board::on_leave`): its source and its
+    /// preview draw nothing for it.
+    pub drawn_elsewhere: bool,
 }
 
 impl Default for DragFrame {
@@ -669,6 +693,7 @@ impl Default for DragFrame {
             chosen: None,
             floating: true,
             chain: false,
+            drawn_elsewhere: false,
         }
     }
 }
@@ -723,6 +748,7 @@ pub fn evaluate<D: Clone>(
                 chosen: found.chosen,
                 floating: found.floating,
                 chain: found.chain,
+                drawn_elsewhere: false,
             },
             made: matches!(found.drop, Some(Dropped::Made(_))),
             drop: found.drop.map(Dropped::owned),
@@ -733,6 +759,7 @@ pub fn evaluate<D: Clone>(
                 chosen: None,
                 floating: true,
                 chain: false,
+                drawn_elsewhere: false,
             },
             drop: None,
             made: false,

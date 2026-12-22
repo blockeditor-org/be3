@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
-use beui_view::drag::{CarryId, DragFrame};
+use beui_view::drag::{CarriedClip, CarryId, DragFrame};
 use beui_view::drag::{DragPoint, Driver, EdgeScroller, Order, Space};
 use beui_view::reactive::{Get, NodeId, OwnedSignal, OwnedTrigger, tree_local};
 
@@ -35,6 +35,17 @@ type Watches = Rc<RefCell<HashMap<TypeId, HashMap<u64, Watch>>>>;
 /// the pointer whose carry scrolls it (only that one moves or stops it).
 type Scrolling = (u64, Vec2, Rc<dyn Fn(Option<Vec2>)>, PointerId);
 
+/// A carry lifted that can leave this program (`Carry::leaves_as`), as `Board::on_leave` hears
+/// it: what it is outside, where it was lifted, and its item relative to that point.
+pub struct Leaving {
+    pub id: CarryId,
+    pub clip: Rc<CarriedClip>,
+    pub point: DragPoint,
+    pub item: Rect,
+}
+
+type OnLeave = Rc<dyn Fn(Leaving) -> bool>;
+
 pub struct Board {
     space: Rc<dyn Space>,
     orders: RefCell<HashMap<NodeId, (Vec<usize>, WindowId)>>,
@@ -54,6 +65,7 @@ pub struct Board {
     /// an id of its own: a lift or put-down wakes only those whose payload equals its own.
     watches: Watches,
     next_watch: Cell<u64>,
+    leave: RefCell<Option<OnLeave>>,
     /// Readers of every carried payload of a type (`carried`), by the type.
     kinds: RefCell<HashMap<TypeId, OwnedTrigger>>,
     /// The frame each carry shows.
@@ -77,6 +89,7 @@ impl Board {
             lifted: RefCell::default(),
             watches: Rc::default(),
             next_watch: Cell::default(),
+            leave: RefCell::default(),
             kinds: RefCell::default(),
             shown: OwnedSignal::new(Vec::new()),
             said: OwnedSignal::new(None),
@@ -121,6 +134,14 @@ impl Board {
     /// Whether anything is carried.
     pub fn carrying(&self) -> bool {
         self.placing()
+    }
+
+    /// Offers each carry a pointer lifts that can leave this program to `leave`, which answers
+    /// whether it carries it from there on: then it is drawn out there
+    /// (`DragFrame::drawn_elsewhere`), and `PointerId::Relayed`'s points and release are what
+    /// move it and put it down here, not the pointer that lifted it.
+    pub fn on_leave(&self, leave: impl Fn(Leaving) -> bool + 'static) {
+        *self.leave.borrow_mut() = Some(Rc::new(leave));
     }
 
     pub fn set_outside(&self, outside: bool) {

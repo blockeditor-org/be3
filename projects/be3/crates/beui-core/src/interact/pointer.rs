@@ -71,7 +71,7 @@ impl Pointers {
                     session.pos - session.shift,
                     session.origin - session.shift,
                 )),
-                PointerId::Mouse | PointerId::Pen | PointerId::Keyboard | PointerId::Relayed => {
+                PointerId::Mouse | PointerId::Pen | PointerId::Keyboard | PointerId::Relayed | PointerId::Arriving => {
                     None
                 }
             })
@@ -151,7 +151,7 @@ impl Kind {
 
     fn of(pointer: PointerId) -> Kind {
         match pointer {
-            PointerId::Mouse | PointerId::Pen | PointerId::Keyboard | PointerId::Relayed => {
+            PointerId::Mouse | PointerId::Pen | PointerId::Keyboard | PointerId::Relayed | PointerId::Arriving => {
                 Kind::MOUSE
             }
             PointerId::Touch(_) => Kind::FINGER,

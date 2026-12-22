@@ -57,6 +57,8 @@ pub(crate) struct Placing {
     aimed: Option<(CandidateId, String)>,
     /// The pointer that lifted it: only it moves and releases the carry.
     pub(crate) pointer: PointerId,
+    /// Whether what carries it outside this program draws it (`Board::on_leave`).
+    drawn_elsewhere: bool,
 }
 
 fn closest_of(specs: &[(u64, DragSpec<Placed>)]) -> DragSpec<Placed> {
@@ -130,6 +132,11 @@ impl Board {
         }
         let id = CarryId(self.next.get());
         self.next.set(id.0 + 1);
+        let drawn_elsewhere = self.leaves(id, &carry, point);
+        let point = match drawn_elsewhere {
+            true => point.by(PointerId::Relayed),
+            false => point,
+        };
         let payload = Rc::clone(&carry.payload);
         self.lifting.set(Some(carry.item.unwrap_or(point.item)));
         let busy: Vec<u64> = self
@@ -172,6 +179,7 @@ impl Board {
             velocity: Velocity::new(now(), point.pos),
             last: None,
             aimed: None,
+            drawn_elsewhere,
         });
         self.lifted.borrow_mut().push((id, Rc::clone(&payload)));
         self.wake(&payload);
@@ -187,6 +195,23 @@ impl Board {
             },
         );
         Some(id)
+    }
+
+    /// Whether what `on_leave` set takes `carry` further than this program. The keyboard's
+    /// stays: a clip goes between programs by cutting and pasting there.
+    fn leaves(&self, id: CarryId, carry: &Carry, point: DragPoint) -> bool {
+        let leave = self.leave.borrow().clone();
+        let (Some(leave), Some(clip)) = (leave, carry.clip.clone()) else {
+            return false;
+        };
+        point.pointer != PointerId::Keyboard
+            && self.lifts(PointerId::Relayed)
+            && leave(super::Leaving {
+                id,
+                clip,
+                point,
+                item: carry.item.unwrap_or(point.item),
+            })
     }
 
     /// Whether `pointer` may lift a carry: it holds none.
@@ -634,7 +659,10 @@ impl Board {
                 &placing.frame,
             );
             let made = evaluated.made;
-            placing.frame = evaluated.frame;
+            placing.frame = DragFrame {
+                drawn_elsewhere: placing.drawn_elsewhere,
+                ..evaluated.frame
+            };
             placing.chosen = evaluated.drop;
             let now = placing
                 .chosen

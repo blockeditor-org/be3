@@ -141,7 +141,7 @@ pub trait Driver {
     fn lift(&self, carry: Carry, point: DragPoint) -> Option<CarryId>;
     /// Puts `carry` down without dropping it, if it is still carried: its source is gone.
     fn put_down(&self, carry: CarryId);
-    /// Whether `carry` is still carried; tracked.
+    /// Whether `carry` is still carried.
     fn holds(&self, carry: CarryId) -> bool;
     /// The frame `carry` shows, while it is carried; tracked.
     fn frame(&self, carry: CarryId) -> Option<DragFrame>;
