@@ -33,7 +33,7 @@ pub fn MenuTrigger(
         triggered,
         ..
     } = MenuRoot::of("MenuTrigger");
-    triggered.add(());
+    triggered.add();
     let disabled = create_memo(move || disabled.get());
     let mut trigger_node = view! {
         <PopupTrigger

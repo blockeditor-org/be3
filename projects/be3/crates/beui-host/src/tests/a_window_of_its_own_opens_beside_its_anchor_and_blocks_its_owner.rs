@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while_locked() {
+fn a_window_of_its_own_opens_beside_its_anchor_and_blocks_its_owner() {
     let _root = crate::reactive::RootScope::new();
     let window = WindowId::next();
     let anchor = Rect::from_min_size(pos2(300.0, 100.0), vec2(80.0, 20.0));
@@ -10,7 +10,6 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
     let owned = create_signal(None::<NodeId>);
     let owner_pressed = create_signal(0_u32);
     let dismissed = create_signal(0_u32);
-    let locked = create_signal(false);
     let document = build_node(move || {
         let held = NodeRef::new();
         let press = beui::styled::Press::new()
@@ -37,9 +36,6 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
                         <Frame />
                     </Backdrop>
                 </Window>
-                <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
-                    <Frame />
-                </Modal>
             </List>
         }
     });
@@ -74,15 +70,5 @@ fn a_window_of_its_own_opens_beside_its_anchor_blocks_its_owner_and_closes_while
         (owner_pressed.get_untracked(), dismissed.get_untracked()),
         (0, 1),
         "a press on its owner, in another window, is shut out and asks it to close"
-    );
-
-    locked.set(true);
-    harness.frame(Vec::new());
-    harness.frame(Vec::new());
-    assert!(
-        harness
-            .take_window_requests()
-            .contains(&WindowRequest::Close(window)),
-        "while locked, the window of its own closes"
     );
 }

@@ -2,8 +2,7 @@ use super::*;
 use beui::WindowHandle;
 use beui::unstyled::WindowAnchor;
 
-/// A window of its own that blocks its owner dims the owner in the owner's window, where the
-/// lock screen would also be, and leaves the rest of that window bright.
+/// A window of its own that blocks its owner dims the owner in the owner's window and leaves the rest of that window bright.
 #[test]
 fn a_window_of_its_own_that_blocks_dims_its_owner_in_the_owners_window() {
     let _root = RootScope::new();

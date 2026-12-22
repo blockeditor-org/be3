@@ -16,8 +16,8 @@ use beui_view::types::window::{
 };
 use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
 use beui_view::window::{
-    WindowHandle, clear_window, forget_window, locked as window_locked, opens_windows,
-    placed_windows, provide_window, use_window, window_origin,
+    WindowHandle, clear_window, forget_window, opens_windows, placed_windows, provide_window,
+    use_window, window_origin,
 };
 
 use crate::layer_policy::LayerPolicy;
@@ -318,16 +318,7 @@ pub fn Window(
             }
         },
     );
-    // A dialog's window of its own (one that points at an anchor or blocks its owner) is not
-    // under the lock layer of its owner's window, so it closes while the document is locked.
-    // Other windows of their own (a dock's) are the host's to keep under its lock.
-    let locked = window_locked();
-    let opened = open.clone();
-    let blocking = blocks;
-    let shows = create_memo(move || {
-        let dialog = anchor.get().is_some() || blocking.get();
-        opened.get() && !(hosted.get() && dialog && locked.get())
-    });
+    let shows = create_memo(move || open.get());
     // A dialog's window of its own shows only its card, so it clears to nothing rather than to
     // the colour of the window it is opened from, which a window with no `Root` of its own takes:
     // a host backs a view with the colour it clears to (`FrameReport::backdrop`).
@@ -367,9 +358,7 @@ pub fn Window(
             level: match (fullscreen.get(), leveled.get()) {
                 (true, _) => WindowLevel::Fullscreen,
                 (false, LayerLevel::Normal) => WindowLevel::Normal,
-                (false, LayerLevel::Raised | LayerLevel::Top | LayerLevel::Lock) => {
-                    WindowLevel::Above
-                }
+                (false, LayerLevel::Raised | LayerLevel::Top) => WindowLevel::Above,
             },
             fit: fit.get(),
             on_report: heard,

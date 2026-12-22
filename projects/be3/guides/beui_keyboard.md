@@ -121,8 +121,7 @@ outside it from the path, so shortcuts outside a dialog don't hear keys typed
 in it; host and window still do. A program (a forwarding catcher with the
 focus: an app's view, a Wayland window) is the target and takes every key that
 reaches it, so only host and window capture listeners hear its keys; with
-`inhibits_shortcuts` it cuts the window too. The lock screen cuts host and
-window for everything but media keys.
+`inhibits_shortcuts` it cuts the window too.
 
 A key command is an action registered under an `action_scope`: it runs after the
 focused control declines the key, and `.capture()` makes it run before the focused

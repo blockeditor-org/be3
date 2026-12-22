@@ -632,35 +632,20 @@ impl Document {
         }
         let layers = self.layers();
         let keyboard = layers.keyboard();
-        match new_focus {
-            Some(new) => {
-                if self
-                    .layer_of(&layers, new)
-                    .is_some_and(|layer| layer < keyboard)
-                {
-                    if !layers.locked() {
-                        self.input.focus_wanted = Some(new);
-                        self.input.focus_dirty = true;
-                    }
-                    return;
-                }
-                if let Some(redirect) = self.blocked_focus_redirect(&layers, new) {
-                    if redirect.is_some() && redirect != self.input.focused {
-                        self.update_focus(redirect);
-                    }
-                    return;
-                }
+        if let Some(new) = new_focus {
+            if self
+                .layer_of(&layers, new)
+                .is_some_and(|layer| layer < keyboard)
+            {
+                self.input.focus_wanted = Some(new);
+                self.input.focus_dirty = true;
+                return;
             }
-            None => {
-                let held = layers.locked()
-                    && self.input.focused.is_some_and(|old| {
-                        self.layer_of(&layers, old)
-                            .is_some_and(|layer| layers.within(layer, keyboard))
-                            && self.focus_valid(old)
-                    });
-                if held {
-                    return;
+            if let Some(redirect) = self.blocked_focus_redirect(&layers, new) {
+                if redirect.is_some() && redirect != self.input.focused {
+                    self.update_focus(redirect);
                 }
+                return;
             }
         }
         if new_focus.is_some() {

@@ -103,11 +103,9 @@ impl LayerStack {
             let (policy, dismissable) = match owner {
                 Some(owner) => {
                     let spec = owner.spec;
-                    let locks = spec.level.get_untracked() == LayerLevel::Lock
-                        && spec.policy.get_untracked() == LayerPolicy::BlocksAll;
                     (
                         spec.policy.get_untracked(),
-                        spec.dismissable.get_untracked() && !spec.on_dismiss.is_empty() && !locks,
+                        spec.dismissable.get_untracked() && !spec.on_dismiss.is_empty(),
                     )
                 }
                 // A layer no policy owns (a tooltip, a drag preview, a window) closes on
