@@ -1,45 +1,7 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
-
 use be_block_content::Part;
-use be_block_store::{ObjectStore, StoreError};
-use be_lib_parts::Hash;
 use be_type_text::TextContent;
 
 use super::*;
-
-/// A store that counts the objects looked for or read.
-#[derive(Clone, Default)]
-struct Counting {
-    inner: MemoryStore,
-    looked: Arc<AtomicUsize>,
-}
-
-impl ObjectStore for Counting {
-    fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError> {
-        self.inner.put(bytes)
-    }
-
-    fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, StoreError> {
-        self.looked.fetch_add(1, Ordering::Relaxed);
-        self.inner.get(hash)
-    }
-
-    fn has(&self, hash: Hash) -> Result<bool, StoreError> {
-        self.looked.fetch_add(1, Ordering::Relaxed);
-        self.inner.has(hash)
-    }
-
-    fn remove(&self, hash: Hash) -> Result<(), StoreError> {
-        self.inner.remove(hash)
-    }
-
-    fn identity(&self) -> Option<Vec<u8>> {
-        self.inner.identity()
-    }
-}
 
 /// What a part writer sealed is named by the newest commit, so a collection finds it there: it
 /// reads no more of a block with a long history than of one with a short one, though the commit
@@ -94,9 +56,9 @@ async fn a_collection_costs_the_same_however_long_the_blocks_history_is() {
         drop(written);
         assert!(owner.commits().vault().unnamed_count() > 0);
         owner.read_whole(block, previous);
-        let before = store.looked.load(Ordering::Relaxed);
+        let before = store.looked();
         assert_eq!(owner.collect_unnamed(&Default::default()).unwrap(), 0);
-        looked.push(store.looked.load(Ordering::Relaxed) - before);
+        looked.push(store.looked() - before);
         assert_eq!(owner.commits().vault().unnamed_count(), 0, "found named");
     }
     assert_eq!(looked[0], looked[1], "objects looked for or read");

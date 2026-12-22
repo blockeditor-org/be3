@@ -1,7 +1,13 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use be_block_content::{BlockContent, ContentError, Signer};
 use be_block_graph::BlockParent;
 use be_block_protocol::Listing;
-use be_block_store::{ChunkerConfig, MemoryStore};
+use be_block_store::{ChunkerConfig, MemoryStore, ObjectStore, StoreError};
+use be_lib_parts::Hash;
 use be_server::Running;
 use uuid::Uuid;
 
@@ -141,6 +147,7 @@ mod a_device_shown_an_administrator_not_yet_demoted_seals_them_no_new_escrow_key
 mod a_device_that_knows_a_head_only_from_its_summary_saves_on_it_offline;
 mod a_device_that_read_fewer_key_changes_never_rolls_a_contact_back;
 mod a_device_that_starts_offline_reads_and_lists_what_it_saved;
+mod a_drain_costs_the_same_however_long_the_blocks_history_is;
 mod a_file_added_to_a_shared_folder_opens_and_saves_for_who_it_was_shared_with;
 mod a_folder_listed_again_answers_offline_as_of_the_newer_listing;
 mod a_folder_of_blocks_with_large_metadata_reads_in_answers_that_fit_a_frame;
@@ -326,6 +333,7 @@ mod an_edit_made_offline_across_a_demotion_is_sealed_again_under_a_key_the_demot
 mod an_edit_made_offline_across_a_removal_is_sealed_again_under_a_key_the_removed_never_get;
 mod an_edit_made_offline_by_an_author_demoted_since_stays_set_aside;
 mod an_edit_made_offline_under_a_made_up_key_is_sealed_again_under_a_key_bob_never_gets;
+mod an_edit_the_server_kept_unanswered_settles_below_the_head_while_one_beside_it_waits;
 mod an_edit_the_server_kept_without_answering_settles_once_another_device_builds_on_it;
 mod an_edit_whose_log_stays_withheld_after_a_lost_revocation_is_set_aside_after_some_drains;
 mod an_editor_rotates_a_workspace_a_reader_was_taken_off;
@@ -557,23 +565,23 @@ impl Harness {
         .refs(refs.clone())
     }
 
-    async fn device(
+    async fn device<S: ObjectStore + Clone>(
         &self,
         like: &Peer<MemoryStore>,
         refs: &refs::RefsDb,
-        store: &MemoryStore,
-    ) -> Peer<MemoryStore> {
+        store: &S,
+    ) -> Peer<S> {
         Peer::connect(self.config(like, refs), store.clone())
             .await
             .unwrap()
     }
 
-    fn offline(
+    fn offline<S: ObjectStore + Clone>(
         &self,
         like: &Peer<MemoryStore>,
         refs: &refs::RefsDb,
-        store: &MemoryStore,
-    ) -> Peer<MemoryStore> {
+        store: &S,
+    ) -> Peer<S> {
         Peer::cached(self.config(like, refs), like.account(), store.clone()).unwrap()
     }
 
@@ -590,7 +598,7 @@ impl Harness {
             .0
     }
 
-    async fn reconnect(&self, peer: &Peer<MemoryStore>, token: String) {
+    async fn reconnect<S: ObjectStore>(&self, peer: &Peer<S>, token: String) {
         self.reconnect_on(peer, token, &Clock::real()).await;
     }
 
@@ -601,7 +609,7 @@ impl Harness {
             .await;
     }
 
-    async fn reconnect_on(&self, peer: &Peer<MemoryStore>, token: String, clock: &Clock) {
+    async fn reconnect_on<S: ObjectStore>(&self, peer: &Peer<S>, token: String, clock: &Clock) {
         let (connection, signed_in) =
             Connection::connect(&self.url, clock, &Credentials::Token(token))
                 .await
@@ -751,6 +759,43 @@ async fn import_one(
     peer.upload_import(queued, |_, imported| answers.push(imported))
         .await;
     answers
+}
+
+/// A store that counts the objects looked for or read.
+#[derive(Clone, Default)]
+struct Counting {
+    inner: MemoryStore,
+    looked: Arc<AtomicUsize>,
+}
+
+impl ObjectStore for Counting {
+    fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError> {
+        self.inner.put(bytes)
+    }
+
+    fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, StoreError> {
+        self.looked.fetch_add(1, Ordering::Relaxed);
+        self.inner.get(hash)
+    }
+
+    fn has(&self, hash: Hash) -> Result<bool, StoreError> {
+        self.looked.fetch_add(1, Ordering::Relaxed);
+        self.inner.has(hash)
+    }
+
+    fn remove(&self, hash: Hash) -> Result<(), StoreError> {
+        self.inner.remove(hash)
+    }
+
+    fn identity(&self) -> Option<Vec<u8>> {
+        self.inner.identity()
+    }
+}
+
+impl Counting {
+    fn looked(&self) -> usize {
+        self.looked.load(Ordering::Relaxed)
+    }
 }
 
 async fn text(peer: &Peer<MemoryStore>, block: Uuid) -> String {
