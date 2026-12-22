@@ -358,9 +358,13 @@ the web platform not to let the browser run its own copy, cut and select-all
 (projects/be3/guides/beui/platforms.md, Clipboard and paste).
 
 `ImeArea::keyboard` says whether to show an on-screen keyboard.
-`Keyboard::Held` is a focusable with `keyboard=SoftKeyboard::OnPress` focused
-after a finger or pen press: hardware keys work at once, but the on-screen
-keyboard waits for a tap or a non-media key. Otherwise it is
+`Keyboard::Held` is a focusable with `keyboard=SoftKeyboard::OnPress` (a field's
+`keyboard_on_focus=false`) that took the focus after a finger or pen press
+elsewhere, or before any press or key: hardware keys work at once, but the on-screen keyboard waits for a tap or a
+non-media key. A field that takes the focus as its view opens, over what the
+person came for, is one: a search over a list, the files' filter, an opened
+document's text. One the person asked to type in (a rename, a dialog's first
+field) is not. Otherwise it is
 `Keyboard::Shown { asks }`, where `asks` counts taps on the focused field so a
 tap reopens a keyboard the person closed. The web refocuses its hidden
 textarea within the press, since browsers open a keyboard only during a

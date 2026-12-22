@@ -221,7 +221,6 @@ where
                         highlight_first=false
                         on_choose={move |key: u64| confirm(state, key)}
                         focused={create_memo(move || shown.get() && focused.is_selected(&Focus::Search))}
-                        keyboard_on_focus=false
                         on_focus_change={move |has_focus: bool| blur(state, has_focus)}
                         placeholder={search_placeholder}
                         style={search_style}
