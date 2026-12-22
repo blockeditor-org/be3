@@ -14,12 +14,12 @@ use std::{
 };
 
 /// A host's frame clock, shared by every instance it is handed to. Clones are the same clock,
-/// and so is one handed to an instance of a staged app (`owned_by`), whose sleeps are counted
+/// and so is one handed to an instance of an app (`owned_by`), whose sleeps are counted
 /// as that app's (`pending_of`).
 #[derive(Clone)]
 pub struct Clock {
     shared: Arc<Shared>,
-    /// The staged app whose sleeps those set through it are, if any (`owned_by`).
+    /// The app whose sleeps those set through it are, if any (`owned_by`).
     owner: Option<Arc<str>>,
 }
 
@@ -64,7 +64,7 @@ struct Timers {
 
 struct Due {
     at: u64,
-    /// The staged app that set it, if any (`Clock::owned_by`).
+    /// The app that set it, if any (`Clock::owned_by`).
     owner: Option<Arc<str>>,
     order: u64,
     fire: Box<dyn FnOnce() + Send>,
@@ -209,7 +209,7 @@ impl Clock {
         }
     }
 
-    /// The same clock, handed to an instance of the staged app `owner`: the sleeps set through
+    /// The same clock, handed to an instance of the app `owner`: the sleeps set through
     /// it are that app's (`pending_of`).
     pub fn owned_by(&self, owner: &str) -> Self {
         Self {
@@ -224,7 +224,7 @@ impl Clock {
         self.pending_where(|_| true)
     }
 
-    /// When each sleep the instances of the staged app `owner` set falls due, soonest first, as
+    /// When each sleep the instances of the app `owner` set falls due, soonest first, as
     /// `pending`: what that app has next to do on the clock.
     pub fn pending_of(&self, owner: &str) -> Vec<Instant> {
         self.pending_where(|due| due.owner.as_deref() == Some(owner))
