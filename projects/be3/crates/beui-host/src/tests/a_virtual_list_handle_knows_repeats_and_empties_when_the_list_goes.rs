@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn a_virtual_list_handle_knows_repeats_and_empties_when_the_list_goes() {
@@ -12,7 +11,7 @@ fn a_virtual_list_handle_knows_repeats_and_empties_when_the_list_goes() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll style={plain_scroll()}>
+                    <PlainScroll>
                         <Show value={shown}>
                             <VirtualList
                                 value={vec![0_usize, 1, 0]}
@@ -22,7 +21,7 @@ fn a_virtual_list_handle_knows_repeats_and_empties_when_the_list_goes() {
                                 <Frame height=VIRTUAL_ITEM_HEIGHT />
                             </VirtualList>
                         </Show>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

@@ -1,15 +1,14 @@
 use super::*;
 use crate::primitives::Text;
-use crate::unstyled::Scroll;
 
 #[test]
 fn a_scroll_with_nothing_to_scroll_is_not_a_tab_stop() {
     let _root = crate::reactive::RootScope::new();
     let document = build_node(move || {
         view! {
-            <Scroll style={plain_scroll()}>
+            <PlainScroll>
                 <Text color=Color32::WHITE>"Short"</Text>
-            </Scroll>
+            </PlainScroll>
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(300.0, 100.0));

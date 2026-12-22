@@ -1,5 +1,4 @@
 use super::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn appending_to_a_virtual_list_keeps_the_rows_it_built() {
@@ -11,7 +10,7 @@ fn appending_to_a_virtual_list_keeps_the_rows_it_built() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <VirtualList
                             @node_ref=&list
                             value={keys}
@@ -27,7 +26,7 @@ fn appending_to_a_virtual_list_keeps_the_rows_it_built() {
                                 </Frame>
                             }
                         }</VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

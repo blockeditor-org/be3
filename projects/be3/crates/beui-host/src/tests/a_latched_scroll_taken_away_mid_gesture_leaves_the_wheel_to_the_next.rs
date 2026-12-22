@@ -9,15 +9,15 @@ fn a_latched_scroll_taken_away_mid_gesture_leaves_the_wheel_to_the_next() {
             <List spacing=0.0>
                 <Show value={shown}>
                     <Frame height=200.0>
-                        <Scroll @test_id="first" style={plain_scroll()}>
+                        <PlainScroll @test_id="first">
                             <Rows count=40 />
-                        </Scroll>
+                        </PlainScroll>
                     </Frame>
                 </Show>
                 <Frame height=200.0>
-                    <Scroll @test_id="second" style={plain_scroll()}>
+                    <PlainScroll @test_id="second">
                         <Rows count=40 />
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
             </List>
         }

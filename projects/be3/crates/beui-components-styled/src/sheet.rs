@@ -3,9 +3,13 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::border::Separator;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{AnchoredSheetHandle, SheetGripHandle};
+use beui_components_unstyled::{
+    AnchoredSheetHandle, ModalSheetHandle, ScrollHandle, SheetGripHandle, SheetHandle,
+};
+use beui_view::primitives::{Backdrop, Layers, Spacer};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align;
@@ -43,23 +47,8 @@ pub fn Sheet(
         false => rest,
     };
     view! {
-        <unstyled::Sheet
-            extent
-            open
-            rest
-            stops
-            fit
-            fade={crate::theme::SCROLL_FADE}
-            style={crate::scroll::scroll_style()}
-            grip={|handle: SheetGripHandle| view! {
-                <SheetGrip focused={handle.focused} />
-            }}
-            panel={|content: NodeId| view! {
-                <SheetPanel>{content}</SheetPanel>
-            }}
-            on_close={on_close}
-        >
-            {children}
+        <unstyled::Sheet extent open rest stops fit on_close={on_close}>|sheet: SheetHandle|
+            <SheetFace sheet>{children}</SheetFace>
         </unstyled::Sheet>
     }
 }
@@ -95,19 +84,17 @@ pub fn ModalSheet(
             stops
             fit
             grows
-            fade={crate::theme::SCROLL_FADE}
-            style={crate::scroll::scroll_style()}
-            scrim={scrim}
-            grip={|handle: SheetGripHandle| view! {
-                <SheetGrip focused={handle.focused} />
-            }}
-            panel={|content: NodeId| view! {
-                <SheetPanel>{content}</SheetPanel>
-            }}
             on_close={on_close}
             on_outside={on_outside}
-        >|| {
-            content.call()
+        >|handle: ModalSheetHandle| {
+            let presence = handle.presence;
+            view! {
+                <Backdrop color={move || scrim.get().scale_alpha(presence.get())}>
+                    <unstyled::ModalSheetBody>|sheet: SheetHandle|
+                        <SheetFace sheet>{content.call()}</SheetFace>
+                    </unstyled::ModalSheetBody>
+                </Backdrop>
+            }
         }</unstyled::ModalSheet>
     }
 }
@@ -126,15 +113,48 @@ pub(crate) fn AnchoredSheet(handle: AnchoredSheetHandle, padding: Space) -> Node
     }
 }
 
+/// The parts of an `unstyled::Sheet`: its surface, with its grip over what it holds, its bar,
+/// and more surface below it while it is pulled past its end.
 #[component]
-fn SheetPanel(children: Child) -> NodeId {
+fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
+    let SheetHandle { scroll, past_end } = sheet;
+    let ScrollHandle {
+        position,
+        direction,
+        ..
+    } = scroll;
+    // The grip sticks at the top, so only the bottom fades.
+    let edges = create_memo(move || fade_edges(direction.get(), position.get()).top(0.0));
     view! {
-        <Frame fill=ColorRole::Surface>{children}</Frame>
+        <Frame fade_edges={edges}>
+            <Layers>
+                <Show value={move || past_end.get() > 0.0}>||
+                    <List spacing=Space::None>
+                        <Spacer grow=1.0 />
+                        <ListItem length={move || Some(past_end.get())}>
+                            <Frame fill=ColorRole::Surface />
+                        </ListItem>
+                    </List>
+                </Show>
+                <unstyled::SheetPanel>
+                    <Frame fill=ColorRole::Surface>
+                        <List spacing=Space::None>
+                            <unstyled::SheetGrip>|grip: SheetGripHandle|
+                                <SheetGripFace focused={grip.focused} />
+                            </unstyled::SheetGrip>
+                            <unstyled::SheetContent>{children}</unstyled::SheetContent>
+                        </List>
+                    </Frame>
+                </unstyled::SheetPanel>
+                <ScrollbarLane direction />
+                <AutoscrollMarker direction />
+            </Layers>
+        </Frame>
     }
 }
 
 #[component]
-fn SheetGrip(focused: ReadSignal<bool>) -> NodeId {
+fn SheetGripFace(focused: ReadSignal<bool>) -> NodeId {
     // Filled, as it stays over what the sheet holds while that scrolls under it.
     view! {
         <Frame fill=ColorRole::Surface>

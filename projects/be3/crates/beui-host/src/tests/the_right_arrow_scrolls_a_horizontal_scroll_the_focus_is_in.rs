@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Direction;
 
 #[test]
@@ -10,7 +9,7 @@ fn the_right_arrow_scrolls_a_horizontal_scroll_the_focus_is_in() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="strip" direction=Direction::Horizontal style={plain_scroll()}>
+                    <PlainScroll @test_id="strip" direction=Direction::Horizontal>
                         <ForEach value={indices(40)}>|index: usize|
                             <Frame width=120.0>
                                 <LabelledButton
@@ -19,7 +18,7 @@ fn the_right_arrow_scrolls_a_horizontal_scroll_the_focus_is_in() {
                                 />
                             </Frame>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::unstyled_pages::PlainScroll;
 use be_lib_motion::{Spring, SpringMotion};
 use beui::KeyPress;
 use beui::Sides;
@@ -396,7 +397,7 @@ pub(crate) fn ListsPage() -> NodeId {
             </Sample>
             <Sample
                 title="Sticky items"
-                code={vec![StickyHeaders::SOURCE, StickyHeader::SOURCE, Tile::SOURCE]}
+                code={vec![StickyHeaders::SOURCE, PlainScroll::SOURCE, StickyHeader::SOURCE, Tile::SOURCE]}
             >
                 <StickyHeaders />
             </Sample>
@@ -541,21 +542,22 @@ fn StickyHeaders() -> NodeId {
             width={Extent::px(PANEL_WIDTH)}
             height={Extent::px(180.0)}
         >
-            <beui::unstyled::Scroll
-                offset=60.0
-                style={beui::styled::scroll::scroll_style().fading(0.0)}
-            >
-                <ForEach value={groups}>|(name, planets): (&'static str, &'static [&'static str])|
-                    <List spacing=8.0>
-                        <ListItem sticky=true>
-                            <StickyHeader label={name.to_owned()} />
-                        </ListItem>
-                        <ForEach value={planets.to_vec()}>|planet: &'static str|
-                            <Tile label={planet.to_owned()} />
-                        </ForEach>
-                    </List>
-                </ForEach>
-            </beui::unstyled::Scroll>
+            <PlainScroll offset=60.0>
+                <List spacing=0.0>
+                    <ForEach
+                        value={groups}
+                    >|(name, planets): (&'static str, &'static [&'static str])|
+                        <List spacing=8.0>
+                            <ListItem sticky=true>
+                                <StickyHeader label={name.to_owned()} />
+                            </ListItem>
+                            <ForEach value={planets.to_vec()}>|planet: &'static str|
+                                <Tile label={planet.to_owned()} />
+                            </ForEach>
+                        </List>
+                    </ForEach>
+                </List>
+            </PlainScroll>
         </Frame>
     }
 }

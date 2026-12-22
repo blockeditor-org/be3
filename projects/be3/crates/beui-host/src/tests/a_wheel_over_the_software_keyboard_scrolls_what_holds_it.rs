@@ -3,7 +3,6 @@ use crate::keyboard::styled::SoftwareKeyboard;
 use crate::keyboard::styled::key_center;
 use crate::keyboard::unstyled::{Layer, Value};
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn a_wheel_over_the_software_keyboard_scrolls_what_holds_it() {
@@ -14,14 +13,14 @@ fn a_wheel_over_the_software_keyboard_scrolls_what_holds_it() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <List spacing=0.0>
                             <Frame height=300.0 @node_ref=&keyboard>
                                 <SoftwareKeyboard />
                             </Frame>
                             <Frame height=2000.0 />
                         </List>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

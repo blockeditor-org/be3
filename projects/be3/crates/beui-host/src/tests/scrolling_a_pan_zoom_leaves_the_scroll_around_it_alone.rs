@@ -3,7 +3,7 @@ use crate::FontId;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{PanZoomApi, PanZoomView, Scroll};
+use crate::unstyled::{PanZoomApi, PanZoomView};
 
 #[test]
 fn scrolling_a_pan_zoom_leaves_the_scroll_around_it_alone() {
@@ -13,11 +13,10 @@ fn scrolling_a_pan_zoom_leaves_the_scroll_around_it_alone() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll
+                    <PlainScroll
                         on_change={move |position: beui::ScrollPosition| {
                             reported.set(Some(position.offset));
                         }}
-                        style={plain_scroll()}
                     >
                         <Frame height=200.0>
                             <PanZoomStage />
@@ -27,7 +26,7 @@ fn scrolling_a_pan_zoom_leaves_the_scroll_around_it_alone() {
                                 {format!("Row {index}")}
                             </Text>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

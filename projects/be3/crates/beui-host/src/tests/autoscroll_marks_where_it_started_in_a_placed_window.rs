@@ -1,17 +1,10 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
-use crate::unstyled::Window;
+use crate::unstyled::{Scroll, ScrollHandle, ScrollMarker, ScrollViewport, Window};
 use crate::{HostPlacement, WindowHandle, WindowId, WindowPlacement};
 
 const MARKER: Color32 = Color32::from_rgb(200, 10, 30);
-
-fn marker(_: Memo<Direction>) -> NodeId {
-    view! {
-        <Frame width=20.0 height=20.0 fill={MARKER} />
-    }
-}
 
 #[test]
 fn autoscroll_marks_where_it_started_in_a_placed_window() {
@@ -26,10 +19,19 @@ fn autoscroll_marks_where_it_started_in_a_placed_window() {
             >|_: WindowHandle|
                 <List spacing=0.0>
                     <ListItem grow=1.0>
-                        <Scroll style={plain_scroll().marker(RenderFn::new(marker))}>
-                            <ForEach value={indices(100)}>|index: usize|
-                                <LabelledButton label={format!("Row {index}")} />
-                            </ForEach>
+                        <Scroll>|_: ScrollHandle|
+                            <Layers>
+                                <ScrollViewport>
+                                    <List spacing=0.0>
+                                        <ForEach value={indices(100)}>|index: usize|
+                                            <LabelledButton label={format!("Row {index}")} />
+                                        </ForEach>
+                                    </List>
+                                </ScrollViewport>
+                                <ScrollMarker>||
+                                    <Frame width=20.0 height=20.0 fill={MARKER} />
+                                </ScrollMarker>
+                            </Layers>
                         </Scroll>
                     </ListItem>
                 </List>

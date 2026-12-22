@@ -2,7 +2,6 @@ use super::*;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn scrolling_damages_nothing_outside_the_scroll() {
@@ -11,9 +10,9 @@ fn scrolling_damages_nothing_outside_the_scroll() {
             <List spacing=0.0>
                 <Frame height=100.0 fill=Color32::WHITE radius=0.0 />
                 <Frame height=150.0>
-                    <Scroll @test_id="scroll" style={plain_scroll()}>
+                    <PlainScroll @test_id="scroll">
                         <Bands count=20 />
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
                 <Frame height=100.0 fill=Color32::WHITE radius=0.0 />
             </List>

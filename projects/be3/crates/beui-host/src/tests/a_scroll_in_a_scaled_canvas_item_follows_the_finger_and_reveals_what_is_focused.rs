@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::TOUCH_DRAG_THRESHOLD;
 
 const SCALE: f32 = 2.0;
@@ -17,14 +16,14 @@ fn a_scroll_in_a_scaled_canvas_item_follows_the_finger_and_reveals_what_is_focus
             view! {
                 <Canvas view={Some(CanvasView::new(pos2(10.0, 10.0), SCALE))}>
                     <CanvasItem x=0.0 y=0.0 width=200.0 height=120.0 scales=true>
-                        <Scroll @node_ref=&scroll style={plain_scroll()}>
+                        <PlainScroll @node_ref=&scroll>
                             <ForEach value={indices(buttons.len())}>|index: usize|
                                 <LabelledButton
                                     @node_ref={&buttons[index]}
                                     label={format!("Button {index}")}
                                 />
                             </ForEach>
-                        </Scroll>
+                        </PlainScroll>
                     </CanvasItem>
                 </Canvas>
             }

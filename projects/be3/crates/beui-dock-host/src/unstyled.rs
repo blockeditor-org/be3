@@ -29,8 +29,6 @@ use beui_components_unstyled::ChoiceKind;
 use beui_components_unstyled::ChoiceOption;
 use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
-use beui_components_unstyled::Scroll;
-use beui_components_unstyled::ScrollStyle;
 use beui_components_unstyled::Window;
 use beui_components_unstyled::back_slide::{BackSlide, SlideCurves};
 use beui_components_unstyled::context_menu::ContextMenu;
@@ -41,6 +39,7 @@ use beui_components_unstyled::{
     Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
 };
+use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
 use beui_view::components::root::Root;
 use beui_view::drag::Carry;
 use beui_view::primitives::*;
@@ -1807,7 +1806,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                     direction, tabs, ..
                 } = handle;
                 view! {
-                    <Scroll direction style={ScrollStyle::new(curves.rubber)}>{tabs}</Scroll>
+                    <Scroll direction>|_: ScrollHandle|
+                        <ScrollViewport>{tabs}</ScrollViewport>
+                    </Scroll>
                 }
             })
         }),
@@ -4274,16 +4275,12 @@ fn modifier_claims(modifiers: Memo<Option<Modifiers>>) -> Memo<Vec<Claim>> {
 /// How the dock's motions look: the easing gaps open and close and a sidebar
 /// changes width on (`ease`), the spring a dropped bar and reordered tabs land on
 /// (`settle`), the
-/// spring a floating window pulled past the edge comes back on (`pull`), the
-/// spring the default tab strip's tabs come back on when scrolled past an end
-/// (`rubber`), and how a pane slides away on back (`slide`).
+/// spring a floating window pulled past the edge comes back on (`pull`), and how a pane slides away on back (`slide`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct DockCurves {
     pub ease: Easing,
     pub settle: Spring,
     pub pull: Spring,
-    /// For the tab strip drawn when no `strip` is given.
-    pub rubber: Spring,
     pub slide: SlideCurves,
 }
 

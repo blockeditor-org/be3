@@ -27,7 +27,8 @@ disabled) from the handle the part gives its children.
   on the handle, and the caller draws it.
 - Motion is split: where something should be is behaviour (unstyled exposes presence, a target,
   whether a finger holds it, whether it is settling); how it gets there is style (the face, or a
-  transition component it wraps the part in, picks the curve or spring).
+  transition component it wraps the part in, picks the curve or spring). A scroll's overscroll is
+  the exception: its spring is one motion with the fling and the rubber band, so it is behaviour.
 - A composite (a `Select` with a search field, a scroll and a popup) composes other components'
   parts in the styled layer, so no component takes another's look.
 - Behaviour defaults stay, because they are what someone uses unstyled for instead of writing

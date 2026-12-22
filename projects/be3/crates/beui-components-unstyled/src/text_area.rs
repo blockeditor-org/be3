@@ -27,7 +27,7 @@ use beui_text_editor_core::{
     VisualRows,
 };
 
-use crate::{Scroll, ScrollStyle};
+use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
 use beui_view::primitives::*;
 use beui_view::reactive::ImeCursor;
 use beui_view::reactive::NodeId;
@@ -1358,6 +1358,14 @@ struct Field {
     on_image_paste: Callback<PickedFile>,
 }
 
+/// What a [`TextArea`]'s `scroll` builds: a `Scroll` at `offset` around `content`, telling
+/// `on_change` where it is.
+pub struct TextAreaScroll {
+    pub offset: ReadSignal<f32>,
+    pub on_change: Callback<ScrollPosition>,
+    pub content: NodeId,
+}
+
 /// Beyond the usual editing keys: Ctrl or Alt with Left/Right and
 /// Backspace/Delete go by a word; Alt+Up/Down grow and shrink the selection by
 /// syntax node; Ctrl+Alt+Up/Down add a cursor above or below; Ctrl+Enter and
@@ -1402,7 +1410,8 @@ pub fn TextArea(
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     #[prop(default = false)] show_runs: Prop<bool>,
     #[prop(default = Vec::new())] client_colors: Prop<Vec<(u64, Color)>>,
-    scroll: ScrollStyle,
+    /// The scroll its text moves in, else one that shows nothing of itself.
+    scroll: Option<RenderFn<TextAreaScroll, NodeId>>,
     accessibility: Option<Prop<Node>>,
     frame: Option<Render<NodeId, NodeId>>,
     block: Option<RenderFn<usize, NodeId>>,
@@ -1417,6 +1426,13 @@ pub fn TextArea(
     on_hover_change: Callback<bool>,
     on_image_paste: Callback<PickedFile>,
 ) -> NodeId {
+    let scroll = scroll.unwrap_or_else(|| {
+        RenderFn::new(|scroll: TextAreaScroll| {
+            view! {
+                <PlainScroll scroll />
+            }
+        })
+    });
     let focus_request = focused;
     let search = completer.search.clone();
     let trigger = completer.trigger;
@@ -1824,9 +1840,13 @@ pub fn TextArea(
                                     <Frame fill={move || colors.get().gutter_border} />
                                 </CanvasItem>
                                 <CanvasItem x=0.0 y=0.0 width={width} height={height}>
-                                    <Scroll offset={offset} style={scroll} on_change={scrolled}>
-                                        <Editing field={field} />
-                                    </Scroll>
+                                    {scroll.call(TextAreaScroll {
+                                        offset: offset.read_only(),
+                                        on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
+                                        content: view! {
+                                            <Editing field={field} />
+                                        },
+                                    })}
                                 </CanvasItem>
                             </Canvas>
                         </ListItem>
@@ -1847,6 +1867,20 @@ pub fn TextArea(
         }
     });
     built
+}
+
+#[component]
+fn PlainScroll(scroll: TextAreaScroll) -> NodeId {
+    let TextAreaScroll {
+        offset,
+        on_change,
+        content,
+    } = scroll;
+    view! {
+        <Scroll offset on_change>|_: ScrollHandle|
+            <ScrollViewport>{content}</ScrollViewport>
+        </Scroll>
+    }
 }
 
 #[component]

@@ -93,7 +93,6 @@ const CURVES: DockCurves = DockCurves {
     ease: Movement::Settle.easing(),
     settle: Movement::Settle.spring(),
     pull: Movement::Pull.spring(),
-    rubber: Movement::Rubber.spring(),
     slide: SLIDE_CURVES,
 };
 
