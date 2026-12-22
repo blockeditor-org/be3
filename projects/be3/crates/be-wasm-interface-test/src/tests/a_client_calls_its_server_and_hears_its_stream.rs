@@ -46,7 +46,9 @@ fn a_client_calls_its_server_and_hears_its_stream() {
             }
             desk::embed::Call::Arrivals { stream } => {
                 let mut connection = server.lock();
-                stream.send(&mut connection, &"Persuasion".to_owned()).unwrap();
+                stream
+                    .send(&mut connection, &"Persuasion".to_owned())
+                    .unwrap();
                 stream.finish(&mut connection);
             }
         }

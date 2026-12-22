@@ -55,7 +55,9 @@ pub struct PairingMessage {
 }
 
 /// What this account's storage holds against its quota.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct AccountStorage {
     /// Bytes of the distinct objects held by the blocks this account pays for: the blocks it

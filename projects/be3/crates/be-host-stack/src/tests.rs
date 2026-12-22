@@ -508,13 +508,16 @@ impl Harness {
     fn joins(&self, block: Uuid) -> tokio::sync::watch::Receiver<u64> {
         self.relay().count(move |method, args| {
             method == be_block_protocol::server::__args::SERVER_READ
-                && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args)
-                    .is_some_and(|asked| {
-                        matches!(
-                            asked.query,
-                            be_block_protocol::Query::Session { block: joined, .. } if joined == block
-                        )
-                    })
+                && be_wasm_ops::wire::decode::<
+                    be_wasm_ops::wire::Schema,
+                    be_block_protocol::server::__args::ServerReadArgs,
+                >(args)
+                .is_some_and(|asked| {
+                    matches!(
+                        asked.query,
+                        be_block_protocol::Query::Session { block: joined, .. } if joined == block
+                    )
+                })
         })
     }
 

@@ -1,13 +1,15 @@
 //! The content-addressed objects of the organization this connection opened.
 
-use be_block_store::{Hash};
+use be_block_store::Hash;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
 /// An object to upload: its SHA-256 and its length in bytes, or none when the caller does not hold
 /// it (a part it reuses by its ref alone), which asks only whether the server holds it for the
 /// caller.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct ObjectLength {
     pub hash: Hash,
@@ -33,7 +35,9 @@ pub struct UploadUrl {
 
 /// How long `Op::HoldObjects` keeps objects for a block. Either way the block's payer is charged
 /// for them, and whoever may view the block may read them.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum Hold {
     /// For as long as the block exists: a repository's snapshots, which no commit of it takes.

@@ -3,8 +3,11 @@ use super::*;
 /// Whether `args` of a call of `method` read the account's organizations.
 fn lists_organizations(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
     method == be_block_protocol::server::__args::SERVER_READ
-        && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args)
-            .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Organizations))
+        && be_wasm_ops::wire::decode::<
+            be_wasm_ops::wire::Schema,
+            be_block_protocol::server::__args::ServerReadArgs,
+        >(args)
+        .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Organizations))
 }
 
 #[test]

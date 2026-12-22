@@ -44,7 +44,10 @@ pub const CLIENT_SILENCE: Duration =
 /// sent, so what a call follows is in place before any call sent after it is answered.
 #[be_wasm_ops::interface(package = "be3:server", network)]
 pub mod server {
-    use crate::{DeviceLoginAnswer, DeviceLoginStep, Done, Error, Event, Op, OrganizationId, Page, Query, Target, Topic, WriteError};
+    use crate::{
+        DeviceLoginAnswer, DeviceLoginStep, Done, Error, Event, Op, OrganizationId, Page, Query,
+        Target, Topic, WriteError,
+    };
 
     pub trait Server {
         /// Answers at once, so a client learns its socket is alive; the server answers it ahead of
@@ -55,13 +58,24 @@ pub mod server {
         async fn device_login(step: DeviceLoginStep) -> Result<DeviceLoginAnswer, Error>;
         /// Answers `query` in `organization`, and with `follow` follows its topic first, so nothing
         /// that changes during the read is missed.
-        async fn read(organization: Option<OrganizationId>, query: Query, follow: bool) -> Result<Page, Error>;
+        async fn read(
+            organization: Option<OrganizationId>,
+            query: Query,
+            follow: bool,
+        ) -> Result<Page, Error>;
         /// Stops following `topic`; for a session, leaves it.
         async fn unfollow(organization: Option<OrganizationId>, topic: Topic) -> Result<(), Error>;
         /// Applies `ops` in order, in one transaction, and answers what each made.
-        async fn write(organization: Option<OrganizationId>, ops: Vec<Op>) -> Result<Vec<Done>, WriteError>;
+        async fn write(
+            organization: Option<OrganizationId>,
+            ops: Vec<Op>,
+        ) -> Result<Vec<Done>, WriteError>;
         /// Sends `payload` to `target`.
-        async fn send(organization: Option<OrganizationId>, target: Target, payload: Vec<u8>) -> Result<(), Error>;
+        async fn send(
+            organization: Option<OrganizationId>,
+            target: Target,
+            payload: Vec<u8>,
+        ) -> Result<(), Error>;
         /// Everything the server tells this connection: the trees, sessions and topics it follows,
         /// and its account's other connections' messages. A connection holds one; another replaces
         /// it.

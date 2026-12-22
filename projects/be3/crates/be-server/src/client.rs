@@ -978,8 +978,7 @@ impl Client {
 
     async fn serve(&mut self, started: Started) {
         use server::embed::Call;
-        let Some(call) = Call::accept(&mut self.peer.lock(), started)
-        else {
+        let Some(call) = Call::accept(&mut self.peer.lock(), started) else {
             return;
         };
         let call = match call {

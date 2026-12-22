@@ -20,10 +20,9 @@ fn a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row() {
         let mut info = BlockInfo::new(id, TagsContent::CONTENT_TYPE, BlockParent::Block(tags));
         info.block_type = be_sdk_beui::be_block::TagContent::CONTENT_TYPE;
         info.set_name(name);
-        info.metadata.derived.insert(
-            TAG_COLOR.id,
-            encode_value(&color),
-        );
+        info.metadata
+            .derived
+            .insert(TAG_COLOR.id, encode_value(&color));
         fixture.host.set_blocks(BlockQuery::Block(id), vec![info]);
     };
     fixture.host.set_blocks(

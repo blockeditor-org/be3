@@ -22,7 +22,8 @@ async fn a_request_on_a_link_gone_silent_fails_without_waiting_for_the_idle_ping
     >(
         &connection, None, be_block_protocol::Query::Organizations
     ));
-    let mut pings = relay.count(|method, _| method == be_block_protocol::server::__args::SERVER_PING);
+    let mut pings =
+        relay.count(|method, _| method == be_block_protocol::server::__args::SERVER_PING);
     let mut due = connection.due();
     due.wait_for(|due| *due < clock.now() + PING_INTERVAL)
         .await

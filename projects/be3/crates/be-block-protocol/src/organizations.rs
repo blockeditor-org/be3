@@ -17,7 +17,9 @@ pub struct Organization {
 }
 
 /// The server's own account, which blocks shared with the server are sealed to.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct ServerAccount {
     pub account: AccountId,

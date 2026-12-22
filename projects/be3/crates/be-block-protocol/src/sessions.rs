@@ -3,14 +3,16 @@
 //! between them, and relays what its connections send each other. The lease holder, derived from
 //! that order, seals with `Op::Publish`.
 
-use be_block_commit::{CommitId};
+use be_block_commit::CommitId;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
 use crate::{ClientId, JoinerChange, JournalEntry, MembershipEntry, SessionHost};
 
 /// Who hosts a session now, as of the membership entry that made it so.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct HostChange {
     pub host: Option<SessionHost>,
