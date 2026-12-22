@@ -1130,7 +1130,7 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                             glyph={Some(ICON_APP_WINDOW)}
                             variant=ButtonVariant::Primary
                             @test_id={format!("workspace.placeholder.{}.pick", tab.value())}
-                        >|handle: PopoverHandle| {
+                        >|handle: PopupHandle| {
                             let close = handle.close;
                             view! {
                                 <Scroll max_length={Some(PICK_LIST_LENGTH)} bleed=Bleed::POPOVER>

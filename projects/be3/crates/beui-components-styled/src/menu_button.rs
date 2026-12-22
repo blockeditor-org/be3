@@ -1,9 +1,11 @@
 use beui_view::types::icons::Glyph;
 
 use crate::button::{ButtonFace, ButtonSize, ButtonVariant};
-use crate::context_menu::menu_style;
+use crate::context_menu::MenuFace;
+use crate::list::List;
+use crate::tokens::Space;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{MenuItem, PopupTriggerHandle};
+use beui_components_unstyled::{MenuItem, PopupHandle, PopupTriggerHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Image;
@@ -39,36 +41,36 @@ pub fn MenuButton(
     let image = create_memo(move || image.get());
     let arrow = create_memo(move || arrow.get());
     view! {
-        <unstyled::MenuButton
-            items
-            open
-            at
-            label
-            glyph
-            icon_only
-            disabled
-            click_opens
-            secondary_opens
-            capture_presses
-            placement
-            bounds
-            menu={menu_style()}
-            trigger={move |handle: PopupTriggerHandle| view! {
-                <PopupButtonFace
-                    handle
-                    variant
-                    size
-                    image={image}
-                    arrow={arrow}
-                    placeholder
-                    leading
-                />
-            }}
-            on_click={on_click}
-            on_secondary_click={on_secondary_click}
-            on_middle_click={on_middle_click}
-            on_scroll={on_scroll}
-        />
+        <unstyled::Menu items open at>||
+            <List spacing=Space::None>
+                <unstyled::MenuTrigger
+                    label
+                    glyph
+                    icon_only
+                    disabled
+                    click_opens
+                    secondary_opens
+                    capture_presses
+                    on_click={on_click}
+                    on_secondary_click={on_secondary_click}
+                    on_middle_click={on_middle_click}
+                    on_scroll={on_scroll}
+                >|handle: PopupTriggerHandle|
+                    <PopupButtonFace
+                        handle
+                        variant
+                        size
+                        image={image}
+                        arrow={arrow}
+                        placeholder
+                        leading
+                    />
+                </unstyled::MenuTrigger>
+                <unstyled::MenuPopup placement bounds>|popup: PopupHandle|
+                    <MenuFace popup />
+                </unstyled::MenuPopup>
+            </List>
+        </unstyled::Menu>
     }
 }
 

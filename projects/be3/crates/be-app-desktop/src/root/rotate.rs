@@ -18,7 +18,7 @@ pub(crate) fn RotateButton(editor: Editor, display: Memo<Option<HostDisplay>>) -
             glyph=ICON_ROTATE_CW_SQUARE
             icon_only=true
             @test_id={"desktop.rotate"}
-        >|handle: PopoverHandle| {
+        >|handle: PopupHandle| {
             let picked = Callback::new(move |()| handle.close.call(()));
             view! {
                 <ScreenRotation

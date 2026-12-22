@@ -35,8 +35,8 @@ pub mod layer_stack;
 pub mod link;
 pub mod list_row;
 pub mod menu;
-pub mod menu_button;
 pub mod menu_popup;
+pub mod menu_trigger;
 pub mod modal;
 pub mod number_input;
 pub mod on_paste;
@@ -58,7 +58,6 @@ pub mod select;
 pub mod selectable;
 pub mod sheet;
 pub mod slider;
-pub mod split_button;
 pub mod stack;
 pub mod table;
 pub mod text_area;
@@ -68,6 +67,7 @@ pub mod tile_grid;
 pub mod time_list;
 pub mod toast;
 pub mod toggle;
+pub mod toolbar;
 pub mod tooltip;
 pub mod tree;
 pub mod treemap;
@@ -84,15 +84,13 @@ pub use actions::{
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
     active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
 };
-pub use anchored::{
-    Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Dropdown, SheetWhen,
-};
+pub use anchored::{Anchored, PopupContent, PopupHandle, SheetWhen};
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::{fuzzy_score, rank, substring_score};
 pub use beui_view::drag::DragPoint;
-pub use button::{Button, ButtonApi, ButtonHandle};
+pub use button::{Button, ButtonApi, ButtonHandle, ICON_BUTTON_HIT};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
 pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
@@ -113,7 +111,9 @@ pub use command_palette::{
     CommandPalette, CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore,
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
-pub use context_menu::{ContextMenu, ContextMenuApi};
+pub use context_menu::{
+    ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore,
+};
 pub use date_time_field::{
     DateDraft, DateSegment, DateSegmentHandle, DateTimeField, DateTimeFieldApi, DateTimeParts,
 };
@@ -142,11 +142,12 @@ pub use layer_stack::{
 pub use link::{Link, LinkApi, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
-    MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuListApi, MenuNodes, MenuRowHandle, MenuRowKind,
-    MenuThen, SUBMENU_DELAY, SUBMENU_GRACE,
+    MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuList, MenuListApi,
+    MenuMark, MenuNodes, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles, SUBMENU_DELAY,
+    SUBMENU_GRACE,
 };
-pub use menu_button::MenuButton;
-pub use menu_popup::{MenuPopup, MenuRows, MenuStyle};
+pub use menu_popup::{Menu, MenuPopup};
+pub use menu_trigger::MenuTrigger;
 pub use modal::Modal;
 pub use number_input::{
     NumberDrag, NumberFaceHandle, NumberFieldHandle, NumberInput, NumberInputApi,
@@ -158,7 +159,7 @@ pub use pan_zoom::{
 pub use parting::{Parting, PartingGap, PartingItem};
 pub use picture::Picture;
 pub use pointer_lock::{PointerLock, PointerLockHandle};
-pub use popover::{Popover, PopoverApi, PopoverHandle};
+pub use popover::{Popover, PopoverApi, PopoverPanel, PopoverPopup, PopoverTrigger};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
 pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
 pub use press::Press;
@@ -180,7 +181,6 @@ pub use sheet::{
     SheetHandle, SheetPanel,
 };
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
-pub use split_button::SplitButton;
 pub use stack::Stack;
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
@@ -202,6 +202,7 @@ pub use toast::{
     ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
+pub use toolbar::Toolbar;
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{
     Tree, TreeApi, TreeDragOver, TreeDrop, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea,

@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::{List, Text};
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::PopoverHandle;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn a_modal_with_nothing_to_focus_hears_escape() {
@@ -14,7 +14,7 @@ fn a_modal_with_nothing_to_focus_hears_escape() {
     let aimed = create_signal(false);
     let document = build_node(move || {
         view! {
-            <Popover @node_ref=&popover label="Tools" open={shown}>|_: PopoverHandle|
+            <Popover @node_ref=&popover label="Tools" open={shown}>|_: PopupHandle|
                 <List spacing=8.0>
                     <Button
                         @node_ref=&opener

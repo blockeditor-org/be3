@@ -119,7 +119,7 @@ pub(crate) fn StatusButton(
                         </Show>
                     </List>
                 }}
-            >|handle: PopoverHandle|
+            >|handle: PopupHandle|
                 <QuickSettings status={status} power={power} page={page} popover={handle} />
             </BarPopup>
             <PowerDialog choice={power} />
@@ -132,7 +132,7 @@ fn QuickSettings(
     status: Status,
     power: PowerChoice,
     page: Signal<Page>,
-    popover: PopoverHandle,
+    popover: PopupHandle,
 ) -> NodeId {
     let back = Callback::new(move |()| page.set(Page::Main));
     let close = Callback::new(move |()| popover.close.call(()));

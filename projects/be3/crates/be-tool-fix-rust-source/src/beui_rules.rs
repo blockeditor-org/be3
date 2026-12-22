@@ -310,13 +310,7 @@ fn deferred_renderer(call: &ast::CallExpr) -> bool {
         && kind.is_some_and(|name| {
             matches!(
                 name.text(),
-                "Render"
-                    | "RenderFn"
-                    | "Build"
-                    | "BuildFn"
-                    | "MenuStyle"
-                    | "AnchoredStyle"
-                    | "CompletionMenu"
+                "Render" | "RenderFn" | "Build" | "BuildFn" | "CompletionMenu"
             )
         })
 }

@@ -93,7 +93,7 @@ arrow keys inside.
    `Tree` becomes the tree face over them, and every `unstyled::Tree` user moves (the files
    pane, the workspace's picker, the inspector, the dock host, beui-demo, beui-tests).
    `unstyled::Tree` is deleted. Touches beui-components-unstyled, beui-components-styled and
-   those users. Depends on: projects/be3/plans/beui_unstyled_parts.md steps 2 (menus) and 4 (text input).
+   those users. Depends on: projects/be3/plans/beui_unstyled_parts.md step 4 (text input).
 2. **`CollectionGrid` and the files pane.** The grid arrangement and styled's icon face, tile
    sizes from tokens; `TileGrid` is deleted. The files pane switches arrangement on one
    `Collection`, deleting `Landing`, its rename field and `Shape`'s pixel consts. The demo page
