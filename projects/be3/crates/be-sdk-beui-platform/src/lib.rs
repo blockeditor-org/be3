@@ -721,9 +721,10 @@ impl ModuleRunner {
     }
 
     /// The view's actions when they changed since it last sent them: those registered in its
-    /// window, and for the main view every other of the group with no window too, which names each
-    /// action of the app once, whichever view it is of: where the view has one of that name, it
-    /// is the view's (two canvases each have an Undo).
+    /// window, and for the main view every other its editor registered. The group with no window
+    /// names each action of the app once, whichever view it is of, so where the view has one of
+    /// that name it is the view's (two canvases each have an Undo), and one only another
+    /// editor's views have is left out.
     fn changed_actions(&mut self, id: ViewRef) -> Option<Vec<be_sdk::Action>> {
         let window = self.windows.get(&id).copied();
         let changed = (self.actions_version, window);
@@ -735,27 +736,48 @@ impl ModuleRunner {
             return None;
         }
         let main = id.view.is_main();
-        let mut own: Vec<_> = self
-            .actions
+        let instances: HashMap<_, _> = self
+            .windows
             .iter()
-            .filter(|group| window.is_some() && group.window == window)
-            .flat_map(|group| &group.actions)
+            .map(|(view, window)| (*window, view.instance))
             .collect();
-        // Of several of one name, as a "Move" for each tab, the one where the focus is.
-        own.sort_by_key(|action| !action.live);
-        // In that group's order, where what answers innermost to the focus comes first.
-        let named = self
+        // Of each name, the one nearest the view and, of several there (a "Move" for each tab),
+        // the one where the focus is.
+        let mut nearest = HashMap::default();
+        for group in &self.actions {
+            let Some(at) = group.window else { continue };
+            let from = match instances.get(&at) {
+                _ if Some(at) == window => Of::View,
+                Some(instance) if *instance == id.instance => Of::Editor,
+                None => Of::Elsewhere,
+                Some(_) => Of::AnotherEditor,
+            };
+            for action in &group.actions {
+                let found = (from, !action.live);
+                let held = nearest.entry(action.id.as_str()).or_insert((found, action));
+                if found < held.0 {
+                    *held = (found, action);
+                }
+            }
+        }
+        // First in the order of the group with no window, where what answers innermost to the
+        // focus comes first.
+        let of_app = self
             .actions
             .iter()
-            .filter(|group| main && group.window.is_none())
-            .flat_map(|group| &group.actions)
-            .map(|action| {
-                let mine = own.iter().copied().find(|mine| mine.id == action.id);
-                mine.unwrap_or(action)
-            });
+            .filter(|group| main && group.window.is_none());
+        let of_view = self
+            .actions
+            .iter()
+            .filter(|group| window.is_some() && group.window == window);
         let mut listed = HashSet::default();
         let mut actions: Vec<be_sdk::Action> = Vec::new();
-        for action in named.chain(own.iter().copied()) {
+        for action in of_app.chain(of_view).flat_map(|group| &group.actions) {
+            let action = match nearest.get(action.id.as_str()) {
+                Some(((Of::AnotherEditor, _), _)) => continue,
+                Some((_, action)) => *action,
+                None => action,
+            };
             if !listed.insert(action.id.as_str()) {
                 continue;
             }
@@ -1225,6 +1247,16 @@ impl Regions for ModuleRunner {
     ) -> Option<Vec<SurfaceRect>> {
         surface::paint(painter, gpu, target, size, repaint)
     }
+}
+
+/// Whose an action is, as a view of an editor sees it (`changed_actions`), nearest first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Of {
+    View,
+    Editor,
+    /// A window that is no view's.
+    Elsewhere,
+    AnotherEditor,
 }
 
 #[cfg(test)]

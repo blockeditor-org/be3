@@ -6140,16 +6140,31 @@ impl MenuEntry {
             MenuEntry::Separator => None,
         })
     }
+
+    /// Adds to `named` every action `entries` name, at any depth.
+    fn names<'a>(entries: &'a [MenuEntry], named: &mut be_lib_stable_hash::HashSet<&'a str>) {
+        for entry in entries {
+            match entry {
+                MenuEntry::Action(action) => {
+                    named.insert(&action.id);
+                }
+                MenuEntry::Submenu(submenu) => MenuEntry::names(&submenu.entries, named),
+                MenuEntry::Separator => {}
+            }
+        }
+    }
 }
 
 impl ViewState {
     /// Its menu, with the actions that names: what a placer reads of it.
     pub fn of_menu(&self) -> ViewState {
+        let mut named = be_lib_stable_hash::HashSet::default();
+        MenuEntry::names(&self.menu, &mut named);
         ViewState {
             actions: self
                 .actions
                 .iter()
-                .filter(|action| MenuEntry::action(&self.menu, &action.id).is_some())
+                .filter(|action| named.contains(action.id.as_str()))
                 .cloned()
                 .collect(),
             menu: self.menu.clone(),
