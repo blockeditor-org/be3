@@ -43,7 +43,9 @@ fn a_window_shown_again_shows_what_it_last_ran_never_what_it_showed_before() {
     let _root = crate::reactive::RootScope::new();
     let color = create_signal(DESKTOP);
     let document = build_node(move || {
-        view! { <Frame fill={color} width={64.0} height={48.0} /> }
+        view! {
+            <Frame fill={color} width={64.0} height={48.0} />
+        }
     });
     let handed = Rc::<RefCell<Vec<wgpu::Texture>>>::default();
     let pictures = Rc::clone(&handed);

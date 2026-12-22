@@ -43,13 +43,13 @@ fn a_kept_subtree_moved_to_another_window_is_described_whole_in_it() {
     let document = build_node(move || {
         let bar = move || {
             view! {
-                <Kept key="bar">|| { view! {
+                <Kept key="bar">||
                     <List @test_id="bar" spacing=0.0>
                         <List @test_id="tools" spacing=0.0>
                             <styled::Button label="Undo" on_click={|| {}} />
                         </List>
                     </List>
-                } }</Kept>
+                </Kept>
             }
         };
         view! {
