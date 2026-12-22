@@ -1,4 +1,4 @@
-//! The gpu's imports whose results may hold lists, each a wasm function around the host's own: it
+//! The imports whose results may hold lists, each a wasm function around the host's own: it
 //! calls that one, which answers whether it owes the guest a list, and `pay` only when it does. So a
 //! call that owes nothing, as `set-bind-group` does unless it fails, costs what a fast-API call does.
 
@@ -23,31 +23,26 @@ pub(crate) struct Owing<'s> {
     pub(crate) function: v8::Local<'s, v8::Function>,
 }
 
-/// The functions around the gpu's imports, compiled once for every guest: the list is one, that of
-/// the ABI.
-static AROUND: OnceLock<Module> = OnceLock::new();
-
-/// Defines each import as the wasm function around it.
+/// Defines each import as the wasm function around it, from `compiled`, the functions around them
+/// all, compiled once for every guest.
 pub(crate) fn define<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     defined: &mut Defined<'s>,
     data: v8::Local<'s, v8::Value>,
     owing: Vec<Owing<'s>>,
+    compiled: &'static OnceLock<Module>,
 ) -> Result<(), String> {
-    if owing.is_empty() {
-        return Ok(());
-    }
-    let module = match AROUND.get() {
+    let module = match compiled.get() {
         Some(module) => module,
         None => {
-            let compiled = engine::compile_uncached(scope, &around(&owing))?;
-            AROUND.get_or_init(|| compiled)
+            let module = engine::compile_uncached(scope, &around(&owing))?;
+            compiled.get_or_init(|| module)
         }
     };
     let pay = v8::Function::builder(pay)
         .data(data)
         .build(scope)
-        .ok_or("the gpu's pay could not be made")?;
+        .ok_or("the host's pay could not be made")?;
     let functions = std::iter::once(pay).chain(owing.iter().map(|owing| owing.function));
     let imports = module.shape.imports.iter().zip(functions.map(Into::into));
     let exports = instance::instantiate(scope, module, imports)?;

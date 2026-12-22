@@ -5,11 +5,13 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
 bincode.workspace = true
 rand = { workspace = true, features = ["alloc"] }
 rand_chacha.workspace = true
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["serde"] }
+wit-bindgen = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 uuid = { workspace = true, features = ["default", "v4"] }

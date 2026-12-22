@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
 be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
 bincode.workspace = true
 tabletop-api = { path = "../tabletop-api" }

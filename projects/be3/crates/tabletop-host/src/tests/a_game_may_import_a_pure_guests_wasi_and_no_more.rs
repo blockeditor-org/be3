@@ -6,9 +6,10 @@ fn game(imports: &str) -> String {
             {imports}
             (memory (export "memory") 1)
             (data (i32.const 16) "dice")
-            (func (export "name") (result i64)
+            (data (i32.const 24) "\10\00\00\00\04\00\00\00")
+            (func (export "tabletop:game/program@0.1.0#name") (result i32)
                 (drop (call $random (i32.const 0) (i32.const 8)))
-                (i64.or (i64.shl (i64.const 16) (i64.const 32)) (i64.const 4))))"#
+                (i32.const 24)))"#
     )
 }
 

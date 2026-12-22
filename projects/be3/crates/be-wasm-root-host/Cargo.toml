@@ -21,6 +21,7 @@ be-wasm-host = { path = "../be-wasm-host" }
 wgpu.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
 be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
 js-sys.workspace = true
 wasm-bindgen.workspace = true

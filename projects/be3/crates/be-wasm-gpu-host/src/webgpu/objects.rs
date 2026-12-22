@@ -446,8 +446,8 @@ macro_rules! labels {
                 self.label_of(Kind::$kind, this.0)
             }
 
-            fn $set(&mut self, this: web::$ty, label: &str) {
-                self.relabel(Kind::$kind, this.0, label);
+            fn $set(&mut self, this: web::$ty, label: String) {
+                self.relabel(Kind::$kind, this.0, &label);
             }
         )*
     };
@@ -469,31 +469,31 @@ macro_rules! records {
             web::$ty(self.web.$table.insert(BTreeMap::new()))
         }
 
-        fn $add(&mut self, this: web::$ty, key: &str, value: $value) {
+        fn $add(&mut self, this: web::$ty, key: String, value: $value) {
             if let Ok(record) = self.web.$table.get_mut(this.0, "record") {
-                record.insert(key.to_owned(), value);
+                record.insert(key, value);
             }
         }
 
-        fn $get(&mut self, this: web::$ty, key: &str) -> Option<$value> {
+        fn $get(&mut self, this: web::$ty, key: String) -> Option<$value> {
             self.web
                 .$table
                 .get(this.0, "record")
                 .ok()?
-                .get(key)
+                .get(&key)
                 .copied()
         }
 
-        fn $has(&mut self, this: web::$ty, key: &str) -> bool {
+        fn $has(&mut self, this: web::$ty, key: String) -> bool {
             self.web
                 .$table
                 .get(this.0, "record")
-                .is_ok_and(|record| record.contains_key(key))
+                .is_ok_and(|record| record.contains_key(&key))
         }
 
-        fn $remove(&mut self, this: web::$ty, key: &str) {
+        fn $remove(&mut self, this: web::$ty, key: String) {
             if let Ok(record) = self.web.$table.get_mut(this.0, "record") {
-                record.remove(key);
+                record.remove(&key);
             }
         }
 
@@ -549,14 +549,14 @@ impl Host for Gpu {
     fn wgsl_language_features_has(
         &mut self,
         _this: web::WgslLanguageFeatures,
-        value: &str,
+        value: String,
     ) -> bool {
         [
             "readonly_and_readwrite_storage_textures",
             "packed_4x8_integer_dot_product",
             "pointer_composite_access",
         ]
-        .contains(&value)
+        .contains(&value.as_str())
     }
 
     fn gpu_adapter_features(&mut self, _this: web::GpuAdapter) -> web::GpuSupportedFeatures {
@@ -603,7 +603,11 @@ impl Host for Gpu {
         self.device.adapter_info().device_type == wgpu::DeviceType::Cpu
     }
 
-    fn gpu_supported_features_has(&mut self, this: web::GpuSupportedFeatures, value: &str) -> bool {
+    fn gpu_supported_features_has(
+        &mut self,
+        this: web::GpuSupportedFeatures,
+        value: String,
+    ) -> bool {
         self.web
             .features
             .get(this.0, "supported features")
@@ -1164,7 +1168,7 @@ impl Host for Gpu {
     fn gpu_buffer_get_mapped_range_set_with_copy(
         &mut self,
         this: web::GpuBuffer,
-        data: &[u8],
+        data: Vec<u8>,
         offset: Option<u64>,
         size: Option<u64>,
     ) -> Result<(), web::GetMappedRangeError> {
@@ -1188,7 +1192,7 @@ impl Host for Gpu {
                 .slice(range)
                 .get_mapped_range_mut()
                 .map_err(|error| refuse(error.to_string()))?
-                .copy_from_slice(data);
+                .copy_from_slice(&data);
         }
         Ok(())
     }
@@ -1691,7 +1695,7 @@ impl Host for Gpu {
     fn gpu_command_encoder_push_debug_group(
         &mut self,
         this: web::GpuCommandEncoder,
-        group_label: &str,
+        group_label: String,
     ) {
         let label = group_label.to_owned();
         self.record(this.0, |_| {
@@ -1712,7 +1716,7 @@ impl Host for Gpu {
     fn gpu_command_encoder_insert_debug_marker(
         &mut self,
         this: web::GpuCommandEncoder,
-        marker_label: &str,
+        marker_label: String,
     ) {
         let label = marker_label.to_owned();
         self.record(this.0, |_| {
@@ -1789,10 +1793,10 @@ impl Host for Gpu {
     fn gpu_compute_pass_encoder_push_debug_group(
         &mut self,
         this: web::GpuComputePassEncoder,
-        group_label: &str,
+        group_label: String,
     ) {
         self.compute(this.0, |_, pass| {
-            pass.push_debug_group(group_label);
+            pass.push_debug_group(&group_label);
             Ok(())
         });
     }
@@ -1807,10 +1811,10 @@ impl Host for Gpu {
     fn gpu_compute_pass_encoder_insert_debug_marker(
         &mut self,
         this: web::GpuComputePassEncoder,
-        marker_label: &str,
+        marker_label: String,
     ) {
         self.compute(this.0, |_, pass| {
-            pass.insert_debug_marker(marker_label);
+            pass.insert_debug_marker(&marker_label);
             Ok(())
         });
     }
@@ -1820,12 +1824,12 @@ impl Host for Gpu {
         this: web::GpuComputePassEncoder,
         index: u32,
         bind_group: Option<web::GpuBindGroup>,
-        dynamic_offsets_data: Option<&[u32]>,
+        dynamic_offsets_data: Option<Vec<u32>>,
         dynamic_offsets_data_start: Option<u64>,
         dynamic_offsets_data_length: Option<u32>,
     ) -> Result<(), web::SetBindGroupError> {
         let offsets = offsets(
-            dynamic_offsets_data,
+            dynamic_offsets_data.as_deref(),
             dynamic_offsets_data_start,
             dynamic_offsets_data_length,
         )?;
@@ -1851,11 +1855,11 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuComputePassEncoder,
         range_offset: u32,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         data_size: Option<u64>,
     ) {
-        match immediates(data, data_offset, data_size) {
+        match immediates(&data, data_offset, data_size) {
             Ok(data) => self.compute(this.0, |_, pass| {
                 pass.set_immediates(range_offset, data);
                 Ok(())
@@ -1940,7 +1944,7 @@ impl Host for Gpu {
     fn gpu_render_pass_encoder_execute_bundles(
         &mut self,
         this: web::GpuRenderPassEncoder,
-        bundles: &[web::GpuRenderBundle],
+        bundles: Vec<web::GpuRenderBundle>,
     ) {
         self.render(this.0, |gpu, pass| {
             let bundles = bundles
@@ -1968,10 +1972,10 @@ impl Host for Gpu {
     fn gpu_render_pass_encoder_push_debug_group(
         &mut self,
         this: web::GpuRenderPassEncoder,
-        group_label: &str,
+        group_label: String,
     ) {
         self.render(this.0, |_, pass| {
-            pass.push_debug_group(group_label);
+            pass.push_debug_group(&group_label);
             Ok(())
         });
     }
@@ -1986,10 +1990,10 @@ impl Host for Gpu {
     fn gpu_render_pass_encoder_insert_debug_marker(
         &mut self,
         this: web::GpuRenderPassEncoder,
-        marker_label: &str,
+        marker_label: String,
     ) {
         self.render(this.0, |_, pass| {
-            pass.insert_debug_marker(marker_label);
+            pass.insert_debug_marker(&marker_label);
             Ok(())
         });
     }
@@ -1999,12 +2003,12 @@ impl Host for Gpu {
         this: web::GpuRenderPassEncoder,
         index: u32,
         bind_group: Option<web::GpuBindGroup>,
-        dynamic_offsets_data: Option<&[u32]>,
+        dynamic_offsets_data: Option<Vec<u32>>,
         dynamic_offsets_data_start: Option<u64>,
         dynamic_offsets_data_length: Option<u32>,
     ) -> Result<(), web::SetBindGroupError> {
         let offsets = offsets(
-            dynamic_offsets_data,
+            dynamic_offsets_data.as_deref(),
             dynamic_offsets_data_start,
             dynamic_offsets_data_length,
         )?;
@@ -2030,11 +2034,11 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuRenderPassEncoder,
         range_offset: u32,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         data_size: Option<u64>,
     ) {
-        match immediates(data, data_offset, data_size) {
+        match immediates(&data, data_offset, data_size) {
             Ok(data) => self.render(this.0, |_, pass| {
                 pass.set_immediates(range_offset, data);
                 Ok(())
@@ -2210,7 +2214,7 @@ impl Host for Gpu {
     fn gpu_render_bundle_encoder_push_debug_group(
         &mut self,
         this: web::GpuRenderBundleEncoder,
-        _group_label: &str,
+        _group_label: String,
     ) {
         self.bundled(this.0, |_| Ok(crate::bundles::Command::PushDebugGroup));
     }
@@ -2222,7 +2226,7 @@ impl Host for Gpu {
     fn gpu_render_bundle_encoder_insert_debug_marker(
         &mut self,
         _this: web::GpuRenderBundleEncoder,
-        _marker_label: &str,
+        _marker_label: String,
     ) {
         // wgpu's bundle encoders have no markers, and a marker changes nothing drawn.
     }
@@ -2232,12 +2236,12 @@ impl Host for Gpu {
         this: web::GpuRenderBundleEncoder,
         index: u32,
         bind_group: Option<web::GpuBindGroup>,
-        dynamic_offsets_data: Option<&[u32]>,
+        dynamic_offsets_data: Option<Vec<u32>>,
         dynamic_offsets_data_start: Option<u64>,
         dynamic_offsets_data_length: Option<u32>,
     ) -> Result<(), web::SetBindGroupError> {
         let offsets = offsets(
-            dynamic_offsets_data,
+            dynamic_offsets_data.as_deref(),
             dynamic_offsets_data_start,
             dynamic_offsets_data_length,
         )?
@@ -2263,11 +2267,11 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuRenderBundleEncoder,
         range_offset: u32,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         data_size: Option<u64>,
     ) {
-        let data = immediates(data, data_offset, data_size).map(<[u8]>::to_vec);
+        let data = immediates(&data, data_offset, data_size).map(<[u8]>::to_vec);
         self.bundled(this.0, |_| {
             Ok(crate::bundles::Command::Immediates(range_offset, data?))
         });
@@ -2412,13 +2416,17 @@ impl Host for Gpu {
         });
     }
 
-    fn gpu_queue_submit(&mut self, this: web::GpuQueue, command_buffers: &[web::GpuCommandBuffer]) {
+    fn gpu_queue_submit(
+        &mut self,
+        this: web::GpuQueue,
+        command_buffers: Vec<web::GpuCommandBuffer>,
+    ) {
         let device = self.web.queues.get(this.0, "queue").ok().copied();
         if device.is_some_and(|device| self.device_lost(device)) {
             return;
         }
         self.wrapped(device, |gpu| {
-            for buffer in command_buffers {
+            for buffer in &command_buffers {
                 gpu.belongs(Kind::CommandBuffer, buffer.0)?;
             }
             let mut buffers = Vec::with_capacity(command_buffers.len());
@@ -2435,7 +2443,7 @@ impl Host for Gpu {
         this: web::GpuQueue,
         buffer: web::GpuBuffer,
         buffer_offset: u64,
-        data: &[u8],
+        data: Vec<u8>,
         data_offset: Option<u64>,
         size: Option<u64>,
     ) -> Result<(), web::WriteBufferError> {
@@ -2472,7 +2480,7 @@ impl Host for Gpu {
         &mut self,
         this: web::GpuQueue,
         destination: web::GpuTexelCopyTextureInfo,
-        data: &[u8],
+        data: Vec<u8>,
         data_layout: web::GpuTexelCopyBufferLayout,
         size: web::GpuExtent3D,
     ) {
@@ -2490,7 +2498,7 @@ impl Host for Gpu {
             )?;
             gpu.queue.write_texture(
                 texture_info(texture, &destination),
-                data,
+                &data,
                 wgpu::TexelCopyBufferLayout {
                     offset: data_layout.offset.unwrap_or(0),
                     bytes_per_row: data_layout.bytes_per_row,
@@ -2876,8 +2884,8 @@ impl tickets::Host for Gpu {
         ticket
     }
 
-    fn poll(&mut self, wait: bool, dropped: &[u32]) -> Vec<Settled> {
-        self.let_go(dropped);
+    fn poll(&mut self, wait: bool, dropped: Vec<u32>) -> Vec<Settled> {
+        self.let_go(&dropped);
         // A browser settles nothing while a guest runs.
         self.settle_web(wait && cfg!(not(target_arch = "wasm32")))
     }

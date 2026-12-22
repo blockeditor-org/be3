@@ -14,7 +14,7 @@ fn webgpu_maps_and_work_settle_through_the_poll() {
         gpu.gpu_buffer_map_state(buffer),
         GpuBufferMapState::Unmapped
     );
-    gpu.gpu_queue_write_buffer_with_copy(queue, buffer, 0, &[1, 2, 3, 4], None, None)
+    gpu.gpu_queue_write_buffer_with_copy(queue, buffer, 0, vec![1, 2, 3, 4], None, None)
         .expect("the data covers what was asked");
     let working = gpu.on_submitted_work_done(queue);
     let () = settled(&mut gpu, working);

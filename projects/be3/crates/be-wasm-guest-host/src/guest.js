@@ -7,7 +7,8 @@
 // steps once and answers with what came out. A guest that wakes between steps
 // says so, so the page steps it again.
 //
-// On its own the worker answers be3_host and the few WASI calls a pure guest
+// On its own the worker answers what every guest calls its host by (be-wasm-guest-abi's
+// WIT), in the component model's canonical ABI, and the few WASI calls a pure guest
 // makes (pureWasi), and refuses any other import, which is all a type module
 // has. An app's start names an
 // extension, be-host's app.js, which instantiates the guest with its
@@ -132,8 +133,13 @@ export function pureWasi(guest, seed) {
     };
 }
 
+// The interface a guest calls, and what precedes the name of a function it exports.
+const HOST = "be3:guest/host@0.1.0";
+const PROGRAM = "be3:guest/program@0.1.0#";
+
 export function runtime(post) {
-    const guest = { exports: null, memory: null };
+    // `realloc` is the guest's cabi_realloc, by which it finds room for a frame.
+    const guest = { exports: null, memory: null, realloc: null };
     let extension = null;
     let held = [];
     let running = false;
@@ -160,24 +166,41 @@ export function runtime(post) {
     }
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
+    // A copy of the guest's bytes at a pointer, which JavaScript is given signed.
+    const lifted = (pointer, length) => {
+        const at = pointer >>> 0;
+        const end = at + (length >>> 0);
+        const memory = bytes();
+        if (end > memory.length) throw new Error(`the bytes ${at}..${end} run past the guest's memory of ${memory.length}`);
+        return memory.slice(at, end);
+    };
+    const run = (name) => guest.exports[PROGRAM + name]();
 
     const host = {
-        host_send(pointer, length) {
-            outbox.push(bytes().slice(pointer, pointer + length));
+        send(pointer, length) {
+            outbox.push(lifted(pointer, length));
         },
-        host_receive(pointer, capacity) {
-            if (inbox.length === 0) return -1n;
-            const frame = inbox[0];
-            if (frame.length > capacity) return BigInt(frame.length);
-            bytes().set(frame, pointer);
-            inbox.shift();
-            return BigInt(frame.length);
+        receive(result) {
+            const at = result >>> 0;
+            const frame = inbox.shift();
+            if (frame === undefined) {
+                bytes()[at] = 0;
+                return;
+            }
+            const pointer = guest.realloc(0, 0, 1, frame.length) >>> 0;
+            // Finding room may have grown the memory, which makes its buffer another.
+            const memory = bytes();
+            memory.set(frame, pointer);
+            memory[at] = 1;
+            const words = new DataView(memory.buffer);
+            words.setUint32(at + 4, pointer, true);
+            words.setUint32(at + 8, frame.length, true);
         },
-        host_wake() {
+        wake() {
             woken = true;
         },
-        host_panic(pointer, length) {
-            throw new Error(new TextDecoder().decode(bytes().slice(pointer, pointer + length)));
+        panic(pointer, length) {
+            throw new Error(new TextDecoder().decode(lifted(pointer, length)));
         },
     };
 
@@ -187,7 +210,7 @@ export function runtime(post) {
         const resolved = { __proto__: null };
         for (const wanted of WebAssembly.Module.imports(module)) {
             let answered;
-            if (wanted.module === "be3_host" && Object.hasOwn(host, wanted.name)) {
+            if (wanted.module === HOST && Object.hasOwn(host, wanted.name)) {
                 answered = host[wanted.name];
             } else {
                 answered = answer(wanted);
@@ -229,7 +252,7 @@ export function runtime(post) {
         try {
             const started = performance.now();
             for (const frame of capabilities.answers()) inbox.push(frame);
-            guest.exports.app_step();
+            run("step");
             checkMemory();
             report("ran", performance.now() - started);
         } catch (error) {
@@ -335,12 +358,13 @@ export function runtime(post) {
             const instance = await WebAssembly.instantiate(module, imports(module, answer));
             guest.exports = instance.exports;
             guest.memory = memory ?? guest.exports.memory;
+            guest.realloc = guest.exports.cabi_realloc;
             initialize(guest.exports);
         }
         // Nothing reads the fetched bytes once the module is linked. Detaching frees them now: an
         // idle worker allocates nothing, so V8 would not collect them for the worker's life.
         fetched?.transfer(0);
-        guest.exports.app_start();
+        run("start");
         limit = data.limit;
         checkMemory();
         for (const changed of regrants) regrant(changed);
@@ -361,7 +385,7 @@ export function runtime(post) {
                     const started = performance.now();
                     if (capabilities) for (const frame of capabilities.answers()) inbox.push(frame);
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
-                    guest.exports.app_step();
+                    run("step");
                     checkMemory();
                     report("stepped", performance.now() - started);
                 } else if (data.kind === "regrant") {
@@ -370,7 +394,7 @@ export function runtime(post) {
                 } else if (data.kind === "clock") {
                     if (timersGranted) holdClock(data.held);
                 } else if (data.kind === "shutdown") {
-                    if (guest.exports !== null) guest.exports.app_shutdown();
+                    if (guest.exports !== null) run("shutdown");
                     self.close();
                 } else if (!running) {
                     held.push(data);

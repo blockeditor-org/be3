@@ -54,7 +54,8 @@ fn foo(helper: GameHelper<'_>) -> Result<Infallible, GameScreen> {
 `helper.action` blocks until the log supplies a move, so the game reads as a
 normal loop rather than a replay. The game runs as one long call the host
 pauses (a wasmi resumable call) at each `action` until a move arrives or a
-screen is asked for; `tabletop_host::Session` is that paused instance. Since a
+screen is asked for; `tabletop_host::Session` is that paused instance. The boundary between them is WIT, as every guest's is
+(`projects/be3/crates/tabletop-api/wit/game.wit`). Since a
 paused instance cannot be copied, looking back at a move or reopening a game
 replays the log from the top (`Game::show`).
 

@@ -4,7 +4,6 @@ mod looks;
 mod queries;
 mod settling;
 mod tables;
-pub mod transport;
 mod webgpu;
 
 #[cfg(test)]

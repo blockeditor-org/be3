@@ -261,7 +261,7 @@ impl Host for Gpu {
         self.remake(context.0, false);
     }
 
-    fn present(&mut self, context: web::GpuCanvasContext, changed: Option<&[CanvasRect]>) {
+    fn present(&mut self, context: web::GpuCanvasContext, changed: Option<Vec<CanvasRect>>) {
         let Some(surface) = self.context_surface(context.0) else {
             return;
         };
@@ -293,7 +293,7 @@ impl Host for Gpu {
                     canvas: target.canvas,
                     serial,
                     previous,
-                    changed: changed.map(<[CanvasRect]>::to_vec),
+                    changed,
                 },
             );
         }

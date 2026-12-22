@@ -15,7 +15,7 @@ fn a_mapped_range_is_read_only_while_mapped() {
         },
     );
     let written: Vec<u8> = (1..=16).collect();
-    gpu.gpu_buffer_get_mapped_range_set_with_copy(GpuBuffer(buffer.0), &written, Some(0), Some(16))
+    gpu.gpu_buffer_get_mapped_range_set_with_copy(GpuBuffer(buffer.0), written, Some(0), Some(16))
         .unwrap();
     let read = |gpu: &mut Gpu, offset, size| {
         gpu.gpu_buffer_get_mapped_range_get_with_copy(GpuBuffer(buffer.0), Some(offset), Some(size))

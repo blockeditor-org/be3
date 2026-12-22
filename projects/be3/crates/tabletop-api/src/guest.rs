@@ -1,57 +1,20 @@
 use std::convert::Infallible;
 
 use crate::{Command, GameHelper, GameScreen};
+use bindings::tabletop::game::host;
 
-const FIRST_BUFFER: usize = 256;
-
-// unsafe(ffi)
-#[cfg(target_arch = "wasm32")]
-#[link(wasm_import_module = "game")]
-unsafe extern "C" {
-    #[link_name = "next"]
-    fn host_next(buffer: u32, capacity: u32) -> u64;
-    #[link_name = "present"]
-    fn host_present(pointer: u32, length: u32);
+/// The game's side of the boundary, `tabletop:game` (wit/game.wit), which tabletop-host answers.
+#[doc(hidden)]
+pub mod bindings {
+    be_wasm_canonical_bindgen::guest!(path: "wit", world: "game");
 }
 
-// unsafe(ffi)
-#[cfg(not(target_arch = "wasm32"))]
-unsafe fn host_next(_: u32, _: u32) -> u64 {
-    panic!("only a game module running in the game host is handed commands")
-}
-
-// unsafe(ffi)
-#[cfg(not(target_arch = "wasm32"))]
-unsafe fn host_present(_: u32, _: u32) {
-    panic!("only a game module running in the game host presents screens")
-}
-
-pub fn text(value: &str) -> u64 {
-    let bytes = value.as_bytes().to_vec().into_boxed_slice();
-    let length = bytes.len() as u64;
-    let pointer = Box::into_raw(bytes) as *mut u8 as u64;
-    (pointer << 32) | length
-}
-
-// unsafe(ffi)
 pub(crate) fn next() -> Command {
-    let mut buffer: Vec<u8> = Vec::with_capacity(FIRST_BUFFER);
-    loop {
-        let length =
-            unsafe { host_next(buffer.as_mut_ptr() as u32, buffer.capacity() as u32) } as usize;
-        if length <= buffer.capacity() {
-            // unsafe(memory)
-            unsafe { buffer.set_len(length) };
-            return bincode::deserialize(&buffer).expect("the host encodes the commands it sends");
-        }
-        buffer.reserve(length);
-    }
+    bincode::deserialize(&host::next()).expect("the host encodes the commands it sends")
 }
 
-// unsafe(ffi)
 pub(crate) fn present(screen: &GameScreen) {
-    let bytes = bincode::serialize(screen).expect("a screen is always encodable");
-    unsafe { host_present(bytes.as_ptr() as u32, bytes.len() as u32) };
+    host::present(&bincode::serialize(screen).expect("a screen is always encodable"));
 }
 
 pub fn play(game: fn(GameHelper<'_>) -> Result<Infallible, GameScreen>) {
@@ -69,14 +32,20 @@ pub fn play(game: fn(GameHelper<'_>) -> Result<Infallible, GameScreen>) {
 #[macro_export]
 macro_rules! game {
     ($name:expr, $play:path) => {
-        #[unsafe(export_name = "name")]
-        pub extern "C" fn game_module_name() -> u64 {
-            $crate::guest::text($name)
-        }
+        const _: () = {
+            struct Exports;
 
-        #[unsafe(export_name = "play")]
-        pub extern "C" fn game_module_play() {
-            $crate::guest::play($play)
-        }
+            impl $crate::guest::bindings::exports::tabletop::game::program::Guest for Exports {
+                fn name() -> String {
+                    $name.to_owned()
+                }
+
+                fn play() {
+                    $crate::guest::play($play);
+                }
+            }
+
+    $crate::guest::bindings::export!(Exports with_types_in $crate::guest::bindings);
+        };
     };
 }
