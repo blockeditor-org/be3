@@ -128,7 +128,7 @@ pub use dialog::{
 };
 pub use disclosure::{Disclosure, DisclosureApi, DisclosureHandle};
 pub use drag::{Drag, DragEnd};
-pub use drag_board::{Board, drag_board};
+pub use drag_board::{Board, Leaving, drag_board};
 pub use drag_source::{Carried, CarryFace, DragSource};
 pub use drop_site::{DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site};
 pub use first_fit::FirstFit;
