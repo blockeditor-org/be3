@@ -488,7 +488,10 @@ taken unproven.
   keys), it keeps the entry as written (`refs::Op::Unsealed`, shown in
   `kept_entries`) and answers `Appended::Kept`; the drain seals it in its place
   right before sending (`seal_waiting`), and while the key cannot be had it and
-  the entries after it wait, never sent unsealed. Opening strips the
+  the entries after it wait, never sent unsealed. One sealed under a key the logs show
+  outdated since is sealed again under the key there is then, its announcement too, or
+  waits the same way (`unsealed_outdated`); from an account that may append no more, it
+  is refused on the device. Opening strips the
   salt (`LoggedEntry::opened`, a `Said`; `LoggedEntry::bytes`); a payload that
   opens to less than a salt is `LoggedEntry::malformed`. The leaf
   commits to the sealed bytes, so after a redaction who wrote an entry is the

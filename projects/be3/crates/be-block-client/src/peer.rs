@@ -2049,15 +2049,21 @@ impl<S: ObjectStore> Peer<S> {
     /// show outdated (`KeyBook::shown_outdated`), each read first as `outdated` reads them.
     async fn sent_outdated(&self, block: Uuid, commit: CommitId) -> Result<bool, ClientError> {
         let key = self.commits.vault().sealed_under(commit.hash())?;
+        Ok(self.key_shown_outdated(block, key).await)
+    }
+
+    /// Whether the logs show `key`, which something of `block` waiting to be sent is sealed
+    /// under, outdated (`KeyBook::shown_outdated`), each read first as `outdated` reads them.
+    pub(crate) async fn key_shown_outdated(&self, block: Uuid, key: Uuid) -> bool {
         let kept = match self.refs.summary(block) {
             Some(kept) => Some(kept),
             None => self.summary(block).await.ok(),
         };
         let Some(scope) = kept.and_then(|kept| scope_of(&kept).ok()) else {
-            return Ok(false);
+            return false;
         };
         self.read_logs(key, scope).await;
-        Ok(self.keys.shown_outdated(key, scope))
+        self.keys.shown_outdated(key, scope)
     }
 
     /// The block `hash` is an object of, when it is sealed under a key of it that the logs

@@ -5,6 +5,7 @@
 //! O(log n) hashes, and a server that cut, rewrote or forked a log is caught.
 
 use be_block_content::Signer;
+use be_block_graph::Access;
 use be_block_keys::merkle::{self, TreeHash};
 use be_block_protocol::{ErrorCode, LogEntry, LogHead, LogPage, Logged, NewEntry, Op as Call};
 use be_block_store::ObjectStore;
@@ -308,7 +309,44 @@ impl<S: ObjectStore> Peer<S> {
     /// Seals in place the entries of `block` kept unsealed (`Unsealed`) whose key this device
     /// now holds, asking the server for its keys if need be; one whose key still is not held
     /// stays as it is, and `send_appends` sends nothing from it on.
-    async fn seal_waiting(&self, block: Uuid) -> Result<(), ClientError> {
+    ///
+    /// One sealed under a key the logs show outdated since, which someone who lost access may
+    /// hold, is taken for unsealed again first: it goes under the key there is now, or waits.
+    /// Of an account that may append no more, it is refused here, never sent.
+    async fn seal_waiting(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
+        let mut outcomes = Vec::new();
+        for (sequence, op) in self.refs.pending_for(block) {
+            let Op::Append(appending) = op else {
+                continue;
+            };
+            let Some(unsealed) = self.unsealed_outdated(&appending).await? else {
+                continue;
+            };
+            let refused = match self.sealing_key(block).await {
+                Ok(_) => false,
+                Err(error) if error.is_unreachable() => return Err(error),
+                Err(_) => match self.summary(block).await {
+                    Ok(summary) => summary.access < Access::Edit,
+                    Err(ClientError::Refused(code, _)) => super::offline::lost_access(code),
+                    Err(error) => return Err(error),
+                },
+            };
+            if refused {
+                let entry = RefusedEntry {
+                    id: appending.id,
+                    payload: appending.payload,
+                    why: "you may no longer write to this".to_owned(),
+                };
+                self.refs.refuse_appends(block, &[sequence], vec![entry])?;
+                outcomes.push(Drained::NotAppended {
+                    block,
+                    id: appending.id,
+                    code: ErrorCode::PermissionDenied,
+                });
+                continue;
+            }
+            self.refs.replace_op(sequence, Op::Unsealed(unsealed))?;
+        }
         for (sequence, op) in self.refs.pending_for(block) {
             let Op::Unsealed(unsealed) = op else {
                 continue;
@@ -316,7 +354,7 @@ impl<S: ObjectStore> Peer<S> {
             let key = match self.sealing_key(block).await {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
-                Err(_) => return Ok(()),
+                Err(_) => return Ok(outcomes),
             };
             let said = Said {
                 salt: unsealed
@@ -340,7 +378,69 @@ impl<S: ObjectStore> Peer<S> {
             });
             self.refs.replace_op(sequence, sealed)?;
         }
-        Ok(())
+        Ok(outcomes)
+    }
+
+    /// `appending` as it was before it was sealed, when its key is outdated
+    /// (`Peer::key_shown_outdated`).
+    async fn unsealed_outdated(
+        &self,
+        appending: &Appending,
+    ) -> Result<Option<Unsealed>, ClientError> {
+        let vault = self.commits.vault();
+        // One that is not sealed at all is the server's to refuse.
+        let Ok(key) = be_block_store::sealed_key(&appending.payload) else {
+            return Ok(None);
+        };
+        if !self.key_shown_outdated(appending.block, key).await {
+            return Ok(None);
+        }
+        let opened = |sealed: &[u8]| vault.open(sealed).map_err(super::locked);
+        // An imported entry is appended only as its import runs, and never waits here.
+        let Some(said) = Said::opened(opened(&appending.payload)?) else {
+            return Ok(None);
+        };
+        let announcement = appending
+            .announces
+            .clone()
+            .map(|made| {
+                let text = String::from_utf8(opened(&made.sealed)?)
+                    .map_err(|_| ClientError::Encoding("a kept announcement".to_owned()))?;
+                Ok::<_, ClientError>(be_block_content::Announcement {
+                    key: made.key,
+                    text,
+                    several: made.several,
+                    mentions: made.mentions,
+                })
+            })
+            .transpose()?;
+        Ok(Some(Unsealed {
+            block: appending.block,
+            id: appending.id,
+            salt: said.salt.to_vec(),
+            bytes: said.bytes,
+            signature: appending.signature.clone(),
+            announcement,
+            redacts: appending.redacts,
+        }))
+    }
+
+    /// What the entries of `block` that wait sealed hold sealed: each its payload, then its
+    /// announcement.
+    #[cfg(test)]
+    pub(crate) fn waiting_entries(&self, block: Uuid) -> Vec<Vec<u8>> {
+        self.refs
+            .pending_for(block)
+            .into_iter()
+            .filter_map(|(_, op)| match op {
+                Op::Append(appending) => Some(appending),
+                _ => None,
+            })
+            .flat_map(|appending| {
+                let announced = appending.announces.map(|made| made.sealed);
+                [Some(appending.payload), announced].into_iter().flatten()
+            })
+            .collect()
     }
 
     /// The ids of `block`'s entries kept unsealed (`Unsealed`), in the order they wait.
@@ -365,8 +465,7 @@ impl<S: ObjectStore> Peer<S> {
         if self.log_held(block) {
             return Ok(Vec::new());
         }
-        self.seal_waiting(block).await?;
-        let mut outcomes = Vec::new();
+        let mut outcomes = self.seal_waiting(block).await?;
         // The server refuses an append whole, so the entries of a batch of several refused for
         // one of them go again one at a time: only an entry refused alone is kept as refused.
         let mut alone = 0;
