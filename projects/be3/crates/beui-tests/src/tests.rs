@@ -72,6 +72,7 @@ mod focus;
 mod frame;
 mod held_reorder;
 mod host;
+mod insets;
 mod interactive;
 mod layer_reports;
 mod list;

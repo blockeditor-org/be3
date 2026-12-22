@@ -41,6 +41,7 @@ pub type FingerTap = dyn Fn(usize) -> bool;
 
 mod arena;
 mod frame;
+mod insets;
 mod layout_loop;
 mod paint_check;
 
@@ -88,6 +89,7 @@ pub struct Document {
     /// The end Tab went past since the frame began, which the window's requests carry.
     pub(crate) tabbed_past: Option<beui_types::window::TabEnd>,
     pub(crate) timers: crate::timer::FrameTimers,
+    insets: insets::Insets,
     scale: ::beui_reactive::OwnedSignal<f32>,
     attached: ::beui_reactive::OwnedTrigger,
     locked_watched: ::beui_reactive::OwnedSignal<bool>,
@@ -271,6 +273,7 @@ impl Document {
             wants_back: false,
             tab_hands_on: false,
             tabbed_past: None,
+            insets: insets::Insets::default(),
             timers: crate::timer::FrameTimers::default(),
             scale: ::beui_reactive::OwnedSignal::new(1.0),
             attached: ::beui_reactive::OwnedTrigger::new(),

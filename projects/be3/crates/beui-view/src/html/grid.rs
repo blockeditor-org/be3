@@ -3,7 +3,8 @@ use crate::reactive::Get;
 use crate::reactive::NodeId;
 use crate::reactive::create_binding;
 use beui_core_html::css;
-use beui_core_html::document::{create, set_style};
+use beui_core_html::document::{create, set_insets, set_style};
+use beui_core_html::insets::Role;
 use beui_core_html::tree::{GridKind, host};
 
 pub(crate) fn grid(props: GridProps) -> NodeId {
@@ -19,6 +20,7 @@ pub(crate) fn grid(props: GridProps) -> NodeId {
     create_binding(move || {
         let columns = columns.get();
         set_style(grid, "grid-template-columns", Some(css::tracks(&columns)));
+        set_insets(grid, Role::Grid(columns.len().max(1)));
     });
     create_binding(move || {
         let (column, row) = (column_spacing.get(), row_spacing.get());
