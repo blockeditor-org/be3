@@ -18,10 +18,11 @@ use crate::Clock;
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
     Audio, GivenExtension, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output,
-    OutputEvent, OutputEvents, Regrant, Socket, SocketEvent, SocketEvents,
+    OutputEvent, OutputEvents, Regrant, Role, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_guest_host::{
     Produced, Wake,
+    pipe::Crossing,
     thread::{HostSteps, Runnable},
 };
 
@@ -248,6 +249,13 @@ impl<R: Runnable> Runnable for Capable<R> {
         self.regrants.set_step(Arc::clone(&step));
         self.step = Some(step);
         self.guest.on_host_steps(steps);
+    }
+
+    fn take_crossing(&mut self) -> Crossing {
+        self.serving
+            .as_mut()
+            .map(Serving::take_crossing)
+            .unwrap_or_default()
     }
 
     fn stop(&mut self) {

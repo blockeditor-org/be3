@@ -15,7 +15,7 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
-use be_wasm_capabilities_host::GivenExtension;
+use be_wasm_capabilities_host::{GivenExtension, Role};
 use be_wasm_dylink::ImportedMemory;
 use be_wasm_guest_host::{
     Presented, Wake, Worker,
@@ -503,6 +503,7 @@ pub enum Regrant {
     Audio(Option<()>),
     Sandbox(Option<Holds>),
     Extension(String, Option<GivenExtension>),
+    Sibling(String, Role, Option<web_sys::MessagePort>),
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -691,6 +692,14 @@ impl Instance {
                     let shell = given.as_ref().is_some_and(|given| given.shell);
                     set("value", &Array::of2(&name.into(), &shell.into()));
                     ("extension", given.is_some())
+                }
+                Regrant::Sibling(name, role, port) => {
+                    let serves = role == Role::Serves;
+                    let given = port.is_some();
+                    let port = JsValue::from(port);
+                    set("value", &Array::of3(&name.into(), &serves.into(), &port));
+                    transfer = port.dyn_into().ok();
+                    ("sibling", given)
                 }
             };
             set("what", &what.into());
