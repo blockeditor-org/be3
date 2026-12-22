@@ -1450,7 +1450,8 @@ impl Embedding {
     /// (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the first time
     /// it is sent. The trees are the root's own surfaces' (`own_described`) and those of the
     /// screens its apps described. A layer of the desktop is in the tree of the window it shows
-    /// most in alone. Its focus is the node an app's screen with the keyboard says is focused (one
+    /// most in alone, and one beneath a layer that captures presses (a dialog, the lock screen) in
+    /// none. Its focus is the node an app's screen with the keyboard says is focused (one
     /// in a view it anchored over the focused layer's), else the focused layer's. What the root
     /// hands its host (`frame-done.accessibility`) for drive and screen readers. None while the
     /// host asks for none, when every graft is let go, so the next tree asked for is whole.
@@ -1471,12 +1472,14 @@ impl Embedding {
         let mut grafted_now = be_lib_stable_hash::HashSet::default();
         let space = self.space(window);
         let focused = self.focused(space).map(|layer| layer.id);
-        // Of the desktop, the layers this window shows most of, in its points.
+        // Of the desktop, the layers this window shows most of, in its points; but those a press
+        // could not reach, as the lock screen is over them.
         let origin = self.origin(window);
         let layers: Vec<Layer> = self
             .windows
             .layers(space)
             .iter()
+            .filter(|layer| layer.shown && self.windows.keyable(space, layer.id))
             .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
             .cloned()
             .map(|mut layer| {
@@ -1496,7 +1499,7 @@ impl Embedding {
         // graft's focus counts only while its screen has the keyboard, `has_keyboard`): of
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
-        for layer in layers.iter().filter(|layer| layer.shown) {
+        for layer in &layers {
             // A surface drawn again over others (a screen's overlays,
             // `Embedded::overlay_layers`) is described once, where its first layer shows it.
             if grafted_now.contains(&layer.surface) {
