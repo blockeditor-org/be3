@@ -613,6 +613,10 @@ pub mod types {
         /// The person's preferences over the system's, be-sdk-api's
         /// `PreferenceLayer` in be-wasm-ops' encoding.
         pub preferences: Vec<u8>,
+        /// How large the windows are drawn, and how much of a window's height
+        /// the host's on-screen keyboard takes, in percent.
+        pub scale: u32,
+        pub keyboard_height: u32,
         /// How long nobody uses the session before its displays turn off, and
         /// before it locks, in seconds; none for never.
         pub displays_off_after: Option<u64>,

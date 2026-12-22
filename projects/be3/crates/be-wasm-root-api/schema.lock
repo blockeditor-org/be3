@@ -253,6 +253,10 @@ struct HostSaveFileArgs
   1 instance
   2 file
 
+struct HostScaleWindowsArgs
+  1 scale
+  2 keyboard_share
+
 struct HostSetPushDeviceArgs
   1 instance
   2 on
@@ -549,6 +553,7 @@ interface host
   90 displays_off
   91 kept
   92 keep
+  93 scale_windows
 
 interface input
   1 deliver

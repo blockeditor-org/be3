@@ -23,6 +23,8 @@ pub fn session(settings: &DisplaySettings) -> SessionSettings {
     SessionSettings {
         displays: displays(settings).encode(),
         preferences: be_wasm_ops::encode(&settings.preferences()),
+        scale: settings.scale_percent(),
+        keyboard_height: settings.keyboard_percent(),
         displays_off_after: seconds(settings.screen_off().after()),
         lock_after: seconds(settings.lock_time()),
     }

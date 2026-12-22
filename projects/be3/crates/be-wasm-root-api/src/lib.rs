@@ -627,6 +627,11 @@ pub mod host {
         /// in its encoding (`InputConfig::encode`), and keeps it on the device, which reads them
         /// so before the root next runs. Answers whether the platform takes any of it.
         async fn configure_input(config: Vec<u8>) -> bool;
+        /// Draws the host's windows `scale` times the size their displays draw them at, so each
+        /// holds as many fewer points, and gives the host's own on-screen keyboard
+        /// `keyboard_share` of the height of the window it opens in, where it has one. A host
+        /// starts at its own. It answers at once.
+        async fn scale_windows(scale: f32, keyboard_share: f32);
         /// Answered once nobody has used the session, and nothing it shows kept it awake (a
         /// video playing), for `after` seconds, counted from this call at the earliest. Never
         /// where the platform cannot tell.

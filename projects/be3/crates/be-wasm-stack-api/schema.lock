@@ -419,6 +419,8 @@ struct SessionSettings
   2 preferences
   3 displays_off_after
   4 lock_after
+  5 scale
+  6 keyboard_height
 
 struct SessionsArea
   1 loaded

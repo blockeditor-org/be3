@@ -15,7 +15,7 @@ use be_wasm_root_api::{
 };
 use be_wasm_sandbox_host::{Loader, Server};
 
-use crate::{Core, Inline, Password, Progress};
+use crate::{Core, Inline, Password, Progress, WindowScale};
 
 /// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
 /// frame's bound does not depend on how fast the machine runs it.
@@ -489,6 +489,12 @@ impl Root {
     /// Whether the root asked for the displays off since the last call (`host.displays-off`).
     pub fn take_displays_off(&mut self) -> bool {
         self.core.take_displays_off()
+    }
+
+    /// How large the root last asked the host's windows and its on-screen keyboard drawn, if it
+    /// asked since the last call (`host.scale-windows`).
+    pub fn take_window_scale(&mut self) -> Option<WindowScale> {
+        self.core.take_window_scale()
     }
 
     /// What the root last asked the host to keep on the device for it, if it asked since the

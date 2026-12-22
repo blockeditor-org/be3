@@ -128,10 +128,6 @@ impl DisplaySettings {
             .unwrap_or(Self::DEFAULT_SCALE)
     }
 
-    pub fn scale(&self) -> f32 {
-        self.scale_percent() as f32 / 100.0
-    }
-
     pub fn set_scale_percent(percent: Option<u32>) -> Edit {
         Self::SCALE_PERCENT.set(ObjectId::ROOT, &percent).into()
     }
@@ -140,10 +136,6 @@ impl DisplaySettings {
         self.keyboard_percent
             .filter(|percent| *percent > 0)
             .unwrap_or(Self::DEFAULT_KEYBOARD_HEIGHT)
-    }
-
-    pub fn keyboard_share(&self) -> f32 {
-        self.keyboard_percent() as f32 / 100.0
     }
 
     pub fn screen(&self, id: &str) -> ScreenSettings {
