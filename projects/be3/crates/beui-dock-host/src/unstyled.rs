@@ -24,10 +24,9 @@ use accesskit::{Node, Role};
 use be_lib_motion::Spring;
 use be_lib_motion::rubber_band::Band;
 use beui_components_unstyled::Choice;
-use beui_components_unstyled::ChoiceItem;
+use beui_components_unstyled::ChoiceButton;
+use beui_components_unstyled::ChoiceButtonHandle;
 use beui_components_unstyled::ChoiceKind;
-use beui_components_unstyled::ChoiceOption;
-use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
@@ -3083,45 +3082,52 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
             let menu = strip_menu(dock, entries, selected, move |entry| pick.call(entry));
             let icons_only = dock.icons_only(Some(leaf));
             let last = create_selector(move || entries.with(|entries| entries.last().copied()));
+            let lone = create_memo(move || entries.with(Vec::len) == 1);
             let tabs = view! {
                 <Choice
                     @node_ref=&tab_list
-                    options={view! {
-                        <ForEach value={order}>|entry: Entry| {
-                            let dock = dock;
-                            let label = create_memo(move || dock.entry_title(entry));
-                            view! {
-                                <ChoiceOption value=entry label={label} />
-                            }
-                        }</ForEach>
-                    }}
+                    values={order}
                     selected={Binding::new(selected, move |entry: Option<Entry>| {
                         if let Some(entry) = entry {
                             pick.call(entry);
                         }
                     })}
-                    item={move |item: ChoiceItem<Entry>| {
-                        let ChoiceItem { value, button } = item;
-                        view! {
-                            <ReorderItem reorder item=value>|_: ReorderItemHandle| {
-                                button
-                            }</ReorderItem>
-                        }
-                    }}
-                    handle={reorder.rows}
                     kind=ChoiceKind::Tabs
                     hand_off=false
                     cursor=CursorIcon::Default
                     direction
-                    shrink={create_memo(move || entries.with(Vec::len) == 1)}
-                    spacing={dock.tab_spacing}
-                >|handle: ChoiceOptionHandle<Entry>| {
-                    let dock = dock;
-                    let entry = handle.value;
-                    view! {
-                        <DockTabView dock leaf entry last icons_only handle vertical />
-                    }
-                }</Choice>
+                >
+                    <List direction spacing={dock.tab_spacing}>
+                        <ForEach value={order} handle={reorder.rows}>|entry: Entry| {
+                            let dock = dock;
+                            view! {
+                                <ListItem
+                                    shrink={move || match lone.get() {
+                                        true => 1.0,
+                                        false => 0.0,
+                                    }}
+                                >
+                                    <ReorderItem reorder item=entry>|_: ReorderItemHandle|
+                                        <ChoiceButton
+                                            value=entry
+                                            label={move || dock.entry_title(entry)}
+                                        >|handle: ChoiceButtonHandle|
+                                            <DockTabView
+                                                dock
+                                                leaf
+                                                entry
+                                                last
+                                                icons_only
+                                                handle
+                                                vertical
+                                            />
+                                        </ChoiceButton>
+                                    </ReorderItem>
+                                </ListItem>
+                            }
+                        }</ForEach>
+                    </List>
+                </Choice>
             };
             let scroll = dock.strip.call(DockStripHandle {
                 direction,
@@ -3161,10 +3167,10 @@ fn DockTabView(
     /// The last entry of its bar.
     last: Selector<Option<Entry>>,
     icons_only: Memo<bool>,
-    handle: ChoiceOptionHandle<Entry>,
+    handle: ChoiceButtonHandle,
     vertical: bool,
 ) -> NodeId {
-    let ChoiceOptionHandle {
+    let ChoiceButtonHandle {
         selected,
         hovered,
         active,

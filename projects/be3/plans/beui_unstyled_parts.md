@@ -47,11 +47,10 @@ with one collection model built from parts.
 Each step converts the components named, rewrites their styled faces as compositions, and
 accepts the paintings that change.
 
-5. **Select, the search list and Choice**, composed from the parts above; their `scroll` slots go.
 6. **The remaining look-taking components** (`SlideCurves`, `Selectable`'s colours and the
    rest), found with
    `grep -rn "Style\|Look\|Curves\|: Prop<Color>" projects/be3/crates/beui-components-unstyled/src`.
 7. **Names, modules, guide and the second brand.** One suffix and one prop name per concept,
    `lib.rs` grouped, `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look
-   demo page. Depends on: steps 5 and 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
+   demo page. Depends on: step 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
    step 2.

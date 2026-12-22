@@ -2411,12 +2411,21 @@ fn TextInputFixture() -> NodeId {
                         />
                     </Frame>
                     <Frame width=240.0>
-                        <beui::styled::TextInput
+                        <beui::unstyled::TextInput
                             @test_id="text_input.lazy"
                             value={lazy}
-                            label="Lazy"
+                            placeholder=""
                             keyboard_on_focus=false
-                        />
+                            geometry={beui::styled::text_area_geometry(
+                                beui::styled::TextSize::Base,
+                                beui::styled::Padding::horizontal(beui::styled::Space::Md),
+                            )}
+                            text={|row: beui::unstyled::TextRow| view! {
+                                <beui::styled::FieldText row />
+                            }}
+                        >|handle: beui::unstyled::TextInputHandle| {
+                            handle.field
+                        }</beui::unstyled::TextInput>
                     </Frame>
                     <beui::styled::Button label="Send" submit=true />
                     <Text color={INK}>{report}</Text>

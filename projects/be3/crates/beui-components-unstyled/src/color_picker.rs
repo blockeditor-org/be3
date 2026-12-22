@@ -2,13 +2,12 @@ use std::sync::OnceLock;
 
 use accesskit::{Node, Role};
 
-use crate::choice::{Choice, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
+use crate::choice::{Choice, ChoiceKind};
 use crate::color_area::{ColorArea, ColorAreaHandle};
 use crate::slider::{Slider, SliderHandle};
 use crate::value_drag::ValueDrag;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Direction;
 use beui_view::types::Image;
 use beui_view::types::{Color32, Hsva, Oklch, format_hex, parse_hex};
 use beui_view::types::{Rect, pos2};
@@ -333,17 +332,13 @@ pub fn AlphaSlider(
     }
 }
 
-pub struct SwatchHandle {
-    pub color: Color32,
-    pub option: ChoiceOptionHandle<Color32>,
-}
-
+/// A radio group of colours that picks the one chosen: what it builds places a `ChoiceButton` for
+/// each of its `swatches`.
 #[component]
 pub fn Swatches(
     picker: ColorPickerState,
     swatches: Vec<Color32>,
-    spacing: f32,
-    #[prop(children)] content: RenderFn<SwatchHandle, NodeId>,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let shown = picker.shown();
     let held = swatches.clone();
@@ -353,24 +348,15 @@ pub fn Swatches(
     });
     view! {
         <Choice
-            options={view! {
-                <ForEach value={swatches}>|swatch: Color32|
-                    <ChoiceOption value=swatch label={format_hex(swatch, false)} />
-                </ForEach>
-            }}
+            values={swatches}
             selected={Binding::new(chosen, move |swatch: Option<Color32>| {
                 if let Some(swatch) = swatch {
                     picker.pick(swatch);
                 }
             })}
             kind=ChoiceKind::Radio
-            direction=Direction::Horizontal
-            wrap=true
-            spacing
-        >|option: ChoiceOptionHandle<Color32>| {
-            let color = option.value;
-            content.call(SwatchHandle { color, option })
-        }</Choice>
+            content
+        />
     }
 }
 
