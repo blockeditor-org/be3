@@ -639,6 +639,15 @@ pub(crate) struct Unsent {
     pub refused: Option<Aside>,
 }
 
+impl Unsent {
+    /// Whether the creation of `block` is in it, so the server does not have the block.
+    fn holds_creation_of(&self, block: Uuid) -> bool {
+        self.ops
+            .iter()
+            .any(|op| matches!(op, Op::Create(creation) if creation.block == block))
+    }
+}
+
 /// Entries set aside because the block's access was refused. Only `Peer::discard_unsent`
 /// deletes anything here.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -1913,10 +1922,9 @@ impl Refs {
         // A block the server refused to make is kept only for its unsent row, not listed.
         let shown = |summary: &&BlockSummary| {
             summary.access.can_know_exists()
-                && !state
-                    .unsent
-                    .get(&summary.id)
-                    .is_some_and(|unsent| unsent.refused.is_some())
+                && !state.unsent.get(&summary.id).is_some_and(|unsent| {
+                    unsent.refused.is_some() && unsent.holds_creation_of(summary.id)
+                })
         };
         let mut placed: Vec<BlockSummary> = listed
             .iter()
@@ -3441,12 +3449,21 @@ impl Refs {
     /// Whether the block's creation was set aside among the unsent edits.
     pub fn creation_set_aside(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
-        state.unsent.get(&block).is_some_and(|unsent| {
-            unsent
-                .ops
-                .iter()
-                .any(|op| matches!(op, Op::Create(creation) if creation.block == block))
-        })
+        state
+            .unsent
+            .get(&block)
+            .is_some_and(|unsent| unsent.holds_creation_of(block))
+    }
+
+    /// Why the server does not have `block`, when its creation was refused and set aside: not
+    /// when only an edit to a block the server has was (`refused` answers both).
+    pub fn refused_creation(&self, block: Uuid) -> Option<Aside> {
+        let state = self.state.lock().unwrap();
+        state
+            .unsent
+            .get(&block)
+            .filter(|unsent| unsent.holds_creation_of(block))
+            .and_then(|unsent| unsent.refused)
     }
 
     pub fn outbox(&self) -> Vec<(u64, Op)> {

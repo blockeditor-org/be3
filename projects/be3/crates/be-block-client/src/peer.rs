@@ -3965,7 +3965,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, message)) => {
                 if offline::lost_access(code)
                     && !self.refs.creating(block)
-                    && self.refs.refused(block).is_none()
+                    && self.refs.refused_creation(block).is_none()
                 {
                     self.forget_held_histories([block]);
                     let _ = self.refs.lose_access(block);

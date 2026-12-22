@@ -54,6 +54,25 @@ async fn a_publish_the_server_refuses_as_invalid_is_set_aside_not_sent_again() {
         offline.unsent().iter().any(|unsent| unsent.block == note),
         "the refused publish was dropped rather than set aside among the unsent edits"
     );
+    let shown = offline.known_summary(note).unwrap();
+    assert_eq!(
+        offline.metadata(&shown).unwrap().name(),
+        owner
+            .metadata(&owner.summary(note).await.unwrap())
+            .unwrap()
+            .name(),
+        "the block still shows the name the server refused"
+    );
+    let inside = offline
+        .create::<TextContent>(BlockParent::Block(note))
+        .await
+        .unwrap();
+    offline.drain(|_| false).await.unwrap();
+    assert!(
+        offline.unsent().iter().all(|unsent| unsent.block != inside)
+            && owner.summary(inside).await.is_ok(),
+        "a block made in one the server has was set aside with that block's refused edit"
+    );
     assert!(
         offline.drain(|_| false).await.unwrap().is_empty(),
         "a second drain sent the refused publish again"

@@ -833,7 +833,9 @@ sends it. `Peer::write` does both.
   it out. What is made in it is set aside with its refusal, and restoring it
   restores them. A publish refused as a change the server will never take
   (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
-  sent again every round. `CommitAhead` first stamps the block's waiting commits again
+  sent again every round. The server has that block, so it stays in the files, shown as the
+  server has it without the refused edit (`Peer::refused_creation` tells the two apart), and
+  what is made in it is sent. `CommitAhead` first stamps the block's waiting commits again
   by the server's clock as measured now (`Peer::restamp`): those too late move back by
   as much as the newest must to be the latest the server takes, keeping order, spacing
   and change ids, through the same rewrite a reseal makes (`Drained::Resealed`,

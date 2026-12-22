@@ -2706,13 +2706,17 @@ async fn drain_outbox(
                     be_block_client::Drained::NotAppended { block, .. } => {
                         not_appended.insert(*block);
                     }
-                    // Shown among the unsent edits; it leaves the files with what was made in it.
+                    // Shown among the unsent edits. One the server never made leaves the files,
+                    // with what was made in it; one it has stays, without the edit.
                     be_block_client::Drained::SetAside { block, .. } => {
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .graph
-                            .forget(*block);
+                        match peer.refused_creation(*block) {
+                            Some(_) => shared
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .graph
+                                .forget(*block),
+                            None => shown_as_refused(peer, shared, *block),
+                        }
                     }
                     _ => {}
                 }
@@ -2745,14 +2749,19 @@ async fn drain_outbox(
                         block,
                         why: be_block_client::Aside::Refused(code),
                     } => {
-                        // Named by the block that was refused, not what was made in it.
-                        let named = named_block(peer, refused_above(peer, block));
+                        let refused = match peer.refused_creation(block) {
+                            // Named by the block that was refused, not what was made in it.
+                            Some(_) => {
+                                format!("to make {}", named_block(peer, refused_above(peer, block)))
+                            }
+                            None => format!("an edit to {}", named_block(peer, block)),
+                        };
                         let why = crate::refusal(code);
                         shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "The server refused to make {named}: {why}. It waits among the unsent edits."
+                            "The server refused {refused}: {why}. It waits among the unsent edits."
                         ));
                     }
                     be_block_client::Drained::SetAside {
@@ -2809,7 +2818,7 @@ async fn drain_outbox(
     (diverged, published, not_appended, missed)
 }
 
-/// After the server refused a move or a definition of `block`, the graph shows it as the server
+/// After the server refused a move, a definition or an edit of `block`, the graph shows it as the server
 /// has it again (the summary the drain put back, `Peer::unchanged`), in the listings of both the
 /// place the device showed and the server's.
 fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
@@ -2835,7 +2844,7 @@ fn refused_above(peer: &Peer<Store>, block: Uuid) -> Uuid {
             .and_then(|summary| summary.parent)
             .and_then(|parent| parent.block());
         match parent {
-            Some(parent) if peer.refusal(parent).is_some() => top = parent,
+            Some(parent) if peer.refused_creation(parent).is_some() => top = parent,
             _ => break,
         }
     }
@@ -5652,7 +5661,7 @@ async fn read_trees(
             let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
             let nodes = summaries
                 .iter()
-                .filter(|summary| peer.refusal(summary.id).is_none())
+                .filter(|summary| peer.refused_creation(summary.id).is_none())
                 .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
                 .collect();
             let departed = {
@@ -6356,11 +6365,13 @@ fn listed_nodes(
     };
     // A block the server refused to make left the files (`Graph::forget` when it was set
     // aside), though its summary still answers from this device (`Peer::summary`), as do
-    // the blocks made in it. One whose edits were set aside for lost access is still on the
-    // server, and stays listed.
+    // the blocks made in it. One whose edits alone were set aside is still on the server, and
+    // stays listed.
     summaries
         .iter()
-        .filter(|summary| summary.access.can_know_exists() && peer.refusal(summary.id).is_none())
+        .filter(|summary| {
+            summary.access.can_know_exists() && peer.refused_creation(summary.id).is_none()
+        })
         .map(|summary| node_of(peer, summary))
         .collect()
 }

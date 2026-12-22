@@ -47,10 +47,10 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.is_unsent(block)
     }
 
-    /// Why what this device made of `block` is set aside, when it was refused or outdated
-    /// (`UnsentBlock::refused`).
-    pub fn refusal(&self, block: Uuid) -> Option<crate::refs::Aside> {
-        self.refs.refused(block)
+    /// Why the server does not have `block`, when its creation was refused and set aside among
+    /// the unsent edits. One the server has, whose edit alone was refused, has none.
+    pub fn refused_creation(&self, block: Uuid) -> Option<crate::refs::Aside> {
+        self.refs.refused_creation(block)
     }
 
     /// Whether the block's creation waits in the outbox: the server does not know the block yet.
@@ -991,7 +991,7 @@ impl<S: ObjectStore> Peer<S> {
         // Made under a block the server refused to make: it cannot be made either, and waits
         // set aside with it, restored with it (`restore_unsent`).
         if let BlockParent::Block(parent) = creation.parent
-            && let Some(why) = self.refs.refused(parent)
+            && let Some(why) = self.refs.refused_creation(parent)
         {
             self.move_to_unsent(block, Some(why))?;
             return Ok(Drained::SetAside { block, why });
@@ -1124,11 +1124,8 @@ impl<S: ObjectStore> Peer<S> {
             // kept to try again (a quota, a missing key), since a hold dropped could let what a
             // commit still to publish uses be collected first.
             Err(ClientError::Refused(code, _)) if never_taken(code) => {
-                self.move_to_unsent(block, Some(crate::refs::Aside::Refused(code)))?;
-                Ok(Drained::SetAside {
-                    block,
-                    why: crate::refs::Aside::Refused(code),
-                })
+                self.set_edit_aside(block, crate::refs::Aside::Refused(code))
+                    .await
             }
             Err(error) => Err(error),
         }
@@ -1229,11 +1226,8 @@ impl<S: ObjectStore> Peer<S> {
             // block is set aside with the reason, to be restored or discarded, rather than
             // sent again every round.
             Err(ClientError::Refused(code, _)) if never_taken(code) => {
-                self.move_to_unsent(block, Some(crate::refs::Aside::Refused(code)))?;
-                Ok(Drained::SetAside {
-                    block,
-                    why: crate::refs::Aside::Refused(code),
-                })
+                self.set_edit_aside(block, crate::refs::Aside::Refused(code))
+                    .await
             }
             // Sealed offline under a key the log now shows outdated (`send_pending`): the edit
             // is this account's and only its key may be held by someone who lost access, so it
@@ -1261,11 +1255,22 @@ impl<S: ObjectStore> Peer<S> {
                     Err(error) => return Err(error),
                 };
                 self.withheld_drains.lock().unwrap().remove(&block);
-                self.move_to_unsent(block, Some(why))?;
-                Ok(Drained::SetAside { block, why })
+                self.set_edit_aside(block, why).await
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// Sets an edit to a block the server has aside: the block stays, shown as the server has
+    /// it again (a name the edit gave it is taken back).
+    async fn set_edit_aside(
+        &self,
+        block: Uuid,
+        why: crate::refs::Aside,
+    ) -> Result<Drained, ClientError> {
+        self.move_to_unsent(block, Some(why))?;
+        self.unchanged(block).await;
+        Ok(Drained::SetAside { block, why })
     }
 
     /// Counts a drain that found `block`'s edit outdated while a log stays withheld or
@@ -1339,7 +1344,7 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// After the server refused a move or a definition: this device shows the block as the
+    /// After the server refused a move, a definition or an edit: this device shows the block as the
     /// server has it again, not with the change it refused (its name, its place in a listing).
     /// What still waits in the outbox of it (a move or definition behind the refused one) is
     /// laid over the server's summary (`server_summary`), so it is kept.

@@ -8219,7 +8219,7 @@ async fn reset<H: Host>(
     // What this device kept of the block and has not sent is set aside among the unsent edits,
     // to be restored or discarded, before the blank is written, rather than waiting ahead of it
     // to be merged into it. It is set aside with no refusal: one would set aside the blank and
-    // every later edit too (`Peer::refusal`).
+    // every later edit too (`Refs::refused`).
     if !peer.pending_commits(block).is_empty() {
         let remote = peer.remote_head(block).await?;
         peer.move_to_unsent(block, None)?;
