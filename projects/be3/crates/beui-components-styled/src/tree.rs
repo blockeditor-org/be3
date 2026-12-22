@@ -66,12 +66,11 @@ fn metrics(density: Density) -> Metrics {
     }
 }
 
-pub struct TreeRowFace<K> {
+/// What a row's content is built for: its key, and whether the row holds the keyboard focus,
+/// for controls in it that take the tab stop only then.
+pub struct TreeRow<K> {
     pub key: K,
-    pub item: Memo<TreeItem>,
-    pub selected: Memo<bool>,
     pub focused: ReadSignal<bool>,
-    pub hovered: ReadSignal<bool>,
 }
 
 /// The tree face program code uses. Everything left of a row's highlight
@@ -109,8 +108,8 @@ pub fn Tree<K>(
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
-    leading: Option<RenderFn<TreeRowFace<K>, Children<ListItem>>>,
-    #[prop(children)] content: Option<RenderFn<TreeRowFace<K>, NodeId>>,
+    leading: Option<RenderFn<TreeRow<K>, Children<ListItem>>>,
+    #[prop(children)] content: Option<RenderFn<TreeRow<K>, NodeId>>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -203,7 +202,7 @@ fn RevealButton(handle: TreeRevealHandle, named: String) -> NodeId {
     }
 }
 
-struct RowLeading<K: 'static>(Option<RenderFn<TreeRowFace<K>, Children<ListItem>>>);
+struct RowLeading<K: 'static>(Option<RenderFn<TreeRow<K>, Children<ListItem>>>);
 
 #[component]
 fn TreeRowChrome<K>(
@@ -211,7 +210,7 @@ fn TreeRowChrome<K>(
     named: String,
     outline: Func<K, Option<ColorRole>>,
     leading: RowLeading<K>,
-    content: RenderFn<TreeRowFace<K>, NodeId>,
+    content: RenderFn<TreeRow<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + 'static,
@@ -244,19 +243,16 @@ where
             .get()
             .map(|color| Border::new(color).width(OUTLINE_WIDTH))
     });
-    let face = move || TreeRowFace {
+    let row = move || TreeRow {
         key: key.clone(),
-        item,
-        selected,
         focused,
-        hovered,
     };
     let renaming = edit_id(&named);
     let RowLeading(leading) = leading;
     let area = match leading {
-        None => content.call(face()),
+        None => content.call(row()),
         Some(leading) => {
-            let (glyph, named_content) = (leading.call(face()), content.call(face()));
+            let (glyph, named_content) = (leading.call(row()), content.call(row()));
             view! {
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     {glyph}
@@ -276,7 +272,7 @@ where
                 </List>
             },
             Some(leading) => {
-                let glyph = leading.call(face());
+                let glyph = leading.call(row());
                 view! {
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                         {glyph}

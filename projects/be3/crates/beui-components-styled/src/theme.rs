@@ -448,7 +448,7 @@ pub fn knob_border(theme: &ThemeStore) -> Memo<Option<Border>> {
     create_memo(move || outline.get().map(|_| Border::new(ColorRole::KnobOutline)))
 }
 
-pub fn field_border(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
+pub(crate) fn field_border(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
     if disabled {
         return ColorRole::Border;
     }
