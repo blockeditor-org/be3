@@ -14,17 +14,8 @@ use beui_view::types::ClipItem;
 const TILE_PADDING: Space = Space::Xs;
 const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 
-/// What a tile's content is drawn from.
-pub struct TileFace<K> {
-    pub key: K,
-    pub item: Memo<TileItem>,
-    pub selected: Memo<bool>,
-    pub focused: ReadSignal<bool>,
-    pub hovered: ReadSignal<bool>,
-}
-
 /// Tiles that wrap into rows, a file manager's icons: the tree's sibling, with its props for
-/// the same things (unstyled `TileGrid` has the keys). Each tile draws `content` on a
+/// the same things (unstyled `TileGrid` has the keys). Each tile draws its key's `content` on a
 /// highlight that follows `selected` and the pointer, in a focus ring. It owns its `Scroll`,
 /// with `padding` inside (by default enough for the rings of the tiles at its edges) and the
 /// tree's `bleed`. `spacing`, between the tiles, is fixed when it is built. As the tree's
@@ -49,7 +40,7 @@ pub fn TileGrid<K>(
     on_open: Callback<K>,
     on_edit: Callback<K>,
     on_drag_start: Callback<K>,
-    #[prop(children)] content: Option<RenderFn<TileFace<K>, NodeId>>,
+    #[prop(children)] content: Option<RenderFn<K, NodeId>>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -81,7 +72,7 @@ where
                     on_edit={on_edit}
                     on_drag_start={on_drag_start}
                 >|handle: TileHandle<K>| {
-                    let TileHandle { key, item, selected, focused, hovered, .. } = handle;
+                    let TileHandle { key, selected, focused, hovered, .. } = handle;
                     let fill = create_memo(move || match (selected.get(), hovered.get()) {
                         (true, _) => ColorRole::AccentSoft,
                         (false, true) => ColorRole::Hover,
@@ -91,7 +82,7 @@ where
                         let key = key.clone();
                         move || outline.call(key.clone()).map(|color| Border::new(color).width(OUTLINE_WIDTH))
                     });
-                    let face = content.call(TileFace { key, item, selected, focused, hovered });
+                    let content = content.call(key);
                     view! {
                         <FocusRing focused={focused} radius=Radius::Md>
                             <Frame
@@ -100,7 +91,7 @@ where
                                 fill={fill}
                                 border={border}
                             >
-                                {face}
+                                {content}
                             </Frame>
                         </FocusRing>
                     }

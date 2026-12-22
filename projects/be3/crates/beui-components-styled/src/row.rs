@@ -90,7 +90,7 @@ impl RowTrailing {
 }
 
 #[component]
-pub fn RowFace(
+pub(crate) fn RowFace(
     #[prop(default = false)] hovered: Prop<bool>,
     #[prop(default = false)] active: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,

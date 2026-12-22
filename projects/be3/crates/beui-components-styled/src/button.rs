@@ -101,7 +101,7 @@ pub enum ButtonVariant {
 }
 
 impl ButtonVariant {
-    pub fn fill(self, disabled: bool, hovered: bool, active: bool) -> ColorRole {
+    pub(crate) fn fill(self, disabled: bool, hovered: bool, active: bool) -> ColorRole {
         if disabled {
             return match self {
                 ButtonVariant::Primary => ColorRole::AccentSoft,

@@ -147,7 +147,7 @@ pub use pressable::Pressable;
 pub use progress::{INLINE_PROGRESS_WIDTH, Progress};
 pub use reorder::{LIFT_DROP, Reorder, ReorderItem};
 pub use root::Root;
-pub use row::{RowFace, RowSize, RowTrailing};
+pub use row::{RowSize, RowTrailing};
 pub use scroll::{Bleed, Scroll};
 pub use search_list::SearchList;
 pub use segmented_control::SegmentedControl;
@@ -179,12 +179,12 @@ pub use theme::{
     define_themed_colors, provide_density, use_density, use_theme,
 };
 pub use tile_button::TileButton;
-pub use tile_grid::{TileFace, TileGrid};
+pub use tile_grid::TileGrid;
 pub use toast::Toasts;
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke};
 pub use tool_pill::ToolPill;
 pub use tooltip::{TOOLTIP_PLACEMENT, Tooltip};
-pub use tree::{Tree, TreeRowFace};
+pub use tree::{Tree, TreeRow};
 pub use treemap::Treemap;
 
 pub mod choice;
