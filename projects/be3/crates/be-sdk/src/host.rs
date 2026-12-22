@@ -1001,8 +1001,8 @@ impl EditorHost {
     }
 
     /// What the editor says of itself.
-    pub fn said(&self) -> EditorState {
-        self.said.borrow().clone()
+    pub(crate) fn said(&self) -> std::cell::Ref<'_, EditorState> {
+        self.said.borrow()
     }
 
     pub fn commit_child(&self, child: ChildId, parent: BlockParent, name: Option<String>) {

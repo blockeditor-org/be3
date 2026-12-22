@@ -1470,3 +1470,6 @@ impl crate::transfers::TransferHost for Acting<'_> {
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

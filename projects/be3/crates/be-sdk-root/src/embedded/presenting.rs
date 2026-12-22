@@ -50,6 +50,12 @@ impl Presenting {
         presented
     }
 
+    /// The editor `editor` opened anew: it asks for the full screen afresh.
+    pub(crate) fn forget(&mut self, editor: EditorInstanceId) {
+        self.order.retain(|held| *held != editor);
+        self.stopped.remove(&editor);
+    }
+
     /// The editor `editor` closed: it presents no more, and nothing it says after is heard.
     pub(crate) fn close(&mut self, editor: EditorInstanceId) {
         self.order.retain(|held| *held != editor);

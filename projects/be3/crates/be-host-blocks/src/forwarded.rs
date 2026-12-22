@@ -31,7 +31,7 @@ use crate::serving::{AppCatalog, InstanceRole, Serving, ServingHost};
 pub struct Forwarded<H: ServingHost> {
     wire: Wire,
     /// What it serves the editors of their blocks, with no screen of the host's.
-    serving: Serving,
+    pub(crate) serving: Serving,
     outside: H,
     /// The shell among its editors, the session's own (`set_shell`).
     shell: Option<EditorInstanceId>,

@@ -2101,7 +2101,7 @@ pub struct Wants {
     /// by its frame's timeout (its hello or its going wakes the root first); once it runs and
     /// draws, at once while a frame it needs has not been asked for or it animates, by the
     /// timeout while one is in flight, or when it said to draw again. None for an app with no
-    /// surface or asked for no screens, which is never asked for a frame, or one that closed.
+    /// surface, which is never asked for a frame, or one that closed.
     pub next: Option<Duration>,
     /// Whether it owes the root something now: it is starting or shutting down, or draws and has
     /// a frame due or in flight. A frame it wants only later, or for an animation, is not owed,
@@ -2109,8 +2109,6 @@ pub struct Wants {
     pub owed: bool,
 }
 
-/// What an app in `session` wants at the frame clock's `now`, `drawing` when it was granted a
-/// surface, as its `pacing` says.
 /// The views among the `anchored` ones (each by its screen) anchored to an edge of their
 /// owners', by the editor and view `view_of` says each screen shows.
 pub(crate) fn sheet_views<'a>(
@@ -2136,6 +2134,8 @@ fn with_editors_screens(
     all
 }
 
+/// What an app in `session` wants at the frame clock's `now`, `drawing` when it was granted a
+/// surface, as its `pacing` says.
 pub(crate) fn wants(
     session: &SessionState,
     drawing: bool,
@@ -2379,15 +2379,14 @@ impl State {
         self.docks.extend(docks);
     }
 
-    /// Asks the app for a frame if its pacing says one is due.
-    /// Whether the app draws for the root: it was granted a surface and is asked for screens.
-    /// One asked for none (a child shown as its block's label) presents nothing, so it is never
-    /// asked for a frame, which would stay in flight until the root's deadline, and owes the
-    /// root none.
+    /// Whether the app answers a frame the root asks of it: it was granted a surface. One given no
+    /// screen (an artifact's exporter, a child shown as its block's label) presents nothing, but
+    /// what its editors say of themselves comes with its frames all the same.
     fn draws(&self) -> bool {
-        self.run.session.granted_surface().is_some() && !self.run.screens.is_empty()
+        self.run.session.granted_surface().is_some()
     }
 
+    /// Asks the app for a frame if its pacing says one is due.
     fn ask(&mut self) -> Ask {
         let ask = self.run.pacing.ask(Asking {
             drawing: self.draws(),
@@ -2933,11 +2932,31 @@ impl State {
     /// Keeps what its editors say of themselves and of their views, for its root to act on with
     /// its next frame, and relays what differs of the first to the stack's instance.
     fn hear_said(&mut self, editors: Vec<EditorReport>, views: Vec<ViewReport>) {
-        for EditorReport { instance, state } in editors {
+        for EditorReport {
+            instance,
+            opened,
+            state,
+        } in editors
+        {
             // One closed says it before its app handled the close: it is no editor's the root
             // shows.
             if self.presenting.closed(instance) {
                 continue;
+            }
+            // The stack opened it again as another kind, which forgot what it said there too.
+            if opened {
+                self.presenting.forget(instance);
+                if self.editors.remove(&instance).is_some() {
+                    self.placing = true;
+                    self.restyled = true;
+                    self.wake();
+                }
+                let views = self.view_states.keys().copied();
+                let earlier: Vec<_> = views.filter(|view| view.instance == instance).collect();
+                for view in earlier {
+                    self.view_states.remove(&view);
+                    self.views_said.push(view);
+                }
             }
             let presents = self.presenting.hear(instance, state.presents);
             self.keep_said(instance, |said| *said = EditorState { presents, ..state });

@@ -1235,9 +1235,10 @@ pub mod types {
 
     /// What an editor says of itself, as it is now: its host acts on it, and
     /// an editor that placed it reads it in its status (`child-status.state`).
-    /// The app sends it in a layout commit (`layout-commit.editors`) when any of
-    /// it changed; an editor that has sent none is as its default says. What
-    /// belongs to one of its views is that view's (`view-state`).
+    /// The app sends it in a layout commit (`layout-commit.editors`) once the
+    /// editor opened, and when any of it changed; an editor that has sent none
+    /// is as its default says. What belongs to one of its views is that view's
+    /// (`view-state`).
     #[derive(
         Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
     )]
@@ -1262,7 +1263,9 @@ pub mod types {
         /// placed it frames, rather than a menu that draws its own surface.
         pub card: bool,
         /// Whether it asks to be shown full screen; false once the person ended
-        /// it (`editor-event.stop-presenting`).
+        /// it (`editor-event.stop-presenting`). An editor that then asks anew
+        /// before it said so sends both, in order: the host shows it full screen
+        /// again only once it heard the end.
         pub presents: bool,
         /// Opened on an artifact, what its settings say it is made from.
         pub artifact: Option<ArtifactDescription>,
@@ -1279,6 +1282,10 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct EditorReport {
         pub instance: crate::EditorInstanceId,
+        /// Whether it is the first since the editor opened, which every editor
+        /// sends: what the host heard of it and of its views before was of an
+        /// earlier opening of the same instance, and is forgotten.
+        pub opened: bool,
         pub state: EditorState,
     }
 
@@ -4355,7 +4362,8 @@ pub mod app {
         /// that pins its own (a test) pins every app's too. A draw that finds no
         /// screens left (the host took them away after asking) is answered all
         /// the same, with nothing `presented`; its `laid-out` commit, if it sends
-        /// one, says only what its editors say of themselves.
+        /// one, says only what its editors say of themselves. So is one asked of
+        /// an app given no screen, whose editors still say that.
         async fn draw(now_micros: u64, wall_micros: u64, seen: bool) -> PresentCommit;
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();
