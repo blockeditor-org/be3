@@ -57,7 +57,7 @@ fn change_child(
 fn children_of(
     host: &impl TransferHost,
     container: Uuid,
-) -> Option<be_sdk_manifest::ChildOperations> {
+) -> Option<be_sdk_descriptors::ChildOperations> {
     Some(be_host_stack::apps::block_type(host.block_type_of(container)?)?.children)
 }
 
