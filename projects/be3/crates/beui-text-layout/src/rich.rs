@@ -990,9 +990,15 @@ impl RichLayout {
         wrap_width >= self.reach && wrap_width < self.limit
     }
 
+    /// Whether a line is wider than `width`: by more than a box measured from the text itself loses
+    /// to rounding where it is placed.
+    pub fn overflows(&self, width: f32) -> bool {
+        self.size.x > width + WRAP_SLACK
+    }
+
     pub fn truncate(&mut self, width: f32, shaper: &mut dyn Shaper) {
         for line in &mut self.lines {
-            if line.width > width {
+            if line.width > width + WRAP_SLACK {
                 line.ellipsize(width, shaper);
             }
         }
