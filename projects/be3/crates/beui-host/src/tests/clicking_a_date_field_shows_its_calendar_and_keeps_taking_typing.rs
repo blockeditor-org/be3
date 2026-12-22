@@ -74,4 +74,11 @@ fn clicking_a_date_field_shows_its_calendar_and_keeps_taking_typing() {
         open(&harness),
         "clicking the space beside the segments shows the calendar too"
     );
+
+    harness.key(Key::Escape, Modifiers::NONE);
+    harness.frame(Vec::new());
+    assert!(!open(&harness));
+    harness.click(pos2(rect.center().x, rect.top() + 0.5));
+    harness.frame(Vec::new());
+    assert!(open(&harness), "and so does clicking its border");
 }
