@@ -287,9 +287,9 @@ whole crate each time (a test that fails only beside others often fails only und
   compiled, not the environment it runs in: read such a value with `option_env!`, never
   `std::env::var`, and set it from `read_config` to let `./scripts/buck test -c section.key=value`
   change it.
-- A panic aborts the wasm guest. The runner then reruns each test in its own instance and lists
-  every failure with its panic message and call stack (function names, no line numbers: wasm
-  has no Rust backtraces).
+- A panic aborts the wasm guest. The runner then runs the tests after the one that panicked in
+  another instance, and at the end lists every test that panicked with its message and call stack
+  (function names, no line numbers: wasm has no Rust backtraces).
 - A `#[should_panic]` test in a crate tested as wasm is reported as ignored and never runs, since
   a panic aborts the guest: assert on what the code returns instead (a read that fails, an
   error) rather than on a panic.
