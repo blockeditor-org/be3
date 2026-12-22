@@ -14,6 +14,7 @@ use be_type_database::database::{DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use beui::Overflow;
 use beui::styled::on_back;
+use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::controls::{ChoicePicker, MARK, MARK_SIZE};
@@ -458,7 +459,8 @@ fn LinkedRow(
     let label = create_memo(move || match local.get() {
         Some(index) => {
             let title = data.title_field.get();
-            data.rows.with(|rows| row_title(rows.get(index), title))
+            data.rows
+                .with(|rows| row_title(rows.get(index).map(Rc::as_ref), title))
         }
         None => data.labels.with(|labels| labels.row(&link)),
     });
