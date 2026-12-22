@@ -7,7 +7,7 @@
 use be_block_commit::CommitId;
 use be_block_protocol::{ErrorCode, Journal, JournalBase, JournalEntry};
 use be_block_session::{OpId, Sequencer, Submission};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 

@@ -7,7 +7,9 @@ use std::{
     time::Duration,
 };
 
-use crate::{StoreError, hash::Hash};
+use be_lib_parts::Hash;
+
+use crate::StoreError;
 
 pub trait ObjectStore: Send + Sync {
     fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError>;

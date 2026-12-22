@@ -9,7 +9,7 @@ use be_block_client::{ClientError, Clock, Peer};
 use be_block_store::ObjectStore;
 use be_lib_failure_budget::{Failed, FailureBudget};
 
-use be_block_store::WrittenPart;
+use be_lib_parts::WrittenPart;
 use be_sdk_type_api::ByteRange;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::ClientId;
@@ -155,7 +155,7 @@ impl Source {
 }
 
 pub fn tag_of(bytes: &[u8]) -> SessionTag {
-    SessionTag(*be_block_store::Hash::of(bytes).as_bytes())
+    SessionTag(*be_lib_parts::Hash::of(bytes).as_bytes())
 }
 
 /// Fresh randomness for a type module started in a host of its own, which it draws all its
@@ -304,10 +304,10 @@ pub const OUTSIDE_REQUEST: &str = "a stateless request reads only the parts of w
 /// parts read, and the first read that failed.
 #[derive(Debug, Default)]
 pub struct Scope {
-    allowed: HashSet<be_block_store::PartRef>,
+    allowed: HashSet<be_lib_parts::PartRef>,
     /// The block whose parts it may read besides `allowed`.
     block: Option<Uuid>,
-    read: Vec<be_block_store::PartRef>,
+    read: Vec<be_lib_parts::PartRef>,
     failed: Option<ClientError>,
 }
 
@@ -331,7 +331,7 @@ impl Scope {
         }
     }
 
-    pub fn allows(&self, part: be_block_store::PartRef) -> bool {
+    pub fn allows(&self, part: be_lib_parts::PartRef) -> bool {
         self.allowed.contains(&part)
     }
 
@@ -359,7 +359,7 @@ impl Scope {
     }
 
     /// The handed parts whose hash is one of `hashes`.
-    pub fn with_hashes(&self, hashes: &[[u8; 32]]) -> Vec<be_block_store::PartRef> {
+    pub fn with_hashes(&self, hashes: &[[u8; 32]]) -> Vec<be_lib_parts::PartRef> {
         self.allowed
             .iter()
             .copied()
@@ -377,7 +377,7 @@ impl Scope {
     }
 
     /// The parts the module read under the request, in the order it asked.
-    pub fn read(&self) -> &[be_block_store::PartRef] {
+    pub fn read(&self) -> &[be_lib_parts::PartRef] {
         &self.read
     }
 
@@ -459,7 +459,7 @@ pub enum Checked {
 /// A `read-part` a scope allows, for the host to read and answer (`Scope::answer`).
 pub struct PartRead {
     reply: Reply<Result<Vec<u8>, String>>,
-    pub part: be_block_store::PartRef,
+    pub part: be_lib_parts::PartRef,
     pub range: ByteRange,
 }
 

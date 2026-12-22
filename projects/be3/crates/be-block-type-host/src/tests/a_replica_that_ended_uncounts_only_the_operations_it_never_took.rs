@@ -31,7 +31,7 @@ fn a_replica_that_ended_uncounts_only_the_operations_it_never_took() {
             operation: vec![2],
         }),
         Replayed::Moved {
-            head: CommitId::from_hash(be_block_store::Hash::from_bytes([3; 32])),
+            head: CommitId::from_hash(be_lib_parts::Hash::from_bytes([3; 32])),
         },
         message(FromEditor::Gesture {
             id: 0,

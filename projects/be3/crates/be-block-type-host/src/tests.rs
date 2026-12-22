@@ -337,7 +337,7 @@ thread_local! {
 
 /// Loses the object `hash` everywhere, from the first device's store and the server's, as one
 /// gone for good would be: the server still names the commits that hold it.
-fn lose_everywhere(hash: be_block_store::Hash) {
+fn lose_everywhere(hash: be_lib_parts::Hash) {
     use be_block_store::ObjectStore;
     let store = DEVICE_STORE.take().expect("a device signed in");
     store.remove(hash).expect("the device lets the object go");
@@ -638,7 +638,7 @@ async fn put_part<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     bytes: &[u8],
-) -> Result<be_block_store::PartRef, ClientError> {
+) -> Result<be_lib_parts::PartRef, ClientError> {
     let mut writer = peer.part_writer(block).await?;
     writer.write(bytes)?;
     let written = writer.finish()?;
@@ -704,7 +704,7 @@ fn base() -> Sections {
 async fn section_parts(
     peer: &Peer<MemoryStore>,
     manifest: &Manifest,
-) -> Vec<be_block_store::PartRef> {
+) -> Vec<be_lib_parts::PartRef> {
     let stored = peer
         .load_first_part(manifest)
         .await
@@ -720,16 +720,16 @@ async fn section_parts(
 fn journal_by(
     tag: be_sdk_type_api::SessionTag,
     head: Option<be_block_commit::CommitId>,
-    part: be_block_store::PartRef,
+    part: be_lib_parts::PartRef,
 ) -> be_block_protocol::Journal {
     let kept = be_sdk_type_guest::wire::Submitted {
         through: 0,
         entry: be_sdk_type_guest::wire::Entry::Keep {
-            commit: be_block_commit::CommitId::from_hash(be_block_store::Hash::of(b"kept")),
+            commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
         },
     };
     be_block_protocol::Journal {
-        tag: be_block_store::Hash::from_bytes(tag.0),
+        tag: be_lib_parts::Hash::from_bytes(tag.0),
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: 0,

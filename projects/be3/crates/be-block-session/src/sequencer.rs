@@ -1,4 +1,4 @@
-use be_block_store::PartRef;
+use be_lib_parts::PartRef;
 use serde::{Deserialize, Serialize};
 
 /// A submission's id: the replica that made it (`origin`, random per replica and kept across

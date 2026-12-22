@@ -305,7 +305,7 @@ block the app already holds in content of its own, so the two stay apart.
 **Making a block.** `create-block(block, block-type, parent, defined, content,
 owner-only)` makes one with the id the app picked, so it can use the block
 before the host has seen it. Its `content`, like `write-content`'s, is
-`be_block_store::WrittenContent`, the bytes of its new parts and its shape in
+`be_lib_parts::WrittenContent`, the bytes of its new parts and its shape in
 pre-order (`BlockContent::written`, whole as one part unless it reuses a
 part), so a part the app holds by its ref alone, such as a dropped file the host stored (`Blob::stored`), travels as
 that ref and is resealed under the new block's key as the host writes it. An

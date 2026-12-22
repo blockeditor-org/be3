@@ -2,7 +2,8 @@ use std::{error::Error, fmt};
 
 use be_block_content::ContentError;
 use be_block_protocol::ErrorCode;
-use be_block_store::{Hash, StoreError};
+use be_block_store::StoreError;
+use be_lib_parts::Hash;
 
 pub mod clock;
 pub mod connection;

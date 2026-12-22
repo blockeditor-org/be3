@@ -9,7 +9,8 @@ use be_block_protocol::{
     BlockSummary, ErrorCode, EscrowKey, Journal, JournalBase, JournalEntry, KeyRow, KeySet,
     Listing, Organization, OrganizationKind, OrganizationRole, WrappedBy, WrappedKey,
 };
-use be_block_store::{Hash, StoreError};
+use be_block_store::StoreError;
+use be_lib_parts::Hash;
 use be_wasm_schema::{Decode, Encode};
 use uuid::Uuid;
 

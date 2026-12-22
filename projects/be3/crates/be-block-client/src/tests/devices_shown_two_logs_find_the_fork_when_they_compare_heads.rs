@@ -39,7 +39,7 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
         account: laptop.account(),
         head: be_block_protocol::LogHead {
             size,
-            root: be_block_store::Hash::from_bytes(root),
+            root: be_lib_parts::Hash::from_bytes(root),
         },
         signature: laptop.keys().identity().sign_log_head(
             laptop.organization().into_bytes(),
@@ -66,7 +66,7 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
     let mut unsigned = three.clone();
     unsigned.signature = vec![0; 64];
     let mut changed = three.clone();
-    changed.head.root = be_block_store::Hash::from_bytes([5; 32]);
+    changed.head.root = be_lib_parts::Hash::from_bytes([5; 32]);
     for made_up in [unsigned, changed] {
         assert!(
             matches!(

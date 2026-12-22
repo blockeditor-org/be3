@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 uuid = { workspace = true, features = ["default"] }

@@ -4,7 +4,7 @@ use be_block_protocol::HistoryEntry;
 use crate::revisions::listed;
 
 fn commit(n: u8) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::from_bytes([n; 32]))
+    CommitId::from_hash(be_lib_parts::Hash::from_bytes([n; 32]))
 }
 
 fn entry(n: u8, time: i64, head: bool) -> HistoryEntry {

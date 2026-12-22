@@ -2,12 +2,6 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct ChunkRef
-  1 hash
-  2 length
-
-newtype Hash
-
 struct Manifest
   1 content_type
   2 root
@@ -16,41 +10,6 @@ struct Node
   1 parts
   2 references
 
-struct NodeRef
-  1 hash
-  2 length
-
 struct Noted
   1 block
   2 owner
-
-enum PartRef
-  1 Chunk
-  2 Chunks
-  3 Node
-
-enum SavedPart
-  1 Bytes
-  2 Node
-  3 Reused
-
-struct SavedPart#Bytes
-  1 hash
-  2 part
-
-struct SavedPart#Node
-  1 part
-  2 parts
-
-struct WrittenContent
-  1 bytes
-  2 parts
-
-struct WrittenNode
-  1 parts
-  2 references
-
-enum WrittenPart
-  1 Bytes
-  2 Node
-  3 Reused

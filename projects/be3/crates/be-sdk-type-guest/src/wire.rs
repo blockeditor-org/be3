@@ -24,7 +24,7 @@ pub struct BaseState {
     pub content: Vec<u8>,
     /// The part the type's own goes by when it is too large to carry inline
     /// (`LARGEST_RELAYED_OPERATION`), put before the base it is in: a journal's base only.
-    pub part: Option<be_block_store::PartRef>,
+    pub part: Option<be_lib_parts::PartRef>,
     /// Origin, its highest `through`, and the sequence that holds it.
     pub origins: Vec<(u64, u64, u64)>,
     /// How many times the session started over before this state.
@@ -77,7 +77,7 @@ pub enum Entry {
 impl Entry {
     /// The part this entry must be read from before it applies: an operation's bytes, or a
     /// reload's state, when they went by one.
-    pub fn part(&self) -> Option<be_block_store::PartRef> {
+    pub fn part(&self) -> Option<be_lib_parts::PartRef> {
         match self {
             Self::Operation(payload) | Self::Reload { state: payload, .. } => payload.part(),
             Self::Keep { .. } => None,

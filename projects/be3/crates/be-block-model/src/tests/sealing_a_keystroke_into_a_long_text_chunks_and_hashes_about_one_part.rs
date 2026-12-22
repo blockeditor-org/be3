@@ -1,7 +1,7 @@
 use super::*;
 
 /// The parts' hashes of `document`, in order.
-fn hashes(document: &Document<Note>) -> Vec<be_block_store::Hash> {
+fn hashes(document: &Document<Note>) -> Vec<be_lib_parts::Hash> {
     document
         .to_parts()
         .all()

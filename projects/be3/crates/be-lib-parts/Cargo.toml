@@ -1,0 +1,15 @@
+[package]
+name = "be-lib-parts"
+description = "The parts a block's stored form is saved in, as every protocol names them, without storing or sealing them"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+serde = { workspace = true, features = ["derive"] }
+sha2.workspace = true
+uuid = { workspace = true, features = ["default", "serde"] }
+
+[lints]
+workspace = true

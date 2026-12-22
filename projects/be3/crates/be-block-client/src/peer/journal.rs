@@ -4,7 +4,8 @@
 
 use be_block_protocol::{Journal, JournalBase, JournalEntry};
 use be_block_session::Submission;
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Peer, locked};

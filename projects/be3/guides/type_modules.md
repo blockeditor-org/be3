@@ -229,7 +229,7 @@ host owes a replica (be-sdk-type-api documents each call):
   outline on this device), which the replica hands its content
   (`BlockContent::saved`) so its next save reuses them. A replica waits on
   one answer at a time. `load` answers a commit's stored form with the parts it
-  was saved in (`loaded`, which becomes a `be_block_store::Stored`), only the
+  was saved in (`loaded`, which becomes a `be_lib_parts::Stored`), only the
   first part's bytes for a type that loads only that (`be_block_content::Loads`).
   It fails with a `load-error` (`be_sdk_type_api::LoadError`): `unreadable`
   for content that was had and does not read, on which the replica opens no

@@ -918,8 +918,8 @@ fn start_versioning(text: &str) -> Versioned {
     // Made in parts, a node of which names the note, as content saved in nodes does (a model
     // document a replica published): a copy reads that reference through its checkout.
     let encoded = listing.encode();
-    let parts = be_block_store::Part::Node {
-        parts: vec![be_block_store::Part::Bytes(encoded.into())],
+    let parts = be_lib_parts::Part::Node {
+        parts: vec![be_lib_parts::Part::Bytes(encoded.into())],
         references: vec![note],
     };
     create(
@@ -927,7 +927,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_type_workspace::FolderContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Notes"),
-        Some(be_block_store::WrittenContent::of(&parts).expect("the folder is written in parts")),
+        Some(be_lib_parts::WrittenContent::of(&parts).expect("the folder is written in parts")),
         false,
     );
     create(

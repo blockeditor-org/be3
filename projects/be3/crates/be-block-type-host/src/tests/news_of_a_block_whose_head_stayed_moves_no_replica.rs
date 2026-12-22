@@ -29,7 +29,7 @@ fn news_of_a_block_whose_head_stayed_moves_no_replica() {
         );
 
         // A head this device never heard of, as another device's publish would name.
-        let elsewhere = CommitId::from_hash(be_block_store::Hash::from_bytes([9; 32]));
+        let elsewhere = CommitId::from_hash(be_lib_parts::Hash::from_bytes([9; 32]));
         replicas.heard_head((&peer, &shared), block, elsewhere);
         assert_eq!(
             replicas.heads_told, 1,

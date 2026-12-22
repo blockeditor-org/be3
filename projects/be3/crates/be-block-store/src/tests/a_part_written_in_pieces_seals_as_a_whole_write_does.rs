@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_parts::PartRef;
 
 #[test]
 fn a_part_written_in_pieces_seals_as_a_whole_write_does() {

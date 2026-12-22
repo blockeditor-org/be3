@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use be_block_commit::{CommitId, Descent, MergeBase, now_milliseconds};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{BlockSummary, ErrorCode, Listing, PublishOutcome};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Drained, Peer, Reconciled};
@@ -687,7 +688,7 @@ impl<S: ObjectStore> Peer<S> {
         &self,
         block: Uuid,
         head: CommitId,
-    ) -> Result<be_block_store::Stored, ClientError> {
+    ) -> Result<be_lib_parts::Stored, ClientError> {
         let commit = self.load_head(block, head).await?;
         self.load_manifest(&commit.manifest).await
     }

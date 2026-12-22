@@ -23,6 +23,7 @@ Why the stack is split this way: `projects/be3/decisions/block_stack_separates_d
 ## The layers
 
 ```
+be-lib-parts           hashes, parts, the written form         everything content passes
 be-block-store         objects, chunking, encryption            client + server
 be-block-commit        commit DAG, retention, merge             client + server
 be-block-session       sealing lease, order, resume             client + server

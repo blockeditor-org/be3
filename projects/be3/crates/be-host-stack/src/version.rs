@@ -19,8 +19,9 @@ use be_block_content::{
 use be_block_graph::BlockParent;
 use be_block_protocol::ErrorCode;
 use be_block_repository::{Checkout, CheckoutConflict, ConflictKind, MAIN_BRANCH, Repository};
-use be_block_store::{Hash, Manifest};
+use be_block_store::Manifest;
 use be_block_vcs::{Entry, Side, Tree};
+use be_lib_parts::Hash;
 use be_sdk_api::{
     BlockIdRole, ConflictSide, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
     VersionCommit, VersionOperation, VersionStatus,

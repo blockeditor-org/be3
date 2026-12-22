@@ -45,22 +45,22 @@ async fn a_log_the_server_cut_or_forked_is_reported_and_not_taken() {
         tree.push(logged.entry.leaf());
     }
     tree.push(forked.leaf());
-    let told = |proof: Vec<be_block_store::Hash>| be_block_protocol::Appended {
+    let told = |proof: Vec<be_lib_parts::Hash>| be_block_protocol::Appended {
         organization: owner.organization(),
         block: chat,
         previous: 2,
         head: be_block_protocol::LogHead {
             size: 3,
-            root: be_block_store::Hash::from_bytes(tree.root()),
+            root: be_lib_parts::Hash::from_bytes(tree.root()),
         },
         entries: vec![forked.clone()],
         proof,
         consistency: Vec::new(),
     };
-    let proof: Vec<be_block_store::Hash> = tree
+    let proof: Vec<be_lib_parts::Hash> = tree
         .range_proof(3, 2, 3)
         .into_iter()
-        .map(be_block_store::Hash::from_bytes)
+        .map(be_lib_parts::Hash::from_bytes)
         .collect();
     assert!(
         matches!(

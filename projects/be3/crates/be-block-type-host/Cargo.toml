@@ -14,6 +14,7 @@ be-block-graph = { path = "../be-block-graph" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-block-session = { path = "../be-block-session" }
 be-block-store = { path = "../be-block-store" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
