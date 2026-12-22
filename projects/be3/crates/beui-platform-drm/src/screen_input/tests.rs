@@ -1,5 +1,5 @@
 use super::*;
-use beui::{pos2, vec2};
+use be_lib_geometry::{pos2, vec2};
 
 mod a_captured_finger_stays_captured_after_its_region_goes;
 mod a_region_hears_whether_the_pointer_is_in_it;

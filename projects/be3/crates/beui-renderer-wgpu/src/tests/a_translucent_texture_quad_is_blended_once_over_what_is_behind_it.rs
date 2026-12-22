@@ -8,7 +8,7 @@ fn a_translucent_texture_quad_is_blended_once_over_what_is_behind_it() {
     paint_quad(
         &target,
         &picture,
-        beui_draw::texture_quad::Quad {
+        be_lib_texture_quad::Quad {
             rect: [0.0, 0.0, 64.0, 64.0],
             opacity: 0.5,
             ..Default::default()

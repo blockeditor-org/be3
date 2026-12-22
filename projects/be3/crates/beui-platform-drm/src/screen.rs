@@ -1,5 +1,5 @@
+use be_lib_geometry::{Rect, Vec2, vec2};
 use be_lib_window_system::platform::Changed;
-use beui::{Rect, Vec2, vec2};
 use smithay::utils::{Physical, Rectangle};
 
 use crate::gpu::{Gpu, Sprite};
@@ -57,7 +57,7 @@ impl Extent {
 }
 
 pub struct Frame<'a> {
-    pub pointer: beui::Pos2,
+    pub pointer: be_lib_geometry::Pos2,
     pub sprite: Pointer<'a>,
 }
 
@@ -73,7 +73,6 @@ pub struct Screen {
     picture: (u32, u32),
     pub rect: Rect,
     pub scale: f32,
-    pub zoom: f32,
     shown: Option<Picture>,
     /// Where the picture changed since it was last drawn on the panel, in the panel's pixels.
     changed: Damage,
@@ -93,7 +92,6 @@ impl Screen {
             picture,
             rect: Rect::ZERO,
             scale: 1.0,
-            zoom: 1.0,
             shown: None,
             changed: None,
             cursor: false,
@@ -113,18 +111,13 @@ impl Screen {
     }
 
     /// Reads back the last picture drawn, upright and without the pointer.
-    pub fn capture(&self, gpu: &Gpu) -> Option<beui_runner::renderer::Capture> {
-        let pixels = be_lib_texture_readback::read(
+    pub fn capture(&self, gpu: &Gpu) -> Option<be_lib_texture_readback::Pixels> {
+        be_lib_texture_readback::read(
             gpu.device(),
             gpu.queue(),
             &self.shown.as_ref()?.texture,
             be_lib_texture_readback::Alpha::Opaque,
-        )?;
-        Some(beui_runner::renderer::Capture {
-            width: pixels.width,
-            height: pixels.height,
-            rgba: pixels.rgba,
-        })
+        )
     }
 
     fn picture_size(&self) -> Vec2 {

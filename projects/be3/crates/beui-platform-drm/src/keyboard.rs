@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use beui::{Input, Key, Keystroke, Modifiers};
+use be_lib_ui_types::{Input, Key, Keystroke, Modifiers};
 use smithay::input::keyboard::{keysyms, xkb};
 
 use super::input::InputConfig;

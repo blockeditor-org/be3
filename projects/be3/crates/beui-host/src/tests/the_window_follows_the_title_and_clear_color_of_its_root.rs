@@ -1,12 +1,11 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
+use beui_runner::Runner;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, Runner};
 
 struct Screen(Rc<RefCell<Vec<Color32>>>);
 
@@ -61,12 +60,10 @@ fn the_window_follows_the_title_and_clear_color_of_its_root() {
         }
     });
     let backgrounds = Rc::new(RefCell::new(Vec::new()));
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(crate::native::testing::Showing(document)),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(
+        context(),
+        Box::new(crate::native::testing::Showing(document)),
+    );
     let loaded = Loaded {
         renderer: Box::new(Screen(Rc::clone(&backgrounds))),
         fonts: None,

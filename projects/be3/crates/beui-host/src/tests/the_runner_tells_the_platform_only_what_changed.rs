@@ -1,7 +1,6 @@
 use super::*;
 use crate::ClipItem;
 use crate::clipboard::formats;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
@@ -11,8 +10,8 @@ use be_lib_window_system::file_picker::FilePickAnswer;
 use be_lib_window_system::file_picker::FilePickRequest;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 type Log = Signal<Vec<String>>;
 
@@ -71,12 +70,7 @@ fn the_runner_tells_the_platform_only_what_changed() {
     let _root = crate::reactive::RootScope::new();
     let log = create_signal(Vec::new());
     let typed = create_signal(Vec::new());
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Typing { frames: 0, typed }),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Typing { frames: 0, typed }));
     let mut platform = Recording(log);
     assert!(
         runner.frame(&mut platform, SafeArea::default()).is_none(),

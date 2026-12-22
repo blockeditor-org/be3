@@ -1,4 +1,4 @@
-use beui::Key;
+use be_lib_ui_types::Key;
 use smithay::input::keyboard::{keysyms, xkb};
 
 pub fn key(keysym: u32, evdev: u32) -> Option<Key> {

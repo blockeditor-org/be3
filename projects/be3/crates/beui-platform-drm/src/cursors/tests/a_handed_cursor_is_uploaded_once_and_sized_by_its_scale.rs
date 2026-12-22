@@ -4,7 +4,7 @@ use crate::screen::FORMAT;
 #[test]
 fn a_handed_cursor_is_uploaded_once_and_sized_by_its_scale() {
     let (device, queue) =
-        be_lib_dmabuf::testing::vulkan_device(beui_host::native::open_vulkan_device);
+        be_lib_dmabuf::testing::vulkan_device(beui_renderer_wgpu::present::open_vulkan_device);
     let gpu = Gpu::new(device, queue, FORMAT);
     let handed = |rgba: Arc<[u8]>| Handed {
         pixels: CursorPixels {

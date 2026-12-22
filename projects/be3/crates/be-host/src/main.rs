@@ -184,12 +184,31 @@ fn native_options() -> beui_host_window::RunOptions {
         #[cfg(target_os = "linux")]
         device_extensions: &be_lib_dmabuf::DEVICE_EXTENSIONS,
         #[cfg(target_os = "linux")]
-        platforms: vec![Box::new(beui_platform_drm::Drm {
-            opens: Box::new(DisplayDevice),
-        })],
+        platforms: vec![displays()],
         #[cfg(windows)]
         device_extensions: &be_host_win32_capture::DEVICE_EXTENSIONS,
         ..run_options()
+    }
+}
+
+/// The displays themselves as be-host's platform, drawn on the device `DisplayDevice` opens.
+#[cfg(target_os = "linux")]
+fn displays() -> beui_host_window::DrawnPlatform {
+    let device = DisplayDevice::default();
+    let renderer = std::rc::Rc::clone(&device.renderer);
+    beui_host_window::DrawnPlatform {
+        platform: Box::new(beui_platform_drm::Drm {
+            opens: Box::new(device),
+        }),
+        load: Box::new(move |_surface| {
+            let renderer = renderer.take();
+            let loaded = renderer.map(|renderer| beui_runner::renderer::Loaded {
+                renderer: Box::new(renderer),
+                fonts: None,
+            });
+            let loaded = loaded.ok_or_else(|| "the displays' GPU was not opened".into());
+            Box::pin(std::future::ready(loaded))
+        }),
     }
 }
 
@@ -198,7 +217,12 @@ fn native_options() -> beui_host_window::RunOptions {
 /// displays, with the browser's features, every limit it has, and the extensions scanout asks.
 /// Each display shows the picture its window's layer list was composited into on it.
 #[cfg(target_os = "linux")]
-struct DisplayDevice;
+#[derive(Default)]
+struct DisplayDevice {
+    /// What draws on the device, from when it is opened until be-host loads it.
+    renderer:
+        std::rc::Rc<std::cell::RefCell<Option<beui_renderer_wgpu::offscreen::OffscreenSurface>>>,
+}
 
 #[cfg(target_os = "linux")]
 impl beui_platform_drm::OpensDevice for DisplayDevice {
@@ -219,11 +243,11 @@ impl beui_platform_drm::OpensDevice for DisplayDevice {
         let renderer = OffscreenSurface::pictured(adapter, extensions, format, shows)
             .map_err(|error| format!("the displays' GPU could not be opened: {error}"))?;
         let gpu = renderer.setup();
+        self.renderer.replace(Some(renderer));
         Ok(beui_platform_drm::Opened {
             device: gpu.device,
             queue: gpu.queue,
             lost: gpu.lost,
-            renderer: Box::new(renderer),
         })
     }
 }

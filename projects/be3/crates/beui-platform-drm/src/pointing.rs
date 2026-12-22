@@ -1,4 +1,4 @@
-use beui::{Pos2, Rect};
+use be_lib_geometry::{Pos2, Rect};
 
 use crate::layout::{absolute, bounds};
 use crate::rotation::Rotation;

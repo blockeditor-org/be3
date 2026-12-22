@@ -1,54 +1,38 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_lib_stable_hash::HashMap;
-
+use be_lib_window_system::platform::Lost;
 use beui_text_layout::{GlyphId, GlyphImage};
 use beui_types::{Image, ImageId};
 
 use crate::Atlas;
 
-/// Whether a device is lost: set by the device's one lost callback, which whoever opened the
-/// device holds (`Lost::watch`), and read by every renderer on it, which stops drawing while it is
-/// set (Vello's buffer uploads panic on a lost device). The platform opens a new device and new
-/// renderers on it.
-#[derive(Clone, Default, Debug)]
-pub struct Lost(Arc<AtomicBool>);
+/// Takes `device`'s one lost callback, which sets what this returns: whoever opened the device
+/// calls it, and hands the `Lost` to every renderer on it (`Resources::new`), which stops drawing
+/// while it is set (Vello's buffer uploads panic on a lost device).
+pub fn watch_loss(device: &wgpu::Device) -> Lost {
+    let lost = Lost::default();
+    let flag = lost.clone();
+    device.set_device_lost_callback(move |reason, message| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            eprintln!("beui: the GPU was lost: {message}");
+        }
+        flag.set();
+    });
+    lost
+}
 
-impl Lost {
-    /// Takes `device`'s lost callback, which sets the flag this returns.
-    pub fn watch(device: &wgpu::Device) -> Self {
-        let lost = Self::default();
-        let flag = lost.clone();
-        device.set_device_lost_callback(move |reason, message| {
-            if reason != wgpu::DeviceLostReason::Destroyed {
-                eprintln!("beui: the GPU was lost: {message}");
-            }
-            flag.set();
-        });
-        lost
-    }
-
-    /// Makes `device`'s uncaptured errors panic, as wgpu's default does, until this is set:
-    /// after a loss every call fails, and the platform recovers rather than panicking.
-    pub fn panic_on_errors(&self, device: &wgpu::Device) {
-        let lost = self.clone();
-        device.on_uncaptured_error(Arc::new(move |error| {
-            if !lost.is_lost() {
-                panic!("wgpu error: {error}");
-            }
-        }));
-    }
-
-    pub fn set(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-
-    pub fn is_lost(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
+/// Makes `device`'s uncaptured errors panic, as wgpu's default does, until `lost` is set: after a
+/// loss every call fails, and the platform recovers rather than panicking.
+pub fn panic_on_errors(device: &wgpu::Device, lost: &Lost) {
+    let lost = lost.clone();
+    device.on_uncaptured_error(Arc::new(move |error| {
+        if !lost.is_lost() {
+            panic!("wgpu error: {error}");
+        }
+    }));
 }
 
 #[derive(Clone)]

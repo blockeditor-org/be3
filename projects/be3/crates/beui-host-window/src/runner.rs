@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use be_lib_window_system::platform::Surface;
+use be_lib_window_system::platform::{Platform, Surface};
 use beui_core::program::Program;
 use beui_layer_xr::Link;
 use beui_renderer_wgpu::present::OpenDevice;
@@ -8,9 +8,9 @@ use beui_renderer_wgpu::window::WindowSurface;
 use beui_runner::renderer::{Load, Loaded, Loading};
 
 use be_lib_window_system::app::MainWindow;
-use beui_runner::{Launch, Layer, Platform};
+use beui_runner::{Layer, Runner};
 
-use crate::RunOptions;
+use crate::{DrawnPlatform, RunOptions};
 
 use beui_runner::environment::{Base, Choice, Stacked};
 
@@ -24,7 +24,7 @@ pub(crate) async fn run_program(
         gpu: None,
     };
     let mut natives = vec![NATIVE];
-    natives.extend(others.iter().map(|platform| platform.name()));
+    natives.extend(others.iter().map(|other| other.platform.name()));
     let choice = from_environment(&natives)?;
     let other = match &choice {
         Some(Choice {
@@ -64,23 +64,21 @@ pub(crate) async fn run_program(
         )),
         _ => Box::new(program),
     };
-    let (platform, layers) =
+    let (DrawnPlatform { platform, load }, layers) =
         choose_platform(choice, link, open_device.clone(), |index| {
             match index.checked_sub(1) {
                 Some(other) => others.remove(other),
                 None => native_platform(open_device),
             }
         })?;
-    let launch = Launch {
-        main_window: MainWindow {
+    let app = Runner::new(beui_host::native::system_context(), program)
+        .main_window(MainWindow {
             size: options.size,
             app_id: options.program_id,
-        },
-        context: beui_host::native::system_context(),
-        program,
-        layers,
-    };
-    platform.run(launch).await
+        })
+        .layers(layers)
+        .load(load);
+    platform.run(Box::new(app)).await
 }
 
 #[cfg(target_os = "android")]
@@ -122,8 +120,8 @@ fn choose_platform(
     choice: Option<Choice>,
     link: Option<Link>,
     open_device: OpenDevice,
-    native: impl FnOnce(usize) -> Box<dyn Platform>,
-) -> Result<(Box<dyn Platform>, Vec<Box<dyn Layer>>), Box<dyn Error>> {
+    native: impl FnOnce(usize) -> DrawnPlatform,
+) -> Result<(DrawnPlatform, Vec<Box<dyn Layer>>), Box<dyn Error>> {
     let Some(choice) = choice else {
         return Ok((native(0), Vec::new()));
     };
@@ -143,7 +141,7 @@ fn choose_platform(
                 )));
             }
             let render = choice.render;
-            Box::new(beui_runner::ThroughApp {
+            DrawnPlatform {
                 platform: Box::new(be_lib_window_dummy::Dummy {
                     window,
                     screen,
@@ -152,7 +150,7 @@ fn choose_platform(
                 load: Box::new(move |surface: Surface| -> Loading {
                     Box::pin(std::future::ready(offscreen(surface, render, open_device)))
                 }),
-            })
+            }
         }
         #[cfg(target_os = "android")]
         Base::Headless { .. } => {
@@ -258,7 +256,7 @@ fn offscreen(
     })
 }
 
-pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
+fn native_platform(open_device: OpenDevice) -> DrawnPlatform {
     let load: Load = Box::new(move |surface: Surface| -> Loading {
         let (Surface::Native(window) | Surface::Leased { window, .. }) = surface else {
             return Box::pin(std::future::ready(Err(
@@ -273,10 +271,8 @@ pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
         ))
     });
     #[cfg(target_os = "android")]
-    let platform: Box<dyn be_lib_window_system::platform::Platform> =
-        Box::new(beui_platform_android::Android);
+    let platform: Box<dyn Platform> = Box::new(beui_platform_android::Android);
     #[cfg(not(target_os = "android"))]
-    let platform: Box<dyn be_lib_window_system::platform::Platform> =
-        Box::new(beui_platform_winit::Winit);
-    Box::new(beui_runner::ThroughApp { platform, load })
+    let platform: Box<dyn Platform> = Box::new(beui_platform_winit::Winit);
+    DrawnPlatform { platform, load }
 }
