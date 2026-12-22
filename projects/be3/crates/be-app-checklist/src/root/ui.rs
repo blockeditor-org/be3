@@ -142,7 +142,11 @@ pub fn Checklist(editor: Editor) -> NodeId {
                         value={visible}
                         view={rows}
                         fallback={|| view! {
-                            <Text align=TextAlign::Center>"No tasks match this view."</Text>
+                            <Frame padding={Padding::vertical(Space::Xl2)}>
+                                <Text color=TextColor::Muted align=TextAlign::Center>
+                                    "No tasks match this view."
+                                </Text>
+                            </Frame>
                         }}
                     />
                 </List>
