@@ -30,6 +30,7 @@ beui = { path = "../beui" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-host-staged = { path = "../be-host-staged" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-sdk-api = { path = "../be-sdk-api" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui-layer-drive = { path = "../beui-layer-drive" }
 
