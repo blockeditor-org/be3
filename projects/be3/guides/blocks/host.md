@@ -988,7 +988,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   (`MOST_FAILED` at most) and not run again for that content. A block whose editor draws no
   preview gets none. A block
   an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
-  live too, since its edits would outdate any kept picture (`Settling::live`).
+  live too, since its edits would outdate any kept picture (`Settling::live`), until it no
+  longer does (`Thumb::Beside`).
 
 ## Artifacts
 

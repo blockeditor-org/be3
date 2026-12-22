@@ -1398,7 +1398,9 @@ impl RaisedTargets for Acting<'_> {
             editors
                 .opened
                 .iter()
-                .filter(|(key, _)| !editors.closing.contains(key))
+                .filter(|(key, _)| {
+                    !editors.closing.contains(key) && !editors.placed.previews(key)
+                })
                 .map(|(key, shown)| (*key, shown.block)),
             |key| editors.placed.placers.get(key).copied(),
         );

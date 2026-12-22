@@ -2837,10 +2837,6 @@ impl Children {
         Vec::new()
     }
 
-    /// Whether a child's editor is still being opened, any number of levels deep: its host has
-    /// yet to open it, or the root to embed its app, so the root owes its host the frame that
-    /// shows it (a host waiting for its root to settle waits for it). Once its app runs, the
-    /// app's own pacing says what it owes.
     /// The blocks whose editor runs where they are placed, not as a preview, any number of
     /// levels deep.
     fn live_blocks(&self, live: &mut HashSet<[u8; 16]>) {
@@ -2855,6 +2851,10 @@ impl Children {
         }
     }
 
+    /// Whether a child's editor is still being opened, any number of levels deep: its host has
+    /// yet to open it, or the root to embed its app, so the root owes its host the frame that
+    /// shows it (a host waiting for its root to settle waits for it). Once its app runs, the
+    /// app's own pacing says what it owes.
     pub fn opening(&self) -> bool {
         self.shown.iter().any(|child| {
             let opening = matches!(
