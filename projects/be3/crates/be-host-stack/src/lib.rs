@@ -2906,7 +2906,6 @@ pub(crate) fn rest() -> Rest {
     *REST.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Makes a block; with `owner_only`, one only this account reads (`KindVisibility::Owner`).
 /// Whether the account is a guest of the organization open, which keeps there only its shell:
 /// its settings, readable by it alone (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
 static GUEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2922,6 +2921,7 @@ pub fn guest() -> bool {
     GUEST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Makes a block; with `owner_only`, one only this account reads (`KindVisibility::Owner`).
 pub fn create(
     block: Uuid,
     content_type: Uuid,

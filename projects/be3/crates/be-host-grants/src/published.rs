@@ -7,16 +7,12 @@ use be_sdk_api::{
     ops::{MethodId, Started},
 };
 use be_sdk_app_host::published::interface_of;
+use be_sdk_descriptors::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 
 /// The extension whose interfaces a host publishes.
 const DESKTOP_EXTENSION: &str = "be3:desktop";
-
-/// The extension `interface` belongs to: its package.
-pub(crate) fn extension_of(interface: &str) -> Option<&str> {
-    Some(interface.split_once('/')?.0)
-}
 
 pub const MAX_CALLS: usize = 64;
 
