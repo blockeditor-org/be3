@@ -171,6 +171,12 @@ impl Game {
         let memory = instance
             .get_memory(&store, "memory")
             .ok_or_else(|| "this game module exports no memory".to_owned())?;
+        // Every host of a pure guest runs its constructors before it calls any other export.
+        if let Ok(constructors) = instance.get_typed_func::<(), ()>(&store, "__wasm_call_ctors") {
+            constructors
+                .call(&mut store, ())
+                .map_err(|error| format!("this game would not start: {error}"))?;
+        }
         Ok((store, instance, memory))
     }
 }

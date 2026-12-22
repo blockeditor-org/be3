@@ -163,9 +163,12 @@ wit-bindgen lowers it: the `be3:guest` world
 (`projects/be3/crates/be-wasm-guest-abi/wit/guest.wit`) and the gpu's (The gpu, below).
 `standalone.wat` shows how a module with no generated bindings speaks it. It exports
 `be3:guest/program@0.1.0#start`, `#step` and `#shutdown`,
-optionally `memory` and `_initialize`, and `cabi_realloc` if it calls an import whose result
+optionally `memory` and `_initialize` or `__wasm_call_ctors`, which its host calls
+once before any other export (wasm-ld runs the constructors of a module that exports
+neither again in every call), and `cabi_realloc` if it calls an import whose result
 holds a list or string, as receiving a frame does: the host writes the answer where that
-finds room. It may import, each only if used:
+finds room. During that call the guest may call its host only to `panic`. It may import, each
+only if used:
 
 - `be3:guest/host@0.1.0`: `send` and `receive` (the frames of its world,
   postcard, projects/be3/guides/type_modules.md), `wake` and `panic`;
