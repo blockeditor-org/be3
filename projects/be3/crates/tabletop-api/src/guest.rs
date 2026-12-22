@@ -10,11 +10,11 @@ pub mod bindings {
 }
 
 pub(crate) fn next() -> Command {
-    bincode::deserialize(&host::next()).expect("the host encodes the commands it sends")
+    be_wasm_schema::decode(&host::next()).expect("the host encodes the commands it sends")
 }
 
 pub(crate) fn present(screen: &GameScreen) {
-    host::present(&bincode::serialize(screen).expect("a screen is always encodable"));
+    host::present(&be_wasm_schema::encode(screen).expect("a screen is always encodable"));
 }
 
 pub fn play(game: fn(GameHelper<'_>) -> Result<Infallible, GameScreen>) {
