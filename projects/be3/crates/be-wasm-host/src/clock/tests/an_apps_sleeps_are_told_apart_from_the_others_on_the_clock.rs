@@ -1,6 +1,6 @@
 use super::*;
 
-/// A clock handed to an instance of a staged app is the same clock, and the sleeps set through
+/// A clock handed to an instance of an app is the same clock, and the sleeps set through
 /// it are that app's: its host reads what that app has next to do apart from every other's.
 #[test]
 fn an_apps_sleeps_are_told_apart_from_the_others_on_the_clock() {

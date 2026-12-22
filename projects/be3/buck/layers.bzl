@@ -71,7 +71,7 @@ LAYER_EXTRAS = {
 }
 
 # What be-host's platform crates never depend on: the blocks, the block types, the server, the
-# block stack, and the interfaces the stack and the type modules speak. be-host runs wasm and
+# block stack, the apps staged, and the interfaces the stack and the type modules speak. be-host runs wasm and
 # serves the interfaces granted, knowing nothing of be3's types or stack
 # (projects/be3/plans/host_as_platform_adapter.md).
 HOST_PLATFORM_DENY = [
@@ -83,6 +83,7 @@ HOST_PLATFORM_DENY = [
     "be-host-blocks",
     "be-sdk-type",
     "be-wasm-stack-api",
+    "be-host-staged",
 ]
 
 # The crates be-host links for the platform that already depend on none of HOST_PLATFORM_DENY.
@@ -96,7 +97,7 @@ HOST_PLATFORM = [
     "be-host-programs",
     "be-host-remap-host",
     "be-host-services",
-    "be-host-staged",
+    "be-host-shipped",
     "be-host-wayland",
     "be-host-win32",
     "be-host-win32-capture",
