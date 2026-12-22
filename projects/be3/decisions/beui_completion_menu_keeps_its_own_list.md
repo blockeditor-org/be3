@@ -1,6 +1,6 @@
 # The text area's completion menu does not use SearchList
 
-`unstyled::SearchList<K>` is the one searchable list under `Select` and `CommandPalette` (and so the desktop app's launcher): it owns the query field, ranking (`rank`, `substring_score`, `fuzzy_score`), highlight, keys, scroll-to-row, Enter, clicks and hover. The text area's completion menu (`text_area/completion.rs`) keeps its own list.
+`unstyled::SearchList<K>` is the one searchable list under `Select` and `CommandPalette` (and so the desktop app's launcher): it owns the query field, ranking (`rank`, `fuzzy_score`), highlight, keys, scroll-to-row, Enter, clicks and hover. The text area's completion menu (`text_area/completion.rs`) keeps its own list.
 
 ## Why
 

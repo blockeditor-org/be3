@@ -378,8 +378,7 @@ Code around a list that needs where a key sits or which nodes its row built make
 `ForEachRef<K, NodeId>` (as it makes a `NodeRef`) and hands it to one list as `handle`
 (`keys`, `index`/`index_of`, `nodes_of`, `key_of`, and `for_each_row` to walk the built
 rows in order); a `VirtualList` places every key but holds nodes only for the rows it has
-built, and a `Choice` takes one for its options too, reporting each option's `item`. A
-lookup by key costs the same however long the list; a repeated key is known by its first
+built. A lookup by key costs the same however long the list; a repeated key is known by its first
 place and `nodes_of` gives every repeat's nodes. The list fills the handle through
 `claim` (two lists sharing one is a debug assertion), and it is empty again once the list
 is gone, unless a list built in its place has claimed it since (a `Dynamic` builds the new

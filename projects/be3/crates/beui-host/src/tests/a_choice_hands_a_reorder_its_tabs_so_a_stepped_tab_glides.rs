@@ -3,12 +3,12 @@ use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Reorder;
 use crate::unstyled::{
-    Choice, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle, ReorderHandle, ReorderItem,
+    Choice, ChoiceButton, ChoiceButtonHandle, ChoiceKind, ReorderHandle, ReorderItem,
     ReorderItemHandle, ReorderMove,
 };
 
-/// The dock's tab strip, in small: a `Choice` of tabs whose items are `ReorderItem`s, handing
-/// the `Reorder` its rows through `handle`, as a `ForEach` would.
+/// The dock's tab strip, in small: a `Choice` whose buttons are placed in `ReorderItem`s, by
+/// a `ForEach` that hands the `Reorder` its rows.
 #[test]
 fn a_choice_hands_a_reorder_its_tabs_so_a_stepped_tab_glides() {
     let _root = RootScope::new();
@@ -31,29 +31,23 @@ fn a_choice_hands_a_reorder_its_tabs_so_a_stepped_tab_glides() {
                 held.set(Some(reorder));
                 let order = reorder.order;
                 view! {
-                    <Choice
-                        options={view! {
-                            <ForEach value={order}>|key: usize|
-                                <ChoiceOption value=key label={format!("Tab {key}")} />
+                    <Choice values={order} kind=ChoiceKind::Tabs>
+                        <List direction=Direction::Horizontal spacing=4.0>
+                            <ForEach value={order} handle={reorder.rows}>|key: usize|
+                                <ReorderItem reorder item=key>|_: ReorderItemHandle|
+                                    <ChoiceButton
+                                        value=key
+                                        label={format!("Tab {key}")}
+                                    >|_: ChoiceButtonHandle|
+                                        <Frame
+                                            @test_id={format!("tab.{key}")}
+                                            width={TAB_WIDTHS[key]}
+                                            height=24.0
+                                        />
+                                    </ChoiceButton>
+                                </ReorderItem>
                             </ForEach>
-                        }}
-                        item={move |item: ChoiceItem<usize>| {
-                            let ChoiceItem { value, button } = item;
-                            view! {
-                                <ReorderItem reorder item=value>|_: ReorderItemHandle| {
-                                    button
-                                }</ReorderItem>
-                            }
-                        }}
-                        handle={reorder.rows}
-                        kind=ChoiceKind::Tabs
-                        spacing=4.0
-                    >|tab: ChoiceOptionHandle<usize>|
-                        <Frame
-                            @test_id={format!("tab.{}", tab.value)}
-                            width={TAB_WIDTHS[tab.value]}
-                            height=24.0
-                        />
+                        </List>
                     </Choice>
                 }
             }</Reorder>
@@ -65,7 +59,7 @@ fn a_choice_hands_a_reorder_its_tabs_so_a_stepped_tab_glides() {
     assert_eq!(
         reorder.rows.nodes_of(&1).len(),
         1,
-        "the choice reports the item each tab built"
+        "the reorder is told the item each tab built"
     );
     let was = tab_left(&harness, 2);
 

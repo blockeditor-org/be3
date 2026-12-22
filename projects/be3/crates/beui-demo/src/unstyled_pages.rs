@@ -12,12 +12,12 @@ use beui::text::Phrase;
 use beui::text::TextMark;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
-    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureHandle, MenuRowHandle,
+    ButtonHandle, ChoiceButtonHandle, ChoiceKind, DisclosureHandle, MenuRowHandle,
     OverscrollHandle, PopupContent, PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle,
     SheetWhen, SliderHandle, TextAreaScroll, TextAreaState, TextGutter, TextInputHandle, TextLeaf,
     TextLine, TextRow, TextRuns, TextTone, ToggleHandle, TooltipHandle,
 };
-use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
+use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
     DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, ModalSheetHandle,
@@ -466,13 +466,13 @@ pub(crate) fn SelectingPage() -> NodeId {
         <ScrollPage>
             <Sample
                 title="Choice as tabs"
-                code={vec![SegmentedControl::SOURCE, SegmentFace::SOURCE]}
+                code={vec![SegmentedControl::SOURCE, SegmentButton::SOURCE, SegmentFace::SOURCE]}
             >
                 <SegmentedControl />
             </Sample>
             <Sample
                 title="Choice as a radio group"
-                code={vec![SizeRadios::SOURCE, RadioFace::SOURCE]}
+                code={vec![SizeRadios::SOURCE, RadioButton::SOURCE, RadioFace::SOURCE]}
             >
                 <SizeRadios />
             </Sample>
@@ -513,17 +513,15 @@ fn SegmentedControl() -> NodeId {
         <List direction=Direction::Horizontal spacing=Space::None>
             <Frame fill=ColorRole::Control radius=PILL_RADIUS padding=Space::Xs>
                 <unstyled::Choice
-                    options={view! {
-                        <ChoiceOption value="list" label="List" />
-                        <ChoiceOption value="board" label="Board" />
-                        <ChoiceOption value="calendar" label="Calendar" />
-                    }}
+                    values={vec!["list", "board", "calendar"]}
                     selected=Some("list")
                     kind=ChoiceKind::Tabs
-                    direction=Direction::Horizontal
-                    spacing=6.0
-                >|handle: ChoiceOptionHandle<&'static str>|
-                    <SegmentFace handle />
+                >
+                    <List direction=Direction::Horizontal spacing=Space::Custom(6.0)>
+                        <SegmentButton value="list" label="List" />
+                        <SegmentButton value="board" label="Board" />
+                        <SegmentButton value="calendar" label="Calendar" />
+                    </List>
                 </unstyled::Choice>
             </Frame>
         </List>
@@ -532,8 +530,18 @@ fn SegmentedControl() -> NodeId {
 
 #[sample]
 #[component]
-fn SegmentFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
-    let ChoiceOptionHandle {
+fn SegmentButton(value: &'static str, label: &'static str) -> NodeId {
+    view! {
+        <unstyled::ChoiceButton value label>|handle: ChoiceButtonHandle|
+            <SegmentFace handle />
+        </unstyled::ChoiceButton>
+    }
+}
+
+#[sample]
+#[component]
+fn SegmentFace(handle: ChoiceButtonHandle) -> NodeId {
+    let ChoiceButtonHandle {
         label,
         selected,
         hovered,
@@ -569,16 +577,15 @@ fn SizeRadios() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <unstyled::Choice
-                options={view! {
-                    <ChoiceOption value="Small" label="Small" />
-                    <ChoiceOption value="Medium" label="Medium" />
-                    <ChoiceOption value="Large" label="Large" />
-                }}
+                values={vec!["Small", "Medium", "Large"]}
                 selected={size}
                 kind=ChoiceKind::Radio
-                spacing=6.0
-            >|handle: ChoiceOptionHandle<&'static str>|
-                <RadioFace handle />
+            >
+                <List spacing=Space::Custom(6.0)>
+                    <RadioButton value="Small" />
+                    <RadioButton value="Medium" />
+                    <RadioButton value="Large" />
+                </List>
             </unstyled::Choice>
             <Text color=TextColor::Muted>{chosen}</Text>
         </List>
@@ -587,8 +594,18 @@ fn SizeRadios() -> NodeId {
 
 #[sample]
 #[component]
-fn RadioFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
-    let ChoiceOptionHandle {
+fn RadioButton(value: &'static str) -> NodeId {
+    view! {
+        <unstyled::ChoiceButton value label=value>|handle: ChoiceButtonHandle|
+            <RadioFace handle />
+        </unstyled::ChoiceButton>
+    }
+}
+
+#[sample]
+#[component]
+fn RadioFace(handle: ChoiceButtonHandle) -> NodeId {
+    let ChoiceButtonHandle {
         label,
         selected,
         focused,
@@ -1758,12 +1775,12 @@ fn HueAndHex() -> NodeId {
             <HueSlider picker={picker}>|handle: SliderHandle|
                 <MeterFace handle />
             </HueSlider>
-            <Swatches
-                picker={picker}
-                swatches={SWATCHES.to_vec()}
-                spacing=6.0
-            >|handle: SwatchHandle|
-                <SwatchDot handle />
+            <Swatches picker={picker} swatches={SWATCHES.to_vec()}>
+                <List direction=Direction::Horizontal wrap=true spacing=Space::Custom(6.0)>
+                    <ForEach value={SWATCHES.to_vec()}>|color: Color32|
+                        <SwatchDot color />
+                    </ForEach>
+                </List>
             </Swatches>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <Frame
@@ -1811,22 +1828,28 @@ fn PadFace(handle: ColorAreaHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn SwatchDot(handle: SwatchHandle) -> NodeId {
-    let SwatchHandle {
-        color,
-        option: ChoiceOptionHandle {
-            selected, focused, ..
-        },
-    } = handle;
-    let ring = create_memo(move || selected.get() || focused.get());
+fn SwatchDot(color: Color32) -> NodeId {
     view! {
-        <Frame
-            width=DOT_SIZE
-            height=DOT_SIZE
-            fill={ColorRole::custom(color)}
-            radius=PILL_RADIUS
-            border={move || ring.get().then_some(Border::new(ColorRole::Text).width(Stroke::Focus).offset(Stroke::Focus))}
-        />
+        <unstyled::ChoiceButton
+            value=color
+            label={beui::format_hex(color, false)}
+        >|handle: ChoiceButtonHandle| {
+            let ChoiceButtonHandle { selected, focused, .. } = handle;
+            let ring = create_memo(move || {
+                (selected.get() || focused.get()).then_some(
+                    Border::new(ColorRole::Text).width(Stroke::Focus).offset(Stroke::Focus),
+                )
+            });
+            view! {
+                <Frame
+                    width=DOT_SIZE
+                    height=DOT_SIZE
+                    fill={ColorRole::custom(color)}
+                    radius=PILL_RADIUS
+                    border={ring}
+                />
+            }
+        }</unstyled::ChoiceButton>
     }
 }
 
