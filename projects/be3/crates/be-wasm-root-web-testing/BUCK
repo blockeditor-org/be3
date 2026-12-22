@@ -52,6 +52,8 @@ program(
         "//projects/be3/crates/be-wasm-capabilities-testing:app",
         "//projects/be3/crates/be-wasm-guest-echo:app",
     ],
+    manifests = [],
+    modules = [],
     wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
 )
 
