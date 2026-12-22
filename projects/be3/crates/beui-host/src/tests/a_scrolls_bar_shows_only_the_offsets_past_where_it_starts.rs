@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{Scroll, ScrollHandle, ScrollStyle};
+use crate::unstyled::{Scroll, ScrollHandle, ScrollViewport, Scrollbar, ScrollbarHandle};
 
 /// A 200-point scroll over 1000 points whose bar starts at 300: the bar reads the 700 points
 /// past it as its scroll, and stays hidden while the scroll is short of it.
@@ -9,22 +9,25 @@ use crate::unstyled::{Scroll, ScrollHandle, ScrollStyle};
 fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
     let _root = crate::reactive::RootScope::new();
     let scroll = NodeRef::new();
-    let shown = StoredCell::new(None::<(Memo<ScrollPosition>, ReadSignal<f32>, Callback<f32>)>);
+    let shown = StoredCell::new(None::<ScrollbarHandle>);
     let document = build_node(move || {
-        let style = ScrollStyle::new(crate::styled::Movement::Rubber.spring()).bar(
-            8.0,
-            RenderFn::new(move |handle: ScrollHandle| {
-                shown.set(Some((handle.position, handle.visibility, handle.scroll_to)));
-                view! {
-                    <Frame />
-                }
-            }),
-        );
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
-                    <Scroll @node_ref=&scroll style bar_from=300.0>
-                        <Frame height=1000.0 />
+                    <Scroll @node_ref=&scroll bar_from=300.0>|_: ScrollHandle|
+                        <Layers>
+                            <ScrollViewport>
+                                <Frame height=1000.0 />
+                            </ScrollViewport>
+                            <Frame align={Align2::horizontal(Align::End)}>
+                                <Scrollbar>|bar: ScrollbarHandle| {
+                                    shown.set(Some(bar));
+                                    view! {
+                                        <Frame width=8.0 />
+                                    }
+                                }</Scrollbar>
+                            </Frame>
+                        </Layers>
                     </Scroll>
                 </ListItem>
             </List>
@@ -33,7 +36,11 @@ fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
     let scroll = scroll.get();
     let mut harness = Harness::sized(document, vec2(200.0, 200.0));
     harness.frame(Vec::new());
-    let (position, visibility, scroll_to) = shown.get().expect("the bar is built");
+    let ScrollbarHandle {
+        position,
+        visibility,
+        ..
+    } = shown.get().expect("the bar is built");
     let offset_node = harness
         .document()
         .first_offset_within(scroll)
@@ -67,11 +74,11 @@ fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
     );
     assert_eq!(visibility.get_untracked(), 1.0, "and shows");
 
-    with_installed(harness.document_mut(), |_| scroll_to.call(200.0));
+    harness.click(pos2(196.0, 196.0));
     harness.frame(Vec::new());
     assert_eq!(
         harness.document().offset_value(offset_node),
-        500.0,
-        "a drag on the bar scrolls to its offset past where it starts"
+        600.0,
+        "a press on the bar past its thumb pages on from where the scroll is"
     );
 }

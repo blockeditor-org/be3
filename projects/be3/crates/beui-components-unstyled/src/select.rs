@@ -3,7 +3,6 @@ use crate::anchored::{Anchored, AnchoredHandle, AnchoredStyle};
 use crate::choice::{keyed, option_key};
 use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::form::Posted;
-use crate::scroll::ScrollStyle;
 use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
 use crate::text_input::{TextInputHandle, TextInputStyle};
 use beui_view::primitives::*;
@@ -78,7 +77,7 @@ pub fn Select<T>(
     search_placeholder: Prop<String>,
     search_content: RenderFn<TextInputHandle, NodeId>,
     search_style: TextInputStyle,
-    scroll: ScrollStyle,
+    scroll: RenderFn<NodeId, NodeId>,
     list_height: Prop<f32>,
     spacing: f32,
     trigger: Render<SelectTriggerHandle, NodeId>,

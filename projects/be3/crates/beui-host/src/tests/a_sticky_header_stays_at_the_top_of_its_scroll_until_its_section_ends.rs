@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 /// Two sections of a 200-point scroll, each a 40-point sticky header over five 40-point rows.
 #[test]
@@ -38,10 +37,10 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         {section(headers[0], Some(first_row))}
                         {section(headers[1], None)}
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

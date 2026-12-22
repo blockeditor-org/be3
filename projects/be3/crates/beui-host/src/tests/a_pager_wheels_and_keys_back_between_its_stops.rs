@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 /// A 200-point scroll over 2000 points with stops at 0, 200 and 400: up to the last stop the
 /// wheel and the keys step between stops both ways, and past it they move freely, coming back
@@ -14,13 +13,9 @@ fn a_pager_wheels_and_keys_back_between_its_stops() {
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
-                    <Scroll
-                        @node_ref=&scroll
-                        style={plain_scroll()}
-                        snaps={vec![0.0, 200.0, 400.0]}
-                    >
+                    <PlainScroll @node_ref=&scroll snaps={vec![0.0, 200.0, 400.0]}>
                         <Frame height=2000.0 />
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

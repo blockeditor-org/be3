@@ -2,7 +2,6 @@ use super::*;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Direction;
 
 #[test]
@@ -11,13 +10,13 @@ fn shift_scrolling_a_horizontal_scroll_moves_it_sideways() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="strip" direction=Direction::Horizontal style={plain_scroll()}>
+                    <PlainScroll @test_id="strip" direction=Direction::Horizontal>
                         <ForEach value={indices(20)}>|index: usize|
                             <Frame width=120.0>
                                 <Text color=Color32::WHITE>{format!("Card {index}")}</Text>
                             </Frame>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

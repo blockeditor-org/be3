@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use std::cell::RefCell;
 
 const ROW: f32 = 24.0;
@@ -25,9 +24,8 @@ fn a_scroll_that_shifts_to_keep_its_anchor_reports_once_from_where_it_ends() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll
+                    <PlainScroll
                         @test_id="scroll"
-                        style={plain_scroll()}
                         offset={ROW * ANCHOR as f32}
                         on_change={move |position: ScrollPosition| {
                             heard.borrow_mut().push(position.offset)
@@ -50,7 +48,7 @@ fn a_scroll_that_shifts_to_keep_its_anchor_reports_once_from_where_it_ends() {
                                 })}
                             />
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

@@ -2,7 +2,6 @@ use super::*;
 use crate::FingerClaim;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::{HitRegion, PointerPress};
 
 #[test]
@@ -24,7 +23,7 @@ fn a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_aroun
             );
         view! {
             <Frame width=300.0 height=300.0>
-                <Scroll @node_ref=&scroll style={plain_scroll()}>
+                <PlainScroll @node_ref=&scroll>
                     <Interactive
                         presses={gesture.presses()}
                         on_pointer={gesture.on_pointer()}
@@ -33,7 +32,7 @@ fn a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_aroun
                     >
                         <Frame width=300.0 height=1000.0 />
                     </Interactive>
-                </Scroll>
+                </PlainScroll>
             </Frame>
         }
     });

@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{Container, Scroll, ScrollApi};
+use crate::unstyled::{Container, ScrollApi};
 
 #[test]
 fn a_scroll_sent_to_its_end_reaches_a_row_that_sizes_itself_from_its_width() {
@@ -11,7 +11,7 @@ fn a_scroll_sent_to_its_end_reaches_a_row_that_sizes_itself_from_its_width() {
     let rows = create_signal((0..10).collect::<Vec<usize>>());
     let document = build_node(move || {
         view! {
-            <Scroll @node_ref=&scroll api style={plain_scroll()}>
+            <PlainScroll @node_ref=&scroll api>
                 <List spacing=0.0>
                     <ForEach value={rows}>|_row: usize|
                         <Container>|size: ReadSignal<Vec2>| {
@@ -25,7 +25,7 @@ fn a_scroll_sent_to_its_end_reaches_a_row_that_sizes_itself_from_its_width() {
                         }</Container>
                     </ForEach>
                 </List>
-            </Scroll>
+            </PlainScroll>
         }
     });
     let scroll = scroll.get();

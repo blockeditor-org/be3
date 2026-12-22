@@ -3,8 +3,8 @@ use be_lib_motion::SpringMotion;
 
 /// No motion rings: let go at rest, moving away from where it rests, or thrown hard towards
 /// it, a movement's spring passes its rest at most once and lands there on the way back.
-/// `Settle` overshoots once, visibly, from rest; `Rubber` and `Pull`, which spring back to an
-/// edge, never do.
+/// `Settle` overshoots once, visibly, from rest; `Pull`, which springs back to an edge, never
+/// does.
 #[test]
 fn no_movements_spring_swings_past_its_rest_more_than_once() {
     for movement in Movement::ALL {

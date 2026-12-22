@@ -10,14 +10,15 @@ use crate::button::{Button, ButtonSize};
 use crate::checkbox::Checkbox;
 use crate::context_menu::menu_style;
 use crate::frame::ColorRole;
-use crate::scroll::scroll_style;
+use crate::scroll::Scroll;
 use crate::text::{Text, TextColor, TextSize};
 use crate::theme::{ThemeTokens, use_theme};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     BlockGeometry, ChipGeometry, Completer, MarkerColumn, MarkerKind, Prose, QuoteBar,
     RemoteTextCursor, SyntaxColors, TableFill, TableLines, TextAreaColors, TextAreaGeometry,
-    TextAreaLook, TextAreaState, TextLeaf, TextLine, TextMarker, TextWidget, WidgetGeometry,
+    TextAreaLook, TextAreaScroll, TextAreaState, TextLeaf, TextLine, TextMarker, TextWidget,
+    WidgetGeometry,
 };
 use beui_view::primitives::{self, Layers, Span};
 use beui_view::reactive::NodeId;
@@ -199,7 +200,12 @@ pub fn TextArea(
                         password
                         show_runs
                         client_colors
-                        scroll={scroll_style()}
+                        scroll={|scroll: TextAreaScroll| {
+                            let TextAreaScroll { offset, on_change, content } = scroll;
+                            view! {
+                                <Scroll offset on_change>{content}</Scroll>
+                            }
+                        }}
                         on_widget_press={on_widget_press}
                         on_focus_change={on_focus_change}
                         on_image_paste={on_image_paste}

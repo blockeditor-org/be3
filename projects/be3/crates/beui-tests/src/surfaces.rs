@@ -1,7 +1,7 @@
 use beui::datetime::Time;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::TimeOptionHandle;
+use beui::unstyled::{TimeListHandle, TimeOptionHandle};
 use beui::{Align, Direction, Rect};
 
 fn placed(node: NodeId) -> Memo<Option<Rect>> {
@@ -53,26 +53,44 @@ pub fn TimeListFixture() -> NodeId {
                 <beui::unstyled::TimeList
                     value={chosen}
                     step_minutes=30
-                    row_height=28.0
-                    scroll={beui::unstyled::ScrollStyle::new(Movement::Rubber.spring())}
                     label="Start"
-                    option={|option: TimeOptionHandle| {
-                        let TimeOptionHandle { label, selected, focused, .. } = option;
-                        let fill = create_memo(move || match (selected.get(), focused.get()) {
-                            (true, _) => ColorRole::Accent,
-                            (false, true) => ColorRole::Hover,
-                            (false, false) => ColorRole::Surface,
-                        });
-                        view! {
-                            <Frame height=Size::Custom(28.0) fill>
-                                <Text>{label}</Text>
-                            </Frame>
-                        }
-                    }}
-                />
+                >|times: TimeListHandle| {
+                    let offset = move || times.first.get() as f32 * 28.0;
+                    view! {
+                        <Scroll offset>
+                            <ForEach value={times.rows}>|row: usize|
+                                <ForEach value={times.times_in(row)}>|time: Time|
+                                    <beui::unstyled::TimeOption time>|option: TimeOptionHandle|
+                                        <TimeFace option />
+                                    </beui::unstyled::TimeOption>
+                                </ForEach>
+                            </ForEach>
+                        </Scroll>
+                    }
+                }</beui::unstyled::TimeList>
             </Frame>
             <Text>{report}</Text>
         </List>
+    }
+}
+
+#[component]
+fn TimeFace(option: TimeOptionHandle) -> NodeId {
+    let TimeOptionHandle {
+        label,
+        selected,
+        focused,
+        ..
+    } = option;
+    let fill = create_memo(move || match (selected.get(), focused.get()) {
+        (true, _) => ColorRole::Accent,
+        (false, true) => ColorRole::Hover,
+        (false, false) => ColorRole::Surface,
+    });
+    view! {
+        <Frame height=Size::Custom(28.0) fill>
+            <Text>{label}</Text>
+        </Frame>
     }
 }
 

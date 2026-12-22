@@ -1,29 +1,53 @@
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use beui_view::primitives::*;
 use beui_view::reactive::Draw;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::Painter;
 use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::PointerPress;
 use beui_view::types::{Direction, ScrollPosition, WheelInput};
 use beui_view::types::{Rect, pos2};
 
+use crate::scroll::ScrollRoot;
 use crate::value_drag::{ThumbCarry, ValueDrag};
 
 const MINIMUM_THUMB: f32 = 0.08;
 
+/// How long the bar stays fully shown after the offset changes or the pointer
+/// leaves it, before fading out over [`SCROLLBAR_FADE_OUT`] on a timer that stops
+/// once hidden.
+pub const SCROLLBAR_LINGER: Duration = Duration::from_millis(1000);
+pub const SCROLLBAR_FADE_OUT: Duration = Duration::from_millis(250);
+/// How far short of where the bar starts still counts as short of it.
+const START_SLACK: f32 = 0.5;
+
+/// What a [`Scrollbar`] tells its face.
+#[derive(Clone, Copy)]
 pub struct ScrollbarHandle {
+    /// The offsets past where the bar starts (`Scroll`'s `bar_from`), as the scroll of what
+    /// lies past it.
     pub position: Memo<ScrollPosition>,
     pub direction: Prop<Direction>,
+    /// How much of it shows, from 0 to 1: it fades out once the scroll rests.
+    pub visibility: ReadSignal<f32>,
+    /// Whether a mouse is over the thumb.
     pub hovered: ReadSignal<bool>,
     pub dragging: ReadSignal<bool>,
+    /// Whether a mouse is over the bar, or holds it.
     pub engaged: Memo<bool>,
 }
 
-pub fn thumb_length(position: ScrollPosition) -> f32 {
+/// Where the thumb of the bar around it is.
+#[derive(Clone, Copy)]
+struct Bar {
+    position: Memo<ScrollPosition>,
+    direction: Prop<Direction>,
+}
+
+fn thumb_length(position: ScrollPosition) -> f32 {
     let length = resting_length(position);
     if position.overscroll() == 0.0 || position.viewport <= 0.0 {
         return length;
@@ -35,7 +59,7 @@ pub fn thumb_length(position: ScrollPosition) -> f32 {
 /// Where the thumb starts, as a fraction of the track. Painting and hit testing
 /// both use this and [`thumb_length`], so what is drawn and what is pressed cannot
 /// drift apart.
-pub fn thumb_start(position: ScrollPosition) -> f32 {
+fn thumb_start(position: ScrollPosition) -> f32 {
     if position.overscroll() > 0.0 {
         return 1.0 - thumb_length(position);
     }
@@ -45,7 +69,7 @@ pub fn thumb_start(position: ScrollPosition) -> f32 {
     thumb_travel(position) * progress(position)
 }
 
-pub fn thumb_rect(rect: Rect, direction: Direction, position: ScrollPosition) -> Rect {
+fn thumb_rect(rect: Rect, direction: Direction, position: ScrollPosition) -> Rect {
     let length = direction.main(rect.size());
     let start = direction.main(rect.min.to_vec2()) + thumb_start(position) * length;
     let end = start + thumb_length(position) * length;
@@ -59,34 +83,23 @@ pub fn thumb_rect(rect: Rect, direction: Direction, position: ScrollPosition) ->
     }
 }
 
+/// The thumb of the [`Scrollbar`] it is placed in: `draw`, given the share of the box it fills
+/// that the thumb covers. It is drawn rather than laid out, so scrolling lays nothing out again.
 #[component]
-pub fn ScrollbarThumb(
-    position: Memo<ScrollPosition>,
-    direction: Prop<Direction>,
-    color: Prop<Color>,
-    #[prop(default = 0.0)] radius: f32,
-) -> NodeId {
+pub fn ScrollThumb(draw: Prop<Draw>) -> NodeId {
+    let Bar {
+        position,
+        direction,
+    } = use_context().expect("a `ScrollThumb` is placed in a `Scrollbar`");
     let draw = Prop::dynamic(move || {
-        let (position, direction, color) = (position.get(), direction.get(), color.get());
+        let (position, direction, draw) = (position.get(), direction.get(), draw.get());
         Rc::new(move |painter: &Painter, rect: Rect| {
-            let color = painter.resolve_color(color);
-            if color.alpha() == 0 {
-                return;
-            }
-            let thumb = painter
-                .pixel_grid()
-                .snap_rect(thumb_rect(rect, direction, position));
-            painter.rect_filled(thumb, radius, color);
+            let thumb = thumb_rect(rect, direction, position);
+            draw(painter, painter.pixel_grid().snap_rect(thumb));
         }) as Draw
     });
-    let opacity = create_memo(move || match color.get().is_clear() {
-        true => 0.0,
-        false => 1.0,
-    });
     view! {
-        <Frame opacity>
-            <Drawing draw />
-        </Frame>
+        <Drawing draw />
     }
 }
 
@@ -127,42 +140,112 @@ fn along(direction: &Prop<Direction>, press: PointerPress) -> f32 {
     direction.get_untracked().main(press.fraction)
 }
 
-/// A scrollbar that answers the pointer itself: it drags the thumb and pages by
-/// a viewport towards a press on the track. While `shown` is false or the content
-/// fits it turns down every point, so a press on a hidden bar reaches the content.
+struct Reveal {
+    held: Memo<bool>,
+    visibility: Signal<f32>,
+    poked: Cell<Instant>,
+    timer: Cell<Option<Timer>>,
+    animation: Cell<Option<Animation>>,
+}
+
+impl Reveal {
+    fn show(&self) {
+        self.fade_to(1.0);
+    }
+
+    fn fade_to(&self, visibility: f32) {
+        self.visibility.set(visibility);
+    }
+
+    fn poke(&self) {
+        self.poked.set(now());
+        if let Some(animation) = self.animation.get() {
+            animation.stop();
+        }
+        self.show();
+        if let Some(timer) = self.timer.get() {
+            timer.restart(SCROLLBAR_LINGER);
+        }
+    }
+
+    fn step(&self) -> Option<Duration> {
+        if self.held.get_untracked() {
+            self.show();
+            return None;
+        }
+        let elapsed = now().duration_since(self.poked.get());
+        if elapsed < SCROLLBAR_LINGER {
+            self.show();
+            return Some(SCROLLBAR_LINGER - elapsed);
+        }
+        let fading = (elapsed - SCROLLBAR_LINGER).as_secs_f32() / SCROLLBAR_FADE_OUT.as_secs_f32();
+        let visibility = (1.0 - fading).max(0.0);
+        self.fade_to(visibility);
+        (visibility > 0.0).then_some(Duration::ZERO)
+    }
+}
+
+/// The bar of the [`Scroll`](crate::Scroll) it is placed in, laid where the caller puts it (an
+/// overlay along the scroll's far edge), its [`ScrollThumb`] placed in it. It answers the
+/// pointer itself: it drags the thumb and pages by a viewport towards a press on the track.
+///
+/// It shows while the scroll moves, while a mouse is near the edge it lies along or on it,
+/// and for `SCROLLBAR_LINGER` after. While hidden, or while the content fits, it turns down
+/// every point, so a press on a hidden bar reaches the content.
+///
+/// Where the browser scrolls (the HTML core, without stops) its own bar stands in for this
+/// one, in the `scrollbar-color` the scroll inherits, and the face is not built.
 #[component]
-pub fn Scrollbar(
-    position: Prop<ScrollPosition>,
-    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
-    #[prop(default = true)] shown: Prop<bool>,
-    on_scroll_to: Callback<f32>,
-    on_engage: Callback<bool>,
-    /// What a wheel over the bar does: its scroll's wheel.
-    on_wheel: Callback<WheelInput, bool>,
-    #[prop(children)] content: Render<ScrollbarHandle, NodeId>,
-) -> NodeId {
-    let position = create_memo(move || position.get());
+pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> NodeId {
+    let root = ScrollRoot::of("Scrollbar");
+    root.bar.set(Some(component_node()));
+    on_cleanup(move || {
+        if root.bar.is_alive() {
+            root.bar.set(None);
+        }
+    });
+    if root.browser {
+        return view! {
+            <Frame />
+        };
+    }
+    let direction = root.direction;
+    let from = create_memo(move || root.bar_from.get().max(0.0));
+    let position = create_memo(move || {
+        let from = from.get();
+        let position = root.position.get();
+        ScrollPosition {
+            offset: match from == 0.0 {
+                true => position.offset,
+                false => (position.offset - from).max(0.0),
+            },
+            content: (position.content - from).max(0.0),
+            ..position
+        }
+    });
     let hovered = create_signal(false);
     let over_bar = create_signal(false);
     let held = create_signal(false);
     let engaged = create_memo(move || over_bar.get() || held.get());
-    create_effect(move || on_engage.call(engaged.get()));
+    let visibility = reveal(root, from, position, engaged);
+    let scroll_to = move |offset: f32| root.scroll_to(offset + from.get_untracked());
+    provide_context(Bar {
+        position,
+        direction,
+    });
     let grab = Rc::new(Cell::new(None::<f32>));
     let dragged_grab = grab.clone();
     // A press on the thumb carries it on the board; Escape scrolls back where it was pressed.
     let carry = ThumbCarry::new(
         Callback::new(|_: ValueDrag| {}),
         || false,
-        (
-            move || position.get_untracked().offset,
-            move |offset| on_scroll_to.call(offset),
-        ),
+        (move || position.get_untracked().offset, scroll_to),
         move |press: PointerPress| {
             let (Some(grab), position) = (dragged_grab.get(), position.get_untracked()) else {
                 return;
             };
             if position.max_offset() > 0.0 {
-                on_scroll_to.call(offset_at(position, along(&direction, press) - grab));
+                scroll_to(offset_at(position, along(&direction, press) - grab));
             }
         },
     );
@@ -171,6 +254,7 @@ pub fn Scrollbar(
     let content_node = content.call(ScrollbarHandle {
         position,
         direction,
+        visibility,
         hovered: hovered.read_only(),
         dragging,
         engaged,
@@ -192,7 +276,7 @@ pub fn Scrollbar(
             true => -position.viewport,
             false => position.viewport,
         };
-        on_scroll_to.call((position.offset + page).clamp(0.0, position.max_offset()));
+        scroll_to((position.offset + page).clamp(0.0, position.max_offset()));
     });
     let drag_source = crate::DragSource::new(carry.drag())
         .drag(
@@ -229,9 +313,79 @@ pub fn Scrollbar(
                     hovered.set(false);
                 }
             }}
-            on_wheel={on_wheel}
-            hit_area={create_memo(move || shown.get() && position.get().max_offset() > 0.0)}
+            on_wheel={move |input: WheelInput| root.wheel(input)}
+            hit_area={create_memo(move || visibility.get() > 0.0 && position.get().max_offset() > 0.0)}
             children={Some(drag_source.face(content_node))}
         />
     }
+}
+
+/// How much of the bar shows: all of it as the offset moves and while it is held in sight, then
+/// fading out.
+fn reveal(
+    root: ScrollRoot,
+    from: Memo<f32>,
+    position: Memo<ScrollPosition>,
+    engaged: Memo<bool>,
+) -> ReadSignal<f32> {
+    let reveal = store(Reveal {
+        held: create_memo(move || root.near.get() || engaged.get()),
+        visibility: create_signal(0.0),
+        poked: Cell::new(now()),
+        timer: Cell::default(),
+        animation: Cell::default(),
+    });
+    let animation = create_animation(
+        move |_| reveal.value().step().is_some(),
+        move || {
+            if !reveal.value().held.get_untracked() {
+                reveal.value().fade_to(0.0);
+            }
+        },
+    );
+    reveal.with(|reveal| reveal.animation.set(Some(animation)));
+    let fading = create_timer(move || {
+        if !reveal.value().held.get_untracked() {
+            animation.start();
+            if animation.running() && reveal.value().step().is_none() {
+                animation.finish();
+            }
+        }
+        None
+    });
+    reveal.with(|reveal| reveal.timer.set(Some(fading)));
+    let moved = Cell::new(None::<f32>);
+    create_effect(move || {
+        if root.reported().with(Option::is_none) {
+            return;
+        }
+        let at = position.get().offset;
+        // At or short of `bar_from` there is no bar: what lies past it is not being scrolled
+        // (a sheet's grip lowering it).
+        let short = root.position.get().offset < from.get() + START_SLACK;
+        if short && from.get() > 0.0 {
+            moved.set(Some(at));
+            untrack(|| reveal.value().fade_to(0.0));
+            return;
+        }
+        if moved.replace(Some(at)).is_some_and(|was| was != at) {
+            reveal.value().poke();
+        }
+    });
+    create_effect(move || {
+        let held = reveal.with(|reveal| reveal.held.get());
+        match held {
+            true => {
+                reveal.value().show();
+                fading.stop();
+                animation.stop();
+            }
+            false => {
+                if reveal.with(|reveal| reveal.visibility.get_untracked()) > 0.0 {
+                    reveal.value().poke();
+                }
+            }
+        }
+    });
+    reveal.with(|reveal| reveal.visibility.read_only())
 }

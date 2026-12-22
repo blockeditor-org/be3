@@ -1,17 +1,41 @@
 use super::*;
+use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
 #[allow(unused_imports)]
 use beui_view::native_api::{build, draw_gpu};
+use beui_view::primitives::{Frame, List, ListItem};
+use beui_view::reactive::{Children, Get, NodeId, Prop, component, view};
+use beui_view::types::{Direction, Sides};
 
-/// A scroll with no bar or fade, springing back on the curve of
-/// `styled::Movement::Rubber` (copied: this crate does not link styled).
-#[allow(dead_code)]
-fn plain_scroll() -> beui_components_unstyled::ScrollStyle {
-    beui_components_unstyled::ScrollStyle::new(be_lib_motion::Spring {
-        stiffness: 180.0,
-        damping: 26.832_815,
-    })
+/// A scroll that shows nothing of itself but a fade over `fade` pixels toward an edge with more
+/// past it, around a list.
+#[component]
+fn PlainScroll(
+    #[prop(default = 0.0)] fade: f32,
+    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
+    children: Children<ListItem>,
+) -> NodeId {
+    let content = view! {
+        <List direction spacing=0.0>{children}</List>
+    };
+    view! {
+        <Scroll direction>|scroll: ScrollHandle| {
+            let edges = move || {
+                let position = scroll.position.get();
+                let before = position.offset.clamp(0.0, fade);
+                let after = (position.max_offset() - position.offset).clamp(0.0, fade);
+                match scroll.direction.get() {
+                    Direction::Horizontal => Sides::ZERO.left(before).right(after),
+                    Direction::Vertical => Sides::ZERO.top(before).bottom(after),
+                }
+            };
+            view! {
+                <Frame fade_edges={edges}>
+                    <ScrollViewport>{content}</ScrollViewport>
+                </Frame>
+            }
+        }</Scroll>
+    }
 }
-
 mod a_blur_repaints_the_light_it_spreads_outside_the_damaged_region;
 mod a_blur_thinner_than_a_pixel_spreads_less_light_than_a_whole_one;
 mod a_blurred_region_spreads_light_past_the_shape_that_made_it;

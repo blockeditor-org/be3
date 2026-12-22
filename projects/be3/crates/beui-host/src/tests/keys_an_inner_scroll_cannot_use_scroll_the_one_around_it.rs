@@ -2,7 +2,6 @@ use super::*;
 use crate::FontId;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn keys_an_inner_scroll_cannot_use_scroll_the_one_around_it() {
@@ -11,14 +10,14 @@ fn keys_an_inner_scroll_cannot_use_scroll_the_one_around_it() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="outer" style={plain_scroll()}>
+                    <PlainScroll @test_id="outer">
                         <Frame height=100.0>
-                            <Scroll @test_id="inner" style={plain_scroll()}>
+                            <PlainScroll @test_id="inner">
                                 <Rows count=20 />
-                            </Scroll>
+                            </PlainScroll>
                         </Frame>
                         <Rows count=20 />
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

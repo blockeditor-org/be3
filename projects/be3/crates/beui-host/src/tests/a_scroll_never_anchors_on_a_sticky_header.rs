@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 /// A 200-point scroll of a 40-point sticky header over twelve 40-point rows.
 #[test]
@@ -14,7 +13,7 @@ fn a_scroll_never_anchors_on_a_sticky_header() {
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <List spacing=0.0>
                             <ListItem sticky=true>
                                 <Frame @node_ref=&header height=40.0 />
@@ -24,7 +23,7 @@ fn a_scroll_never_anchors_on_a_sticky_header() {
                             </ForEach>
                             <Frame @node_ref=&last height=40.0 />
                         </List>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

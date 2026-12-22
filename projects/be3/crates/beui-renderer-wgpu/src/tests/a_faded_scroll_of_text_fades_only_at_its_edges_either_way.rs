@@ -1,5 +1,4 @@
 use super::*;
-use beui_components_unstyled::Scroll;
 use beui_types::Sides;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -20,7 +19,7 @@ fn a_faded_scroll_of_text_fades_only_at_its_edges_either_way() {
         let mut document = build(move || {
             view! {
                 <Root clear_color={Color32::BLACK}>
-                    <Scroll @test_id="scroll" direction style={plain_scroll().fading(16.0)}>
+                    <PlainScroll @test_id="scroll" direction fade=16.0>
                         <Frame
                             width={along(128.0, 32.0)}
                             height={along(32.0, 128.0)}
@@ -30,7 +29,7 @@ fn a_faded_scroll_of_text_fades_only_at_its_edges_either_way() {
                         >
                             <Text color={Color32::BLACK}>"ab"</Text>
                         </Frame>
-                    </Scroll>
+                    </PlainScroll>
                 </Root>
             }
         });

@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::Button;
-use crate::unstyled::{Edge, Floating, Scroll};
+use crate::unstyled::{Edge, Floating};
 
 #[test]
 fn a_floating_child_pins_itself_over_the_scroll_it_names() {
@@ -18,7 +18,7 @@ fn a_floating_child_pins_itself_over_the_scroll_it_names() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={(0..20).collect::<Vec<i64>>()}>|row: i64|
                             <Interactive
                                 on_hover_change={move |next: bool| {
@@ -33,7 +33,7 @@ fn a_floating_child_pins_itself_over_the_scroll_it_names() {
                                 </Button>
                             </Interactive>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
                 <Floating anchor={scroll} edge=Edge::Bottom>
                     <Button

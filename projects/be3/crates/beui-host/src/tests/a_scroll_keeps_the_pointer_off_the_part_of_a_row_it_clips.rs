@@ -2,7 +2,6 @@ use super::*;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn a_scroll_keeps_the_pointer_off_the_part_of_a_row_it_clips() {
@@ -17,7 +16,7 @@ fn a_scroll_keeps_the_pointer_off_the_part_of_a_row_it_clips() {
             <List spacing=0.0>
                 <Frame height=100.0 />
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <Interactive
                             on_hover_change={move |hovered: bool| hovers.update(|hovers| hovers.push(hovered))}
                             presses={press.presses()}
@@ -28,7 +27,7 @@ fn a_scroll_keeps_the_pointer_off_the_part_of_a_row_it_clips() {
                         <ForEach value={indices(20)}>|_: usize|
                             <Frame height=100.0 />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

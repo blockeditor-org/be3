@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn the_click_that_ends_autoscroll_presses_nothing() {
@@ -12,14 +11,14 @@ fn the_click_that_ends_autoscroll_presses_nothing() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|
                             <LabelledButton
                                 label={format!("Row {index}")}
                                 on_click={move || clicks.update(|clicks| *clicks += 1)}
                             />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

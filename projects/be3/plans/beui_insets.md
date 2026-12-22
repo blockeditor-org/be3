@@ -82,8 +82,7 @@ On the HTML core the root offers `env(safe-area-inset-*)` and the keyboard's ins
 
 3. **Scrolls.** Styled `Scroll` takes the insets of the surface it is in. `bleed` and `Bleed` go,
    and every site moves. Touches `beui-components-unstyled/src/scroll.rs`, styled's scroll and
-   dialog, the app sites. Depends on: projects/be3/plans/beui_unstyled_parts.md step 1 (Scroll as
-   parts), which rewrites the same `scroll.rs` and lands first.
+   dialog, the app sites.
 4. **Rows.** Menu rows, list rows and tree rows take horizontal insets for their highlights,
    replacing any padding they repeat from their panel. Depends on: step 3.
 5. **The window's insets.** The root offers each window's safe area and the keyboard's inset as

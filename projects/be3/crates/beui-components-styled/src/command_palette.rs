@@ -2,7 +2,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
-use crate::scroll::scroll_style;
+use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor};
 use crate::text_input::text_input_style;
 use crate::theme::use_theme;
@@ -60,7 +60,9 @@ pub fn CommandPalette(
                 <PaletteSearch @test_id={search_id.clone()} handle />
             }}
             search_style={text_input_style()}
-            scroll={scroll_style()}
+            scroll={|rows: NodeId| view! {
+                <Scroll fit=true>{rows}</Scroll>
+            }}
             row={move |handle: CommandRowHandle| {
                 let row_test_id = format!("{row_id}.item.{}", handle.key);
                 view! {

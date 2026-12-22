@@ -50,7 +50,6 @@ fn a_markdown_text_reopened_just_below_a_code_block_settles_at_its_line() {
                     font_size=AREA_FONT_SIZE
                     padding=AREA_PADDING
                     state={state}
-                    scroll={plain_scroll()}
                 />
             </Frame>
         }

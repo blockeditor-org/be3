@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Direction;
 
 #[test]
@@ -14,7 +13,7 @@ fn an_overflowing_toolbar_hands_its_tab_stop_to_its_buttons_and_reveals_them() {
         move || {
             arrow_focus(row, Direction::Horizontal);
             view! {
-                <Scroll @node_ref=&scroll direction=Direction::Horizontal style={plain_scroll()}>
+                <PlainScroll @node_ref=&scroll direction=Direction::Horizontal>
                     <List @node_ref=&row direction=Direction::Horizontal spacing=0.0>
                         <ForEach value={indices(buttons.len())}>|index: usize| {
                             let button = buttons[index];
@@ -29,7 +28,7 @@ fn an_overflowing_toolbar_hands_its_tab_stop_to_its_buttons_and_reveals_them() {
                             }
                         }</ForEach>
                     </List>
-                </Scroll>
+                </PlainScroll>
             }
         }
     });

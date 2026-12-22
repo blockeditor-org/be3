@@ -6,7 +6,7 @@ use crate::calendar::{CALENDAR_WIDTH, Calendar};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::popover::{PANEL_PADDING, popover_surface};
-use crate::scroll::scroll_style;
+use crate::scroll::Scroll;
 use crate::tabs::Tabs;
 use crate::text::{Icon, Text, TextColor};
 use crate::theme::field_border;
@@ -17,7 +17,8 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, ChoiceOption, DateSegmentHandle, DateTimeBoxHandle, DateTimeCalendarHandle,
     DateTimePage, DateTimePanelHandle, DateTimePanelLayout, DateTimeParts, DateTimeTimesHandle,
-    DateTimeTriggerHandle, PopupTriggerHandle, TimeOptionHandle, grid_columns, narrower_than,
+    DateTimeTriggerHandle, PopupTriggerHandle, TimeListHandle, TimeOptionHandle, grid_columns,
+    narrower_than,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -416,16 +417,38 @@ fn TimePane(
                 step_minutes
                 hour_cycle
                 focused
-                row_height={TIME_ROW_HEIGHT.px()}
                 max_columns
-                spacing={if centred { TIME_GRID_SPACING.px() } else { 0.0 }}
                 label="Time"
-                scroll={scroll_style()}
-                option={move |handle: TimeOptionHandle| view! {
-                    <TimeOptionFace handle centred />
-                }}
-            />
+            >|times: TimeListHandle|
+                <TimeRows times centred />
+            </unstyled::TimeList>
         </Frame>
+    }
+}
+
+#[component]
+fn TimeRows(times: TimeListHandle, centred: bool) -> NodeId {
+    let spacing = match centred {
+        true => TIME_GRID_SPACING,
+        false => Space::None,
+    };
+    let row_height = TIME_ROW_HEIGHT.px() + spacing.px();
+    view! {
+        <Scroll offset={move || times.first.get() as f32 * row_height}>
+            <List spacing>
+                <ForEach value={times.rows}>|row: usize|
+                    <List direction=Direction::Horizontal spacing>
+                        <ForEach value={times.times_in(row)}>|time: Time|
+                            <ListItem grow=1.0>
+                                <unstyled::TimeOption time>|handle: TimeOptionHandle|
+                                    <TimeOptionFace handle centred />
+                                </unstyled::TimeOption>
+                            </ListItem>
+                        </ForEach>
+                    </List>
+                </ForEach>
+            </List>
+        </Scroll>
     }
 }
 

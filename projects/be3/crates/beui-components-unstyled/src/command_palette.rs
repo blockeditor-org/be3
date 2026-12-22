@@ -9,7 +9,6 @@ use beui_view::types::Color;
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
-use crate::scroll::ScrollStyle;
 use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
 use crate::text_input::{TextInputHandle, TextInputStyle};
 use crate::window::{Window, WindowAnchor};
@@ -121,7 +120,7 @@ pub fn CommandPalette(
     search_placeholder: Prop<String>,
     search_content: RenderFn<TextInputHandle, NodeId>,
     search_style: TextInputStyle,
-    scroll: ScrollStyle,
+    scroll: RenderFn<NodeId, NodeId>,
     row: RenderFn<CommandRowHandle, NodeId>,
     #[prop(children)] panel: Option<RenderFn<NodeId, NodeId>>,
 ) -> NodeId {

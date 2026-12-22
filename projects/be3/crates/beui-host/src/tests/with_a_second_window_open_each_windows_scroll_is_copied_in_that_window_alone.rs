@@ -3,7 +3,6 @@ use crate::WindowHandle;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use crate::unstyled::Window;
 use crate::{ScrollDelta, WindowId};
 
@@ -16,14 +15,14 @@ fn with_a_second_window_open_each_windows_scroll_is_copied_in_that_window_alone(
             <List spacing=0.0>
                 <Frame height=60.0 fill=Color32::WHITE radius=0.0 />
                 <Frame height=150.0>
-                    <Scroll @test_id="main scroll" style={plain_scroll()}>
+                    <PlainScroll @test_id="main scroll">
                         <Bands count=20 />
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
                 <Window id={window} size={vec2(160.0, 120.0)}>|_: WindowHandle|
-                    <Scroll @test_id="window scroll" style={plain_scroll()}>
+                    <PlainScroll @test_id="window scroll">
                         <Bands count=20 />
-                    </Scroll>
+                    </PlainScroll>
                 </Window>
             </List>
         }

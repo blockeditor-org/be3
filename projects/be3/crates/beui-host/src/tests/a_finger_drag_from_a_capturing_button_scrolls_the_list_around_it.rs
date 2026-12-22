@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::TOUCH_DRAG_THRESHOLD;
 
 #[test]
@@ -17,7 +16,7 @@ fn a_finger_drag_from_a_capturing_button_scrolls_the_list_around_it() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|_: usize|
                             <Interactive
                                 presses={gesture.presses()}
@@ -27,7 +26,7 @@ fn a_finger_drag_from_a_capturing_button_scrolls_the_list_around_it() {
                                 <Frame height=30.0 />
                             </Interactive>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

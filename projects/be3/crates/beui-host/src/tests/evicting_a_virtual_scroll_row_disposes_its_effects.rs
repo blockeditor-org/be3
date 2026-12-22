@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn evicting_a_virtual_scroll_row_disposes_its_effects() {
@@ -12,7 +11,7 @@ fn evicting_a_virtual_scroll_row_disposes_its_effects() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <VirtualList
                             @node_ref=&list
                             value={indices(100)}
@@ -26,7 +25,7 @@ fn evicting_a_virtual_scroll_row_disposes_its_effects() {
                                 </Show>
                             </List>
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

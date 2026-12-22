@@ -1,21 +1,46 @@
 use accesskit::{Node, Role};
 
-use crate as unstyled;
 use crate::roving::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
-use crate::scroll::ScrollStyle;
 use be_lib_datetime::{HourCycle, MINUTES_PER_DAY, Time};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Direction;
 use beui_view::types::{CursorIcon, Key, KeyPress};
 
 const PAGE_MINUTES: u32 = 60;
 const MORNING: u32 = 9 * 60;
 const LEAD_ROWS: usize = 2;
 const PAGE_ROWS: usize = 4;
+
+/// What a [`TimeList`] tells its face, which lays a [`TimeOption`] out for each time.
+#[derive(Clone, Copy)]
+pub struct TimeListHandle {
+    /// The rows, from 0: as many as there are times in one column.
+    pub rows: Memo<Vec<usize>>,
+    /// The row to show first: a little above the chosen time.
+    pub first: Memo<usize>,
+    times: Memo<Vec<u32>>,
+    columns: usize,
+}
+
+impl TimeListHandle {
+    /// The times of `row`, in order.
+    pub fn times_in(&self, row: usize) -> Memo<Vec<Time>> {
+        let (times, columns) = (self.times, self.columns);
+        create_memo(move || {
+            times.with(|times| {
+                times
+                    .iter()
+                    .skip(row * columns)
+                    .take(columns)
+                    .map(|minutes| Time::from_minutes(*minutes))
+                    .collect()
+            })
+        })
+    }
+}
 
 pub struct TimeOptionHandle {
     pub time: Time,
@@ -33,10 +58,11 @@ struct State {
     roving: Roving<u32>,
     anchor: Memo<u32>,
     columns: usize,
+    hour_cycle: HourCycle,
 }
 
 /// A list of times every `step_minutes`, laid out in up to `max_columns`
-/// columns, each a `CompositeItem` on the list's `Roving`.
+/// columns, each a [`TimeOption`] its face places.
 ///
 /// One Tab stop, at the focused time, else the selected one. In one column, Up/Down move a time and
 /// Page Up/Down an hour. As a grid, Left/Right move a time, Up/Down a row and
@@ -49,12 +75,9 @@ pub fn TimeList(
     #[prop(default = 15)] step_minutes: u32,
     #[prop(default = HourCycle::H24)] hour_cycle: HourCycle,
     #[prop(default = false)] focused: Prop<bool>,
-    row_height: f32,
     #[prop(default = 1)] max_columns: usize,
-    #[prop(default = 0.0)] spacing: f32,
     #[prop(default = String::new())] label: Prop<String>,
-    scroll: ScrollStyle,
-    option: RenderFn<TimeOptionHandle, NodeId>,
+    #[prop(children)] face: Render<TimeListHandle, NodeId>,
 ) -> NodeId {
     let step_minutes = step_minutes.clamp(1, MINUTES_PER_DAY);
     let columns = grid_columns(step_minutes, max_columns);
@@ -90,10 +113,10 @@ pub fn TimeList(
         RovingOptions::default(),
     );
     let anchor = create_memo(move || roving.focused().unwrap_or_else(|| resting.get()));
-    let shown = create_memo(move || {
+    let first = create_memo(move || {
         let wanted = selected.get().map_or(MORNING, Time::minutes);
         let index = times.with(|times| times.iter().filter(|minutes| **minutes < wanted).count());
-        (index / columns).saturating_sub(LEAD_ROWS) as f32 * (row_height + spacing)
+        (index / columns).saturating_sub(LEAD_ROWS)
     });
     let state = State {
         times,
@@ -101,7 +124,9 @@ pub fn TimeList(
         roving,
         anchor,
         columns,
+        hour_cycle,
     };
+    provide_context(state);
     api.fill(TimeListApi(state));
     create_effect(move || {
         if focused.get() {
@@ -110,54 +135,6 @@ pub fn TimeList(
     });
     let rows =
         create_memo(move || (0..times.with(Vec::len).div_ceil(columns)).collect::<Vec<usize>>());
-    view! {
-        <TimeListBox label>
-            <ListItem grow=1.0>
-                <unstyled::Scroll offset={shown} style={scroll}>
-                    <List spacing>
-                        <ForEach value={rows}>|row: usize|
-                            <TimeRow state={state} row spacing hour_cycle face={option} />
-                        </ForEach>
-                    </List>
-                </unstyled::Scroll>
-            </ListItem>
-        </TimeListBox>
-    }
-}
-
-#[component]
-fn TimeRow(
-    state: State,
-    row: usize,
-    spacing: f32,
-    hour_cycle: HourCycle,
-    face: RenderFn<TimeOptionHandle, NodeId>,
-) -> NodeId {
-    let columns = state.columns;
-    let times = state.times;
-    let cells = create_memo(move || {
-        times.with(|times| {
-            times
-                .iter()
-                .skip(row * columns)
-                .take(columns)
-                .copied()
-                .collect::<Vec<u32>>()
-        })
-    });
-    view! {
-        <List direction=Direction::Horizontal spacing>
-            <ForEach value={cells}>|minutes: u32|
-                <ListItem grow=1.0>
-                    <TimeOption state={state} minutes hour_cycle face={face} />
-                </ListItem>
-            </ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn TimeListBox(label: Prop<String>, children: Children<ListItem>) -> NodeId {
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::ListBox);
         let label = label.get();
@@ -167,19 +144,23 @@ fn TimeListBox(label: Prop<String>, children: Children<ListItem>) -> NodeId {
         node
     }));
     view! {
-        <List spacing=0.0 children />
+        <Frame>
+            {face.call(TimeListHandle {
+                rows,
+                first,
+                times,
+                columns,
+            })}
+        </Frame>
     }
 }
 
+/// One time of the [`TimeList`] it is placed in, an item of its `Roving`.
 #[component]
-fn TimeOption(
-    state: State,
-    minutes: u32,
-    hour_cycle: HourCycle,
-    face: RenderFn<TimeOptionHandle, NodeId>,
-) -> NodeId {
-    let time = Time::from_minutes(minutes);
-    let label = time.format(hour_cycle);
+pub fn TimeOption(time: Time, #[prop(children)] face: Render<TimeOptionHandle, NodeId>) -> NodeId {
+    let state = use_context::<State>().expect("a `TimeOption` is placed in a `TimeList`");
+    let minutes = time.minutes();
+    let label = time.format(state.hour_cycle);
     let selected = create_memo(move || state.selected.get() == Some(time));
     view! {
         <CompositeItem

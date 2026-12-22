@@ -5,37 +5,26 @@ use beui_view::types::Color;
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ScrollbarHandle, ScrollbarThumb};
+use beui_components_unstyled::ScrollbarHandle;
+use beui_view::reactive::Draw;
 use beui_view::reactive::NodeId;
+use beui_view::reactive::Painter;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, ScrollPosition, WheelInput};
+use beui_view::types::Rect;
+use beui_view::types::{Direction, ScrollPosition};
+use std::rc::Rc;
 
 const INSET: Space = Space::Xs2;
 
+/// The bar of the `unstyled::Scroll` around it.
 #[component]
-pub fn Scrollbar(
-    position: Prop<ScrollPosition>,
-    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
-    #[prop(default = 1.0)] visibility: Prop<f32>,
-    on_scroll_to: Callback<f32>,
-    on_engage: Callback<bool>,
-    /// What a wheel over the bar does: its scroll's wheel.
-    on_wheel: Callback<WheelInput, bool>,
-) -> NodeId {
-    let shown = create_memo(move || visibility.get() > 0.0);
+pub(crate) fn Scrollbar(direction: Prop<Direction>) -> NodeId {
     let ends_horizontal = inset_when(&direction, Direction::Horizontal);
     let ends_vertical = inset_when(&direction, Direction::Vertical);
     view! {
         <Frame padding={move || Padding::symmetric(ends_horizontal.get(), ends_vertical.get())}>
-            <unstyled::Scrollbar
-                position
-                direction
-                shown
-                on_scroll_to={move |offset: f32| on_scroll_to.call(offset)}
-                on_engage={move |engaged: bool| on_engage.call(engaged)}
-                on_wheel
-            >|handle: ScrollbarHandle|
-                <ScrollbarTrack handle visibility />
+            <unstyled::Scrollbar>|handle: ScrollbarHandle|
+                <ScrollbarTrack handle />
             </unstyled::Scrollbar>
         </Frame>
     }
@@ -50,13 +39,14 @@ fn inset_when(direction: &Prop<Direction>, along: Direction) -> Memo<Space> {
 }
 
 #[component]
-fn ScrollbarTrack(handle: ScrollbarHandle, visibility: Prop<f32>) -> NodeId {
+fn ScrollbarTrack(handle: ScrollbarHandle) -> NodeId {
     let ScrollbarHandle {
         position,
         direction,
         hovered,
         dragging,
         engaged,
+        visibility,
     } = handle;
     let theme = use_theme();
 
@@ -70,10 +60,23 @@ fn ScrollbarTrack(handle: ScrollbarHandle, visibility: Prop<f32>) -> NodeId {
     let right = inset_when(&direction, Direction::Vertical);
     let bottom = inset_when(&direction, Direction::Horizontal);
 
+    let opacity = create_memo(move || match color.get().is_clear() {
+        true => 0.0,
+        false => 1.0,
+    });
+    let draw = Prop::dynamic(move || {
+        let color = color.get();
+        Rc::new(move |painter: &Painter, thumb: Rect| {
+            painter.rect_filled(thumb, Size::Track.px() / 2.0, painter.resolve_color(color));
+        }) as Draw
+    });
+
     view! {
         <Frame padding={move || Padding::ZERO.right(right.get()).bottom(bottom.get())}>
             <Frame fill={ColorRole::custom(track)} radius=Radius::Full>
-                <ScrollbarThumb position direction color radius={Size::Track.px() / 2.0} />
+                <Frame opacity>
+                    <unstyled::ScrollThumb draw />
+                </Frame>
             </Frame>
         </Frame>
     }

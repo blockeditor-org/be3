@@ -14,7 +14,7 @@ use crate::command_palette::{PaletteRow, PaletteSearch};
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::picture::Picture;
-use crate::scroll::scroll_style;
+use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::text_input::text_input_style;
 use crate::tokens::{Padding, Size, Space};
@@ -127,7 +127,9 @@ pub fn SearchList(
             list_height
             fill_height
             spacing={SPACING.px()}
-            scroll={scroll_style()}
+            scroll={|rows: NodeId| view! {
+                <Scroll fit=true>{rows}</Scroll>
+            }}
             row_label
             row
         />

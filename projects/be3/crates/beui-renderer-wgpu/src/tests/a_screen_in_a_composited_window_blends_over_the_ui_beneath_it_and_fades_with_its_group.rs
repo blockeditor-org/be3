@@ -1,7 +1,6 @@
 use super::*;
 use beui_types::Sides;
 use beui_view::primitives::*;
-use beui_view::reactive::*;
 
 #[test]
 fn a_screen_in_a_composited_window_blends_over_the_ui_beneath_it_and_fades_with_its_group() {

@@ -1,25 +1,27 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
-use crate::Scrollbar;
 use crate::card;
 use crate::dialog;
 use crate::list::List;
 use crate::popover::PANEL_PADDING;
+use crate::scrollbar::Scrollbar;
 use crate::text::{Icon, Text};
 use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, use_theme};
-use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ScrollHandle, ScrollStyle};
-use beui_view::primitives::Spacer;
+use beui_components_unstyled::ScrollHandle;
+use beui_view::escape::beui_html::elements as html;
+use beui_view::escape::{Escape, html_escape};
+use beui_view::primitives::{self, Layers, Spacer};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color;
-use beui_view::types::Outline;
+use beui_view::types::Justify;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{ICON_MOVE_HORIZONTAL, ICON_MOVE_VERTICAL};
 use beui_view::types::{Align, Direction, ScrollPosition, Sides};
+use beui_view::{CORE, Core};
 
-const FOCUS_RING_WIDTH: Stroke = Stroke::Focus;
 const FOCUS_RING_OFFSET: Stroke = Stroke::Custom(-1.0);
 const MARKER_SIZE: Size = Size::Custom(28.0);
 
@@ -97,7 +99,6 @@ const fn inside_border(padding: f32) -> f32 {
 pub fn Scroll(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::ScrollApi>,
     #[prop(default = 0.0)] offset: Prop<f32>,
-    #[prop(default = None)] reveal: Prop<Option<usize>>,
     #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
     /// Offsets a fling and a release settle on (`unstyled::Scroll`'s `snaps`).
     #[prop(default = Vec::new())]
@@ -109,24 +110,37 @@ pub fn Scroll(
     on_change: Callback<ScrollPosition>,
     children: Children<ListItem>,
 ) -> NodeId {
-    let theme = use_theme();
     let bounded = !matches!(max_length, Prop::Static(None));
+    let bleeds = !matches!(bleed, Prop::Static(Bleed::NONE));
+    let rows = view! {
+        <List direction spacing=Space::None>{children}</List>
+    };
+    let content = match bleeds {
+        true => view! {
+            <primitives::Frame padding={bleed.map(|bleed| bleed.reach)}>{rows}</primitives::Frame>
+        },
+        false => rows,
+    };
     let scroll = view! {
         <unstyled::Scroll
             api
             offset
-            reveal
             direction
             snaps
             fit={fit || bounded}
             follow_end
-            bleed={bleed.map(|bleed| bleed.reach)}
-            focus_ring={move || Some(Outline::new(theme.accent.get(), FOCUS_RING_WIDTH.px()).offset(FOCUS_RING_OFFSET.px()))}
-            style={scroll_style()}
-            on_change={on_change}
-        >
-            {children}
+            on_change
+        >|scroll: ScrollHandle|
+            <ScrollFace scroll>{content}</ScrollFace>
         </unstyled::Scroll>
+    };
+    let scroll = match bleeds {
+        true => view! {
+            <primitives::Frame padding={bleed.map(|bleed| -bleed.reach)}>
+                {scroll}
+            </primitives::Frame>
+        },
+        false => scroll,
     };
     if !bounded {
         return scroll;
@@ -139,53 +153,108 @@ pub fn Scroll(
     }
 }
 
-pub fn scroll_style() -> ScrollStyle {
-    let theme = use_theme();
-    ScrollStyle::new(Movement::Rubber.spring())
-        .bar(
-            SCROLLBAR_WIDTH,
-            RenderFn::new(|handle: ScrollHandle| {
-                let ScrollHandle {
-                    position,
-                    direction,
-                    scroll_to,
-                    visibility,
-                    on_engage,
-                    on_wheel,
-                } = handle;
-                view! {
-                    <Scrollbar
-                        position
-                        direction
-                        visibility
-                        on_scroll_to={move |offset: f32| scroll_to.call(offset)}
-                        on_engage={move |engaged: bool| on_engage.call(engaged)}
-                        on_wheel
-                    />
-                }
-            }),
-        )
-        .fading(SCROLL_FADE)
-        .marker(autoscroll_marker())
-        .browser_colors(
-            Prop::dynamic(move || theme.scroll_thumb.get()),
-            Color::TRANSPARENT,
-        )
+/// The parts of an `unstyled::Scroll` around what it scrolls: its viewport, fading toward an
+/// edge with more past it, its focus ring, its bar over its far edge and its autoscroll marker.
+#[component]
+pub(crate) fn ScrollFace(
+    scroll: ScrollHandle,
+    #[prop(default = true)] bar: bool,
+    children: Child,
+) -> NodeId {
+    let ScrollHandle {
+        position,
+        direction,
+        focused,
+    } = scroll;
+    let edges = create_memo(move || fade_edges(direction.get(), position.get()));
+    let face = view! {
+        <Layers>
+            <Frame focus={focused} focus_offset=FOCUS_RING_OFFSET>
+                <Frame fade_edges={edges}>
+                    <unstyled::ScrollViewport>{children}</unstyled::ScrollViewport>
+                </Frame>
+            </Frame>
+            {bar.then(|| view! {
+                <ScrollbarLane direction />
+            })}
+            <AutoscrollMarker direction />
+        </Layers>
+    };
+    match CORE {
+        Core::Html => view! {
+            <BrowserBarColors>{face}</BrowserBarColors>
+        },
+        Core::Native => face,
+    }
 }
 
-/// The marker a middle-button autoscroll shows where it started, for a
-/// `ScrollStyle` built by hand rather than by `scroll_style()`.
-pub fn autoscroll_marker() -> RenderFn<Memo<Direction>, NodeId> {
-    RenderFn::new(|axis: Memo<Direction>| {
+/// A scroll's bar along its far edge, over what it scrolls.
+#[component]
+pub(crate) fn ScrollbarLane(direction: Prop<Direction>) -> NodeId {
+    let across = direction.map(|direction| match direction {
+        Direction::Horizontal => Direction::Vertical,
+        Direction::Vertical => Direction::Horizontal,
+    });
+    view! {
+        <List direction={across} justify=Justify::End spacing=Space::None>
+            <ListItem length=SCROLLBAR_WIDTH>
+                <Scrollbar direction />
+            </ListItem>
+        </List>
+    }
+}
+
+/// How far a scroll fades at each edge it has more past.
+pub(crate) fn fade_edges(direction: Direction, position: ScrollPosition) -> Sides {
+    let reach = SCROLL_FADE.min(position.viewport / 2.0);
+    let before = position.offset.clamp(0.0, reach);
+    let after = (position.max_offset() - position.offset).clamp(0.0, reach);
+    match direction {
+        Direction::Horizontal => Sides::ZERO.left(before).right(after),
+        Direction::Vertical => Sides::ZERO.top(before).bottom(after),
+    }
+}
+
+/// Has the browser draw the bars of the scrolls in it in the theme's colours.
+#[component]
+fn BrowserBarColors(children: Child) -> NodeId {
+    let thumb = use_theme().scroll_thumb;
+    html_escape(move |escape| {
+        escape.style("display", "grid".to_owned());
+        escape.style(
+            "grid-template",
+            "minmax(0, 1fr) / minmax(0, 1fr)".to_owned(),
+        );
+        escape.style(
+            "scrollbar-color",
+            Prop::dynamic(move || {
+                Some(format!(
+                    "{} {}",
+                    Escape::color(thumb.get()),
+                    Escape::color(Color::TRANSPARENT)
+                ))
+            }),
+        );
+        let child = escape.embed(children);
         view! {
-            <AutoscrollMarker axis />
+            <html::Div>{child}</html::Div>
         }
     })
 }
 
+/// Shown where a middle-button autoscroll started.
 #[component]
-fn AutoscrollMarker(axis: Prop<Direction>) -> NodeId {
-    let glyph = axis.map(|axis| match axis {
+pub(crate) fn AutoscrollMarker(direction: Prop<Direction>) -> NodeId {
+    view! {
+        <unstyled::ScrollMarker>||
+            <AutoscrollMark direction />
+        </unstyled::ScrollMarker>
+    }
+}
+
+#[component]
+fn AutoscrollMark(direction: Prop<Direction>) -> NodeId {
+    let glyph = direction.map(|direction| match direction {
         Direction::Vertical => ICON_MOVE_VERTICAL,
         Direction::Horizontal => ICON_MOVE_HORIZONTAL,
     });

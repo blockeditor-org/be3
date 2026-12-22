@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 const ESTIMATE: f32 = 20.0;
 const ACTUAL: f32 = 36.0;
@@ -15,7 +14,7 @@ fn a_following_scroll_keeps_a_growing_virtual_list_at_its_end() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll follow_end=true style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll follow_end=true>
                         <VirtualList
                             @node_ref=&list
                             value={keys}
@@ -25,7 +24,7 @@ fn a_following_scroll_keeps_a_growing_virtual_list_at_its_end() {
                                 <Frame />
                             </Frame>
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

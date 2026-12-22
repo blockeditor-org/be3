@@ -3,7 +3,6 @@ use crate::FontId;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn scrolling_a_nested_scroll_leaves_the_one_around_it_alone() {
@@ -11,14 +10,14 @@ fn scrolling_a_nested_scroll_leaves_the_one_around_it_alone() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @test_id="outer" style={plain_scroll()}>
+                    <PlainScroll @test_id="outer">
                         <Frame height=150.0>
-                            <Scroll @test_id="inner" style={plain_scroll()}>
+                            <PlainScroll @test_id="inner">
                                 <Rows count=20 />
-                            </Scroll>
+                            </PlainScroll>
                         </Frame>
                         <Rows count=20 />
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

@@ -13,7 +13,6 @@ use crate::roving::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
     RovingOptions,
 };
-use crate::scroll::{Scroll, ScrollStyle};
 use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
 use beui_view::types::Track;
 
@@ -140,7 +139,8 @@ pub fn SearchList<K>(
     list_height: Prop<f32>,
     #[prop(default = false)] fill_height: Prop<bool>,
     spacing: f32,
-    scroll: ScrollStyle,
+    /// Around its rows, laid out in a column or a grid: the scroll they move in.
+    scroll: RenderFn<NodeId, NodeId>,
     /// Each row's accessible name.
     row_label: Func<K, String>,
     /// Whether a row reads as selected; else the highlighted row does.
@@ -235,6 +235,28 @@ where
         }
         node
     });
+    let rows = view! {
+        <List spacing=0.0>
+            <Show
+                value={gridded}
+                fallback={move || view! {
+                    <ForEach value={shown}>|key: K|
+                        <SearchRow state key accessibility row highlight />
+                    </ForEach>
+                }}
+            >
+                <Grid
+                    columns={move || vec![Track::Fraction(1.0); columns.get()]}
+                    column_spacing=spacing
+                    row_spacing=spacing
+                >
+                    <ForEach value={shown}>|key: K|
+                        <SearchRow state key accessibility row highlight />
+                    </ForEach>
+                </Grid>
+            </Show>
+        </List>
+    };
     let list = view! {
         <List spacing>
             <TextInput
@@ -254,26 +276,7 @@ where
                 max=list_height
                 shrink=1.0
             >
-                <Scroll fit=true style={scroll}>
-                    <Show
-                        value={gridded}
-                        fallback={move || view! {
-                            <ForEach value={shown}>|key: K|
-                                <SearchRow state key accessibility row highlight />
-                            </ForEach>
-                        }}
-                    >
-                        <Grid
-                            columns={move || vec![Track::Fraction(1.0); columns.get()]}
-                            column_spacing=spacing
-                            row_spacing=spacing
-                        >
-                            <ForEach value={shown}>|key: K|
-                                <SearchRow state key accessibility row highlight />
-                            </ForEach>
-                        </Grid>
-                    </Show>
-                </Scroll>
+                {scroll.call(rows)}
             </ListItem>
         </List>
     };
