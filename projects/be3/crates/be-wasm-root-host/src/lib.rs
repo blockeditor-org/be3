@@ -464,9 +464,9 @@ impl<T> Configuring<T> {
 )]
 struct Idling {
     after: Duration,
-    /// When the host first heard it.
-    from: Option<Instant>,
-    reply: Reply<(), be_wasm_ops::wire::Schema>,
+    /// The last use the root acted on already, in a frame's `time`.
+    past: Option<u64>,
+    reply: Reply<u64, be_wasm_ops::wire::Schema>,
 }
 
 impl<G: Inline> Core<G> {
@@ -986,11 +986,15 @@ impl<G: Inline> Core<G> {
     fn show_idle(&mut self, now: Instant, used: Instant) -> (bool, Option<Duration>) {
         let mut next: Option<Duration> = None;
         let mut answered = false;
-        for mut idling in std::mem::take(&mut self.idling) {
-            let from = *idling.from.get_or_insert(now);
-            let left = idling
-                .after
-                .saturating_sub(now.saturating_duration_since(from.max(used)));
+        let idle = now.saturating_duration_since(used);
+        let used = used.saturating_duration_since(be_wasm_host::Clock::origin());
+        let used = u64::try_from(used.as_nanos()).unwrap_or(u64::MAX);
+        for idling in std::mem::take(&mut self.idling) {
+            if idling.past.is_some_and(|past| used <= past) {
+                self.idling.push(idling);
+                continue;
+            }
+            let left = idling.after.saturating_sub(idle);
             match Some(left).filter(|left| !left.is_zero()) {
                 Some(left) => {
                     next = Some(next.map_or(left, |next| next.min(left)));
@@ -998,7 +1002,7 @@ impl<G: Inline> Core<G> {
                 }
                 None => {
                     answered = true;
-                    idling.reply.send(&mut self.connection, &());
+                    idling.reply.send(&mut self.connection, &used);
                 }
             }
         }
@@ -1715,9 +1719,9 @@ impl<G: Inline> Core<G> {
                     &std::mem::take(&mut self.display_changes),
                 ),
             },
-            host::embed::Call::Idle { after, reply } => self.idling.push(Idling {
+            host::embed::Call::Idle { after, past, reply } => self.idling.push(Idling {
                 after: Duration::from_secs(after),
-                from: None,
+                past,
                 reply,
             }),
             host::embed::Call::DisplaysOff { reply } => {

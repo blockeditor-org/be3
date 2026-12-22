@@ -52,4 +52,16 @@ fn a_root_reaching_no_settings_goes_by_the_defaults() {
     root.show_idle(base + after, base);
     hand(&mut root, &mut time, Vec::new());
     assert!(root.take_displays_off(), "nobody used it for as long");
+
+    // One started again meanwhile, as after the gpu was lost, counts from the same last use.
+    let mut again = embedding();
+    let mut time = 1;
+    hand(&mut again, &mut time, Vec::new());
+    again.show_idle(base + after, base);
+    hand(&mut again, &mut time, Vec::new());
+    assert!(again.take_displays_off());
+    // It turns them off once a use.
+    assert_eq!(again.show_idle(base + 2 * after, base), None);
+    hand(&mut again, &mut time, Vec::new());
+    assert!(!again.take_displays_off());
 }

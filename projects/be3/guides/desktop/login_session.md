@@ -59,7 +59,8 @@ has the host turn the displays off (`host.displays-off`), which turns the CRTCs 
 (`DisplayControl::set_blanked`) until somebody uses the session. be-host tells the
 compositor of each frame that carries input (`Compositor::used`), which hands over the frame
 clock's time of the last (`idle_since`), so the root counts to the exact time however far apart
-frames are and a frame carrying input never locks; it is moved on while a
+frames are, from the last use however late it asked (a time changed meanwhile, a root started
+again), and a frame carrying input never locks; it is moved on while a
 shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way.
 
 The input that wakes the screens reaches nothing: the platform's `WakeGate` (`wake.rs`) drops it,
