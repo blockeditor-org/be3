@@ -1,5 +1,6 @@
 use super::*;
 
 mod a_frame_with_nothing_pushed_reads_nothing_of_the_host;
+mod a_waker_notifies_only_in_the_frame_after_it_woke;
 mod a_watch_is_offered_once_the_host_answers_it;
 mod a_watched_value_wakes_only_the_watchers_of_its_own_watch;

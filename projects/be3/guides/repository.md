@@ -17,7 +17,7 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
 - `be-type-*`: the block type module of the app of the same name; `be-type-bundle` holds every
   first-party type module by app id.
 - `be-worker-*`: apps' workers (projects/be3/guides/adding_an_app.md, Workers): `be-worker-<app>` the
-  messages the app and its workers exchange, which the app depends on, and each
+  jobs its workers take and their answers, which the app depends on, and each
   `be-worker-<app>-<worker>` a worker's `Work` and module, which only the module and the app's
   tests link.
 - `be-sdk-*`: what apps are written with: the protocol (`be-sdk-api`) and its host half

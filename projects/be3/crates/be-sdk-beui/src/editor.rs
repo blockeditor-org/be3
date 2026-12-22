@@ -670,9 +670,10 @@ impl Editor {
         then(self.state().core.host(), asked, answered)
     }
 
+    /// A waker, and a trigger notified in the frame that follows a wake of it, and in no other.
     pub fn woken(&self) -> (Waker, Trigger) {
         let woken = create_trigger();
-        let (waker, wakes) = self.state().core.woken(move |_| woken.notify());
+        let (waker, wakes) = self.state().core.woken(move || woken.notify());
         crate::content::keep(wakes);
         (waker, woken)
     }

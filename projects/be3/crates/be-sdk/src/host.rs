@@ -338,11 +338,12 @@ impl Waker {
         waker
     }
 
-    pub fn counting(&self, count: Arc<std::sync::atomic::AtomicU64>) -> Self {
+    /// This waker, noting in `woken` that it woke.
+    pub(crate) fn noting(&self, woken: Arc<std::sync::atomic::AtomicBool>) -> Self {
         let inner = self.clone();
         let waker = Self::default();
         waker.install(move || {
-            count.fetch_add(1, std::sync::atomic::Ordering::Release);
+            woken.store(true, std::sync::atomic::Ordering::Release);
             inner.wake();
         });
         waker

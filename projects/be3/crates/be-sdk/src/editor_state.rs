@@ -3,7 +3,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
@@ -226,7 +226,7 @@ pub struct ContentCache {
     refused: RefCell<HashMap<(Option<Uuid>, std::any::TypeId), Box<dyn Any>>>,
 }
 
-type Wake = (u64, Arc<AtomicU64>, Rc<dyn Fn(u64)>);
+type Wake = (u64, Arc<AtomicBool>, Rc<dyn Fn()>);
 
 #[derive(Clone)]
 pub struct EditorCore(Rc<Inner>);
@@ -449,21 +449,23 @@ impl EditorCore {
         self.0.host.version(self.0.block, command);
     }
 
-    pub fn woken(&self, run: impl Fn(u64) + 'static) -> (Waker, Subscription) {
-        let count = Arc::new(AtomicU64::new(0));
+    /// A waker, and `run` in each frame that follows a wake of it, however many wakes came before
+    /// that frame. A frame it did not wake does not run it.
+    pub fn woken(&self, run: impl Fn() + 'static) -> (Waker, Subscription) {
+        let woken = Arc::new(AtomicBool::new(false));
         let id = self.0.next_wake.get();
         self.0.next_wake.set(id + 1);
         self.0
             .wakes
             .borrow_mut()
-            .push((id, Arc::clone(&count), Rc::new(run)));
+            .push((id, Arc::clone(&woken), Rc::new(run)));
         let wakes = Rc::downgrade(&self.0.wakes);
         let unsubscribe = Subscription::new(move || {
             if let Some(wakes) = wakes.upgrade() {
                 wakes.borrow_mut().retain(|(held, _, _)| *held != id);
             }
         });
-        (self.0.host.waker().counting(count), unsubscribe)
+        (self.0.host.waker().noting(woken), unsubscribe)
     }
 
     pub fn new_peers<P: PresenceKind>(&self, seen: &Cell<u64>) -> Option<Vec<(u64, P)>> {
@@ -635,8 +637,10 @@ impl EditorCore {
         }
         self.pump(due);
         let wakes = inner.wakes.borrow().clone();
-        for (_, count, run) in wakes {
-            run(count.load(Ordering::Acquire));
+        for (_, woken, run) in wakes {
+            if woken.swap(false, Ordering::AcqRel) {
+                run();
+            }
         }
         for run in inner.on_pumped.all() {
             run();
