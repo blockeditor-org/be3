@@ -87,7 +87,7 @@ impl Incoming {
     }
 
     pub fn in_window(mut self, id: WindowId) -> Self {
-        if let Self::Input { window, .. } = &mut self {
+        if let Self::Input { window, .. } | Self::FileDrag { window, .. } = &mut self {
             *window = id;
         }
         self

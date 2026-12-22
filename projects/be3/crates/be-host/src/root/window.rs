@@ -316,13 +316,14 @@ impl Surfaces {
                 | beui::Input::Text(_)
                 | beui::Input::Ime(_)
                 | beui::Input::Paste(_)
-                | beui::Input::PastePiece(_) => (self.focused, input),
+                | beui::Input::PastePiece(_) => (self.focused(), input),
                 _ => (WindowId::MAIN, input),
             };
         };
         let points = beui::pos2(at.x / scale, at.y / scale);
         self.pointer = points;
-        let over = self.captured.unwrap_or_else(|| {
+        let captured = self.captured.map(|window| self.open_or_main(window));
+        let over = captured.unwrap_or_else(|| {
             self.opened.with_untracked(|opened| {
                 opened
                     .iter()
@@ -362,7 +363,10 @@ impl Surfaces {
     /// over the host's own, the one shown there under the pointer.
     pub(super) fn dragged_over(&self, window: WindowId) -> WindowId {
         match window.is_main() {
-            true => self.hovered(),
+            true => match self.overlay(self.hovered) {
+                Some(_) => self.hovered,
+                None => window,
+            },
             false => self.opened.with_untracked(|opened| {
                 let mut opened = opened.iter();
                 let over = opened.find(|opened| opened.shown == window);
@@ -438,14 +442,27 @@ impl Surfaces {
         })
     }
 
+    /// The document's window showing the root's window `window`: one of its own, or the host's
+    /// own, which overlays show in too.
+    pub(super) fn showing(&self, window: WindowId) -> WindowId {
+        let hosted = self.hosted().into_iter();
+        hosted
+            .filter(|(root, _)| *root == window)
+            .map(|(_, shown)| shown)
+            .next()
+            .unwrap_or(WindowId::MAIN)
+    }
+
     /// The root's windows open in the document, by its ids.
     pub(super) fn open_windows(&self) -> Vec<WindowId> {
         self.opened
             .with_untracked(|opened| opened.iter().map(|opened| opened.id).collect())
     }
 
-    /// Notes a press in `window`, which holds the pointer's input there until it is let go and
-    /// gives that window the keyboard's, as the platform giving it the keyboard does.
+    /// Notes a press in `window`, which gives that window the keyboard's input, as the platform
+    /// giving it the keyboard does. One in the host's own window or an overlay there holds the
+    /// pointer's until it is let go; of windows of their own, the platform says which a held
+    /// press is over.
     fn note(&mut self, window: WindowId, input: &beui::Input) {
         match input {
             beui::Input::PointerButton { pressed: true, .. }
@@ -453,7 +470,8 @@ impl Surfaces {
                 phase: beui::TouchPhase::Start,
                 ..
             } => {
-                self.captured = Some(window);
+                let here = window.is_main() || self.overlay(window).is_some();
+                self.captured = here.then_some(window);
                 self.focused = window;
             }
             beui::Input::Focus(true) => self.focused = window,

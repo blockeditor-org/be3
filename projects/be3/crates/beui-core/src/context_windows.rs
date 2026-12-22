@@ -42,6 +42,8 @@ pub(crate) struct WindowsState {
     pub(crate) shown_windows: RefCell<Vec<ShownWindow>>,
     pub(crate) drawing_into: Cell<WindowId>,
     pub(crate) keyboard_window: Cell<WindowId>,
+    /// The window the pointer is in, as a program that takes its input says (`Windows::direct`).
+    pub(crate) pointer_window: Cell<Option<WindowId>>,
     pub(crate) every_sample: RefCell<Vec<WindowId>>,
     pub(crate) window_hosting: Cell<WindowHosting>,
     pub(crate) shows_main: Cell<bool>,
@@ -107,6 +109,7 @@ impl WindowsState {
             shown_windows: RefCell::new(Vec::new()),
             drawing_into: Cell::new(WindowId::MAIN),
             keyboard_window: Cell::new(WindowId::MAIN),
+            pointer_window: Cell::new(None),
             every_sample: RefCell::new(Vec::new()),
             window_hosting: Cell::new(WindowHosting::None),
             shows_main: Cell::new(true),
@@ -126,9 +129,10 @@ impl WindowsState {
     pub(crate) fn states(
         &self,
         mut main: WindowState,
-        pointer: WindowId,
+        heard: WindowId,
     ) -> (WindowState, Vec<WindowState>) {
         let keyboard = self.keyboard_window.get();
+        let pointer = self.pointer_window.get().unwrap_or(heard);
         let shown = self.shown_windows.borrow();
         let mut others = Vec::with_capacity(shown.len());
         for window in shown.iter() {
@@ -155,6 +159,7 @@ impl WindowsState {
         if shown.iter().any(|window| window.id == pointer) {
             main.requests.cursor = CursorIcon::default();
             main.cursor_image = None;
+            main.requests.pointer_locked = false;
         }
         (main, others)
     }
