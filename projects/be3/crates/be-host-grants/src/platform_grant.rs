@@ -327,16 +327,14 @@ impl Interface for PlatformInterface {
         0
     }
 
-    fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId> {
-        let mut ended: Vec<OpId> = self.nexts.drain().map(|(next, _)| next).collect();
+    fn revoked(&mut self, connection: &mut Connection) {
+        self.nexts.clear();
         for (op, (open, mut watch, _)) in std::mem::take(&mut self.watches) {
             watch.end(connection);
             connection.complete(op, Outcome::Err(OpError::Denied));
             self.part().close(open);
-            ended.push(op);
         }
         self.part().drop_calls(|_| true);
-        ended
     }
 }
 

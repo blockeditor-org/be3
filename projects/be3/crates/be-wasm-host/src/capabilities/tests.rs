@@ -57,7 +57,5 @@ impl Interface for Working {
 
     fn regranted(&mut self, _: &Regrant) {}
 
-    fn revoked(&mut self, _: &mut Connection) -> Vec<OpId> {
-        Vec::new()
-    }
+    fn revoked(&mut self, _: &mut Connection) {}
 }
