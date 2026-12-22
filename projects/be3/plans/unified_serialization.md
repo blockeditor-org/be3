@@ -108,7 +108,9 @@ examples.
    (`Reach::Host` removed) and 16 (be-host's own UI deleted), so fewer hosts match them.
 7. **The rest.** bincode (tabletop) and the remaining postcard, ops frames among them, with
    projects/be3/decisions/app_libraries_are_coarse.md rewritten (be-wasm-schema in place of postcard and
-   serde in the base library).
+   serde in the base library). `Pending`, `Stream`, `Reply`, `Ticket`, `Producer` and `Outlets`
+   lose their encoding type parameter with it: every interface's is `wire::Schema`, and
+   `wire::Plain` is left in be-wasm-ops' tests and two testing guests alone.
 8. **Transport.** Encode straight into a guest's memory (sized by `encoded_len`), decode
    borrowed in the guest, and forward payloads unopened at hops that only relay; measure first
    which of these matter. The host never decodes in place from memory a guest can write while

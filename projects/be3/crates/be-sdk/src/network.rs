@@ -1,4 +1,4 @@
-//! The app's network (`network.wit`), its only one on every platform: `EditorHost::fetch`
+//! The app's network (be-sdk-api's `network` interface), its only one on every platform: `EditorHost::fetch`
 //! sends a request through the host and `EditorHost::open_url` opens a link.
 
 use be_sdk_api::Failure;
