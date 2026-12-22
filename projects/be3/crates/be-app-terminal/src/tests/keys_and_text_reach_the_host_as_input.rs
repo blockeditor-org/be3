@@ -66,7 +66,7 @@ fn keys_and_text_reach_the_host_as_input() {
         vec![PeerPresence {
             client: HOST + 1,
             kind: TerminalHost::ID,
-            value: serde_json::to_vec(&stranger).unwrap(),
+            value: stranger.encoded(),
         }],
     );
     harness.editor.run();

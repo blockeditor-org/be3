@@ -133,9 +133,9 @@ fn frame_screens_and_reports_round_trip() {
         }],
         ..frame(1)
     };
-    let encoded = crate::ops::encode(&frames);
+    let encoded = be_wasm_schema::encode(&frames).unwrap();
     assert_eq!(
-        crate::ops::encode(&crate::ops::decode::<LayoutCommit>(&encoded).unwrap()),
+        be_wasm_schema::encode(&be_wasm_schema::decode::<LayoutCommit>(&encoded).unwrap()).unwrap(),
         encoded,
         "AccessKit compares nodes by the order their properties were set in, so compare encodings"
     );

@@ -115,7 +115,7 @@ fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
     })
 }
 
-fn saved(test: &BeuiTest<BarredRoot>, display: Uuid) -> (String, String) {
+fn saved(test: &BeuiTest<BarredRoot>, display: Uuid) -> (String, Vec<u8>) {
     let root = test.content::<DisplaySettingsContent>(Some(display)).root();
     root.docks
         .iter()

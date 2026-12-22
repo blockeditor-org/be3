@@ -354,10 +354,10 @@ impl EditorSession {
                 let used = peers
                     .iter()
                     .filter(|peer| peer.kind == UserActive::ID)
-                    .filter_map(|peer| serde_json::from_slice::<UserActive>(&peer.value).ok())
+                    .filter_map(|peer| UserActive::decoded(&peer.value))
                     .map(|user| user.color);
                 let color = pick_free_color(used);
-                serde_json::to_vec(&UserActive { color }).unwrap_or_default()
+                UserActive { color }.encoded()
             });
             self.host.show_presence(None, UserActive::ID, value);
         }

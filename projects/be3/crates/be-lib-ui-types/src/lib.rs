@@ -243,20 +243,7 @@ pub mod types {
         Shown { asks: u32 },
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CursorIcon {
         #[default]
@@ -436,9 +423,7 @@ pub mod types {
         pub keyboard: Keyboard,
     }
 
-    #[derive(
-        Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct WindowRequests {
         pub cursor: CursorIcon,
@@ -462,9 +447,7 @@ pub mod types {
     }
 
     /// An end of a document's Tab order.
-    #[derive(
-        Clone, Copy, Debug, PartialEq, Eq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TabEnd {
         /// Its first stop: Shift+Tab goes past it.

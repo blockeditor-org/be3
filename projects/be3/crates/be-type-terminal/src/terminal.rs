@@ -256,7 +256,8 @@ pub struct TerminalCursor {
     pub blink: bool,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalHost {
     pub machine: String,
     pub user: String,

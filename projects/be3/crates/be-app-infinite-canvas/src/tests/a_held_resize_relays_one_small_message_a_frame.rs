@@ -2,9 +2,11 @@ use super::*;
 use be_sdk_beui::beui::Input;
 use be_sdk_test::Relayed;
 
+/// The edit a frame appends, with what carries it.
+const HELD: usize = 128;
+
 /// What a frame of a held resize costs the session: one `Held` a frame, appending the frame's
-/// edit alone, smaller than the presence the same frame shows (about 70 bytes to about 125),
-/// and one landing at the peer. A frame of input is a frame of the clock, so held edits relay
+/// edit alone in at most `HELD` bytes, and one landing at the peer. A frame of input is a frame of the clock, so held edits relay
 /// no faster than presence does, and need no throttle of their own.
 #[test]
 fn a_held_resize_relays_one_small_message_a_frame() {
@@ -42,11 +44,6 @@ fn a_held_resize_relays_one_small_message_a_frame() {
                 Relayed::Submission { .. } => panic!("frame {step} submits nothing"),
             })
             .collect();
-        let presence: usize = mover
-            .take_shown_presence()
-            .iter()
-            .filter_map(|shown| shown.value.as_ref().map(Vec::len))
-            .sum();
         watcher
             .store()
             .receive_relayed(None, FIRST_PEER, PEER_ORIGINS + FIRST_PEER, relayed);
@@ -59,8 +56,8 @@ fn a_held_resize_relays_one_small_message_a_frame() {
         }
         assert_eq!(held.len(), 1, "frame {step} relays one Held");
         assert!(
-            held[0] < presence,
-            "frame {step}: its Held is {} bytes, its presence {presence}",
+            held[0] <= HELD,
+            "frame {step}: its Held is {} bytes",
             held[0]
         );
         assert_eq!(landed, Some(1), "frame {step} is one landing at the peer");

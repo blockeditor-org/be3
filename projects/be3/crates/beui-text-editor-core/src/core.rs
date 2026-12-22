@@ -2,7 +2,6 @@ use std::{cmp::Ordering, ops::Range, sync::Arc};
 
 use be_lib_graphemes::{WordClass, is_grapheme_boundary, word_around, word_classes};
 pub use be_lib_ui_types::clipboard::{MarkValue, TextChunk, TextFragment, TextMark, TextShape};
-use serde::{Deserialize, Serialize};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 mod ime;
@@ -21,8 +20,9 @@ use crate::{
     schema::{ListMarker, Schema},
 };
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub struct Position(Pos);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Position(pub Pos);
 
 impl Position {
     pub fn at(document: &dyn DocumentRead, index: usize) -> Self {

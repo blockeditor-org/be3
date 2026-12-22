@@ -92,9 +92,7 @@ pub trait LogFold: crate::BlockContent {
 }
 
 /// What an entry of a block's signed log changes in its searchable text (`LogFold::search`).
-#[derive(
-    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct LogSearch {
     pub place: u64,

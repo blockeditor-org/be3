@@ -152,8 +152,7 @@ impl Viewer {
             .iter()
             .filter(|peer| peer.kind == TerminalHost::ID)
             .find(|peer| {
-                serde_json::from_slice::<TerminalHost>(&peer.value)
-                    .is_ok_and(|shown| shown.machine == machine)
+                TerminalHost::decoded(&peer.value).is_some_and(|shown| shown.machine == machine)
             })
             .map(|peer| peer.client)
     }
@@ -168,9 +167,7 @@ impl Viewer {
 
     pub fn machine(&self) -> Option<String> {
         let value = self.shown(self.host()?)?;
-        serde_json::from_slice::<TerminalHost>(value)
-            .ok()
-            .map(|shown| shown.machine)
+        TerminalHost::decoded(value).map(|shown| shown.machine)
     }
 
     pub fn history(&self) -> Vec<TerminalLine> {

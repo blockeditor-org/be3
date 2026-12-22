@@ -196,7 +196,7 @@ pub trait Unread: BlockContent {
 pub const UNREAD_ENTRIES: u32 = 100;
 
 /// A searchable document of a block's content (`BlockContent::search_text`).
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct SearchDocument {
     /// Stable across edits and rekeys, unlike a part's ref: a database row's id, a long text's
