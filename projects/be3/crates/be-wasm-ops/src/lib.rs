@@ -9,9 +9,9 @@ use be_wasm_schema::{Decode, Encode, Schema};
 
 /// A protocol defined in Rust, carried in be-wasm-schema's format (be-wasm-interface).
 pub use be_wasm_interface::interface;
-pub use be_wasm_schema::ZeroesOnDrop;
 /// What an interface's schema says of each method: its id, name and `OpKind`.
 pub use be_wasm_schema::interface::{Method, OpKind};
+pub use be_wasm_schema::{ZeroedBytes, ZeroesOnDrop};
 
 pub mod access;
 
@@ -238,43 +238,6 @@ impl fmt::Debug for Outcome {
             Self::Ok(bytes) => formatter.debug_tuple("Ok").field(bytes).finish(),
             Self::Err(error) => formatter.debug_tuple("Err").field(error).finish(),
         }
-    }
-}
-
-/// Encoded bytes zeroed when they are dropped, wherever that is: what an answer carries.
-/// Read them through `Deref`; they are neither cloned nor shown.
-#[derive(Default, Eq, PartialEq)]
-pub struct ZeroedBytes(Vec<u8>);
-
-impl From<Vec<u8>> for ZeroedBytes {
-    fn from(bytes: Vec<u8>) -> Self {
-        Self(bytes)
-    }
-}
-
-impl std::ops::Deref for ZeroedBytes {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-impl Drop for ZeroedBytes {
-    fn drop(&mut self) {
-        scrub(&mut self.0);
-        // And the spare capacity, which a buffer handed in may hold stale bytes in.
-        let spare = self.0.spare_capacity_mut();
-        // unsafe(memory)
-        unsafe { std::ptr::write_bytes(spare.as_mut_ptr(), 0, spare.len()) };
-        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
-        std::hint::black_box(&mut self.0);
-    }
-}
-
-impl fmt::Debug for ZeroedBytes {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} bytes", self.0.len())
     }
 }
 

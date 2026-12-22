@@ -16,8 +16,8 @@ use uuid::Uuid;
 use crate::describe::{Describer, Shape};
 use crate::wire::{ItemsReader, Key, Number, Packed, Reader, Reference, Value, Wire};
 use crate::{
-    Decode, Encode, Error, ErrorKind, ListForm, Writer, charge, charge_items, example, once,
-    understood,
+    Decode, Encode, Error, ErrorKind, ListForm, Writer, ZeroedBytes, charge, charge_items, example,
+    once, understood,
 };
 
 /// What a list, option or map holds as its example: one example a level down, or none at the
@@ -983,9 +983,9 @@ fn write_map<'a, K: Encode + 'a, V: Encode + 'a>(
     for (key, value) in entries {
         let mut apart = w.apart();
         key.encode(&mut apart)?;
-        sorted.push((apart.into_bytes(), key, value));
+        sorted.push((ZeroedBytes::from(apart.into_bytes()), key, value));
     }
-    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    sorted.sort_by(|a, b| a.0.cmp(&*b.0));
     w.list_header(Wire::Message, sorted.len())?;
     for (_, key, value) in sorted {
         w.length(Wire::Message, |w| {
@@ -1032,9 +1032,9 @@ fn write_set<'a, T: Encode + 'a>(
     for element in elements {
         let mut apart = w.apart();
         element.encode(&mut apart)?;
-        sorted.push(apart.into_bytes());
+        sorted.push(ZeroedBytes::from(apart.into_bytes()));
     }
-    sorted.sort();
+    sorted.sort_by(|a, b| a.cmp(&**b));
     w.list_header(T::WIRE, sorted.len())?;
     for element in sorted {
         if T::WIRE.has_length() {
