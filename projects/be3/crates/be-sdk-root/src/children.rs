@@ -3272,6 +3272,10 @@ impl Children {
                 .map(|color| [color.red, color.green, color.blue, color.alpha]);
             let drawn = app.layer(child.screen(editor), pos2(0.0, 0.0));
             let waiting = drawn.is_none();
+            // A dialog comes over what is there, which shows until its app draws it.
+            if waiting && matches!(child.shown, Shown::Dialog(_)) {
+                continue;
+            }
             let Some(mut shown_child) = drawn.or_else(|| {
                 Some(Layer {
                     // An id of its own: the child's layer, which the keyboard may be handed to
