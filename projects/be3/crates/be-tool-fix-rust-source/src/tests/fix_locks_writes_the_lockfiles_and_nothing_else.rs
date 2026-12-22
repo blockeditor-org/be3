@@ -17,11 +17,7 @@ fn fix_locks_writes_the_lockfiles_and_nothing_else() {
     )
     .unwrap();
 
-    let stale = fix_locks(&root, true).unwrap_err().to_string();
-    assert!(stale.contains("widget/schema.lock"), "{stale}");
-    assert!(stale.contains("projects/be3/interfaces.lock"), "{stale}");
-    fix_locks(&root, false).unwrap();
-    fix_locks(&root, true).unwrap();
+    fix_locks(&root).unwrap();
     let schema = fs::read_to_string(root.join("projects/be3/crates/widget/schema.lock")).unwrap();
     assert!(schema.contains("struct Turn\n  1 by\n"), "{schema}");
     let interfaces = fs::read_to_string(root.join("projects/be3/interfaces.lock")).unwrap();

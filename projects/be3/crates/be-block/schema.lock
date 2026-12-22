@@ -103,14 +103,6 @@ struct ScreenPlace
   2 x
   3 y
 
-enum ScreenUse
-  1 Desktop
-  2 Mirror
-  3 Off
-
-struct ScreenUse#Mirror
-  1 of
-
 struct Settings
   1 kinds
   2 profiles

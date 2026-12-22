@@ -13,6 +13,7 @@ fn formatted(source: &str) -> String {
 }
 
 mod a_component_method_needs_a_component_block;
+mod fix_locks_refuses_what_a_frozen_type_cannot_take;
 mod fix_locks_writes_the_lockfiles_and_nothing_else;
 mod fix_repository_formats_views;
 mod fix_repository_reports_a_core_cfg_outside_the_cores;
@@ -24,7 +25,6 @@ mod fix_repository_reports_beui_macros_named_outside_beui_tree;
 mod fix_repository_reports_beui_rule_breaks;
 mod fix_repository_reports_document_use_in_a_component;
 mod fix_repository_reports_the_unstyled_layer_used_outside_beui;
-mod fix_repository_writes_schema_lockfiles;
 mod format_views_always_breaks_children_onto_their_own_lines;
 mod format_views_breaks_a_block_after_a_value_that_does_not_fit;
 mod format_views_breaks_a_nested_view_inside_an_expression;
