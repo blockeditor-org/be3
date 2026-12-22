@@ -1214,8 +1214,8 @@ impl ServerStore {
                 let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 if existing.is_none() {
                     store.require_holdable(graph, database, identity, &sent, "published")?;
-                    let holding =
-                        store.before_holding(&transaction, graph, identity, block, &held)?;
+                    let holding = store
+                        .before_holding(&transaction, graph, identity, block, &held, &base)?;
                     transaction.execute(
                         "INSERT INTO block_commits
                         (organization_id, block_id, commit_id, parents, time, pinned, received)
@@ -1232,23 +1232,23 @@ impl ServerStore {
                     )?;
                     note_history_change(&transaction, &organization, block, commit, false)?;
                     for (position, hash) in held.iter().enumerate() {
-                        transaction.execute(
-                            "INSERT INTO commit_objects
+                        transaction
+                            .prepare_cached(
+                                "INSERT INTO commit_objects
                             (organization_id, block_id, commit_id, position, hash)
                          VALUES (?1, ?2, ?3, ?4, ?5)",
-                            params![
+                            )?
+                            .execute(params![
                                 organization,
                                 block.to_string(),
                                 commit.hash().to_hex(),
                                 i64::try_from(position).map_err(|_| ServerError::Corrupt)?,
                                 hash.to_hex()
-                            ],
-                        )?;
+                            ])?;
                     }
                     let grew = store.charge_holding(graph, &transaction, &holding)?;
                     let mut refs = store.object_refs();
                     refs.retain(&held);
-                    persist_refs(&transaction, &refs, &held)?;
                     // The commit now holds what the block held until one did, so this frees and
                     // uncharges nothing.
                     release_committed(
@@ -1302,6 +1302,8 @@ impl ServerStore {
                     commit,
                     &policy,
                 )?;
+                // What the commit and one it replaced both hold is counted as it was.
+                persist_refs(&transaction, &mut store.object_refs())?;
                 // A seal trims the journal only as its commit wins the head, in one transaction.
                 let trimmed = match trim {
                     Some(asked) => crate::journal::rebase(
@@ -1480,6 +1482,12 @@ impl ServerStore {
             freed.extend(gone);
         }
         std::mem::drop(refs);
+        // The block holds what its head does whatever went, so only the rest is asked after.
+        let held: HashSet<Hash> =
+            commit_objects(transaction, &organization.to_string(), block, head)?
+                .into_iter()
+                .collect();
+        released.retain(|hash| !held.contains(hash));
         let shrank = self.release_charged(transaction, graph, organization, block, &released)?;
         let freed = forget_objects(transaction, &freed)?;
         graph.add_size(block, shrank, false)?;
@@ -1540,7 +1548,7 @@ impl ServerStore {
                 store.require_holdable(graph, database, identity, &objects, "held")?;
                 let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 let holding =
-                    store.before_holding(&transaction, graph, identity, block, &objects)?;
+                    store.before_holding(&transaction, graph, identity, block, &objects, &[])?;
                 let organization = identity.organization.to_string();
                 let mut fresh = Vec::new();
                 for hash in objects {
@@ -1578,7 +1586,7 @@ impl ServerStore {
                 let grew = store.charge_holding(graph, &transaction, &holding)?;
                 let mut refs = store.object_refs();
                 refs.retain(&fresh);
-                persist_refs(&transaction, &refs, &fresh)?;
+                persist_refs(&transaction, &mut refs)?;
                 graph.add_size(block, grew, true)?;
                 persist_sizes(
                     &transaction,
@@ -1652,7 +1660,6 @@ impl ServerStore {
                     }
                     let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     let mut refs = store.object_refs();
-                    let mut released = Vec::new();
                     let mut freed = Vec::new();
                     for (block, hashes) in &expired {
                         for hash in hashes {
@@ -1663,9 +1670,8 @@ impl ServerStore {
                             )?;
                         }
                         freed.extend(refs.release(hashes));
-                        released.extend(hashes.iter().copied());
                     }
-                    persist_refs(&transaction, &refs, &released)?;
+                    persist_refs(&transaction, &mut refs)?;
                     std::mem::drop(refs);
                     for (block, hashes) in &expired {
                         if !graph.contains(*block) {
@@ -3223,10 +3229,10 @@ impl ServerStore {
                     params![organization.to_string(), block.to_string()],
                 )?;
                 freed.extend(refs.release(&pending));
-                persist_refs(connection, &refs, &pending)?;
                 held.extend(pending);
                 released.push((*block, held));
             }
+            persist_refs(connection, &mut refs)?;
         }
         for (block, held) in &released {
             self.release_charged(connection, graph, organization, *block, held)?;
@@ -3312,7 +3318,6 @@ fn release_commit(
     )?;
     note_history_change(connection, &organization.to_string(), block, commit, true)?;
     let freed = refs.release(&held);
-    persist_refs(connection, refs, &held)?;
     Ok((held, freed))
 }
 
@@ -3352,23 +3357,19 @@ fn release_committed(
         )?;
     }
     refs.release(&taken);
-    persist_refs(connection, refs, &taken)?;
     Ok(())
 }
 
-fn persist_refs(
-    connection: &Connection,
-    refs: &ObjectRefs,
-    touched: &[Hash],
-) -> Result<(), ServerError> {
-    for hash in touched {
-        let count = refs.count(*hash);
+/// Writes the counts that changed since the last call. Call it once a transaction, after all it
+/// retains and releases: a job that fails first has the counts read again (`keeping_refs`).
+fn persist_refs(connection: &Connection, refs: &mut ObjectRefs) -> Result<(), ServerError> {
+    for (hash, count) in refs.take_changed() {
         if count == 0 {
             connection.execute("DELETE FROM object_refs WHERE hash = ?1", [hash.to_hex()])?;
         } else {
             connection.execute(
                 "INSERT OR REPLACE INTO object_refs (hash, count) VALUES (?1, ?2)",
-                params![hash.to_hex(), i64::from(count)],
+                params![hash.to_hex(), count],
             )?;
         }
     }
