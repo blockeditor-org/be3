@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use crate::renderer::{Capture, Load, Loaded, Rendering};
+use crate::renderer::{Capture, Load, Loaded, Renderer, Rendering};
 use be_lib_window_system::app::{
     AccessibilityRequest, App, AppWindow, Frame, Lifecycle, MainWindow, SafeArea, Setup, Waker,
 };
@@ -20,6 +20,7 @@ use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::accessibility_dump::AccessibilityDump;
 use beui_core::program::{Program, next_batch, safe_rect};
 use beui_types::ClipItem;
+use beui_types::Color32;
 use beui_types::Event;
 use beui_types::FilePick;
 use beui_types::FileSave;
@@ -91,6 +92,18 @@ pub trait Platform {
     fn run(self: Box<Self>, launch: Launch) -> Running;
 }
 
+/// How a window the program opened beside the main one is drawn.
+struct Beside {
+    window: WindowId,
+    /// The scale it was last reported at.
+    scale: Option<f32>,
+    /// What draws it, on the main window's device (`Renderer::beside`), once the platform has
+    /// its surface.
+    renderer: Option<Box<dyn Renderer>>,
+    background: Color32,
+    unpresented: bool,
+}
+
 struct Exited;
 
 impl Program for Exited {
@@ -108,8 +121,8 @@ pub struct Runner {
     surface: Option<Surface>,
     /// The id the system knows the program by, if it has one.
     app_id: Option<String>,
-    /// The scale each window the program opened beside the main one was last reported at.
-    scales: Vec<(WindowId, f32)>,
+    /// How each window beside the main one is drawn, in `windows`' order.
+    beside: Vec<Beside>,
     /// The windows the platform shows: the main window first, then each the program opened at
     /// a display's placement where the platform has displays (`Displays` in its `Setup`).
     windows: Vec<AppWindow>,
@@ -140,7 +153,7 @@ pub struct Runner {
     unpresented: bool,
     occluded: bool,
     closing: bool,
-    background: beui_types::Color32,
+    background: Color32,
     native: f32,
     paced: Option<Instant>,
     last_physical: Option<Vec2>,
@@ -195,7 +208,7 @@ impl Runner {
                 WindowPlacement::AtPointer,
                 main_window.size,
             )],
-            scales: Vec::new(),
+            beside: Vec::new(),
             waker: None,
             tasks: tasks::Tasks::install(),
             events: Vec::new(),
@@ -213,7 +226,7 @@ impl Runner {
             unpresented: false,
             occluded: false,
             closing: false,
-            background: beui_types::color::Color32::BLACK,
+            background: Color32::BLACK,
             native: 1.0,
             paced: None,
             last_physical: None,
@@ -440,6 +453,10 @@ impl Runner {
         match rendering.recover() {
             Ok(false) => {}
             Ok(true) => {
+                // The others drew on the device that was lost.
+                for beside in &mut self.beside {
+                    beside.renderer = None;
+                }
                 if let Some(waker) = &self.waker {
                     let mut setup = Setup::new(waker.clone());
                     rendering.provide(&mut setup);
@@ -473,7 +490,7 @@ impl Runner {
         self.context.requests().set_share_sheet(share_sheet);
         take_window_reports(
             &self.windows,
-            &mut self.scales,
+            &mut self.beside,
             self.native,
             &mut self.intake.incoming,
         );
@@ -745,7 +762,7 @@ impl Runner {
         }
         let placed =
             self.context.windows().window_hosting() == beui_core::window::WindowHosting::Placed;
-        track_windows(&mut self.windows, placed, &output);
+        track_windows(&mut self.windows, &mut self.beside, placed, &output);
         self.background = shown.window.appearance.clear_color.into();
         if let Some(fullscreen) = output.fullscreen
             && fullscreen != self.context.fullscreen()
@@ -757,13 +774,23 @@ impl Runner {
         }
 
         let background = self.background;
-        let pending = match seen {
+        let mut pending = match seen {
             true => rendering.prepare(shown, scale, background),
             false => {
                 rendering.note(shown, scale, background);
                 false
             }
         };
+        self.unpresented |= pending;
+        for beside in &mut self.beside {
+            let shown = match &layered {
+                Some(layered) => layered.window(beside.window),
+                None => output.window(beside.window),
+            };
+            if let Some(shown) = shown {
+                pending |= beside.draw(rendering, platform, shown, seen);
+            }
+        }
         self.context
             .pacing()
             .note_prepared(std::time::Instant::now());
@@ -787,7 +814,6 @@ impl Runner {
             closing: &mut self.closing,
         }
         .downward(|layer, layer_frame| layer.framed(&mut frame, &output, layer_frame));
-        self.unpresented |= pending;
         if !self.unpresented && self.layers.iter().any(|layer| layer.wants_capture()) {
             capture_for(&mut self.layers, rendering.capture());
         }
@@ -809,21 +835,79 @@ impl Runner {
     }
 
     fn run_present(&mut self) -> bool {
-        if self.occluded && !self.unpresented {
-            return false;
+        let mut again = false;
+        let mut others = false;
+        for beside in self.beside.iter_mut().filter(|beside| beside.unpresented) {
+            others = true;
+            again |= beside.present();
+        }
+        // Main presents whenever it is asked, as for a window uncovered, unless only another
+        // window has something new.
+        if !self.unpresented && (self.occluded || others) {
+            return again;
         }
         let background = self.background;
         let Some(rendering) = self.rendering.as_mut() else {
             return false;
         };
-        let again = rendering.present(background);
-        if !again {
+        let main_again = rendering.present(background);
+        if !main_again {
             self.unpresented = false;
             if self.layers.iter().any(|layer| layer.wants_capture()) {
                 capture_for(&mut self.layers, rendering.capture());
             }
         }
-        again
+        again | main_again
+    }
+}
+
+impl Beside {
+    fn new(window: WindowId) -> Self {
+        Self {
+            window,
+            scale: None,
+            renderer: None,
+            background: Color32::BLACK,
+            unpresented: false,
+        }
+    }
+
+    /// Draws `shown` into the window's own surface, or notes it where no one sees it, once the
+    /// platform has opened the window. Whether it has something to present.
+    fn draw(
+        &mut self,
+        main: &Rendering,
+        platform: &dyn PlatformHandle,
+        shown: &WindowOutput,
+        seen: bool,
+    ) -> bool {
+        if self.renderer.is_none()
+            && let Some(surface) = platform.surface(self.window)
+            && let Some((width, height)) = platform.window_size(self.window)
+        {
+            self.renderer = Some(
+                main.beside(surface, width, height)
+                    .unwrap_or_else(|error| panic!("beui: a window cannot be drawn: {error}")),
+            );
+        }
+        let Some(renderer) = &mut self.renderer else {
+            return false;
+        };
+        self.background = shown.window.appearance.clear_color.into();
+        let scale = shown.pixels_per_point;
+        match seen {
+            true => self.unpresented |= renderer.prepare(shown, scale, self.background),
+            false => renderer.note(shown, scale, self.background),
+        }
+        self.unpresented
+    }
+
+    fn present(&mut self) -> bool {
+        self.unpresented = self
+            .renderer
+            .as_mut()
+            .is_some_and(|renderer| renderer.present(self.background));
+        self.unpresented
     }
 }
 
@@ -951,6 +1035,9 @@ impl App for Runner {
 
     fn suspended(&mut self) {
         self.surface = None;
+        for beside in &mut self.beside {
+            beside.renderer = None;
+        }
         if let Some(rendering) = self.rendering.as_mut() {
             rendering.detach();
         }
@@ -1103,7 +1190,12 @@ impl Runner {
 
 /// Keeps the windows the platform shows in step with what the program opened: under placed
 /// hosting, each window it opened at a display's placement, and what it wants of each now.
-fn track_windows(windows: &mut Vec<AppWindow>, placed: bool, output: &FrameOutput) {
+fn track_windows(
+    windows: &mut Vec<AppWindow>,
+    beside: &mut Vec<Beside>,
+    placed: bool,
+    output: &FrameOutput,
+) {
     for request in &output.window_requests {
         match request {
             WindowRequest::Open {
@@ -1114,9 +1206,12 @@ fn track_windows(windows: &mut Vec<AppWindow>, placed: bool, output: &FrameOutpu
             } if placed && !window.is_main() => {
                 windows.retain(|shown| shown.id != *window);
                 windows.push(AppWindow::new(*window, placement.clone(), *size));
+                beside.retain(|shown| shown.window != *window);
+                beside.push(Beside::new(*window));
             }
             WindowRequest::Close(window) if !window.is_main() => {
                 windows.retain(|shown| shown.id != *window);
+                beside.retain(|shown| shown.window != *window);
             }
             _ => {}
         }
@@ -1132,37 +1227,32 @@ fn track_windows(windows: &mut Vec<AppWindow>, placed: bool, output: &FrameOutpu
 /// the program's window reports, in logical pixels by each window's own scale.
 fn take_window_reports(
     windows: &[AppWindow],
-    scales: &mut Vec<(WindowId, f32)>,
+    beside: &mut [Beside],
     native: f32,
     incoming: &mut Vec<Incoming>,
 ) {
-    let mut reports = Vec::new();
-    for shown in windows.iter().skip(1) {
+    let mut report = |report| incoming.push(Incoming::Window(report));
+    for (shown, beside) in windows.iter().skip(1).zip(beside) {
         let window = shown.id;
         if let Some(scale) = shown.reports.take_scale() {
-            scales.retain(|(held, _)| *held != window);
-            scales.push((window, scale));
-            reports.push(WindowReport::Rastered {
+            beside.scale = Some(scale);
+            report(WindowReport::Rastered {
                 window,
                 pixels_per_point: scale,
             });
         }
-        let scale = scales
-            .iter()
-            .find(|(held, _)| *held == window)
-            .map_or(native, |(_, scale)| *scale);
+        let scale = beside.scale.unwrap_or(native);
         if let Some((width, height)) = shown.reports.take_size() {
-            reports.push(WindowReport::Resized {
+            if let Some(renderer) = &mut beside.renderer {
+                renderer.resize(width, height);
+            }
+            report(WindowReport::Resized {
                 window,
                 size: Vec2::new(width as f32 / scale, height as f32 / scale),
             });
         }
         if let Some(origin) = shown.reports.take_origin() {
-            reports.push(WindowReport::Moved { window, origin });
+            report(WindowReport::Moved { window, origin });
         }
-    }
-    scales.retain(|(window, _)| windows.iter().any(|shown| shown.id == *window));
-    for report in reports {
-        incoming.push(Incoming::Window(report));
     }
 }

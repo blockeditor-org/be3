@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use be_lib_window_system::app::Setup;
+use be_lib_window_system::platform::Surface;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
 use beui_runner::renderer::Capture;
@@ -56,6 +57,19 @@ impl Renderer for OffscreenSurface {
         pollster::block_on(self.gpu.reopen(None))?;
         self.target = Target::offscreen(&self.gpu, width, height);
         Ok(true)
+    }
+
+    fn beside(
+        &self,
+        _surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        let gpu = self.gpu.beside();
+        Ok(Box::new(Self {
+            target: Target::offscreen(&gpu, width, height),
+            gpu,
+        }))
     }
 
     fn resize(&mut self, width: u32, height: u32) {

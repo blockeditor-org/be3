@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
-use be_lib_window_system::platform::WindowHandle;
+use be_lib_window_system::platform::{Surface, WindowHandle};
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
 use beui_runner::renderer::Renderer;
@@ -82,6 +82,25 @@ impl Renderer for WindowSurface {
 
     fn detach(&mut self) {
         self.target.detach();
+    }
+
+    fn beside(
+        &self,
+        surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        let Surface::Native(window) = surface else {
+            return Err("a native window draws into a native surface".into());
+        };
+        let gpu = self.gpu.beside();
+        let mut beside = Self {
+            target: Target::new(gpu.format),
+            gpu,
+            window: window.clone(),
+        };
+        beside.attach(window, width, height)?;
+        Ok(Box::new(beside))
     }
 
     fn resize(&mut self, width: u32, height: u32) {
