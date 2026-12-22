@@ -13,7 +13,11 @@ use beui_core::program::{FrameTimes, Program};
 pub(crate) struct SavedPreferences<A> {
     program: A,
     path: PathBuf,
-    /// What the file holds, with anything in it this build does not know.
+    /// Whether the file has been read.
+    loaded: bool,
+    /// What the file holds, with anything in it this build does not know. None while it has not
+    /// been read, and when it could not be: then it is left as it is, for whoever wrote it to
+    /// mend, and what is chosen lasts only for the run.
     saved: Option<Text<PreferenceLayer>>,
 }
 
@@ -22,6 +26,7 @@ impl<A: Program> SavedPreferences<A> {
         Self {
             program,
             path,
+            loaded: false,
             saved: None,
         }
     }
@@ -29,10 +34,17 @@ impl<A: Program> SavedPreferences<A> {
 
 impl<A: Program> Program for SavedPreferences<A> {
     fn update(&mut self, context: &Context, rect: Rect) {
-        if self.saved.is_none() {
-            let loaded = load(&self.path);
-            context.set_preference_layer(PreferenceSource::Program, loaded.value);
-            self.saved = Some(loaded);
+        if !std::mem::replace(&mut self.loaded, true) {
+            match load(&self.path) {
+                Ok(loaded) => {
+                    context.set_preference_layer(PreferenceSource::Program, loaded.value);
+                    self.saved = Some(loaded);
+                }
+                Err(error) => eprintln!(
+                    "beui: the preferences in {} could not be read, so what is chosen now is not saved there: {error}",
+                    self.path.display()
+                ),
+            }
         }
         self.program.update(context, rect);
         let chosen = context.preference_layer(PreferenceSource::Program);
@@ -132,11 +144,13 @@ impl<A: Program> Program for SavedPreferences<A> {
     }
 }
 
-fn load(path: &Path) -> Text<PreferenceLayer> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| be_wasm_schema_json::from_text(&text).ok())
-        .unwrap_or_default()
+/// The preferences a file holds: none of them set where there is no file yet.
+fn load(path: &Path) -> std::io::Result<Text<PreferenceLayer>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => be_wasm_schema_json::from_text(&text).map_err(std::io::Error::other),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Text::default()),
+        Err(error) => Err(error),
+    }
 }
 
 fn save(path: &Path, preferences: &Text<PreferenceLayer>) -> std::io::Result<()> {
