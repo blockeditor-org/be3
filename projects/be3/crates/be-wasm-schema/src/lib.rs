@@ -83,7 +83,7 @@ use std::fmt;
 pub use be_wasm_schema_derive::Schema;
 pub use describe::{Definition, Describer, Descriptor, Member, Shape, compatible};
 pub use kept::{Kept, Raw, Unknown, UnknownVariant};
-pub use walk::{dump, dump_as, references};
+pub use walk::{dump, dump_as, levels, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};
 pub use writer::Writer;
 

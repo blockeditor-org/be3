@@ -1,5 +1,6 @@
 use crate::Series;
 use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
+use crate::stored::DEEPEST_OBJECTS;
 use crate::{
     Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Map, Model,
     ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
@@ -33,6 +34,7 @@ mod a_key_removed_on_one_side_and_changed_on_the_other_stays_removed;
 mod a_later_stamp_wins_whichever_order_the_writes_arrive_in;
 mod a_line_inserted_with_text_starts_from_fresh_positions;
 mod a_list_that_merges_appends_keeps_the_published_side_and_puts_ours_after_it;
+mod a_model_built_too_deep_makes_a_document_that_loads;
 mod a_model_encodes_as_its_document_is_saved;
 mod a_move_that_changes_nothing_has_no_step;
 mod a_node_cannot_move_inside_itself;
@@ -47,10 +49,13 @@ mod a_saved_document_is_its_fields_by_id_and_a_lists_items_beside_theirs;
 mod a_series_appended_on_both_sides_merges_to_both;
 mod a_series_grows_by_sending_only_what_was_appended;
 mod a_series_saves_as_an_array_and_reads_a_list_saved_as_a_register;
+mod a_stored_field_given_twice_is_refused;
 mod a_stored_grid_whose_size_overflows_reads_as_blank;
+mod a_stored_value_that_does_not_hold_what_it_claims_is_refused;
 mod a_stream_that_repeats_its_parts_without_end_is_refused;
 mod a_text_field_keeps_bytes_that_are_not_utf8;
 mod a_text_field_saves_its_bytes_and_reloads_with_fresh_positions;
+mod a_value_no_document_can_save_is_refused_wherever_an_edit_holds_it;
 mod a_value_this_build_cannot_read_locks_its_object_and_is_saved_as_it_was;
 mod adopting_session_state_carries_marks_to_a_reloaded_document;
 mod adopting_session_state_carries_series_positions_to_a_reloaded_document;
@@ -106,6 +111,7 @@ mod merging_a_move_on_one_side_with_an_edit_on_the_other_keeps_both;
 mod merging_restores_a_column_one_side_removed_while_the_other_filled_it;
 mod moving_one_object_in_a_large_list_changes_two_parts;
 mod nodes_moved_into_each_other_on_each_side_merge_without_a_cycle;
+mod objects_nest_only_as_deep_as_a_document_loads;
 mod one_field_set_on_both_sides_conflicts_and_keeps_ours;
 mod one_step_undoes_every_change_an_edit_made;
 mod painting_outside_a_grid_or_with_the_wrong_cell_size_changes_nothing;
@@ -147,6 +153,7 @@ mod undoing_an_edit_to_a_card_removed_since_changes_nothing;
 mod undoing_an_insert_removes_the_card_and_redo_puts_it_back;
 mod undoing_paint_and_a_crop_restores_only_what_nobody_changed_since;
 mod undoing_the_removal_of_several_cards_restores_their_order;
+mod what_two_sides_nest_too_deep_together_merges_to_what_loads;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
@@ -648,4 +655,29 @@ fn root_of(names: Vec<u8>) -> Vec<u8> {
     root.raw_field(be_wasm_schema::Key::new(1), Wire::Parts, &names)
         .expect("it encodes");
     part(Wire::Message, &root.into_bytes())
+}
+
+/// A chain of `depth` nodes below the root, outermost first, the innermost named `name`.
+fn chain(depth: usize, name: &str) -> (Document<Node>, Vec<ObjectId>) {
+    let mut document = Document::<Node>::default();
+    let mut ids = Vec::new();
+    let mut parent = ObjectId::ROOT;
+    for level in 1..=depth {
+        let node = Node {
+            name: if level == depth { name } else { "" }.to_owned(),
+            children: List::default(),
+        };
+        let (id, insert) = Node::CHILDREN.insert(parent, Anchor::End, &node);
+        document.apply(&insert.into());
+        ids.push(id);
+        parent = id;
+    }
+    (document, ids)
+}
+fn count(node: &Node) -> usize {
+    node.children.iter().map(|child| 1 + count(child)).sum()
+}
+fn loads(document: &Document<Node>) {
+    let loaded = Document::<Node>::from_bytes(&document.to_bytes()).expect("it loads");
+    assert_eq!(loaded, *document);
 }

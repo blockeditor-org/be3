@@ -29,7 +29,7 @@ use std::{
 };
 
 use be_block_store::{ChunkerConfig, Hash, LoadedPart, PartRef, first_chunk};
-use be_wasm_schema::{Error, Key, Reader, Wire, Writer};
+use be_wasm_schema::{Error, Key, MAX_DEPTH, Reader, Wire, Writer};
 use uuid::Uuid;
 
 use crate::Malformed;
@@ -160,10 +160,7 @@ impl DocumentPart {
 }
 
 /// The parts `document`, a message, is saved in.
-pub(crate) fn split_document(
-    document: &[u8],
-    chunked: &std::sync::Mutex<Chunked>,
-) -> DocumentPart {
+pub(crate) fn split_document(document: &[u8], chunked: &std::sync::Mutex<Chunked>) -> DocumentPart {
     let held = || {
         chunked
             .lock()
@@ -310,12 +307,7 @@ struct Anew {
 
 /// Chunks `bytes` from `start`, hashing each chunk, to their end, or to where a chunk starts at
 /// one of `resume`'s points (a point in the new bytes, and the old chunk starting there).
-fn anew(
-    wire: Wire,
-    bytes: &[u8],
-    mut start: usize,
-    resume: Option<&[(usize, usize)]>,
-) -> Anew {
+fn anew(wire: Wire, bytes: &[u8], mut start: usize, resume: Option<&[(usize, usize)]>) -> Anew {
     let mut chunks = Vec::new();
     while start < bytes.len() {
         if let Some(&(_, index)) = resume
@@ -558,10 +550,10 @@ fn name(wire: Wire, mut parts: Vec<DocumentPart>, children: &mut Vec<DocumentPar
     contents
 }
 
-/// The deepest parts may nest, a part naming a part naming a part: a real
-/// document's nest only as deep as its list objects that outgrow a part, and
-/// its index levels.
-pub(crate) const DEEPEST_PARTS: usize = 64;
+/// The deepest parts may nest, a part naming a part naming a part: at most one for each value
+/// that nests, which are at most `MAX_DEPTH` deep, and as many again for the index levels of the
+/// long lists among them.
+pub(crate) const DEEPEST_PARTS: usize = 2 * MAX_DEPTH as usize;
 
 /// The most bytes that parts named more than once may add to a document as
 /// it is read: 16 times the stored bytes, and at least 64 MiB, so a document
@@ -571,10 +563,6 @@ pub(crate) fn most_repeated(stored: usize) -> usize {
     stored.saturating_mul(16).max(64 << 20)
 }
 
-/// The deepest a stored document's messages and lists nest in one part, which bounds how deep
-/// reading one recurses.
-const DEEPEST_VALUES: usize = 400;
-
 /// Reads a document's stored bytes, written by `DocumentPart::write`: its parts, the root
 /// first. Returns the document as if it had been saved as one value, the message its root type
 /// encodes to.
@@ -583,7 +571,8 @@ const DEEPEST_VALUES: usize = 400;
 /// the part first names them, so a name is found where its part sits, and
 /// the part's bytes must hash to it. Bytes left after the root's last part,
 /// parts nested deeper than `DEEPEST_PARTS`, or repeats past `most_repeated`
-/// are refused.
+/// are refused, as are values nested past `MAX_DEPTH` and lists that do not hold what they
+/// claim.
 pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Malformed> {
     read_within(bytes, most_repeated(bytes.len()))
 }
@@ -632,7 +621,8 @@ impl<'a> Joining<'a> {
         Ok((wire, &part[HEADER..], Hash::of(part)))
     }
 
-    /// A value's contents with every part they name put back.
+    /// A value's contents with every part they name put back, `depth` levels down. Walks all of
+    /// it, so what loads can be walked again.
     fn join(
         &mut self,
         wire: Wire,
@@ -643,7 +633,7 @@ impl<'a> Joining<'a> {
         if !wire.nests() {
             return Ok(Cow::Borrowed(contents));
         }
-        if depth > DEEPEST_VALUES {
+        if depth >= MAX_DEPTH as usize {
             return Err(Malformed);
         }
         let mut out = Writer::new();
@@ -655,14 +645,31 @@ impl<'a> Joining<'a> {
             }
         } else {
             let List { wire, mut items } = List::of(contents).ok_or(Malformed)?;
-            out.bytes(&contents[..LIST_HEADER]);
+            let header = &contents[..LIST_HEADER];
+            let count = u32::from_le_bytes(header[1..].try_into().map_err(|_| Malformed)?);
+            if let Some(size) = wire.fixed_size() {
+                return match (count as usize).checked_mul(size) == Some(items.remaining()) {
+                    true => Ok(Cow::Borrowed(contents)),
+                    false => Err(Malformed),
+                };
+            }
+            out.bytes(header);
+            for _ in 0..count {
+                let item = items.raw_value(wire).map_err(|_| Malformed)?;
+                match wire {
+                    Wire::Parts => return Err(Malformed),
+                    _ if wire.nests() => {
+                        let item = self.join(wire, item, depth + 1, named)?;
+                        out.raw_value(wire, &item).map_err(|_| Malformed)?;
+                    }
+                    _ => {}
+                }
+            }
+            if !items.is_empty() {
+                return Err(Malformed);
+            }
             if !wire.nests() {
                 return Ok(Cow::Borrowed(contents));
-            }
-            while !items.is_empty() {
-                let item = items.raw_value(wire).map_err(|_| Malformed)?;
-                let item = self.join(wire, item, depth + 1, named)?;
-                out.raw_value(wire, &item).map_err(|_| Malformed)?;
             }
         }
         Ok(Cow::Owned(out.into_bytes()))
@@ -678,7 +685,7 @@ impl<'a> Joining<'a> {
         out: &mut Writer,
     ) -> Result<(), Malformed> {
         let (wire, contents) = match wire {
-            Wire::Parts => self.named(contents, named)?,
+            Wire::Parts => self.named(contents, depth + 1, named)?,
             _ => (wire, self.join(wire, contents, depth + 1, named)?),
         };
         out.raw_field(key, wire, &contents).map_err(|_| Malformed)
@@ -689,6 +696,7 @@ impl<'a> Joining<'a> {
     fn named(
         &mut self,
         names: &[u8],
+        depth: usize,
         named: &mut Named<'a>,
     ) -> Result<(Wire, Cow<'a, [u8]>), Malformed> {
         let (&wire, hashes) = names.split_first().ok_or(Malformed)?;
@@ -700,14 +708,18 @@ impl<'a> Joining<'a> {
         let mut parts = Vec::with_capacity(hashes.len());
         for hash in hashes {
             let hash = Hash::from_bytes(hash.try_into().map_err(|_| Malformed)?);
-            parts.push(self.part(wire, hash, named)?);
+            parts.push(self.part(wire, hash, depth, named)?);
         }
         let whole = match (wire, parts.as_slice()) {
             (_, []) => return Err(Malformed),
             (_, [one]) => Cow::clone(one),
-            (Wire::Bytes | Wire::Packed, parts) => {
-                Cow::Owned(parts.iter().map(|part| &***part).collect::<Vec<_>>().concat())
-            }
+            (Wire::Bytes | Wire::Packed, parts) => Cow::Owned(
+                parts
+                    .iter()
+                    .map(|part| &***part)
+                    .collect::<Vec<_>>()
+                    .concat(),
+            ),
             (Wire::List, parts) => Cow::Owned(joined_list(parts)?),
             _ => return Err(Malformed),
         };
@@ -720,6 +732,7 @@ impl<'a> Joining<'a> {
         &mut self,
         wire: Wire,
         hash: Hash,
+        depth: usize,
         named: &mut Named<'a>,
     ) -> Result<Rc<Cow<'a, [u8]>>, Malformed> {
         if let Some(held) = named.get(&hash) {
@@ -736,8 +749,8 @@ impl<'a> Joining<'a> {
         self.parts += 1;
         let mut inside = HashMap::new();
         let (found, contents) = match found {
-            Wire::Parts => self.named(contents, &mut inside)?,
-            _ => (found, self.join(found, contents, 0, &mut inside)?),
+            Wire::Parts => self.named(contents, depth, &mut inside)?,
+            _ => (found, self.join(found, contents, depth, &mut inside)?),
         };
         self.parts -= 1;
         if found != wire {
@@ -795,7 +808,11 @@ pub(crate) fn text_parts(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let chunks = chunked.chunk(Wire::Bytes, bytes);
     // Kept too, so searching a text no split chunked yet (one only loaded) chunks it once.
-    if !chunked.strings.iter().any(|held| held.wire == Wire::Bytes && held.bytes == bytes) {
+    if !chunked
+        .strings
+        .iter()
+        .any(|held| held.wire == Wire::Bytes && held.bytes == bytes)
+    {
         if chunked.strings.len() >= KEPT_STRINGS {
             chunked.strings.remove(0);
         }

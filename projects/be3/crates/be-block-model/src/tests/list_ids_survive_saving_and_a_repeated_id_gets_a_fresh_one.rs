@@ -17,9 +17,7 @@ fn with_a_column_twice(stored: &[u8]) -> Vec<u8> {
         let mut items = Writer::new();
         items.list_header(Wire::Message, 3).expect("it encodes");
         items.bytes(&contents[5..]);
-        items
-            .raw_value(Wire::Message, first)
-            .expect("it encodes");
+        items.raw_value(Wire::Message, first).expect("it encodes");
         out.raw_field(key, wire, &items.into_bytes())
             .expect("it encodes");
     }

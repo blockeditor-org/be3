@@ -56,7 +56,9 @@ fn an_unknown_critical_property_locks_only_its_object_and_only_when_set() {
     ]);
     assert!(
         older
-            .step(&Edit(vec![PlainItem::NAME.set(ids[1], &"renamed".to_owned())]))
+            .step(&Edit(vec![
+                PlainItem::NAME.set(ids[1], &"renamed".to_owned())
+            ]))
             .is_none()
     );
     older.apply(&renamed);
