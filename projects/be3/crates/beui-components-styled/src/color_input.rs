@@ -8,11 +8,7 @@ use crate::text_input::TextInput;
 use crate::tokens::{Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    ButtonHandle, ColorInputFieldHandle, ColorInputHandle, ColorInputPickerHandle,
-    ColorInputSwatchHandle,
-};
-use beui_components_unstyled::{PopupContent, ValueDrag};
+use beui_components_unstyled::{ButtonHandle, HexText, PopupHandle, PopupTriggerHandle, ValueDrag};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color32;
@@ -30,57 +26,48 @@ pub fn ColorInput(
     #[prop(default = true)] alpha: bool,
     on_drag_change: Callback<ValueDrag>,
 ) -> NodeId {
+    let shown = create_memo(move || value.get());
+    let hex = HexText::new(shown, alpha, Callback::from(value));
+    let label = create_memo(move || label.get());
+    let disabled = create_memo(move || disabled.get());
+    let picker_label = create_memo(move || match label.get() {
+        label if label.is_empty() => "Choose a color".to_owned(),
+        label => format!("Choose {label}"),
+    });
     view! {
-        <unstyled::ColorInput
-            value
-            label
-            disabled
-            alpha
-            on_drag_change
-            swatch={move |handle: ColorInputSwatchHandle| view! {
-                <SwatchTrigger handle />
-            }}
-            popup={|handle: PopupContent| view! {
-                <PopupFace popup={handle.popup} content={handle.content} />
-            }}
-            picker={move |handle: ColorInputPickerHandle| view! {
-                <ColorPicker
-                    value={handle.value}
-                    alpha={handle.alpha}
-                    focused={handle.shown}
-                    on_drag_change={handle.on_drag_change}
-                />
-            }}
-            field={move |handle: ColorInputFieldHandle| {
-                let ColorInputFieldHandle { hex, label, disabled } = handle;
-                view! {
-                    <TextInput
-                        value={hex.text()}
-                        label={label}
-                        placeholder={hex.placeholder()}
-                        disabled={disabled}
-                        on_submit={move |typed: String| hex.submit(typed)}
-                    />
-                }
-            }}
-        >|handle: ColorInputHandle| {
-            let ColorInputHandle { swatch, field } = handle;
-            view! {
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    {swatch}
-                    <ListItem grow=1.0>{field}</ListItem>
+        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+            <unstyled::Popover label={picker_label} disabled={disabled}>||
+                <List spacing=Space::None>
+                    <unstyled::PopoverTrigger icon_only=true>|handle: PopupTriggerHandle|
+                        <SwatchTrigger handle color={shown} />
+                    </unstyled::PopoverTrigger>
+                    <unstyled::PopoverPopup>|popup: PopupHandle|
+                        <PopupFace popup>||
+                            <unstyled::PopoverPanel>
+                                <ColorPicker value alpha focused={popup.shown} on_drag_change />
+                            </unstyled::PopoverPanel>
+                        </PopupFace>
+                    </unstyled::PopoverPopup>
                 </List>
-            }
-        }</unstyled::ColorInput>
+            </unstyled::Popover>
+            <ListItem grow=1.0>
+                <TextInput
+                    value={hex.text()}
+                    label={label}
+                    placeholder={hex.placeholder()}
+                    disabled={disabled}
+                    on_submit={move |typed: String| hex.submit(typed)}
+                />
+            </ListItem>
+        </List>
     }
 }
 
 #[component]
-fn SwatchTrigger(handle: ColorInputSwatchHandle) -> NodeId {
-    let ColorInputSwatchHandle { trigger, color } = handle;
+fn SwatchTrigger(handle: PopupTriggerHandle, color: Memo<Color32>) -> NodeId {
     let ButtonHandle {
         focused, tooltip, ..
-    } = trigger.button;
+    } = handle.button;
     view! {
         <Tooltip label={tooltip}>
             <FocusRing focused radius=Radius::Md offset=Stroke::Focus>

@@ -54,15 +54,6 @@ impl PopupHandle {
     }
 }
 
-/// What a composite with one popup of its own (a select, a date field) hands that popup's face:
-/// the popup, and what it holds.
-#[derive(Clone, Copy)]
-pub struct PopupContent {
-    pub popup: PopupHandle,
-    /// Builds the content, each time the popup opens.
-    pub content: BuildFn<NodeId>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum SheetWhen {
     #[default]

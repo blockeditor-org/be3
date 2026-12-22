@@ -1,36 +1,42 @@
 use std::time::Duration;
 
-use crate::anchored::{PopupContent, PopupHandle};
-use crate::date_time_field::{
-    DateDraft, DateSegment, DateSegmentHandle, DateTimeField, DateTimeParts,
-};
-use crate::popover::{Popover, PopoverPanel, PopoverPopup, PopoverTrigger};
-use crate::popup_trigger::PopupTriggerHandle;
-use be_lib_datetime::{Date, DateTime, HourCycle, Time};
+use crate::anchored::PopupHandle;
+use crate::popover::{Popover, PopoverPanel, PopoverPopup};
+use be_lib_datetime::{Date, DateTime, Time};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{CursorIcon, Placement, PointerPress};
 
-pub struct DateTimeBoxHandle {
-    pub field: NodeId,
-    pub trigger: Option<NodeId>,
-    pub focused: ReadSignal<bool>,
-    pub hovered: ReadSignal<bool>,
-    pub disabled: Memo<bool>,
-}
+mod segments;
 
-pub struct DateTimeTriggerHandle {
-    pub popover: PopupTriggerHandle,
-    pub label: Memo<String>,
-}
+use segments::{DateDraft, DateSegment};
+pub use segments::{DateSegmentHandle, DateTimePickerSegments};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DateTimePanelLayout {
-    Beside,
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum DateTimeParts {
     Date,
     Time,
-    Paged,
+    #[default]
+    DateTime,
+}
+
+impl DateTimeParts {
+    pub fn has_date(self) -> bool {
+        self != DateTimeParts::Time
+    }
+
+    pub fn has_time(self) -> bool {
+        self != DateTimeParts::Date
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct DateTimePickerFieldHandle {
+    /// Whether a segment in it has the focus.
+    pub focused: Memo<bool>,
+    pub hovered: ReadSignal<bool>,
+    pub disabled: Memo<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -38,7 +44,6 @@ pub struct DateTimeCalendarHandle {
     pub date: Memo<Option<Date>>,
     pub shown: Memo<Option<Date>>,
     pub min: Memo<Option<Date>>,
-    pub max: Memo<Option<Date>>,
     pub today: Memo<Option<Date>>,
     pub focused: Memo<bool>,
     pub pick: Callback<Date>,
@@ -47,12 +52,11 @@ pub struct DateTimeCalendarHandle {
 #[derive(Clone, Copy)]
 pub struct DateTimeTimesHandle {
     pub time: Memo<Option<Time>>,
-    pub hour_cycle: HourCycle,
-    pub focused: Memo<bool>,
+    pub focused: ReadSignal<bool>,
     pub pick: Callback<Time>,
 }
 
-/// The page a paged date and time panel shows.
+/// What a date and time panel picks: the date, then the time.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum DateTimePage {
     #[default]
@@ -60,114 +64,146 @@ pub enum DateTimePage {
     Time,
 }
 
-pub struct DateTimePanelHandle {
-    pub field: NodeId,
+#[derive(Clone, Copy)]
+pub struct DateTimePickerPanelHandle {
     pub field_width: Memo<f32>,
-    pub layout: Memo<DateTimePanelLayout>,
     pub calendar: DateTimeCalendarHandle,
     pub times: DateTimeTimesHandle,
-    pub page: ReadSignal<DateTimePage>,
-    pub show_page: Callback<DateTimePage>,
+    /// The one of its two pages to show, where there is no room for both: picking a date moves on
+    /// to the times.
+    pub page: Binding<DateTimePage>,
     pub now: Callback<()>,
     pub now_label: &'static str,
     pub clear: Callback<()>,
 }
 
+/// What the parts of one `DateTimePicker` share, found through context.
 #[derive(Clone, Copy)]
-struct Field {
+struct PickerRoot {
     current: Binding<Option<DateTime>>,
     parts: DateTimeParts,
-    hour_cycle: HourCycle,
     label: Memo<String>,
     disabled: Memo<bool>,
-    segment: RenderFn<DateSegmentHandle, NodeId>,
-    literal: RenderFn<String, NodeId>,
-    segments: RenderFn<NodeId, NodeId>,
-    frame: RenderFn<DateTimeBoxHandle, NodeId>,
+    min: Memo<Option<Date>>,
+    today: Memo<Option<Date>>,
+    open: Binding<bool>,
+    /// Whether it opened from its field, whose segments then keep the focus, in the panel's.
+    from_field: ReadSignal<bool>,
+    /// The panel's field's segment to focus as it opens.
+    inner: Signal<Option<DateSegment>>,
+    last_inner: Signal<Option<DateSegment>>,
+    /// The field outside the panel.
+    anchor: NodeRef,
+    field_width: Signal<f32>,
 }
 
+impl PickerRoot {
+    fn of(part: &str) -> Self {
+        use_context::<Self>()
+            .unwrap_or_else(|| panic!("a `{part}` is placed in a `DateTimePicker`"))
+    }
+
+    fn first(&self) -> DateSegment {
+        match self.parts.has_date() {
+            true => DateSegment::Year,
+            false => DateSegment::Hour,
+        }
+    }
+}
+
+/// One field of a picker: the one its popup hangs from, or, within the panel, the panel's.
+#[derive(Clone, Copy)]
+struct FieldRoot {
+    node: NodeRef,
+    /// The segment asked to take the focus, until one has it.
+    requested: Signal<Option<DateSegment>>,
+    focus: Signal<Option<DateSegment>>,
+    draft: Signal<DateDraft>,
+    on_open: Callback<DateSegment>,
+}
+
+impl FieldRoot {
+    fn of(part: &str) -> Self {
+        use_context::<Self>()
+            .unwrap_or_else(|| panic!("a `{part}` is placed in a `DateTimePicker`"))
+    }
+}
+
+/// The root of a date, time or both picked from a popup or typed, which lays out nothing itself.
+/// Among what it builds are a [`DateTimePickerField`] holding [`DateTimePickerSegments`] and a
+/// `PopoverTrigger`, and after it a [`DateTimePickerPopup`] whose face places a
+/// [`DateTimePickerPanel`]. The panel holds a field of its own, which takes the typing while it is
+/// open.
 #[component]
 pub fn DateTimePicker(
     value: Binding<Option<DateTime>>,
     #[prop(default = DateTimeParts::DateTime)] parts: DateTimeParts,
-    #[prop(default = HourCycle::H24)] hour_cycle: HourCycle,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = None)] min: Prop<Option<Date>>,
-    #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = false)] paged: Prop<bool>,
-    #[prop(default = Placement::BELOW_START)] placement: Placement,
-    segment: RenderFn<DateSegmentHandle, NodeId>,
-    literal: RenderFn<String, NodeId>,
-    segments: RenderFn<NodeId, NodeId>,
-    field: RenderFn<DateTimeBoxHandle, NodeId>,
-    trigger: Render<DateTimeTriggerHandle, NodeId>,
-    popup: RenderFn<PopupContent, NodeId>,
-    panel: RenderFn<DateTimePanelHandle, NodeId>,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let min = create_memo(move || min.get());
-    let max = create_memo(move || max.get());
-    let today = create_memo(move || today.get());
     let label = create_memo(move || label.get());
     let disabled = create_memo(move || disabled.get());
-    let paged = create_memo(move || paged.get());
     let current = Binding::new(value, move |next: Option<DateTime>| {
         value.set(next.map(|next| {
-            let date = next.date.clamp_to(min.get_untracked(), max.get_untracked());
+            let date = next.date.not_before(min.get_untracked());
             DateTime::new(date, next.time)
         }));
     });
-    let measured = create_signal(0.0f32);
-    let width = create_memo(move || measured.get());
-    let field = Field {
+    let shown = create_signal(false);
+    let from_field = create_signal(false);
+    let inner = create_signal(None::<DateSegment>);
+    let outer = create_signal(None::<DateSegment>);
+    let last_inner = create_signal(None::<DateSegment>);
+    let field_width = create_signal(0.0f32);
+    let anchor = NodeRef::new();
+    let mut root = PickerRoot {
         current,
         parts,
-        hour_cycle,
         label,
         disabled,
-        segment,
-        literal,
-        segments,
-        frame: field,
+        min,
+        today: create_memo(move || today.get()),
+        open: shown.into(),
+        from_field: from_field.read_only(),
+        inner,
+        last_inner,
+        anchor,
+        field_width,
     };
-    let open = create_signal(false);
-    let from_field = create_signal(false);
-    let inner_focus = create_signal(None::<DateSegment>);
-    let outer_focus = create_signal(None::<DateSegment>);
-    let last_inner = create_signal(None::<DateSegment>);
-    let outer_segment = create_signal(None::<DateSegment>);
-    let first = match parts.has_date() {
-        true => DateSegment::Year,
-        false => DateSegment::Hour,
-    };
-    let open_at = Callback::new(move |segment: DateSegment| {
-        if disabled.get_untracked() {
-            return;
-        }
-        from_field.set(true);
-        inner_focus.set(Some(segment));
-        open.set(true);
-    });
-    let pressed = create_timer(move || {
-        open_at.call(outer_segment.get_untracked().unwrap_or(first));
-        None
-    });
-    let shown = open;
+    let first = root.first();
     // Opened from the field, it moves the focus its layer gave back on to the segment last
     // focused inside it. It closes first: the field asks for a segment's focus through effects
     // that run after the layer has given the focus back to the segment it opened from, which
     // the field would then take as its focused segment instead.
-    let open = Binding::new(shown, move |now_open: bool| {
+    root.open = Binding::new(shown, move |now_open: bool| {
         shown.set(now_open);
         if now_open {
             return;
         }
-        inner_focus.set(None);
+        inner.set(None);
         if from_field.get_untracked() {
             from_field.set(false);
-            outer_focus.set(Some(last_inner.get_untracked().unwrap_or(first)));
+            outer.set(Some(last_inner.get_untracked().unwrap_or(first)));
         }
+    });
+    provide_context(root);
+    provide_context(FieldRoot {
+        node: anchor,
+        requested: outer,
+        focus: create_signal(None),
+        draft: create_signal(DateDraft::default()),
+        on_open: Callback::new(move |segment: DateSegment| {
+            if disabled.get_untracked() {
+                return;
+            }
+            from_field.set(true);
+            inner.set(Some(segment));
+            shown.set(true);
+        }),
     });
     let picker_label = create_memo(move || {
         let what = match parts {
@@ -180,148 +216,105 @@ pub fn DateTimePicker(
             label => format!("{what} for {label}"),
         }
     });
-    let anchor = NodeRef::new();
     let built = view! {
-        <Frame @node_ref=&anchor>
-            <FieldBox
-                field
-                focus={outer_focus}
-                trigger={view! {
-                    <Popover label={picker_label} disabled={disabled} open={open}>||
-                        <List spacing=0.0>
-                            <PopoverTrigger icon_only=true>|handle: PopupTriggerHandle| {
-                                trigger.call(DateTimeTriggerHandle {
-                                    popover: handle,
-                                    label: picker_label,
-                                })
-                            }</PopoverTrigger>
-                            <PopoverPopup anchor=anchor placement>|handle: PopupHandle| {
-                                let content = BuildFn::new(move || view! {
-                                    <PopoverPanel>
-                                        <PickerPanel
-                                            popup={handle}
-                                            field={field}
-                                            width
-                                            from_field={from_field.read_only()}
-                                            inner_focus
-                                            last_inner
-                                            paged
-                                            min
-                                            max
-                                            today
-                                            panel
-                                        />
-                                    </PopoverPanel>
-                                });
-                                popup.call(PopupContent { popup: handle, content })
-                            }</PopoverPopup>
-                        </List>
-                    </Popover>
-                }}
-                on_segment_focus={move |segment: Option<DateSegment>| {
-                    outer_segment.set(segment);
-                    if segment.is_some() {
-                        outer_focus.set(None);
-                    }
-                }}
-                on_open={open_at}
-                on_press={move || pressed.restart(Duration::ZERO)}
-            />
-        </Frame>
+        <Popover label={picker_label} disabled={disabled} open={root.open}>|| {
+            content.call()
+        }</Popover>
     };
     let placed = measure(anchor.get());
     create_effect(move || {
         if let Some(placed) = placed.get() {
-            measured.set(placed.size.x);
+            field_width.set(placed.size.x);
         }
     });
     built
 }
 
+/// The box of the [`DateTimePickerSegments`] placed in it, for the [`DateTimePicker`] or, in its
+/// panel, the [`DateTimePickerPanel`] it is placed in. A press on the picker's opens its popup
+/// with the focus on the same segment.
 #[component]
-fn FieldBox(
-    field: Field,
-    focus: Prop<Option<DateSegment>>,
-    trigger: Option<NodeId>,
-    on_segment_focus: Callback<Option<DateSegment>>,
-    on_open: Callback<DateSegment>,
-    on_draft: Callback<DateDraft>,
-    on_press: Callback<()>,
+pub fn DateTimePickerField(
+    #[prop(children)] face: Render<DateTimePickerFieldHandle, NodeId>,
 ) -> NodeId {
-    let Field {
-        current,
-        parts,
-        hour_cycle,
-        label,
-        disabled,
-        segment,
-        literal,
-        segments,
-        frame,
-    } = field;
-    let within = create_signal(false);
+    let root = PickerRoot::of("DateTimePickerField");
+    let FieldRoot {
+        node,
+        focus,
+        on_open,
+        ..
+    } = FieldRoot::of("DateTimePickerField");
     let hovered = create_signal(false);
-    let press = crate::Press::new().on_click_at(move |_: PointerPress| on_press.call(()));
+    let pressed = create_timer(move || {
+        on_open.call(focus.get_untracked().unwrap_or(root.first()));
+        None
+    });
+    let press =
+        crate::Press::new().on_click_at(move |_: PointerPress| pressed.restart(Duration::ZERO));
+    let face = face.call(DateTimePickerFieldHandle {
+        focused: create_memo(move || focus.with(Option::is_some)),
+        hovered: hovered.read_only(),
+        disabled: root.disabled,
+    });
     view! {
-        <Interactive on_hover_change={hovered}>
-            {frame.call(DateTimeBoxHandle {
-                field: view! {
-                    <Interactive
-                        cursor=CursorIcon::Text
-                        presses={press.presses()}
-                        on_pointer={press.on_pointer()}
-                    >
-                        {segments.call(view! {
-                            <DateTimeField
-                                value={current}
-                                parts
-                                hour_cycle
-                                label
-                                disabled={disabled}
-                                focus_segment={focus}
-                                on_focus_change={within}
-                                on_segment_focus={on_segment_focus}
-                                on_draft={on_draft}
-                                on_open={on_open}
-                                segment
-                                literal
-                            />
-                        })}
-                    </Interactive>
-                },
-                trigger,
-                focused: within.read_only(),
-                hovered: hovered.read_only(),
-                disabled,
-            })}
+        <Interactive
+            @node_ref=&node
+            cursor=CursorIcon::Text
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
+            on_hover_change={hovered}
+        >
+            {face}
         </Interactive>
     }
 }
 
+/// What the [`DateTimePicker`] it is placed in opens, a `PopoverPopup` beside its field. Its face
+/// places a [`DateTimePickerPanel`].
 #[component]
-fn PickerPanel(
-    popup: PopupHandle,
-    field: Field,
-    width: Memo<f32>,
-    from_field: ReadSignal<bool>,
-    inner_focus: Signal<Option<DateSegment>>,
-    last_inner: Signal<Option<DateSegment>>,
-    paged: Memo<bool>,
-    min: Memo<Option<Date>>,
-    max: Memo<Option<Date>>,
-    today: Memo<Option<Date>>,
-    panel: RenderFn<DateTimePanelHandle, NodeId>,
+pub fn DateTimePickerPopup(
+    #[prop(default = Placement::BELOW_START)] placement: Placement,
+    #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
-    let PopupHandle {
-        shown: open, close, ..
-    } = popup;
-    let Field {
+    let anchor = PickerRoot::of("DateTimePickerPopup").anchor;
+    view! {
+        <PopoverPopup anchor placement face />
+    }
+}
+
+/// What a [`DateTimePickerPopup`] holds: among what its face places are a
+/// [`DateTimePickerField`] and what picks from the handle's `calendar` and `times`.
+#[component]
+pub fn DateTimePickerPanel(
+    #[prop(children)] face: Render<DateTimePickerPanelHandle, NodeId>,
+) -> NodeId {
+    let PickerRoot {
         current,
         parts,
-        hour_cycle,
+        min,
+        today,
+        open,
+        from_field,
+        inner: requested,
+        last_inner,
+        field_width,
         ..
-    } = field;
+    } = PickerRoot::of("DateTimePickerPanel");
+    let close = Callback::new(move |()| open.set(false));
+    let focus = create_signal(None);
     let draft = create_signal(DateDraft::default());
+    provide_context(FieldRoot {
+        node: NodeRef::new(),
+        requested,
+        focus,
+        draft,
+        on_open: Callback::default(),
+    });
+    create_effect(move || {
+        if let Some(segment) = focus.get() {
+            last_inner.set(Some(segment));
+        }
+    });
     let shown = create_memo(move || {
         let draft = draft.get();
         let held = current
@@ -339,14 +332,14 @@ fn PickerPanel(
         }
     });
     let tab = create_signal(DateTimePage::Date);
+    // Whether a date was picked while it is open, after which the times take the focus.
+    let picked = create_signal(false);
     create_effect(move || {
         if open.get() {
-            let timed = inner_focus.get_untracked().is_some_and(|segment| {
-                matches!(
-                    segment,
-                    DateSegment::Hour | DateSegment::Minute | DateSegment::Period
-                )
-            });
+            picked.set(false);
+            let timed = requested
+                .get_untracked()
+                .is_some_and(|segment| matches!(segment, DateSegment::Hour | DateSegment::Minute));
             tab.set(match timed {
                 true => DateTimePage::Time,
                 false => DateTimePage::Date,
@@ -356,8 +349,11 @@ fn PickerPanel(
     let date = create_memo(move || current.get().map(|value| value.date));
     let time = create_memo(move || current.get().map(|value| value.time));
     let calendar_focused = create_memo(move || open.get() && !from_field.get() && parts.has_date());
-    let list_focused = create_memo(move || {
-        open.get() && !from_field.get() && (!parts.has_date() || tab.get() == DateTimePage::Time)
+    // A signal, as a date picked again, the list shown already, sends the focus to it again.
+    let list_focused = create_signal(false);
+    create_effect(move || {
+        let timed = !parts.has_date() || tab.get() == DateTimePage::Time;
+        list_focused.set(open.get() && timed && (picked.get() || !from_field.get()));
     });
     let pick_date = Callback::new(move |date: Date| {
         let time = current
@@ -366,8 +362,12 @@ fn PickerPanel(
         current.set(Some(DateTime::new(date, time)));
         match parts {
             DateTimeParts::Date => close.call(()),
-            DateTimeParts::DateTime if paged.get_untracked() => tab.set(DateTimePage::Time),
-            DateTimeParts::DateTime | DateTimeParts::Time => {}
+            DateTimeParts::DateTime => {
+                picked.set(true);
+                tab.set(DateTimePage::Time);
+                list_focused.set_unconditionally(true);
+            }
+            DateTimeParts::Time => {}
         }
     });
     let pick_time = Callback::new(move |time: Time| {
@@ -396,55 +396,31 @@ fn PickerPanel(
         current.set(None);
         close.call(());
     });
-    let layout = create_memo(move || match parts {
-        DateTimeParts::Date => DateTimePanelLayout::Date,
-        DateTimeParts::Time => DateTimePanelLayout::Time,
-        DateTimeParts::DateTime if paged.get() => DateTimePanelLayout::Paged,
-        DateTimeParts::DateTime => DateTimePanelLayout::Beside,
-    });
     let now_label = match parts {
         DateTimeParts::Time => "Now",
         DateTimeParts::Date | DateTimeParts::DateTime => "Today",
     };
+    let handle = DateTimePickerPanelHandle {
+        field_width: create_memo(move || field_width.get()),
+        calendar: DateTimeCalendarHandle {
+            date,
+            shown,
+            min,
+            today,
+            focused: calendar_focused,
+            pick: pick_date,
+        },
+        times: DateTimeTimesHandle {
+            time,
+            focused: list_focused.read_only(),
+            pick: pick_time,
+        },
+        page: tab.into(),
+        now,
+        now_label,
+        clear,
+    };
     view! {
-        <Frame>
-            {panel.call(DateTimePanelHandle {
-                field: view! {
-                    <FieldBox
-                        field
-                        focus={inner_focus}
-                        on_segment_focus={move |segment: Option<DateSegment>| {
-                            if segment.is_some() {
-                                last_inner.set(segment);
-                                inner_focus.set(None);
-                            }
-                        }}
-                        on_draft={draft}
-                    />
-                },
-                field_width: width,
-                layout,
-                calendar: DateTimeCalendarHandle {
-                    date,
-                    shown,
-                    min,
-                    max,
-                    today,
-                    focused: calendar_focused,
-                    pick: pick_date,
-                },
-                times: DateTimeTimesHandle {
-                    time,
-                    hour_cycle,
-                    focused: list_focused,
-                    pick: pick_time,
-                },
-                page: tab.read_only(),
-                show_page: Callback::from(tab),
-                now,
-                now_label,
-                clear,
-            })}
-        </Frame>
+        <PopoverPanel>{face.call(handle)}</PopoverPanel>
     }
 }

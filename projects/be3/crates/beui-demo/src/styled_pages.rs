@@ -1794,7 +1794,7 @@ fn AlarmField() -> NodeId {
     let today = today();
     let alarm = create_signal(Some(DateTime::new(today, Time::new(7, 30))));
     let alarm_text = create_memo(move || match alarm.get() {
-        Some(alarm) => format!("The alarm rings at {}", alarm.time.format(HourCycle::H12)),
+        Some(alarm) => format!("The alarm rings at {}", alarm.time.format(HourCycle::H24)),
         None => "No alarm".to_owned(),
     });
     view! {
@@ -1802,7 +1802,6 @@ fn AlarmField() -> NodeId {
             <DateTimeField
                 value={alarm}
                 parts=DateTimeParts::Time
-                hour_cycle=HourCycle::H12
                 label="Alarm"
                 today={Some(today)}
             />
@@ -1826,13 +1825,7 @@ fn MeetingField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimeField
-                value={meeting}
-                label="Meeting"
-                today={Some(today)}
-                clearable=true
-                step_minutes=30
-            />
+            <DateTimeField value={meeting} label="Meeting" today={Some(today)} />
             <Text style=TextStyle::CAPTION>{meeting_text}</Text>
         </List>
     }
@@ -1845,17 +1838,12 @@ fn BookingCalendar() -> NodeId {
     let booked = create_signal(None::<Date>);
     let booked_text = create_memo(move || match booked.get() {
         Some(booked) => format!("Booked for {}", booked.label()),
-        None => "Bookings open for the next 60 days".to_owned(),
+        None => "Bookings open from today".to_owned(),
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::CAPTION>"Limited to the next 60 days"</Text>
-            <Calendar
-                selected={booked}
-                min={Some(today)}
-                max={Some(today.add_days(60))}
-                today={Some(today)}
-            />
+            <Text style=TextStyle::CAPTION>"From today on"</Text>
+            <Calendar selected={booked} min={Some(today)} today={Some(today)} />
             <Text style=TextStyle::CAPTION>{booked_text}</Text>
         </List>
     }

@@ -13,13 +13,12 @@ use crate::text::{Icon, Text, TextColor};
 use crate::theme::field_border;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
-use be_lib_datetime::{Date, DateTime, HourCycle, Time, Weekday};
+use be_lib_datetime::{Date, DateTime, Time};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::PopupContent;
 use beui_components_unstyled::{
-    ButtonHandle, ChoiceOption, DateSegmentHandle, DateTimeBoxHandle, DateTimeCalendarHandle,
-    DateTimePage, DateTimePanelHandle, DateTimePanelLayout, DateTimeParts, DateTimeTimesHandle,
-    DateTimeTriggerHandle, PopupTriggerHandle, TimeListHandle, TimeOptionHandle, grid_columns,
+    ButtonHandle, ChoiceOption, DateSegmentHandle, DateTimeCalendarHandle, DateTimePage,
+    DateTimeParts, DateTimePickerFieldHandle, DateTimePickerPanelHandle,
+    DateTimeTimesHandle, PopupHandle, PopupTriggerHandle, TimeListHandle, TimeOptionHandle,
     narrower_than,
 };
 use beui_view::reactive::NodeId;
@@ -40,7 +39,7 @@ const TIME_LIST_HEIGHT: f32 = 300.0;
 const TIME_GRID_HEIGHT: f32 = 264.0;
 const TIME_GRID_MIN_WIDTH: f32 = 280.0;
 const TIME_GRID_SPACING: Space = Space::Xs;
-const MAX_GRID_COLUMNS: usize = 4;
+const GRID_COLUMNS: usize = 4;
 const CALENDAR_MAX_WIDTH: f32 = 420.0;
 const TIME_ROW_HEIGHT: Size = Size::Lg;
 const STACK_BREAKPOINT: f32 = 460.0;
@@ -49,61 +48,49 @@ const STACK_BREAKPOINT: f32 = 460.0;
 pub fn DateTimeField(
     value: Binding<Option<DateTime>>,
     #[prop(default = DateTimeParts::DateTime)] parts: DateTimeParts,
-    #[prop(default = HourCycle::H24)] hour_cycle: HourCycle,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] clearable: bool,
     #[prop(default = None)] min: Prop<Option<Date>>,
-    #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = Weekday::Monday)] first_weekday: Weekday,
-    #[prop(default = 15)] step_minutes: u32,
 ) -> NodeId {
     let narrow = narrower_than(STACK_BREAKPOINT);
     view! {
-        <unstyled::DateTimePicker
-            value
-            parts
-            hour_cycle
-            label
-            disabled
-            min
-            max
-            today
-            paged={narrow}
-            placement={Placement::Over(PANEL_PADDING.px() as u16)}
-            popup={|handle: PopupContent| view! {
-                <PopupFace popup={handle.popup} content={handle.content} />
-            }}
-            segment={|handle: DateSegmentHandle| view! {
-                <SegmentFace handle />
-            }}
-            literal={|text: String| view! {
-                <LiteralFace text />
-            }}
-            segments={|field: NodeId| view! {
-                <Frame height=HEIGHT padding={Padding::horizontal(PADDING_HORIZONTAL)}>
-                    {field}
-                </Frame>
-            }}
-            field={|handle: DateTimeBoxHandle| view! {
-                <FieldBox handle />
-            }}
-            trigger={move |handle: DateTimeTriggerHandle| view! {
-                <PickerTrigger handle parts />
-            }}
-            panel={move |handle: DateTimePanelHandle| view! {
-                <PickerPanel handle clearable first_weekday step_minutes />
-            }}
-        />
+        <unstyled::DateTimePicker value parts label disabled min today>||
+            <List spacing=Space::None>
+                <PickerField
+                    trigger={view! {
+                        <unstyled::PopoverTrigger icon_only=true>|handle: PopupTriggerHandle|
+                            <PickerTrigger handle parts />
+                        </unstyled::PopoverTrigger>
+                    }}
+                />
+                <unstyled::DateTimePickerPopup
+                    placement={Placement::Over(PANEL_PADDING.px() as u16)}
+                >|popup: PopupHandle|
+                    <PopupFace popup>||
+                        <unstyled::DateTimePickerPanel>|handle: DateTimePickerPanelHandle|
+                            <PickerPanel handle parts narrow />
+                        </unstyled::DateTimePickerPanel>
+                    </PopupFace>
+                </unstyled::DateTimePickerPopup>
+            </List>
+        </unstyled::DateTimePicker>
+    }
+}
+
+/// The picker's field, with the button that opens it, or the one in its panel.
+#[component]
+fn PickerField(trigger: Option<NodeId>) -> NodeId {
+    view! {
+        <unstyled::DateTimePickerField>|handle: DateTimePickerFieldHandle|
+            <FieldBox handle trigger />
+        </unstyled::DateTimePickerField>
     }
 }
 
 #[component]
-fn FieldBox(handle: DateTimeBoxHandle) -> NodeId {
-    let DateTimeBoxHandle {
-        field,
-        trigger,
+fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeId {
+    let DateTimePickerFieldHandle {
         focused,
         hovered,
         disabled,
@@ -130,7 +117,13 @@ fn FieldBox(handle: DateTimeBoxHandle) -> NodeId {
                 padding={Padding::ZERO.right(TRIGGER_GAP)}
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <ListItem grow=1.0>{field}</ListItem>
+                    <ListItem grow=1.0>
+                        <Frame height=HEIGHT padding={Padding::horizontal(PADDING_HORIZONTAL)}>
+                            <unstyled::DateTimePickerSegments>|handle: DateSegmentHandle|
+                                <SegmentFace handle />
+                            </unstyled::DateTimePickerSegments>
+                        </Frame>
+                    </ListItem>
                     {trigger}
                 </List>
             </Frame>
@@ -141,6 +134,7 @@ fn FieldBox(handle: DateTimeBoxHandle) -> NodeId {
 #[component]
 fn SegmentFace(handle: DateSegmentHandle) -> NodeId {
     let DateSegmentHandle {
+        separator,
         text,
         placeholder,
         focused,
@@ -158,38 +152,36 @@ fn SegmentFace(handle: DateSegmentHandle) -> NodeId {
         },
     );
     view! {
-        <Frame height={Extent::fraction(1.0)} align={Align2::vertical(Align::Center)}>
-            <Frame fill={fill} radius=SEGMENT_RADIUS padding={Padding::horizontal(SEGMENT_PADDING)}>
-                <Text color={ink} align=TextAlign::Center>{text}</Text>
+        <List direction=Direction::Horizontal spacing=Space::None>
+            {(!separator.is_empty()).then(|| view! {
+                <Text color=TextColor::Muted vertical_align=TextAlign::Center>{separator}</Text>
+            })}
+            <Frame height={Extent::fraction(1.0)} align={Align2::vertical(Align::Center)}>
+                <Frame
+                    fill={fill}
+                    radius=SEGMENT_RADIUS
+                    padding={Padding::horizontal(SEGMENT_PADDING)}
+                >
+                    <Text color={ink} align=TextAlign::Center>{text}</Text>
+                </Frame>
             </Frame>
-        </Frame>
+        </List>
     }
 }
 
 #[component]
-fn LiteralFace(text: String) -> NodeId {
-    view! {
-        <Text color=TextColor::Muted vertical_align=TextAlign::Center>{text}</Text>
-    }
-}
-
-#[component]
-fn PickerTrigger(handle: DateTimeTriggerHandle, parts: DateTimeParts) -> NodeId {
-    let DateTimeTriggerHandle {
-        popover:
-            PopupTriggerHandle {
-                open,
-                button:
-                    ButtonHandle {
-                        hovered,
-                        active,
-                        focused,
-                        disabled,
-                        tooltip,
-                        ..
-                    },
+fn PickerTrigger(handle: PopupTriggerHandle, parts: DateTimeParts) -> NodeId {
+    let PopupTriggerHandle {
+        open,
+        button:
+            ButtonHandle {
+                hovered,
+                active,
+                focused,
+                disabled,
+                tooltip,
+                ..
             },
-        ..
     } = handle;
     let fill =
         create_memo(
@@ -223,29 +215,26 @@ fn PickerTrigger(handle: DateTimeTriggerHandle, parts: DateTimeParts) -> NodeId 
 
 #[component]
 fn PickerPanel(
-    handle: DateTimePanelHandle,
-    clearable: bool,
-    first_weekday: Weekday,
-    step_minutes: u32,
+    handle: DateTimePickerPanelHandle,
+    parts: DateTimeParts,
+    narrow: Memo<bool>,
 ) -> NodeId {
-    let DateTimePanelHandle {
-        field,
+    let DateTimePickerPanelHandle {
         field_width,
-        layout,
         calendar,
         times,
         page,
-        show_page,
         now,
         now_label,
-        clear,
+        ..
     } = handle;
     let spacing = PANEL_SPACING.px();
     let panel_width = create_memo(move || {
-        let least = match layout.get() {
-            DateTimePanelLayout::Date | DateTimePanelLayout::Paged => CALENDAR_WIDTH,
-            DateTimePanelLayout::Time => TIME_GRID_MIN_WIDTH,
-            DateTimePanelLayout::Beside => CALENDAR_WIDTH + spacing + TIME_LIST_WIDTH,
+        let least = match parts {
+            DateTimeParts::Date => CALENDAR_WIDTH,
+            DateTimeParts::Time => TIME_GRID_MIN_WIDTH,
+            DateTimeParts::DateTime if narrow.get() => CALENDAR_WIDTH,
+            DateTimeParts::DateTime => CALENDAR_WIDTH + spacing + TIME_LIST_WIDTH,
         };
         least.max(field_width.get())
     });
@@ -254,20 +243,11 @@ fn PickerPanel(
             <List spacing=PANEL_SPACING>
                 <List direction=Direction::Horizontal spacing=Space::None>
                     <Frame width={move || Length::Size(Size::Custom(field_width.get()))}>
-                        {field}
+                        <PickerField />
                     </Frame>
                 </List>
-                <Dynamic value={layout}>|shape: DateTimePanelLayout|
-                    <PanelBody
-                        shape
-                        calendar
-                        times
-                        page
-                        show_page={show_page}
-                        width={panel_width}
-                        first_weekday
-                        step_minutes
-                    />
+                <Dynamic value={narrow}>|narrow: bool|
+                    <PanelBody parts narrow calendar times page width={panel_width} />
                 </Dynamic>
                 <List
                     direction=Direction::Horizontal
@@ -276,9 +256,6 @@ fn PickerPanel(
                     spacing=Space::Md
                 >
                     <Button label=now_label variant=ButtonVariant::Secondary on_click={now} />
-                    {clearable.then(|| view! {
-                        <Button label="Clear" variant=ButtonVariant::Ghost on_click={clear} />
-                    })}
                 </List>
             </List>
         </Frame>
@@ -287,63 +264,51 @@ fn PickerPanel(
 
 #[component]
 fn PanelBody(
-    shape: DateTimePanelLayout,
+    parts: DateTimeParts,
+    narrow: bool,
     calendar: DateTimeCalendarHandle,
     times: DateTimeTimesHandle,
-    page: ReadSignal<DateTimePage>,
-    show_page: Callback<DateTimePage>,
+    page: Binding<DateTimePage>,
     width: Memo<f32>,
-    first_weekday: Weekday,
-    step_minutes: u32,
 ) -> NodeId {
     let spacing = PANEL_SPACING.px();
     let beside =
         create_memo(move || (width.get() - spacing - TIME_LIST_WIDTH).min(CALENDAR_MAX_WIDTH));
     let alone = create_memo(move || width.get().min(CALENDAR_MAX_WIDTH));
-    let body = match shape {
-        DateTimePanelLayout::Beside => view! {
+    let body = match parts {
+        DateTimeParts::DateTime if !narrow => view! {
             <List direction=Direction::Horizontal spacing=PANEL_SPACING>
-                <CalendarPane handle={calendar} width={beside} first_weekday />
+                <CalendarPane handle={calendar} width={beside} />
                 <ListItem grow=1.0>
-                    <TimePane handle={times} step_minutes max_columns=1 height=TIME_LIST_HEIGHT />
+                    <TimePane handle={times} columns=1 height=TIME_LIST_HEIGHT />
                 </ListItem>
             </List>
         },
-        DateTimePanelLayout::Date => view! {
+        DateTimeParts::Date => view! {
             <Centred>
-                <CalendarPane handle={calendar} width={alone} first_weekday />
+                <CalendarPane handle={calendar} width={alone} />
             </Centred>
         },
-        DateTimePanelLayout::Time => view! {
-            <TimePane
-                handle={times}
-                step_minutes
-                max_columns=MAX_GRID_COLUMNS
-                height=TIME_GRID_HEIGHT
-            />
+        DateTimeParts::Time => view! {
+            <TimePane handle={times} columns=GRID_COLUMNS height=TIME_GRID_HEIGHT />
         },
-        DateTimePanelLayout::Paged => view! {
+        DateTimeParts::DateTime => view! {
             <List spacing=PANEL_SPACING>
                 <Tabs
                     options={view! {
                         <ChoiceOption value=DateTimePage::Date label="Date" />
                         <ChoiceOption value=DateTimePage::Time label="Time" />
                     }}
-                    selected={Binding::new(page, show_page)}
+                    selected={page}
                 />
                 <Show
                     value={move || page.get() == DateTimePage::Date}
                     fallback={move || view! {
-                        <TimePane
-                            handle={times}
-                            step_minutes
-                            max_columns=MAX_GRID_COLUMNS
-                            height=TIME_GRID_HEIGHT
-                        />
+                        <TimePane handle={times} columns=GRID_COLUMNS height=TIME_GRID_HEIGHT />
                     }}
                 >
                     <Centred>
-                        <CalendarPane handle={calendar} width={alone} first_weekday />
+                        <CalendarPane handle={calendar} width={alone} />
                     </Centred>
                 </Show>
             </List>
@@ -367,13 +332,11 @@ fn Centred(children: Child) -> NodeId {
 fn CalendarPane(
     handle: DateTimeCalendarHandle,
     width: Memo<f32>,
-    first_weekday: Weekday,
 ) -> NodeId {
     let DateTimeCalendarHandle {
         date,
         shown,
         min,
-        max,
         today,
         focused,
         pick,
@@ -386,9 +349,7 @@ fn CalendarPane(
                 }
             })}
             min
-            max
             today
-            first_weekday
             focused
             show={shown}
             width={move || Length::Size(Size::Custom(width.get()))}
@@ -399,17 +360,15 @@ fn CalendarPane(
 #[component]
 fn TimePane(
     handle: DateTimeTimesHandle,
-    step_minutes: u32,
-    max_columns: usize,
+    columns: usize,
     height: f32,
 ) -> NodeId {
     let DateTimeTimesHandle {
         time,
-        hour_cycle,
         focused,
         pick,
     } = handle;
-    let centred = grid_columns(step_minutes, max_columns) > 1;
+    let centred = columns > 1;
     view! {
         <Frame height={Size::Custom(height)}>
             <unstyled::TimeList
@@ -418,10 +377,8 @@ fn TimePane(
                         pick.call(time);
                     }
                 })}
-                step_minutes
-                hour_cycle
                 focused
-                max_columns
+                columns
                 label="Time"
             >|times: TimeListHandle|
                 <TimeRows times centred />

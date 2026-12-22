@@ -28,24 +28,14 @@ const SPACING: Space = Space::Xs2;
 pub fn Calendar(
     selected: Binding<Option<Date>>,
     #[prop(default = None)] min: Prop<Option<Date>>,
-    #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = Weekday::Monday)] first_weekday: Weekday,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = None)] show: Prop<Option<Date>>,
     #[prop(default = Length::Size(Size::Custom(CALENDAR_WIDTH)))] width: Prop<Length>,
 ) -> NodeId {
     view! {
         <Frame width=width>
-            <unstyled::Calendar
-                selected
-                min
-                max
-                today
-                first_weekday
-                focused
-                show
-            >|handle: CalendarHandle| {
+            <unstyled::Calendar selected min today focused show>|handle: CalendarHandle| {
                 let CalendarHandle { mode, weekdays, .. } = handle;
                 view! {
                     <List spacing=SPACING>

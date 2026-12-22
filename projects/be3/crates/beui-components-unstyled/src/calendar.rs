@@ -6,6 +6,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{CursorIcon, Key, KeyPress};
 
+const FIRST_WEEKDAY: Weekday = Weekday::Monday;
 const WEEKS: usize = 6;
 const DAYS_PER_WEEK: usize = 7;
 const MONTH_COLUMNS: usize = 3;
@@ -93,9 +94,7 @@ struct State {
     first_year: Memo<i32>,
     mode: Signal<CalendarMode>,
     min: Memo<Option<Date>>,
-    max: Memo<Option<Date>>,
     today: Date,
-    first_weekday: Weekday,
     label: Memo<String>,
 }
 
@@ -113,34 +112,29 @@ impl State {
 /// grid, so a page of another month keeps its cells. Each grid is one Tab stop, at
 /// its focused cell, else the one of the active date. In days, Left/Right move a
 /// day and Up/Down a week, crossing months; Home/End reach the start and end of
-/// the week (from `first_weekday`); Page Up/Down move a month and Shift+Page
+/// the week (from Monday); Page Up/Down move a month and Shift+Page
 /// Up/Down a year, keeping the day within the month. In months, the arrows move
 /// a month and a row, Home/End reach January and December, and Page Up/Down a
 /// year. In years, the arrows move a year and a row, Home/End reach the ends of
-/// the page, and Page Up/Down move twenty years. Every move is clamped to `min`
-/// and `max`. Picking a year shows its months, and a month its days.
+/// the page, and Page Up/Down move twenty years. No move goes before `min`. Picking a year shows its months, and a month its days.
 #[component]
 pub fn Calendar(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<CalendarApi>,
     selected: Binding<Option<Date>>,
     #[prop(default = None)] min: Prop<Option<Date>>,
-    #[prop(default = None)] max: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
-    #[prop(default = Weekday::Monday)] first_weekday: Weekday,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = None)] show: Prop<Option<Date>>,
     #[prop(children)] face: Render<CalendarHandle, NodeId>,
 ) -> NodeId {
     let today = today.get_untracked().unwrap_or_else(crate::today);
     let min = create_memo(move || min.get());
-    let max = create_memo(move || max.get());
     let starting = selected
         .get_untracked()
         .unwrap_or(today)
-        .clamp_to(min.get_untracked(), max.get_untracked());
+        .not_before(min.get_untracked());
     let active = create_signal(starting);
     let grid_start =
-        create_memo(move || active.get().first_of_month().start_of_week(first_weekday));
+        create_memo(move || active.get().first_of_month().start_of_week(FIRST_WEEKDAY));
     let first_year = create_memo(move || page_start(active.get().year));
     let days = Roving::new(
         create_memo(|| (0..(WEEKS * DAYS_PER_WEEK) as i64).collect()),
@@ -148,8 +142,7 @@ pub fn Calendar(
         RovingOptions {
             disabled: Some(Func::new(move |offset: i64| {
                 let date = grid_start.get().add_days(offset);
-                !(min.get().is_none_or(|min| date >= min)
-                    && max.get().is_none_or(|max| date <= max))
+                min.get().is_some_and(|min| date < min)
             })),
             ..RovingOptions::default()
         },
@@ -159,11 +152,7 @@ pub fn Calendar(
         create_memo(move || Some(active.get().month)),
         RovingOptions {
             disabled: Some(Func::new(move |number: u8| {
-                month_disabled(
-                    min.get(),
-                    max.get(),
-                    Date::new(active.get().year, number, 1),
-                )
+                month_disabled(min.get(), Date::new(active.get().year, number, 1))
             })),
             ..RovingOptions::default()
         },
@@ -173,7 +162,7 @@ pub fn Calendar(
         create_memo(move || Some(active.get().year - first_year.get())),
         RovingOptions {
             disabled: Some(Func::new(move |offset: i32| {
-                year_disabled(min.get(), max.get(), first_year.get() + offset)
+                year_disabled(min.get(), first_year.get() + offset)
             })),
             ..RovingOptions::default()
         },
@@ -195,12 +184,9 @@ pub fn Calendar(
         first_year,
         mode,
         min,
-        max,
         today,
-        first_weekday,
         label,
     };
-    api.fill(CalendarApi(state));
     provide_context(state);
 
     create_effect(move || {
@@ -253,7 +239,7 @@ pub fn Calendar(
             CalendarMode::Months => Date::new(shown_month.get().year + 1, 1, 1),
             CalendarMode::Years => Date::new(first_year.get() + YEARS_PER_PAGE, 1, 1),
         };
-        edge.year <= Date::MAX_YEAR && state.max.get().is_none_or(|max| edge <= max)
+        edge.year <= Date::MAX_YEAR
     });
     let unit = create_memo(move || match mode.get() {
         CalendarMode::Days => "month",
@@ -267,7 +253,7 @@ pub fn Calendar(
     let month_toggle_name = toggle_name(month_label, "choose a month", months_open);
     let year_toggle_name = toggle_name(year_label, "choose a year", years_open);
     face.call(CalendarHandle {
-        weekdays: std::array::from_fn(|at| first_weekday.offset(at as u32)),
+        weekdays: std::array::from_fn(|at| FIRST_WEEKDAY.offset(at as u32)),
         month: shown_month,
         label,
         month_label,
@@ -451,14 +437,12 @@ fn CalendarMonth(state: State, number: u8, face: Render<CalendarCellHandle, Node
     }
 }
 
-fn month_disabled(min: Option<Date>, max: Option<Date>, month: Date) -> bool {
-    min.is_some_and(|min| month.last_of_month() < min) || max.is_some_and(|max| month > max)
+fn month_disabled(min: Option<Date>, month: Date) -> bool {
+    min.is_some_and(|min| month.last_of_month() < min)
 }
 
-fn year_disabled(min: Option<Date>, max: Option<Date>, year: i32) -> bool {
-    !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(&year)
-        || min.is_some_and(|min| year < min.year)
-        || max.is_some_and(|max| year > max.year)
+fn year_disabled(min: Option<Date>, year: i32) -> bool {
+    !(Date::MIN_YEAR..=Date::MAX_YEAR).contains(&year) || min.is_some_and(|min| year < min.year)
 }
 
 /// Sends the keyboard to the day cell of `date`, in the page shown now.
@@ -475,7 +459,7 @@ fn toggle_name(label: Memo<String>, choose: &'static str, open: Memo<bool>) -> M
 }
 
 fn clamp(state: State, date: Date) -> Date {
-    date.clamp_to(state.min.get_untracked(), state.max.get_untracked())
+    date.not_before(state.min.get_untracked())
 }
 
 fn reset(state: State) {
@@ -575,9 +559,9 @@ fn day_key(state: State, date: Date, press: KeyPress) -> bool {
         Key::ArrowRight => date.add_days(1),
         Key::ArrowUp => date.add_days(-(DAYS_PER_WEEK as i64)),
         Key::ArrowDown => date.add_days(DAYS_PER_WEEK as i64),
-        Key::Home => date.start_of_week(state.first_weekday),
+        Key::Home => date.start_of_week(FIRST_WEEKDAY),
         Key::End => date
-            .start_of_week(state.first_weekday)
+            .start_of_week(FIRST_WEEKDAY)
             .add_days(DAYS_PER_WEEK as i64 - 1),
         Key::PageUp if press.modifiers.shift => date.add_years(-1),
         Key::PageDown if press.modifiers.shift => date.add_years(1),
@@ -619,21 +603,4 @@ fn month_key(state: State, number: u8, press: KeyPress) -> bool {
         state.months.focus(Some(next.month));
     }
     true
-}
-
-#[derive(Clone, Copy)]
-pub struct CalendarApi(State);
-
-impl CalendarApi {
-    pub fn selected(&self) -> Option<Date> {
-        self.0.selected.get_untracked()
-    }
-
-    pub fn active(&self) -> Date {
-        self.0.active.get_untracked()
-    }
-
-    pub fn mode(&self) -> CalendarMode {
-        self.0.mode.get_untracked()
-    }
 }

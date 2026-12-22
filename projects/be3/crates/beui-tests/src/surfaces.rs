@@ -55,7 +55,6 @@ pub fn TimeListFixture() -> NodeId {
             <Frame width=Size::Custom(160.0) height=Size::Custom(200.0)>
                 <beui::unstyled::TimeList
                     value={chosen}
-                    step_minutes=30
                     label="Start"
                 >|times: TimeListHandle| {
                     let offset = move || times.first.get() as f32 * 28.0;

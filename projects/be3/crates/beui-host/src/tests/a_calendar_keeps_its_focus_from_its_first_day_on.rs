@@ -6,7 +6,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn a_calendar_keeps_its_focus_between_its_limits() {
+fn a_calendar_keeps_its_focus_from_its_first_day_on() {
     let _root = crate::reactive::RootScope::new();
     let picked = create_signal(Vec::new());
     let document = build_node(move || {
@@ -15,7 +15,6 @@ fn a_calendar_keeps_its_focus_between_its_limits() {
                 selected={Binding::new(None, move |date| picked.update(|picked| picked.push(date)))}
                 today={Some(Date::new(2026, 5, 10))}
                 min={Some(Date::new(2026, 5, 8))}
-                max={Some(Date::new(2026, 5, 12))}
                 focused=true
             />
         }
@@ -27,12 +26,12 @@ fn a_calendar_keeps_its_focus_between_its_limits() {
         harness.key(Key::ArrowLeft, Modifiers::NONE);
     }
     harness.key(Key::Enter, Modifiers::NONE);
-    harness.key(Key::PageDown, Modifiers::NONE);
+    harness.key(Key::PageUp, Modifiers::NONE);
     harness.key(Key::Enter, Modifiers::NONE);
 
     assert_eq!(
         picked.get_untracked(),
-        [Some(Date::new(2026, 5, 8)), Some(Date::new(2026, 5, 12))]
+        [Some(Date::new(2026, 5, 8)), Some(Date::new(2026, 5, 8))]
     );
     let outside = harness
         .accessible()

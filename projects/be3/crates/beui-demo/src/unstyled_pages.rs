@@ -13,16 +13,16 @@ use beui::text::TextMark;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
     ButtonHandle, ChoiceButtonHandle, ChoiceKind, DisclosureHandle, MenuRowHandle,
-    OverscrollHandle, PopupContent, PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle,
-    SheetWhen, SliderHandle, TextAreaScroll, TextAreaState, TextGutter, TextInputHandle, TextLeaf,
-    TextLine, TextRow, TextRuns, TextTone, ToggleHandle, TooltipHandle,
+    OverscrollHandle, PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle, SheetWhen,
+    SliderHandle, TextAreaScroll, TextAreaState, TextGutter, TextInputHandle, TextLeaf, TextLine,
+    TextRow, TextRuns, TextTone, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, Swatches};
 use beui::unstyled::{
-    ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
-    DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, ModalSheetHandle,
-    NumberInputFieldHandle, NumberInputValueHandle, SheetGripHandle, SheetHandle, TreeRevealHandle,
-    TreeRowHandle, TreeToggleHandle,
+    ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle,
+    DateTimeCalendarHandle, DateTimePickerFieldHandle, DateTimePickerPanelHandle, HexText,
+    ModalSheetHandle, NumberInputFieldHandle, NumberInputValueHandle, SheetGripHandle, SheetHandle,
+    TreeRevealHandle, TreeRowHandle, TreeToggleHandle,
 };
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -2339,28 +2339,24 @@ fn DeadlinePicker() -> NodeId {
                     value={deadline}
                     parts=DateTimeParts::Date
                     label="Deadline"
-                    popup={|handle: PopupContent| view! {
-                        <PopupBody popup={handle.popup} content={handle.content} />
-                    }}
-                    segment={move |handle: DateSegmentHandle| view! {
-                        <DateSegmentFace handle />
-                    }}
-                    literal={move |text: String| view! {
-                        <Text color=TextColor::Muted>{text}</Text>
-                    }}
-                    segments={move |segments: NodeId| view! {
-                        <Frame padding={Padding::symmetric(Space::Md, Space::Sm)}>{segments}</Frame>
-                    }}
-                    field={move |handle: DateTimeBoxHandle| view! {
-                        <DateBox handle />
-                    }}
-                    trigger={move |handle: DateTimeTriggerHandle| view! {
-                        <PillFace handle={handle.popover.button} label="Pick" />
-                    }}
-                    panel={move |handle: DateTimePanelHandle| view! {
-                        <DatePresets handle />
-                    }}
-                />
+                >||
+                    <List spacing=Space::None>
+                        <DateField
+                            trigger={view! {
+                                <unstyled::PopoverTrigger>|handle: PopupTriggerHandle|
+                                    <PillFace handle={handle.button} label="Pick" />
+                                </unstyled::PopoverTrigger>
+                            }}
+                        />
+                        <unstyled::DateTimePickerPopup>|popup: PopupHandle|
+                            <PopupBody popup>||
+                                <unstyled::DateTimePickerPanel>|handle: DateTimePickerPanelHandle|
+                                    <DatePresets handle />
+                                </unstyled::DateTimePickerPanel>
+                            </PopupBody>
+                        </unstyled::DateTimePickerPopup>
+                    </List>
+                </unstyled::DateTimePicker>
             </List>
             <Text color=TextColor::Muted>{shown}</Text>
         </List>
@@ -2371,6 +2367,7 @@ fn DeadlinePicker() -> NodeId {
 #[component]
 fn DateSegmentFace(handle: DateSegmentHandle) -> NodeId {
     let DateSegmentHandle {
+        separator,
         text,
         placeholder,
         focused,
@@ -2385,21 +2382,29 @@ fn DateSegmentFace(handle: DateSegmentHandle) -> NodeId {
         false => TextColor::Default,
     });
     view! {
-        <Frame fill={fill} radius=Radius::Xs padding={Padding::horizontal(Space::Xs2)}>
-            <Text color={ink}>{text}</Text>
-        </Frame>
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <Text color=TextColor::Muted>{separator}</Text>
+            <Frame fill={fill} radius=Radius::Xs padding={Padding::horizontal(Space::Xs2)}>
+                <Text color={ink}>{text}</Text>
+            </Frame>
+        </List>
     }
 }
 
 #[sample]
 #[component]
-fn DateBox(handle: DateTimeBoxHandle) -> NodeId {
-    let DateTimeBoxHandle {
-        field,
-        trigger,
-        focused,
-        ..
-    } = handle;
+fn DateField(trigger: Option<NodeId>) -> NodeId {
+    view! {
+        <unstyled::DateTimePickerField>|handle: DateTimePickerFieldHandle|
+            <DateBox handle trigger />
+        </unstyled::DateTimePickerField>
+    }
+}
+
+#[sample]
+#[component]
+fn DateBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeId {
+    let focused = handle.focused;
     let line = create_memo(move || match focused.get() {
         true => ColorRole::Accent,
         false => ColorRole::Border,
@@ -2411,7 +2416,11 @@ fn DateBox(handle: DateTimeBoxHandle) -> NodeId {
             padding={Padding::vertical(Space::Xs).right(Space::Xs)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                {field}
+                <Frame padding={Padding::symmetric(Space::Md, Space::Sm)}>
+                    <unstyled::DateTimePickerSegments>|handle: DateSegmentHandle|
+                        <DateSegmentFace handle />
+                    </unstyled::DateTimePickerSegments>
+                </Frame>
                 {trigger}
             </List>
         </Frame>
@@ -2420,9 +2429,8 @@ fn DateBox(handle: DateTimeBoxHandle) -> NodeId {
 
 #[sample]
 #[component]
-fn DatePresets(handle: DateTimePanelHandle) -> NodeId {
-    let DateTimePanelHandle {
-        field,
+fn DatePresets(handle: DateTimePickerPanelHandle) -> NodeId {
+    let DateTimePickerPanelHandle {
         calendar: DateTimeCalendarHandle { today, pick, .. },
         now,
         now_label,
@@ -2439,7 +2447,7 @@ fn DatePresets(handle: DateTimePanelHandle) -> NodeId {
     };
     view! {
         <List spacing=SECTION_SPACING>
-            {field}
+            <DateField />
             {preset("In a week", start.add_days(7))}
             {preset("In a month", start.add_months(1))}
             <List direction=Direction::Horizontal spacing=Space::Md>
