@@ -429,6 +429,7 @@ const SCHEMA: &str = "
         organization_id TEXT NOT NULL,
         key_id          TEXT NOT NULL,
         sealed          BLOB NOT NULL,
+        unopened        INTEGER NOT NULL,
         PRIMARY KEY (account_id, organization_id, key_id)
     );
 

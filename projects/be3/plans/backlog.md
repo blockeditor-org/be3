@@ -14,6 +14,16 @@ Fixed items are removed as they land.
 
 ## 56. Replicas and keys
 
+- **A contact's old seals after the two link again.** When a contact's chain of key changes breaks
+  and a new link gives this account its new key, what it sealed from the old one opens for no
+  device (`reseal_relinked` leaves it unread), but key work still counts it, as `opens` in
+  be-server's keys.rs takes every contact's seal to the account's current key. The key is never
+  sealed again, so the reader stays locked out until the scope rotates. To reproduce: Ann shares a
+  workspace with her contact Ben, who reads none of it yet; Ann takes a new phrase; delete the
+  key change from Ben's mailbox before he reads it; Ben accepts a new link of Ann's; an editor
+  tends; Ben reads the workspace and gets `Locked`. Read from the code, not yet run. Done when that
+  is a be-block-client test and Ben reads it.
+
 ## 57. The outbox
 
 - **A move of a block with a refused edit is never sent.** Once the server refused an edit to a
@@ -25,15 +35,6 @@ Fixed items are removed as they land.
   read its parent from the other device: it has not moved. Found by reading, not yet run. Done
   when: that test is written and the move goes through, while the block's later commits still wait
   with the refused one.
-- **A contact's old seals after the two link again.** When a contact's chain of key changes breaks
-  and a new link gives this account its new key, what it sealed from the old one opens for no
-  device (`reseal_relinked` leaves it unread), but key work still counts it, as `opens` in
-  be-server's keys.rs takes every contact's seal to the account's current key. The key is never
-  sealed again, so the reader stays locked out until the scope rotates. To reproduce: Ann shares a
-  workspace with her contact Ben, who reads none of it yet; Ann takes a new phrase; delete the
-  key change from Ben's mailbox before he reads it; Ben accepts a new link of Ann's; an editor
-  tends; Ben reads the workspace and gets `Locked`. Read from the code, not yet run. Done when that
-  is a be-block-client test and Ben reads it.
 
 ## 60. Flaky host tests
 

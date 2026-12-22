@@ -384,6 +384,7 @@ impl Harness {
                     public: identity.public.0,
                     signing: identity.signing.0,
                     sealed: Vec::new(),
+                    unopened: Vec::new(),
                     changes: Vec::new(),
                     retirements: Vec::new(),
                 })
@@ -721,10 +722,13 @@ async fn signed_organization(
         store
             .set_recovery_key(
                 account,
-                identity.public.0,
-                identity.signing.0,
-                Vec::new(),
-                Vec::new(),
+                be_block_protocol::RecoveryKeyPart {
+                    public: identity.public.0,
+                    signing: identity.signing.0,
+                    sealed: Vec::new(),
+                    unopened: Vec::new(),
+                    retirements: Vec::new(),
+                },
                 Vec::new(),
             )
             .await?;
@@ -1364,6 +1368,7 @@ impl TestClient {
                     public: identity.public.0,
                     signing: identity.signing.0,
                     sealed: Vec::new(),
+                    unopened: Vec::new(),
                     changes: Vec::new(),
                     retirements,
                 })

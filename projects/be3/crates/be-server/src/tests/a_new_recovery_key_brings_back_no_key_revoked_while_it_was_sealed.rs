@@ -71,6 +71,7 @@ async fn a_new_recovery_key_brings_back_no_key_revoked_while_it_was_sealed() {
                     resealed(own.scope, account),
                     resealed(revoked.scope, contact),
                 ],
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements,
             })

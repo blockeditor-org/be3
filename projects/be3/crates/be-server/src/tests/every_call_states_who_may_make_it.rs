@@ -657,6 +657,7 @@ impl TestClient {
                 public: [7; 32],
                 signing: [7; 32],
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements: Vec::new(),
             })
@@ -667,6 +668,7 @@ impl TestClient {
                 public: [7; 32],
                 signing: [7; 32],
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 retirements: Vec::new(),
             }))
             .await;

@@ -38,6 +38,7 @@ async fn a_new_phrase_too_large_for_one_write_goes_in_parts() {
             public: stray.public().0,
             signing: stray.signing().0,
             sealed: Vec::new(),
+            unopened: Vec::new(),
             changes: Vec::new(),
             retirements: Vec::new(),
         },
@@ -51,6 +52,7 @@ async fn a_new_phrase_too_large_for_one_write_goes_in_parts() {
             public: stray.public().0,
             signing: stray.signing().0,
             sealed: Vec::new(),
+            unopened: Vec::new(),
             retirements: vec![be_block_protocol::Retirement {
                 organization: rosa.organization(),
                 kind: be_block_protocol::LogKind::Block,

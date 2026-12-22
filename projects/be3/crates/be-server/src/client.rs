@@ -2661,6 +2661,7 @@ impl Client {
                 public,
                 signing,
                 sealed,
+                unopened,
                 changes,
                 retirements,
             } => {
@@ -2668,7 +2669,17 @@ impl Client {
                 let told: Vec<Uuid> = changes.iter().map(|change| change.contact).collect();
                 let organizations = connection
                     .store
-                    .set_recovery_key(account, public, signing, sealed, changes, retirements)
+                    .set_recovery_key(
+                        account,
+                        be_block_protocol::RecoveryKeyPart {
+                            public,
+                            signing,
+                            sealed,
+                            unopened,
+                            retirements,
+                        },
+                        changes,
+                    )
                     .await?;
                 for contact in told {
                     connection

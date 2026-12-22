@@ -4,7 +4,9 @@ use be_block_keys::{
 };
 use std::collections::{HashMap, HashSet};
 
-use be_block_protocol::{ErrorCode, EscrowKey, Invitation, KeyChange, Link, LinkKind, SealedKey};
+use be_block_protocol::{
+    ErrorCode, EscrowKey, Invitation, KeyChange, Link, LinkKind, RecoveryKeyPart, SealedKey,
+};
 use uuid::Uuid;
 
 use std::sync::{Arc, Mutex};
@@ -673,6 +675,7 @@ pub async fn register_identity(
             public: identity.public().0,
             signing: identity.signing().0,
             sealed: Vec::new(),
+            unopened: Vec::new(),
             changes: Vec::new(),
             retirements: Vec::new(),
         },
@@ -1230,6 +1233,8 @@ async fn write_resealed(
 
 pub struct NewIdentity {
     pub sealed: Vec<SealedKey>,
+    /// What the account sealed for itself that its phrase does not open, as it was read.
+    pub unopened: Vec<SealedKey>,
     pub changes: Vec<KeyChange>,
     /// An entry retiring the old keys for the new ones in each access log the account signed
     /// in (projects/be3/guides/blocks/keys.md, "Identity, new phrases and devices").
@@ -1278,10 +1283,11 @@ pub fn new_identity(
     };
     // The server refuses a move that leaves out what the account sealed for itself, as another
     // device may have sealed it meanwhile. One that does not open with `old`, the account's
-    // phrase (`set_recovery_key`), is made up or sealed with a phrase replaced before: it goes
-    // back as it is, so whoever put it there cannot hold the account to a phrase that leaked. A
+    // phrase (`set_recovery_key`), is made up or sealed with a phrase replaced before: it is
+    // named as it is, so whoever put it there cannot hold the account to a phrase that leaked. A
     // contact's is sealed again as far as its records reach.
     let mut sealed = Vec::new();
+    let mut unopened = Vec::new();
     for key in held {
         if key.sender == account {
             let Ok(plain) =
@@ -1291,7 +1297,7 @@ pub fn new_identity(
                     "be-block-client: a new phrase leaves key {} of organization {} as it is, sealed so that this account's phrase does not open it",
                     key.key, key.organization
                 );
-                sealed.push(key);
+                unopened.push(key);
                 continue;
             };
             sealed.push(SealedKey {
@@ -1374,6 +1380,7 @@ pub fn new_identity(
         .collect::<Option<Vec<_>>>()?;
     Some(NewIdentity {
         sealed,
+        unopened,
         changes,
         retirements,
     })
@@ -1510,6 +1517,7 @@ pub(crate) async fn set_recovery_key_in(
                 public: fresh.public().0,
                 signing: fresh.signing().0,
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements: Vec::new(),
             },
@@ -1551,7 +1559,7 @@ pub(crate) async fn set_recovery_key_in(
     }
     let not_administered = not_administered(account, &answer)?;
     let be_block_protocol::RecoveryKey { sealed, logs, .. } = answer;
-    let Some(resealed) = new_identity(
+    let Some(mut resealed) = new_identity(
         account,
         old,
         &retired,
@@ -1564,27 +1572,23 @@ pub(crate) async fn set_recovery_key_in(
         return Ok(Err(CannotReseal::Unreadable));
     };
     // What one write cannot carry goes ahead in parts, which the last write takes as one.
-    let mut parts = recovery_parts(resealed.sealed, resealed.retirements, part_bytes);
-    let (sealed, retirements) = parts.pop().unwrap_or_default();
-    for (sealed, retirements) in parts {
+    let changes = std::mem::take(&mut resealed.changes);
+    let (last, parts) = recovery_parts(fresh, resealed, part_bytes);
+    for part in parts {
         crate::ask(be_block_protocol::write::<(), _>(
             connection,
             None,
-            be_block_protocol::Op::StageRecoveryKey(be_block_protocol::RecoveryKeyPart {
-                public: fresh.public().0,
-                signing: fresh.signing().0,
-                sealed,
-                retirements,
-            }),
+            be_block_protocol::Op::StageRecoveryKey(part),
         ))
         .await?;
     }
     let mut ops = vec![be_block_protocol::Op::SetRecoveryKey {
-        public: fresh.public().0,
-        signing: fresh.signing().0,
-        sealed,
-        changes: resealed.changes,
-        retirements,
+        public: last.public,
+        signing: last.signing,
+        sealed: last.sealed,
+        unopened: last.unopened,
+        changes,
+        retirements: last.retirements,
     }];
     let mut organization = None;
     if let Some(block) = &block
@@ -1610,42 +1614,43 @@ pub(crate) async fn set_recovery_key_in(
     Ok(Ok(()))
 }
 
-/// One write's share of a new phrase: keys sealed again, and retirements.
-type RecoveryPart = (
-    Vec<be_block_protocol::SealedKey>,
-    Vec<be_block_protocol::Retirement>,
-);
-
-/// `sealed` and `retirements` in parts of at most about `budget` bytes each, at least one.
+/// What `moved` sends to move to `fresh`, beside its key changes, in parts of at most about
+/// `budget` bytes each: the last, and those staged ahead of it.
 fn recovery_parts(
-    sealed: Vec<be_block_protocol::SealedKey>,
-    retirements: Vec<be_block_protocol::Retirement>,
+    fresh: &RecoverySecret,
+    moved: NewIdentity,
     budget: usize,
-) -> Vec<RecoveryPart> {
+) -> (RecoveryKeyPart, Vec<RecoveryKeyPart>) {
     // Room for each item's ids and framing beside its bytes.
     const OVERHEAD: usize = 64;
-    let mut parts: Vec<RecoveryPart> = vec![(Vec::new(), Vec::new())];
-    let mut size = 0;
-    let start = |size: &mut usize, bytes: usize, parts: &mut Vec<RecoveryPart>| {
-        if *size > 0 && *size + bytes > budget {
-            parts.push((Vec::new(), Vec::new()));
-            *size = 0;
-        }
-        *size += bytes;
+    let empty = || RecoveryKeyPart {
+        public: fresh.public().0,
+        signing: fresh.signing().0,
+        sealed: Vec::new(),
+        unopened: Vec::new(),
+        retirements: Vec::new(),
     };
-    for key in sealed {
-        start(&mut size, key.sealed.len() + OVERHEAD, &mut parts);
-        parts.last_mut().expect("one part at least").0.push(key);
+    let (mut last, mut full, mut size) = (empty(), Vec::new(), 0);
+    let mut room = |last: &mut RecoveryKeyPart, bytes: usize| {
+        if size > 0 && size + bytes + OVERHEAD > budget {
+            full.push(std::mem::replace(last, empty()));
+            size = 0;
+        }
+        size += bytes + OVERHEAD;
+    };
+    for key in moved.sealed {
+        room(&mut last, key.sealed.len());
+        last.sealed.push(key);
     }
-    for retirement in retirements {
-        start(&mut size, retirement.entry.len() + OVERHEAD, &mut parts);
-        parts
-            .last_mut()
-            .expect("one part at least")
-            .1
-            .push(retirement);
+    for key in moved.unopened {
+        room(&mut last, key.sealed.len());
+        last.unopened.push(key);
     }
-    parts
+    for retirement in moved.retirements {
+        room(&mut last, retirement.entry.len());
+        last.retirements.push(retirement);
+    }
+    (last, full)
 }
 
 pub async fn make_link(

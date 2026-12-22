@@ -550,7 +550,7 @@ pub enum Op {
         revocations: Vec<Vec<u8>>,
     },
     /// Moves the account to a new recovery key and the signing key derived with it, with everything
-    /// sealed to the old one sealed again, a key change for each contact, left in its mailbox
+    /// sealed to the old one sealed again (but `unopened`, `RecoveryKeyPart`), a key change for each contact, left in its mailbox
     /// (`Letter::KeyChange`), and an entry retiring the old keys in every access log the account
     /// signed in (`be_block_keys::Entry::retirement`). The account's own; a write naming the
     /// personal organization carries beside it the new key epoch of the account's block
@@ -560,6 +560,7 @@ pub enum Op {
         public: PublicKey,
         signing: PublicKey,
         sealed: Vec<SealedKey>,
+        unopened: Vec<SealedKey>,
         changes: Vec<KeyChange>,
         retirements: Vec<Retirement>,
     },
@@ -684,6 +685,9 @@ pub struct RecoveryKeyPart {
     pub public: PublicKey,
     pub signing: PublicKey,
     pub sealed: Vec<SealedKey>,
+    /// Seals the account made itself that its phrase does not open, as the device read them: each
+    /// stays as it is, and answers for its key only while the server still holds that seal.
+    pub unopened: Vec<SealedKey>,
     pub retirements: Vec<Retirement>,
 }
 
