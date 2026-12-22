@@ -523,7 +523,7 @@ impl Editor {
 /// The app the tests' editors are of, granted nothing of its own.
 fn app() -> AppManifest {
     AppManifest {
-        identity: be_sdk_descriptors::AppIdentity {
+        identity: be_sdk_api::AppIdentity {
             id: "be3.test".to_owned(),
             name: "Test".to_owned(),
             version: "0.1.0".to_owned(),

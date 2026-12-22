@@ -6590,7 +6590,10 @@ pub use be_lib_ui_types::{
 };
 pub use be_lib_ui_types::{ImeArea, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;
-pub use be_sdk_descriptors::{AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode, MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory};
+pub use be_sdk_descriptors::{
+    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
+    MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory,
+};
 pub use block_ids::BlockIdRole;
 pub use docking::{
     DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING, dock_prefix,

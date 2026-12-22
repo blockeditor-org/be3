@@ -1,6 +1,6 @@
 use be_sdk_api::{
-    AnchorSpace, HostTransform, InputBatch, ScreenId, ScreenRequest, TimedInput, ViewRef,
-    ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
+    AnchorSpace, EditorInstanceId, HostTransform, InputBatch, ScreenId, ScreenRequest, TimedInput,
+    ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
 };
 use be_sdk_beui::{AppEditor, BeuiRoot, View, ViewId};
 use be_sdk_window_stack::{Gesture, Host, Stacked};
@@ -8,7 +8,7 @@ use beui::{Input, Key, KeyChord, NodeId, PointerButton, Pos2, Rect, Vec2, vec2};
 use beui_host::native::drive::gestures::Frames;
 use beui_host::native::testing::Gui;
 
-use super::{BeuiTest, INSTANCE, SCREEN};
+use super::{BeuiTest, SCREEN};
 
 const FIRST_DISPLAY_SCREEN: u64 = 100;
 const FIRST_WINDOW_SCREEN: u64 = 1000;
@@ -209,7 +209,11 @@ impl Desk {
             })
     }
 
-    fn requests(&self, frame: Option<be_sdk_api::FrameSpec>) -> Vec<ScreenRequest> {
+    fn requests(
+        &self,
+        instance: EditorInstanceId,
+        frame: Option<be_sdk_api::FrameSpec>,
+    ) -> Vec<ScreenRequest> {
         let metrics = |size: Vec2, scale: f32| ViewportMetrics {
             logical: be_sdk_api::Vec2 {
                 x: size.x,
@@ -234,7 +238,7 @@ impl Desk {
             })
             .map(|(index, display, shown)| ScreenRequest {
                 screen: display.screen,
-                instance: INSTANCE,
+                instance,
                 view: shown.id,
                 placement: shown.placement,
                 metrics: metrics(display.rect.size(), display.scale),
@@ -260,7 +264,7 @@ impl Desk {
             let display = owner(&self.displays, window.rect);
             ScreenRequest {
                 screen: window.screen,
-                instance: INSTANCE,
+                instance,
                 view: window.window,
                 placement: View::window(window.window).placement,
                 metrics: metrics(window.rect.size(), display.scale),
@@ -432,7 +436,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub(super) fn desk_requests(&self) -> Option<Vec<ScreenRequest>> {
-        Some(self.desk.as_ref()?.requests(self.frame))
+        Some(self.desk.as_ref()?.requests(self.instance, self.frame))
     }
 
     pub(super) fn desk_escaped(&mut self) {

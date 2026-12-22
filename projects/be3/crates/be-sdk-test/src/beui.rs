@@ -63,7 +63,6 @@ const HOST_ROUNDS: usize = 8;
 const MINIMUM_ZOOM: f32 = 1.0 / 64.0;
 /// The deepest the host zooms an editor whose manifest names no `max_zoom`, as be-host does.
 const MAXIMUM_ZOOM: f32 = 32.0;
-const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
 thread_local! {
     static PICKER: std::cell::RefCell<Option<be_sdk_beui::PickerRequest>> =
@@ -98,6 +97,8 @@ pub struct AskedPreview {
 /// session on the next frame.
 pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     app: HeadlessApp,
+    /// The editor's own, among those on its store.
+    instance: EditorInstanceId,
     kind: Kind,
     host: EditorHost,
     store: ContentStore,
@@ -259,7 +260,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         host: EditorHost,
         request: be_sdk_beui::PickerRequest,
     ) -> Self {
-        beside.store.forget_answers();
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
         let mut test = Self::picker(host, request);
         if let Some(catalog) = beside.shown_catalog.clone() {
@@ -271,7 +271,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Another editor run beside `beside`, on the blocks it holds: the same block reopened, or
     /// one it made.
     pub fn new_beside<B: BeuiRoot + AppEditor>(beside: &BeuiTest<B>, editor: OwnedEditor) -> Self {
-        beside.store.forget_answers();
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
         Self::new(editor)
     }
@@ -281,7 +280,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         host: EditorHost,
         block: Uuid,
     ) -> Self {
-        beside.store.forget_answers();
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
         let editor = OwnedEditor::new(host, Uuid::nil());
         let mut test = Self::open(
@@ -367,20 +365,26 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let woken = Arc::clone(&wakes);
         host.waker().install(move || woken.wake());
         let mut app = HeadlessApp::new("block-ui-test", "block-ui-test", "0");
-        app.adopt::<A>(INSTANCE, adopted);
         let store = SHARED_STORE
             .with(|shared| shared.borrow_mut().take())
             .unwrap_or_else(|| ContentStore::new(host.organization_id()));
+        let instance = store.next_instance();
+        app.adopt::<A>(instance, adopted);
         let blocks = host.graph();
-        store.know_elsewhere(move |block| blocks.info(block).is_some());
         let manifest =
             be_sdk_manifest::manifest_from_json(A::MANIFEST).expect("the app's manifest parses");
         let types = manifest.block_types.iter();
         store.runs_under(
+            instance,
             host.clone(),
+            match kind {
+                Kind::Frame(block) | Kind::Preview(block) | Kind::Host(block) => Some(block),
+                _ => None,
+            },
             types
                 .map(|declared| Uuid::from_bytes(declared.content_type()))
                 .collect(),
+            move |block| blocks.info(block).is_some(),
         );
         let block_type = host.block_type().unwrap_or_default();
         let (account_id, organization_id, client_id) = (
@@ -389,31 +393,25 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             host.client_id().into_bytes(),
         );
         let opening_kind = match kind {
-            Kind::Frame(block) | Kind::Preview(block) => {
-                store.own(block, block_type);
-                OpeningKind::Block(OpenBlock {
-                    block_id: block.into_bytes(),
-                    block_type: block_type.into_bytes(),
-                    view_block: host.view_block().map(Uuid::into_bytes),
-                    editable: host.editable(),
-                    page_origin: host.page_origin(),
-                    host_palette: host.host_palette(),
-                })
-            }
+            Kind::Frame(block) | Kind::Preview(block) => OpeningKind::Block(OpenBlock {
+                block_id: block.into_bytes(),
+                block_type: block_type.into_bytes(),
+                view_block: host.view_block().map(Uuid::into_bytes),
+                editable: host.editable(),
+                page_origin: host.page_origin(),
+                host_palette: host.host_palette(),
+            }),
             Kind::Join(block) => OpeningKind::Join(be_sdk_api::OpenJoin {
                 block_id: block.into_bytes(),
                 block_type: block_type.into_bytes(),
                 page_origin: host.page_origin(),
                 host_palette: host.host_palette(),
             }),
-            Kind::Host(block) => {
-                store.own(block, block_type);
-                OpeningKind::Host(be_sdk_api::OpenHost {
-                    block_id: block.into_bytes(),
-                    block_type: block_type.into_bytes(),
-                    editable: host.editable(),
-                })
-            }
+            Kind::Host(block) => OpeningKind::Host(be_sdk_api::OpenHost {
+                block_id: block.into_bytes(),
+                block_type: block_type.into_bytes(),
+                editable: host.editable(),
+            }),
             Kind::Creation => OpeningKind::Creation(OpenCreation {
                 template: template.clone(),
             }),
@@ -456,7 +454,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             }
         };
         let open = Opening {
-            instance: INSTANCE,
+            instance,
             editor: ADOPTED_EDITOR,
             account_id,
             organization_id,
@@ -497,6 +495,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let sound = crate::Sound::default();
         let mut test = Self {
             app,
+            instance,
             kind,
             host,
             store,
@@ -516,7 +515,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     .collect(),
             )
             .offering(|_| true),
-            link: crate::link::Link::new(INSTANCE),
+            link: crate::link::Link::new(instance),
             calls: Vec::new(),
             extension_calls: Vec::new(),
             serving: be_wasm_capabilities_host::Serving::new(be_wasm_capabilities_host::Grants {
@@ -623,7 +622,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.desk_requests().unwrap_or_else(|| {
             vec![ScreenRequest {
                 screen: SCREEN,
-                instance: INSTANCE,
+                instance: self.instance,
                 view: shown.id,
                 placement: shown.placement,
                 metrics,
@@ -715,7 +714,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// host applied them, as be-host does on Apply and Regenerate.
     pub fn regenerate(&mut self, data: Vec<u8>) {
         self.wire
-            .call(INSTANCE, EditorCall::RegenerateArtifact(data));
+            .call(self.instance, EditorCall::RegenerateArtifact(data));
         self.send();
         self.run();
     }
@@ -1198,7 +1197,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn set_watched<W: be_sdk_api::Watched>(&mut self, value: &W::Value) {
         let value = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
         self.wire.call(
-            INSTANCE,
+            self.instance,
             EditorCall::Watched {
                 open: W::OPEN,
                 value: Arc::new(value.clone()),
@@ -1224,18 +1223,19 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .iter()
             .map(report)
             .map(|status| ChildStatus {
-                instance: INSTANCE,
+                instance: self.instance,
                 ..status
             })
             .collect();
         self.wire
-            .call(INSTANCE, EditorCall::ChildStatuses(statuses));
+            .call(self.instance, EditorCall::ChildStatuses(statuses));
         self.send();
     }
 
     pub fn available_children(&mut self) {
         let view = self.view().id;
-        self.report_children(|placement| available_status(view, placement));
+        let instance = self.instance;
+        self.report_children(|placement| available_status(instance, view, placement));
     }
 
     pub fn every_child(&self) -> Vec<ChildPlacement> {
@@ -1256,10 +1256,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     .map(|placement| (*view, placement))
             })
             .expect("the editor placed the child to report on");
-        let mut status = available_status(view, placement);
+        let mut status = available_status(self.instance, view, placement);
         change(&mut status);
         self.wire
-            .call(INSTANCE, EditorCall::ChildStatuses(vec![status]));
+            .call(self.instance, EditorCall::ChildStatuses(vec![status]));
         self.send();
     }
 
@@ -1430,7 +1430,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// What tells the editor `events` (`editor.hear`).
     fn told(&mut self, events: Vec<EditorEvent>) -> Inbound {
         for event in events {
-            self.wire.event(INSTANCE, event);
+            self.wire.event(self.instance, event);
         }
         self.wire.flush_hearing();
         Inbound::Frames(self.wire.take_outbound())
@@ -1697,8 +1697,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .placed_picker()
             .expect("the editor placed a picker to answer")
             .child;
+        let instance = self.instance;
         self.report_children(|placement| ChildStatus {
-            instance: INSTANCE,
+            instance,
             view,
             child: placement.child,
             available: true,
@@ -1733,10 +1734,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .placed_picker()
             .expect("the editor placed a picker to show")
             .child;
+        let instance = self.instance;
         self.report_children(|placement| {
             let shown = placement.child == picker;
             ChildStatus {
-                instance: INSTANCE,
+                instance,
                 view,
                 child: placement.child,
                 available: true,
@@ -2407,7 +2409,7 @@ impl<A: BeuiRoot + AppEditor> Gui for BeuiTest<A> {
         }
         for _ in 0..HOST_ROUNDS {
             self.store.sign_in(self.host.account_id());
-            if self.inbox.is_empty() && !self.store.pending() {
+            if self.inbox.is_empty() && !self.store.pending(self.instance) {
                 break;
             }
             self.step(Vec::new());
@@ -2677,9 +2679,13 @@ impl Viewport {
     }
 }
 
-fn available_status(view: ViewId, placement: &ChildPlacement) -> ChildStatus {
+fn available_status(
+    instance: EditorInstanceId,
+    view: ViewId,
+    placement: &ChildPlacement,
+) -> ChildStatus {
     ChildStatus {
-        instance: INSTANCE,
+        instance,
         view,
         child: placement.child,
         available: true,

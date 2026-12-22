@@ -54,10 +54,7 @@ fn change_child(
 }
 
 /// What `container`'s type's manifest says of its children, none while it is not known yet.
-fn children_of(
-    host: &impl TransferHost,
-    container: Uuid,
-) -> Option<be_sdk_descriptors::ChildOperations> {
+fn children_of(host: &impl TransferHost, container: Uuid) -> Option<be_sdk_api::ChildOperations> {
     Some(be_host_stack::apps::block_type(host.block_type_of(container)?)?.children)
 }
 

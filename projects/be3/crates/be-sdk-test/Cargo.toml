@@ -31,6 +31,7 @@ be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 
 [dev-dependencies]
+be-type-chat = { path = "../be-type-chat" }
 be-type-text = { path = "../be-type-text" }
 
 [lints]

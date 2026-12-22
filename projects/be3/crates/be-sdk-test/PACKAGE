@@ -45,6 +45,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
@@ -80,6 +81,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
@@ -115,6 +117,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
@@ -150,6 +153,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
@@ -185,6 +189,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
@@ -253,6 +258,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
@@ -288,6 +294,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-text:be-type-text",
             ],
             "test_features": [],
