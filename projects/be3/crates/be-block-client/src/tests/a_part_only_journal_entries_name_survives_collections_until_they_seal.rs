@@ -1,6 +1,7 @@
 use be_block_content::Part;
 use be_block_protocol::{Journal, JournalBase, JournalEntry};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use be_type_text::TextContent;
 
 use super::*;

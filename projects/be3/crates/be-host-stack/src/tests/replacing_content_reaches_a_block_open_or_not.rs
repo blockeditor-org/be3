@@ -10,7 +10,7 @@ fn holds(shared: &Shared, block: Uuid, name: &str) -> bool {
     })
 }
 
-fn image(name: &str) -> be_block_store::WrittenContent {
+fn image(name: &str) -> be_lib_parts::WrittenContent {
     ImageFile::from_file(name, name.as_bytes().to_vec()).written()
 }
 

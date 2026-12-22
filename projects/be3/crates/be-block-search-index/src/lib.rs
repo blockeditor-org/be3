@@ -481,7 +481,7 @@ impl MergeParts for SearchIndexContent {
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<MergeResult<Self>, String>>>> {
         Box::pin(async move {
             let mut origin = [0; 16];
-            let both = be_block_store::Hash::of_parts(&[&ours.header(), &theirs.header()]);
+            let both = be_lib_parts::Hash::of_parts(&[&ours.header(), &theirs.header()]);
             origin.copy_from_slice(&both.as_bytes()[..16]);
             let reader = ours.reader([&ours, &theirs], &parts);
             let (index, written) = ours

@@ -3,7 +3,7 @@ use std::fs::File;
 use std::path::Path;
 
 use be_block_commit::CommitId;
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -152,7 +152,7 @@ impl Lock {
 
 mod commit {
     use be_block_commit::CommitId;
-    use be_block_store::Hash;
+    use be_lib_parts::Hash;
     use serde::{Deserialize, Deserializer, Serializer};
 
     #[allow(clippy::ref_option)]
@@ -180,7 +180,7 @@ mod commit {
 }
 
 mod hash {
-    use be_block_store::Hash;
+    use be_lib_parts::Hash;
     use serde::{Deserialize, Deserializer, Serializer};
 
     #[allow(clippy::ref_option)]

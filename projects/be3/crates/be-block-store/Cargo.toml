@@ -10,11 +10,11 @@ default = ["vault"]
 vault = ["dep:be-block-keys", "dep:rand"]
 
 [dependencies]
+be-lib-parts = { path = "../be-lib-parts" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-keys = { path = "../be-block-keys", optional = true }
 rand = { workspace = true, optional = true, features = ["default"] }
 serde = { workspace = true, features = ["derive"] }
-sha2.workspace = true
 uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]

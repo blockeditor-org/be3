@@ -9,7 +9,8 @@ use be_block_protocol::{
     SessionSend, SessionState, Target, Topic, UploadUrl, WrappedBy, WrappedKey, WriteError, server,
 };
 use be_block_session::{Resume, resume};
-use be_block_store::{ChunkerConfig, ContentKey, Hash, Keyring, MemoryStore, ObjectStore, Vault};
+use be_block_store::{ChunkerConfig, ContentKey, Keyring, MemoryStore, ObjectStore, Vault};
+use be_lib_parts::Hash;
 use be_wasm_ops::net::{Caller, Peer, Stream};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::oneshot;
@@ -412,7 +413,7 @@ impl Harness {
 }
 
 /// The build of a block's type the test clients run.
-const TYPE_BUILD: be_block_store::Hash = be_block_store::Hash::from_bytes([3; 32]);
+const TYPE_BUILD: be_lib_parts::Hash = be_lib_parts::Hash::from_bytes([3; 32]);
 
 #[derive(Clone, Debug, PartialEq)]
 enum Notice {
@@ -1138,7 +1139,7 @@ impl TestClient {
     async fn try_join_as(
         &mut self,
         block: Uuid,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
     ) -> Result<(ClientId, SessionState), Error> {
         let joined = self
             .call(|peer| {

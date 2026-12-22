@@ -18,19 +18,19 @@ fn a_blob_saves_its_header_and_payload_as_separate_parts() {
     assert_eq!(children.len(), 2);
     assert_eq!(children[0].length(), start as u64);
 
-    let saved = PartRef::Chunk(be_block_store::ChunkRef {
-        hash: be_block_store::Hash::of(b"the payload"),
+    let saved = PartRef::Chunk(be_lib_parts::ChunkRef {
+        hash: be_lib_parts::Hash::of(b"the payload"),
         length: 10_000,
     });
-    let header_part = PartRef::Chunk(be_block_store::ChunkRef {
-        hash: be_block_store::Hash::of(b"the header"),
+    let header_part = PartRef::Chunk(be_lib_parts::ChunkRef {
+        hash: be_lib_parts::Hash::of(b"the header"),
         length: u32::try_from(start).unwrap(),
     });
     let stored = Stored {
         bytes: encoded.clone(),
         root: Some(LoadedPart {
-            reference: PartRef::Node(be_block_store::NodeRef {
-                hash: be_block_store::Hash::of(b"the root"),
+            reference: PartRef::Node(be_lib_parts::NodeRef {
+                hash: be_lib_parts::Hash::of(b"the root"),
                 length: encoded.len() as u64,
             }),
             start: 0,

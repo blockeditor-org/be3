@@ -13,7 +13,7 @@ pub trait FileForm: BlockContent {
 
     /// A block's first content made of a file named `name` the host stored as `part`, its
     /// bytes left in the store: none for a form made only of a file's bytes.
-    fn of_stored_file(_name: &str, _part: be_block_store::PartRef) -> Option<Self> {
+    fn of_stored_file(_name: &str, _part: be_lib_parts::PartRef) -> Option<Self> {
         None
     }
 
@@ -46,7 +46,7 @@ pub trait BlobFile: BlobKind {
     /// The content of a file named `name` the host stored as `part`, a file dropped on an editor
     /// (be-sdk's `StoredFile`): its header as `header` makes it, its bytes left in the store
     /// (`Blob::stored`), so a block made of it reuses the part.
-    fn from_stored(name: impl AsRef<str>, part: be_block_store::PartRef) -> Blob<Self>
+    fn from_stored(name: impl AsRef<str>, part: be_lib_parts::PartRef) -> Blob<Self>
     where
         Self: Sized,
     {
@@ -106,7 +106,7 @@ impl<K: BlobFile> FileForm for Blob<K> {
         K::claims(name, first)
     }
 
-    fn of_stored_file(name: &str, part: be_block_store::PartRef) -> Option<Self> {
+    fn of_stored_file(name: &str, part: be_lib_parts::PartRef) -> Option<Self> {
         Some(K::from_stored(name, part))
     }
 }
@@ -141,8 +141,8 @@ pub(crate) fn to_file<C: FileForm>(bytes: &[u8]) -> Result<Option<PlainFile>, St
 
 pub(crate) fn of_stored<C: FileForm>(
     name: &str,
-    part: be_block_store::PartRef,
-) -> Option<be_block_store::WrittenContent> {
+    part: be_lib_parts::PartRef,
+) -> Option<be_lib_parts::WrittenContent> {
     C::of_stored_file(name, part).map(|content| content.written())
 }
 

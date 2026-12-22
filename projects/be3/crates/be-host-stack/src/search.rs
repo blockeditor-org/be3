@@ -36,7 +36,8 @@ use be_block_commit::CommitId;
 use be_block_content::{BlockContent, BlockMetadata, SEARCH_INDEX, be_block_model::BlockRef};
 use be_block_graph::{Access, BlockParent, SEARCH_INDEX_TYPE};
 use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexContent};
-use be_block_store::{ObjectStore, PartRef, PartWriter, Vault, Written};
+use be_block_store::{ObjectStore, PartWriter, Vault, Written};
+use be_lib_parts::PartRef;
 use be_lib_search::{Batch, DocId, Put, Query, Text};
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -1827,7 +1828,7 @@ pub(crate) fn redaction_commit(
 ) -> be_lib_search::Commit {
     be_lib_search::Commit {
         time: kept.map_or(now, |kept| now.max(kept.time.saturating_add(1))),
-        id: *be_block_store::Hash::of(key.as_bytes()).as_bytes(),
+        id: *be_lib_parts::Hash::of(key.as_bytes()).as_bytes(),
     }
 }
 
@@ -1902,7 +1903,7 @@ async fn log_puts(
             };
             let commit = be_lib_search::Commit {
                 time: change.arrival,
-                id: *be_block_store::Hash::of(change.id.as_bytes()).as_bytes(),
+                id: *be_lib_parts::Hash::of(change.id.as_bytes()).as_bytes(),
             };
             match change.text {
                 Some(text) => puts.push(Put {
@@ -2600,7 +2601,7 @@ pub(crate) async fn found_on_server<S: ObjectStore>(
 pub(crate) async fn compact_and_let_go<S: ObjectStore>(
     peer: &Peer<S>,
     index: Uuid,
-) -> Vec<be_block_store::Hash> {
+) -> Vec<be_lib_parts::Hash> {
     let head = head_of(peer, index).await.expect("the index has a head");
     let mut content = load(peer, index, head).await.expect("the index loads");
     let before = content.index().parts();
@@ -3009,8 +3010,8 @@ async fn outdate_ancestors<S: ObjectStore>(
             continue;
         }
         let (old_id, new_id) = (
-            CommitId::from_hash(be_block_store::Hash::from_bytes(old.commit.id)),
-            CommitId::from_hash(be_block_store::Hash::from_bytes(commit.id)),
+            CommitId::from_hash(be_lib_parts::Hash::from_bytes(old.commit.id)),
+            CommitId::from_hash(be_lib_parts::Hash::from_bytes(commit.id)),
         );
         if parts
             .peer

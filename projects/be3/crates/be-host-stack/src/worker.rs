@@ -135,20 +135,20 @@ pub(super) enum Command {
         #[serde(with = "serde_bytes")]
         chunk: Vec<u8>,
         last: bool,
-        reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
+        reply: Reply<Result<Option<be_lib_parts::PartRef>, String>>,
     },
     /// The bytes of `part`, a file stored for an editor (`StoreDropped`), read whole: a file
     /// picked to import, which the import parses.
     ReadStored {
-        part: be_block_store::PartRef,
+        part: be_lib_parts::PartRef,
         reply: Reply<Result<Vec<u8>, String>>,
     },
     /// The type that takes a file named `name` stored for an editor as `part`, by its name and
     /// first bytes, and the first content of a block of it (`Replicas::of_stored_file`).
     OfStoredFile {
         name: String,
-        part: be_block_store::PartRef,
-        reply: Reply<Result<(Uuid, be_block_store::WrittenContent), String>>,
+        part: be_lib_parts::PartRef,
+        reply: Reply<Result<(Uuid, be_lib_parts::WrittenContent), String>>,
     },
     Open {
         block: Uuid,
@@ -240,12 +240,12 @@ pub(super) enum Command {
     Seed {
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
     },
     Replace {
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
     },
     /// Answered with how many open blocks keep edits the device's journal does not hold yet,
     /// commands sent before it that still wait their turn, and imports unfinished, as of the
@@ -288,7 +288,7 @@ pub(super) enum Command {
         content_type: Uuid,
         parent: BlockParent,
         metadata: BlockMetadata,
-        content: Option<be_block_store::WrittenContent>,
+        content: Option<be_lib_parts::WrittenContent>,
         owner_only: bool,
     },
     SetParent {
@@ -4823,7 +4823,7 @@ async fn apply(
                     shared,
                     to,
                     content_type,
-                    be_block_store::WrittenContent::whole(bytes),
+                    be_lib_parts::WrittenContent::whole(bytes),
                 )
                 .await
             {
@@ -4898,7 +4898,7 @@ async fn apply(
             let kind = replicas.modules.kind(content_type).await;
             let content = content.or_else(|| {
                 kind.as_ref()
-                    .map(|kind| be_block_store::WrittenContent::whole(kind.blank.clone()))
+                    .map(|kind| be_lib_parts::WrittenContent::whole(kind.blank.clone()))
             });
             if metadata.derived.is_empty()
                 && let Some(kind) = kind
@@ -5106,7 +5106,7 @@ async fn seed(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    content: be_block_store::WrittenContent,
+    content: be_lib_parts::WrittenContent,
 ) -> Result<(), ClientError> {
     if !be_block_type_host::is_known(content_type) {
         return Ok(());
@@ -5136,7 +5136,7 @@ async fn publish_written(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    content: be_block_store::WrittenContent,
+    content: be_lib_parts::WrittenContent,
 ) -> Result<(), ClientError> {
     let (content, _resealed) = resealed(peer, block, content).await?;
     if let Some(change) = described(peer, replicas, shared, content_type, content).await {
@@ -5153,11 +5153,11 @@ async fn publish_written(
 async fn resealed(
     peer: &Arc<Peer<Store>>,
     block: Uuid,
-    mut content: be_block_store::WrittenContent,
-) -> Result<(be_block_store::WrittenContent, Vec<be_block_store::Written>), ClientError> {
+    mut content: be_lib_parts::WrittenContent,
+) -> Result<(be_lib_parts::WrittenContent, Vec<be_block_store::Written>), ClientError> {
     let mut held = Vec::new();
     for part in &mut content.parts {
-        let be_block_store::WrittenPart::Reused(reused) = part else {
+        let be_lib_parts::WrittenPart::Reused(reused) = part else {
             continue;
         };
         let Some((mut writer, chunks)) = peer.resealer(block, *reused).await? else {
@@ -5189,7 +5189,7 @@ async fn described(
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     content_type: Uuid,
-    content: be_block_store::WrittenContent,
+    content: be_lib_parts::WrittenContent,
 ) -> Option<be_block_client::NewContent> {
     let description = replicas
         .describe((peer, shared), content_type, &content.bytes)

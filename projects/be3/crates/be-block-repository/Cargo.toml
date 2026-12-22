@@ -14,7 +14,7 @@ serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [dev-dependencies]
-be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
 
 [lints]
 workspace = true

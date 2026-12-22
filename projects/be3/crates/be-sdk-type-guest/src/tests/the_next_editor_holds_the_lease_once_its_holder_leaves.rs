@@ -8,7 +8,7 @@ use super::*;
 fn the_next_editor_holds_the_lease_once_its_holder_leaves() {
     let module = checklist_module();
     let mut lone = Lone::new(&module);
-    let tag = be_block_store::Hash::from_bytes(opening(2, None, SessionState::default()).tag.0);
+    let tag = be_lib_parts::Hash::from_bytes(opening(2, None, SessionState::default()).tag.0);
     let mut session = SessionState::default();
     for client in [1, 2] {
         session.write(

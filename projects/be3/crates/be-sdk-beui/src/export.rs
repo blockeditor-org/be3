@@ -437,7 +437,7 @@ fn keep(host: &EditorHost, target: Uuid, made: MadeBytes, last: Option<u64>) {
         host.replace_written(
             target,
             made.block_type,
-            be_block_store::WrittenContent::whole(made.content),
+            be_lib_parts::WrittenContent::whole(made.content),
         );
         host.graph().define(
             target,
@@ -684,7 +684,7 @@ fn add_artifact(
     );
     host.graph().create_with(
         made.block_type,
-        Some(be_block_store::WrittenContent::whole(made.content)),
+        Some(be_lib_parts::WrittenContent::whole(made.content)),
         BlockParent::Unfiled,
         metadata,
     )

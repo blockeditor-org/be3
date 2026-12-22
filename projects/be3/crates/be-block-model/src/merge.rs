@@ -282,7 +282,7 @@ fn merge_client(ours: &[Vec<u8>], merged: &[Vec<u8>]) -> u64 {
             bytes.extend_from_slice(unit);
         }
     }
-    let hash = be_block_store::Hash::of(&bytes);
+    let hash = be_lib_parts::Hash::of(&bytes);
     let mut first = [0; 8];
     first.copy_from_slice(&hash.as_bytes()[..8]);
     let client = u64::from_le_bytes(first) | 1 << 63;

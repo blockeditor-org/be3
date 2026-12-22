@@ -354,7 +354,7 @@ impl std::error::Error for Malformed {}
 pub struct Document<R> {
     tree: Tree,
     references: OnceLock<references::Index>,
-    saved: std::sync::Arc<std::collections::HashMap<be_block_store::Hash, be_block_store::PartRef>>,
+    saved: std::sync::Arc<std::collections::HashMap<be_lib_parts::Hash, be_lib_parts::PartRef>>,
     /// How its last split chunked its long byte strings, so the next chunks only around what
     /// changed (`parts::Chunked`). Shared by its clones: each string is matched by its bytes.
     chunked: std::sync::Arc<std::sync::Mutex<parts::Chunked>>,
@@ -557,19 +557,19 @@ impl<R: Model> Document<R> {
 
     /// `to_parts` as the vault saves them, handing back every part unchanged
     /// since `from_stored` as it was saved.
-    pub fn vault_parts(&self) -> be_block_store::Part<'static> {
+    pub fn vault_parts(&self) -> be_lib_parts::Part<'static> {
         self.to_parts().store(&self.saved)
     }
 
     /// A save of `vault_parts` wrote its parts as `parts` say: the next hands those unchanged
     /// back as they were saved, so it seals and sends only what changed since.
-    pub fn saved(&mut self, parts: &[be_block_store::SavedPart]) {
+    pub fn saved(&mut self, parts: &[be_lib_parts::SavedPart]) {
         self.saved = std::sync::Arc::new(parts::saved_as(parts, &self.saved));
     }
 
     /// Loads a saved document, keeping what its parts were saved as for
     /// `vault_parts`.
-    pub fn from_stored(stored: &be_block_store::Stored) -> Result<Self, Malformed> {
+    pub fn from_stored(stored: &be_lib_parts::Stored) -> Result<Self, Malformed> {
         let mut document = Self::from_bytes(&stored.bytes)?;
         document.saved = std::sync::Arc::new(parts::saved(stored));
         Ok(document)
@@ -611,8 +611,8 @@ impl<R: Model> Document<R> {
         field: FieldRef<M, Text>,
     ) -> Vec<(
         std::ops::Range<usize>,
-        be_block_store::Hash,
-        Option<be_block_store::PartRef>,
+        be_lib_parts::Hash,
+        Option<be_lib_parts::PartRef>,
     )> {
         let Some(text) = self.text(object, field) else {
             return Vec::new();

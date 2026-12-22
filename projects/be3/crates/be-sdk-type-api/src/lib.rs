@@ -25,8 +25,8 @@ pub mod types {
     };
     pub use be_block_protocol::{Journal, JournalBase, JournalEntry, Participant, SessionState};
     pub use be_block_session::Resume;
-    use be_block_store::WrittenPart;
-    pub use be_block_store::{ChunkRef, Hash, NodeRef, PartRef};
+    use be_lib_parts::WrittenPart;
+    pub use be_lib_parts::{ChunkRef, Hash, NodeRef, PartRef};
     use be_wasm_schema::Schema;
 
     /// A participant of a block's session, numbered by the server.
@@ -164,12 +164,12 @@ pub mod types {
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct LoadedPart {
-        pub part: be_block_store::PartRef,
+        pub part: be_lib_parts::PartRef,
         pub children: u32,
         pub references: Vec<uuid::Uuid>,
     }
 
-    /// A commit's stored form as a replica loads it (`be_block_store::Stored`):
+    /// A commit's stored form as a replica loads it (`be_lib_parts::Stored`):
     /// its bytes from the start, all of them or only its first part, and the
     /// parts it was saved in.
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
@@ -462,7 +462,7 @@ pub mod host {
         /// a hash of them the operation carries) or reading the part with
         /// `read-part`. Fails when no byte was written, when a write failed,
         /// offline, and for a block the server does not have yet.
-        async fn finish(&self) -> Result<be_block_store::PartRef, String>;
+        async fn finish(&self) -> Result<be_lib_parts::PartRef, String>;
     }
 
     #[derive(
@@ -486,14 +486,14 @@ pub mod host {
     }
 
     /// A publish's answer: its outcome, and what each part of `content` was saved as for one
-    /// published or kept (`be_block_store::Part::saved_as`), which the replica hands its
+    /// published or kept (`be_lib_parts::Part::saved_as`), which the replica hands its
     /// content (`BlockContent::saved`) so its next save sends only what changed. Empty when
     /// the host cannot tell.
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct Publication {
         pub outcome: PublishOutcome,
-        pub saved: Vec<be_block_store::SavedPart>,
+        pub saved: Vec<be_lib_parts::SavedPart>,
     }
 
     /// Why an entry was not appended. `id` names one the server refused,
@@ -589,7 +589,7 @@ pub mod host {
         /// its first part reads on demand. Under a stateless request, only a part
         /// of the `loaded` content that request was handed; any other is refused.
         async fn read_part(
-            part: be_block_store::PartRef,
+            part: be_lib_parts::PartRef,
             range: ByteRange,
         ) -> Result<Vec<u8>, String>;
         /// A compare-and-swap on `expected`, whose commit is the first parent. An
@@ -614,7 +614,7 @@ pub mod host {
             content: Written,
             sealed_through: Option<u64>,
             journal_state: Option<Vec<u8>>,
-            journal_parts: Vec<be_block_store::PartRef>,
+            journal_parts: Vec<be_lib_parts::PartRef>,
             restarts: u64,
         ) -> Result<Publication, String>;
         /// Writes a commit that moves no head.
@@ -672,7 +672,7 @@ pub mod host {
         async fn rebase_journal(
             base: be_block_protocol::JournalBase,
             restarts: u64,
-            parts: Vec<be_block_store::PartRef>,
+            parts: Vec<be_lib_parts::PartRef>,
         );
         /// Opaque bytes for a peer, every peer, an editor or the host.
         async fn send(to: Recipients, bytes: Vec<u8>);
@@ -963,7 +963,7 @@ pub mod replicas {
             content_type: uuid::Uuid,
             content: Loaded,
             keys: Option<Vec<String>>,
-            indexed: Vec<be_block_store::PartRef>,
+            indexed: Vec<be_lib_parts::PartRef>,
         ) -> Result<Vec<be_block_content::SearchDocument>, Failure>;
         /// Each block's place in the account's reads (`be_block_content::Unread`), for a
         /// type with `type-info.reads`: `reads` is the account's layers of the `reads`
@@ -1009,8 +1009,8 @@ pub mod replicas {
         async fn of_stored_file(
             content_type: uuid::Uuid,
             name: String,
-            part: be_block_store::PartRef,
-        ) -> Result<Option<be_block_store::WrittenContent>, Failure>;
+            part: be_lib_parts::PartRef,
+        ) -> Result<Option<be_lib_parts::WrittenContent>, Failure>;
         /// A child or file change made to content bytes, or to the type's default
         /// for none. None when it does not apply.
         async fn apply(
@@ -1043,8 +1043,8 @@ pub type ReplicaId = OpId;
 pub const HOST_EDITOR: EditorId = u64::MAX;
 
 impl Loaded {
-    pub fn of(stored: be_block_store::Stored) -> Self {
-        fn flatten(part: &be_block_store::LoadedPart, parts: &mut Vec<LoadedPart>) {
+    pub fn of(stored: be_lib_parts::Stored) -> Self {
+        fn flatten(part: &be_lib_parts::LoadedPart, parts: &mut Vec<LoadedPart>) {
             parts.push(LoadedPart {
                 part: part.reference,
                 children: u32::try_from(part.children.len()).unwrap_or(u32::MAX),
@@ -1065,12 +1065,12 @@ impl Loaded {
     }
 
     /// The `Stored` this was made from; none when its parts don't form one tree.
-    pub fn into_stored(self) -> Option<be_block_store::Stored> {
+    pub fn into_stored(self) -> Option<be_lib_parts::Stored> {
         fn rebuild(
             parts: &mut std::slice::Iter<'_, LoadedPart>,
             start: u64,
             depth: usize,
-        ) -> Option<be_block_store::LoadedPart> {
+        ) -> Option<be_lib_parts::LoadedPart> {
             let part = parts.next()?;
             let reference = part.part;
             let mut children = Vec::new();
@@ -1086,7 +1086,7 @@ impl Loaded {
             if !children.is_empty() && Some(at) != start.checked_add(reference.length()) {
                 return None;
             }
-            Some(be_block_store::LoadedPart {
+            Some(be_lib_parts::LoadedPart {
                 reference,
                 start,
                 children,
@@ -1101,7 +1101,7 @@ impl Loaded {
         if parts.next().is_some() {
             return None;
         }
-        Some(be_block_store::Stored {
+        Some(be_lib_parts::Stored {
             bytes: self.bytes,
             root,
         })
@@ -1111,7 +1111,7 @@ impl Loaded {
 pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
 /// A type module's hash (`session-tag`), on the wire as the WIT's other hashes are
-/// (`be_block_store::Hash`).
+/// (`be_lib_parts::Hash`).
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
@@ -1120,13 +1120,13 @@ pub struct SessionTag(pub [u8; 32]);
 
 impl Serialize for SessionTag {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        be_block_store::Hash::from_bytes(self.0).serialize(serializer)
+        be_lib_parts::Hash::from_bytes(self.0).serialize(serializer)
     }
 }
 
 impl<'de> Deserialize<'de> for SessionTag {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        be_block_store::Hash::deserialize(deserializer).map(|hash| Self(*hash.as_bytes()))
+        be_lib_parts::Hash::deserialize(deserializer).map(|hash| Self(*hash.as_bytes()))
     }
 }
 

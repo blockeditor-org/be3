@@ -85,6 +85,7 @@ members = [
     "projects/be3/crates/be-lib-layers",
     "projects/be3/crates/be-lib-motion",
     "projects/be3/crates/be-lib-net",
+    "projects/be3/crates/be-lib-parts",
     "projects/be3/crates/be-lib-qr",
     "projects/be3/crates/be-lib-quoted-name",
     "projects/be3/crates/be-lib-rank",

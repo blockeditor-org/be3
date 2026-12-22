@@ -1,4 +1,4 @@
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 use super::*;
 

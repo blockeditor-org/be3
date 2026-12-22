@@ -27,7 +27,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },
@@ -44,7 +44,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },
@@ -61,7 +61,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },
@@ -78,7 +78,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },
@@ -95,7 +95,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },
@@ -127,7 +127,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },
@@ -144,7 +144,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
             ],
             "test_features": [],
         },

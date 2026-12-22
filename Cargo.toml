@@ -222,7 +222,7 @@ strip = "debuginfo"
 # opening a file costs: eight megabytes took three and a half seconds to save
 # and two and a half to open in a debug build. Optimising the cipher, the hash
 # and the crates that instantiate them, be-block-keys (the seal and its derived
-# nonce) and be-block-store (the hash), brings that to a third of a second. A
+# nonce) and be-lib-parts (the hash), brings that to a third of a second. A
 # generic function is compiled at the level of the crate that instantiates it,
 # so a crate that newly seals or hashes on a hot path belongs here too.
 # The websocket they travel over masks every byte a client sends, which is the
@@ -238,7 +238,7 @@ opt-level = 2
 debug-assertions = false
 overflow-checks = false
 
-[profile.dev.package.be-block-store]
+[profile.dev.package.be-lib-parts]
 opt-level = 2
 debug-assertions = false
 overflow-checks = false

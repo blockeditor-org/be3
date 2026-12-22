@@ -3,7 +3,8 @@ use std::{collections::HashMap, future::Future, pin::Pin};
 use be_block_commit::{Commit, CommitKind};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, ErrorCode, KeySet, PublishOutcome};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Peer, deduplicated};

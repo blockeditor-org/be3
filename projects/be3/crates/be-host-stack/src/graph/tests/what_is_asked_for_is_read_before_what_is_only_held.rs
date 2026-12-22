@@ -1,7 +1,7 @@
 use super::*;
 
 fn commit(name: &[u8]) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::of(name))
+    CommitId::from_hash(be_lib_parts::Hash::of(name))
 }
 
 /// Every held block's references are read, but what is asked for (a folder just opened) goes

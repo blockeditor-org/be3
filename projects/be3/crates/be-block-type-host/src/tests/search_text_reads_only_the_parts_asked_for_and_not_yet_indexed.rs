@@ -21,8 +21,7 @@ fn search_text_reads_only_the_parts_asked_for_and_not_yet_indexed() {
             .expect("the commit loads")
             .manifest;
         let parts = section_parts(&peer, &manifest).await;
-        let mut search = async |keys: Option<Vec<String>>,
-                                indexed: Vec<be_block_store::PartRef>| {
+        let mut search = async |keys: Option<Vec<String>>, indexed: Vec<be_lib_parts::PartRef>| {
             replicas
                 .search_text(
                     (&peer, &shared),

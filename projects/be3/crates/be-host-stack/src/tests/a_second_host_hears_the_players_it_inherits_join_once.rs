@@ -37,11 +37,7 @@ fn join_as_editor(
             .await
             .expect("the host's keys arrive");
         peer.connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([3; 32]),
-            )
+            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
             .await
             .expect("the host joins");
         if claim {
@@ -101,11 +97,7 @@ fn a_second_host_hears_the_players_it_inherits_join_once() {
             .expect("the player's keys read");
         let joined = peer
             .connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([0; 32]),
-            )
+            .join(organization, block, be_lib_parts::Hash::from_bytes([0; 32]))
             .await
             .expect("the player joins");
         let host = joined.host.expect("the first host hosts").account;

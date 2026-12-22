@@ -3,7 +3,7 @@
 //! commit can change. Each entry is its author's, sealed under the block's data key and signed by
 //! its author; the server keeps and hashes the sealed bytes and never opens them.
 
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 

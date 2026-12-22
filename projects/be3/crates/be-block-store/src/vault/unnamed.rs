@@ -7,7 +7,9 @@ use std::{
 };
 use uuid::Uuid;
 
-use crate::{StoreError, hash::Hash, manifest::PartRef, store::ObjectStore};
+use be_lib_parts::{Hash, PartRef};
+
+use crate::{StoreError, store::ObjectStore};
 
 /// Where the vaults over one store keep, across restarts, the objects their part writers sealed
 /// that the store did not hold, until a collection (`Vault::collect`) finds them named or
