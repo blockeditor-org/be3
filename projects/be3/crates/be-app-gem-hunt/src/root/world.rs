@@ -9,8 +9,6 @@ use beui::{Align, Direction};
 
 use super::field::{Field, Look};
 
-const PADDING: Space = Space::Xl2;
-
 /// The world as one who may read the block sees it: where every gem lies, dug or not. A
 /// player sees only what the host tells it (`players::Players`).
 #[component]
@@ -44,26 +42,21 @@ pub fn World(editor: Editor) -> NodeId {
         }
     };
     view! {
-        <Frame padding=PADDING>
-            <List spacing=Space::Xl>
-                <List spacing=Space::Sm>
-                    <Text style=TextStyle::HEADING>"Gem hunt"</Text>
-                    <Text @test_id={"hunt.summary"}>{summary}</Text>
-                    <Text style=TextStyle::CAPTION>
-                        "You see where every gem lies, as the hunt's hosts do. Players see only the cells that are dug."
-                    </Text>
-                </List>
-                <Field looks dig={Rc::new(|_| {}) as Rc<dyn Fn(u16)>} />
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Button
-                        label="New world"
-                        variant=ButtonVariant::Secondary
-                        disabled={move || !editable.get()}
-                        @test_id={"hunt.new-world"}
-                        on_click={new_world}
-                    />
-                </List>
+        <Page
+            title="Gem hunt"
+            description="You see where every gem lies, as the hunt's hosts do. Players see only the cells that are dug."
+        >
+            <Text @test_id={"hunt.summary"}>{summary}</Text>
+            <Field looks dig={Rc::new(|_| {}) as Rc<dyn Fn(u16)>} />
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <Button
+                    label="New world"
+                    variant=ButtonVariant::Secondary
+                    disabled={move || !editable.get()}
+                    @test_id={"hunt.new-world"}
+                    on_click={new_world}
+                />
             </List>
-        </Frame>
+        </Page>
     }
 }

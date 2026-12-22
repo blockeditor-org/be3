@@ -19,6 +19,7 @@ pub mod count_badge;
 pub mod date_time_field;
 pub mod dialog;
 pub mod focus_ring;
+pub mod form;
 pub mod frame;
 pub mod fullscreen;
 pub mod glide;
@@ -28,6 +29,7 @@ pub mod list;
 pub mod list_row;
 pub mod menu_button;
 pub mod number_input;
+pub mod page;
 pub mod picture;
 pub mod popover;
 pub mod pressable;
@@ -128,6 +130,7 @@ pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_field::DateTimeField;
 pub use dialog::{DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, Modal, SHEET_BELOW, Scrim};
 pub use focus_ring::FocusRing;
+pub use form::{Field, Form};
 pub use frame::{Border, ColorRole, Frame, Radius};
 pub use fullscreen::Fullscreen;
 pub use glide::Glide;
@@ -137,6 +140,7 @@ pub use list::{Grid, List, Spacer};
 pub use list_row::ListRow;
 pub use menu_button::MenuButton;
 pub use number_input::{NumberInput, NumberInputTextApi};
+pub use page::{Page, Section};
 pub use picture::Picture;
 pub use popover::{Popover, popover_surface};
 pub use pressable::Pressable;
@@ -150,7 +154,7 @@ pub use search_list::SearchList;
 pub use segmented_control::SegmentedControl;
 pub use select::Select;
 pub use selectable_text::SelectableText;
-pub use settings::{SettingsLink, SettingsPage, SettingsRow, SettingsSection};
+pub use settings::{SettingsLink, SettingsRow};
 pub use sheet::{ModalSheet, SHEET_STOPS, Sheet, modal_sheet_room};
 pub use shortcut::Shortcut;
 pub use slider::Slider;
@@ -190,7 +194,7 @@ pub mod toggle_button;
 pub use beui_components_unstyled::SelectableState;
 pub use beui_components_unstyled::{
     ButtonApi, CalendarApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi,
-    ContextMenuApi, DateTimeFieldApi, DateTimeParts, DisclosureApi, Form, InputKind, ItemMenu,
+    ContextMenuApi, DateTimeFieldApi, DateTimeParts, DisclosureApi, InputKind, ItemMenu,
     MenuListApi, NumberInputApi, PanZoomApi, PopoverApi, ScrollApi, SelectApi, SliderApi,
     TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi, TileItem, TimeListApi, Toast,
     ToastAction, ToggleApi, TreeApi,

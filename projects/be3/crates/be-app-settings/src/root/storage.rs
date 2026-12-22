@@ -6,11 +6,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{AccountStorage, BlockInfo, BlockQuery, Editor, StorageUsageWatch};
 
-use super::ui::Section;
 use uuid::Uuid;
 
-const PADDING: Space = Space::Xl;
-const SECTION_SPACING: Space = Space::Xl;
 const SPACING: Space = Space::Sm;
 const MAP_HEIGHT: Size = Size::Dialog;
 
@@ -25,28 +22,23 @@ const ABOUT_MAP: &str =
 pub fn StoragePage(editor: Editor) -> NodeId {
     let usage = editor.watch::<StorageUsageWatch>();
     view! {
-        <Scroll>
-            <Frame padding=PADDING>
-                <List spacing=SECTION_SPACING>
-                    <Text style=TextStyle::HEADING>"Storage"</Text>
-                    <Show
-                        value={move || usage.with(Option::is_some)}
-                        fallback={|| view! {
-                            <Text style=TextStyle::CAPTION @test_id="settings.storage.unknown">
-                                {NO_SERVER}
-                            </Text>
-                        }}
-                    >
-                        <Usage usage />
-                    </Show>
-                    <Section title="What uses it" caption=ABOUT_MAP>
-                        <Frame height=MAP_HEIGHT>
-                            <BlocksBySize editor />
-                        </Frame>
-                    </Section>
-                </List>
-            </Frame>
-        </Scroll>
+        <Page title="Storage">
+            <Show
+                value={move || usage.with(Option::is_some)}
+                fallback={|| view! {
+                    <Text style=TextStyle::CAPTION @test_id="settings.storage.unknown">
+                        {NO_SERVER}
+                    </Text>
+                }}
+            >
+                <Usage usage />
+            </Show>
+            <Section title="What uses it" description=ABOUT_MAP>
+                <Frame height=MAP_HEIGHT>
+                    <BlocksBySize editor />
+                </Frame>
+            </Section>
+        </Page>
     }
 }
 

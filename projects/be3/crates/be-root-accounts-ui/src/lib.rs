@@ -1,9 +1,7 @@
 use beui::icons::{ICON_CHEVRON_DOWN, ICON_CLOUD, ICON_ELLIPSIS, ICON_MONITOR, ICON_PLUS};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Direction, Extent, Justify, NodeId, TextAlign};
-
-const COLUMN_WIDTH: f32 = 460.0;
+use beui::{Align, Direction, Justify, NodeId, TextAlign};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccountRow {
@@ -29,22 +27,6 @@ pub fn ErrorText(text: Memo<Option<String>>) -> NodeId {
 }
 
 #[component]
-pub fn Column(children: Children<ListItem>) -> NodeId {
-    view! {
-        <Scroll>
-            <List spacing=Space::None align=Align::Center>
-                <Frame
-                    width={Extent::at_most(COLUMN_WIDTH)}
-                    padding={Padding::symmetric(Space::Xl, Space::Xl3)}
-                >
-                    <List spacing=Space::Lg>{children}</List>
-                </Frame>
-            </List>
-        </Scroll>
-    }
-}
-
-#[component]
 pub fn AccountsScreen(
     accounts: Memo<Vec<AccountRow>>,
     error: Memo<Option<String>>,
@@ -61,38 +43,38 @@ pub fn AccountsScreen(
             .collect::<Vec<_>>()
     });
     view! {
-        <Column>
-            <Text style=TextStyle::TITLE>"be-host"</Text>
-            <Text style=TextStyle::CAPTION>"Choose an account to continue."</Text>
-            <ForEach
-                value={keys}
-                fallback={|| view! {
-                    <Card>
-                        <Text style=TextStyle::CAPTION>
-                            "No accounts yet. Add one to get started."
-                        </Text>
-                    </Card>
-                }}
-            >|key: String| {
-                let account = create_memo(move || {
-                    accounts
-                        .get()
-                        .into_iter()
-                        .find(|account| account.key == key)
-                        .unwrap_or_default()
-                });
-                view! {
-                    <AccountCard account on_open on_choose_organization on_log_out />
-                }
-            }</ForEach>
-            <Button
-                label="Add account"
-                glyph=ICON_PLUS
-                variant=ButtonVariant::Secondary
-                on_click={move || on_add.call(())}
-            />
-            <ErrorText text={error} />
-        </Column>
+        <Page narrow=true title="be-host" description="Choose an account to continue.">
+            <List spacing=Space::Lg>
+                <ForEach
+                    value={keys}
+                    fallback={|| view! {
+                        <Card>
+                            <Text style=TextStyle::CAPTION>
+                                "No accounts yet. Add one to get started."
+                            </Text>
+                        </Card>
+                    }}
+                >|key: String| {
+                    let account = create_memo(move || {
+                        accounts
+                            .get()
+                            .into_iter()
+                            .find(|account| account.key == key)
+                            .unwrap_or_default()
+                    });
+                    view! {
+                        <AccountCard account on_open on_choose_organization on_log_out />
+                    }
+                }</ForEach>
+                <Button
+                    label="Add account"
+                    glyph=ICON_PLUS
+                    variant=ButtonVariant::Secondary
+                    on_click={move || on_add.call(())}
+                />
+                <ErrorText text={error} />
+            </List>
+        </Page>
     }
 }
 
