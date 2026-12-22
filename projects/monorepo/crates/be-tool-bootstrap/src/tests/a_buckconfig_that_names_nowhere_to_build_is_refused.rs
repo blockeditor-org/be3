@@ -4,7 +4,7 @@ use crate::server::says_where_to_build;
 /// is refused before buck2 starts, rather than failing every action.
 #[test]
 fn a_buckconfig_that_names_nowhere_to_build_is_refused() {
-    let refused = says_where_to_build("[monorepo]\nremote_priority = -300\n").unwrap_err();
+    let refused = says_where_to_build("[monorepo]\nremote_priority = 100\n").unwrap_err();
     assert!(refused.starts_with(".buckconfig.local replaces target/build-server.buckconfig"));
     for theirs in [
         "[buck2_re_client]\nengine_address = build.example:443\n",

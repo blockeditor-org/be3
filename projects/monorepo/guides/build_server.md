@@ -133,8 +133,8 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
 - **Builds share the worker, and CI's take what is left.** The scheduler keeps a queue per buck2 command (its
   `tool_invocation_id`, which re-storage passes on with buck2's RequestMetadata), and a free slot goes to the command
   with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. So an
-  agent that runs several commands at once takes several shares. CI's builds send 1000, `./scripts/verify` -300 (eight
-  shares) and everything else 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so a
+  agent that runs several commands at once takes several shares. CI's builds send 1000 and everything else,
+  `./scripts/verify` too, sends 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so a
   `./scripts/test` started during a verify, or during a merge queue's build, still gets slots as soon as some free. The
   priority is in the request, not the action, so it changes no cache key. When two commands ask for one action, it
   runs once for both.

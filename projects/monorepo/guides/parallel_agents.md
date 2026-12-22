@@ -98,7 +98,7 @@ and moved on, crossing its report. So:
 
 - Land in batches. The coordinator cherry-picks every reviewed branch onto the integration
   tip in its own worktree, and runs one `./scripts/verify` over them all, in the background
-  with a 45-minute timeout: a cold verify can run longer than ten minutes with no output.
+  with a two-hour timeout: beside busy builders it can run for over an hour, with little output.
   Only one verify runs at a time.
 - If it passes, commit verify's autofixes and push. Check `git status` first: verify accepts
   paintings and regenerates files, so a pass that left changes isn't clean until they are
@@ -129,8 +129,9 @@ and moved on, crossing its report. So:
 
 ## The build server
 
-- It shares its slots out by buck2 command, and `./scripts/verify` takes eight shares
-  (projects/monorepo/guides/build_server.md, Builds share the worker), so a landing goes ahead of the builders.
+- It shares its slots out by buck2 command (projects/monorepo/guides/build_server.md, Builds share the worker),
+  and a verify gets one share like any other. Don't raise its priority: the builders' own builds matter
+  more. Keep verifies few instead, by landing every waiting branch in one.
   A builder that runs several commands at once takes a share for each: the protocol asks for one at a time.
 - On an outage a builder reruns once, then stops as the protocol says.
 - The coordinator reruns a failed verify once; if that fails too, it stops starting work and
