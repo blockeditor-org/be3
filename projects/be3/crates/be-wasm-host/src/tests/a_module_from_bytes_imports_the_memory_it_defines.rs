@@ -6,7 +6,7 @@ fn a_module_from_bytes_imports_the_memory_it_defines() {
         r#"(module
             (memory (export "memory") 2 5)
             (data (i32.const 0) "kept")
-            (func (export "app_start")))"#,
+            (func (export "be3:guest/program@0.1.0#start")))"#,
     )
     .unwrap();
     let (importing, defined) = be_wasm_dylink::importing_memory(&defining).unwrap();
@@ -41,10 +41,10 @@ fn a_module_from_bytes_imports_the_memory_it_defines() {
     let (merged, _) = be_wasm_dylink::importing_memory(
         &wat::parse_str(
             r#"(module
-                (import "be3_host" "host_wake" (func $wake))
+                (import "be3:guest/host@0.1.0" "wake" (func $wake))
                 (memory 1)
                 (func $start (call $wake))
-                (export "app_start" (func $start)))"#,
+                (export "be3:guest/program@0.1.0#start" (func $start)))"#,
         )
         .unwrap(),
     )
@@ -56,7 +56,10 @@ fn a_module_from_bytes_imports_the_memory_it_defines() {
         .iter()
         .map(|import| (import.module.as_str(), import.name.as_str()))
         .collect();
-    assert_eq!(imported, [("be3_host", "host_wake"), ("env", "memory")]);
+    assert_eq!(
+        imported,
+        [("be3:guest/host@0.1.0", "wake"), ("env", "memory")]
+    );
     let exported = wasmparser::Parser::new(0)
         .parse_all(&merged)
         .find_map(|payload| match payload.unwrap() {
@@ -68,7 +71,7 @@ fn a_module_from_bytes_imports_the_memory_it_defines() {
     assert_eq!(
         exported,
         Some(1),
-        "app_start is still the function after the import"
+        "start is still the function after the import"
     );
     // A memory and nothing else: the import section goes last.
     let (alone, _) =
@@ -80,7 +83,8 @@ fn a_module_from_bytes_imports_the_memory_it_defines() {
             .memory_import()
             .is_some()
     );
-    let unchanged = wat::parse_str(r#"(module (func (export "app_start")))"#).unwrap();
+    let unchanged =
+        wat::parse_str(r#"(module (func (export "be3:guest/program@0.1.0#start")))"#).unwrap();
     assert_eq!(
         be_wasm_dylink::importing_memory(&unchanged).unwrap(),
         (unchanged.clone(), None)

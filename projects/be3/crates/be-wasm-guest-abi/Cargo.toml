@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
+wit-bindgen = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

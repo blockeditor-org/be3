@@ -3,7 +3,7 @@
 // worker does not.
 //
 // An app is the same bindgen-free wasm that V8 runs natively on every other
-// platform: its only imports are be3_host, its world's and the be3 gpu abi,
+// platform: its only imports are be3:guest/host's (be-wasm-guest-abi), the gpu's,
 // WASI if it uses it, and, when it was linked against libraries, the libraries,
 // which are fetched from beside it and linked to it here (dylink.js). A guest
 // is single-threaded (projects/be3/decisions/guests_are_single_threaded.md), so it starts
@@ -15,15 +15,14 @@
 // the canvases the page transferred to the worker. The two modules have
 // separate memories, so the shim is handed the app's and every import is
 // bound straight to the shim's export for it, which reads and writes what a
-// pointer points at in the app's memory itself: be3_host's under their own
-// names, and each import of the gpu world as `module#name` (gpu_imports!, the
-// listing be-wasm-canonical-bindgen makes of the world, which the shim exports).
+// pointer points at in the app's memory itself, by `module#name` (gpu_imports!,
+// the listing be-wasm-canonical-bindgen makes of the gpu world).
 // One whose result holds a list calls the app's cabi_realloc for room, so the
 // shim is handed that too. A preview the app
 // paints leaves the worker as a bitmap of each surface the page exports, and a
 // bitmap another worker painted arrives as a texture the app imports.
 //
-// The worker answers be3_host's frames, wake and panic itself, as it does for a
+// The worker answers be3:guest/host itself, as it does for a
 // type module, and hands the rest to `answer`.
 //
 // An app's worker (be_sdk::worker, projects/be3/guides/adding_an_app.md, Workers) boots
@@ -46,8 +45,7 @@ function stub(module, name) {
 function answer(wanted, memory, shim, answering) {
     if (wanted.kind === "memory") return memory();
     if (wanted.module === "wasi_snapshot_preview1") return answering[wanted.name] ?? stub(wanted.module, wanted.name);
-    const exported = wanted.module === "be3_host" ? wanted.name : `${wanted.module}#${wanted.name}`;
-    const call = shim[exported];
+    const call = shim[`${wanted.module}#${wanted.name}`];
     return typeof call === "function" ? call : stub(wanted.module, wanted.name);
 }
 
@@ -98,7 +96,8 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     const resolve = (module) => imports(module, (wanted) => answer(wanted, current, shim, answering));
     const runtime = await WebAssembly.instantiate(first, resolve(first));
     let exports = runtime.exports;
-    shimModule.bind_realloc(exports.cabi_realloc);
+    guest.realloc = exports.cabi_realloc;
+    shimModule.bind_realloc(guest.realloc);
     if (first !== app) {
         initialize(runtime.exports);
         const plan = dylink.plan(shimModule, modules, identities, runtime, memory);

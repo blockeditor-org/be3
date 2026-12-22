@@ -30,14 +30,14 @@ fn a_dropped_ticket_settles_nothing_and_only_a_dropped_map_is_still_waited_for()
     let mapping = gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     // A waiting poll that is told both were dropped answers without them: it waits for the map
     // to finish, as a map dropped in WebGPU still maps its buffer, but not for the pipeline.
-    let settled = gpu.poll(true, &[compiling, mapping]);
+    let settled = gpu.poll(true, vec![compiling, mapping]);
     assert!(
         settled
             .iter()
             .all(|settled| ![compiling, mapping].contains(&settled.ticket)),
         "a dropped ticket settled: {settled:?}"
     );
-    let later = gpu.poll(true, &[]);
+    let later = gpu.poll(true, Vec::new());
     assert!(
         later.is_empty(),
         "nothing is left to settle, nor to wait for"

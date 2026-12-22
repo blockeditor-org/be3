@@ -66,6 +66,8 @@ impl Parse for Options {
 ///   host's to drop, as one it answers is the guest's. A resource's `NAME` is its WIT's, and
 ///   `names` holds each import's, as `Guest::host` is told it;
 /// - `glue`, a function per import that lifts, calls the `Host` and lowers;
+/// - `exports`, a module per interface the world exports, with the name each function has in the
+///   guest;
 /// - `<world>_imports!`, which hands a macro every import: its glue, its module and name, the two
 ///   as `module#name`, whether its result may hold lists (`be_wasm_canonical::Guest::owe`), and
 ///   its core signature.

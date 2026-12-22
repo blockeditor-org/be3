@@ -1,11 +1,16 @@
+mod canonical;
+
 use std::fmt;
 
+use be_wasm_canonical::{Budget, Handles, Owed};
 use uuid::Uuid;
 use wasmi::errors::HostError;
 use wasmi::{
-    Caller, Config, Engine, Error, Extern, FuncType, Instance, Linker, Memory, Module, Store,
-    TypedFunc, TypedResumableCall, TypedResumableCallHostTrap, Val, ValType,
+    AsContextMut, Caller, Config, Engine, Error, Extern, FuncType, Instance, Linker, Memory,
+    Module, Store, TypedFunc, TypedResumableCall, TypedResumableCallHostTrap, Val, ValType,
 };
+
+use canonical::{exports::program, glue, host};
 
 pub use tabletop_api::{Command, GameAction, GameActionOption, GameScreen, Turn};
 
@@ -19,6 +24,8 @@ pub struct Game {
 }
 
 struct Presented {
+    /// The command the game is resumed with.
+    command: Vec<u8>,
     screen: Option<Vec<u8>>,
     /// The game's WASI (projects/be3/guides/app_libraries.md, Pure guests), from the zero seed in every
     /// instance. A game takes its randomness from its actions, as tabletop-api's table seeds its
@@ -32,6 +39,7 @@ struct Presented {
 impl Presented {
     fn new(name: &str) -> Self {
         Self {
+            command: Vec::new(),
             screen: None,
             wasi: be_wasm_pure_wasi::Wasi::new([0; 32]),
             name: match name {
@@ -42,10 +50,20 @@ impl Presented {
     }
 }
 
+impl host::Host for Presented {
+    fn next(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.command)
+    }
+
+    fn present(&mut self, screen: Vec<u8>) {
+        self.screen = Some(screen);
+    }
+}
+
+/// A game paused in its call for the next command, which it wants written at `result`.
 #[derive(Clone, Copy, Debug)]
 struct Waiting {
-    buffer: u32,
-    capacity: u32,
+    result: i32,
 }
 
 impl fmt::Display for Waiting {
@@ -68,25 +86,21 @@ impl Game {
         let mut linker = Linker::<Presented>::new(&engine);
         linker
             .func_wrap(
-                "game",
-                "next",
-                |buffer: u32, capacity: u32| -> Result<u64, Error> {
-                    Err(Error::host(Waiting { buffer, capacity }))
-                },
+                host::MODULE,
+                host::names::NEXT,
+                |result: i32| -> Result<(), Error> { Err(Error::host(Waiting { result })) },
             )
             .and_then(|linker| {
                 linker.func_wrap(
-                    "game",
-                    "present",
-                    |mut caller: Caller<'_, Presented>, pointer: u32, length: u32| {
+                    host::MODULE,
+                    host::names::PRESENT,
+                    |caller: Caller<'_, Presented>, pointer: i32, length: i32| {
                         let memory = caller
                             .get_export("memory")
                             .and_then(Extern::into_memory)
                             .ok_or_else(|| Error::new("this game exports no memory"))?;
-                        let mut screen = vec![0; length as usize];
-                        memory.read(&caller, pointer as usize, &mut screen)?;
-                        caller.data_mut().screen = Some(screen);
-                        Ok(())
+                        glue::host_present(&mut Called::new(caller, memory), pointer, length)
+                            .map_err(Error::new)
                     },
                 )
             })
@@ -109,11 +123,13 @@ impl Game {
 
     pub fn start(&self) -> Result<Session, String> {
         let (mut store, instance, memory) = self.instantiate()?;
-        let play: TypedFunc<(), ()> = export(&store, &instance, "play")?;
+        let play: TypedFunc<(), ()> = export(&store, &instance, program::PLAY)?;
+        let realloc = export(&store, &instance, "cabi_realloc")?;
         let started = play.call_resumable(&mut store, ());
         let mut session = Session {
             store,
             memory,
+            realloc,
             paused: None,
             played: Vec::new(),
             failure: None,
@@ -132,12 +148,15 @@ impl Game {
 
     fn ask_name(&self) -> Result<String, String> {
         let (mut store, instance, memory) = self.instantiate()?;
-        let name: TypedFunc<(), u64> = export(&store, &instance, "name")?;
+        let name: TypedFunc<(), i32> = export(&store, &instance, program::NAME)?;
         let answer = name
             .call(&mut store, ())
             .map_err(|error| format!("this game would not name itself: {error}"))?;
-        String::from_utf8(read(&store, &memory, answer)?)
-            .map_err(|_| "this game's name is not text".to_owned())
+        let mut called = Called::new(&mut store, memory);
+        let text = be_wasm_canonical::value::<8>(&mut called, answer as u32, 4)?;
+        let word = |offset| u32::from_le_bytes(be_wasm_canonical::at(&text, offset));
+        be_wasm_canonical::string(&mut called, word(0), word(4))
+            .map_err(|error| format!("this game's name is not text: {error}"))
     }
 
     fn instantiate(&self) -> Result<(Store<Presented>, Instance, Memory), String> {
@@ -164,6 +183,8 @@ impl Game {
 pub struct Session {
     store: Store<Presented>,
     memory: Memory,
+    /// The game's `cabi_realloc`, by which it finds room for a command.
+    realloc: TypedFunc<(i32, i32, i32, i32), i32>,
     paused: Option<TypedResumableCallHostTrap<()>>,
     played: Vec<GameAction>,
     failure: Option<String>,
@@ -208,31 +229,35 @@ impl Session {
     fn deliver(&mut self, command: &Command, during: &str) -> Result<(), String> {
         let bytes = bincode::serialize(command)
             .map_err(|error| format!("the command could not be encoded: {error}"))?;
-        let length = u32::try_from(bytes.len())
-            .map_err(|_| "the command is too long for a game module".to_owned())?;
         self.store
             .set_fuel(TURN_FUEL)
             .map_err(|error| format!("this game could not be given fuel: {error}"))?;
-        loop {
-            let paused = self
-                .paused
-                .take()
-                .ok_or_else(|| "this game is not waiting for a move".to_owned())?;
-            let waiting = *paused
-                .host_error()
-                .downcast_ref::<Waiting>()
-                .ok_or_else(|| format!("this game stopped: {}", paused.host_error()))?;
-            let fits = length <= waiting.capacity;
-            if fits {
-                self.memory
-                    .write(&mut self.store, waiting.buffer as usize, &bytes)
-                    .map_err(|error| format!("this game could not take a command: {error}"))?;
-            }
-            let resumed = paused.resume(&mut self.store, &[Val::I64(i64::from(length))]);
-            self.paused = Some(self.settle(resumed, during)?);
-            if fits {
-                return Ok(());
-            }
+        let paused = self
+            .paused
+            .take()
+            .ok_or_else(|| "this game is not waiting for a move".to_owned())?;
+        let waiting = *paused
+            .host_error()
+            .downcast_ref::<Waiting>()
+            .ok_or_else(|| format!("this game stopped: {}", paused.host_error()))?;
+        self.store.data_mut().command = bytes;
+        self.answer(waiting)
+            .map_err(|error| format!("this game could not take a command: {error}"))?;
+        let resumed = paused.resume(&mut self.store, &[]);
+        self.paused = Some(self.settle(resumed, during)?);
+        Ok(())
+    }
+
+    /// Writes the game the command it waits for, through its `cabi_realloc`.
+    fn answer(&mut self, waiting: Waiting) -> Result<(), String> {
+        let mut called = Called::new(&mut self.store, self.memory);
+        glue::host_next(&mut called, waiting.result)?;
+        match called.owed.take() {
+            Some(owed) => owed.pay(&mut Paying {
+                called,
+                realloc: &self.realloc,
+            }),
+            None => Ok(()),
         }
     }
 
@@ -251,6 +276,96 @@ impl Session {
             }
             Err(error) => Err(format!("this game stopped: {error}")),
         }
+    }
+}
+
+/// The game while a call of its is answered.
+struct Called<S> {
+    store: S,
+    memory: Memory,
+    handles: Handles,
+    budget: Budget,
+    owed: Option<Owed>,
+}
+
+impl<S> Called<S> {
+    fn new(store: S, memory: Memory) -> Self {
+        Self {
+            store,
+            memory,
+            handles: Handles::default(),
+            budget: Budget::default(),
+            owed: None,
+        }
+    }
+}
+
+impl<S: AsContextMut<Data = Presented>> be_wasm_canonical::Memory for Called<S> {
+    fn size(&mut self) -> u64 {
+        self.memory.data_size(&self.store) as u64
+    }
+
+    fn read(&mut self, at: u32, into: &mut [u8]) {
+        let at = at as usize;
+        into.copy_from_slice(&self.memory.data(&self.store)[at..at + into.len()]);
+    }
+
+    fn write(&mut self, at: u32, bytes: &[u8]) {
+        let at = at as usize;
+        self.memory.data_mut(&mut self.store)[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+}
+
+impl<S: AsContextMut<Data = Presented>> be_wasm_canonical::Guest for Called<S> {
+    type Host = Presented;
+
+    fn handles(&mut self) -> &mut Handles {
+        &mut self.handles
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
+    }
+
+    fn host<R>(
+        &mut self,
+        _: &'static str,
+        call: impl FnOnce(&mut Presented) -> R,
+    ) -> Result<R, String> {
+        Ok(call(self.store.as_context_mut().data_mut()))
+    }
+
+    fn owe(&mut self, owed: Owed) {
+        self.owed = Some(owed);
+    }
+}
+
+/// The game while what it is owed is written, which its `cabi_realloc` finds room for.
+struct Paying<'a, S> {
+    called: Called<S>,
+    realloc: &'a TypedFunc<(i32, i32, i32, i32), i32>,
+}
+
+impl<S: AsContextMut<Data = Presented>> be_wasm_canonical::Memory for Paying<'_, S> {
+    fn size(&mut self) -> u64 {
+        self.called.size()
+    }
+
+    fn read(&mut self, at: u32, into: &mut [u8]) {
+        self.called.read(at, into);
+    }
+
+    fn write(&mut self, at: u32, bytes: &[u8]) {
+        self.called.write(at, bytes);
+    }
+}
+
+impl<S: AsContextMut<Data = Presented>> be_wasm_canonical::Realloc for Paying<'_, S> {
+    fn realloc(&mut self, align: u32, size: u32) -> Result<u32, String> {
+        self.realloc
+            .call(&mut self.called.store, (0, 0, align as i32, size as i32))
+            .map(|place| place as u32)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -338,19 +453,6 @@ fn export<Parameters: wasmi::WasmParams, Results: wasmi::WasmResults>(
     instance
         .get_typed_func(store, name)
         .map_err(|error| format!("this game module has no usable {name}: {error}"))
-}
-
-fn read(store: &Store<Presented>, memory: &Memory, answer: u64) -> Result<Vec<u8>, String> {
-    let pointer = (answer >> 32) as usize;
-    let length = (answer & u64::from(u32::MAX)) as usize;
-    let end = pointer
-        .checked_add(length)
-        .ok_or_else(|| "this game answered outside its own memory".to_owned())?;
-    memory
-        .data(store)
-        .get(pointer..end)
-        .map(<[u8]>::to_vec)
-        .ok_or_else(|| "this game answered outside its own memory".to_owned())
 }
 
 #[cfg(test)]

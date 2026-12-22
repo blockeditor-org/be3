@@ -16,7 +16,9 @@ write_package_value("rust.crate", {
     "platforms": {
         "android-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -24,7 +26,9 @@ write_package_value("rust.crate", {
         },
         "linux-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -32,7 +36,9 @@ write_package_value("rust.crate", {
         },
         "linux-x86_64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -40,7 +46,9 @@ write_package_value("rust.crate", {
         },
         "macos-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -48,7 +56,29 @@ write_package_value("rust.crate", {
         },
         "macos-x86_64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasi": {
+            "binaries": {},
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -56,7 +86,9 @@ write_package_value("rust.crate", {
         },
         "wasm32-bindgen": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -64,7 +96,9 @@ write_package_value("rust.crate", {
         },
         "windows-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -72,7 +106,9 @@ write_package_value("rust.crate", {
         },
         "windows-x86_64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],

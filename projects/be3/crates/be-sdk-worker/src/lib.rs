@@ -217,7 +217,7 @@ impl<W: Work> be_wasm_guest_abi::Guest for Exported<W> {
     }
 }
 
-/// The entry point of a worker module: exports `$work`, a `Work`, as the module's `app_start`.
+/// The entry point of a worker module: exports `$work`, a `Work`, as the module's `start`.
 /// A worker crate calls it in its `worker.rs` alone, which buck links into the module
 /// (`worker()`), so the app and tests that depend on the crate link no second entry point
 /// (projects/be3/guides/adding_an_app.md, Workers).

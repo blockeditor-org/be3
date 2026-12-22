@@ -5,9 +5,9 @@
 ;; :standalone-web-test (projects/be3/crates/be-wasm-host/BUCK) in Chromium through app.js
 ;; and block-gpu-shim.
 ;;
-;; app_start asks for the adapter and a device, waiting for each through
+;; start asks for the adapter and a device, waiting for each through
 ;; be3:gpu/tickets, takes surface 7's context and gives it a 4 by 4 rgba8unorm target.
-;; The first app_step clears it to orange in a render pass, presents it and
+;; The first step clears it to orange in a render pass, presents it and
 ;; sends the frame [1]; later steps send [2] and draw nothing. Its calls are
 ;; flattened, and its parameters and results laid out in memory, as the
 ;; component model's canonical ABI says.
@@ -28,7 +28,7 @@
   (import "be3:gpu/host@0.1.0" "surface" (func $surface (param i32) (result i32)))
   (import "be3:gpu/host@0.1.0" "resize" (func $resize (param i32 i32 i32)))
   (import "be3:gpu/host@0.1.0" "present" (func $present (param i32 i32 i32 i32)))
-  (import "be3_host" "host_send" (func $send (param i32 i32)))
+  (import "be3:guest/host@0.1.0" "send" (func $send (param i32 i32)))
 
   (memory (export "memory") 1)
 
@@ -83,7 +83,7 @@
     (if (i32.ne (i32.load8_u offset=8 (local.get $at)) (local.get $held)) (then unreachable))
     (i32.load offset=12 (local.get $at)))
 
-  (func (export "app_start")
+  (func (export "be3:guest/program@0.1.0#start")
     (local $adapter i32)
     ;; With no options, whose own parts are zero: some adapter.
     (local.set $adapter
@@ -112,7 +112,7 @@
       (i32.const 0) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0)))
 
-  (func (export "app_step")
+  (func (export "be3:guest/program@0.1.0#step")
     (local $encoder i32)
     (if (global.get $painted)
       (then
@@ -131,5 +131,5 @@
     (global.set $painted (i32.const 1))
     (call $send (i32.const 112) (i32.const 1)))
 
-  (func (export "app_shutdown"))
+  (func (export "be3:guest/program@0.1.0#shutdown"))
 )

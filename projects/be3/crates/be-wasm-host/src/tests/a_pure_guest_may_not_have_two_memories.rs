@@ -7,7 +7,7 @@ fn a_pure_guest_may_not_have_two_memories() {
         .load_bytes(
             br#"(module
                 (memory 1) (memory 1)
-                (func (export "app_start")) (func (export "app_step")) (func (export "app_shutdown")))"#,
+                (func (export "be3:guest/program@0.1.0#start")) (func (export "be3:guest/program@0.1.0#step")) (func (export "be3:guest/program@0.1.0#shutdown")))"#,
         )
         .err()
         .expect("a guest with two memories is refused");

@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-panic = { path = "../be-wasm-panic" }

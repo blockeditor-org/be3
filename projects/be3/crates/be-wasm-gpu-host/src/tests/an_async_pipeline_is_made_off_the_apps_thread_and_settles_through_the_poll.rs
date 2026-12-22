@@ -36,7 +36,7 @@ fn an_async_pipeline_is_made_off_the_apps_thread_and_settles_through_the_poll() 
     let making_another = gpu.create_compute_pipeline_async(device, compute(module, "main"));
     let mut answers = Vec::new();
     while answers.len() < 2 {
-        answers.extend(gpu.poll(true, &[]));
+        answers.extend(gpu.poll(true, Vec::new()));
     }
     let refused: Made = answer(&answers, refusing);
     let refused = refused.expect_err("a pipeline with no such entry point was made");

@@ -9,6 +9,10 @@ pub(crate) fn generate(wit: &Wit, root: &Path) -> Result<TokenStream, String> {
     let (mut resolve, world) = wit.read(root)?;
     let options = wit_bindgen_rust::Opts {
         generate_all: true,
+        // The crate that exports a world's functions is not the one its bindings are in.
+        pub_export_macro: true,
+        // Every host runs a guest's constructors itself, before it calls any export.
+        disable_run_ctors_once_workaround: true,
         skip: waiting(&resolve, world),
         ..Default::default()
     };

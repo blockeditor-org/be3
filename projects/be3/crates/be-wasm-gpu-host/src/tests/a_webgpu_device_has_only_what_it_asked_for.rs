@@ -14,8 +14,8 @@ fn a_webgpu_device_has_only_what_it_asked_for() {
     );
     let device = device(&mut gpu, Vec::new()).expect("a device with no features is given");
     let features = gpu.gpu_device_features(device);
-    assert!(gpu.gpu_supported_features_has(features, "core-features-and-limits"));
-    assert!(!gpu.gpu_supported_features_has(features, "timestamp-query"));
+    assert!(gpu.gpu_supported_features_has(features, "core-features-and-limits".to_owned()));
+    assert!(!gpu.gpu_supported_features_has(features, "timestamp-query".to_owned()));
     let set = gpu.gpu_device_create_query_set(
         device,
         GpuQuerySetDescriptor {

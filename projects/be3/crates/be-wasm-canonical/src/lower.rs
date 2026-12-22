@@ -21,6 +21,13 @@ struct List {
     pointer: (usize, usize),
 }
 
+/// Copied into the guest, a list lives on only there: it may hold a secret.
+impl Drop for List {
+    fn drop(&mut self) {
+        be_wasm_schema::scrub(&mut self.bytes);
+    }
+}
+
 impl<'a> Lowering<'a> {
     /// Lays out a result in `head`, zeroed bytes of its size.
     pub fn new(head: &'a mut [u8], align: u32) -> Self {

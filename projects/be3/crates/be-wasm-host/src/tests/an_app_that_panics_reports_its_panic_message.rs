@@ -6,11 +6,11 @@ fn an_app_that_panics_reports_its_panic_message() {
     let source = format!(
         r#"(module
             (import "env" "memory" (memory 1 4))
-            (import "be3_host" "host_panic" (func $host_panic (param i32 i32)))
+            (import "be3:guest/host@0.1.0" "panic" (func $host_panic (param i32 i32)))
             (data (i32.const 64) "{text}")
-            (func (export "app_start"))
-            (func (export "app_shutdown"))
-            (func (export "app_step")
+            (func (export "be3:guest/program@0.1.0#start"))
+            (func (export "be3:guest/program@0.1.0#shutdown"))
+            (func (export "be3:guest/program@0.1.0#step")
                 (call $host_panic (i32.const 64) (i32.const {length}))
                 unreachable)
         )"#,

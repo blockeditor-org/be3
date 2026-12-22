@@ -74,7 +74,7 @@ fn an_imported_texture_is_only_read() {
     gpu.gpu_queue_write_texture_with_copy(
         queue,
         destination(),
-        &[0; 64],
+        vec![0; 64],
         GpuTexelCopyBufferLayout {
             offset: None,
             bytes_per_row: Some(16),

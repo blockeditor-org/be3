@@ -16,10 +16,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_guest_host::Wake;
+use be_wasm_canonical::{Budget, Handles, Owed};
+use be_wasm_guest_host::{
+    Wake,
+    canonical::{exports::program, host},
+};
 use be_wasm_host_types::Notice;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
+    FrameDone, FrameRequest,
+    host::{LockState, PowerAction, StatisticRow},
 };
 use be_wasm_sandbox_host::{Holds, Server};
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
@@ -33,7 +38,7 @@ type Drawn = Box<dyn FnOnce(Result<FrameDone, String>)>;
 
 /// Links a root against the app libraries as an app is linked in its worker: through the bundle's
 /// app.js (`link`), whose gpu shim (be-wasm-gpu-shim) answers the root's be3:gpu on a device of
-/// the page's own, with the root's transport (`host`) answering `be3_host` and its WASI
+/// the page's own, with `host` (by module) answering what every guest calls and its WASI
 /// (`wasi`), which hears the root's memory once it has one (`bind`).
 #[wasm_bindgen(inline_js = r#"
 export async function link_root(appUrl, bytes, module, host, wasi, bind, wake) {
@@ -51,9 +56,7 @@ export async function link_root(appUrl, bytes, module, host, wasi, bind, wake) {
     const imports = (linked, answer) => {
         const resolved = { __proto__: null };
         for (const wanted of WebAssembly.Module.imports(linked)) {
-            const answered = wanted.module === "be3_host" && Object.hasOwn(host, wanted.name)
-                ? host[wanted.name]
-                : answer(wanted);
+            const answered = host[wanted.module]?.[wanted.name] ?? answer(wanted);
             if (answered === undefined) {
                 throw new Error(`the root imports ${wanted.module}.${wanted.name}, which its host does not answer`);
             }
@@ -70,7 +73,7 @@ export async function link_root(appUrl, bytes, module, host, wasi, bind, wake) {
     };
     const shim = await app.link({ bytes, module, guest, imports, initialize, wake, wasi }, true);
     if (memory === null) guest.memory = guest.exports.memory;
-    return [guest.exports, shim];
+    return [guest.exports, shim, guest.realloc];
 }
 "#)]
 extern "C" {
@@ -983,6 +986,8 @@ impl Drop for Timer {
 /// it woke itself or panicked.
 struct Transport {
     memory: RefCell<Option<WebAssembly::Memory>>,
+    /// The root's `cabi_realloc`, by which it finds room for a frame.
+    realloc: RefCell<Option<Function>>,
     inbox: RefCell<VecDeque<Vec<u8>>>,
     outbox: RefCell<Vec<Vec<u8>>>,
     woken: Cell<bool>,
@@ -998,16 +1003,150 @@ struct Transport {
 }
 
 impl Transport {
-    /// `length` bytes of the root's memory at `pointer`.
-    fn read(&self, pointer: u32, length: u32) -> Vec<u8> {
-        let Some(memory) = &*self.memory.borrow() else {
-            return Vec::new();
+    /// Answers a call of the root's (be-wasm-guest-abi's WIT), or says what to throw into it.
+    fn answer(
+        &self,
+        call: impl FnOnce(&mut Called<'_>) -> Result<(), String>,
+    ) -> Result<(), JsValue> {
+        let mut called = Called {
+            transport: self,
+            bytes: self.bytes(),
+            handles: Handles::default(),
+            budget: Budget::default(),
+            owed: None,
         };
-        Uint8Array::new(&memory.buffer())
-            .subarray(pointer, pointer.saturating_add(length))
-            .to_vec()
+        let answered = call(&mut called).and_then(|()| match called.owed.take() {
+            Some(owed) => owed.pay(&mut called),
+            None => Ok(()),
+        });
+        answered.map_err(|trap| {
+            let error = js_sys::Error::new(&trap);
+            self.panicked.borrow_mut().get_or_insert(trap);
+            error.into()
+        })
+    }
+
+    /// The root's memory as it is now.
+    fn bytes(&self) -> Uint8Array {
+        match &*self.memory.borrow() {
+            Some(memory) => Uint8Array::new(&memory.buffer()),
+            None => Uint8Array::new_with_length(0),
+        }
     }
 }
+
+impl host::Host for &Transport {
+    fn send(&mut self, frame: Vec<u8>) {
+        self.outbox.borrow_mut().push(frame);
+    }
+
+    fn receive(&mut self) -> Option<Vec<u8>> {
+        self.inbox.borrow_mut().pop_front()
+    }
+
+    fn wake(&mut self) {
+        self.woken.set(true);
+        (self.wake)();
+    }
+
+    fn panic(&mut self, message: String) {
+        *self.panicked.borrow_mut() = Some(message);
+    }
+}
+
+/// The root while a call of its is answered. Its bytes are copied straight between its memory
+/// and this module's, never through the JS heap, which nothing could zero.
+struct Called<'a> {
+    transport: &'a Transport,
+    bytes: Uint8Array,
+    handles: Handles,
+    budget: Budget,
+    owed: Option<Owed>,
+}
+
+impl be_wasm_canonical::Memory for Called<'_> {
+    fn size(&mut self) -> u64 {
+        u64::from(self.bytes.length())
+    }
+
+    fn read(&mut self, at: u32, into: &mut [u8]) {
+        self.bytes
+            .subarray(at, at + into.len() as u32)
+            .copy_to(into);
+    }
+
+    fn write(&mut self, at: u32, bytes: &[u8]) {
+        self.bytes
+            .subarray(at, at + bytes.len() as u32)
+            .copy_from(bytes);
+    }
+}
+
+impl<'a> be_wasm_canonical::Guest for Called<'a> {
+    type Host = &'a Transport;
+
+    fn handles(&mut self) -> &mut Handles {
+        &mut self.handles
+    }
+
+    fn budget(&mut self) -> &mut Budget {
+        &mut self.budget
+    }
+
+    fn host<R>(
+        &mut self,
+        _: &'static str,
+        call: impl FnOnce(&mut Self::Host) -> R,
+    ) -> Result<R, String> {
+        let answer = call(&mut self.transport);
+        // One that panicked stops where it says so.
+        match &*self.transport.panicked.borrow() {
+            Some(message) => Err(message.clone()),
+            None => Ok(answer),
+        }
+    }
+
+    fn owe(&mut self, owed: Owed) {
+        self.owed = Some(owed);
+    }
+}
+
+impl be_wasm_canonical::Realloc for Called<'_> {
+    fn realloc(&mut self, align: u32, size: u32) -> Result<u32, String> {
+        let realloc = self.transport.realloc.borrow().clone();
+        let realloc = realloc.ok_or("the root exports no cabi_realloc")?;
+        let arguments = js_sys::Array::of4(&0.into(), &0.into(), &align.into(), &size.into());
+        let place = realloc
+            .apply(&JsValue::UNDEFINED, &arguments)
+            .map_err(|error| format!("the root trapped: {}", describe(&error)))?;
+        self.bytes = self.transport.bytes();
+        // An i32 that JavaScript reads as signed.
+        Ok(place.as_f64().unwrap_or_default() as i32 as u32)
+    }
+}
+
+/// `guest_calls`: what every guest calls its host by, as functions `transport` answers, and the
+/// closures they hold.
+macro_rules! guest_calls {
+    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal,
+        ($($argument:ident: $kind:ty),*);)*) => {
+        fn guest_calls(transport: &Rc<Transport>) -> (Object, Vec<Box<dyn std::any::Any>>) {
+            let calls = Object::new();
+            let mut closures: Vec<Box<dyn std::any::Any>> = Vec::new();
+            $({
+                let held = Rc::clone(transport);
+                let call = Closure::<dyn FnMut($($kind),*) -> Result<(), JsValue>>::new(
+                    move |$($argument: $kind),*| held.answer(|guest| $glue(guest, $($argument),*)),
+                );
+                let _ = Reflect::set(&calls, &$name.into(), call.as_ref());
+                closures.push(Box::new(call));
+            })*
+            (calls, closures)
+        }
+    };
+}
+
+be_wasm_guest_host::guest_imports!(guest_calls);
 
 /// The root's memory, as be-wasm-pure-wasi reads and writes it.
 struct PageMemory(WebAssembly::Memory);
@@ -1101,9 +1240,6 @@ struct PageGuest {
     stopped: bool,
 }
 
-/// The value the transport's `host_receive` answers when it has no frame.
-const NO_MESSAGE: i64 = -1;
-
 impl PageGuest {
     /// A linked root (`link_root`), with the app.js at `app_js` linking it.
     async fn link(
@@ -1142,7 +1278,7 @@ impl PageGuest {
         wake: Wake,
         seed: [u8; 32],
     ) -> Result<Self, String> {
-        let (transport, host, mut held) = Self::transport(wake, Some(seed));
+        let (transport, imports, mut held) = Self::transport(wake, Some(seed));
         let wasi = Object::new();
         let calls = wasi_calls(&transport);
         for (name, call) in &calls {
@@ -1158,7 +1294,7 @@ impl PageGuest {
             app_js,
             bytes,
             module,
-            &host,
+            &imports,
             &wasi,
             bind.as_ref().unchecked_ref(),
             woken.as_ref().unchecked_ref(),
@@ -1166,6 +1302,7 @@ impl PageGuest {
         .await
         .map_err(|error| format!("the root could not be linked: {}", describe(&error)))?;
         let linked: js_sys::Array = linked.unchecked_into();
+        *transport.realloc.borrow_mut() = linked.get(2).dyn_into().ok();
         if transport.memory.borrow().is_none() {
             call_shim(&linked.get(1), "stop", &[]);
             return Err("the root has no memory".to_owned());
@@ -1181,7 +1318,7 @@ impl PageGuest {
             _imports: held,
             stopped: false,
         };
-        if let Err(failure) = guest.call("app_start") {
+        if let Err(failure) = guest.call(program::START) {
             // The shim lets go of what the root bound to it, as for a root that stopped.
             guest.stopped = true;
             guest.stop();
@@ -1190,7 +1327,7 @@ impl PageGuest {
         Ok(guest)
     }
 
-    /// The root's transport, the `be3_host` imports answering it, and the closures they hold. A
+    /// The root's transport, the imports it answers, and the closures they hold. A
     /// linked root's WASI draws from `seed` and reads the page's clocks; a pure root's (none)
     /// from the zero seed, with no clocks.
     fn transport(
@@ -1199,6 +1336,7 @@ impl PageGuest {
     ) -> (Rc<Transport>, Object, Vec<Box<dyn std::any::Any>>) {
         let transport = Rc::new(Transport {
             memory: RefCell::new(None),
+            realloc: RefCell::new(None),
             inbox: RefCell::new(VecDeque::new()),
             outbox: RefCell::new(Vec::new()),
             woken: Cell::new(false),
@@ -1207,86 +1345,20 @@ impl PageGuest {
             wasi: RefCell::new(be_wasm_pure_wasi::Wasi::new(seed.unwrap_or([0; 32]))),
             clocks: seed.is_some(),
         });
-        let held = Rc::clone(&transport);
-        let send = Closure::<dyn FnMut(u32, u32)>::new(move |pointer, length| {
-            let frame = held.read(pointer, length);
-            held.outbox.borrow_mut().push(frame);
-        });
-        let held = Rc::clone(&transport);
-        let receive = Closure::<dyn FnMut(u32, u32) -> i64>::new(move |pointer: u32, capacity| {
-            let mut inbox = held.inbox.borrow_mut();
-            let Some(frame) = inbox.front() else {
-                return NO_MESSAGE;
-            };
-            let length = frame.len();
-            if length > capacity as usize {
-                return length as i64;
-            }
-            let mut copied = true;
-            if let Some(memory) = &*held.memory.borrow() {
-                let memory = Uint8Array::new(&memory.buffer());
-                if pointer as u64 + length as u64 <= memory.byte_length() as u64 {
-                    // Straight into the guest's memory, with no copy on the JS heap, which
-                    // nothing could zero.
-                    memory
-                        .subarray(pointer, pointer + length as u32)
-                        .copy_from(frame);
-                } else {
-                    copied = false;
-                }
-            }
-            // Copied into the guest, it lives on only there, and one that could not be is
-            // dropped: either way it is zeroed, as it may hold a secret.
-            if let Some(mut frame) = inbox.pop_front() {
-                be_wasm_ops::scrub(&mut frame);
-            }
-            if !copied {
-                // A root that names memory it does not have is refused, not the host panicked.
-                *held.panicked.borrow_mut() = Some(format!(
-                    "the root asked for a frame of {length} bytes at {pointer}, past its memory"
-                ));
-                return NO_MESSAGE;
-            }
-            length as i64
-        });
-        let held = Rc::clone(&transport);
-        let wake = Closure::<dyn FnMut()>::new(move || {
-            held.woken.set(true);
-            (held.wake)();
-        });
-        let held = Rc::clone(&transport);
-        let panic = Closure::<dyn FnMut(u32, u32)>::new(move |pointer, length| {
-            let message = String::from_utf8_lossy(&held.read(pointer, length)).into_owned();
-            *held.panicked.borrow_mut() = Some(message);
-        });
-        let host = Object::new();
-        for (name, function) in [
-            ("host_send", send.as_ref()),
-            ("host_receive", receive.as_ref()),
-            ("host_wake", wake.as_ref()),
-            ("host_panic", panic.as_ref()),
-        ] {
-            let _ = Reflect::set(&host, &name.into(), function);
-        }
-        let held: Vec<Box<dyn std::any::Any>> = vec![
-            Box::new(send),
-            Box::new(receive),
-            Box::new(wake),
-            Box::new(panic),
-        ];
-        (transport, host, held)
+        let (calls, held) = guest_calls(&transport);
+        let imports = Object::new();
+        let _ = Reflect::set(&imports, &host::MODULE.into(), &calls);
+        (transport, imports, held)
     }
 
     /// A pure root, instantiated as it is, answered a pure guest's WASI.
     async fn start(id: u64, module: &WebAssembly::Module, wake: Wake) -> Result<Self, String> {
-        let (transport, host, mut held) = Self::transport(wake, None);
+        let (transport, imports, mut held) = Self::transport(wake, None);
         let wasi = Object::new();
         let calls = wasi_calls(&transport);
         for (name, call) in &calls {
             let _ = Reflect::set(&wasi, &(*name).into(), call.as_ref());
         }
-        let imports = Object::new();
-        let _ = Reflect::set(&imports, &"be3_host".into(), &host);
         let _ = Reflect::set(&imports, &be_wasm_pure_wasi::MODULE.into(), &wasi);
         let instance = JsFuture::from(WebAssembly::instantiate_module(module, &imports))
             .await
@@ -1298,6 +1370,9 @@ impl PageGuest {
             .and_then(|memory| memory.dyn_into::<WebAssembly::Memory>().ok())
             .ok_or("the root exports no memory")?;
         *transport.memory.borrow_mut() = Some(memory);
+        *transport.realloc.borrow_mut() = Reflect::get(&exports, &"cabi_realloc".into())
+            .ok()
+            .and_then(|realloc| realloc.dyn_into().ok());
         held.push(Box::new(calls));
         let mut guest = Self {
             id,
@@ -1313,7 +1388,7 @@ impl PageGuest {
         } else if guest.has("__wasm_call_ctors") {
             guest.call("__wasm_call_ctors")?;
         }
-        guest.call("app_start")?;
+        guest.call(program::START)?;
         Ok(guest)
     }
 
@@ -1350,8 +1425,8 @@ impl PageGuest {
     }
 
     fn stop(&mut self) {
-        if !self.stopped && self.has("app_shutdown") {
-            let _ = self.call("app_shutdown");
+        if !self.stopped && self.has(program::SHUTDOWN) {
+            let _ = self.call(program::SHUTDOWN);
         }
         self.stopped = true;
         // The shim lets go of its device, canvases, memory and wake, and the page may link
@@ -1369,7 +1444,7 @@ impl Inline for PageGuest {
     }
 
     fn step(&mut self) -> Result<(), String> {
-        self.call("app_step")
+        self.call(program::STEP)
     }
 
     fn take_outbound(&mut self) -> Vec<Vec<u8>> {
@@ -1413,7 +1488,7 @@ fn pure(module: &WebAssembly::Module) -> bool {
             .and_then(|module| module.as_string());
         matches!(
             module.as_deref(),
-            Some("be3_host") | Some(be_wasm_pure_wasi::MODULE)
+            Some(host::MODULE) | Some(be_wasm_pure_wasi::MODULE)
         )
     })
 }

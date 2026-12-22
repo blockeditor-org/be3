@@ -17,11 +17,13 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -31,11 +33,13 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -45,11 +49,13 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -59,11 +65,13 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -73,11 +81,13 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -87,11 +97,13 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -101,11 +113,13 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],
@@ -115,11 +129,13 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
                 "//third-party/rust:bincode-1.3.3",
                 "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:rand_chacha-0.9.0",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:uuid-1.29.1",
+                "//third-party/rust:wit-bindgen-0.64.1",
             ],
             "examples": {},
             "features": [],

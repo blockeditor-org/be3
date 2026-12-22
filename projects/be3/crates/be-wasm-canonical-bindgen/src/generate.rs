@@ -104,6 +104,7 @@ pub(crate) fn generate(
             }
         });
     }
+    let exports = generator.exports()?;
     let lister = format_ident!("{}_imports", wit.world.to_snake_case());
     let dollar = Punct::new('$', Spacing::Alone);
     Ok(quote! {
@@ -120,6 +121,8 @@ pub(crate) fn generate(
         pub mod glue {
             #glue
         }
+
+        #exports
 
         #[macro_export]
         macro_rules! #lister {
@@ -826,36 +829,6 @@ impl<'a> Generator<'a> {
         })
     }
 
-    /// The type a parameter is to the host, and how one lifted as `name` is handed over.
-    fn parameter(&self, name: &Ident, ty: &Type) -> Generated<(TokenStream, TokenStream)> {
-        let lent = |ty: &Type| -> Generated<Option<TokenStream>> {
-            Ok(match self.target(ty) {
-                Type::String => Some(quote! { &str }),
-                Type::Id(id) => match &self.resolve.types[id].kind {
-                    TypeDefKind::List(ty) => {
-                        let ty = self.rust(ty)?;
-                        Some(quote! { &[#ty] })
-                    }
-                    _ => None,
-                },
-                _ => None,
-            })
-        };
-        if let Some(lent) = lent(ty)? {
-            return Ok((lent, quote! { &#name }));
-        }
-        if let Type::Id(id) = self.target(ty)
-            && let TypeDefKind::Option(inner) = &self.resolve.types[id].kind
-            && let Some(lent) = lent(inner)?
-        {
-            return Ok((
-                quote! { ::core::option::Option<#lent> },
-                quote! { #name.as_deref() },
-            ));
-        }
-        Ok((self.rust(ty)?, quote! { #name }))
-    }
-
     fn import(&self, id: &str, module: &Ident, function: &Function) -> Generated<Import> {
         let signature = self
             .resolve
@@ -886,13 +859,12 @@ impl<'a> Generator<'a> {
             }
             false => (From::Flat(0), TokenStream::new()),
         };
-        let (mut lifted, mut parameters, mut handed) = (tuple, Vec::new(), Vec::new());
+        let (mut lifted, mut parameters) = (tuple, Vec::new());
         for ((name, ty), from) in names.iter().zip(&types).zip(self.places(&types, from)?) {
             let value = self.lift(ty, from)?;
             lifted.extend(quote! { let #name = #value; });
-            let (ty, hand) = self.parameter(name, ty)?;
+            let ty = self.rust(ty)?;
             parameters.push(quote! { #name: #ty });
-            handed.push(hand);
         }
         let result = function.result.as_ref();
         let returned = result.map(|ty| self.rust(ty)).transpose()?;
@@ -927,7 +899,7 @@ impl<'a> Generator<'a> {
             #[allow(clippy::too_many_arguments)]
             fn #name(&mut self, #(#parameters),*) #arrow;
         };
-        let called = quote! { host.#name(#(#handed),*) };
+        let called = quote! { host.#name(#(#names),*) };
         Ok(self.assembled(Assembled {
             id,
             module,
@@ -941,6 +913,34 @@ impl<'a> Generator<'a> {
             called,
             lowered,
             owes,
+        }))
+    }
+
+    /// The core names of the functions the world's interfaces export, if any do.
+    fn exports(&self) -> Generated<Option<TokenStream>> {
+        let mut modules = Vec::new();
+        for item in self.resolve.worlds[self.world].exports.values() {
+            let WorldItem::Interface { id: interface, .. } = item else {
+                return Err("the world exports a function of its own".to_owned());
+            };
+            let id = self
+                .resolve
+                .id_of(*interface)
+                .ok_or("an interface has no name")?;
+            let module = self.module(*interface);
+            let functions = self.resolve.interfaces[*interface].functions.keys();
+            let names = functions.map(|function| {
+                let constant = format_ident!("{}", function.to_snake_case().to_uppercase());
+                let name = format!("{id}#{function}");
+                quote! { pub const #constant: &str = #name; }
+            });
+            modules.push(quote! { pub mod #module { #(#names)* } });
+        }
+        Ok((!modules.is_empty()).then(|| {
+            quote! {
+                /// What the guest exports each function of its own by.
+                pub mod exports { #(#modules)* }
+            }
         }))
     }
 

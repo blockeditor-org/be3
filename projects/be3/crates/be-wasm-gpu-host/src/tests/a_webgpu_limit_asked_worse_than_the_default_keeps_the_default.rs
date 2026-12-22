@@ -8,7 +8,11 @@ fn asking(gpu: &mut Gpu, limits: &[(&str, u64)]) -> Result<GpuDevice, RequestDev
     let adapter: Option<GpuAdapter> = settled(gpu, asked);
     let record = gpu.record_option_gpu_size64_new();
     for (name, value) in limits {
-        gpu.record_option_gpu_size64_add(RecordOptionGpuSize64(record.0), name, Some(*value));
+        gpu.record_option_gpu_size64_add(
+            RecordOptionGpuSize64(record.0),
+            (*name).to_owned(),
+            Some(*value),
+        );
     }
     let descriptor = GpuDeviceDescriptor {
         required_features: None,

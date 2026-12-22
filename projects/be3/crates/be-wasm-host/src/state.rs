@@ -1,13 +1,13 @@
 use std::{
+    collections::VecDeque,
+    marker::PhantomData,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use be_wasm_canonical::{Budget, Handles, Owed};
-use be_wasm_gpu_host::{
-    Gpu, Imports,
-    transport::{Transport, Transported},
-};
+use be_wasm_gpu_host::{Gpu, Imports};
+use be_wasm_guest_host::canonical::host;
 
 use crate::engine;
 use crate::interrupt::Interrupt;
@@ -165,10 +165,12 @@ pub struct State {
     /// The result a gpu call has yet to write into the guest, whose `realloc` it calls.
     pub(crate) owed: Option<Owed>,
     pub(crate) realloc: Option<v8::Global<v8::Function>>,
-    /// Whether the guest runs its `realloc`, during which it calls no gpu or transport import. The
-    /// rest (WASI, its wake and its panic) hold nothing of a call's and are answered.
+    /// Whether the guest runs its `realloc`, during which it calls no import but to say it
+    /// panicked, and WASI's, which hold nothing of a call's.
     pub(crate) reallocating: bool,
-    pub(crate) transport: Transport,
+    /// The frames the host has for the guest, and those it sent.
+    pub(crate) inbox: VecDeque<Vec<u8>>,
+    pub(crate) outbox: Vec<Vec<u8>>,
     pub(crate) interrupt: Arc<Interrupt>,
     pub(crate) wake: Arc<Wake>,
     pub(crate) wasi: Arc<crate::wasi::Wasi>,
@@ -233,7 +235,7 @@ impl State {
     }
 
     #[inline]
-    pub(crate) fn host<R>(
+    fn draw<R>(
         &mut self,
         function: &'static str,
         call: impl FnOnce(&mut Gpu) -> R,
@@ -288,23 +290,80 @@ pub(crate) unsafe fn state_of<'a>(data: v8::Local<v8::Value>) -> &'a mut State {
 
 const NO_MEMORY: &str = "the app has no memory to read from";
 
-pub(crate) struct Guest<'a> {
+/// What answers a guest's imports, reached through its State.
+pub(crate) trait Answers: Sized {
+    fn answer<R>(
+        state: &mut State,
+        function: &'static str,
+        call: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, String>;
+}
+
+impl Answers for Gpu {
+    #[inline]
+    fn answer<R>(
+        state: &mut State,
+        function: &'static str,
+        call: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, String> {
+        state.draw(function, call)
+    }
+}
+
+/// The imports every guest has.
+impl Answers for State {
+    fn answer<R>(
+        state: &mut State,
+        _: &'static str,
+        call: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, String> {
+        let answer = call(state);
+        // One that panicked stops where it says so.
+        match &state.panicked {
+            Some(message) => Err(message.clone()),
+            None => Ok(answer),
+        }
+    }
+}
+
+impl host::Host for State {
+    fn send(&mut self, frame: Vec<u8>) {
+        self.outbox.push(frame);
+    }
+
+    fn receive(&mut self) -> Option<Vec<u8>> {
+        self.inbox.pop_front()
+    }
+
+    fn wake(&mut self) {
+        self.wake.wake();
+    }
+
+    fn panic(&mut self, message: String) {
+        self.panicked = Some(message);
+    }
+}
+
+/// The guest a call came from, which `H` answers.
+pub(crate) struct Guest<'a, H> {
     state: &'a mut State,
     view: View,
     budget: Budget,
+    answers: PhantomData<H>,
 }
 
-impl<'a> Guest<'a> {
+impl<'a, H> Guest<'a, H> {
     pub(crate) fn new(state: &'a mut State, view: View) -> Self {
         Self {
             state,
             view,
             budget: Budget::default(),
+            answers: PhantomData,
         }
     }
 }
 
-impl be_wasm_canonical::Memory for Guest<'_> {
+impl<H> be_wasm_canonical::Memory for Guest<'_, H> {
     fn size(&mut self) -> u64 {
         self.view.size() as u64
     }
@@ -318,8 +377,8 @@ impl be_wasm_canonical::Memory for Guest<'_> {
     }
 }
 
-impl be_wasm_canonical::Guest for Guest<'_> {
-    type Host = Gpu;
+impl<H: Answers> be_wasm_canonical::Guest for Guest<'_, H> {
+    type Host = H;
 
     fn handles(&mut self) -> &mut Handles {
         &mut self.state.handles
@@ -333,18 +392,12 @@ impl be_wasm_canonical::Guest for Guest<'_> {
     fn host<R>(
         &mut self,
         function: &'static str,
-        call: impl FnOnce(&mut Gpu) -> R,
+        call: impl FnOnce(&mut H) -> R,
     ) -> Result<R, String> {
-        self.state.host(function, call)
+        H::answer(self.state, function, call)
     }
 
     fn owe(&mut self, owed: Owed) {
         self.state.owed = Some(owed);
-    }
-}
-
-impl Transported for Guest<'_> {
-    fn transport(&mut self) -> &mut Transport {
-        &mut self.state.transport
     }
 }

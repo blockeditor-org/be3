@@ -8,7 +8,7 @@ fn an_app_granted_no_timers_reads_its_hosts_clock() {
     let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
     pump.server.hold_clock(Some(start));
     let (instance, read) = pump.run(async {
-        let instance = guest::sandbox::Instance::new(capabilities(), app_config());
+        let instance = guest::Instance::new(capabilities(), app_config());
         instance.started().await.unwrap().expect("the guest starts");
         let read = reports(&instance, &["now"]).await;
         (instance, read)

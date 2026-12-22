@@ -17,7 +17,7 @@ fn a_present_names_the_one_before_it_and_what_it_changed() {
         width: 2,
         height: 16,
     };
-    gpu.present(context, Some(&[caret]));
+    gpu.present(context, Some(vec![caret]));
     let second = gpu.presented_surface(0).unwrap();
     assert_eq!(
         second.previous,
@@ -43,7 +43,7 @@ fn a_present_names_the_one_before_it_and_what_it_changed() {
     );
     let second = second.serial;
 
-    gpu.present(context, Some(&[caret]));
+    gpu.present(context, Some(vec![caret]));
     let third = gpu.presented_surface(0).unwrap();
     assert_eq!(
         third.generation, first.generation,
