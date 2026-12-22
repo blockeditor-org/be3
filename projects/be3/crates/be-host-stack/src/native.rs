@@ -39,6 +39,10 @@ impl Running {
     }
 }
 
+/// The worker thread's stack: 8 MiB, as a main thread's. `serve`'s future is a few hundred
+/// kilobytes in a debug build, and each frame it is handed through holds a copy.
+const WORKER_STACK: usize = 8 << 20;
+
 pub(super) fn spawn(
     start: Start,
     inbox: Inbox,
@@ -50,6 +54,7 @@ pub(super) fn spawn(
     let shell = be_host_base::shell::current();
     let worker = thread::Builder::new()
         .name("be-host-be".into())
+        .stack_size(WORKER_STACK)
         .spawn(move || {
             be_host_base::shell::enter(shell);
             for worker in previous {
