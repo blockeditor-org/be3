@@ -198,8 +198,7 @@ impl EditorWire {
             return;
         }
         if let Some(refused) = self.refusal(watching.interface) {
-            self.connection
-                .complete(started.op, Outcome::Err(refused));
+            self.connection.complete(started.op, Outcome::Err(refused));
             return;
         }
         let mut watch = Watch::default();
@@ -223,9 +222,7 @@ impl EditorWire {
         };
         match refused {
             None => heard.push(EditorHeard::Published(started)),
-            Some(refused) => self
-                .connection
-                .complete(started.op, Outcome::Err(refused)),
+            Some(refused) => self.connection.complete(started.op, Outcome::Err(refused)),
         }
     }
 
@@ -393,9 +390,7 @@ impl EditorWire {
 
     /// Whether the editor holds a published watch open that `open` opens.
     pub fn watching_published(&self, open: MethodId) -> bool {
-        self.published
-            .values()
-            .any(|(watched, _)| *watched == open)
+        self.published.values().any(|(watched, _)| *watched == open)
     }
 
     /// Takes a frame the app sent under the editor's grant. The app protocol's interfaces carry

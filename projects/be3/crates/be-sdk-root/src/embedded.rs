@@ -2392,10 +2392,9 @@ impl State {
         self.run.screens.clone_from(&screens);
         // The screens a Running Apps panel lists changed.
         apps_changed();
-        let send = self.run.queue([
-            AppCall::Screens(screens),
-            AppCall::Configure(serial),
-        ]);
+        let send = self
+            .run
+            .queue([AppCall::Screens(screens), AppCall::Configure(serial)]);
         self.run.pacing.need();
         self.wire.send(send);
         self.flush();
