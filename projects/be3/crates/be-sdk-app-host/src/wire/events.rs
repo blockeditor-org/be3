@@ -71,19 +71,22 @@ impl Events {
         });
     }
 
-    /// The editor asks for what happened next: what it was asked before and did not answer.
+    /// The editor asks for what happened next: what it was asked before and did not answer, unless
+    /// it takes the same ask again now, whose answer stands for both.
     pub(super) fn next(
         &mut self,
         connection: &mut Connection,
         reply: Reply<Vec<EditorEvent>, wire::Schema>,
     ) -> Option<Ask> {
         self.watch.next(connection, reply);
-        std::mem::replace(&mut self.taken, self.held.take())
+        let asked = self.held.take();
+        std::mem::replace(&mut self.taken, asked).filter(|left| asked != Some(*left))
     }
 
-    /// The editor answers `ask`: false when it was not asked it, or answered already.
+    /// The editor answers `ask`: false when it was not asked it, answered already, or was asked
+    /// again since (an artifact's settings changed as it was made), whose answer is still to come.
     pub(super) fn answered(&mut self, ask: Ask) -> bool {
-        self.taken.take_if(|taken| *taken == ask).is_some()
+        self.taken.take_if(|taken| *taken == ask).is_some() && self.held != Some(ask)
     }
 
     /// Its editor reads it no more: what it was asked and did not answer.

@@ -9,6 +9,7 @@ mod a_call_the_app_does_not_wait_on_is_answered_with_the_next_frame_sent;
 mod a_frame_sent_to_a_replica_is_answered_once_the_host_takes_it_in;
 mod a_replica_relay_waits_for_the_editors_credit_and_drops_nothing;
 mod a_watch_of_an_extension_the_manifest_does_not_grant_is_denied;
+mod an_artifact_asked_for_again_as_it_is_made_is_answered_once;
 mod an_editor_a_roots_host_opened_is_served_by_the_host_through_the_root;
 mod an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked;
 mod an_editor_that_goes_on_without_answering_refused;
@@ -112,6 +113,17 @@ impl Editing {
         let editor = self.editor;
         self.guest.enter(|| {
             let answered = with_parent(editor, || shell::creation_committed(INSTANCE, created));
+            spawn(async move {
+                answered.await.expect("the host takes every answer");
+            });
+        });
+        self.answers()
+    }
+
+    fn regenerates(&mut self, outcome: Result<(), be_sdk_api::Failure>) -> Vec<EditorAnswer> {
+        let editor = self.editor;
+        self.guest.enter(|| {
+            let answered = with_parent(editor, || shell::artifact_regenerated(INSTANCE, outcome));
             spawn(async move {
                 answered.await.expect("the host takes every answer");
             });
