@@ -1,31 +1,25 @@
 use std::cell::RefCell;
 use std::error::Error;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use be_lib_window_system::app::SafeArea;
-use be_lib_window_system::app::{Setup, Waker};
+use be_lib_dmabuf::{DEVICE_EXTENSIONS, adapter_for};
+use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
+use be_lib_ui_types::input::TouchpadGesture;
+use be_lib_ui_types::window::{WindowPlacement, WindowReport};
+use be_lib_ui_types::{
+    Input, Keystroke, Motion, Pen, PenPhase, PointerButton, PreferenceLayer, ScrollDelta,
+    ThemeKind, TouchId, TouchPhase, WindowId,
+};
+use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::platform::{PlatformHandle, Surface};
+use be_lib_window_system::display::{Display, Displays};
+use be_lib_window_system::event::Event;
+use be_lib_window_system::platform::{Lost, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowState;
-use beui::{
-    Keystroke, Pen, PenPhase, PointerButton, Pos2, ScrollDelta, TouchId, TouchPhase,
-    TouchpadGesture, vec2,
-};
-use beui_runner::Incoming;
-use beui_runner::Launch;
-use beui_runner::Runner;
-use beui_runner::renderer::Loaded;
-use beui_types::{Motion, PreferenceLayer, ThemeKind};
-use beui_types::{WindowId, WindowPlacement, WindowReport};
-use smithay::backend::allocator::gbm::GbmDevice;
-use smithay::backend::drm::{
-    DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode, NodeType,
-};
+use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime};
 use smithay::backend::input::Event as _;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, GestureBeginEvent, GestureEndEvent,
@@ -37,46 +31,45 @@ use smithay::backend::input::{
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session as _};
-use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
+use smithay::backend::udev::{UdevBackend, UdevEvent};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::ping::make_ping;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{
     EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken,
 };
-use smithay::reexports::drm;
-use smithay::reexports::drm::control::Device as ControlDevice;
 use smithay::reexports::drm::control::{connector, crtc};
 use smithay::reexports::input::{Device as Libdevice, DeviceCapability, Libinput};
-use smithay::reexports::rustix::fs::OFlags;
 use smithay::utils::{Clock, DeviceFd, Monotonic};
-
-use be_lib_dmabuf::{DEVICE_EXTENSIONS, Vulkan, adapter_for};
 
 use crate::cursors::Handed;
 use crate::display::{DisplayConfig, DisplayControl, DisplayUse};
 use crate::epaper::{Change, Epaper, Panel};
 use crate::escape::{Escape, FINGERS as ESCAPE_FINGERS, HOLD as ESCAPE_HOLD};
-use crate::flips::{Flip, Flips};
+use crate::flips::Flip;
 use crate::gpu::{Gpu, SoftwareCursor};
+use crate::hardware::{Card, Hardware, open_display};
 use crate::input::{
     InputConfig, InputControl, InputDevice, PointerDevice, PointerSettings, PointerSpeed, Pointing,
     RawInput, SharedFilter,
 };
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
-use crate::output::{Buffers, Output, connected, wait_for};
+use crate::output::{Output, wait_for};
 use crate::outputs::{Outputs, Pictures};
 use crate::pacing::{Lane, Pacer, Wait};
 use crate::plan::plan;
 use crate::pointing::{self, Kind, Pointer, Target};
 use crate::problems::Problems;
-use crate::recovery::{Card, Recovery};
 use crate::rotation::Turn;
 use crate::screen::FORMAT;
 use crate::screen_input::ScreenInput;
-use crate::wake::{Held, Input, WakeGate};
-use be_lib_window_system::display::{Display, Displays};
+use crate::screenshot::Screenshots;
+use crate::wake::{self, Held, WakeGate};
+
+mod recovery;
+
+use recovery::Failing;
 
 const KEY_A: u32 = 30;
 const LONGEST_WAIT: Duration = Duration::from_secs(3600);
@@ -85,53 +78,47 @@ const DARKEN_RETRY: Duration = Duration::from_secs(1);
 
 pub struct Loop(pub LoopHandle<'static, Session>);
 
+/// The program on the displays and input devices. Its fields drop in this order: the program
+/// while everything it drew with is there, and the hardware once nothing shows on it.
 pub struct Session {
-    seat: LibSeatSession,
-    recovery: Recovery<connector::Handle>,
+    app: Box<dyn App>,
+    seat: Seat,
+    outputs: Rc<RefCell<Outputs>>,
+    pointing: Vec<Pointed>,
+    devices: Vec<Libdevice>,
+    panel: Option<Panel>,
+    hardware: Box<dyn Hardware>,
+    /// Whether the seat is the session's: another terminal has the displays while it is not.
+    active: bool,
+    /// The displays that failed to show a frame since one last did (`recovery.rs`).
+    failing: Vec<(connector::Handle, Failing)>,
     built: u64,
     handle: LoopHandle<'static, Session>,
     signal: LoopSignal,
-    drm: DrmDevice,
-    buffers: Buffers,
-    epaper: Option<(Panel, Epaper)>,
     escape: Escape,
     escape_timer: Option<RegistrationToken>,
-    node: u64,
-    libinput: Libinput,
-    devices: Vec<Libdevice>,
-    pointing: Vec<Pointed>,
     input: InputConfig,
-    control: InputControl,
-    display_control: DisplayControl,
     display_config: DisplayConfig,
     config_pending: bool,
     rearranged: bool,
     blanked: bool,
     gate: WakeGate,
-    runner: Runner,
-    platform: Seat,
-    outputs: Rc<RefCell<Outputs>>,
-    displays: Displays,
-    screen_input: ScreenInput,
     /// The window with the keyboard, once a display shows.
     focused: Option<WindowId>,
     /// Whether the program's last frame has something to draw.
     unpresented: bool,
     forced_scale: Option<f32>,
-    zoom: f32,
     pacer: Pacer,
     clock: Clock<Monotonic>,
     sampled: Option<Instant>,
-    flips: Flips,
     keyboard: Keyboard,
     repeat: Option<(u32, RegistrationToken)>,
     filter_timer: Option<(Duration, RegistrationToken)>,
     wakeup: Option<(Duration, RegistrationToken)>,
     darken_retry: Option<RegistrationToken>,
-    lost: beui_host::native::Lost,
+    lost: Lost,
     /// Whether the session already began ending for the GPU's loss.
     ending: bool,
-    problems: Problems,
     /// Fingers are on a trackpad, scrolling: libinput has sent a finger
     /// scroll and not yet the zero that ends it.
     fingers_scrolling: bool,
@@ -144,10 +131,21 @@ struct Pointed {
     target: Target,
 }
 
+/// What the program asks of its session, and what the session offers it (`provide`).
 struct Seat {
     outputs: Rc<RefCell<Outputs>>,
     clipboard: Option<Clip>,
     locked: bool,
+    waker: Waker,
+    handle: LoopHandle<'static, Session>,
+    displays: Displays,
+    screenshots: Screenshots,
+    cursor: SoftwareCursor,
+    screen_input: ScreenInput,
+    input: InputControl,
+    display: DisplayControl,
+    problems: Problems,
+    epaper: Option<Epaper>,
 }
 
 impl PlatformHandle for Seat {
@@ -166,8 +164,16 @@ impl PlatformHandle for Seat {
         false
     }
 
+    fn waker(&self) -> Option<Waker> {
+        Some(self.waker.clone())
+    }
+
     fn surface(&self, window: WindowId) -> Option<Surface> {
-        let (width, height) = self.window_size(window)?;
+        let (width, height) = match window.is_main() {
+            // It has a size once a display shows it.
+            true => self.window_size(window).unwrap_or_default(),
+            false => self.window_size(window)?,
+        };
         Some(Surface::Pictured {
             window,
             width,
@@ -183,9 +189,24 @@ impl PlatformHandle for Seat {
     fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
         self.locked = window.requests.pointer_locked;
     }
+
+    fn provide(&self, setup: &mut Setup) {
+        setup.provide(self.displays.clone());
+        setup.provide(self.screenshots.clone());
+        setup.provide(self.cursor.clone());
+        setup.provide(self.screen_input.clone());
+        setup.provide(Loop(self.handle.clone()));
+        setup.provide(self.input.clone());
+        setup.provide(self.display.clone());
+        setup.provide(self.problems.clone());
+        setup.provide(self.outputs.borrow().flips.clone());
+        if let Some(epaper) = &self.epaper {
+            setup.provide(epaper.clone());
+        }
+    }
 }
 
-pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn Error>> {
+pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn Error>> {
     let mut event_loop: EventLoop<'static, Session> = EventLoop::try_new()?;
     let handle = event_loop.handle();
     let (mut seat, notifier) =
@@ -200,11 +221,18 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     handle.insert_source(drm_events, |event, metadata, session| match event {
         DrmEvent::VBlank(crtc) => session.flipped(crtc, metadata.as_ref()),
         DrmEvent::Error(error) => session
+            .seat
             .problems
             .report(format!("The display device failed: {error}")),
     })?;
     let udev = UdevBackend::new(&name)?;
-    handle.insert_source(udev, |event, _, session| session.udev(event))?;
+    handle.insert_source(udev, move |event, _, session| {
+        if let UdevEvent::Changed { device_id } = event
+            && device_id == node
+        {
+            session.replugged();
+        }
+    })?;
     let mut libinput = Libinput::new_with_udev(LibinputSessionInterface::from(seat.clone()));
     libinput
         .udev_assign_seat(&name)
@@ -213,12 +241,6 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
         LibinputInputBackend::new(libinput.clone()),
         |event, _, session| session.input(event),
     )?;
-    let (ping, pinged) = make_ping()?;
-    handle.insert_source(pinged, |_, _, session| session.pacer.ask())?;
-    let waker = Waker::new(move || ping.ping());
-    let control = InputControl::new(waker.clone());
-    let display_control = DisplayControl::new(waker.clone());
-
     let adapter = adapter_for(node).ok_or("no Vulkan device was found")?;
     let pictures = Rc::<RefCell<Pictures>>::default();
     let drew = Rc::clone(&pictures);
@@ -226,127 +248,22 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
         drew.borrow_mut().drew(window, texture, changed);
     });
     let opened = opens.open(adapter, &DEVICE_EXTENSIONS, FORMAT, drew)?;
-    let lost = opened.lost;
-    let gpu = Rc::new(Gpu::new(opened.device, opened.queue, FORMAT));
-    let buffers = buffers(fd, node, &gpu)?;
-    let forced_scale = scale();
-    let cursor = SoftwareCursor::default();
-    let outputs = Rc::new(RefCell::new(Outputs::new(gpu, cursor.clone(), pictures)));
-    let mut runner = Runner::new(launch);
-    let displays = Displays::default();
-    let screenshots = crate::Screenshots::default();
-    let pictured = Rc::downgrade(&outputs);
-    screenshots.take_with(move || pictured.upgrade()?.try_borrow().ok()?.screenshot());
-    let mut setup = Setup::new(waker.clone());
-    setup.provide(displays.clone());
-    setup.provide(screenshots);
-    // A layer that shows the program's windows itself (Space) draws their cursor too.
-    if !runner.context().windows().opens_windows() {
-        setup.provide(cursor);
-    }
-    let screen_input = ScreenInput::default();
-    setup.provide(screen_input.clone());
-    setup.provide(Loop(handle.clone()));
-    setup.provide(control.clone());
-    setup.provide(display_control.clone());
-    let problems = Problems::default();
-    setup.provide(problems.clone());
-    let epaper = panel.map(|mut panel| {
-        panel.take_over();
-        let control = Epaper::new(waker.clone());
-        setup.provide(control.clone());
-        (panel, control)
-    });
-    let flips = outputs.borrow().flips.clone();
-    setup.provide(flips.clone());
-    runner.start(
-        Loaded {
-            renderer: opened.renderer,
-            fonts: None,
-        },
-        setup,
+    let gpu = Gpu::new(opened.device, opened.queue, FORMAT);
+    let hardware = Box::new(Card::new(seat, drm, libinput, &gpu)?);
+    let mut session = Session::new(
+        &event_loop,
+        app,
+        hardware,
+        panel,
+        gpu,
+        opened.lost,
+        pictures,
     )?;
-    runner.windows()[0].reports.fullscreen(true);
-    runner.windows()[0]
-        .reports
-        .scaled(forced_scale.unwrap_or(1.0));
-    if epaper.is_some() {
-        runner.windows()[0]
-            .reports
-            .system_preferences(PreferenceLayer {
-                theme: Some(ThemeKind::EPaper),
-                motion: Some(Motion::Instant),
-                canvas_touch: None,
-            });
-    }
-    let input = InputConfig::default();
-    let platform = Seat {
-        outputs: Rc::clone(&outputs),
-        clipboard: None,
-        locked: false,
-    };
-    let mut session = Session {
-        seat,
-        recovery: Recovery::default(),
-        built: 0,
-        handle: handle.clone(),
-        signal: event_loop.get_signal(),
-        drm,
-        buffers,
-        epaper,
-        escape: Escape::default(),
-        escape_timer: None,
-        node,
-        libinput,
-        devices: Vec::new(),
-        pointing: Vec::new(),
-        keyboard: Keyboard::new(&input).ok_or("the keymap could not be compiled")?,
-        input,
-        control,
-        display_control,
-        display_config: DisplayConfig::default(),
-        config_pending: false,
-        rearranged: false,
-        blanked: false,
-        gate: WakeGate::default(),
-        runner,
-        platform,
-        outputs,
-        displays,
-        screen_input,
-        focused: None,
-        unpresented: false,
-        forced_scale,
-        zoom: 1.0,
-        pacer: Pacer::default(),
-        clock: Clock::new(),
-        sampled: None,
-        flips,
-        repeat: None,
-        filter_timer: None,
-        wakeup: None,
-        darken_retry: None,
-        lost,
-        ending: false,
-        problems,
-        fingers_scrolling: false,
-    };
-    if let Some(config) = session.display_control.take() {
-        session.display_config = config;
-    }
-    session.scan();
-    if session.outputs.borrow().outputs.is_empty() {
-        return Err("no display is connected".into());
-    }
-    {
-        let mut outputs = session.outputs.borrow_mut();
-        outputs.pointer = outputs.outputs[0].screen.rect.center();
-    }
-    session.pacer.ask();
     let ran = catch_unwind(AssertUnwindSafe(|| {
         event_loop.run(None, &mut session, Session::idle)
     }));
-    let finished = session.end();
+    let finished = session.app.outcome();
+    drop(session);
     drop(event_loop);
     match ran {
         Ok(ran) => ran?,
@@ -358,87 +275,7 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
             .into());
         }
     }
-    finished
-}
-
-fn open_display(seat: &mut LibSeatSession, name: &str) -> Result<OwnedFd, String> {
-    let mut paths: Vec<PathBuf> = primary_gpu(name).ok().flatten().into_iter().collect();
-    for path in all_gpus(name).unwrap_or_default() {
-        if !paths.contains(&path) {
-            paths.push(path);
-        }
-    }
-    if paths.is_empty() {
-        return Err("no GPU was found on this seat".to_owned());
-    }
-    let mut failures = Vec::new();
-    for path in paths {
-        let fd = match seat.open(
-            &path,
-            OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
-        ) {
-            Ok(fd) => fd,
-            Err(error) => {
-                failures.push(format!("{} could not be opened: {error:?}", path.display()));
-                continue;
-            }
-        };
-        match Probe(fd.as_fd()).resource_handles() {
-            Ok(resources) if !resources.connectors().is_empty() => return Ok(fd),
-            Ok(_) => failures.push(format!("{} has no connectors", path.display())),
-            Err(error) => {
-                failures.push(format!("{} cannot drive displays: {error}", path.display()))
-            }
-        }
-        let _ = seat.close(fd);
-    }
-    Err(format!(
-        "no device on this seat can drive a display: {}",
-        failures.join("; ")
-    ))
-}
-
-struct Probe<'a>(BorrowedFd<'a>);
-
-impl AsFd for Probe<'_> {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0
-    }
-}
-
-impl drm::Device for Probe<'_> {}
-
-impl ControlDevice for Probe<'_> {}
-
-fn buffers(display: DrmDeviceFd, node: u64, gpu: &Gpu) -> Result<Buffers, Box<dyn Error>> {
-    let render = gpu.vulkan().and_then(Vulkan::render_node);
-    let own = DrmNode::from_dev_id(node)
-        .ok()
-        .and_then(|node| node.node_with_type(NodeType::Render))
-        .and_then(Result::ok)
-        .map(|node| node.dev_id());
-    let Some(render) = render.filter(|render| own != Some(*render)) else {
-        return Ok(Buffers {
-            gbm: GbmDevice::new(display)?,
-            imported: false,
-        });
-    };
-    let path = DrmNode::from_dev_id(render)?
-        .dev_path()
-        .ok_or("the GPU's render node has no path")?;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&path)
-        .map_err(|error| format!("{} could not be opened: {error}", path.display()))?;
-    eprintln!(
-        "beui: the display device cannot draw, so {} draws for it",
-        path.display()
-    );
-    Ok(Buffers {
-        gbm: GbmDevice::new(DrmDeviceFd::new(DeviceFd::from(OwnedFd::from(file))))?,
-        imported: true,
-    })
+    Ok(finished?)
 }
 
 fn scale() -> Option<f32> {
@@ -449,60 +286,126 @@ fn scale() -> Option<f32> {
 }
 
 impl Session {
-    fn end(self) -> Result<(), Box<dyn Error>> {
-        let Session {
-            runner,
-            platform,
+    /// Starts `app` on the displays `hardware` has plugged in, drawn with `gpu`, which `lost`
+    /// says the loss of, from the pictures of its windows `pictures` holds.
+    fn new(
+        event_loop: &EventLoop<'static, Self>,
+        mut app: Box<dyn App>,
+        hardware: Box<dyn Hardware>,
+        mut panel: Option<Panel>,
+        gpu: Gpu,
+        lost: Lost,
+        pictures: Rc<RefCell<Pictures>>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let handle = event_loop.handle();
+        let (ping, pinged) = make_ping()?;
+        handle.insert_source(pinged, |_, _, session| session.pacer.ask())?;
+        let waker = Waker::new(move || ping.ping());
+        let cursor = SoftwareCursor::default();
+        let outputs = Outputs::new(Rc::new(gpu), cursor.clone(), pictures);
+        let outputs = Rc::new(RefCell::new(outputs));
+        let screenshots = Screenshots::default();
+        let pictured = Rc::downgrade(&outputs);
+        screenshots.take_with(move || pictured.upgrade()?.try_borrow().ok()?.screenshot());
+        if let Some(panel) = &mut panel {
+            panel.take_over();
+        }
+        let mut seat = Seat {
+            outputs: Rc::clone(&outputs),
+            clipboard: None,
+            locked: false,
+            handle: handle.clone(),
+            displays: Displays::default(),
+            screenshots,
+            cursor,
+            screen_input: ScreenInput::default(),
+            input: InputControl::new(waker.clone()),
+            display: DisplayControl::new(waker.clone()),
+            problems: Problems::default(),
+            epaper: panel.is_some().then(|| Epaper::new(waker.clone())),
+            waker,
+        };
+        app.resumed(&mut seat)?;
+        let reports = &app.windows()[0].reports;
+        reports.fullscreen(true);
+        if panel.is_some() {
+            reports.system_preferences(PreferenceLayer {
+                theme: Some(ThemeKind::EPaper),
+                motion: Some(Motion::Instant),
+                canvas_touch: None,
+            });
+        }
+        let input = InputConfig::default();
+        let mut session = Self {
+            app,
             outputs,
-            devices,
-            pointing,
-            libinput,
-            buffers,
-            epaper,
-            drm,
-            ..
-        } = self;
-        let finished = runner.finish();
-        drop(platform);
-        drop(outputs);
-        drop(pointing);
-        drop(devices);
-        libinput.suspend();
-        drop(libinput);
-        drop(buffers);
-        drop(epaper);
-        drop(drm);
-        finished
+            pointing: Vec::new(),
+            devices: Vec::new(),
+            panel,
+            hardware,
+            active: true,
+            failing: Vec::new(),
+            built: 0,
+            handle,
+            signal: event_loop.get_signal(),
+            escape: Escape::default(),
+            escape_timer: None,
+            keyboard: Keyboard::new(&input).ok_or("the keymap could not be compiled")?,
+            input,
+            display_config: seat.display.take().unwrap_or_default(),
+            seat,
+            config_pending: false,
+            rearranged: false,
+            blanked: false,
+            gate: WakeGate::default(),
+            focused: None,
+            unpresented: false,
+            forced_scale: scale(),
+            pacer: Pacer::default(),
+            clock: Clock::new(),
+            sampled: None,
+            repeat: None,
+            filter_timer: None,
+            wakeup: None,
+            darken_retry: None,
+            lost,
+            ending: false,
+            fingers_scrolling: false,
+        };
+        session.scan();
+        {
+            let mut outputs = session.outputs.borrow_mut();
+            let first = outputs.outputs.first().ok_or("no display is connected")?;
+            outputs.pointer = first.screen.rect.center();
+        }
+        Ok(session)
     }
 
     fn idle(&mut self) {
         if self.lost.is_lost() && !self.ending {
             self.ending = true;
-            self.recover();
+            eprintln!("beui: the GPU was lost, so the session ends");
+            self.signal.stop();
         }
-        if let Some(config) = self.control.take() {
+        if let Some(config) = self.seat.input.take() {
             self.configure(config);
         }
         self.drain_filter();
-        if let Some(config) = self.display_control.take() {
+        if let Some(config) = self.seat.display.take() {
             self.rearranged |= !config.same_arrangement(&self.display_config);
             self.display_config = config;
             self.config_pending = true;
         }
-        let refresh = self
-            .epaper
-            .as_ref()
-            .is_some_and(|(_, control)| control.take_refresh());
-        if !self.recovery.active() {
-            return;
+        let refresh = self.seat.epaper.as_ref().is_some_and(Epaper::take_refresh);
+        if self.active {
+            if refresh && let Some(panel) = &self.panel {
+                panel.refresh();
+            }
+            if self.config_pending {
+                self.apply_config();
+            }
         }
-        if refresh && let Some((panel, _)) = &self.epaper {
-            panel.refresh();
-        }
-        if self.config_pending {
-            self.apply_config();
-        }
-        if self.runner.has_events() {
+        if self.app.has_events() {
             self.pacer.ask();
         }
         self.pace_epaper();
@@ -510,28 +413,30 @@ impl Session {
             self.update();
             self.pace_epaper();
         }
-        if let Some(blanked) = self.display_control.take_blanked() {
+        if let Some(blanked) = self.seat.display.take_blanked() {
             self.set_blanked(blanked);
         }
-        self.present();
-        self.darken();
-        self.watch_fences();
-        self.check_failures();
+        if self.active {
+            self.present();
+            self.darken();
+            self.watch_fences();
+            self.check_failures();
+        }
         self.schedule();
     }
 
-    /// Whether no display shows the program: the screens are off, or none is plugged in. It runs
-    /// on, once a second, so that the session can lock, and what it last drew is drawn before a
+    /// Whether no display shows the program: the screens are off, none is plugged in, or another
+    /// terminal has them. It runs on, once a second, so that the session can lock, and what it last drew is drawn before a
     /// display shows it again.
     fn unseen(&self) -> bool {
-        self.blanked || self.outputs.borrow().desktops().next().is_none()
+        self.blanked || !self.active || self.outputs.borrow().desktops().next().is_none()
     }
 
     /// Draws what the program's last frame changed of its windows, unless none is seen, and shows
     /// their pictures on the displays free to show one.
     fn present(&mut self) {
         if !self.unseen() && std::mem::take(&mut self.unpresented) {
-            self.runner.present();
+            self.app.present();
         }
         let mut outputs = self.outputs.borrow_mut();
         outputs.show();
@@ -544,7 +449,7 @@ impl Session {
 
     fn pace_epaper(&mut self) {
         let now = self.now();
-        let Some((panel, _)) = &mut self.epaper else {
+        let Some(panel) = self.panel.as_mut().filter(|_| self.active) else {
             return;
         };
         let Some(change) = panel.pace.step(now) else {
@@ -569,25 +474,6 @@ impl Session {
             .iter()
             .filter_map(Output::lane)
             .collect()
-    }
-
-    fn with_recovery(&mut self, step: impl FnOnce(&mut Recovery<connector::Handle>, &mut Self)) {
-        let mut recovery = std::mem::take(&mut self.recovery);
-        step(&mut recovery, self);
-        self.recovery = recovery;
-    }
-
-    fn check_failures(&mut self) {
-        let failures: Vec<_> = self
-            .outputs
-            .borrow_mut()
-            .outputs
-            .iter_mut()
-            .filter_map(|output| Some((output.connector, output.take_failure()?)))
-            .collect();
-        for (connector, problem) in failures {
-            self.with_recovery(|recovery, session| recovery.failed(session, connector, problem));
-        }
     }
 
     fn apply_config(&mut self) {
@@ -619,8 +505,11 @@ impl Session {
         }
         self.blanked = blanked;
         self.gate.set_blanked(blanked);
-        for output in &mut self.outputs.borrow_mut().outputs {
-            output.set_blanked(blanked);
+        // Another terminal has the displays: they are set up again once it gives them back.
+        if self.active {
+            for output in &mut self.outputs.borrow_mut().outputs {
+                output.set_blanked(blanked);
+            }
         }
         self.pacer.ask();
     }
@@ -653,7 +542,7 @@ impl Session {
             .iter_mut()
             .filter_map(|output| {
                 let (generation, frame, fence) = output.take_fence()?;
-                Some((output.crtc, generation, frame, fence))
+                Some((output.crtc(), generation, frame, fence))
             })
             .collect();
         for (crtc, generation, frame, fence) in fences {
@@ -683,7 +572,7 @@ impl Session {
         if let Some(output) = displays
             .outputs
             .iter_mut()
-            .find(|output| output.crtc == crtc)
+            .find(|output| output.crtc() == crtc)
         {
             output.drawn(generation, frame);
         }
@@ -697,10 +586,10 @@ impl Session {
             .iter()
             .map(Output::monitor)
             .collect();
-        self.display_control.set_monitors(monitors);
+        self.seat.display.set_monitors(monitors);
     }
 
-    fn rects(&self) -> Vec<beui::Rect> {
+    fn rects(&self) -> Vec<Rect> {
         self.outputs.borrow().rects()
     }
 
@@ -709,18 +598,17 @@ impl Session {
         for output in &mut self.outputs.borrow_mut().outputs {
             output.framed();
         }
-        let Some(frame) = self.runner.frame(&mut self.platform, SafeArea::default()) else {
+        let Some(frame) = self.app.frame(&mut self.seat, SafeArea::default()) else {
             self.pacer.ran(now, false, None);
-            if self.runner.exited() {
+            if self.app.exited() {
                 self.signal.stop();
             }
             return;
         };
         self.match_windows();
-        self.follow_zoom();
         self.unpresented |= frame.pending;
         let pending = self.follow_cursor() || frame.pending;
-        if let Some((panel, _)) = &mut self.epaper {
+        if let Some(panel) = &mut self.panel {
             panel.pace.animating(frame.animating);
             if pending {
                 panel.pace.drew(now);
@@ -748,10 +636,12 @@ impl Session {
             Wait::Now => Some(now),
             Wait::Until(at) => Some(at),
         };
+        // Away, the panel is paced again only once it is taken back.
         let settles = self
-            .epaper
+            .panel
             .as_ref()
-            .and_then(|(panel, _)| panel.pace.settles_at())
+            .filter(|_| self.active)
+            .and_then(|panel| panel.pace.settles_at())
             .map(|at| at.max(now));
         let at = paced.into_iter().chain(settles).min();
         if self.wakeup.as_ref().map(|(held, _)| *held) == at && at != Some(now) {
@@ -782,14 +672,18 @@ impl Session {
             .borrow_mut()
             .outputs
             .iter_mut()
-            .find(|output| output.crtc == crtc)
+            .find(|output| output.crtc() == crtc)
             .and_then(|output| {
-                output
-                    .flipped()
-                    .then(|| (output.connector, output.id().to_owned(), output.refresh()))
+                output.flipped().then(|| {
+                    (
+                        output.plugged.connector,
+                        output.id().to_owned(),
+                        output.refresh(),
+                    )
+                })
             });
         if let Some((connector, screen, refresh)) = shown {
-            self.recovery.shown(connector);
+            self.failing.retain(|(known, _)| *known != connector);
             let (time, hardware_clock) = match metadata.map(|metadata| metadata.time) {
                 Some(DrmEventTime::Monotonic(time)) => (time, true),
                 _ => (self.now(), false),
@@ -801,7 +695,7 @@ impl Session {
                 sequence: metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
                 hardware_clock,
             };
-            if self.flips.shown(flip) {
+            if self.outputs.borrow().flips.shown(flip) {
                 self.pacer.ask();
             }
         }
@@ -809,31 +703,28 @@ impl Session {
     }
 
     fn scan(&mut self) {
-        let connectors = connected(&self.drm);
+        let plugged = self.hardware.plugged();
         let mut guard = self.outputs.borrow_mut();
         let displays = &mut *guard;
         displays.outputs.retain(|output| {
-            connectors
+            plugged
                 .iter()
-                .any(|(handle, _)| *handle == output.connector)
+                .any(|plugged| plugged.connector == output.plugged.connector)
         });
-        let gpu = Rc::clone(&displays.gpu);
-        for (handle, info) in connectors {
+        for plugged in plugged {
             if displays
                 .outputs
                 .iter()
-                .any(|output| output.connector == handle)
+                .any(|output| output.plugged.connector == plugged.connector)
             {
                 continue;
             }
-            let taken: Vec<_> = displays.outputs.iter().map(|output| output.crtc).collect();
+            let taken: Vec<_> = displays.outputs.iter().map(Output::crtc).collect();
             self.built += 1;
             match Output::new(
-                &mut self.drm,
-                &self.buffers,
-                &gpu,
-                handle,
-                &info,
+                &mut *self.hardware,
+                &displays.gpu,
+                plugged,
                 &taken,
                 &self.display_config,
                 self.forced_scale,
@@ -844,6 +735,7 @@ impl Session {
                     displays.outputs.push(output);
                 }
                 Err(error) => self
+                    .seat
                     .problems
                     .report(format!("A display could not be used: {error}")),
             }
@@ -884,7 +776,7 @@ impl Session {
             output.screen.rect = rect;
             output.screen.invalidate();
         }
-        let shown: Vec<(String, beui::Rect)> = outputs
+        let shown: Vec<(String, Rect)> = outputs
             .desktops()
             .map(|output| (output.id().to_owned(), output.screen.rect))
             .collect();
@@ -900,39 +792,18 @@ impl Session {
             output.screen.invalidate();
         }
         outputs.pointer = clamp(outputs.pointer, &outputs.rects());
-        let zoom = self.zoom;
-        for output in &mut outputs.outputs {
-            output.screen.zoom = zoom;
-        }
         let shown: Vec<Display> = outputs
             .desktops()
             .map(|output| Display {
                 id: output.id().to_owned(),
                 name: output.name().to_owned(),
-                position: beui::pos2(
-                    output.screen.rect.min.x / zoom,
-                    output.screen.rect.min.y / zoom,
-                ),
-                size: output.screen.rect.size() / zoom,
-                scale: output.screen.scale * zoom,
+                position: output.screen.rect.min,
+                size: output.screen.rect.size(),
+                scale: output.screen.scale,
             })
             .collect();
-        let main = outputs
-            .desktops()
-            .next()
-            .map(|first| (first.screen.scale, first.screen.picture()));
-        let refresh = outputs.desktops().map(|output| output.refresh()).min();
         drop(guard);
-        let reports = &self.runner.windows()[0].reports;
-        // With no display plugged in, it stays as it was on the last (`unseen`).
-        if let Some((scale, (width, height))) = main {
-            reports.scaled(scale);
-            reports.resized(width, height);
-        }
-        if let Some(refresh) = refresh {
-            reports.refreshes_every(refresh);
-        }
-        self.displays.set(shown);
+        self.seat.displays.set(shown);
         self.match_windows();
         self.report_places();
         self.pacer.ask();
@@ -941,46 +812,39 @@ impl Session {
         self.report_devices();
     }
 
-    fn follow_zoom(&mut self) {
-        let zoom = self.runner.context().zoom_factor();
-        if zoom != self.zoom {
-            self.zoom = zoom;
-            self.relayout();
-        }
-    }
-
-    /// Tells each window on a display further than the first how big it is, at which scale and
-    /// where: the display's.
+    /// Tells each window how big the display it is on is, its scale, how often it refreshes and
+    /// where it is.
     fn report_places(&self) {
         let outputs = self.outputs.borrow();
-        let displays = self.displays.displays();
-        for window in self.runner.windows().iter().skip(1) {
+        for window in self.app.windows() {
+            let main = window.id.is_main();
+            // With no display plugged in, it stays as it was on the last (`unseen`).
             let Some(output) = outputs.showing(window.id) else {
                 continue;
             };
-            let Some(display) = displays.iter().find(|display| display.id == output.id()) else {
-                continue;
-            };
             let (width, height) = output.screen.picture();
-            window.reports.scaled(display.scale);
+            window.reports.scaled(output.screen.scale);
             window.reports.resized(width, height);
-            window.reports.moved(display.position);
+            window.reports.refreshes_every(output.refresh());
+            if !main {
+                window.reports.moved(output.screen.rect.min);
+            }
         }
     }
 
     /// Shows each window the program has open at a display's place on that display.
     fn match_windows(&mut self) {
-        let placed = self.runner.windows().iter().skip(1).filter_map(|window| {
+        let placed = self.app.windows().iter().skip(1).filter_map(|window| {
             let WindowPlacement::Host(placement) = &window.placement else {
                 return None;
             };
-            Some((self.displays.placed(placement)?, window.id))
+            Some((self.seat.displays.placed(placement)?, window.id))
         });
         let windows = placed.collect();
         let mut outputs = self.outputs.borrow_mut();
         let changed = outputs.windows != windows;
         outputs.windows = windows;
-        outputs.pictures.borrow_mut().keep(self.runner.windows());
+        outputs.pictures.borrow_mut().keep(self.app.windows());
         let focused = self
             .focused
             .filter(|window| outputs.showing(*window).is_some());
@@ -996,124 +860,98 @@ impl Session {
         if self.focused == Some(window) {
             return;
         }
-        if let Some(old) = self.focused.replace(window) {
-            self.runner.push(Incoming::Window(WindowReport::Focused {
-                window: old,
-                focused: false,
-            }));
+        let old = self.focused.replace(window).map(|old| (old, false));
+        for (window, focused) in old.into_iter().chain([(window, true)]) {
+            let report = WindowReport::Focused { window, focused };
+            self.app.event(Event::Window(report));
         }
-        self.runner.push(Incoming::Window(WindowReport::Focused {
-            window,
-            focused: true,
-        }));
     }
 
     /// Shows the cursor of the window the pointer is over, and says whether a display has
     /// something to show.
     fn follow_cursor(&mut self) -> bool {
         let mut outputs = self.outputs.borrow_mut();
-        let pointed = outputs
-            .under(outputs.pointer)
-            .and_then(|under| outputs.window_on(under.id()))
-            .and_then(|window| self.runner.shown_window(window));
-        if let Some(window) = pointed {
-            outputs.image = window.window.cursor_image.clone().map(|pixels| Handed {
-                pixels,
-                scale: window.pixels_per_point,
-            });
+        let pointed = outputs.under(outputs.pointer).and_then(|under| {
+            let window = outputs.window_on(under.id())?;
+            Some((window, under.screen.scale))
+        });
+        let windows = self.app.windows();
+        if let Some((window, scale)) = pointed
+            && let Some(window) = windows.iter().find(|shown| shown.id == window)
+        {
+            let image = window.state.cursor_image.clone();
+            outputs.image = image.map(|pixels| Handed { pixels, scale });
         }
         outputs.follow_cursor();
         outputs.wants_frame()
     }
 
-    fn at(&self, position: Pos2) -> (WindowId, Pos2) {
+    /// The window at `position` on the desktop, where that is in it, in its points, and its scale.
+    fn at(&self, position: Pos2) -> (WindowId, Pos2, f32) {
         let outputs = self.outputs.borrow();
         let on = |output: &Output, window: WindowId| {
-            let local = (position - output.screen.rect.min) / self.zoom;
-            (window, beui::pos2(local.x, local.y))
+            let local = position - output.screen.rect.min;
+            (window, pos2(local.x, local.y), output.screen.scale)
         };
         // Over a display with no window yet, it is the main window's, beyond its edge.
         outputs
             .under(position)
             .and_then(|output| Some(on(output, outputs.window_on(output.id())?)))
             .or_else(|| Some(on(outputs.desktops().next()?, WindowId::MAIN)))
-            .unwrap_or((WindowId::MAIN, position))
+            .unwrap_or((WindowId::MAIN, position, 1.0))
     }
 
-    fn pointed(&mut self, position: Pos2, input: impl FnOnce(Pos2) -> beui::Input) {
-        let (window, local) = self.at(position);
-        self.push_sample(Incoming::points(input(local)).in_window(window));
+    /// Hands the program what happened at `position`: `input`, given where that is in its window,
+    /// in the window's points.
+    fn pointed(&mut self, position: Pos2, input: impl FnOnce(Pos2) -> Input) {
+        let (window, local, scale) = self.at(position);
+        self.send(window, input(local), scale);
     }
 
-    fn scroll(&mut self, delta: ScrollDelta) {
-        self.scroll_phase(beui::Input::Scroll(delta));
-    }
-
-    fn scroll_phase(&mut self, input: beui::Input) {
-        let (window, _) = self.at(self.pointer());
-        self.push_sample(Incoming::points(input).in_window(window));
-    }
-
-    fn touchpad(&mut self, gesture: TouchpadGesture) {
-        let (window, _) = self.at(self.pointer());
-        self.push_sample(Incoming::points(beui::Input::Touchpad(gesture)).in_window(window));
+    /// Hands the program what happened where the pointer is.
+    fn at_pointer(&mut self, input: Input) {
+        self.pointed(self.pointer(), |_| input);
     }
 
     fn pressed_at(&mut self, position: Pos2) {
-        let (window, _) = self.at(position);
+        let (window, _, _) = self.at(position);
         self.focus_window(window);
     }
 
-    fn recover(&mut self) {
-        eprintln!("beui: the GPU was lost, so the session ends");
-        self.signal.stop();
-    }
-
-    fn seat_event(&mut self, event: SessionEvent) {
-        match event {
-            SessionEvent::PauseSession => {
-                self.with_recovery(|recovery, session| recovery.pause(session))
-            }
-            SessionEvent::ActivateSession => {
-                self.with_recovery(|recovery, session| recovery.activate(session));
-            }
-        }
-    }
-
-    fn udev(&mut self, event: UdevEvent) {
-        if let UdevEvent::Changed { device_id } = event
-            && device_id == self.node
-        {
-            self.with_recovery(|recovery, session| recovery.changed(session));
-        }
-    }
-
-    fn push(&mut self, input: impl Into<beui_runner::Incoming>) {
-        self.runner.push(input);
+    /// Hands the program `input` in `window`, in points, which are `scale` pixels each, as it was
+    /// sampled, or now.
+    fn send(&mut self, window: WindowId, input: Input, scale: f32) {
+        self.app.event(Event::Input {
+            window,
+            input: input.scaled(scale),
+            at: self.sampled.unwrap_or_else(Instant::now),
+            scale,
+        });
         self.pacer.ask();
     }
 
-    fn push_sample(&mut self, event: impl Into<beui_runner::Incoming>) {
-        let sampled = self.sampled;
-        self.push(event.into().at(sampled));
+    /// Hands the window with the keyboard `input` from it.
+    fn typed(&mut self, input: Input) {
+        self.send(self.focused.unwrap_or(WindowId::MAIN), input, 1.0);
     }
 
     fn point(&mut self, pointer: Pos2) {
         self.place_pointer(pointer);
-        self.pointed(pointer, beui::Input::PointerMoved);
+        self.pointed(pointer, Input::PointerMoved);
     }
 
     fn place_pointer(&mut self, pointer: Pos2) {
-        self.screen_input.change(|input| input.placed(pointer));
+        self.seat.screen_input.change(|input| input.placed(pointer));
         let mut outputs = self.outputs.borrow_mut();
         outputs.pointer = pointer;
         outputs.moved_pointer();
     }
 
     /// Where relative motion takes the pointer, stopped by the screen input's walls.
-    fn walled(&mut self, delta: beui::Vec2) -> Pos2 {
+    fn walled(&mut self, delta: Vec2) -> Pos2 {
         let (pointer, rects) = (self.pointer(), self.rects());
-        self.screen_input
+        self.seat
+            .screen_input
             .change(|input| input.moved(pointer, delta, &rects))
     }
 
@@ -1124,12 +962,12 @@ impl Session {
         let pass = self.gate.pass(input, time);
         if pass.woke {
             self.set_blanked(false);
-            self.display_control.woke();
+            self.seat.display.woke();
             self.pacer.ask();
         }
         if !pass.deliver {
             match event {
-                InputEvent::PointerMotion { event } if !self.platform.locked => {
+                InputEvent::PointerMotion { event } if !self.seat.locked => {
                     let delta = vec2(event.delta_x() as f32, event.delta_y() as f32);
                     let pointer = self.walled(delta);
                     self.place_pointer(pointer);
@@ -1190,11 +1028,11 @@ impl Session {
                     let changed = keyboard.carry(&self.keyboard);
                     self.keyboard = keyboard;
                     if let Some(input) = changed {
-                        self.push(input);
+                        self.typed(input);
                     }
                 }
                 None => {
-                    self.problems.report(format!(
+                    self.seat.problems.report(format!(
                         "The keyboard layout {:?} ({:?}, {:?}) could not be compiled, so the last one stays.",
                         config.layout, config.variant, config.options
                     ));
@@ -1244,17 +1082,17 @@ impl Session {
             });
         }
         pointers.sort_by(|left, right| left.id.cmp(&right.id));
-        self.control.set_devices(pointers);
+        self.seat.input.set_devices(pointers);
         let typing = self.devices.iter().any(|device| {
             device.has_capability(DeviceCapability::Keyboard)
                 && device.keyboard_has_key(KEY_A) == Ok(true)
         });
-        self.runner.windows()[0].reports.keyboard_attached(typing);
+        self.app.windows()[0].reports.keyboard_attached(typing);
         let touch = self
             .devices
             .iter()
             .any(|device| device.has_capability(DeviceCapability::Touch));
-        self.runner.windows()[0].reports.touchscreen_attached(touch);
+        self.app.windows()[0].reports.touchscreen_attached(touch);
     }
 
     fn input(&mut self, event: InputEvent<LibinputInputBackend>) {
@@ -1263,7 +1101,7 @@ impl Session {
         }
         let now = self.now();
         let gated = gate_input(&event);
-        if let Some((panel, _)) = &mut self.epaper
+        if let Some(panel) = &mut self.panel
             && let Some((input, _)) = gated
         {
             panel.pace.input(input, now);
@@ -1306,12 +1144,12 @@ impl Session {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                if self.platform.locked {
+                if self.seat.locked {
                     let raw = vec2(
                         event.delta_x_unaccel() as f32,
                         event.delta_y_unaccel() as f32,
                     );
-                    self.push(Incoming::points(beui::Input::PointerMotion(raw)));
+                    self.at_pointer(Input::PointerMotion(raw));
                     return;
                 }
                 let delta = vec2(event.delta_x() as f32, event.delta_y() as f32);
@@ -1319,39 +1157,49 @@ impl Session {
                 self.point(pointer);
             }
             InputEvent::GestureSwipeBegin { event } => {
-                self.touchpad(TouchpadGesture::SwipeBegan(event.fingers()));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::SwipeBegan(
+                    event.fingers(),
+                )));
             }
             InputEvent::GestureSwipeUpdate { event } => {
                 let delta = vec2(
                     GestureSwipeUpdateEvent::delta_x(&event) as f32,
                     GestureSwipeUpdateEvent::delta_y(&event) as f32,
                 );
-                self.touchpad(TouchpadGesture::Swiped(delta));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::Swiped(delta)));
             }
             InputEvent::GestureSwipeEnd { event } => {
-                self.touchpad(TouchpadGesture::SwipeEnded(event.cancelled()));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::SwipeEnded(
+                    event.cancelled(),
+                )));
             }
             InputEvent::GesturePinchBegin { event } => {
-                self.touchpad(TouchpadGesture::PinchBegan(event.fingers()));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::PinchBegan(
+                    event.fingers(),
+                )));
             }
             InputEvent::GesturePinchUpdate { event } => {
-                self.touchpad(TouchpadGesture::Pinched {
+                self.at_pointer(Input::Touchpad(TouchpadGesture::Pinched {
                     delta: vec2(
                         GesturePinchUpdateEvent::delta_x(&event) as f32,
                         GesturePinchUpdateEvent::delta_y(&event) as f32,
                     ),
                     scale: event.scale() as f32,
                     rotation: event.rotation() as f32,
-                });
+                }));
             }
             InputEvent::GesturePinchEnd { event } => {
-                self.touchpad(TouchpadGesture::PinchEnded(event.cancelled()));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::PinchEnded(
+                    event.cancelled(),
+                )));
             }
             InputEvent::GestureHoldBegin { event } => {
-                self.touchpad(TouchpadGesture::HoldBegan(event.fingers()));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::HoldBegan(event.fingers())));
             }
             InputEvent::GestureHoldEnd { event } => {
-                self.touchpad(TouchpadGesture::HoldEnded(event.cancelled()));
+                self.at_pointer(Input::Touchpad(TouchpadGesture::HoldEnded(
+                    event.cancelled(),
+                )));
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let position = self.absolute_position(&event);
@@ -1376,27 +1224,28 @@ impl Session {
                 let amount = |axis| -event.amount(axis).unwrap_or(0.0) as f32;
                 let delta = vec2(amount(Axis::Horizontal), amount(Axis::Vertical));
                 if event.source() != AxisSource::Finger {
-                    self.scroll(ScrollDelta::Pixels(delta));
+                    self.at_pointer(Input::Scroll(ScrollDelta::Pixels(delta)));
                     return;
                 }
                 // libinput ends a finger scroll with an event whose values are
                 // zero, once the fingers lift.
-                if delta == beui::Vec2::ZERO {
+                if delta == Vec2::ZERO {
                     if std::mem::take(&mut self.fingers_scrolling) {
-                        self.scroll_phase(beui::Input::ScrollEnded);
+                        self.at_pointer(Input::ScrollEnded);
                     }
                     return;
                 }
                 if !std::mem::replace(&mut self.fingers_scrolling, true) {
-                    self.scroll_phase(beui::Input::ScrollStarted);
+                    self.at_pointer(Input::ScrollStarted);
                 }
-                self.scroll(ScrollDelta::Pixels(delta));
+                self.at_pointer(Input::Scroll(ScrollDelta::Pixels(delta)));
             }
             InputEvent::TouchDown { event } => {
                 self.escape_touch(event.slot(), true);
                 let position = self.touch_position(&event);
                 let finger: i32 = event.slot().into();
                 if self
+                    .seat
                     .screen_input
                     .change(|input| input.touch_down(finger, position))
                 {
@@ -1408,6 +1257,7 @@ impl Session {
                 let position = self.touch_position(&event);
                 let finger: i32 = event.slot().into();
                 if self
+                    .seat
                     .screen_input
                     .change(|input| input.touch_moved(finger, position))
                 {
@@ -1419,6 +1269,7 @@ impl Session {
                 self.escape_touch(event.slot(), false);
                 let finger: i32 = event.slot().into();
                 if self
+                    .seat
                     .screen_input
                     .change(|input| input.touch_up(finger, false))
                 {
@@ -1430,6 +1281,7 @@ impl Session {
                 self.escape_touch(event.slot(), false);
                 let finger: i32 = event.slot().into();
                 if self
+                    .seat
                     .screen_input
                     .change(|input| input.touch_up(finger, true))
                 {
@@ -1504,7 +1356,7 @@ impl Session {
             tilt,
             eraser: tool.tool_type == TabletToolType::Eraser,
         };
-        self.pointed(position, |pos| beui::Input::Pen { phase, pos, pen });
+        self.pointed(position, |pos| Input::Pen { phase, pos, pen });
     }
 
     fn touch_position<E: AbsolutePositionEvent<LibinputInputBackend>>(&self, event: &E) -> Pos2 {
@@ -1526,7 +1378,7 @@ impl Session {
             device: 0,
             finger: u64::from(finger.max(0).unsigned_abs()),
         };
-        self.pointed(position, |pos| beui::Input::Touch {
+        self.pointed(position, |pos| Input::Touch {
             id,
             phase,
             pos,
@@ -1535,7 +1387,7 @@ impl Session {
     }
 
     fn filtered(&mut self, input: RawInput) {
-        let Some(filter) = self.control.filter() else {
+        let Some(filter) = self.seat.input.filter() else {
             self.deliver(input);
             return;
         };
@@ -1547,10 +1399,10 @@ impl Session {
     }
 
     fn drain_filter(&mut self) {
-        for input in self.control.take_injected() {
+        for input in self.seat.input.take_injected() {
             self.deliver(input);
         }
-        match self.control.filter() {
+        match self.seat.input.filter() {
             Some(filter) => self.schedule_filter(&filter),
             None => self.stop_filter_timer(),
         }
@@ -1558,7 +1410,7 @@ impl Session {
 
     fn fire_filter(&mut self) {
         self.filter_timer = None;
-        let Some(filter) = self.control.filter() else {
+        let Some(filter) = self.seat.input.filter() else {
             return;
         };
         let outputs = filter.borrow_mut().timer(self.now());
@@ -1606,19 +1458,16 @@ impl Session {
                 if pressed {
                     self.pressed_at(position);
                 }
-                let (window, pos) = self.at(position);
-                self.push(
-                    Incoming::points(beui::Input::PointerButton {
-                        pos,
-                        button,
-                        pressed,
-                    })
-                    .in_window(window),
-                );
+                self.pointed(position, |pos| Input::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                });
             }
             RawInput::Wheel { x, y } => {
                 let notches = |v120: i32| -v120 as f32 / 120.0;
-                self.scroll(ScrollDelta::Lines(vec2(notches(x), notches(y))));
+                let lines = vec2(notches(x), notches(y));
+                self.at_pointer(Input::Scroll(ScrollDelta::Lines(lines)));
             }
         }
     }
@@ -1630,15 +1479,15 @@ impl Session {
             return;
         }
         if let Some(terminal) = translated.terminal {
-            if let Err(error) = self.seat.change_vt(terminal) {
-                self.problems.report(format!(
-                    "Could not switch to terminal {terminal}: {error:?}"
-                ));
+            if let Err(error) = self.hardware.change_terminal(terminal) {
+                self.seat
+                    .problems
+                    .report(format!("Could not switch to terminal {terminal}: {error}"));
             }
             return;
         }
         for input in translated.inputs {
-            self.push(input);
+            self.typed(input);
         }
         match (pressed, translated.repeat) {
             (true, Some(repeated)) => self.start_repeat(code, repeated),
@@ -1655,7 +1504,7 @@ impl Session {
         let token = self.handle.insert_source(
             Timer::from_duration(self.input.repeat_delay),
             move |_, _, session| {
-                session.push(beui::Input::Key(repeated.clone()));
+                session.typed(Input::Key(repeated.clone()));
                 TimeoutAction::ToDuration(interval)
             },
         );
@@ -1671,81 +1520,10 @@ impl Session {
     }
 }
 
-impl Card for Session {
-    type Output = connector::Handle;
-
-    fn suspend(&mut self) {
-        self.libinput.suspend();
-        self.drm.pause();
-        self.stop_repeat();
-        self.stop_filter_timer();
-        self.escape = Escape::default();
-        if let Some(token) = self.escape_timer.take() {
-            self.handle.remove(token);
-        }
-        if let Some(filter) = self.control.filter() {
-            filter.borrow_mut().forget_held();
-        }
-    }
-
-    fn release(&mut self, output: Option<connector::Handle>) {
-        self.outputs
-            .borrow_mut()
-            .outputs
-            .retain(|known| output.is_some_and(|released| released != known.connector));
-    }
-
-    fn take_back(&mut self) {
-        if self.libinput.resume().is_err() {
-            self.problems
-                .report("The input devices could not be reopened.".to_owned());
-        }
-        if let Err(error) = self.drm.activate(true) {
-            self.problems.report(format!(
-                "The display device could not be taken back: {error}"
-            ));
-        }
-        if let Some((panel, _)) = &mut self.epaper {
-            panel.take_over();
-        }
-        // Keys held when the session left were let go there, and their releases never come.
-        for input in self.keyboard.release_all() {
-            self.push(input);
-        }
-        if let Some(keyboard) = Keyboard::new(&self.input) {
-            self.keyboard = keyboard;
-        }
-        if self.blanked {
-            self.set_blanked(false);
-            self.display_control.woke();
-        }
-        self.pacer.ask();
-    }
-
-    fn rescan(&mut self) {
-        self.scan();
-    }
-
-    fn stall(&mut self, output: connector::Handle) {
-        let mut outputs = self.outputs.borrow_mut();
-        if let Some(output) = outputs
-            .outputs
-            .iter_mut()
-            .find(|known| known.connector == output)
-        {
-            output.stall();
-        }
-    }
-
-    fn report(&mut self, problem: String) {
-        self.problems.report(problem);
-    }
-}
-
-fn gate_input(event: &InputEvent<LibinputInputBackend>) -> Option<(Input, u64)> {
+fn gate_input(event: &InputEvent<LibinputInputBackend>) -> Option<(wake::Input, u64)> {
     let pressed = |held, pressed| match pressed {
-        true => Input::Press(held),
-        false => Input::Release(held),
+        true => wake::Input::Press(held),
+        false => wake::Input::Release(held),
     };
     Some(match event {
         InputEvent::Keyboard { event } => (
@@ -1762,24 +1540,29 @@ fn gate_input(event: &InputEvent<LibinputInputBackend>) -> Option<(Input, u64)> 
             ),
             event.time(),
         ),
-        InputEvent::PointerMotion { event } => (Input::Other, event.time()),
-        InputEvent::PointerMotionAbsolute { event } => (Input::Other, event.time()),
-        InputEvent::PointerAxis { event } => (Input::Other, event.time()),
-        InputEvent::GestureSwipeBegin { event } => (Input::Other, event.time()),
-        InputEvent::GestureSwipeUpdate { event } => (Input::Other, event.time()),
-        InputEvent::GestureSwipeEnd { event } => (Input::Other, event.time()),
-        InputEvent::GesturePinchBegin { event } => (Input::Other, event.time()),
-        InputEvent::GesturePinchUpdate { event } => (Input::Other, event.time()),
-        InputEvent::GesturePinchEnd { event } => (Input::Other, event.time()),
-        InputEvent::GestureHoldBegin { event } => (Input::Other, event.time()),
-        InputEvent::GestureHoldEnd { event } => (Input::Other, event.time()),
-        InputEvent::TouchDown { event } => (Input::Press(touch_held(event.slot())), event.time()),
-        InputEvent::TouchMotion { event } => {
-            (Input::Continue(touch_held(event.slot())), event.time())
+        InputEvent::PointerMotion { event } => (wake::Input::Other, event.time()),
+        InputEvent::PointerMotionAbsolute { event } => (wake::Input::Other, event.time()),
+        InputEvent::PointerAxis { event } => (wake::Input::Other, event.time()),
+        InputEvent::GestureSwipeBegin { event } => (wake::Input::Other, event.time()),
+        InputEvent::GestureSwipeUpdate { event } => (wake::Input::Other, event.time()),
+        InputEvent::GestureSwipeEnd { event } => (wake::Input::Other, event.time()),
+        InputEvent::GesturePinchBegin { event } => (wake::Input::Other, event.time()),
+        InputEvent::GesturePinchUpdate { event } => (wake::Input::Other, event.time()),
+        InputEvent::GesturePinchEnd { event } => (wake::Input::Other, event.time()),
+        InputEvent::GestureHoldBegin { event } => (wake::Input::Other, event.time()),
+        InputEvent::GestureHoldEnd { event } => (wake::Input::Other, event.time()),
+        InputEvent::TouchDown { event } => {
+            (wake::Input::Press(touch_held(event.slot())), event.time())
         }
-        InputEvent::TouchUp { event } => (Input::Release(touch_held(event.slot())), event.time()),
+        InputEvent::TouchMotion { event } => (
+            wake::Input::Continue(touch_held(event.slot())),
+            event.time(),
+        ),
+        InputEvent::TouchUp { event } => {
+            (wake::Input::Release(touch_held(event.slot())), event.time())
+        }
         InputEvent::TouchCancel { event } => {
-            (Input::Release(touch_held(event.slot())), event.time())
+            (wake::Input::Release(touch_held(event.slot())), event.time())
         }
         InputEvent::TabletToolTip { event } => (
             pressed(
@@ -1795,14 +1578,14 @@ fn gate_input(event: &InputEvent<LibinputInputBackend>) -> Option<(Input, u64)> 
             ),
             event.time(),
         ),
-        InputEvent::TabletToolAxis { event } => (Input::Other, event.time()),
-        InputEvent::TabletToolProximity { event } => (Input::Other, event.time()),
+        InputEvent::TabletToolAxis { event } => (wake::Input::Other, event.time()),
+        InputEvent::TabletToolProximity { event } => (wake::Input::Other, event.time()),
         _ => return None,
     })
 }
 
 fn normalized<E: AbsolutePositionEvent<LibinputInputBackend>>(event: &E) -> Pos2 {
-    beui::pos2(event.x_transformed(1) as f32, event.y_transformed(1) as f32)
+    pos2(event.x_transformed(1) as f32, event.y_transformed(1) as f32)
 }
 
 fn pointer_of(device: &Libdevice) -> Option<Pointer> {
@@ -1891,3 +1674,6 @@ fn pointer_button(code: u32) -> Option<PointerButton> {
         code => u16::try_from(code).ok().map(PointerButton::Other),
     }
 }
+
+#[cfg(test)]
+mod tests;

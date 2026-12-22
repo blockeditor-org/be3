@@ -1,11 +1,10 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 struct Window(Signal<Vec<String>>);
 
@@ -36,12 +35,7 @@ fn the_window_is_asked_for_fullscreen_and_says_when_it_is() {
     let log = create_signal(Vec::<String>::new());
     let asks = create_signal(None);
     let seen = create_signal(false);
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Asking { asks, seen }),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Asking { asks, seen }));
     runner
         .start(
             Loaded {

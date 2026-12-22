@@ -3,9 +3,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_ui_types::WindowId;
 use be_lib_window_system::app::AppWindow;
 use be_lib_window_system::platform::Changed;
-use beui::{Pos2, Rect, Vec2, WindowId};
 
 use crate::cursors::{Cursors, Handed, Shape};
 use crate::flips::Flips;
@@ -123,7 +124,7 @@ impl Outputs {
     }
 
     /// The desktop as one picture, as its displays last drew it.
-    pub fn screenshot(&self) -> Option<beui_types::Image> {
+    pub fn screenshot(&self) -> Option<be_lib_texture_readback::Pixels> {
         let shown: Vec<Shown> = self
             .desktops()
             .filter_map(|output| {

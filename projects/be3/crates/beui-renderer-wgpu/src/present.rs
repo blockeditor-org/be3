@@ -7,7 +7,7 @@ use crate::Repaint;
 use crate::Repainting;
 use crate::renderer_info;
 use crate::wgpu_color_in;
-use be_lib_window_system::platform::{Changed, WindowHandle};
+use be_lib_window_system::platform::{Changed, Lost, WindowHandle};
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_types::Color32;
@@ -118,7 +118,7 @@ pub struct GpuSetup {
     pub queue: wgpu::Queue,
     pub format: wgpu::TextureFormat,
     /// Set once `device` is lost; a renderer made on it is given it (`Resources::new`).
-    pub lost: crate::Lost,
+    pub lost: Lost,
 }
 
 pub struct Gpu {
@@ -129,20 +129,20 @@ pub struct Gpu {
     pub format: wgpu::TextureFormat,
     pub renderer: Renderer,
     open_device: OpenDevice,
-    lost: crate::Lost,
+    lost: Lost,
 }
 
 struct Opened {
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    lost: crate::Lost,
+    lost: Lost,
 }
 
 impl Opened {
     fn new(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        let lost = crate::Lost::watch(&device);
-        lost.panic_on_errors(&device);
+        let lost = crate::watch_loss(&device);
+        crate::panic_on_errors(&device, &lost);
         Self {
             adapter,
             device,

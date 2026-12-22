@@ -45,11 +45,10 @@ use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
 use be_lib_ui_types::clipboard::ClipBody;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::{Clip, ClipData};
 use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::platform::{Lost, PlatformHandle};
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
 use beui_core::context::{Context, RendererInfo};
@@ -60,7 +59,7 @@ use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
-use beui_runner::{Incoming, Launch, Runner};
+use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
 use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
 
@@ -122,7 +121,7 @@ impl BeuiRoot {
                     ..Default::default()
                 })?;
                 Some(Gpu {
-                    lost: beui_renderer_wgpu::Lost::watch(&device),
+                    lost: beui_renderer_wgpu::watch_loss(&device),
                     device,
                     queue,
                 })
@@ -237,7 +236,7 @@ struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     /// Set once the host reports the device lost.
-    lost: beui_renderer_wgpu::Lost,
+    lost: Lost,
 }
 
 /// A beui document drawn on one of the root's own surfaces.
@@ -421,15 +420,13 @@ impl BeuiSurface {
         root.pin(&context);
         let document = beui_host::native::build(build);
         let overlays = Rc::<RefCell<Vec<Rect>>>::default();
-        let mut runner = Runner::new(Launch {
-            main_window: MainWindow::default(),
+        let mut runner = Runner::new(
             context,
-            program: Box::new(Showing {
+            Box::new(Showing {
                 document,
                 overlays: Rc::clone(&overlays),
             }),
-            layers: Vec::new(),
-        });
+        );
         runner.windows()[0].reports.resized(width, height);
         runner.windows()[0].reports.scaled(raster);
         // The host's preferences are the system's, as a platform's are to a program.

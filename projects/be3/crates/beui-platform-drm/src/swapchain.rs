@@ -13,83 +13,78 @@ use crate::screen::Damage;
 
 const COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Argb8888];
 
-pub enum Swapchain {
-    Shared(GbmBufferedSurface<GbmAllocator<DrmDeviceFd>, ()>),
-    Imported(Imported),
+/// What a display's frames are drawn into and flipped with.
+pub trait Swapchain {
+    /// Changes to the display's mode `mode`.
+    fn use_mode(&mut self, mode: usize) -> Result<(), String>;
+
+    /// Turns the display off, until the next frame.
+    fn clear(&self) -> Result<(), String>;
+
+    /// The frame queued last is on the display.
+    fn frame_submitted(&mut self);
+
+    fn next_buffer(&mut self) -> Result<Dmabuf, String>;
+
+    /// Flips to the buffer last handed over once `sync` lets it, `damage` being what changed.
+    fn queue_buffer(&mut self, sync: Option<SyncPoint>, damage: Damage) -> Result<(), String>;
 }
 
-impl Swapchain {
-    pub fn shared(
+/// Buffers of the card's own, which it draws and shows.
+pub struct Shared {
+    surface: GbmBufferedSurface<GbmAllocator<DrmDeviceFd>, ()>,
+    modes: Vec<Mode>,
+}
+
+impl Shared {
+    pub fn new(
         surface: DrmSurface,
         allocator: GbmAllocator<DrmDeviceFd>,
         formats: Vec<Format>,
+        modes: Vec<Mode>,
     ) -> Result<Self, String> {
-        GbmBufferedSurface::new(surface, allocator, &COLOR_FORMATS, formats)
-            .map(Self::Shared)
-            .map_err(|error| format!("the output's buffers could not be allocated: {error}"))
-    }
-
-    pub fn imported(
-        surface: DrmSurface,
-        allocator: GbmAllocator<DrmDeviceFd>,
-        formats: &[Format],
-    ) -> Result<Self, String> {
-        Imported::new(surface, allocator, formats).map(Self::Imported)
-    }
-
-    pub fn is_legacy(&self) -> bool {
-        match self {
-            Self::Shared(swapchain) => swapchain.surface().is_legacy(),
-            Self::Imported(imported) => imported.surface.is_legacy(),
-        }
-    }
-
-    pub fn use_mode(&mut self, mode: Mode) -> Result<(), String> {
-        match self {
-            Self::Shared(swapchain) => swapchain.use_mode(mode).map_err(|error| error.to_string()),
-            Self::Imported(imported) => imported.use_mode(mode),
-        }
-    }
-
-    pub fn clear(&self) -> Result<(), String> {
-        let surface = match self {
-            Self::Shared(swapchain) => swapchain.surface(),
-            Self::Imported(imported) => &imported.surface,
-        };
-        surface.clear().map_err(|error| error.to_string())
-    }
-
-    pub fn frame_submitted(&mut self) {
-        match self {
-            Self::Shared(swapchain) => {
-                let _ = swapchain.frame_submitted();
-            }
-            Self::Imported(imported) => imported.frame_submitted(),
-        }
-    }
-
-    pub fn next_buffer(&mut self) -> Result<Dmabuf, String> {
-        match self {
-            Self::Shared(swapchain) => swapchain
-                .next_buffer()
-                .map(|(dmabuf, _)| dmabuf)
-                .map_err(|error| error.to_string()),
-            Self::Imported(imported) => imported.next_buffer(),
-        }
-    }
-
-    pub fn queue_buffer(&mut self, sync: Option<SyncPoint>, damage: Damage) -> Result<(), String> {
-        match self {
-            Self::Shared(swapchain) => swapchain
-                .queue_buffer(sync, damage, ())
-                .map_err(|error| error.to_string()),
-            Self::Imported(imported) => imported.queue_buffer(sync, damage),
-        }
+        let surface = GbmBufferedSurface::new(surface, allocator, &COLOR_FORMATS, formats)
+            .map_err(|error| format!("the output's buffers could not be allocated: {error}"))?;
+        Ok(Self { surface, modes })
     }
 }
 
+impl Swapchain for Shared {
+    fn use_mode(&mut self, mode: usize) -> Result<(), String> {
+        self.surface
+            .use_mode(self.modes[mode])
+            .map_err(|error| error.to_string())
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        self.surface
+            .surface()
+            .clear()
+            .map_err(|error| error.to_string())
+    }
+
+    fn frame_submitted(&mut self) {
+        let _ = self.surface.frame_submitted();
+    }
+
+    fn next_buffer(&mut self) -> Result<Dmabuf, String> {
+        self.surface
+            .next_buffer()
+            .map(|(dmabuf, _)| dmabuf)
+            .map_err(|error| error.to_string())
+    }
+
+    fn queue_buffer(&mut self, sync: Option<SyncPoint>, damage: Damage) -> Result<(), String> {
+        self.surface
+            .queue_buffer(sync, damage, ())
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Buffers of the GPU that draws, which the card, that only shows, imports.
 pub struct Imported {
     surface: DrmSurface,
+    modes: Vec<Mode>,
     slots: Slots<GbmAllocator<DrmDeviceFd>>,
     next: Option<Slot<GbmBuffer>>,
     pending: Option<Slot<GbmBuffer>>,
@@ -171,10 +166,11 @@ pub(crate) fn chosen_formats(
 }
 
 impl Imported {
-    fn new(
+    pub fn new(
         surface: DrmSurface,
         allocator: GbmAllocator<DrmDeviceFd>,
         renderer: &[Format],
+        modes: Vec<Mode>,
     ) -> Result<Self, String> {
         let plane: Vec<Format> = surface.plane_info().formats.iter().copied().collect();
         let (code, modifiers) = chosen_formats(&plane, renderer).ok_or(
@@ -190,6 +186,7 @@ impl Imported {
         );
         let mut imported = Self {
             surface,
+            modes,
             slots,
             next: None,
             pending: None,
@@ -203,33 +200,6 @@ impl Imported {
             .test_state([state], true)
             .map_err(|error| format!("the display does not take the GPU's buffers: {error}"))?;
         Ok(imported)
-    }
-
-    fn use_mode(&mut self, mode: Mode) -> Result<(), String> {
-        self.surface
-            .use_mode(mode)
-            .map_err(|error| error.to_string())?;
-        let (width, height) = mode.size();
-        self.slots.resize(u32::from(width), u32::from(height));
-        self.next = None;
-        Ok(())
-    }
-
-    fn next_buffer(&mut self) -> Result<Dmabuf, String> {
-        if self.next.is_none() {
-            let slot = self
-                .slots
-                .acquire()
-                .map_err(|error| format!("the GPU could not allocate a buffer: {error}"))?
-                .ok_or("every buffer is still in use")?;
-            if slot.userdata().get::<Framebuffer>().is_none() {
-                let framebuffer = self.import(&slot)?;
-                slot.userdata().insert_if_missing(|| framebuffer);
-            }
-            self.next = Some(slot);
-        }
-        let slot = self.next.as_ref().ok_or("no buffer is ready")?;
-        slot.export().map_err(|error| error.to_string())
     }
 
     fn import(&self, slot: &Slot<GbmBuffer>) -> Result<Framebuffer, String> {
@@ -300,6 +270,40 @@ impl Imported {
                 fence: None,
             }),
         }
+    }
+}
+
+impl Swapchain for Imported {
+    fn use_mode(&mut self, mode: usize) -> Result<(), String> {
+        let mode = self.modes[mode];
+        self.surface
+            .use_mode(mode)
+            .map_err(|error| error.to_string())?;
+        let (width, height) = mode.size();
+        self.slots.resize(u32::from(width), u32::from(height));
+        self.next = None;
+        Ok(())
+    }
+
+    fn next_buffer(&mut self) -> Result<Dmabuf, String> {
+        if self.next.is_none() {
+            let slot = self
+                .slots
+                .acquire()
+                .map_err(|error| format!("the GPU could not allocate a buffer: {error}"))?
+                .ok_or("every buffer is still in use")?;
+            if slot.userdata().get::<Framebuffer>().is_none() {
+                let framebuffer = self.import(&slot)?;
+                slot.userdata().insert_if_missing(|| framebuffer);
+            }
+            self.next = Some(slot);
+        }
+        let slot = self.next.as_ref().ok_or("no buffer is ready")?;
+        slot.export().map_err(|error| error.to_string())
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        self.surface.clear().map_err(|error| error.to_string())
     }
 
     fn queue_buffer(&mut self, sync: Option<SyncPoint>, damage: Damage) -> Result<(), String> {

@@ -270,8 +270,8 @@ Each step lands on its own.
 31. **Strip the host.** In three parts.
 
    31a. **What beui be-host still links.** Depends on steps 16 and 30,
-   projects/be3/plans/beui_platforms_stand_alone.md and projects/be3/plans/beui_platform_drm_split.md, which leave the
-   platform adapters carrying no beui and Space in a guest. Dropping beui from be-host is not a
+   and projects/be3/plans/beui_platforms_stand_alone.md, which leave the platform adapters
+   carrying no beui and Space in a guest. Dropping beui from be-host is not a
    goal of its own, and no work is done only for it: what beui be-host no longer uses after
    those plans goes from its dependencies, and what it still uses (its compositing pass, say)
    stays. A rule in projects/monorepo/buck/rust/layers.bzl (projects/be3/guides/repository.md) keeps

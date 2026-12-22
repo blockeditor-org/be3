@@ -7,8 +7,8 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use be_lib_geometry::Vec2;
 use be_lib_window_system::window::CursorPixels;
-use beui::Vec2;
 
 use crate::gpu::{Gpu, Sprite};
 

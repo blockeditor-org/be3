@@ -72,7 +72,7 @@ beui plus the engine, for whatever runs documents: `beui_host::native` adds
 `build` (a document with the inspector and on-screen keyboard), fonts,
 `testing`, `drive`, `Headless`, renderers and, with its `web` feature, the
 browser's runner. The native windowed runner (winit, Android, and the space and
-XR layers) is `beui-host-window`'s (`main!`, `run`, `run_program`, `native_platform`), which
+XR layers) is `beui-host-window`'s (`main!`, `run`, `run_program`), which
 also starts a program in a browser on either core.
 
 `beui-documents` is the facade without the components (types, `beui::reactive`,
@@ -104,7 +104,7 @@ crate needs an alias. From the bottom up:
 | `beui-inspector` | the inspector, simulated screen reader, mouse and keyboard |
 | `beui-devtools` | tools that watch a document paint through beui-core's `paint_tools` hooks: `PaintVerifier`, which checks every frame's painting against painting from scratch, and `Flashes`, the inspector's change and damage flashes |
 | `beui-draw`, `beui-renderer-wgpu`, `beui-vello` | gpu drawings, the wgpu renderer, and each shape's one encoding into Vello, which the renderer and the rasterizer share |
-| `beui-runner` | the `Runner` (an `App`), `Platform`, `Layer` and `Renderer` contracts, the `BEUI_*` environment |
+| `beui-runner` | the `Runner` (an `App`), the `Layer` and `Renderer` contracts, the `BEUI_*` environment |
 | `beui-platform-*`, `beui-layer-*` | platforms (winit, android, web, drm, headless) and layers (space, xr, drive) |
 | `beui-host-window` | a program's entry (`main!`, `run`, `run_program`, `RunOptions`): natively picks a platform and stacks the layers `BEUI_PLATFORM` and `BEUI_LAYERS` ask for; in a browser shows the program in the page's element on either core |
 | `beui-font-skrifa` | shaping and rasterizing, and the bundled fonts |

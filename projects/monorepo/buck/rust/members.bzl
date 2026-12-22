@@ -96,6 +96,7 @@ members = [
     "projects/be3/crates/be-lib-sqlite-schema",
     "projects/be3/crates/be-lib-stable-hash",
     "projects/be3/crates/be-lib-test-pause",
+    "projects/be3/crates/be-lib-texture-quad",
     "projects/be3/crates/be-lib-texture-readback",
     "projects/be3/crates/be-lib-ui-keys",
     "projects/be3/crates/be-lib-ui-preferences",

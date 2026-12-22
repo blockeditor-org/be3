@@ -15,10 +15,10 @@ use beui::styled::*;
 use beui::unstyled::TextAreaState;
 use beui::{Input, PointerButton, Pos2, Vec2, pos2};
 use beui_host::native::Document;
+use beui_host::native::Incoming;
 use beui_host::native::build;
 use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
-use beui_host::native::{Incoming, Launch};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 use beui_text_editor_core::TextBuffer;
@@ -40,15 +40,11 @@ struct Bench {
 
 impl Bench {
     fn new(document: Document) -> Self {
-        let mut runner = Runner::new(Launch {
-            main_window: MainWindow {
+        let mut runner = Runner::new(beui_host::native::context(), Box::new(Showing(document)))
+            .main_window(MainWindow {
                 size: VIEWPORT,
                 ..MainWindow::default()
-            },
-            context: beui_host::native::context(),
-            program: Box::new(Showing(document)),
-            layers: Vec::new(),
-        });
+            });
         runner
             .start(
                 Loaded {
