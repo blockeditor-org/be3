@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::actions::Chord;
+use crate::selectable::SelectionMark;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -18,7 +19,6 @@ use beui_view::selection::{
     side_by_side, texts_under,
 };
 use beui_view::types::CaretHandle;
-use beui_view::types::Color;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
 use beui_view::types::{KeyPress, PointerPress};
@@ -108,9 +108,7 @@ struct Inner {
     region: NodeRef,
     anchor: RefCell<Option<Caret>>,
     focus: RefCell<Option<Caret>>,
-    color: Cell<Color>,
-    handle_color: Cell<Color>,
-    caret_width: Cell<f32>,
+    on_mark: Cell<Callback<SelectionMark>>,
     touch: Cell<bool>,
     grab: RefCell<Option<Grab>>,
     unit: Cell<Unit>,
@@ -264,9 +262,7 @@ impl State {
 
     fn caret_rect(&self, caret: &Caret) -> Option<Rect> {
         let (text, index) = Self::resolve(caret)?;
-        measure_text(text)
-            .get_untracked()?
-            .caret_rect(index, self.0.value().caret_width.get())
+        measure_text(text).get_untracked()?.caret_rect(index, 0.0)
     }
 
     fn caret_scale(caret: &Caret) -> f32 {
@@ -439,7 +435,7 @@ impl State {
             .get(&list)
             .cloned()
             .flatten();
-        let color = self.0.value().color.get();
+        let on_mark = self.0.value().on_mark.get();
         let rows = coverage.as_ref().and_then(|_| rows_of(list));
         let index = rows.as_ref().and_then(|rows| rows.index_of(key));
         for (part, text) in texts_under(row).into_iter().enumerate() {
@@ -449,23 +445,26 @@ impl State {
                 }
                 _ => None,
             };
-            text.set_text_selection(range.map(|range| (range, color)));
+            on_mark.call(SelectionMark::Text { text, range });
         }
     }
 
-    fn paint(&self) {
+    pub(super) fn paint(&self) {
         let items = self.items();
         let ordered = self.ordered(&items);
         let ranges = Self::plain_ranges(&items, ordered.as_ref());
-        let color = self.0.value().color.get();
+        let on_mark = self.0.value().on_mark.get();
         let previous = std::mem::take(&mut *self.0.value().painted.borrow_mut());
         for text in previous {
             if text.exists() && !ranges.iter().any(|(held, _)| *held == text) {
-                text.set_text_selection(None);
+                on_mark.call(SelectionMark::Text { text, range: None });
             }
         }
         for (text, range) in &ranges {
-            text.set_text_selection(Some((range.clone(), color)));
+            on_mark.call(SelectionMark::Text {
+                text: *text,
+                range: Some(range.clone()),
+            });
         }
         *self.0.value().painted.borrow_mut() = ranges.into_iter().map(|(text, _)| text).collect();
 
@@ -486,11 +485,13 @@ impl State {
             }
         }
 
-        let handle_color = self.0.value().handle_color.get();
         let previous = std::mem::take(&mut *self.0.value().handled.borrow_mut());
         for text in previous {
             if text.exists() {
-                text.set_text_selection_handles(Vec::new());
+                on_mark.call(SelectionMark::Handles {
+                    text,
+                    handles: Vec::new(),
+                });
             }
         }
         let resolved: Vec<(CaretHandle, NodeId, usize)> = self
@@ -511,9 +512,12 @@ impl State {
             let on_text = resolved
                 .iter()
                 .filter(|(_, held, _)| held == text)
-                .map(|(handle, _, index)| (*index, *handle, handle_color))
+                .map(|(handle, _, index)| (*index, *handle))
                 .collect();
-            text.set_text_selection_handles(on_text);
+            on_mark.call(SelectionMark::Handles {
+                text: *text,
+                handles: on_text,
+            });
         }
         *self.0.value().handled.borrow_mut() = handled;
     }
@@ -948,9 +952,7 @@ fn long_press(state: State, on_toolbar: Callback<Option<Rect>>, press: PointerPr
 pub(super) fn NativeSelectable(
     children: Child,
     state: State,
-    color: Prop<Color>,
-    handle_color: Prop<Color>,
-    caret_width: Prop<f32>,
+    on_mark: Callback<SelectionMark>,
     copy_key: Prop<Option<Chord>>,
     select_all_key: Prop<Option<Chord>>,
     on_toolbar: Callback<Option<Rect>>,
@@ -958,17 +960,8 @@ pub(super) fn NativeSelectable(
     state.0.value().region.fill(children);
     let focusable = NodeRef::new();
     let autoscroll = create_signal(false);
-    create_effect(move || {
-        let color = color.get();
-        let handle_color = handle_color.get();
-        let caret_width = caret_width.get();
-        untrack(|| {
-            state.0.value().caret_width.set(caret_width);
-            state.0.value().color.set(color);
-            state.0.value().handle_color.set(handle_color);
-            state.paint();
-        });
-    });
+    state.0.value().on_mark.set(on_mark);
+    state.paint();
     on_key(
         KeyAt::Node(focusable),
         KeyPhase::Bubble,

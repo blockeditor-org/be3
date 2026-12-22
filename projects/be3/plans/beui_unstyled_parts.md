@@ -6,19 +6,17 @@ Implements projects/be3/decisions/beui_unstyled_is_styled_by_composing_parts.md.
 root order their items with `beui_view::nodes::sort_in_document_order` (which calls
 `Backend::sort_in_document_order`, `projects/be3/crates/beui-view/src/contract.rs`).
 
-Today unstyled mixes seven patterns:
+Components are parts, or hand a handle to a face. Beside them unstyled still has:
 
-- handles passed to a face;
-- several named render slots on one component;
-- look bundles: `SlideCurves`;
-- colour props: native `Selectable`'s selection and handles;
+- several named render slots on one component (`NumberInput`, `ColorInput`, `DateTimeField` and
+  `DateTimePicker`);
 - 27 imperative `*Api` refs;
 - `use_*` hooks (`use_drop_site`, `use_frame_anchor`, `use_overlay_presence`, `use_modal`,
   `use_layer`);
 - state built outside the view.
 
-Button, Toggle, Choice, Slider, Calendar, tree rows, Toasts and Dialog already hand a handle to a
-face. The rest still draw from parameters.
+What still takes a length needs it to say what a press means, or how far off is off: a slider's, a
+colour area's or a wheel's `thumb` and `ring_width`, a toast's `travel`, a dialog's `sheet_below`.
 
 ## Done means
 
@@ -44,13 +42,7 @@ with one collection model built from parts.
 
 ## Steps
 
-Each step converts the components named, rewrites their styled faces as compositions, and
-accepts the paintings that change.
-
-6. **The remaining look-taking components** (`SlideCurves`, `Selectable`'s colours and the
-   rest), found with
-   `grep -rn "Style\|Look\|Curves\|: Prop<Color>" projects/be3/crates/beui-components-unstyled/src`.
+6. **The components with several render slots** listed above, as parts.
 7. **Names, modules, guide and the second brand.** One suffix and one prop name per concept,
    `lib.rs` grouped, `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look
-   demo page. Depends on: step 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
-   step 2.
+   demo page. Depends on: projects/be3/plans/beui_collections.md step 2, for the demo's `Collection`.

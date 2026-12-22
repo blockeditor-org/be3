@@ -2,7 +2,7 @@ use super::*;
 use crate::image::{Image, ImageFit};
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Picture;
+use crate::styled::Picture;
 
 #[test]
 fn a_picture_given_a_source_paints_only_that_part_of_the_image() {
