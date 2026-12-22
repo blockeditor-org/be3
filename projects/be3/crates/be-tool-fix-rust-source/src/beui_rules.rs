@@ -56,6 +56,20 @@ const CANVAS_USERS: [&str; 22] = [
     "projects/be3/crates/be-sdk-test/",
 ];
 
+/// The colours of a control's hovered and pressed states, which only beui's own crates draw.
+const STATE_SHADES: [&str; 10] = [
+    "Hover",
+    "Pressed",
+    "AccentHover",
+    "AccentActive",
+    "AccentSoftHover",
+    "DangerFillHover",
+    "DangerFillActive",
+    "ScrollThumbHover",
+    "ScrollThumbActive",
+    "TrackHover",
+];
+
 const COMPONENT_CRATES: [&str; 5] = [
     "projects/be3/crates/beui-components-styled/",
     "projects/be3/crates/beui-components-unstyled/",
@@ -179,6 +193,9 @@ pub(crate) fn beui_violations(tree: &SourceFile, source: &str, relative: &str) -
             .any(|allowed| relative.starts_with(allowed))
     {
         violations.extend(canvas_uses(tree, source, relative));
+    }
+    if !beui_crate {
+        violations.extend(state_shade_uses(tree, source, relative));
     }
     if !MACRO_NAMERS
         .iter()
@@ -336,6 +353,26 @@ fn canvas_uses(tree: &SourceFile, source: &str, relative: &str) -> Vec<String> {
         .map(|line| {
             format!(
                 "beui::canvas not enabled: {relative}:{line} only a crate drawing its own content (a canvas, a map, a game board) uses beui::canvas, and beui_rules.rs lists those; use a component of beui::styled, or add the one that is missing"
+            )
+        })
+        .collect()
+}
+
+fn state_shade_uses(tree: &SourceFile, source: &str, relative: &str) -> Vec<String> {
+    tree.syntax()
+        .descendants()
+        .filter_map(ast::Path::cast)
+        .filter_map(|path| {
+            let kind = path.qualifier()?.segment()?.name_ref()?;
+            let role = path.segment()?.name_ref()?;
+            (matches!(kind.text(), "ColorRole" | "TextColor") && STATE_SHADES.contains(&role.text()))
+                .then(|| (path, role.text().to_owned()))
+        })
+        .map(|(path, role)| {
+            let offset = u32::from(path.syntax().text_range().start()) as usize;
+            let line = source[..offset].matches('\n').count() + 1;
+            format!(
+                "state shade outside beui: {relative}:{line} `{role}` is how a control of beui::styled looks while hovered or pressed; use a role that says what this is, or a component that has the state"
             )
         })
         .collect()
