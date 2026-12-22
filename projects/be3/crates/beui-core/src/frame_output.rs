@@ -186,12 +186,8 @@ impl FrameOutput {
         title: &str,
         viewport: beui_types::Vec2,
     ) -> TreeUpdate {
-        accessibility::window_tree_update(
-            window,
-            title,
-            viewport,
-            self.pixels_per_point,
-            &self.accessibility,
-        )
+        let shown = self.windows.iter().find(|shown| shown.id == window);
+        let scale = shown.map_or(self.pixels_per_point, |shown| shown.pixels_per_point);
+        accessibility::window_tree_update(window, title, viewport, scale, &self.accessibility)
     }
 }

@@ -101,9 +101,9 @@ frame that drew the lock screen in every window it has open, each at its display
 shows only such frames, so after a lock request or a resume the window shows nothing new until one
 comes, and the login session counts them as the lock drawn. Input waits for the first of them too
 (`Shown::holds_input`), as the root routes it over the layers it drew last.
-With no display plugged in, the screens off, or another terminal on them, the platform runs the program once a second without
-presenting it (`Session::unseen`), so the session still locks, and draws what it last ran before a
-display shows it again.
+With no display plugged in, the screens off, or another terminal on them, the platform runs the
+program once a second without presenting it (`Session::unseen`), so the session still locks, and
+draws what it last ran before a display shows it again.
 logind's `Unlock` is not obeyed; only a password unlocks.
 
 - **The password** is checked by PAM (`pam.rs`, libpam `dlopen`ed on a thread) with the service
@@ -112,7 +112,7 @@ logind's `Unlock` is not obeyed; only a password unlocks.
   minute. Under `:dev` the VM's user needs a password (`passwd`) to try it.
 - **Input** behind the lock: the lock overlay holds the focus and pointer, so no window or app is
   forwarded anything, and host and window key listeners hear only media keys. `Compositor::set_locked`
-  lets go of held buttons and popups. Idle inhibitors are ignored while locked.
+  lets go of every held button, finger, pen and gesture, and of popups. Idle inhibitors are ignored while locked.
   `ScreenLockedWatch` hides notification toasts. `ext-session-lock-v1` is not implemented.
 
 ## Rotation and pointing devices

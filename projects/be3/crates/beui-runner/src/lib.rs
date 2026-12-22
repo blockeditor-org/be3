@@ -52,6 +52,8 @@ struct Beside {
     renderer: Option<Box<dyn Renderer>>,
     background: Color32,
     unpresented: bool,
+    /// How often its display refreshes, once reported.
+    refresh: Option<Duration>,
 }
 
 struct Exited;
@@ -105,6 +107,8 @@ pub struct Runner {
     closing: bool,
     background: Color32,
     native: f32,
+    /// How often the main window's display refreshes, once reported.
+    refresh: Option<Duration>,
     paced: Option<Instant>,
     last_physical: Option<Vec2>,
     platform_keyboard: Option<bool>,
@@ -171,6 +175,7 @@ impl Runner {
             closing: false,
             background: Color32::BLACK,
             native: 1.0,
+            refresh: None,
             paced: None,
             last_physical: None,
             platform_keyboard: None,
@@ -466,6 +471,11 @@ impl Runner {
             self.native = scale;
         }
         if let Some(interval) = self.windows[0].reports.take_refresh() {
+            self.refresh = Some(interval);
+        }
+        // One frame draws every window, so the fastest display paces them all.
+        let refreshes = self.beside.iter().map(|beside| beside.refresh);
+        if let Some(interval) = refreshes.chain([self.refresh]).flatten().min() {
             self.context.pacing().set_refresh_interval(Some(interval));
         }
         if let Some(attached) = self.windows[0].reports.take_keyboard() {
@@ -776,8 +786,11 @@ impl Runner {
             closing: &mut self.closing,
         }
         .downward(|layer, layer_frame| layer.framed(&mut frame, &output, layer_frame));
-        if !self.unpresented && self.layers.iter().any(|layer| layer.wants_capture()) {
-            capture_for(&mut self.layers, rendering.capture());
+        if !self.unpresented {
+            capture_for(&mut self.layers, WindowId::MAIN, || rendering.capture());
+        }
+        for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
+            beside.capture(&mut self.layers);
         }
         let closing = output.close_requested || self.closing;
         self.shown = layered;
@@ -802,6 +815,9 @@ impl Runner {
         for beside in self.beside.iter_mut().filter(|beside| beside.unpresented) {
             others = true;
             again |= beside.present();
+            if !beside.unpresented {
+                beside.capture(&mut self.layers);
+            }
         }
         // Main presents whenever it is asked, as for a window uncovered, unless only another
         // window has something new.
@@ -815,9 +831,7 @@ impl Runner {
         let main_again = rendering.present(background);
         if !main_again {
             self.unpresented = false;
-            if self.layers.iter().any(|layer| layer.wants_capture()) {
-                capture_for(&mut self.layers, rendering.capture());
-            }
+            capture_for(&mut self.layers, WindowId::MAIN, || rendering.capture());
         }
         again | main_again
     }
@@ -831,6 +845,7 @@ impl Beside {
             renderer: None,
             background: Color32::BLACK,
             unpresented: false,
+            refresh: None,
         }
     }
 
@@ -871,6 +886,13 @@ impl Beside {
             .is_some_and(|renderer| renderer.present(self.background));
         self.unpresented
     }
+
+    /// Hands the layers that want it what the window shows, once it is drawn.
+    fn capture(&mut self, layers: &mut [Box<dyn Layer>]) {
+        if let Some(renderer) = &mut self.renderer {
+            capture_for(layers, self.window, || renderer.capture());
+        }
+    }
 }
 
 fn services<'a>(
@@ -880,19 +902,22 @@ fn services<'a>(
     Below { layers, platform }
 }
 
-fn capture_for(layers: &mut [Box<dyn Layer>], capture: Option<Capture>) {
-    let mut wanting = layers
+/// Hands the layers that want what `window` shows its `capture`, taken only for them.
+fn capture_for(
+    layers: &mut [Box<dyn Layer>],
+    window: WindowId,
+    capture: impl FnOnce() -> Option<Capture>,
+) {
+    let wanting = layers
         .iter_mut()
-        .filter(|layer| layer.wants_capture())
-        .peekable();
-    while let Some(layer) = wanting.next() {
-        match wanting.peek() {
-            Some(_) => layer.captured(capture.clone()),
-            None => {
-                layer.captured(capture);
-                return;
-            }
-        }
+        .filter(|layer| layer.wants_capture(window));
+    let mut wanting = wanting.peekable();
+    if wanting.peek().is_none() {
+        return;
+    }
+    let capture = capture();
+    for layer in wanting {
+        layer.captured(window, capture.clone());
     }
 }
 
@@ -1202,6 +1227,9 @@ fn take_window_reports(
                 window,
                 pixels_per_point: scale,
             });
+        }
+        if let Some(refresh) = shown.reports.take_refresh() {
+            beside.refresh = Some(refresh);
         }
         let scale = beside.scale.unwrap_or(native);
         if let Some((width, height)) = shown.reports.take_size() {
