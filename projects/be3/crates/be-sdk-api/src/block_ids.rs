@@ -1,7 +1,7 @@
 use crate::{
     ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, ChildContent,
-    ChildPlacements, EditorInstanceId, LayoutCommit, Opening, OpeningKind, SearchResults,
-    VersionCommand, blocks::OpenRequest,
+    ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
+    OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -16,6 +16,12 @@ impl LayoutCommit {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         for placements in &mut self.children {
             placements.visit_block_ids(visit);
+        }
+        for editor in &mut self.editors {
+            let instance = editor.instance;
+            editor
+                .state
+                .visit_block_ids(&mut |id| visit(instance, BlockIdRole::Existing, id));
         }
     }
 }
@@ -62,6 +68,7 @@ impl Opening {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let instance = self.instance;
         let mut existing = |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
+        self.context.visit_block_ids(&mut existing);
         match &mut self.kind {
             OpeningKind::Block(open) => {
                 existing(&mut open.block_id);
@@ -85,6 +92,27 @@ impl Opening {
             OpeningKind::Creation(_) => {}
         }
     }
+}
+
+impl EditorContext {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+        self.focus
+            .iter_mut()
+            .for_each(|focus| focused(focus, visit));
+    }
+}
+
+impl EditorState {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+        self.focus
+            .iter_mut()
+            .for_each(|focus| focused(focus, visit));
+    }
+}
+
+fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut [u8; 16])) {
+    focus.block_id.iter_mut().for_each(&mut *visit);
+    focus.via.iter_mut().for_each(visit);
 }
 
 fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut [u8; 16])) {

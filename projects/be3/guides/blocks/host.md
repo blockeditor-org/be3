@@ -188,8 +188,7 @@ for a block the account may only read (be-host-blocks' `editable` asks
 `be_host_stack::access` is the one answer to whether a block's content may be
 edited now: the mirror's access, but at most `View` while the block is marked
 (`Seen::marked`, below, "discarded"). Editors are attached with it and an app
-is opened with it (`OpenBlock::editable`) and told when it changes
-(`EditorEvent::SetEditable`).
+is told it, as it opens and when it changes (`EditorContext::editable`).
 
 ## Connections
 

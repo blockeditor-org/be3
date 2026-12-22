@@ -125,16 +125,24 @@ impl Runtime {
                     }
                     // The host took the last screen away after it asked, and both came in one
                     // step: no frame follows to answer the draw, and a host waits on each it asked.
-                    None => wire.drawn(
-                        PresentCommit {
-                            serial: self.screens.serial(),
-                            repaint_after_micros: None,
-                            animating: false,
-                            presented: None,
-                            input_waiting: false,
-                        },
-                        wire.draws_asked(),
-                    ),
+                    // Nor does one follow for an app of no screens, which has what its editors
+                    // say of themselves to send all the same.
+                    None => {
+                        let commit = self.screens.commit();
+                        if !commit.editors.is_empty() || !commit.views.is_empty() {
+                            be_sdk_api::host::guest::laid_out(commit).detach();
+                        }
+                        wire.drawn(
+                            PresentCommit {
+                                serial: self.screens.serial(),
+                                repaint_after_micros: None,
+                                animating: false,
+                                presented: None,
+                                input_waiting: false,
+                            },
+                            wire.draws_asked(),
+                        );
+                    }
                 }
                 if surfaces.take_owed() {
                     self.asked = true;
@@ -148,7 +156,10 @@ impl Runtime {
         for painted in paintings {
             painted.send(self.screens.paintings());
         }
-        self.screens.outbound();
+        if self.screens.outbound() && !self.asked && self.surfaces.is_some() {
+            self.asked = true;
+            be_sdk_api::host::guest::frame_needed().detach();
+        }
         Ok(false)
     }
 
