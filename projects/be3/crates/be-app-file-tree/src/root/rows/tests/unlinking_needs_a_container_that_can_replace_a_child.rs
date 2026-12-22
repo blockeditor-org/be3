@@ -2,28 +2,19 @@ use super::*;
 
 #[test]
 fn unlinking_needs_a_container_that_can_replace_a_child() {
-    let client = client();
-    let block_types = block_types();
-
-    let refusing = catalog(ChildOperations::default());
+    let refusing = ChildOperations::default();
     assert_eq!(
-        unlink_permission(&client, &refusing, &block_types, Some(CONTAINER)),
+        row_in(Some(CONTAINER), refusing).unlink,
         Err("This container doesn't support replacing a reference")
     );
     assert_eq!(
-        unlink_permission(&client, &refusing, &block_types, None),
+        row_in(None, refusing).unlink,
         Err("Loading\u{2026}"),
         "a row with no container is not a reference held anywhere"
     );
-
-    let replacing = catalog(ChildOperations {
-        add: false,
-        delete: false,
+    let replacing = ChildOperations {
         replace: true,
-        reorder: false,
-    });
-    assert_eq!(
-        unlink_permission(&client, &replacing, &block_types, Some(CONTAINER)),
-        Ok(())
-    );
+        ..refusing
+    };
+    assert_eq!(row_in(Some(CONTAINER), replacing).unlink, Ok(()));
 }

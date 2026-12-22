@@ -3,7 +3,7 @@
 //! file_tree_arrangements_live_in_the_view.md), so any block with children gets one: a folder,
 //! a workspace, a text block, a presentation.
 
-use std::cmp::{Ordering, Reverse};
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use be_sdk_beui::be_block_content::ViewStateKind;
@@ -113,30 +113,32 @@ impl Sort {
         }
     }
 
-    /// Puts `blocks`, a container's children in its own order, in this order. Blocks that tie
-    /// keep the container's order.
-    pub(crate) fn apply(self, blocks: &mut [BlockInfo], types: &dyn BlockTypes) {
-        let name = |block: &BlockInfo| block.label(types).name.to_lowercase();
-        // A kind with no name sorts after every named one.
-        let kind = |block: &BlockInfo| {
-            types
-                .display_name(block.block_type)
-                .map(str::to_lowercase)
-                .map_or((true, String::new()), |name| (false, name))
-        };
+    /// What a child of a container listed in this order is placed by among the others. Those
+    /// that tie keep the container's order.
+    pub(crate) fn key(self, block: &BlockInfo, types: &dyn BlockTypes) -> SortKey {
+        let name = || block.label(types).name.to_lowercase();
         match self {
-            Self::BlockOrder => {}
-            Self::Name => blocks.sort_by_cached_key(name),
-            Self::Kind => blocks.sort_by_cached_key(|block| (kind(block), name(block))),
-            Self::Created => blocks.sort_by_key(|block| Reverse(block.id)),
-            Self::Size => {
-                blocks.sort_by(|left, right| match right.tree_size.cmp(&left.tree_size) {
-                    Ordering::Equal => name(left).cmp(&name(right)),
-                    unequal => unequal,
-                })
+            Self::BlockOrder => SortKey::Kept,
+            Self::Name => SortKey::Name(name()),
+            Self::Kind => {
+                let kind = types.display_name(block.block_type).map(str::to_lowercase);
+                SortKey::Kind(kind.is_none(), kind, name())
             }
+            Self::Created => SortKey::Newest(Reverse(block.id)),
+            Self::Size => SortKey::Largest(Reverse(block.tree_size), name()),
         }
     }
+}
+
+/// Where a child goes in its container's `Sort`.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum SortKey {
+    Kept,
+    Name(String),
+    /// A kind with no name sorts after every named one.
+    Kind(bool, Option<String>, String),
+    Newest(Reverse<Uuid>),
+    Largest(Reverse<u64>, String),
 }
 
 /// How one container lists its children.
@@ -181,20 +183,6 @@ impl Arrangements {
             },
         );
         Self { by_container }
-    }
-
-    /// The containers listed sorted and their sorts, as they change: a display chosen changes
-    /// no row.
-    pub(crate) fn sorts(&self) -> Memo<HashMap<Uuid, Sort>> {
-        let by_container = self.by_container;
-        create_memo(move || {
-            by_container.with(|all| {
-                all.iter()
-                    .filter(|(_, arranged)| arranged.sort != Sort::BlockOrder)
-                    .map(|(id, arranged)| (*id, arranged.sort))
-                    .collect()
-            })
-        })
     }
 
     /// Container `id`'s arrangement, as it changes.

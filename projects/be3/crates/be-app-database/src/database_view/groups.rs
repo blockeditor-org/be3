@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use be_sdk_beui::be_block_content::ObjectId;
 use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
@@ -41,7 +43,7 @@ pub fn groupable(field: &DatabaseField) -> bool {
 }
 
 pub fn group_rows(
-    rows: &[DatabaseRow],
+    rows: &[Rc<DatabaseRow>],
     ids: &[ObjectId],
     shown: &[usize],
     field: Option<&DatabaseField>,
@@ -124,7 +126,12 @@ pub fn group_rows(
     groups
 }
 
-pub fn matches_search(row: &DatabaseRow, title: Option<Uuid>, code: &str, query: &str) -> bool {
+pub fn matches_search(
+    row: &DatabaseRow,
+    title: Option<Uuid>,
+    code: impl Fn() -> String,
+    query: &str,
+) -> bool {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return true;
@@ -133,5 +140,5 @@ pub fn matches_search(row: &DatabaseRow, title: Option<Uuid>, code: &str, query:
         Some(DatabaseValue::String(text)) => Some(text.to_lowercase()),
         _ => None,
     });
-    titled.is_some_and(|text| text.contains(&query)) || code.to_lowercase().contains(&query)
+    titled.is_some_and(|text| text.contains(&query)) || code().to_lowercase().contains(&query)
 }

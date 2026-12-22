@@ -3,6 +3,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, TextAlign, Vec2};
 use be_type_database::database::{DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
+use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
@@ -226,7 +227,7 @@ fn number_value(row: &DatabaseRow, field_id: Uuid) -> Option<f64> {
     }
 }
 
-fn plot_bounds(rows: &[DatabaseRow], x: Uuid, y: Uuid) -> Option<(f64, f64, f64, f64)> {
+fn plot_bounds(rows: &[Rc<DatabaseRow>], x: Uuid, y: Uuid) -> Option<(f64, f64, f64, f64)> {
     let values: Vec<(f64, f64)> = rows
         .iter()
         .filter_map(|row| Some((number_value(row, x)?, number_value(row, y)?)))
@@ -240,7 +241,7 @@ fn plot_bounds(rows: &[DatabaseRow], x: Uuid, y: Uuid) -> Option<(f64, f64, f64,
 }
 
 fn place_points(
-    rows: &[DatabaseRow],
+    rows: &[Rc<DatabaseRow>],
     x_field: Uuid,
     y_field: Uuid,
     (x_min, x_max, y_min, y_max): (f64, f64, f64, f64),
@@ -302,12 +303,12 @@ fn format_axis_value(value: f64) -> String {
     }
 }
 
-fn shown_rows(data: Data) -> Vec<DatabaseRow> {
+fn shown_rows(data: Data) -> Vec<Rc<DatabaseRow>> {
     data.rows.with(|rows| {
         rows.iter()
             .map(|row| match data.shows(row) {
-                true => row.clone(),
-                false => DatabaseRow::default(),
+                true => Rc::clone(row),
+                false => Rc::default(),
             })
             .collect()
     })

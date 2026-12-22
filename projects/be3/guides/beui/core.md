@@ -372,7 +372,8 @@ each a crate-private field of `Document`:
 - `Placements` (`placements.rs`): what each node was placed with, the
   children it placed, and the nodes placed so far in a pass.
 - `Culling` (`culling.rs`): the lines of the open overlays and the focused
-  node, walked once a layout pass, which layout never culls.
+  node (down to a scroll within it), walked once a layout pass, which layout
+  never culls.
 
 `Document`'s public methods (`copy`, `pick_file`, `find_test_id`,
 `focused_node`, ...) stay the one way in; put new state of such a concern in

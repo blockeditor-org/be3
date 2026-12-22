@@ -498,7 +498,7 @@ impl Walk<'_> {
         };
         let mut entries = Vec::new();
         let kept = BlockTree {
-            children: &mut |row| {
+            children: &mut |row: &TreeBlock| {
                 graph
                     .listed
                     .contains(&row.block.id)

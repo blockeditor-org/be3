@@ -1,6 +1,5 @@
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
-use be_sdk_beui::beui::dock::use_dock_bar;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::narrow_chrome;
@@ -16,9 +15,6 @@ pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
     let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
     let narrow = narrow_chrome();
     let shown = create_memo(move || open.get() && !narrow.get());
-    let bar = use_dock_bar();
-    let direction =
-        create_memo(move || bar.map_or(beui::Direction::Horizontal, |bar| bar.direction()));
     let content = Render::new(move |()| {
         let actions = actions.clone();
         view! {
@@ -26,23 +22,21 @@ pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
                 <Frame @test_id={"infinite-canvas.mode.grip"}>
                     <DockBarGrip />
                 </Frame>
-                <List direction={direction} spacing=Space::None>
-                    <ToggleButton
-                        icon_only=true
-                        action={actions.prototyping}
-                        @test_id={"infinite-canvas.mode.prototyping"}
-                    />
-                    <ToggleButton
-                        icon_only=true
-                        action={actions.vector}
-                        @test_id={"infinite-canvas.mode.vector"}
-                    />
-                    <ToggleButton
-                        icon_only=true
-                        action={actions.raster_profile}
-                        @test_id={"infinite-canvas.mode.raster"}
-                    />
-                </List>
+                <ToggleButton
+                    icon_only=true
+                    action={actions.prototyping}
+                    @test_id={"infinite-canvas.mode.prototyping"}
+                />
+                <ToggleButton
+                    icon_only=true
+                    action={actions.vector}
+                    @test_id={"infinite-canvas.mode.vector"}
+                />
+                <ToggleButton
+                    icon_only=true
+                    action={actions.raster_profile}
+                    @test_id={"infinite-canvas.mode.raster"}
+                />
             </DockBarSurface>
         }
     })
