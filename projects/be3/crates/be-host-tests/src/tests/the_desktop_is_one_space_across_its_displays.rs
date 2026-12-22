@@ -48,6 +48,16 @@ fn the_desktop_is_one_space_across_its_displays() {
         "the window's grip is where the pointer let go of it on the second display: {held:?}"
     );
 
+    // Its chip is on that display's bar, not the first's.
+    let tree = host.tree();
+    let chip = tree
+        .find("#desktop.windows.block.")
+        .expect("the window has a chip");
+    let second_bar = tree
+        .rfind("#desktop.windows ")
+        .expect("the second display's bar");
+    assert!(chip > second_bar, "{tree}");
+
     // What the second display's window shows of the pointer and the keyboard is its own.
     let state = host.run(&["state", "in", &second]);
     assert!(state.contains("cursor Grab"), "over the grip: {state}");
