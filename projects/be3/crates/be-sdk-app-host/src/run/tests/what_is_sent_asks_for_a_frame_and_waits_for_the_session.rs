@@ -19,16 +19,12 @@ fn what_is_sent_asks_for_a_frame_and_waits_for_the_session() {
 
     connect(&mut run);
     assert!(
-        matches!(
-            run.deliverable().as_slice(),
-            [AppCall::Paintings]
-        ),
+        matches!(run.deliverable().as_slice(), [AppCall::Paintings]),
         "once it runs, what was queued goes"
     );
     assert!(
         matches!(
-            run.queue([AppCall::Describe(false)])
-                .as_slice(),
+            run.queue([AppCall::Describe(false)]).as_slice(),
             [AppCall::Describe(false)]
         ),
         "and what is queued after goes at once"

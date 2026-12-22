@@ -408,10 +408,9 @@ impl Shared {
                 spawn(async move {
                     // Let go of once newer settings take its place, which are answered instead.
                     if let Some(outcome) = regenerated.await {
-                        let _ = with_parent(editor, || {
-                            shell::artifact_regenerated(settings, outcome)
-                        })
-                        .await;
+                        let _ =
+                            with_parent(editor, || shell::artifact_regenerated(settings, outcome))
+                                .await;
                     }
                 });
             }
