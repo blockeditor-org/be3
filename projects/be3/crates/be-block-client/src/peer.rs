@@ -1091,6 +1091,24 @@ impl<S: ObjectStore> Peer<S> {
         self.server_clock.lock().unwrap().ahead
     }
 
+    /// Measures the server's clock again while this device's read too far past it
+    /// (`clock_ahead_of_server`): set right since, it is believed from here on, with no new
+    /// connection.
+    async fn measure_server_again(&self) -> Result<(), ClientError> {
+        if self.clock_ahead_of_server().is_none() {
+            return Ok(());
+        }
+        let connection = self.connection();
+        let info = crate::ask(be_block_protocol::read::<be_block_protocol::ServerInfo, _>(
+            &connection,
+            None,
+            be_block_protocol::Query::ServerInfo,
+        ))
+        .await?;
+        self.measured_server(info.time, connection.clock());
+        Ok(())
+    }
+
     pub fn detach(&self) {
         *self.connection.lock().unwrap() = Connection::offline();
         self.listed_histories.lock().unwrap().blocks.clear();

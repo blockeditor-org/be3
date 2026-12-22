@@ -841,7 +841,10 @@ sends it. `Peer::write` does both.
   as much as the newest must to be the latest the server takes, keeping order, spacing
   and change ids, through the same rewrite a reseal makes (`Drained::Resealed`,
   projects/be3/guides/blocks/keys.md, "Outdated epochs"), and the publish goes once more; only a
-  second refusal sets it aside. The rewrite is taken only while the outbox still holds
+  second refusal sets it aside. While this device's clock itself is too far ahead
+  (`Peer::clock_ahead_of_server`) nothing refused so is set aside: it waits in the outbox, as
+  after a full quota, and each drain first measures the server's clock again, so the first one
+  after the clock is set right stamps and sends it all. The rewrite is taken only while the outbox still holds
   the commits it read (`Refs::replace_publishes`), else it reads them again (four times
   at most, then the drain counts the block as failed and tries again next round), so a
   seal landing meanwhile is rewritten with them. The refs keep what replaced what

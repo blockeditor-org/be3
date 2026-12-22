@@ -339,7 +339,7 @@ pub struct Seen, delta SeenDelta {
     pub escrow_warning: Option<String>,
     /// How far, in milliseconds, this device's clock read past the server's as the session last
     /// opened, while too far for the server's to be believed, so its commits are refused
-    /// (`Peer::clock_ahead_of_server`): set as each connection arrives.
+    /// (`Peer::clock_ahead_of_server`): set as each connection arrives and each drain ends.
     pub clock_ahead: Option<i64>,
     /// The account's notification mode for each block it set to other than `all`, once read
     /// (`Tasks::mutes`).

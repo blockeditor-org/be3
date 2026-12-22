@@ -707,6 +707,7 @@ impl<S: ObjectStore> Peer<S> {
         if self.local {
             return self.settle_locally();
         }
+        self.measure_server_again().await?;
         let mut outcomes: Vec<Drained> = Vec::new();
         let mut stopped = HashSet::new();
         for (sequence, _) in self.refs.outbox() {
@@ -1124,7 +1125,7 @@ impl<S: ObjectStore> Peer<S> {
             // As a publish is: set aside only when sending it again cannot help, and otherwise
             // kept to try again (a quota, a missing key), since a hold dropped could let what a
             // commit still to publish uses be collected first.
-            Err(ClientError::Refused(code, _)) if never_taken(code) => {
+            Err(ClientError::Refused(code, _)) if self.never_taken(code) => {
                 self.set_edit_aside(block, crate::refs::Aside::Refused(code))
                     .await
             }
@@ -1226,7 +1227,7 @@ impl<S: ObjectStore> Peer<S> {
             // The server will never take this commit as it is: what this device made of the
             // block is set aside with the reason, to be restored or discarded, rather than
             // sent again every round.
-            Err(ClientError::Refused(code, _)) if never_taken(code) => {
+            Err(ClientError::Refused(code, _)) if self.never_taken(code) => {
                 self.set_edit_aside(block, crate::refs::Aside::Refused(code))
                     .await
             }
@@ -1259,6 +1260,19 @@ impl<S: ObjectStore> Peer<S> {
                 self.set_edit_aside(block, why).await
             }
             Err(error) => Err(error),
+        }
+    }
+
+    /// Whether sending the same change again cannot get past the refusal `code`: the change itself
+    /// is wrong (a malformed request, an object over the size limit, a time too far ahead), where
+    /// a quota, a missing key or the store may come right by the next try. So may the time while
+    /// this device's clock is what is wrong (`clock_ahead_of_server`): the edit waits, and is
+    /// stamped again (`restamp`) once the clock is set right.
+    fn never_taken(&self, code: ErrorCode) -> bool {
+        match code {
+            ErrorCode::InvalidRequest | ErrorCode::ObjectTooLarge => true,
+            ErrorCode::CommitAhead => self.clock_ahead_of_server().is_none(),
+            _ => false,
         }
     }
 
@@ -1513,16 +1527,6 @@ pub(crate) fn unreachable(error: &ClientError) -> bool {
 
 pub(super) fn lost_access(code: ErrorCode) -> bool {
     matches!(code, ErrorCode::PermissionDenied | ErrorCode::BlockNotFound)
-}
-
-/// A refusal sending the same change again cannot get past: the change itself is wrong (a
-/// malformed request, an object over the size limit, a time too far ahead), where a quota, a
-/// missing key or the store may come right by the next try.
-fn never_taken(code: ErrorCode) -> bool {
-    matches!(
-        code,
-        ErrorCode::InvalidRequest | ErrorCode::ObjectTooLarge | ErrorCode::CommitAhead
-    )
 }
 
 /// A block's history as `Peer::history_held` last walked it: from `head`, `entries` oldest

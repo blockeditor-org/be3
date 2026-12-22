@@ -2305,7 +2305,10 @@ impl Session<'_> {
     }
 
     fn retry_at(&self) -> Option<Duration> {
-        (self.line.is_up() && !self.tasks.0.syncing() && self.peer.pending().operations > 0)
+        // A drain also measures the server's clock again while this device's is too far ahead.
+        let waits = self.peer.pending().operations > 0
+            || self.peer.clock_ahead_of_server().is_some();
+        (self.line.is_up() && !self.tasks.0.syncing() && waits)
             .then(|| self.drained_at + OUTBOX_RETRY)
     }
 
@@ -2600,7 +2603,7 @@ async fn drain_outbox(
     let mut published = Vec::new();
     let mut not_appended = std::collections::BTreeSet::new();
     let mut missed = false;
-    if peer.pending().operations == 0 {
+    if peer.pending().operations == 0 && peer.clock_ahead_of_server().is_none() {
         // What waited for the server to be reached goes now.
         be_block_type_host::replicas::send_announcements::<Shared>(peer, shared).await;
         return (diverged, published, not_appended, missed);
@@ -2812,6 +2815,10 @@ async fn drain_outbox(
         }
         Err(error) => record_sync(shared, error),
     }
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clock_ahead = peer.clock_ahead_of_server();
     // The drain published commits holding announced edits.
     be_block_type_host::replicas::send_announcements::<Shared>(peer, shared).await;
     report(peer, shared);
