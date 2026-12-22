@@ -499,6 +499,8 @@ struct Sent<C: LiveEdit> {
     /// When it was submitted, on the replica's clock: one still not numbered `STUCK` after it
     /// has the replica's recent events said with its status (`Unjournaled::recent`).
     submitted_at: u64,
+    /// The lease it was submitted under (`Replica::leases`).
+    lease: u64,
 }
 
 /// An edit of the tentative layer: made in an open tentative gesture, or one that committed and
@@ -913,6 +915,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// one resolved.
     merge_retry_at: Option<u64>,
     merge_failures: u8,
+    /// How many times the host told of the session (`Input::Lease`), as it does once the device
+    /// goes over to a session of its own.
+    leases: u64,
     /// When a holder whose seals failed seals again, and how many failed in a row.
     seal_retry_at: Option<u64>,
     seal_failures: u8,
@@ -1387,6 +1392,7 @@ where
             put_retry_at: None,
             merge_retry_at: None,
             merge_failures: 0,
+            leases: 0,
             seal_retry_at: None,
             seal_failures: 0,
             ordered_bytes: 0,
@@ -2421,9 +2427,13 @@ where
             Input::Lease { session } => {
                 self.note(|| "lease".to_owned());
                 self.adopt(session);
-                // A new lease is a new chance for a failed seal.
+                self.leases += 1;
+                // A new lease is a new chance for a failed seal, and for a merge that failed.
                 self.seal_failures = 0;
                 self.seal_retry_at = None;
+                if self.merge_retry_at.take().is_some() {
+                    self.jobs.push_back(Job::Reconcile);
+                }
                 self.flush();
             }
             Input::Sealed {
@@ -4617,6 +4627,7 @@ where
         self.lacking.submitted(submission.id.counter, weight);
         self.pending.push_back(Sent {
             submitted_at: self.now,
+            lease: self.leases,
             id: submission.id,
             operation: Some(operation),
             through,
@@ -4666,6 +4677,7 @@ where
         self.lacking.submitted(id.counter, weight);
         self.pending.push_back(Sent {
             submitted_at: self.now,
+            lease: self.leases,
             id,
             operation: Some(operation),
             through,
@@ -4739,6 +4751,7 @@ where
         let id = submission.id;
         self.pending.push_back(Sent {
             submitted_at: self.now,
+            lease: self.leases,
             id,
             operation: None,
             through,
@@ -4849,6 +4862,7 @@ where
         }
         self.pending.push_back(Sent {
             submitted_at: self.now,
+            lease: self.leases,
             id,
             operation: None,
             through: local,
@@ -4894,6 +4908,14 @@ where
             self.reloading.retain(|id| *id != sent.id);
             let error = format!("a reload did not reach the session: {error}");
             match sent.entry {
+                // It went to a session this device has left, as one does whose connection went:
+                // what it holds would be missing from what is shown, so it is made again at
+                // once, for the session there is now.
+                Entry::Reload { head: true, .. }
+                    if sent.lease != self.leases && self.is_holder() =>
+                {
+                    self.jobs.push_back(Job::Reconcile);
+                }
                 // A head reload's: the reconcile makes it again on the merge's timer, as it
                 // makes a merge that failed again.
                 Entry::Reload { head: true, .. } => self.merge_failed(error),

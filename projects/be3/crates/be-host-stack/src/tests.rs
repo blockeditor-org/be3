@@ -268,6 +268,7 @@ mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
+mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_reload;
 mod who_hosts_a_block_this_device_left_is_not_taken;
 #[cfg(not(target_os = "android"))]
 #[cfg(not(target_os = "android"))]
