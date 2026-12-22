@@ -3,7 +3,7 @@ use ra_ap_syntax::{SourceFile, SyntaxNode};
 
 const SIGNAL_WRITES: [&str; 3] = ["set", "update", "set_unconditionally"];
 
-const PRIMITIVE_USERS: [&str; 28] = [
+const PRIMITIVE_USERS: [&str; 29] = [
     "projects/be3/crates/beui/",
     "projects/be3/crates/beui-documents/",
     "projects/be3/crates/beui-host/",
@@ -17,6 +17,7 @@ const PRIMITIVE_USERS: [&str; 28] = [
     "projects/be3/crates/beui-layer-space/",
     "projects/be3/crates/beui-renderer-wgpu/",
     "projects/be3/crates/beui-demo/src/base_pages.rs",
+    "projects/be3/crates/beui-demo/src/unstyled_pages.rs",
     "projects/be3/crates/beui-tests/",
     "projects\\be3\\crates\\beui\\",
     "projects\\be3\\crates\\beui-documents\\",
