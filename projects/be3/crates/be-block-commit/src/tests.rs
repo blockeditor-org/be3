@@ -21,6 +21,11 @@ mod three_way_merge_combines_edits_to_separate_regions;
 mod three_way_merge_conflicts_when_both_sides_rewrite_a_region;
 mod walks_tell_a_thinned_gap_from_a_root;
 
+mod a_history_says_what_it_holds_of_the_order_though_its_seals_were_thinned;
+mod a_merge_starts_from_the_most_of_the_order_both_sides_hold;
+mod seals_of_one_number_on_different_commits_hold_different_content;
+mod two_devices_that_merged_one_head_meet_at_the_merge;
+
 const CONTENT: Uuid = Uuid::from_u128(0x7465_7874_2d63_6f6e_7465_6e74_2d30_3031);
 const AUTHOR: Uuid = Uuid::from_u128(0xa170);
 const KEY: Uuid = Uuid::from_u128(0x6b65);
@@ -53,6 +58,23 @@ fn commit(
             Vec::new(),
         )
         .unwrap()
+}
+
+/// A commit on `parents` holding the server's order through `sequence`.
+fn sealed(store: &CommitStore<MemoryStore>, sequence: u64, parents: &[CommitId]) -> CommitId {
+    let text = format!("the order through {sequence}");
+    let manifest = store
+        .vault()
+        .write(KEY, CONTENT, be_block_store::Part::from(text.as_bytes()))
+        .unwrap();
+    let mut commit =
+        Commit::new(manifest, AUTHOR, 1_000).with_sealed_through(Some(SealedThrough {
+            sequence,
+            offline: None,
+            restarts: 0,
+        }));
+    commit.parents = parents.to_vec();
+    store.put(KEY, &commit).unwrap()
 }
 
 fn text(outcome: &MergeOutcome<Vec<u8>>) -> String {

@@ -644,9 +644,15 @@ pub mod host {
         /// against the head the device holds; reading follows the log, so what is
         /// appended after reaches the replica through `replica.logged`.
         async fn read_log(from: u64, limit: u32) -> Result<be_block_content::LogPage, String>;
-        /// The host fetches both histories and runs `be_session::resume`.
+        /// How `local`, which holds the order through `sealed` in the run after `restarts`
+        /// restarts, relates to the block's head: the host fetches both histories and runs
+        /// `be_block_session::resume`. It is `on`, the commit the replica is on, or a stash made
+        /// on it.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
+            on: Option<be_block_commit::CommitId>,
+            sealed: u64,
+            restarts: u64,
         ) -> Result<be_block_session::Resume, String>;
         /// Claims the lease, as a terminal host does: the server writes the claim
         /// into the session's order, and this replica holds the lease from it.

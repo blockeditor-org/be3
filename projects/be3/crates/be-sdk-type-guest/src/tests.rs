@@ -497,6 +497,15 @@ fn count(content: &CounterContent) -> i64 {
     content.root().count.get()
 }
 
+/// Whether a journal holds exactly what a seal holds: its base is at or before the seal's
+/// sequence, and it reaches the seal's last entry. `entries` are each entry's sequence, in
+/// order. A journal with no entry through the seal holds nothing of it, unless its base is the
+/// seal's sequence.
+fn reaches_seal(base_sequence: u64, entries: impl IntoIterator<Item = u64>, through: u64) -> bool {
+    base_sequence <= through
+        && (base_sequence == through || entries.into_iter().any(|sequence| sequence == through))
+}
+
 struct Stored {
     parents: Vec<CommitId>,
     bytes: Vec<u8>,
@@ -866,7 +875,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     && crate::wire::BaseState::decode(&journal.base.state)
                         .map_or(0, |state| state.restarts)
                         == restarts
-                    && be_block_session::reaches_seal(
+                    && reaches_seal(
                         journal.base.sequence,
                         journal.entries.iter().map(|entry| entry.sequence),
                         through,
@@ -1442,42 +1451,97 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         order
     }
 
-    fn resume(&self, local: Option<CommitId>, remote: Option<CommitId>) -> Resume {
-        match (local, remote) {
-            (None, None) => Resume::Empty,
-            (None, Some(remote)) => Resume::FastForward { to: remote },
-            (Some(local), None) => Resume::Publish { from: local },
-            (Some(local), Some(remote)) if local == remote => Resume::UpToDate,
-            (Some(local), Some(remote)) => {
-                if self.ancestors(remote).contains(&local) {
-                    // As the host: a seal of this session made on the commit the replica is
-                    // on is its news, not a head to merge.
-                    let stored = &self.commits[&remote];
-                    if stored.parents == [local]
-                        && !stored.sealed_offline
-                        && let Some((through, restarts)) = stored.sealed_through
-                    {
-                        return Resume::Sealed {
-                            commit: remote,
-                            through,
-                            restarts,
-                        };
-                    }
-                    return Resume::FastForward { to: remote };
-                }
-                let ours = self.ancestors(local);
-                if ours.contains(&remote) {
-                    return Resume::Publish { from: local };
-                }
-                Resume::Merge {
-                    base: self
-                        .ancestors(remote)
-                        .into_iter()
-                        .find(|commit| ours.contains(commit)),
-                    ours: local,
-                    theirs: remote,
-                }
-            }
+    /// The run and number a seal of the server's order holds it through.
+    fn sealed(&self, commit: CommitId) -> Option<(u64, u64)> {
+        let stored = &self.commits[&commit];
+        let (through, restarts) = stored.sealed_through?;
+        (!stored.sealed_offline).then_some((restarts, through))
+    }
+
+    /// The commit under the seals of the server's order `on` is the last of, or `on`
+    /// (`be_block_commit::Ordered::from`).
+    fn goes_on_from(&self, on: Option<CommitId>) -> Option<CommitId> {
+        let mut at = on;
+        while let Some(commit) = at
+            && self.sealed(commit).is_some()
+        {
+            at = self.commits[&commit].parents.first().copied();
+        }
+        at
+    }
+
+    /// As the host answers it (`be_block_session::resume`, then its `sealed_here`): the replica
+    /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
+    /// `sealed`, in the run after `restarts` restarts.
+    fn resume(
+        &self,
+        local: Option<CommitId>,
+        on: Option<CommitId>,
+        remote: Option<CommitId>,
+        (sealed, restarts): (u64, u64),
+    ) -> Resume {
+        let (local, remote) = match (local, remote) {
+            (None, None) => return Resume::Empty,
+            (Some(local), None) => return Resume::Publish { from: local },
+            (local, Some(remote)) => (local, remote),
+        };
+        if local == Some(remote) {
+            return Resume::UpToDate;
+        }
+        let theirs = self.ancestors(remote);
+        let Some(local) = local.filter(|local| !theirs.contains(local)) else {
+            let reach = match self.offline_order.is_some() {
+                true => self.journal.as_ref().map_or(0, |journal| {
+                    journal
+                        .entries
+                        .iter()
+                        .take_while(|entry| entry.received.is_some())
+                        .last()
+                        .map_or(journal.base.sequence, |entry| entry.sequence)
+                }),
+                false => u64::MAX,
+            };
+            let from = self.goes_on_from(on);
+            let seal = theirs
+                .into_iter()
+                .filter(|commit| self.goes_on_from(Some(*commit)) == from)
+                .filter_map(|commit| Some((self.sealed(commit)?, commit)))
+                .filter(|((run, through), _)| {
+                    *run == restarts && *through > sealed && *through <= reach
+                })
+                .max();
+            return match seal {
+                Some(((_, through), commit)) => Resume::Sealed {
+                    commit,
+                    through,
+                    numbered_here: false,
+                },
+                None => Resume::FastForward { to: remote },
+            };
+        };
+        let ours = self.ancestors(local);
+        if ours.contains(&remote) {
+            return Resume::Publish { from: local };
+        }
+        let nearest = |of: &[CommitId], held: &[CommitId]| {
+            let order = held.iter().filter_map(|commit| self.sealed(*commit)).max();
+            of.iter().copied().find(|commit| {
+                held.contains(commit)
+                    || (self.sealed(*commit).is_some()
+                        && self.sealed(*commit) <= order
+                        && self
+                            .goes_on_from(Some(*commit))
+                            .is_none_or(|from| held.contains(&from)))
+            })
+        };
+        let base = match (nearest(&ours, &theirs), nearest(&theirs, &ours)) {
+            (Some(ours), Some(theirs)) if self.sealed(theirs) > self.sealed(ours) => Some(theirs),
+            (ours, theirs) => ours.or(theirs),
+        };
+        Resume::Merge {
+            base,
+            ours: local,
+            theirs: remote,
         }
     }
 
@@ -1795,9 +1859,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .and_then(|manifest| manifest.root.ok_or_else(|| "no bytes".to_owned()));
                 self.to(device, |host| reply.send(host, &result));
             }
-            Call::ResumeSession { reply, local } => {
+            Call::ResumeSession {
+                reply,
+                local,
+                on,
+                sealed,
+                restarts,
+            } => {
                 self.resumed[device] += 1;
-                let resume = self.resume(local, self.head);
+                let resume = self.resume(local, on, self.head, (sealed, restarts));
                 self.to(device, |host| reply.send(host, &Ok(resume)));
             }
             Call::Claim { reply } => {

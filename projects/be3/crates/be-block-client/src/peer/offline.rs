@@ -673,7 +673,7 @@ impl<S: ObjectStore> Peer<S> {
                 Some(head) => Some(self.read_at(*block, head).await?),
                 None => None,
             };
-            let journal = self.local_journal(*block).ok().flatten();
+            let journal = self.local_journal(*block)?;
             read.push(super::BlockRead {
                 summary,
                 stored: content,
@@ -870,7 +870,8 @@ impl<S: ObjectStore> Peer<S> {
                 // holder's seal, followed while offline). Nor can one be walked to past what the
                 // server thinned away of the new head's history: then too the merge is based on
                 // the head the waiting commits left, as a merge base walk falls back.
-                let base = match self.commits.common_ancestor(ours, theirs)? {
+                let left = self.left_head(block, ours);
+                let base = match self.commits.common_ancestor(ours, theirs, left)? {
                     MergeBase::Base(base) if self.try_hold(base).await? => Some(base),
                     _ => self.left_from(&waiting).await?,
                 };

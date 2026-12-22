@@ -636,7 +636,7 @@ impl Inner {
                     &Err("commits here have no parts".to_owned()),
                 );
             }
-            Call::ResumeSession { reply, local } => {
+            Call::ResumeSession { reply, local, .. } => {
                 let head = block
                     .and_then(|block| self.blocks.get(&block))
                     .and_then(|held| held.head);

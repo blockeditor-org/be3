@@ -534,6 +534,7 @@ enum Then {
         through: u64,
     },
     FastForwardMerge {
+        from: Option<CommitId>,
         to: CommitId,
     },
     Merge {
@@ -573,6 +574,14 @@ struct Boundary<C> {
     origins: BTreeMap<u64, (u64, u64)>,
 }
 
+/// What a holder kept of the server's order past its last seal before a merge (`stash_ordered`):
+/// the stash, which stands for that order as a seal does, and the number it holds through.
+#[derive(Clone, Copy)]
+struct Ordered {
+    commit: CommitId,
+    through: u64,
+}
+
 enum AfterStash<C> {
     Merge {
         value: C,
@@ -581,13 +590,9 @@ enum AfterStash<C> {
         conflicts: Option<usize>,
         through: u64,
     },
-    /// The server's part of what a merge goes over (`Boundary`): the rest, `content`, is
-    /// stashed on it.
-    Numbered {
-        content: Written,
-        through: u64,
-        then: Box<AfterStash<C>>,
-    },
+    /// The server's order, before a merge (`Ordered`): it then asks how the head relates to
+    /// that.
+    Ordered { through: u64 },
     /// What this replica had not seen sealed, kept before its replacement: the replacement is
     /// stashed on top of it.
     Unsaved {
@@ -636,7 +641,11 @@ struct MergeRead {
 enum MergeThen<C> {
     /// The head moved to `to` while this holder had work the server lacks: ours is what it
     /// confirmed.
-    FastForward { to: CommitId, through: u64 },
+    FastForward {
+        from: Option<CommitId>,
+        to: CommitId,
+        through: u64,
+    },
     Resume {
         base: Option<CommitId>,
         ours: CommitId,
@@ -804,6 +813,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The last entry applied that the server numbered; entries only this device numbered
     /// come after it, never before.
     server_through: u64,
+    /// The stash that holds the server's order past the last seal, while a merge goes from it.
+    ordered: Option<Ordered>,
     /// The unsealed entries the server numbered, as they stood when the first only this device
     /// numbered came after them: sealed first, by themselves (`Boundary`).
     boundary: Option<Boundary<C>>,
@@ -1316,6 +1327,7 @@ where
             heard_seal: None,
             resuming_past_seal: false,
             server_through: 0,
+            ordered: None,
             boundary: None,
             keep: Vec::new(),
             reloading: Vec::new(),
@@ -2530,7 +2542,14 @@ where
     fn note_numbering(&mut self, op: &SessionOp) {
         if op.received.is_some() {
             self.server_through = op.sequence;
-        } else if self.applied > self.sealed && self.applied == self.server_through {
+            return;
+        }
+        // A seal past what it applied of the server's order counts entries it did not hear, not
+        // those this device numbers from here.
+        if self.heard_seal.take().is_some() {
+            self.jobs.push_back(Job::Reconcile);
+        }
+        if self.applied > self.sealed && self.applied == self.server_through {
             self.boundary = Some(Boundary {
                 through: self.applied,
                 content: self.confirmed.clone(),
@@ -2548,6 +2567,7 @@ where
             self.sealed_state = self.confirmed.session_state();
         }
         self.sealed = sequence;
+        self.ordered = None;
         self.boundary
             .take_if(|boundary| boundary.through <= sequence);
         while self
@@ -2728,13 +2748,13 @@ where
                 state,
                 through,
             } => self.reloaded(op, commit, head, replace, restart, state, through, next()),
-            Then::FastForwardMerge { to } => {
+            Then::FastForwardMerge { from, to } => {
                 let ancestor = next();
                 let theirs = next();
                 let ours = self.confirmed.clone();
                 let through = self.applied;
                 self.merging(
-                    MergeThen::FastForward { to, through },
+                    MergeThen::FastForward { from, to, through },
                     ancestor,
                     ours,
                     theirs,
@@ -2938,8 +2958,12 @@ where
     /// What a finished merge goes on to do.
     fn merged(&mut self, then: MergeThen<C>, result: MergeResult<C>) {
         match then {
-            MergeThen::FastForward { to, through } => match result {
-                MergeResult::Clean(value) if !self.has_unsealed_work() => {
+            MergeThen::FastForward { from, to, through } => match result {
+                // The head holds all this replica does past none of its own.
+                MergeResult::Clean(value)
+                    if !self.has_unsealed_work()
+                        || (self.keep.is_empty() && self.ordered_whole(through)) =>
+                {
                     let content = self.written(&value);
                     let state = value.session_state();
                     self.publish(
@@ -2954,16 +2978,15 @@ where
                         MergeResult::Clean(value) => (value, None),
                         MergeResult::Conflicted { value, conflicts } => (value, Some(conflicts)),
                     };
-                    let base = self.base;
                     let ours = self.written(&self.confirmed);
                     self.stash_ours(
-                        base,
+                        from,
                         ours,
                         through,
                         AfterStash::Merge {
                             value,
                             expected: to,
-                            base,
+                            base: from,
                             conflicts,
                             through,
                         },
@@ -3074,10 +3097,48 @@ where
         self.stash_through(parent, content, None, then);
     }
 
-    /// Stashes what this holder holds past its head, on `parent`, before a merge over it: `ours`,
-    /// which holds the order through `through`. Marked as a seal is, it tells whoever opens on
-    /// the journal, which holds its entries until the merge's reload lands and trims it, that
-    /// the merge holds them too (`journal_for`): merged in on top, they would count twice.
+    /// The server's order this replica holds that no commit it is on does, through its number:
+    /// what is to be stashed before a merge (`stash_ordered`).
+    fn unsealed_order(&self) -> Option<u64> {
+        let through = match (&self.boundary, self.numbered_past_order()) {
+            (Some(boundary), _) => boundary.through,
+            (None, false) => self.applied,
+            (None, true) => return None,
+        };
+        (through > self.sealed).then_some(through)
+    }
+
+    /// Whether it holds entries only this device numbered, which no seal does.
+    fn numbered_past_order(&self) -> bool {
+        self.applied > self.sealed.max(self.server_through)
+    }
+
+    /// Whether the stash of the server's order (`ordered`) is all it holds through `through`.
+    fn ordered_whole(&self, through: u64) -> bool {
+        self.ordered
+            .is_some_and(|ordered| ordered.through == through)
+    }
+
+    /// Stashes the server's order past the last seal before a merge, by itself and marked as a
+    /// seal is. The host tells by its number what of it another head holds, wherever that head
+    /// has it from (`CommitStore::common_ancestor`), and so does whoever opens on the journal
+    /// that still holds its entries (`journal_for`): merged in on top, they would count twice.
+    fn stash_ordered(&mut self, through: u64) {
+        let content = match &self.boundary {
+            Some(boundary) => self.written(&boundary.content),
+            None => self.written(&self.confirmed),
+        };
+        self.stash_through(
+            self.base,
+            content,
+            Some(through),
+            AfterStash::Ordered { through },
+        );
+    }
+
+    /// Stashes what this holder holds past the commit it is on, `parent`, before a merge over it:
+    /// `ours`, which holds the order through `through`, marked as a seal is. The stash of the
+    /// server's order is it when that is all it holds.
     fn stash_ours(
         &mut self,
         parent: Option<CommitId>,
@@ -3085,20 +3146,10 @@ where
         through: u64,
         then: AfterStash<C>,
     ) {
-        let Some(boundary) = &self.boundary else {
-            return self.stash_through(parent, ours, Some(through), then);
-        };
-        let (numbered, at) = (self.written(&boundary.content), boundary.through);
-        self.stash_through(
-            parent,
-            numbered,
-            Some(at),
-            AfterStash::Numbered {
-                content: ours,
-                through,
-                then: Box::new(then),
-            },
-        );
+        match self.ordered.filter(|ordered| ordered.through == through) {
+            Some(ordered) => self.stashed(then, ordered.commit),
+            None => self.stash_through(parent, ours, Some(through), then),
+        }
     }
 
     fn stash_through(
@@ -3129,13 +3180,6 @@ where
             Ok(resume) => resume,
             Err(error) => return self.error(error),
         };
-        // A seal of another run of the order counts its sequences there: a head to merge.
-        let resume = match resume {
-            Resume::Sealed {
-                commit, restarts, ..
-            } if restarts != self.restarts => Resume::FastForward { to: commit },
-            resume => resume,
-        };
         let unsealed = self.has_unsealed_work();
         // A resume that needs no merge settles any merge that was failing.
         if !matches!(resume, Resume::Merge { .. })
@@ -3146,6 +3190,15 @@ where
         }
         match resume {
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
+            // Answered as the session ended, a seal past the server's entries it holds says
+            // nothing of those this device numbered since: it asks again.
+            Resume::Sealed {
+                through,
+                numbered_here: false,
+                ..
+            } if self.numbered_past_order() && through > self.server_through => {
+                self.jobs.push_front(Job::Reconcile);
+            }
             Resume::Sealed {
                 commit, through, ..
             } => {
@@ -3167,12 +3220,21 @@ where
             {
                 self.submit_reload(to, true, false, Vec::new(), None);
             }
+            // What the server ordered goes in a stash of its own first, which the host then
+            // compares with the head.
+            Resume::FastForward { .. } | Resume::Merge { .. }
+                if self.ordered.is_none()
+                    && let Some(through) = self.unsealed_order() =>
+            {
+                self.stash_ordered(through);
+            }
             // Otherwise the head is made into what the order holds by a merge into it, unsealed
             // work or none: loaded as it is, everything in it would be new, and what the order
             // numbers after the reload (edits on their way here, and peers') would name nothing
             // in it. The merge costs a pass over the content.
             Resume::FastForward { to } => {
-                self.read(vec![self.base, Some(to)], Then::FastForwardMerge { to });
+                let from = self.ordered.map(|ordered| ordered.commit).or(self.base);
+                self.read(vec![from, Some(to)], Then::FastForwardMerge { from, to });
             }
             Resume::Merge { base, ours, theirs } => {
                 let commits = match unsealed {
@@ -3359,11 +3421,10 @@ where
                     AfterPublish::Merged { through, state },
                 );
             }
-            AfterStash::Numbered {
-                content,
-                through,
-                then,
-            } => self.stash_through(Some(commit), content, Some(through), *then),
+            AfterStash::Ordered { through } => {
+                self.ordered = Some(Ordered { commit, through });
+                self.jobs.push_front(Job::Reconcile);
+            }
             AfterStash::Unsaved { content, reply } => {
                 let state = content.session_state();
                 let written = self.written(&content);
@@ -3695,6 +3756,7 @@ where
         // there, and sealed through it unless it carried something no commit holds yet.
         self.base = Some(commit);
         self.boundary = None;
+        self.ordered = None;
         self.replaced_at = sequence;
         self.history.restart();
         self.restarted_at = Some(commit);
@@ -4017,6 +4079,7 @@ where
         self.reloading.retain(|id| *id != op.id);
         // Made on what the reload replaces.
         self.boundary = None;
+        self.ordered = None;
         // Its own reload of a merge landed: one that never reached the order before is settled
         // (`answer_submitted`).
         if mine && head {
@@ -5889,11 +5952,22 @@ where
         if !self.is_holder() || !self.loaded || self.diverged {
             return;
         }
+        // What was stashed of the server's order stands while no more of it came.
+        let whole = self.unsealed_order();
+        self.ordered
+            .take_if(|ordered| Some(ordered.through) != whole);
+        let (local, sealed) = match self.ordered {
+            Some(ordered) => (Some(ordered.commit), ordered.through),
+            None => (self.base, self.sealed),
+        };
         let token = self.token();
         self.out.push(Effect::Resume {
             replica: self.id,
             token,
-            local: self.base,
+            local,
+            on: self.base,
+            sealed,
+            restarts: self.restarts,
         });
         self.waiting = Some(Wait::Resume { token });
     }

@@ -72,6 +72,11 @@ pub(crate) enum Effect {
         replica: ReplicaId,
         token: Token,
         local: Option<CommitId>,
+        /// The commit the replica is on, which `local` is or was stashed on.
+        on: Option<CommitId>,
+        /// The last number `local` holds of the order.
+        sealed: u64,
+        restarts: u64,
     },
     Claim {
         replica: ReplicaId,

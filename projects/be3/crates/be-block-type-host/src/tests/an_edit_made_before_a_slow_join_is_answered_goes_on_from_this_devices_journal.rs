@@ -10,7 +10,7 @@ fn an_edit_made_before_a_slow_join_is_answered_goes_on_from_this_devices_journal
         let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
         // Started again, the server answers nothing for now: the replica opens early.
         relay.hold_answers(true);
-        let mut replicas = opened_after_a_crash(&peer, &shared, replicas, block).await;
+        let mut replicas = opened_early_after_a_crash(&peer, &shared, replicas, block).await;
         assert!(replicas.joining(), "it opened before its join was answered");
         add_to_counter(&mut replicas, block, 7, 4);
         journaled_through(&peer, &shared, &mut replicas, block, 3).await;

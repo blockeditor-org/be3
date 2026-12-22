@@ -8,7 +8,7 @@ pub mod retention;
 #[cfg(feature = "store")]
 mod store;
 
-pub use commit::{ChangeId, Commit, CommitId, CommitKind, LogThrough, SealedThrough};
+pub use commit::{ChangeId, Commit, CommitId, CommitKind, LogThrough, Ordered, SealedThrough};
 pub use merge::{
     Conflict, Merge, MergeOutcome, MergeResult, merge_lines, merge_slices, render_conflicts,
 };

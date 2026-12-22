@@ -405,22 +405,40 @@ arrives.
 - **A head past the journal's base.** A replica can open on a journal whose entries the head
   holds already: the seals wait in the outbox when it joins, or the crash came before a
   merge's reload trimmed the journal. Merged in from the journal's base, the head would count
-  them twice. So the replica first settles at the seal made on that base, found in the head's
-  history (`CommitStore::seal_on`), and merges the head from there. That needs every commit
-  that holds ordered entries to have such a seal in its history, counting one order: a seal
-  never mixes what the server numbered with what the device did (the guest seals up to the
-  `Boundary` between them, then the rest), and a merge over unsealed entries has its marked
-  stash. Where two devices sealed the same order on the same base, the seal that holds less is
-  the base their heads merge from (`common_ancestor`)
-  (be-host-stack's `a_block_opened_before_the_outbox_drained_counts_each_edit_once`,
-  `an_edit_two_devices_seal_counts_once_as_their_seals_merge`).
+  them twice. So the replica first settles at the newest seal in the head's history of the
+  order it is in, from the commit it is on (`CommitStore::sealed_on`), if it holds one it can
+  reach, and merges the head from there.
+- **What a history holds of the order.** A seal of the server's order holds the commit it goes
+  on from and the entries through its number, and nothing else. Two devices may start one order
+  from different commits (a head written beside the session moved the block's), so a number
+  alone does not say what a seal holds. Every commit records the most of the order its history
+  holds and the commit that goes on from (`Commit::ordered`, filled in by `CommitStore::put`), so
+  a head still says so once the server thinned the seals below it, one commit a minute kept. A
+  merge starts from the nearest commit of one side that the other holds all of
+  (`CommitStore::common_ancestor`): one in its history; a seal, when the other side holds as much
+  of the order and what the seal goes on from; or a merge of commits it holds. A cut history of
+  the block's head also holds the commit the server last took from this device (`left_head`).
+  What a device numbered offline counts only on the commit it was numbered on
+  (`sealed_offline_on`), and a seal of the server's order counts for a journal or a made-up
+  session only through the entries the server numbered there: this device's own entry of a later
+  number is another one. Before a merge, a holder stashes the server's order it holds past its
+  last seal by itself, marked as a seal is (`stash_ordered`), and asks how the head relates to
+  that. (be-block-commit's `a_merge_starts_from_the_most_of_the_order_both_sides_hold` and
+  `seals_of_one_number_on_different_commits_hold_different_content`, be-host-stack's
+  `a_block_opened_before_the_outbox_drained_counts_each_edit_once`.)
+- **A journal that does not open.** This device's journal may hold edits nothing else does, so
+  one it cannot open (its key is not here) is left as it is: the block waits for its key as any
+  locked one does. A server's journal that does not open once the block's keys were fetched fails
+  the join alike. An entry this device failed to write is not held in memory either, so numbering
+  it again writes it; past one the server numbered, the journal answers only what this device
+  numbered itself (`RefsDb::journal`), until a join replaces it.
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the
   commit lands. A seal that has not landed yet leaves the journal on the commit
   the seal was made on: a replica opening on the
   seal replays the journal there and takes the seal as its head when the journal
-  reaches the seal's last entry (`reaches_seal`, `journal_for`), and is answered as
+  reaches the seal's last entry (`journal_for`), and is answered as
   the replica's news (`Resume::Sealed`) only when the seal counts the same restarts
   as the journal's base (`SealedThrough::restarts`): a seal of another run of the
   order is merged as a head.

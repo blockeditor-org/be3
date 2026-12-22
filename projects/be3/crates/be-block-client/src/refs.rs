@@ -3114,10 +3114,26 @@ impl Refs {
     pub fn journal(&self, block: Uuid) -> Option<Journal> {
         let state = self.state.lock().unwrap();
         let journal = state.journals.get(&block)?;
+        // Past one whose write failed (`append_journal`), what the server numbered is as if this
+        // device had not heard it either: opened on it, a replica would miss the one before.
+        // What it numbered itself nothing else holds.
+        let mut next = journal.head.base.sequence + 1;
+        let entries = journal
+            .entries
+            .values()
+            .filter(|entry| {
+                let heard = entry.received.is_none() || entry.sequence == next;
+                if entry.sequence == next {
+                    next += 1;
+                }
+                heard
+            })
+            .cloned()
+            .collect();
         Some(Journal {
             tag: journal.head.tag,
             base: journal.head.base.clone(),
-            entries: journal.entries.values().cloned().collect(),
+            entries,
             lost: false,
         })
     }
@@ -3157,14 +3173,18 @@ impl Refs {
         entries: Vec<JournalEntry>,
     ) -> Result<(), StoreError> {
         let mut rows = Vec::new();
-        {
+        let mut added = Vec::new();
+        let (before, dropped) = {
             let mut state = self.state.lock().unwrap();
             let journal = Self::journaled(&mut state, block, tag);
+            let before = journal.head.clone();
+            let mut dropped = BTreeMap::new();
             if journal.head.tag != tag {
-                for sequence in std::mem::take(&mut journal.entries).into_keys() {
+                dropped = std::mem::take(&mut journal.entries);
+                for sequence in dropped.keys() {
                     rows.push(Row {
                         table: Table::JournalEntry,
-                        key: journal_entry_key(block, sequence),
+                        key: journal_entry_key(block, *sequence),
                         value: None,
                     });
                 }
@@ -3181,6 +3201,7 @@ impl Refs {
                     journal_entry_key(block, entry.sequence),
                     &entry,
                 ));
+                added.push(entry.sequence);
                 journal.entries.insert(entry.sequence, entry);
             }
             rows.push(row(
@@ -3188,8 +3209,20 @@ impl Refs {
                 block.as_bytes().to_vec(),
                 &journal.head,
             ));
+            (before, dropped)
+        };
+        let written = self.write(rows);
+        // Not kept, it is not held here either: numbered again (`number_offline`), it is written.
+        if written.is_err() {
+            let mut state = self.state.lock().unwrap();
+            let journal = Self::journaled(&mut state, block, tag);
+            for sequence in added {
+                journal.entries.remove(&sequence);
+            }
+            journal.entries.extend(dropped);
+            journal.head = before;
         }
-        self.write(rows)
+        written
     }
 
     /// Numbers `submission` (its payload sealed) in this device's own order, as the server
@@ -3252,7 +3285,6 @@ impl Refs {
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
-            let held = state.journals.contains_key(&block);
             let journal = Self::journaled(&mut state, block, tag);
             let other = journal.head.tag != tag;
             let order = journal.head.order;
@@ -3262,25 +3294,20 @@ impl Refs {
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
             }
-            // The journal holds all its replica was told (`Open::hear` in be-block-type-host), so
-            // never less than the replica sealed. Behind the base all the same, it numbers on
-            // from there: the next entry would be passed over as applied.
-            debug_assert!(
-                !held || journal.head.order.sequence >= base.sequence,
-                "a seal through {} of an order heard through {}",
-                base.sequence,
-                journal.head.order.sequence
-            );
+            // It holds less than its replica sealed when an entry's write failed: it numbers on
+            // from the base, or the replica would pass over the next entry as applied.
             journal.head.order.sequence = journal.head.order.sequence.max(base.sequence);
-            let here = match journal.entries.get(&base.sequence) {
-                Some(entry) => entry.received.is_none(),
-                None => journal.head.base_here && base.sequence == journal.head.base.sequence,
-            };
             let cut = match other {
                 true => u64::MAX,
                 false => base.sequence,
             };
             let dropped: Vec<u64> = journal.entries.range(..=cut).map(|(at, _)| *at).collect();
+            // Its numbers are this device's from the first it gave, until it takes the server's
+            // journal (`replace_journal`).
+            let here = journal.head.base_here
+                || dropped
+                    .iter()
+                    .any(|at| journal.entries[at].received.is_none());
             for sequence in dropped {
                 journal.entries.remove(&sequence);
                 rows.push(Row {

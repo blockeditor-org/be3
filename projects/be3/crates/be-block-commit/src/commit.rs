@@ -106,6 +106,10 @@ pub struct Commit {
     /// order it holds. What the order numbered past it while the commit was on its way replays
     /// on top of it (projects/be3/guides/blocks/client.md, The journal).
     pub sealed_through: Option<SealedThrough>,
+    /// The most of the block's order, as the server numbered it, that this commit and its
+    /// history hold: its own, for a seal of that order, and otherwise its parents'. It says so
+    /// though the server thinned the seals below it. The store fills it in (`CommitStore::put`).
+    pub ordered: Option<Ordered>,
     /// The head of the block's signed log its maker's device had verified as it made the
     /// commit, signed with the author's key, which a device reading the commit compares with
     /// its own (projects/be3/guides/blocks/keys.md, "Forks"). Sealed with the commit, so the server can
@@ -136,6 +140,27 @@ pub struct SealedThrough {
     pub restarts: u64,
 }
 
+/// What a history holds of the order the server numbers (`Commit::ordered`). A seal of it
+/// holds the commit it goes on from and the order through its number, and nothing else: two
+/// devices may start one order from different commits, as a head written beside the session
+/// moves the block's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
+pub struct Ordered {
+    pub restarts: u64,
+    pub sequence: u64,
+    /// The commit below the seals: the nearest that is no seal of the server's order.
+    pub from: Option<CommitId>,
+}
+
+impl Ordered {
+    /// How far through the order it is, which grows as the order does: its run, and its number
+    /// in that run.
+    pub fn count(&self) -> (u64, u64) {
+        (self.restarts, self.sequence)
+    }
+}
+
 impl Commit {
     pub fn new(manifest: Manifest, author: Uuid, time: i64) -> Self {
         Self {
@@ -148,6 +173,7 @@ impl Commit {
             metadata: Vec::new(),
             change: None,
             sealed_through: None,
+            ordered: None,
             log_through: None,
         }
     }
@@ -160,6 +186,13 @@ impl Commit {
     pub fn with_sealed_through(mut self, sealed: Option<SealedThrough>) -> Self {
         self.sealed_through = sealed;
         self
+    }
+
+    /// What this commit itself holds of the server's order, for a seal of it.
+    pub fn sealed(&self) -> Option<Ordered> {
+        self.sealed_through
+            .filter(|sealed| sealed.offline.is_none())
+            .and(self.ordered)
     }
 
     pub fn change_id(&self, id: CommitId) -> ChangeId {

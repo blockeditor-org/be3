@@ -639,8 +639,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   merges what it holds into whatever it fast-forwards or merges onto (a
   fast-forward too: loaded as it is, the head would hold none of the
   identities the edits on their way name), stashes its side first when it holds
-  entries no seal does, marked with the last sequence it holds
-  (`stash_ours`), publishes the result and submits it as a head `Reload` carrying
+  entries no seal does: the server's by themselves, marked with the last sequence it holds
+  (`stash_ordered`), and those only this device numbered on that (`stash_ours`). It publishes the result and submits it as a head `Reload` carrying
   the merge's session state (inline, or past `LARGEST_RELAYED_OPERATION` by
   the part it is put as, which every replica reads first), so every replica
   takes those identities and what the order numbers after the merge lands on

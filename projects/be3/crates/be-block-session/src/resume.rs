@@ -21,12 +21,14 @@ pub enum Resume {
         ours: CommitId,
         theirs: CommitId,
     },
-    /// A seal of the session's order through `through`, made on the local head: the host tells
-    /// this from a fast-forward by the commit's `sealed_through`.
+    /// The remote head's history holds a seal of the order the replica is in, which holds all it
+    /// sealed: its news, not a head to merge. The host tells this by the commit's
+    /// `sealed_through`.
     Sealed {
         commit: CommitId,
         through: u64,
-        restarts: u64,
+        /// Whether this device numbered that order, offline; otherwise the server did.
+        numbered_here: bool,
     },
 }
 
@@ -55,7 +57,12 @@ pub fn resume<S: ObjectStore>(
             if commits.is_ancestor(remote, local)? == Descent::Yes {
                 return Ok(Resume::Publish { from: local });
             }
-            let base = match commits.common_ancestor(local, remote)? {
+            let base = match commits.common_ancestor(local, remote, left)? {
+                // The remote head holds all of `local`, which the server took and thinned away
+                // of its history, or which holds only what the server's order does.
+                MergeBase::Base(base) if base == local && left == Some(local) => {
+                    return Ok(Resume::FastForward { to: remote });
+                }
                 MergeBase::Behind => return Ok(Resume::Publish { from: local }),
                 MergeBase::Base(base) => Some(base),
                 MergeBase::Unreached => left,

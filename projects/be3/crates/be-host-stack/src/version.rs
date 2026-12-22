@@ -1246,7 +1246,10 @@ impl Versions {
                 {
                     return Err(format!("Everything on {branch} is already here."));
                 }
-                match commits.common_ancestor(parent, other).map_err(stored)? {
+                match commits
+                    .common_ancestor(parent, other, None)
+                    .map_err(stored)?
+                {
                     MergeBase::Behind => {
                         return Err(format!("Everything on {branch} is already here."));
                     }

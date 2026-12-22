@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use be_block_store::{ObjectStore, Part, StoreError, Vault};
 use uuid::Uuid;
 
-use crate::{Commit, CommitId, SealedThrough};
+use crate::{Commit, CommitId, Ordered, SealedThrough};
 
 /// Walks the commit DAG tolerating pruned history: a missing commit truncates a chain instead
 /// of breaking it, so `first_parent_chain`, `ancestry` and `common_ancestor` keep working after
@@ -79,9 +79,66 @@ impl<S: ObjectStore> CommitStore<S> {
         &self.vault
     }
 
+    /// Stores `commit`, noting what it holds of its session's order (`Commit::ordered`).
     pub fn put(&self, key: Uuid, commit: &Commit) -> Result<CommitId, StoreError> {
+        let commit = Commit {
+            ordered: self.ordered_by(commit)?,
+            ..commit.clone()
+        };
         // Kept decoded once first read, when its encoded size is known.
-        Ok(CommitId::from_hash(self.vault.put_value(key, commit)?))
+        Ok(CommitId::from_hash(self.vault.put_value(key, &commit)?))
+    }
+
+    fn ordered_by(&self, commit: &Commit) -> Result<Option<Ordered>, StoreError> {
+        if let Some(sealed) = commit.sealed_through
+            && sealed.offline.is_none()
+        {
+            let on = commit.parents.first().copied();
+            let from = match (commit.ordered, on.map(|on| self.known(on)).transpose()?) {
+                // Stored again, and its parent gone since.
+                (Some(before), Some(None)) => before.from,
+                _ => self.order_goes_on_from(on, sealed.restarts)?,
+            };
+            return Ok(Some(Ordered {
+                restarts: sealed.restarts,
+                sequence: sealed.sequence,
+                from,
+            }));
+        }
+        let mut held = commit.ordered;
+        for parent in &commit.parents {
+            if let Some(ordered) = self.known(*parent)?.and_then(|parent| parent.ordered)
+                && held.is_none_or(|held| held.count() < ordered.count())
+            {
+                held = Some(ordered);
+            }
+        }
+        Ok(held)
+    }
+
+    /// Commit `id`, unless the store lacks it or the key it is sealed under.
+    fn known(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {
+        match self.try_get(id) {
+            Err(StoreError::MissingKey(_)) => Ok(None),
+            commit => commit,
+        }
+    }
+
+    /// Where the server's order goes on from (`Ordered::from`) for a seal made on `on` in the run
+    /// after `restarts` restarts.
+    fn order_goes_on_from(
+        &self,
+        on: Option<CommitId>,
+        restarts: u64,
+    ) -> Result<Option<CommitId>, StoreError> {
+        let Some(commit) = on else {
+            return Ok(None);
+        };
+        let sealed = self.known(commit)?.and_then(|commit| commit.sealed());
+        Ok(match sealed.filter(|sealed| sealed.restarts == restarts) {
+            Some(sealed) => sealed.from,
+            None => on,
+        })
     }
 
     /// Commit `id`, which the vault must hold: decoded once, then kept (`decoded`) while the
@@ -208,13 +265,42 @@ impl<S: ObjectStore> CommitStore<S> {
         })
     }
 
-    /// The seal in `head`'s history made on `base` itself that holds the most of the order,
-    /// among those `wanted` takes. What lies past `base` is not walked.
-    pub fn seal_on(
+    /// The seal in `head`'s history that holds the most of the server's order, in the run after
+    /// `restarts` restarts, of those that go on from `on` or from what it goes on from: each is
+    /// what a replica on `on` holds once it applied the order through the seal's number. One that
+    /// goes on from another commit holds what no entry says. `wanted` takes its number.
+    pub fn sealed_on(
+        &self,
+        head: CommitId,
+        on: Option<CommitId>,
+        restarts: u64,
+        wanted: impl Fn(u64) -> bool,
+    ) -> Result<Option<(CommitId, u64)>, StoreError> {
+        let from = self.order_goes_on_from(on, restarts)?;
+        let mut found: Option<(CommitId, u64)> = None;
+        for id in self.ancestry(head)? {
+            if let Some(sealed) = self.try_get(id)?.and_then(|commit| commit.sealed())
+                && sealed.restarts == restarts
+                && sealed.from == from
+                && wanted(sealed.sequence)
+                // Of two that hold as much, either: the same one each time.
+                && found.is_none_or(|(at, held)| (held, at) < (sealed.sequence, id))
+            {
+                found = Some((id, sealed.sequence));
+            }
+        }
+        Ok(found)
+    }
+
+    /// The seal of the order a device numbered offline that `head`'s history holds the most of,
+    /// among those made on `base` itself that `wanted` takes. A device numbers afresh each time
+    /// it leaves the server's order, so its numbers count only on the commit they started from:
+    /// what lies past `base` is not walked.
+    pub fn sealed_offline_on(
         &self,
         head: CommitId,
         base: Option<CommitId>,
-        wanted: impl Fn(&SealedThrough) -> bool,
+        wanted: impl Fn(u64, &SealedThrough) -> bool,
     ) -> Result<Option<(CommitId, SealedThrough)>, StoreError> {
         let mut found: Option<(CommitId, SealedThrough)> = None;
         let mut seen = HashSet::new();
@@ -226,9 +312,11 @@ impl<S: ObjectStore> CommitStore<S> {
             let Some(commit) = self.try_get(id)? else {
                 continue;
             };
+            // Its other parent, if any, is a stash it keeps.
             if let Some(sealed) = commit.sealed_through
-                && commit.parents.as_slice() == base.as_slice()
-                && wanted(&sealed)
+                && let Some(by) = sealed.offline
+                && commit.parents.first().copied() == base
+                && wanted(by, &sealed)
                 && found.is_none_or(|(_, held)| held.sequence < sealed.sequence)
             {
                 found = Some((id, sealed));
@@ -238,80 +326,148 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(found)
     }
 
-    /// The commit a merge of `ours` and `theirs`, which meet at `base`, starts from: `base`, or,
-    /// when each side holds a seal of the server's order made on it in the same run, the one of
-    /// the two seals that holds less. Both sides hold what it holds, though neither history has
-    /// the other's seal, and a merge from `base` would count that twice.
-    fn sealed_alike(
-        &self,
-        base: CommitId,
-        ours: CommitId,
-        theirs: CommitId,
-    ) -> Result<CommitId, StoreError> {
-        let Some((our_seal, ours)) =
-            self.seal_on(ours, Some(base), |sealed| sealed.offline.is_none())?
-        else {
-            return Ok(base);
-        };
-        let theirs = self.seal_on(theirs, Some(base), |sealed| {
-            sealed.offline.is_none() && sealed.restarts == ours.restarts
-        })?;
-        Ok(match theirs {
-            Some((their_seal, theirs)) if theirs.sequence < ours.sequence => their_seal,
-            Some(_) => our_seal,
-            None => base,
-        })
-    }
-
-    /// The common ancestor of `ours` and `theirs` nearest `ours`, walking both histories whole:
-    /// `Behind` when `theirs` is in `ours`'s history, and `Unreached` rather than `Unrelated`
-    /// when they did not meet and a side passed a commit the store lacks. When both sides sealed
-    /// the server's order on that ancestor, it is the seal that holds less (`sealed_alike`).
+    /// The commit a merge of `ours` and `theirs` starts from, which holds what both do: `Behind`
+    /// when `theirs` is in `ours`'s history, and `Unreached` rather than `Unrelated` when there is
+    /// none and a side passed a commit the store lacks.
+    ///
+    /// One side holds all that a commit of the other holds when it has that commit in its own
+    /// history; or, for a seal of the server's order, when it holds as much of that order and what
+    /// the seal goes on from (`Commit::ordered`); or, for a merge, when it holds all it merged. So
+    /// two devices that sealed one order, or merged one head into it, meet though neither has the
+    /// other's commits, and so do histories the server thinned. Each side's nearest such commit
+    /// is a base: the one whose history holds more of the order is it, or of two that hold as
+    /// much, `ours`'s.
+    ///
+    /// `left` is the newest commit of `ours`'s history that `theirs`, a later head of the same
+    /// block, is known to go on from, though the server may have thinned away what says so.
     pub fn common_ancestor(
         &self,
         ours: CommitId,
         theirs: CommitId,
+        left: Option<CommitId>,
     ) -> Result<MergeBase, StoreError> {
-        let mut cut = false;
-        let mut depths = HashMap::new();
-        let mut queue = VecDeque::from([(ours, 0usize)]);
-        while let Some((id, depth)) = queue.pop_front() {
-            if depths.insert(id, depth).is_some() {
-                continue;
-            }
-            match self.try_get(id)? {
-                Some(commit) => {
-                    queue.extend(commit.parents.into_iter().map(|parent| (parent, depth + 1)))
-                }
-                None => cut = true,
-            }
-        }
-        if depths.contains_key(&theirs) {
+        let ours = self.history(ours)?;
+        if ours.commits.contains_key(&theirs) {
             return Ok(MergeBase::Behind);
         }
-        let mut best: Option<(CommitId, usize)> = None;
-        let mut seen = HashSet::new();
-        let mut queue = VecDeque::from([theirs]);
-        while let Some(id) = queue.pop_front() {
-            if !seen.insert(id) {
-                continue;
-            }
-            if let Some(&depth) = depths.get(&id) {
-                if best.is_none_or(|(_, current)| depth < current) {
-                    best = Some((id, depth));
-                }
-                continue;
-            }
-            match self.try_get(id)? {
-                Some(commit) => queue.extend(commit.parents),
-                None => cut = true,
-            }
+        let mut theirs = self.history(theirs)?;
+        if let Some(left) = left.filter(|left| theirs.cut && ours.commits.contains_key(left)) {
+            let below = self.history(left)?;
+            theirs.order = theirs.order.max(below.order);
+            theirs.below.extend(below.below);
+            theirs.below.extend(below.commits.into_keys());
         }
-        Ok(match (best, cut) {
-            (Some((base, _)), _) => MergeBase::Base(self.sealed_alike(base, ours, theirs)?),
-            (None, true) => MergeBase::Unreached,
-            (None, false) => MergeBase::Unrelated,
+        let of_ours = ours.nearest_in(&theirs);
+        let of_theirs = theirs.nearest_in(&ours);
+        let base = match (of_ours, of_theirs) {
+            (Some(of_ours), Some(of_theirs))
+                if theirs.commits[&of_theirs].order > ours.commits[&of_ours].order =>
+            {
+                Some(of_theirs)
+            }
+            (of_ours, of_theirs) => of_ours.or(of_theirs),
+        };
+        Ok(match base {
+            Some(base) => MergeBase::Base(base),
+            None if ours.cut || theirs.cut => MergeBase::Unreached,
+            None => MergeBase::Unrelated,
         })
+    }
+
+    fn history(&self, head: CommitId) -> Result<History, StoreError> {
+        let mut history = History::default();
+        let mut queue = VecDeque::from([(head, 0usize)]);
+        while let Some((id, depth)) = queue.pop_front() {
+            if history.commits.contains_key(&id) {
+                continue;
+            }
+            let commit = self.try_get(id)?;
+            history.cut |= commit.is_none();
+            let ordered = commit.as_ref().and_then(|commit| commit.ordered);
+            let sealed = commit.as_ref().and_then(|commit| commit.sealed());
+            let parents = commit.map(|commit| commit.parents).unwrap_or_default();
+            let order = ordered.map(|ordered| ordered.count());
+            history.order = history.order.max(order);
+            history
+                .below
+                .extend(ordered.and_then(|ordered| ordered.from));
+            queue.extend(parents.iter().map(|parent| (*parent, depth + 1)));
+            history.commits.insert(
+                id,
+                Reached {
+                    depth,
+                    order,
+                    sealed,
+                    parents,
+                },
+            );
+        }
+        Ok(history)
+    }
+}
+
+/// A head's history, as far as the store holds it.
+#[derive(Default)]
+struct History {
+    commits: HashMap<CommitId, Reached>,
+    /// The most it holds of the server's order (`Ordered::count`).
+    order: Option<(u64, u64)>,
+    /// More that it goes on from, thinned away or not: what its commits' orders do
+    /// (`Ordered::from`).
+    below: HashSet<CommitId>,
+    /// Whether it passed a commit the store lacks.
+    cut: bool,
+}
+
+struct Reached {
+    /// How far from the head it is.
+    depth: usize,
+    /// The most it and what is below it hold of the server's order.
+    order: Option<(u64, u64)>,
+    /// What it holds of that order itself, for a seal of it.
+    sealed: Option<Ordered>,
+    /// None too for a commit the store lacks.
+    parents: Vec<CommitId>,
+}
+
+impl History {
+    fn holds(&self, commit: CommitId) -> bool {
+        self.commits.contains_key(&commit) || self.below.contains(&commit)
+    }
+
+    /// The commit nearest this history's head that `other` holds all of (`common_ancestor`).
+    fn nearest_in(&self, other: &History) -> Option<CommitId> {
+        let mut held: HashSet<CommitId> = self
+            .commits
+            .iter()
+            .filter(|(id, reached)| {
+                other.holds(**id)
+                    || reached.sealed.is_some_and(|sealed| {
+                        Some(sealed.count()) <= other.order
+                            && sealed.from.is_none_or(|from| other.holds(from))
+                    })
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        // A merge comes after what it merges, which may be merges too: again until none is found.
+        loop {
+            let merges: Vec<CommitId> = self
+                .commits
+                .iter()
+                .filter(|(id, reached)| {
+                    reached.parents.len() > 1
+                        && !held.contains(id)
+                        && reached.parents.iter().all(|parent| held.contains(parent))
+                })
+                .map(|(id, _)| *id)
+                .collect();
+            if merges.is_empty() {
+                break;
+            }
+            held.extend(merges);
+        }
+        held.into_iter()
+            .min_by_key(|id| (self.commits[id].depth, *id))
     }
 }
 

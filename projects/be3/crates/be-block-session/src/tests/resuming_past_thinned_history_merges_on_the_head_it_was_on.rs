@@ -16,14 +16,10 @@ fn resuming_past_thinned_history_merges_on_the_head_it_was_on() {
     let unsent = write(&commits, "shared\nlocal\n", 2_500, Some(first));
     commits.vault().store().remove(thinned.hash()).unwrap();
 
-    // A published head the remote one was made on.
+    // A published head the remote one was made on: nothing here is left out of it.
     assert_eq!(
         resume(&commits, Some(first), Some(remote), Some(first)).unwrap(),
-        Resume::Merge {
-            base: Some(first),
-            ours: first,
-            theirs: remote,
-        }
+        Resume::FastForward { to: remote }
     );
     // An unpublished one merges on the head it was sealed on, keeping its own edit.
     assert_eq!(
