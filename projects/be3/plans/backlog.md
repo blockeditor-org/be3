@@ -94,3 +94,11 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **Sending many waiting edits costs their square.** Each edit sent reads every one still waiting
   of its block (`Refs::pending_for`), and each read copies every waiting commit with its list of
   chunks. Done when: sending n waiting edits copies each a bounded number of times.
+
+## 64. The focus ring as F6 moves the keyboard
+
+- **F6 into a window that holds only a bar of tools shows nothing.** The keyboard moves there, and
+  no control of it has the focus (`Document::first_pressed`), so nobody sees where they are until
+  they press Tab. The app hears only that it has the keyboard (`Input::Focus(bool)`), not that a
+  key brought it there. Done when: the root says so, a window F6 moves to focuses its first control
+  with a ring, bar or not, and a press in a bar still leaves the focus alone.

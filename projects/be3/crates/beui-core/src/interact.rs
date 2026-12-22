@@ -505,6 +505,8 @@ fn control_above(doc: &Document, node: NodeId) -> Option<NodeId> {
     None
 }
 
+/// With nothing focused, the nodes that hear keys: those in the layer that has the keyboard, in or
+/// around the window that does, so a chord never acts in another view of the document.
 fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
     let layers = doc.layers();
     let keyboard = route
@@ -514,6 +516,7 @@ fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
     move |node| {
         doc.contains(node)
             && doc.live(node)
+            && (doc.in_key_view(node) || doc.around_key_window(node))
             && keyboard.is_some_and(|keyboard| {
                 doc.layer_of(&layers, node)
                     .is_some_and(|layer| layers.within(layer, keyboard))
