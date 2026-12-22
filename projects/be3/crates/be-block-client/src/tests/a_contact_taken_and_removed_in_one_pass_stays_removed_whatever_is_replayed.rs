@@ -63,8 +63,7 @@ async fn a_contact_taken_and_removed_in_one_pass_stays_removed_whatever_is_repla
                 rusqlite::params![
                     guest.account().to_string(),
                     rosa.account().to_string(),
-                    be_wasm_schema::encode(&be_block_protocol::Letter::Contact(replayed))
-                        .unwrap()
+                    be_wasm_schema::encode(&be_block_protocol::Letter::Contact(replayed)).unwrap()
                 ],
             )
             .unwrap();

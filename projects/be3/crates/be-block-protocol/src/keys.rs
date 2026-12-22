@@ -3,10 +3,14 @@
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
-use crate::{AccountId, BlockId, EntryHash, EscrowKey, KeyId, KeySet, OrganizationId, PublicKey, SealedKey};
+use crate::{
+    AccountId, BlockId, EntryHash, EscrowKey, KeyId, KeySet, OrganizationId, PublicKey, SealedKey,
+};
 
 /// What an access log is the log of (projects/be3/guides/blocks/keys.md).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum LogKind {
     Block,
@@ -29,7 +33,9 @@ pub struct SignedLog {
 
 /// A block below a log, as of an entry of the block's own log: what an entry that lowers someone or
 /// retires a key commits to (`be_block_keys::Below`).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Below {
     pub block: BlockId,
@@ -87,7 +93,9 @@ pub struct OrganizationPath {
 }
 
 /// A scope or escrow key not yet sealed to an account that should hold it.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Unsealed {
     pub key: KeyId,
@@ -104,7 +112,9 @@ pub struct KeyPage {
 
 /// A grant a block's log names that the server revoked on its own (remove-contact, delete-agent),
 /// until a device signs the revocation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Revocation {
     pub block: BlockId,

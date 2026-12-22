@@ -236,7 +236,8 @@ impl BlockMetadata {
     }
 
     pub fn insert<T: Encode>(&mut self, key: &MetaKey<T>, value: &T) {
-        self.entries_mut(key.origin).insert(key.id, encode_value(value));
+        self.entries_mut(key.origin)
+            .insert(key.id, encode_value(value));
     }
 
     pub fn remove<T>(&mut self, key: &MetaKey<T>) {
@@ -323,8 +324,7 @@ impl BlockMetadata {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, crate::ContentError> {
-        be_wasm_schema::decode(bytes)
-            .map_err(|_| crate::ContentError::Malformed("block metadata"))
+        be_wasm_schema::decode(bytes).map_err(|_| crate::ContentError::Malformed("block metadata"))
     }
 
     pub fn merge_defined(base: &Self, ours: &Self, theirs: &Self) -> (Entries, Vec<Uuid>) {

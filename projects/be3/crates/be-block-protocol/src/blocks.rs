@@ -1,14 +1,16 @@
 //! The blocks of the organization this connection opened.
 
-use be_block_commit::{CommitId};
-use be_block_graph::{Access};
-use be_block_store::{Hash};
+use be_block_commit::CommitId;
+use be_block_graph::Access;
+use be_block_store::Hash;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, BlockId, BlockSummary, Journal, OrganizationRole};
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum PublishOutcome {
     /// The head moved to this commit.
@@ -27,7 +29,9 @@ pub struct ObjectChange {
 }
 
 /// A reference that joins a list at `index` of the new list.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct PlacedReference {
     pub index: u32,
@@ -45,7 +49,9 @@ pub struct ReferenceChange {
 
 /// A place in the order of an organization's changes: the changes after it are those with a larger
 /// `changed`, or the same `changed` and a larger `block` (ids compared as bytes).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct ChangeCursor {
     pub changed: u64,
@@ -152,7 +158,9 @@ pub struct AccountName {
 /// A block offered to the caller (`Query::OwnerOffers`), and who offered it. Its name is sealed in
 /// its metadata, which the caller reads once it has the block's keys, so the server has none to
 /// give.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct OwnerOffer {
     pub block: BlockId,

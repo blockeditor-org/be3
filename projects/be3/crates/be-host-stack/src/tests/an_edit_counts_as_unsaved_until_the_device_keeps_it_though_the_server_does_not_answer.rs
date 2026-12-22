@@ -17,8 +17,11 @@ fn an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_no
     harness.relay().hold_answers(true);
     let mut log_reads = harness.relay().count(|method, args| {
         method == be_block_protocol::server::__args::SERVER_READ
-            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args)
-                .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Log { .. }))
+            && be_wasm_ops::wire::decode::<
+                be_wasm_ops::wire::Schema,
+                be_block_protocol::server::__args::ServerReadArgs,
+            >(args)
+            .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Log { .. }))
     });
     add(block, 3);
     assert!(status().unsaved > 0, "an edit not yet taken is unsaved");

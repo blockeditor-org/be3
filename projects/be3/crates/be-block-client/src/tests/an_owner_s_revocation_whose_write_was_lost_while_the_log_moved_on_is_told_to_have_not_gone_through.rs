@@ -17,19 +17,21 @@ async fn an_owner_s_revocation_whose_write_was_lost_while_the_log_moved_on_is_to
         .unwrap();
     let writes = lost.relay.count(|method, args| {
         method == be_block_protocol::server::__args::SERVER_WRITE
-            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerWriteArgs>(args).is_some_and(
-                |written| {
-                    written.ops.iter().any(|op| {
-                        matches!(
-                            op,
-                            be_block_protocol::Op::AppendLog(be_block_protocol::LogRecord::Grant {
-                                access: Access::None,
-                                ..
-                            })
-                        )
-                    })
-                },
-            )
+            && be_wasm_ops::wire::decode::<
+                be_wasm_ops::wire::Schema,
+                be_block_protocol::server::__args::ServerWriteArgs,
+            >(args)
+            .is_some_and(|written| {
+                written.ops.iter().any(|op| {
+                    matches!(
+                        op,
+                        be_block_protocol::Op::AppendLog(be_block_protocol::LogRecord::Grant {
+                            access: Access::None,
+                            ..
+                        })
+                    )
+                })
+            })
     });
     lost.reconnect_through_relay().await;
     lost.tablet.checked_access(lost.team).await.unwrap();

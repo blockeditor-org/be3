@@ -1,11 +1,11 @@
 //! The types `server` and its records share.
 
-use be_block_commit::{CommitId};
+use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
-use be_block_store::{Hash};
-use uuid::{Uuid};
+use be_block_store::Hash;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 pub type BlockId = Uuid;
 
@@ -24,7 +24,9 @@ pub struct Error {
     pub message: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum ErrorCode {
     NotAuthenticated,
@@ -78,7 +80,9 @@ pub type PublicKey = [u8; 32];
 /// entry.
 pub type EntryHash = [u8; 32];
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum OrganizationRole {
     Administrator,
@@ -90,7 +94,9 @@ pub enum OrganizationRole {
 }
 
 /// Who may open a share link (be_block_keys::Admits).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum LinkAdmits {
     /// Members of the block's organization: in the personal organization, every account.
@@ -101,7 +107,20 @@ pub enum LinkAdmits {
     One,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Schema,
+    Serialize,
+    Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum OrganizationKind {
     #[default]
@@ -110,7 +129,9 @@ pub enum OrganizationKind {
 }
 
 /// A query for blocks (`Query::List`), answered as of the sequence it was read at.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum Listing {
     Children(BlockParent),
@@ -161,7 +182,9 @@ pub struct BlockSummary {
     pub owner_only: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum KeyKind {
     Data,
@@ -169,7 +192,9 @@ pub enum KeyKind {
     Escrow,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct KeyRow {
     pub id: KeyId,
@@ -178,7 +203,9 @@ pub struct KeyRow {
     pub epoch: u64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum WrappedBy {
     Key(KeyId),
@@ -221,7 +248,9 @@ pub struct KeyChange {
 
 /// One connection in a block's live session: the build of the block's type it runs, whether it may
 /// edit the block, and the index of the membership entry of its last claim since it joined.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Participant {
     pub client: ClientId,
@@ -244,7 +273,9 @@ pub struct SessionState {
 }
 
 /// How a connection is in a block's live session.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum MemberKind {
     /// A participant (View or above): in the membership, hearing the order and its relays.
@@ -256,7 +287,9 @@ pub enum MemberKind {
 
 /// The lease holder of a block's session, and the account it is signed in as: a Join member checks
 /// that account's right to host before it speaks to it.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct SessionHost {
     pub client: ClientId,
@@ -265,14 +298,18 @@ pub struct SessionHost {
 
 /// A Join member came or went: told to the lease holder alone, and to a new holder for every Join
 /// member already in the session.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum JoinerChange {
     Joined(JoinedMember),
     Left(ClientId),
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct JoinedMember {
     pub client: ClientId,
@@ -280,7 +317,9 @@ pub struct JoinedMember {
 }
 
 /// A change of who is in a session, which only the server writes.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum MembershipChange {
     /// Joined, running the build `tag`.
@@ -292,7 +331,9 @@ pub enum MembershipChange {
     Claimed,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct JoinedParticipant {
     pub tag: Hash,
@@ -302,7 +343,9 @@ pub struct JoinedParticipant {
 /// A membership entry: the session's `index`-th, about `client`, stamped with the order's last
 /// number when written (`after`), so it falls between that submission and the next. Kept in memory
 /// only, never in the journal.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct MembershipEntry {
     pub index: u64,

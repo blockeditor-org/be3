@@ -4,7 +4,7 @@
 //! the code (`LinkId`). Accepting one makes its owner and accepter contacts, which is how every
 //! relationship starts; what else it does is its `LinkKind`.
 
-use be_block_graph::{Access};
+use be_block_graph::Access;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +23,9 @@ pub struct Invitation {
 }
 
 /// Where an invitation stands.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum InvitationState {
     /// Made, and nobody read it yet.

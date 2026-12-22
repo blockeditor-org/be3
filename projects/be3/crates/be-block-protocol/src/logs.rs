@@ -3,12 +3,12 @@
 //! commit can change. Each entry is its author's, sealed under the block's data key and signed by
 //! its author; the server keeps and hashes the sealed bytes and never opens them.
 
-use be_block_store::{Hash};
-use uuid::{Uuid};
+use be_block_store::Hash;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
-use crate::{AccountId};
+use crate::AccountId;
 
 /// An entry's id, chosen by its author: one the log holds already is answered and not appended
 /// again, so an outbox sends an entry until it hears the answer.
@@ -16,7 +16,9 @@ pub type EntryId = Uuid;
 
 /// A log's head: how many entries it holds, and the root of the Merkle tree over them
 /// (`be_block_keys::merkle`).
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct LogHead {
     pub size: u64,
@@ -55,7 +57,9 @@ pub struct NewEntry {
 }
 
 /// Where an appended entry went.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Logged {
     pub seq: u64,

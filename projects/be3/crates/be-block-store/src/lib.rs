@@ -40,7 +40,9 @@ impl fmt::Display for StoreError {
             Self::MissingKey(key) => write!(formatter, "key {key} is not on this keyring"),
             Self::Corrupt => formatter.write_str("stored bytes did not decrypt to valid content"),
             Self::ChunkTooLarge => formatter.write_str("a chunk exceeded the addressable length"),
-            Self::Encoding(error) => write!(formatter, "an object failed to encode or decode: {error}"),
+            Self::Encoding(error) => {
+                write!(formatter, "an object failed to encode or decode: {error}")
+            }
             Self::InvalidPath => formatter.write_str("the store path has no parent directory"),
             Self::Io(error) => write!(formatter, "store io failed: {error}"),
         }

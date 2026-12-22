@@ -9,8 +9,8 @@ use std::{
 use be_block_commit::CommitId;
 use be_block_protocol::{
     Authenticated, ClientId, Greeting, JoinedSession, Journal, JournalEntry, MembershipEntry,
-    PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, server,
-    hello, read_hello,
+    PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, hello,
+    read_hello, server,
 };
 use be_block_store::Hash;
 use be_wasm_ops::{

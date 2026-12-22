@@ -1,6 +1,6 @@
 use be_block_keys::aead;
-use rand::TryRngCore;
 use be_wasm_schema::{Decode, Encode};
+use rand::TryRngCore;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -18,9 +18,7 @@ use crate::{
     StoreError,
     chunker::{ChunkerConfig, Splitter},
     hash::Hash,
-    manifest::{
-        ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored,
-    },
+    manifest::{ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored},
     store::ObjectStore,
 };
 
@@ -735,7 +733,9 @@ impl<S: ObjectStore> Vault<S> {
         pins: Option<&mut Pins>,
     ) -> Result<NodeRef, StoreError> {
         let length = node.parts.iter().map(|part| part.length()).sum();
-        let sealed = sealing.0.seal(key, sealing.1, &be_wasm_schema::encode(&node)?, true);
+        let sealed = sealing
+            .0
+            .seal(key, sealing.1, &be_wasm_schema::encode(&node)?, true);
         let hash = self.put_written(key, sealing.1, &sealed, pins)?;
         Ok(NodeRef { hash, length })
     }
@@ -1038,8 +1038,11 @@ impl<S: ObjectStore> Vault<S> {
     /// of manifests) are encrypted, so only a client could rewrite one, and that would change
     /// its hash and every id naming it: read them as they were written, forever.
     pub fn put_value<T: Encode>(&self, key: Uuid, value: &T) -> Result<Hash, StoreError> {
-        self.store
-            .put(&self.keys.seal_content(key, &be_wasm_schema::encode(value)?)?)
+        self.store.put(
+            &self
+                .keys
+                .seal_content(key, &be_wasm_schema::encode(value)?)?,
+        )
     }
 
     /// The value `put_value` stored as `hash`, and how many bytes it took encoded: about what

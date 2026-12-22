@@ -5,10 +5,12 @@
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
-use crate::{BlockId};
+use crate::BlockId;
 
 /// The service a device takes pushes from.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum PushService {
     /// Web Push (RFC 8030): `address` is the URL the server posts to, a browser's subscription or a
@@ -32,7 +34,9 @@ pub struct PushEndpoint {
 }
 
 /// Which notifications about a block reach an account.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum NotifyMode {
     All,
@@ -42,7 +46,9 @@ pub enum NotifyMode {
 }
 
 /// A block the account muted: its notifications set to other than `all`.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct BlockMute {
     pub block: BlockId,

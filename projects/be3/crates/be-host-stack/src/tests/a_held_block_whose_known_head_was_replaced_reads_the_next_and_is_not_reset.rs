@@ -62,9 +62,11 @@ fn a_held_block_whose_known_head_was_replaced_reads_the_next_and_is_not_reset() 
     // Held, it opens on the head it knows once its join is slow, which reads that head.
     let mut joins = harness.relay().count(|method, args| {
         method == be_block_protocol::server::__args::SERVER_READ
-            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args).is_some_and(
-                |asked| matches!(asked.query, be_block_protocol::Query::Session { .. }),
-            )
+            && be_wasm_ops::wire::decode::<
+                be_wasm_ops::wire::Schema,
+                be_block_protocol::server::__args::ServerReadArgs,
+            >(args)
+            .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::Session { .. }))
     });
     hold(block, CounterContent::CONTENT_TYPE);
     runtime()

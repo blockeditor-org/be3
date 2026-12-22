@@ -1,13 +1,23 @@
 //! What a client asks (`Query`, `Op`, `Target`), and what the server answers (`Page`, `Done`) and
 //! tells it (`Event`).
 
-use be_block_commit::{CommitId};
+use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
-use be_block_store::{Hash};
+use be_block_store::Hash;
 use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 
-use crate::{AccessList, AccountId, AccountName, AccountStorage, Below, BlockId, BlockMute, BlockSummary, BoundAgent, BrowserLogin, BrowserLoginState, ChangeCursor, ChangedPage, ClientId, ContentTypeId, Contents, CreatedAgent, EntryHash, Error, EscrowKey, HistoryEntry, Hold, InvitationPreview, InvitationRow, Journal, JournalSeal, KeyChange, KeyId, KeyPage, KeySet, KeyWork, Link, LinkId, LinkKind, Listed, Listing, LogEntry, LogHead, LogKind, LogPage, Logged, Member, MemberKind, Message, NewEntry, NotifyMode, ObjectChange, ObjectLength, Organization, OrganizationId, OrganizationRole, OwnerOffer, PairingMessage, PublicKey, PublishOutcome, PushEndpoint, RecoveryKey, ReferenceChange, Retirement, Revocation, SealedKey, ServerInfo, SessionEvent, SessionHost, SessionState, ShareLink, ShareLinkRow, SigningKey, UploadUrl};
+use crate::{
+    AccessList, AccountId, AccountName, AccountStorage, Below, BlockId, BlockMute, BlockSummary,
+    BoundAgent, BrowserLogin, BrowserLoginState, ChangeCursor, ChangedPage, ClientId,
+    ContentTypeId, Contents, CreatedAgent, EntryHash, Error, EscrowKey, HistoryEntry, Hold,
+    InvitationPreview, InvitationRow, Journal, JournalSeal, KeyChange, KeyId, KeyPage, KeySet,
+    KeyWork, Link, LinkId, LinkKind, Listed, Listing, LogEntry, LogHead, LogKind, LogPage, Logged,
+    Member, MemberKind, Message, NewEntry, NotifyMode, ObjectChange, ObjectLength, Organization,
+    OrganizationId, OrganizationRole, OwnerOffer, PairingMessage, PublicKey, PublishOutcome,
+    PushEndpoint, RecoveryKey, ReferenceChange, Retirement, Revocation, SealedKey, ServerInfo,
+    SessionEvent, SessionHost, SessionState, ShareLink, ShareLinkRow, SigningKey, UploadUrl,
+};
 
 /// A browser sign-in's step, made as a one-shot call (`POST .../call`) alone; a signed-in
 /// connection is refused it.
@@ -19,10 +29,7 @@ pub enum DeviceLoginStep {
     /// Where the sign-in begun with this code and secret stands. Polled again sooner than its
     /// interval, it fails with `ErrorCode::SlowDown`, and the interval grows by five seconds (RFC
     /// 8628).
-    Poll {
-        code: String,
-        secret: String,
-    },
+    Poll { code: String, secret: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
@@ -133,10 +140,7 @@ pub enum Query {
     /// (`Op::AppendLog(LogRecord::Member)`, `Op::DeleteAgent`), or with `contact`, as the caller's
     /// contact (`Op::RemoveContact`: each one's grants on blocks the other manages). The caller
     /// signs each revocation and sends them with the removal.
-    Revocations {
-        account: AccountId,
-        contact: bool,
-    },
+    Revocations { account: AccountId, contact: bool },
     /// What `entry`, the caller's next entry of the `kind` log of `log` (for an organization's own
     /// log, the organization), must commit to (`be_block_keys::Below`): for each account it lowers
     /// or whose key it retires, each block whose log holds a record they signed on this log's
@@ -202,10 +206,7 @@ pub enum Query {
     /// Joins a block's live session, running the build `tag` of its type: always followed, so its
     /// entries arrive as `Event::Session` until `unfollow` leaves it. Joining a session the
     /// connection is in leaves it and joins again.
-    Session {
-        block: BlockId,
-        tag: Hash,
-    },
+    Session { block: BlockId, tag: Hash },
     /// A share link, by the id its code derives, as an account about to open it reads it: refused
     /// once revoked, or to an account it does not admit, or where the organization's policy no
     /// longer allows it. The account's own: the read names no organization.
@@ -215,7 +216,9 @@ pub enum Query {
 }
 
 /// The entry a caller holds an access log up to: its place, root 0, and its hash.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct HeldEntry {
     pub place: u64,
@@ -250,7 +253,9 @@ pub struct HistoryPage {
     pub head: Option<CommitId>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct LogRedactionsQuery {
     pub block: BlockId,
@@ -327,7 +332,9 @@ pub struct JoinedSession {
 }
 
 /// What a connection follows: a read with `follow` starts it, and `unfollow` stops it.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum Topic {
     Tree(BlockId),
@@ -656,10 +663,7 @@ pub enum LogRecord {
     /// itself; or the member it was offered to accepting it, naming itself with the keys the offer
     /// named, whereupon its ownership moves to them (projects/be3/guides/blocks/keys.md, "Owner
     /// records").
-    Owner {
-        block: BlockId,
-        signed: Vec<u8>,
-    },
+    Owner { block: BlockId, signed: Vec<u8> },
 }
 
 /// Keys stored in the organization, by what storing them means.
@@ -670,15 +674,9 @@ pub enum PutKeys {
     /// sealed to or that may view a block they are of.
     Rows(KeySet),
     /// Gives every block below `roots` a new key, whole or not at all: needs Edit on each root.
-    Rotate {
-        roots: Vec<BlockId>,
-        keys: KeySet,
-    },
+    Rotate { roots: Vec<BlockId>, keys: KeySet },
     /// Adds the next epoch of the escrow chain, by an administrator.
-    Escrow {
-        escrow: EscrowKey,
-        keys: KeySet,
-    },
+    Escrow { escrow: EscrowKey, keys: KeySet },
     /// Seals keys sealed to the account again, to its current recovery key: each names its
     /// organization, and as its sender either the account the row already names (a contact's key
     /// stays the contact's) or the account itself. One the server no longer holds is skipped.
@@ -734,10 +732,7 @@ pub struct WriteError {
 #[schema(unfrozen, closed)]
 pub enum Target {
     /// To a block's live session, which the connection is in.
-    Session {
-        block: BlockId,
-        kind: SessionSend,
-    },
+    Session { block: BlockId, kind: SessionSend },
     /// To one of the account's other connections, or to all of them with none, as `paired`. Fails
     /// when the one named is no longer connected. Of no organization.
     Devices(Option<ClientId>),
@@ -760,7 +755,9 @@ pub enum Target {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum SessionSend {
     /// Hands the order a submission, the payload: the server numbers it, keeps it in the block's
@@ -783,7 +780,9 @@ pub enum SessionSend {
     Host(Option<ClientId>),
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Submission {
     pub origin: u64,
@@ -824,7 +823,9 @@ pub enum Event {
     Redacted(Redacted),
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct Redacted {
     pub organization: OrganizationId,
