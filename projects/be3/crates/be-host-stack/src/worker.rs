@@ -2344,7 +2344,8 @@ impl Session<'_> {
                 true => be_block_type_host::replicas::refused_commits(peer, block),
                 false => head.into_iter().collect(),
             };
-            self.replicas.drained(block, refused, commits);
+            self.replicas
+                .drained((peer, shared), block, refused, commits);
         }
         // Entries of a log the server refused: the replica hears what the device keeps of them.
         for block in self.tasks.0.take_not_appended() {
@@ -2369,7 +2370,7 @@ impl Session<'_> {
                         .filter(|commit| !left.contains(commit))
                         .collect();
                     if !sent.is_empty() {
-                        self.replicas.drained(block, false, sent);
+                        self.replicas.drained((peer, shared), block, false, sent);
                     }
                 }
                 Err(error) => record(shared, error),
@@ -2778,7 +2779,7 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error = Some(format!(
-                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits: discard it to go on editing {named}."
+                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits."
                         ));
                     }
                     be_block_client::Drained::SetAside {

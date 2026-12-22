@@ -4535,11 +4535,35 @@ impl<H: Host> Replicas<H> {
 
     /// The server holds every commit this device kept of `block`, or with `refused` refused
     /// the `commits` listed (`refused`): its replica tells its editors what they sent is held, or will not be.
-    pub fn drained(&mut self, block: Uuid, refused: bool, commits: Vec<CommitId>) {
+    pub fn drained(&mut self, ctx: Ctx<'_, H>, block: Uuid, refused: bool, commits: Vec<CommitId>) {
         if let Some(replica) = self.blocks.get(&block).copied() {
             self.with_replica(replica, |handle, connection| {
                 handle.drained(connection, refused, commits);
             });
+            self.leave_refused(ctx, replica);
+        }
+    }
+
+    /// A replica on a commit that was set aside as the server refused it rejoins, and so opens
+    /// again on the server's head (`rejoined`), which what is typed next goes on: with what the
+    /// session numbered since and what it was not given yet, when it is in the server's session.
+    /// In one the host made up, it seals what it holds first: that goes on the refused commit,
+    /// so goes aside with it. One that waits to join does so as it joins.
+    fn leave_refused(&mut self, ctx: Ctx<'_, H>, replica: ReplicaId) {
+        let Some(open) = self.open.get(&replica) else {
+            return;
+        };
+        let (block, made_up) = (open.block, open.made_up);
+        let left = open
+            .status
+            .head
+            .is_some_and(|head| ctx.0.left_aside(block, head));
+        if !left || !ctx.0.is_attached() || open.joining || open.closing {
+            return;
+        }
+        match made_up {
+            true => self.rejoin_block(ctx, block),
+            false => self.rejoin(ctx.0, replica, self.rejoins),
         }
     }
 
@@ -6502,7 +6526,18 @@ impl<H: Host> Replicas<H> {
             true => Err(ClientError::Disconnected("a test".to_owned())),
             false => joined,
         };
-        let on = open.status.head;
+        // One set aside is no commit to go on: it opens on the server's head.
+        let on = match &joined {
+            Ok((_, _, head, _, _))
+                if open
+                    .status
+                    .head
+                    .is_some_and(|on| peer.left_aside(block, on)) =>
+            {
+                *head
+            }
+            _ => open.status.head,
+        };
         let joined = joined.and_then(|(client, session, head, commits_kept, journal)| {
             // Only ever on the server's order: `on` holds all this device numbered.
             let loads = match journal.as_ref() {
@@ -6851,6 +6886,7 @@ impl<H: Host> Replicas<H> {
             }
         }
         self.seal_flushed(replica);
+        self.leave_refused((peer, shared), replica);
         H::status(shared, block, &status);
         self.counted(shared);
         true
@@ -8218,8 +8254,7 @@ async fn reset<H: Host>(
     }
     // What this device kept of the block and has not sent is set aside among the unsent edits,
     // to be restored or discarded, before the blank is written, rather than waiting ahead of it
-    // to be merged into it. It is set aside with no refusal: one would set aside the blank and
-    // every later edit too (`Refs::refused`).
+    // to be merged into it.
     if !peer.pending_commits(block).is_empty() {
         let remote = peer.remote_head(block).await?;
         peer.move_to_unsent(block, None)?;
