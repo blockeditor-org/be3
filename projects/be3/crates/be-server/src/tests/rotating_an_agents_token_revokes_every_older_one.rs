@@ -12,7 +12,7 @@ async fn rotating_an_agents_token_revokes_every_older_one() {
     let mut stranger = harness.member("stranger@example.com").await;
     let response = stranger
         .call(|peer| {
-            peer.write_in::<String>(
+            peer.write_in::<be_block_protocol::Secret>(
                 Some(organization),
                 be_block_protocol::Op::RotateAgentToken(account),
             )
@@ -25,13 +25,13 @@ async fn rotating_an_agents_token_revokes_every_older_one() {
 
     let response = owner
         .call(|peer| {
-            peer.write_in::<String>(
+            peer.write_in::<be_block_protocol::Secret>(
                 Some(organization),
                 be_block_protocol::Op::RotateAgentToken(account),
             )
         })
         .await;
-    let Ok(rotated) = response else {
+    let Ok(be_block_protocol::Secret(rotated)) = response else {
         panic!("rotating the token failed: {response:?}");
     };
     assert_ne!(rotated, token);

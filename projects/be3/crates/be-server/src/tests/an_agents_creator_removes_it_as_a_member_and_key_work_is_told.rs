@@ -16,7 +16,11 @@ async fn an_agents_creator_removes_it_as_a_member_and_key_work_is_told() {
     creator.open(organization).await;
 
     let response = creator.agent(organization, "Helper").await;
-    let Ok(be_block_protocol::CreatedAgent { agent, token }) = response else {
+    let Ok(be_block_protocol::CreatedAgent {
+        agent,
+        token: be_block_protocol::Secret(token),
+    }) = response
+    else {
         panic!("creating an agent failed: {response:?}");
     };
     let members = admin

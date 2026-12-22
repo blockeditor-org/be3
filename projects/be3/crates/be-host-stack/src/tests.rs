@@ -1346,7 +1346,7 @@ impl Device {
             )
             .await
             .expect("the other device reaches the server again and signs in");
-            peer.attach(connection, signed_in.token)
+            peer.attach(connection, signed_in.token.0)
                 .await
                 .expect("the other device opens the workspace again");
             peer.drain(|_| false)

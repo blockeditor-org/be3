@@ -25,10 +25,10 @@ async fn a_block_agents_new_connection_replaces_the_open_one() {
         panic!("creating an agent failed: {response:?}");
     };
     let mut one = harness
-        .second_connection(&created.token, organization)
+        .second_connection(&created.token.0, organization)
         .await;
     let mut two = harness
-        .second_connection(&created.token, organization)
+        .second_connection(&created.token.0, organization)
         .await;
     one.round_trip().await;
     two.round_trip().await;

@@ -424,7 +424,7 @@ answer differs per block and per editor; it is scoped to the editor's own
 block so an editor learns only the names of people it already shares a block
 with.
 
-The server names them for anyone who may view the block (`query.names`,
+The server names them for anyone who may view the block (`Query::Names`,
 projects/be3/guides/blocks/server.md); be-host-runtime asks through
 `be_host_stack::list_names` once the watch opens (`members.rs`), and again
 whenever the block's `changed` moves (a grant, a revoke, a move or a share

@@ -18,7 +18,11 @@ async fn members_manage_only_the_agents_they_created() {
         owner.open(organization).await;
         other.open(organization).await;
         let response = other.agent(organization, "Helper").await;
-        let Ok(be_block_protocol::CreatedAgent { agent, token }) = response else {
+        let Ok(be_block_protocol::CreatedAgent {
+            agent,
+            token: be_block_protocol::Secret(token),
+        }) = response
+        else {
             panic!("a member could not create an agent: {response:?}");
         };
         let listed = owner

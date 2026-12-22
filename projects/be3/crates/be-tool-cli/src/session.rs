@@ -216,7 +216,7 @@ async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>,
     Peer::signed_in(
         connection,
         account,
-        token,
+        token.0,
         PeerConfig::new(url, identity, settings.credentials()).organization(Some(organization)),
         FileStore::open(settings.cache.join(organization.simple().to_string())).map_err(
             |error| {
@@ -267,7 +267,7 @@ pub async fn stack_config(settings: &Settings) -> Result<be_host_stack::Config, 
     Ok(be_host_stack::Config {
         local: false,
         server_url: settings.server.clone(),
-        token,
+        token: token.0,
         account,
         organization,
         identity: identity.to_bytes(),

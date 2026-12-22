@@ -31,7 +31,7 @@ async fn a_block_agent_reaches_no_further_than_its_creator() {
         );
         let response = bob
             .call(|peer| {
-                peer.write_in::<String>(
+                peer.write_in::<be_block_protocol::Secret>(
                     Some(organization),
                     be_block_protocol::Op::RotateAgentToken(agent),
                 )
