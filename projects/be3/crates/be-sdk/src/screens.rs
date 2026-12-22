@@ -1,9 +1,9 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorInstanceId, HostTransform,
-    HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind, Pos2, ScreenId,
-    ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2, ViewId,
-    ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
+    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorContext, EditorInstanceId,
+    HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind, Pos2,
+    ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2,
+    ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
 };
 use be_sdk_ui::{BlockCatalog, BlockTypeEntry, EditorEntry, TemplateEntry};
 use beui_lucide::Glyph;
@@ -387,6 +387,8 @@ impl Screens {
             children: Vec::new(),
             window_requests: Vec::new(),
             docks: Vec::new(),
+            editors: Vec::new(),
+            views: Vec::new(),
         };
         let mut laid_out: Vec<_> = self.laid_out.drain().collect();
         laid_out.sort_by_key(|instance| instance.0);
@@ -394,6 +396,11 @@ impl Screens {
             if let Some(session) = self.sessions.get_mut(&instance) {
                 session.commit(&mut commit);
             }
+        }
+        let mut sessions: Vec<_> = self.sessions.iter_mut().collect();
+        sessions.sort_by_key(|(instance, _)| instance.0);
+        for (_, session) in sessions {
+            session.report_states(&mut commit);
         }
         commit
     }
@@ -660,6 +667,7 @@ impl Screens {
             client_id,
             offers_share,
             kind,
+            context,
         } = opening;
         let session = self.open(instance, Uuid::from_bytes(editor));
         session.set_block_types(block_types);
@@ -667,10 +675,15 @@ impl Screens {
         session.set_account_id(Uuid::from_bytes(account_id));
         session.set_organization_id(Uuid::from_bytes(organization_id));
         session.set_offers_share(offers_share);
+        // Whether others see it and the size it is given are for an editor connected.
+        session.set_context(EditorContext {
+            presence: false,
+            size: None,
+            ..context.clone()
+        });
         match kind {
             OpeningKind::Block(open) => {
                 session.set_view_block(open.view_block.map(Uuid::from_bytes));
-                session.set_editable(open.editable);
                 session.set_page_origin(open.page_origin);
                 session.set_host_palette(open.host_palette);
                 session.connect(
@@ -681,7 +694,6 @@ impl Screens {
             // A host component: the same session on its block, which the host never gives a
             // screen, so it lays out and paints nothing.
             OpeningKind::Host(open) => {
-                session.set_editable(open.editable);
                 session.connect_host(
                     Uuid::from_bytes(open.block_id),
                     Uuid::from_bytes(open.block_type),
@@ -690,7 +702,6 @@ impl Screens {
             // A Join member: an editor on its block that is given no content, only the block's
             // host channel.
             OpeningKind::Join(open) => {
-                session.set_editable(false);
                 session.set_page_origin(open.page_origin);
                 session.set_host_palette(open.host_palette);
                 session.connect_join(
@@ -708,15 +719,12 @@ impl Screens {
                 block: Uuid::from_bytes(open.block_id),
                 sheet: open.sheet,
             }),
-            OpeningKind::Artifact(open) => session.connect_artifact(
-                crate::Artifact {
-                    block_id: Uuid::from_bytes(open.block_id),
-                    block_type: Uuid::from_bytes(open.block_type),
-                    source: Uuid::from_bytes(open.source),
-                    exporter: open.exporter,
-                },
-                open.data,
-            ),
+            OpeningKind::Artifact(open) => session.connect_artifact(crate::Artifact {
+                block_id: Uuid::from_bytes(open.block_id),
+                block_type: Uuid::from_bytes(open.block_type),
+                source: Uuid::from_bytes(open.source),
+                exporter: open.exporter,
+            }),
             OpeningKind::Export(open) => session.connect_export(crate::host::ExportDialogRequest {
                 source: Uuid::from_bytes(open.block_id),
                 source_type: Uuid::from_bytes(open.block_type),
@@ -724,6 +732,7 @@ impl Screens {
                 settings: open.request.settings,
             }),
         }
+        session.set_context(context);
     }
 
     pub(crate) fn call(
@@ -757,7 +766,10 @@ impl Screens {
         self.touch_everything();
     }
 
-    pub(crate) fn outbound(&mut self) {
+    /// Sends what its editors asked and told since the last call. Whether one says something
+    /// of itself or of a view that waits for the next layout commit (`EditorSession::report_states`),
+    /// which the host is asked for a frame for.
+    pub(crate) fn outbound(&mut self) -> bool {
         let missing = crate::fonts::take_missing();
         if !missing.is_empty() {
             be_sdk_api::host::guest::missing_characters(missing).detach();
@@ -770,9 +782,11 @@ impl Screens {
         let everything = std::mem::take(&mut self.reporting_everything);
         let reporting = std::mem::take(&mut self.reporting);
         let mut passed = Vec::new();
+        let mut owes = false;
         for (instance, session) in &mut self.sessions {
             if everything || reporting.contains(instance) || woken.contains(instance) {
                 session.outbound();
+                owes |= session.owes_report();
                 if session.hosting() {
                     passed.push(*instance);
                 }
@@ -783,6 +797,7 @@ impl Screens {
         for instance in passed {
             dirty.remove(&instance);
         }
+        owes
     }
 
     pub(crate) fn get(&self, instance: EditorInstanceId) -> Option<&EditorSession> {
