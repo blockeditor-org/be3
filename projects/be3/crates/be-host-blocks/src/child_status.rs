@@ -262,6 +262,18 @@ impl Placed {
         view
     }
 
+    /// Whether the editor `opened` only draws a preview: a picture in its placer's view, which
+    /// closing its block elsewhere leaves.
+    pub fn previews(&self, opened: &(u64, u64)) -> bool {
+        self.shown.values().flatten().any(|child| {
+            child.preview != ShownPreview::None
+                && child
+                    .shown_in
+                    .as_ref()
+                    .is_some_and(|shown| (shown.instance, shown.editor) == *opened)
+        })
+    }
+
     /// The views showing a child whose block's error (`error`, a revision's that cannot be read)
     /// is not what `told` says its placer was last told, and each such block's error now: a
     /// block `told` does not name was worded with its error as it was shown, so has not changed.
