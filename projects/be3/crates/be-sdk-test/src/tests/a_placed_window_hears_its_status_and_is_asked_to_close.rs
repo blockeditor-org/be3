@@ -58,7 +58,7 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
         status.group = Some("org.example.Terminal".to_owned());
         status.raised = 2;
         status.rung = 1;
-        status.fullscreen = true;
+        status.state.presents = true;
         status.notice = Some("Not responding".to_owned());
         status.menu_asked = Some(ask);
     });
@@ -68,7 +68,7 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
     assert_eq!(state.icon, Some(icon));
     assert_eq!(state.group.as_deref(), Some("org.example.Terminal"));
     assert_eq!((state.raised, state.rung), (2, 1));
-    assert!(state.fullscreen);
+    assert!(state.said.presents);
     assert_eq!(state.notice.as_deref(), Some("Not responding"));
     assert_eq!(state.menu_asked, Some(ask));
 

@@ -4,7 +4,9 @@ use be_sdk_api::BlockIdRole;
 use be_sdk_api::BlockLocation;
 use be_sdk_api::Catalog;
 use be_sdk_api::ChildStatus;
+use be_sdk_api::EditorContext;
 use be_sdk_api::EditorInstanceId;
+use be_sdk_api::EditorState;
 use be_sdk_api::Failure;
 use be_sdk_api::Fonts;
 use be_sdk_api::Hello;
@@ -23,7 +25,6 @@ use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::ChildCreation;
 use be_sdk_api::shell_types::ClipOffer;
 use be_sdk_api::shell_types::DragStart;
-use be_sdk_api::shell_types::Focus;
 use be_sdk_api::shell_types::ShellMessage;
 use uuid::Uuid;
 
@@ -67,6 +68,8 @@ pub enum AppCall {
 #[derive(Clone, Debug, PartialEq)]
 pub enum EditorCall {
     ChildStatuses(Vec<ChildStatus>),
+    /// What the host says of the editor now, which its context watch answers.
+    Context(Box<EditorContext>),
     Watched {
         open: be_sdk_api::ops::MethodId,
         value: std::sync::Arc<Vec<u8>>,
@@ -168,10 +171,11 @@ pub enum Heard {
 
 pub fn instance_of(call: &ShellCall) -> Option<EditorInstanceId> {
     match call {
-        ShellCall::Tell { instance, .. } | ShellCall::ChildStatusesWatchNew { instance, .. } => {
-            Some(*instance)
-        }
+        ShellCall::Tell { instance, .. }
+        | ShellCall::ChildStatusesWatchNew { instance, .. }
+        | ShellCall::EditorContextWatchNew { instance, .. } => Some(*instance),
         ShellCall::ChildStatusesWatchNext { .. }
+        | ShellCall::EditorContextWatchNext { .. }
         | ShellCall::BlockTypesWatchNew { .. }
         | ShellCall::BlockTypesWatchNext { .. } => None,
     }
@@ -213,21 +217,19 @@ impl BlockIds for Pasted<'_> {
     }
 }
 
-fn focus_ids(instance: EditorInstanceId, focus: &mut Focus, visit: &mut Visit<'_>) {
-    if let Some(block_id) = &mut focus.block_id {
-        visit(instance, BlockIdRole::Existing, block_id);
-    }
-    for block_id in &mut focus.via {
-        visit(instance, BlockIdRole::Existing, block_id);
-    }
-}
-
 impl BlockIds for Outbound {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         match self {
             Self::Open(opening) => opening.visit_block_ids(visit),
-            Self::Event(instance, EditorEvent::FocusChanged(focus)) => {
-                focus_ids(*instance, focus, visit);
+            Self::Editor(instance, EditorCall::Context(context)) => {
+                context.visit_block_ids(&mut |id| visit(*instance, BlockIdRole::Existing, id));
+            }
+            Self::Editor(instance, EditorCall::ChildStatuses(statuses)) => {
+                for status in statuses {
+                    status
+                        .state
+                        .visit_block_ids(&mut |id| visit(*instance, BlockIdRole::Existing, id));
+                }
             }
             Self::Event(instance, EditorEvent::Drag(Some(drag))) => {
                 for item in &mut drag.items {
@@ -275,7 +277,6 @@ fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: 
             ShellMessage::DragBlock(DragStart { block_id, .. }) => {
                 visit(instance, BlockIdRole::Existing, block_id)
             }
-            ShellMessage::Focused(focus) => focus_ids(instance, focus, visit),
             ShellMessage::CommitChild(ChildCreation {
                 parent: BlockLocation::Block(block_id),
                 ..
@@ -292,6 +293,15 @@ fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: 
             }
             _ => {}
         }
+    }
+}
+
+/// What the editor `instance` said of itself, as its root relays it (`be3:stack`'s
+/// `report-editor`).
+impl BlockIds for (EditorInstanceId, EditorState) {
+    fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
+        let (instance, state) = self;
+        state.visit_block_ids(&mut |id| visit(*instance, BlockIdRole::Existing, id));
     }
 }
 

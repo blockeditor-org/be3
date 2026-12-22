@@ -23,6 +23,14 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
         "an editor holds its content"
     );
 
+    let said = be_sdk_api::EditorState {
+        presents: true,
+        ..Default::default()
+    };
+    let held = |editor: &Editor| editor.forwarded.said(editor.instance).cloned();
+    editor.forwarded.report(editor.instance, said.clone());
+    assert_eq!(held(&editor), Some(said));
+
     be_host_stack::set_access_seen(block, be_block_graph::Access::Join);
     assert_eq!(
         editor.lifecycle(),
@@ -33,6 +41,11 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
         served(&editor),
         (true, false),
         "opened as a Join member, which holds no content"
+    );
+    assert_eq!(
+        held(&editor),
+        Some(be_sdk_api::EditorState::default()),
+        "what the editor before said of itself is forgotten"
     );
     assert!(
         editor.lifecycle().is_empty(),
