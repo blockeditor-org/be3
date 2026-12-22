@@ -22,7 +22,7 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
-use be_sdk_api::ops::wire;
+use be_sdk_api::ops::encode;
 use uuid::Uuid;
 
 /// What a block watch follows.
@@ -122,11 +122,8 @@ impl EditorBlocks {
         self.offer_encoded(Subject::Search(op), results);
     }
 
-    fn offer_encoded<T>(&mut self, subject: Subject, value: &T)
-    where
-        wire::Schema: wire::Encode<T>,
-    {
-        let bytes = wire::encode::<wire::Schema, T>(value);
+    fn offer_encoded<T: be_wasm_schema::Encode>(&mut self, subject: Subject, value: &T) {
+        let bytes = encode(value);
         for watch in self.watches.values_mut() {
             if watch.subject == subject {
                 watch.offer(&bytes);
@@ -358,8 +355,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             changed: false,
         };
     }
-    let done = |reply: be_sdk_api::ops::Reply<(), be_sdk_api::ops::wire::Schema>,
-                result: Result<bool, OpError>| match result {
+    let done = |reply: be_sdk_api::ops::Reply<()>, result: Result<bool, OpError>| match result {
         Ok(changed) => {
             let (op, outcome) = reply.answer(&());
             Dispatched {
@@ -580,7 +576,7 @@ pub fn answers(store: &mut impl BlockStore, waiting: &[OpId]) -> Vec<(OpId, Vec<
         }
         let shows = store.take_shows(instance);
         if !shows.is_empty() {
-            answers.push((*op, wire::encode::<wire::Schema, _>(&shows)));
+            answers.push((*op, encode(&shows)));
         }
     }
     answers

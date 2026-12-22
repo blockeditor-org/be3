@@ -25,7 +25,7 @@ fn offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send() {
     let (mut peers, mut lacking) = (0, BTreeSet::new());
     let mut heard = || {
         store.outgoing(editor, |_, frame| {
-            match ToEditor::from_frame(frame) {
+            match ToEditor::decode(frame) {
                 Some(ToEditor::Presence { peers: shown, .. }) => peers = shown.len(),
                 Some(ToEditor::Lacking {
                     reset,

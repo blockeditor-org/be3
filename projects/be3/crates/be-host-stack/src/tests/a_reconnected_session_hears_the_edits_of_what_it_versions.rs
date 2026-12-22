@@ -26,7 +26,7 @@ fn a_reconnected_session_hears_the_edits_of_what_it_versions() {
         .expect("the note lies in a tree");
     let mut listings = harness.relay().count(move |method, args| {
         method == be_block_protocol::server::__args::SERVER_READ
-            && be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, be_block_protocol::server::__args::ServerReadArgs>(args).is_some_and(
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args).is_some_and(
                 |asked| {
                     asked.follow
                         && matches!(asked.query, be_block_protocol::Query::Tree { entry: of, .. } if of == entry)

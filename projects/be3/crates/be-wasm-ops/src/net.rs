@@ -9,12 +9,11 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-use serde::Serialize;
+use be_wasm_schema::{Decode, Encode};
 
 use crate::{
     Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW,
-    STREAM_WINDOW_BYTES, Side, encode,
-    wire::{Decode, Plain},
+    STREAM_WINDOW_BYTES, Side, decode, encode,
 };
 
 #[derive(Debug, Eq, PartialEq)]
@@ -61,12 +60,12 @@ pub fn share(caller: &(impl Caller + Clone)) -> Arc<dyn Caller> {
     Arc::new(caller.clone())
 }
 
-pub fn call<T, S: Decode<T>, A: Serialize>(
+pub fn call<T, A: Encode>(
     caller: Arc<dyn Caller>,
     parent: Option<OpId>,
     method: Method,
     args: &A,
-) -> Pending<T, S> {
+) -> Pending<T> {
     let op = caller.start(parent, method, encode(args));
     Pending {
         op,
@@ -76,12 +75,12 @@ pub fn call<T, S: Decode<T>, A: Serialize>(
     }
 }
 
-pub fn stream<T, S: Decode<T>, A: Serialize>(
+pub fn stream<T, A: Encode>(
     caller: Arc<dyn Caller>,
     parent: Option<OpId>,
     method: Method,
     args: &A,
-) -> Stream<T, S> {
+) -> Stream<T> {
     let op = caller.start(parent, method, encode(args));
     Stream {
         op,
@@ -94,20 +93,20 @@ pub fn stream<T, S: Decode<T>, A: Serialize>(
 }
 
 #[must_use = "dropping a call asks the other side to cancel it; `.detach()` says nobody waits for its answer"]
-pub struct Pending<T, S = Plain> {
+pub struct Pending<T> {
     op: OpId,
     caller: Arc<dyn Caller>,
     finished: bool,
-    value: PhantomData<fn() -> (T, S)>,
+    value: PhantomData<fn() -> T>,
 }
 
-impl<T, S> fmt::Debug for Pending<T, S> {
+impl<T> fmt::Debug for Pending<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Pending({})", self.op)
     }
 }
 
-impl<T, S> Pending<T, S> {
+impl<T> Pending<T> {
     pub fn op(&self) -> OpId {
         self.op
     }
@@ -118,9 +117,9 @@ impl<T, S> Pending<T, S> {
     }
 }
 
-impl<T, S> Unpin for Pending<T, S> {}
+impl<T> Unpin for Pending<T> {}
 
-impl<T, S: Decode<T>> Future for Pending<T, S> {
+impl<T: for<'any> Decode<'any>> Future for Pending<T> {
     type Output = Result<T, OpError>;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
@@ -133,14 +132,14 @@ impl<T, S: Decode<T>> Future for Pending<T, S> {
                 Poll::Ready(Arrival::Item(_)) => continue,
                 Poll::Ready(Arrival::Done(outcome)) => {
                     self.finished = true;
-                    return Poll::Ready(outcome.decode_as::<S, T>());
+                    return Poll::Ready(outcome.decode());
                 }
             }
         }
     }
 }
 
-impl<T, S> Drop for Pending<T, S> {
+impl<T> Drop for Pending<T> {
     fn drop(&mut self) {
         if !self.finished {
             self.caller.cancel(self.op);
@@ -148,24 +147,24 @@ impl<T, S> Drop for Pending<T, S> {
     }
 }
 
-pub struct Stream<T, S = Plain> {
+pub struct Stream<T> {
     op: OpId,
     caller: Arc<dyn Caller>,
     ended: Option<Result<(), OpError>>,
     taken: u32,
     taken_bytes: u64,
-    item: PhantomData<fn() -> (T, S)>,
+    item: PhantomData<fn() -> T>,
 }
 
-impl<T, S> fmt::Debug for Stream<T, S> {
+impl<T> fmt::Debug for Stream<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Stream({})", self.op)
     }
 }
 
-impl<T, S> Unpin for Stream<T, S> {}
+impl<T> Unpin for Stream<T> {}
 
-impl<T, S: Decode<T>> Stream<T, S> {
+impl<T: for<'any> Decode<'any>> Stream<T> {
     pub fn op(&self) -> OpId {
         self.op
     }
@@ -174,7 +173,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
         self.ended
     }
 
-    pub fn recv(&mut self) -> Next<'_, T, S> {
+    pub fn recv(&mut self) -> Next<'_, T> {
         Next { stream: self }
     }
 
@@ -185,7 +184,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
         match self.caller.poll_op(self.op, context) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(Arrival::Done(outcome)) => {
-                self.ended = Some(outcome.decode_as::<Plain, ()>());
+                self.ended = Some(outcome.decode());
                 Poll::Ready(None)
             }
             Poll::Ready(Arrival::Item(item)) => {
@@ -198,7 +197,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
                         std::mem::take(&mut self.taken_bytes),
                     );
                 }
-                match crate::wire::decode::<S, T>(&item) {
+                match decode(&item) {
                     Some(item) => Poll::Ready(Some(item)),
                     None => {
                         self.caller.cancel(self.op);
@@ -211,7 +210,7 @@ impl<T, S: Decode<T>> Stream<T, S> {
     }
 }
 
-impl<T, S: Decode<T>> futures_core::Stream for Stream<T, S> {
+impl<T: for<'any> Decode<'any>> futures_core::Stream for Stream<T> {
     type Item = T;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<T>> {
@@ -219,7 +218,7 @@ impl<T, S: Decode<T>> futures_core::Stream for Stream<T, S> {
     }
 }
 
-impl<T, S> Drop for Stream<T, S> {
+impl<T> Drop for Stream<T> {
     fn drop(&mut self) {
         if self.ended.is_none() {
             self.caller.cancel(self.op);
@@ -227,11 +226,11 @@ impl<T, S> Drop for Stream<T, S> {
     }
 }
 
-pub struct Next<'a, T, S = Plain> {
-    stream: &'a mut Stream<T, S>,
+pub struct Next<'a, T> {
+    stream: &'a mut Stream<T>,
 }
 
-impl<T, S: Decode<T>> Future for Next<'_, T, S> {
+impl<T: for<'any> Decode<'any>> Future for Next<'_, T> {
     type Output = Option<T>;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {

@@ -21,19 +21,16 @@ fn what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_reload()
 
     let submits = |method, args: &[u8]| {
         method == be_block_protocol::server::__args::SERVER_SEND
-            && be_wasm_ops::wire::decode::<
-                be_wasm_ops::wire::Schema,
-                be_block_protocol::server::__args::ServerSendArgs,
-            >(args)
-            .is_some_and(|sent| {
-                matches!(
-                    sent.target,
-                    be_block_protocol::Target::Session {
-                        kind: be_block_protocol::SessionSend::Ordered(_),
-                        ..
-                    }
-                )
-            })
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerSendArgs>(args)
+                .is_some_and(|sent| {
+                    matches!(
+                        sent.target,
+                        be_block_protocol::Target::Session {
+                            kind: be_block_protocol::SessionSend::Ordered(_),
+                            ..
+                        }
+                    )
+                })
     };
     let mut submitted = harness.relay().count(submits);
     harness

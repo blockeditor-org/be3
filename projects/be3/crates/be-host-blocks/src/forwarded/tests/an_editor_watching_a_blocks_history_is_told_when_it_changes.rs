@@ -41,10 +41,11 @@ fn an_editor_watching_a_blocks_history_is_told_when_it_changes() {
         block,
         other,
         "be3.checklist",
-        &be_sdk_type_api::encode_frame(&FromEditor::Operate {
+        &FromEditor::Operate {
             gesture: None,
             operation: ChecklistContent::encode_operation(&Checklist::add("Standup").1),
-        }),
+        }
+        .encode(),
     );
     be_host_stack::wait_until("can undo the edit", |shared| {
         shared
