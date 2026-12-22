@@ -283,7 +283,7 @@ impl Document {
         self.layers().of_window(window)
     }
 
-    pub fn window_size(&self, window: WindowId) -> Option<Vec2> {
+    pub(crate) fn window_size(&self, window: WindowId) -> Option<Vec2> {
         let node = self.window_node(window)?;
         let spec = self.arena.get_as::<OverlayNode>(node).window.as_ref()?;
         if let Some(max) = spec.fit {

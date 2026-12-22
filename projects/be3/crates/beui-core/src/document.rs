@@ -19,8 +19,6 @@ use beui_text_layout::Galley;
 use beui_tree::child_list::SlotId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use beui_types::{FileFilter, FilePick};
-use beui_types::{FileSave, SavedFile};
 use beui_types::{FontId, TextLayout};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
@@ -357,10 +355,6 @@ impl Document {
 
     pub fn root(&self) -> Option<NodeId> {
         self.root
-    }
-
-    pub fn appearance(&self) -> Option<&Appearance> {
-        self.appearance.as_ref()
     }
 
     /// Clears `window` (the main one when `None`) to `color` from now on.
@@ -764,38 +758,21 @@ impl Document {
         &self.windows
     }
 
-    /// The motion the document's preferences ask for now: the common read, as a component that
-    /// starts an animation reads it, so it stays on `Document`; following it as it changes is
-    /// `preference_state().watch_motion()`. A platform reads the motion of the preferences it
-    /// gives every document on `Context::preferences`.
-    pub fn motion(&self) -> beui_types::Motion {
-        self.preferences.motion()
+    /// The document's preferences as they are now (`current`, `motion`, colours as they resolve)
+    /// and as they change (`watch_theme`, `watch_motion`, ...). A component that animates follows
+    /// the motion; one that reads it as it starts something reads it once.
+    pub fn preferences(&self) -> &crate::preferences::DocumentPreferences {
+        &self.preferences
     }
 
-    /// The document's preferences as they change: the layers they resolve from, and what views
-    /// follow (theme, motion, canvas touch). `preferences` is what they resolve to now.
-    pub fn preference_state(&self) -> &crate::preferences::DocumentPreferences {
-        &self.preferences
+    /// What the document asks of its platform: the clipboard, the share sheet, a paste and file
+    /// dialogs, sent at the end of the frame.
+    pub fn requests(&mut self) -> &mut crate::requests::DocumentRequests {
+        &mut self.requests
     }
 
     pub fn animations(&self) -> Rc<Cell<usize>> {
         Rc::clone(&self.animations)
-    }
-
-    pub fn preferences(&self) -> beui_types::Preferences {
-        self.preferences.preferences()
-    }
-
-    pub fn color_scheme(&self) -> beui_types::ColorScheme {
-        self.preferences.color_scheme()
-    }
-
-    pub fn resolve_color(&self, color: beui_types::Color) -> beui_types::Color32 {
-        self.preferences.resolve_color(color)
-    }
-
-    pub(crate) fn color_definitions(&self) -> std::rc::Rc<beui_types::ColorDefinitions> {
-        self.preferences.colors()
     }
 
     pub fn set_color_definitions(&mut self, colors: beui_types::ColorDefinitions) {
@@ -815,7 +792,7 @@ impl Document {
         });
     }
 
-    pub fn set_accessibility(&mut self, id: NodeId, node: Node, rank: u64) {
+    pub(crate) fn set_accessibility(&mut self, id: NodeId, node: Node, rank: u64) {
         if self
             .accessibility_ranks
             .get(&id)
@@ -855,35 +832,6 @@ impl Document {
     /// The description `set_description` gave `id`.
     pub(crate) fn description(&self, id: NodeId) -> Option<&str> {
         self.descriptions.get(&id).map(String::as_str)
-    }
-
-    pub fn copy(&mut self, clip: be_lib_window_system::clip::Clip) {
-        self.requests.copy(clip);
-    }
-
-    /// Hands `clip` to the platform's share sheet at the end of the frame.
-    pub fn share(&mut self, clip: be_lib_window_system::clip::Clip) {
-        self.requests.share(clip);
-    }
-
-    pub fn request_paste(&mut self) {
-        self.requests.request_paste();
-    }
-
-    pub(crate) fn paste_requested(&self) -> bool {
-        self.requests.paste_requested()
-    }
-
-    pub fn pick_file(&mut self, filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
-        self.requests.pick_file(filter, Box::new(picked));
-    }
-
-    pub fn save_file(&mut self, file: SavedFile, saved: impl FnOnce(FileSave) + 'static) {
-        self.requests.save_file(file, Box::new(saved));
-    }
-
-    fn send_file_dialogs(&mut self, ctx: &Context) {
-        self.requests.send_file_dialogs(ctx);
     }
 
     fn deliver_file_dialogs(&mut self, ctx: &Context) {
@@ -1117,7 +1065,7 @@ impl Document {
     /// build invalidates from marking `node` or its ancestors, which are mid-layout.
     /// Flush the build with `ScopeContext::flush_owned`; writes to signals outside the
     /// subtree wake their effects once the walk ends.
-    pub fn build_within<R>(&mut self, node: NodeId, build: impl FnOnce() -> R) -> R {
+    pub(crate) fn build_within<R>(&mut self, node: NodeId, build: impl FnOnce() -> R) -> R {
         let outer = self.arena.fence(Some(node));
         let built = crate::current::lend(self, build);
         self.arena.fence(outer);
@@ -1629,7 +1577,7 @@ impl Document {
         }
     }
 
-    pub fn enter_space(
+    pub(crate) fn enter_space(
         &mut self,
         host: NodeId,
         slot: u8,
@@ -1683,16 +1631,7 @@ impl Document {
         Some(ctx.painter().layout_text(text, font, layout))
     }
 
-    pub fn rich_layout(
-        &self,
-        pieces: &[beui_types::Piece],
-        options: beui_types::RichOptions,
-    ) -> Option<beui_text_layout::rich::RichLayout> {
-        let (ctx, _, _) = self.viewport.as_ref()?;
-        Some(ctx.painter().rich_layout(pieces, options))
-    }
-
-    pub fn pixel_grid(&self) -> PixelGrid {
+    pub(crate) fn pixel_grid(&self) -> PixelGrid {
         PixelGrid::new(self.pixels_per_point())
     }
 
@@ -1715,7 +1654,7 @@ impl Document {
         measured
     }
 
-    pub fn needs_layout(&self) -> bool {
+    pub(crate) fn needs_layout(&self) -> bool {
         self.layout_revision != self.arena.layout_revision
             || self.root.is_some_and(|root| self.arena.unplaced(root))
     }

@@ -411,7 +411,7 @@ impl Document {
             return;
         }
         let traps = self.arena.get_as::<OverlayNode>(overlay).contains_focus;
-        self.push_layer_scope(overlay.id(), traps);
+        self.push_scope(overlay.id(), traps);
         let node = self.arena.get_mut_as::<OverlayNode>(overlay);
         node.open = true;
         self.layer_state
@@ -658,7 +658,7 @@ impl Document {
         })
     }
 
-    pub fn inert(&self, node: NodeId) -> bool {
+    pub(crate) fn inert(&self, node: NodeId) -> bool {
         let reachable = self
             .window_layers(self.window_of(node))
             .is_some_and(|layers| {
@@ -672,7 +672,11 @@ impl Document {
         self.focus_blocker(layers, node).is_some()
     }
 
-    pub fn blocked_focus_redirect(&self, layers: &Layers, node: NodeId) -> Option<Option<NodeId>> {
+    pub(crate) fn blocked_focus_redirect(
+        &self,
+        layers: &Layers,
+        node: NodeId,
+    ) -> Option<Option<NodeId>> {
         let mut node = node;
         let mut visited = Vec::new();
         loop {
@@ -772,7 +776,7 @@ impl Document {
         let rect = self.node_rect(self.overlay_scrim(overlay))?;
         (node.dims() && rect.is_positive()).then(|| Scrim {
             rect,
-            color: self.resolve_color(node.scrim_color()),
+            color: self.preferences().resolve_color(node.scrim_color()),
             radius: node.scrim_radius(),
         })
     }
@@ -941,7 +945,7 @@ impl Document {
         path
     }
 
-    pub fn in_blocked(
+    pub(crate) fn in_blocked(
         &self,
         layers: &Layers,
         at: usize,

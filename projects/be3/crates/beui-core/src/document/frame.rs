@@ -368,7 +368,7 @@ impl Document {
             }
             ctx.report_overflows(self.out_of_bounds.as_deref().unwrap_or_default());
         }
-        self.send_file_dialogs(ctx);
+        self.requests.send_file_dialogs(ctx);
         let regrouped = self.escapes.take_regrouped();
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
             if !ctx.accessibility().active() {

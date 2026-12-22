@@ -127,7 +127,7 @@ impl Document {
         self.arena.get_mut_as::<PortalNode>(portal).child = None;
     }
 
-    pub fn release_portal(&mut self, id: NodeId, borrowed: &[NodeId]) {
+    pub(crate) fn release_portal(&mut self, id: NodeId, borrowed: &[NodeId]) {
         for child in borrowed {
             if self.portal_holders.get(child).map(|portal| portal.id()) == Some(id) {
                 self.portal_holders.remove(child);
