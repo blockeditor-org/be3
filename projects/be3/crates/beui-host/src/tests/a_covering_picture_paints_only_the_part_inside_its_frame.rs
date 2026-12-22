@@ -1,7 +1,7 @@
 use super::*;
 use crate::image::{Image, ImageFit};
 use crate::primitives::*;
-use crate::unstyled::Picture;
+use crate::styled::{Picture, Radius};
 
 #[test]
 fn a_covering_picture_paints_only_the_part_inside_its_frame() {
@@ -9,7 +9,7 @@ fn a_covering_picture_paints_only_the_part_inside_its_frame() {
     let document = build_node(move || {
         view! {
             <Frame width=10.0 height=10.0>
-                <Picture image={Some(image)} fit=ImageFit::Cover radius=5.0 />
+                <Picture image={Some(image)} fit=ImageFit::Cover radius=Radius::Sm />
             </Frame>
         }
     });

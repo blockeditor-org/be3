@@ -18,8 +18,8 @@ use crate::unstyled::{
     DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
     DockTabHandle,
 };
+use beui_components_styled::Picture;
 use beui_components_styled::action_bar::{ActionBar, ActionLabels};
-use beui_components_styled::back_slide::SLIDE_CURVES;
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
 use beui_components_styled::card::BEAK;
@@ -33,7 +33,6 @@ use beui_components_styled::tool_pill::BAND_FILL;
 use beui_components_styled::tooltip::Tooltip;
 use beui_components_styled::{Length, List, MenuButton, MenuNodes, Scroll, Separator};
 use beui_components_unstyled::Container;
-use beui_components_unstyled::Picture;
 use beui_components_unstyled::PopupHandle;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
@@ -92,9 +91,7 @@ const WAITING_DOT: Size = Size::Custom(6.0);
 
 const CURVES: DockCurves = DockCurves {
     ease: Movement::Settle.easing(),
-    settle: Movement::Settle.spring(),
     pull: Movement::Pull.spring(),
-    slide: SLIDE_CURVES,
 };
 
 #[component]
@@ -114,6 +111,7 @@ pub fn DockHost(
         DockMode::Stacked if !through.get() => ColorRole::Background,
         DockMode::Tiled | DockMode::Compact | DockMode::Stacked => ColorRole::None,
     });
+    beui_components_unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <dock::DockHost
             layout

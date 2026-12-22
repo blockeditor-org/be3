@@ -3,7 +3,6 @@
 //! `pastes` and `on_paste`, `on_select`, `on_open`, `on_edit`), and its drags (`reorder`,
 //! `on_drag_start`, the api's `drag_over` and `drag_end`).
 
-use be_lib_motion::Spring;
 use std::cell::RefCell;
 use std::hash::Hash;
 
@@ -288,7 +287,7 @@ fn part<K: Clone + Eq + Hash + 'static>(
 /// A press that travels the drag threshold reports `on_drag_start` and drops its click, so a
 /// tile can be carried out without being selected; whoever carries it asks the api's
 /// `drag_over` where it would go. Given `reorder`, the tiles part where a drop among them
-/// would go, and settle on that spring.
+/// would go.
 #[component]
 pub fn TileGrid<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<TileGridApi<K>>,
@@ -298,7 +297,7 @@ pub fn TileGrid<K>(
     #[prop(default = 0.0)] spacing: f32,
     tile_test_id: Option<Func<K, String>>,
     menu: Option<ItemMenus<K>>,
-    reorder: Option<Spring>,
+    #[prop(default = false)] reorder: bool,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
@@ -317,8 +316,7 @@ where
     let selection = create_selector(move || selected.get());
     let keyed = Roving::new(keys, selected, RovingOptions::default());
     let grid = NodeRef::new();
-    let parting =
-        reorder.map(|spring| Parting::new(keys, None, spring, Prop::Static(Direction::Horizontal)));
+    let parting = reorder.then(|| Parting::new(keys, None, Prop::Static(Direction::Horizontal)));
     let state = State {
         keyed,
         item,

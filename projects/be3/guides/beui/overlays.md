@@ -260,7 +260,8 @@ is told afterwards (`Dismiss::WithParent`). The owner writing `open` false
 `unstyled::on_back(enabled, handler)` is a hook like `on_key` that only routes:
 the handler hears every phase of the back gesture, or `BackGesture::Invoked`
 alone for a key, Escape or press outside. `unstyled::BackSlide` supplies the
-motion, as the stacked dock's tabs use it. Whether back is taken is worked out
+motion, as the stacked dock's tabs use it, and hands `behind` how much of the
+page back goes to is still covered, which its face shades it by. Whether back is taken is worked out
 again whenever a layer or handler changes, and once more after the next input
 pass, when what registered has been built.
 
@@ -406,8 +407,7 @@ A toast is never wider than its anchor's part of the window, on either core
 (`Placement::inside`: native measures an `Inside*` overlay in that room, the
 HTML core holds it there with `max-width`), so on a narrow window it narrows
 and its text wraps rather than running past the window's edge.
-Each toast slides in from the side of its `edge` on the unstyled `spring`
-(the styled one's is `Movement::Settle`) and is dragged across by a finger
+Each toast slides in from the side of its `edge` as `provide_settle` says and is dragged across by a finger
 (`gestures::scroll_drag` along the horizontal, so a vertical drag still
 scrolls the stack) or the mouse; let go past `TOAST_SWIPE_SHARE` of its width
 or faster than `TOAST_SWIPE_SPEED`, it flies off at the speed it was let go

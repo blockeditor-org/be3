@@ -124,6 +124,7 @@ where
     let ancestors = ancestors.unwrap_or_else(|| Func::new(|_| Vec::new()));
     let pastes = pastes.unwrap_or_else(|| Func::new(|_| Vec::new()));
     let spacing = spacing.get_untracked().px();
+    unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
@@ -137,7 +138,7 @@ where
                             ancestors
                             spacing
                             editing
-                            reorder={reorder.then(|| Movement::Settle.spring())}
+                            reorder
                             pastes
                             on_paste={on_paste}
                             menu={menu.map(|menu| unstyled::ItemMenus::new(

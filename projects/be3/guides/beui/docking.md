@@ -293,7 +293,7 @@ same; Space stays unbound.
 **The preview.** Nothing is written until the release. While a place is chosen (or a tab bar parts
 for a tab from another pane, `part_for_bar`), each tree canvas lays its panes and splitters out
 as the place's state would (`State::previewed`) and springs every rect from where it is drawn
-(`Parting`, on `DockCurves::settle`): a pane that would close shrinks into its edge away from the
+(`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes is left open, empty. A pane's panel
 keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
 the pane as it moves, so no app or program in it lays out again until the drop commits; a panel
