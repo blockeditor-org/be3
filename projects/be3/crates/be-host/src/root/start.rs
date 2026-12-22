@@ -110,7 +110,13 @@ pub struct RootStart {
 pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Root, String> {
     be_wasm_guest_host::shipped_path(root)?;
     let host = be_wasm_host::Host::drawing(start.display.clone())?;
-    let holds = root_holds(start.net, start.granted, start.clock, start.display, start.platform);
+    let holds = root_holds(
+        start.net,
+        start.granted,
+        start.clock,
+        start.display,
+        start.platform,
+    );
     // The root's own sleeps and monotonic clock follow the host's frame clock, as the timers it
     // grants its instances do: one clock for all of them.
     let module = host

@@ -302,10 +302,7 @@ fn sandbox_value(holds: &Holds) -> JsValue {
     set("net", &holds.net.is_some().into());
     set("audio", &holds.audio.is_some().into());
     set("timers", &holds.timers.into());
-    set(
-        "held",
-        &holds.clock.held.into(),
-    );
+    set("held", &holds.clock.held.into());
     set(
         "files",
         &holds
