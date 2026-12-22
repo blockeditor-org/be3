@@ -653,6 +653,16 @@ impl Document {
         self.arena.get(id).children()
     }
 
+    /// The children of `id` that take a pointer, in the order they are drawn, the topmost last: a
+    /// raised one is drawn over those after it (`paint::paint_raised_last`).
+    pub(crate) fn children_as_drawn(&self, id: NodeId) -> Vec<NodeId> {
+        let mut children = self.arena.get(id).pointer_children();
+        if !self.raised.is_empty() {
+            children.sort_by_key(|child| self.is_raised(*child));
+        }
+        children
+    }
+
     /// Sorts `nodes` into document order, each before what it holds and after what comes
     /// before it among its ancestors' children; nodes not under the root go last, in the
     /// order given. Each parent's children are indexed once per call, so sorting costs the
