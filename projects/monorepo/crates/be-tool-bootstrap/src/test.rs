@@ -44,20 +44,27 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
         skipped,
         missing,
     } = find(&buck2, &targets)?;
-    if targets.is_empty() {
-        tests.retain(|test| test.names.iter().any(|names| names.contains(&name)));
-        if tests.is_empty() {
-            return Err(format!(
-                "No test has a test whose name contains '{name}'.\n\
-                 A Rust test's name is its module path and its function, such as media::tests::plays::plays for\n\
-                 src/media/tests/plays.rs in its crate; NAME may be any part of one."
-            ));
-        }
-    } else if tests.is_empty() {
+    if tests.is_empty() {
         return Err(format!(
             "Not a test: {}.",
             [skipped, missing].concat().join(", ")
         ));
+    }
+    // A target without a test of that name is left out: its harness would run none, or, one that
+    // runs its tests apart, all of them.
+    if !name.is_empty() {
+        tests.retain(|test| test.names.iter().any(|names| names.contains(&name)));
+        if tests.is_empty() {
+            return Err(format!(
+                "No test {}has a name that contains '{name}'.\n\
+                 A Rust test's name is its module path and its function, such as media::tests::plays::plays for\n\
+                 src/media/tests/plays.rs in its crate; NAME may be any part of one.",
+                match targets.is_empty() {
+                    true => String::new(),
+                    false => format!("in {} ", targets.join(", ")),
+                }
+            ));
+        }
     }
     let targets: Vec<String> = tests.iter().map(|test| test.label.clone()).collect();
     eprintln!("Running {}", targets.join(" "));
