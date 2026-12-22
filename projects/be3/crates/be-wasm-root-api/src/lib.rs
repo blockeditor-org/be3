@@ -965,6 +965,11 @@ pub mod frames {
         /// The window, by the id the root opened it with; none for the host's
         /// own.
         pub window: Option<u64>,
+        /// The colour the window shows where its layers show nothing, as sRGB red, green, blue
+        /// and alpha: while it is resized, or before its first frame, for which the host keeps
+        /// the last its own window was given. Whether a phone's bars suit a light or a dark
+        /// window goes by it too. None leaves the window the one it has.
+        pub background: Option<[u8; 4]>,
         /// The input method's area in the window, in its points: the field
         /// the focused surface edits, as be-lib-ui-types' `ImeArea` in its encoding
         /// (`ImeArea::encode`); the host shows the platform's input method there.
@@ -1125,10 +1130,11 @@ pub use frames::{
 
 impl AskedOfWindow {
     /// What a window asks that asks nothing: no input method, pastes, samples or lock, the
-    /// default cursor, its tree unchanged.
+    /// default cursor, its background and tree unchanged.
     pub fn nothing(window: Option<u64>) -> Self {
         Self {
             window,
+            background: None,
             ime: ImeShown::Hidden,
             pastes: Vec::new(),
             every_sample: false,

@@ -5,7 +5,7 @@ use crate::root::{Input, WindowId, WindowRequest};
 
 #[test]
 fn keys_go_to_the_hosts_window_once_the_one_last_pressed_in_closed() {
-    let (mut document, mut surfaces) = Surfaces::document(false);
+    let (mut document, mut surfaces) = Surfaces::document(false, None);
     let window = WindowId::next();
     let open = WindowRequest::Open {
         window,

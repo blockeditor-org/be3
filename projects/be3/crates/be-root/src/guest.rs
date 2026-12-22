@@ -2801,6 +2801,7 @@ impl frames::exports::Guest for Root {
                 .apps()
                 .iter()
                 .any(be_sdk_root::Embedded::is_presenting);
+            let background = Theme::of(preferences.theme).background;
             let shown = root.windows.borrow().clone();
             let mut sent = root.sent.borrow_mut();
             sent.retain(|window, _| shown.iter().any(|shown| shown.window == *window));
@@ -2834,6 +2835,7 @@ impl frames::exports::Guest for Root {
                     let unchanged = sent.ime.replace(ime.clone()).as_ref() == Some(&ime);
                     be_wasm_root_api::AskedOfWindow {
                         window: shown.window,
+                        background: Some(background.to_array()),
                         ime: match unchanged {
                             true => be_wasm_root_api::ImeShown::Unchanged,
                             false => ime,

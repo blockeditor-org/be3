@@ -24,7 +24,7 @@ use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};
 use beui::reactive::*;
 use beui::styled::*;
 
-use super::SHOWN;
+use super::{SHOWN, WindowRoot};
 
 /// What the root is told when it asks for a device the window has none of.
 
@@ -33,6 +33,8 @@ use super::SHOWN;
 pub(super) struct Surfaces {
     /// What the host's own window shows.
     main: Composited,
+    /// The colour under the host's own window's layers.
+    background: Signal<Option<[u8; 4]>>,
     /// The windows the root opened (`frame-done.window-requests`), each a `Window` of the
     /// document, which beui hosts as it hosts windows on the platform: a window of its own
     /// where the platform opens them (displays under DRM, headless tests), else an overlay in
@@ -86,6 +88,8 @@ struct Composited {
 /// A window the root opened, while it is open.
 #[derive(Clone)]
 struct Opened {
+    /// The colour under its layers, the host's own window's until the root's first frame of it.
+    background: Signal<Option<[u8; 4]>>,
     /// The window by the root's id for it.
     id: WindowId,
     /// The document's window showing it.
@@ -110,7 +114,10 @@ impl Surfaces {
     /// The document the window shows, which draws what the root drew, with the surfaces it
     /// shows them by. Under `--desktop` the platform's desktop host is made while the document
     /// is.
-    pub(super) fn document(desktop: bool) -> (beui::native::Document, Self) {
+    pub(super) fn document(
+        desktop: bool,
+        background: Option<[u8; 4]>,
+    ) -> (beui::native::Document, Self) {
         let mut shown = None;
         let document = beui_host::native::build(|| {
             // Under `--desktop` the platform's desktop host runs here (the Wayland compositor on
@@ -123,9 +130,10 @@ impl Surfaces {
             }
             let drawing = create_signal(None::<GpuDrawing>);
             let windows = create_signal(Vec::<Opened>::new());
-            shown = Some((drawing, windows));
+            let background = create_signal(background);
+            shown = Some((drawing, windows, background));
             view! {
-                <beui::styled::Root title="be-host">
+                <WindowRoot title="be-host" background>
                     <Layers>
                         <Drawing @test_id={SHOWN} draw={move || draw_gpu(drawing.get())} />
                         <ForEach
@@ -135,13 +143,14 @@ impl Surfaces {
                             <OpenedWindow opened={opened.get_untracked()} />
                         </ForEach>
                     </Layers>
-                </beui::styled::Root>
+                </WindowRoot>
             }
         });
-        let (shown, opened) =
+        let (shown, opened, background) =
             shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
             main: Composited::new(shown),
+            background,
             opened,
             offscreen: BTreeMap::new(),
             gpu: None,
@@ -154,6 +163,26 @@ impl Surfaces {
             paintings: Rc::default(),
         };
         (document, surfaces)
+    }
+
+    /// Gives each window the background the root asks of it.
+    pub(super) fn set_backgrounds(
+        &self,
+        asked: &[be_wasm_root_api::AskedOfWindow],
+        document: &mut beui::native::Document,
+    ) {
+        for asked in asked {
+            let shown = match asked.window {
+                None => Some(self.background),
+                Some(id) => self.opened.with_untracked(|opened| {
+                    let opened = opened.iter().find(|opened| opened.id.raw() == id);
+                    opened.map(|opened| opened.background)
+                }),
+            };
+            if let Some(shown) = shown {
+                super::set_background(shown, asked, document);
+            }
+        }
     }
 
     /// Does what the root asked of its windows (`frame-done.window-requests`). A window it asks
@@ -217,8 +246,10 @@ impl Surfaces {
                 (open @ WindowRequest::Open { size, .. }, None) => {
                     let windows = self.opened;
                     let at = self.opens_at(&open);
+                    let background = self.background;
                     beui::native::enter(document, || {
                         let opened = Opened {
+                            background: create_signal(background.get_untracked()),
                             id: window,
                             shown: WindowId::next(),
                             open,
@@ -981,6 +1012,7 @@ fn OpenedWindow(opened: Opened) -> NodeId {
         be_lib_ui_types::WindowLevel::Fullscreen => (LayerLevel::Normal, true),
     };
     let drawing = opened.composited.borrow().shown;
+    let background = opened.background;
     let size = opened.size;
     let at = opened.at;
     let reports = Rc::clone(&opened.reports);
@@ -1009,9 +1041,12 @@ fn OpenedWindow(opened: Opened) -> NodeId {
             on_report={on_report}
         >|window: WindowHandle| {
             handle.set(Some(window));
-            view! {
-                <Drawing draw={move || draw_gpu(drawing.get())} />
-            }
+            let root = view! {
+                <WindowRoot background>
+                    <Drawing draw={move || draw_gpu(drawing.get())} />
+                </WindowRoot>
+            };
+            root.child()
         }</Window>
     }
 }

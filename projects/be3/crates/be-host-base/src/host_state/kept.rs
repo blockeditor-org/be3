@@ -23,9 +23,11 @@ const SCHEMA: &str = "
 
 /// What the host keeps on the device for the root, as the root handed it over (`be3:root`): how
 /// the displays (`configure-displays`) and the input devices (`configure-input`) are set up, and
-/// what is the root's own (`keep`).
+/// what is the root's own (`keep`); and the background its window last had, which it opens with
+/// before the root's first frame.
 #[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize)]
 pub enum Kept {
+    Background,
     Displays,
     Input,
     Root,
@@ -34,6 +36,7 @@ pub enum Kept {
 impl Kept {
     pub(super) fn name(self) -> &'static str {
         match self {
+            Self::Background => "background",
             Self::Displays => "displays",
             Self::Input => "input",
             Self::Root => "root",
