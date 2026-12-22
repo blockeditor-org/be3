@@ -2,9 +2,9 @@ use beui::icons::Glyph;
 use std::cell::RefCell;
 
 use be_sdk_ui::{BlockLabel, BlockTypes, Reach};
-use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
+use beui::{Color32, NodeId, ThemeKind};
 
 use crate::{BlockList, BlockQuery, ChildTarget, Editor};
 
@@ -24,6 +24,16 @@ pub fn label_glyph(label: &BlockLabel) -> Option<Glyph> {
         Reach::Open if label.deleted => Some(beui::icons::ICON_TRASH),
         Reach::Open => label.icon,
         Reach::Locked | Reach::NoAccess => Some(beui::icons::ICON_LOCK),
+    }
+}
+
+/// What a block's icon is drawn in: the `color` it or its type chose, but plain text on
+/// e-paper, which would only dither it.
+pub fn block_icon_color(theme: &ThemeStore, color: Option<[u8; 3]>) -> TextColor {
+    match color {
+        None => TextColor::Muted,
+        Some(_) if theme.kind.get() == ThemeKind::EPaper => TextColor::Default,
+        Some([r, g, b]) => TextColor::Custom(Color32::from_rgb(r, g, b).into()),
     }
 }
 

@@ -8,8 +8,10 @@ use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Pos2, Rect};
-use be_sdk_beui::{AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, phone_layout};
+use be_sdk_beui::beui::{ClipItem, NodeId, Pos2, Rect};
+use be_sdk_beui::{
+    AccountRole, BlockFilter, Drag, Editor, Press, RoleWatch, block_icon_color, phone_layout,
+};
 use be_sdk_beui::{BlockParent, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
@@ -581,15 +583,14 @@ fn TreeRow(
 fn RowGlyph(row: Memo<Option<Row>>) -> Children<ListItem> {
     let glyph = create_memo(move || row.get().and_then(|row| row.glyph));
     let glyph_size = glyph_size();
+    let theme = use_theme();
     Children::from([into_segment(view! {
         <Show value={move || glyph.with(Option::is_some)}>
             <Text
                 size={glyph_size}
                 color={move || {
-                    row.with(|row| row.as_ref().and_then(|row| row.icon_color))
-                        .map_or(TextColor::Muted, |[r, g, b]| {
-                            TextColor::Custom(Color32::from_rgb(r, g, b).into())
-                        })
+                    let color = row.with(|row| row.as_ref().and_then(|row| row.icon_color));
+                    block_icon_color(&theme, color)
                 }}
                 align=TextAlign::Center
             >

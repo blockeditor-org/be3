@@ -63,9 +63,6 @@ a restart keeping view state.
 4. **Looks on e-paper.** Each with a painting under the E-paper theme:
    - No line is drawn between the side pane and the editor pane: the workspace dock's splitter
      (`dock.splitter.joined:…/workspace`) is there but invisible. Check it under the root first.
-   - The files pane shows its rows' icon colours (`icon_color`, as `TextColor::Custom`, in
-     be-app-file-tree's `icons.rs` and `ui.rs`) under the E-paper theme too: orange My files,
-     pink text, yellow canvas. The E-paper theme shows them as plain text colour.
    - A scroll's faded edges (`fade_edges` in beui-components-unstyled's `scroll.rs`) fade the
      text editor's first and last visible lines to grey, which reads as ghosting: the E-paper
      theme fades no edges. The text editor's input was also 12 px taller than its pane and ran

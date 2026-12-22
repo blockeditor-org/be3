@@ -3,6 +3,7 @@ use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::icons::ICON_FILE_TEXT;
 use be_sdk_beui::{
     BlockInfo, BlockParent, BlockTypeDescriptor, Catalog, ChildContent, ChildOperations,
+    Preferences, ThemeKind,
 };
 
 use super::*;
@@ -52,4 +53,11 @@ fn icon_and_color_asks_the_host_from_the_row_and_the_row_shows_what_is_chosen() 
     fixture.test.store().add_block(listed);
     fixture.settle();
     fixture.test.snapshot("a_block_has_a_custom_icon_and_color");
+
+    fixture.test.set_preferences(Preferences {
+        theme: ThemeKind::EPaper,
+        ..Preferences::default()
+    });
+    fixture.settle();
+    fixture.test.snapshot("a_colored_icon_is_plain_on_e_paper");
 }
