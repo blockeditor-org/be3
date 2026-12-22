@@ -322,11 +322,22 @@ pub fn ProgressFixture() -> NodeId {
 pub fn SheetFixture() -> NodeId {
     let open = create_signal(false);
     let closed = create_signal(0_u32);
+    let beneath = create_signal(0_u32);
     let report = create_memo(move || format!("Sheet open {} closed {}", open.get(), closed.get()));
+    let beneath_report = create_memo(move || format!("Beneath {}", beneath.get()));
+    let press = Press::new().on_click(move || beneath.update(|beneath| *beneath += 1));
     view! {
         <List spacing=Space::Md>
             <Button label="Pick" on_click={move || open.set(true)} />
             <Text>{report}</Text>
+            <Text>{beneath_report}</Text>
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Frame
+                    @test_id="sheet.beneath"
+                    width=Size::Custom(600.0)
+                    height=Size::Custom(600.0)
+                />
+            </Interactive>
             <ModalSheet
                 open={open}
                 rest=0.5

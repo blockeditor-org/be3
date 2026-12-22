@@ -69,6 +69,8 @@ pub struct Layer {
     pub hangs_from: Option<NodeId>,
     pub content: Option<NodeId>,
     pub kind: LayerKind,
+    /// The node that still shuts presses out of what is beneath it in an `Inert` one.
+    pub(crate) shuts_out: Option<NodeId>,
     pub level: LayerLevel,
     pub traps: bool,
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
@@ -336,6 +338,7 @@ impl Document {
             hangs_from: None,
             content: self.root,
             kind: LayerKind::Pass,
+            shuts_out: None,
             level: LayerLevel::Normal,
             traps: false,
             reports_outside: false,
@@ -352,6 +355,7 @@ impl Document {
                 hangs_from,
                 content: node.content,
                 kind: node.kind(),
+                shuts_out: node.shuts_out().filter(|_| node.kind() == LayerKind::Inert),
                 level: *level,
                 traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),

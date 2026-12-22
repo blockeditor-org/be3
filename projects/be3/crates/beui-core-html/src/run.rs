@@ -46,6 +46,8 @@ const BASE_STYLES: &str = "\
 .beui-overlay { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; pointer-events: auto; max-width: none; max-height: none; overflow: visible; }
 .beui-overlay:is([open], :popover-open) { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .beui-overlay::backdrop { background: var(--beui-scrim, transparent); }
+.beui-inert, .beui-inert * { pointer-events: none !important; }
+.beui-inert [data-beui-shuts-out] { pointer-events: auto !important; }
 .beui-overlay:popover-open::backdrop { pointer-events: none; }
 .beui-beak { position: absolute; z-index: -1; width: var(--beui-beak); height: var(--beui-beak); top: calc(var(--beui-beak) / -2); left: calc(50% - var(--beui-beak) / 2); transform: rotate(45deg); }
 .beui-beak[hidden] { display: none; }
