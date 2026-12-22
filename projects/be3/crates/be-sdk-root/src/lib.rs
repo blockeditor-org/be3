@@ -1551,7 +1551,8 @@ impl Embedding {
     /// Either takes the keyboard first for an action that focuses, as be-host gives an app's
     /// view the keyboard for one (`description`'s `request_focus`), if its layer takes the
     /// keyboard as a press on it would (`LayerInput::focuses`). Nothing for a node the tree no
-    /// longer holds.
+    /// longer holds, or one on a layer beneath one that captures presses (a dialog, the lock
+    /// screen), which a press would not reach either.
     pub fn act(
         &mut self,
         window: Option<u64>,
@@ -1576,7 +1577,7 @@ impl Embedding {
             .windows
             .layers(window)
             .iter()
-            .filter(|layer| layer.shown)
+            .filter(|layer| layer.shown && self.windows.keyable(window, layer.id))
             .cloned()
             .collect();
         for layer in layers {
