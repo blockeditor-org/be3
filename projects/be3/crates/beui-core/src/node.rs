@@ -179,10 +179,11 @@ pub trait Element: Any {
 
     /// Whether a scroll looking for its anchor (the node at the top of its viewport,
     /// held in place when rows above it change size) may walk through this node to
-    /// its children: true for nodes that lay children out in place (`List`, an
-    /// unmoved `Frame`).
-    fn passes_scroll_anchor(&self) -> bool {
-        false
+    /// its children, and how far from their places it laid them out: nothing for nodes that
+    /// lay children out in place (`List`), its translation for a `Frame`, which moves what it
+    /// holds without moving what is around it.
+    fn scroll_anchor_shift(&self) -> Option<Vec2> {
+        None
     }
 
     /// Whether `child` sticks to the edge of what scrolls it (CSS `position: sticky`). A

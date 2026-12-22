@@ -557,8 +557,8 @@ impl Element for ListNode {
         crate::child_list::remove_hosted(self, child);
     }
 
-    fn passes_scroll_anchor(&self) -> bool {
-        true
+    fn scroll_anchor_shift(&self) -> Option<Vec2> {
+        Some(Vec2::ZERO)
     }
 
     fn sticks(&self, child: NodeId) -> bool {

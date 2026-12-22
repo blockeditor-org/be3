@@ -173,6 +173,23 @@ pub fn revealed_offset(start: f32, end: f32, offset: f32, length: f32) -> Option
     Some(revealed.max(0.0))
 }
 
+/// How far along a scroll an inline `transform` as a frame writes it translates.
+#[cfg(any(target_arch = "wasm32", test))]
+fn translation(transform: &str, horizontal: bool) -> f32 {
+    let Some((moved, _)) = transform
+        .strip_prefix("translate(")
+        .and_then(|rest| rest.split_once(')'))
+    else {
+        return 0.0;
+    };
+    let (x, y) = moved.split_once(',').unwrap_or((moved, "0px"));
+    let along = match horizontal {
+        true => x,
+        false => y,
+    };
+    along.trim().trim_end_matches("px").parse().unwrap_or(0.0)
+}
+
 impl Scroller {
     pub fn node(&self) -> NodeId {
         self.node
@@ -278,7 +295,7 @@ impl Scroller {
 mod web {
     use beui_types::{Direction, Rect, ScrollPosition};
 
-    use super::{END_SLACK, Scroller, revealed_offset};
+    use super::{END_SLACK, Scroller, revealed_offset, translation};
     use crate::dom::{Listener, Resizes};
 
     const ANCHOR_DEPTH: usize = 16;
@@ -341,12 +358,35 @@ mod web {
         }
     }
 
+    /// How far a frame's own translation moves `element` along the scroll.
+    fn translated(element: &web_sys::Element, axis: &Axis) -> f32 {
+        use wasm_bindgen::JsCast;
+        let transform = element
+            .dyn_ref::<web_sys::HtmlElement>()
+            .and_then(|element| element.style().get_property_value("transform").ok())
+            .unwrap_or_default();
+        translation(&transform, axis.horizontal)
+    }
+
+    /// Where `anchor` starts in the content of `scroller`, but for the translations of the
+    /// frames it is in, which move what is drawn and not where the reader is.
+    fn settled_start(anchor: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
+        let mut shift = 0.0;
+        let mut above = Some(anchor.clone());
+        while let Some(element) = above.filter(|above| above != scroller) {
+            shift += translated(&element, axis);
+            above = element.parent_element();
+        }
+        axis.span(anchor).0 - shift
+    }
+
     fn choose_anchor(
         child: &web_sys::Element,
         axis: &Axis,
         offset: f32,
     ) -> (web_sys::Element, f32) {
         let mut anchor = child.clone();
+        let mut shift = translated(child, axis);
         for _ in 0..ANCHOR_DEPTH {
             let mut next = anchor.first_element_child();
             let mut found = None;
@@ -355,17 +395,18 @@ mod web {
                 if candidate.has_attribute("data-beui-spacer") {
                     continue;
                 }
-                if axis.span(&candidate).1 > offset {
-                    found = Some(candidate);
+                let within = shift + translated(&candidate, axis);
+                if axis.span(&candidate).1 - within > offset {
+                    found = Some((candidate, within));
                     break;
                 }
             }
             match found {
-                Some(found) => anchor = found,
+                Some(found) => (anchor, shift) = found,
                 None => break,
             }
         }
-        let start = axis.span(&anchor).0;
+        let start = axis.span(&anchor).0 - shift;
         (anchor, start)
     }
 
@@ -441,7 +482,7 @@ mod web {
             && anchor.is_connected()
             && element.contains(Some(anchor.as_ref()))
         {
-            let drift = axis.span(anchor).0 - start;
+            let drift = settled_start(anchor, &element, &axis) - start;
             if drift.abs() >= 0.5 {
                 scroller.offset.set(scroller.offset.get() + drift);
             }

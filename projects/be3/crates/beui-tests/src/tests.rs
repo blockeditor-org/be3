@@ -83,6 +83,7 @@ mod nested_paste;
 mod nested_paste_field;
 mod nested_stack_ties;
 mod offset;
+mod offset_moved;
 mod overlay;
 mod palette;
 mod pan_zoom;

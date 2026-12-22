@@ -3,6 +3,7 @@ use beui::Align;
 use beui::Color;
 use beui::Justify;
 use beui::Rect;
+use beui::ScrollPosition;
 use beui::accesskit::Role;
 use beui::drag;
 use beui::primitives::{self, Backdrop};
@@ -1434,10 +1435,10 @@ fn ThinScroll() -> NodeId {
         <Frame border={Border::new(ColorRole::Border).width(Stroke::Hairline)} radius=Radius::Lg>
             <List spacing=Space::None>
                 <ListItem length=SCROLL_HEIGHT>
-                    <unstyled::Scroll>|_: ScrollHandle|
+                    <unstyled::Scroll>|scroll: ScrollHandle|
                         <Layers>
                             <unstyled::ScrollViewport>
-                                <FadingOverscroll>
+                                <FadingOverscroll position={scroll.position}>
                                     <Frame padding=Space::Lg>
                                         <List spacing=Space::Sm>
                                             <ForEach
@@ -1471,16 +1472,14 @@ fn ThinScroll() -> NodeId {
 /// Pulled past an end, what scrolls stays where it is and fades, and comes back once let go.
 #[sample]
 #[component]
-fn FadingOverscroll(children: Child) -> NodeId {
+fn FadingOverscroll(position: Memo<ScrollPosition>, children: Child) -> NodeId {
     view! {
         <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
-            let OverscrollHandle { pull, let_go, bring_back, viewport, .. } = overscroll;
+            let OverscrollHandle { pull, let_go, bring_back } = overscroll;
             let back = create_animation(
                 move |frame| {
-                    let past = pull.get_untracked() * (-frame.delta.as_secs_f32() / FADE_BACK).exp();
-                    let there = past.abs() < 1.0;
-                    bring_back.call(if there { 0.0 } else { past });
-                    !there
+                    bring_back.call(pull.get_untracked() * (-frame.delta.as_secs_f32() / FADE_BACK).exp());
+                    true
                 },
                 move || bring_back.call(0.0),
             );
@@ -1488,7 +1487,7 @@ fn FadingOverscroll(children: Child) -> NodeId {
                 Some(_) => back.start(),
                 None => back.stop(),
             });
-            let opacity = move || (1.0 - pull.get().abs() / viewport.get().max(1.0)).max(FADED);
+            let opacity = move || (1.0 - pull.get().abs() / position.get().viewport.max(1.0)).max(FADED);
             view! {
                 <primitives::Frame @test_id="fading" opacity>{children}</primitives::Frame>
             }

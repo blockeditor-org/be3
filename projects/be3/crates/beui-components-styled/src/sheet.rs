@@ -103,7 +103,7 @@ fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
             <Layers>
                 <unstyled::SheetPanel>
                     <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
-                        let band = band(overscroll);
+                        let band = band(overscroll, position);
                         let given = move |by_the_sheet: bool| move || match by_the_sheet != scrolls.get() {
                             true => vec2(0.0, -band.get()),
                             false => Vec2::ZERO,

@@ -30,7 +30,7 @@ use beui::unstyled::on_back;
 use beui::{
     Align, Align2, CanvasView, Color32, Corners, Direction, Dismiss, Extent, FontId, InertBelow,
     Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage, Rect, ScrollPosition, Sides,
-    TextCaret, TextGlyph, TextMark, Vec2,
+    TextCaret, TextGlyph, TextMark, Vec2, vec2,
 };
 
 mod collections;
@@ -100,6 +100,9 @@ pub fn Fixture(name: String) -> Root {
         },
         "offset" => view! {
             <OffsetFixture />
+        },
+        "offset_moved" => view! {
+            <MovedOffsetFixture />
         },
         "virtual_list" => view! {
             <VirtualListFixture />
@@ -1169,6 +1172,50 @@ fn OffsetFixture() -> NodeId {
                 on_click={move || rows.set(rows.get_untracked() + 1)}
             />
             <Button id="offset.near_top" label="Near the top" on_click={move || offset.set(10.0)} />
+        </List>
+    }
+}
+
+/// Rows in a frame that is moved in paint alone, as a scroll pulled past its end moves what it
+/// holds, with the first growing above the view.
+#[component]
+fn MovedOffsetFixture() -> NodeId {
+    let first = create_signal(30.0_f32);
+    let moved = create_signal(0.0_f32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let offset = position.get().map_or(0.0, |position| position.offset);
+        format!("Offset {offset:.0}, moved {:.0}", moved.get())
+    });
+    let grow = move || first.set(first.get_untracked() + 30.0);
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset offset=100.0 on_change={move |now: ScrollPosition| position.set(Some(now))}>
+                    <Frame translate={move || vec2(0.0, moved.get())}>
+                        <List spacing=0.0>
+                            <Frame height={first} fill={BLUE} />
+                            <ForEach value={(1..10).collect::<Vec<u32>>()}>|row: u32|
+                                <Frame
+                                    height=30.0
+                                    fill={if row.is_multiple_of(2) { BLUE } else { GREEN }}
+                                />
+                            </ForEach>
+                        </List>
+                    </Frame>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button id="offset.move" label="Move" on_click={move || moved.set(-40.0)} />
+            <Button id="offset.grow" label="Grow" on_click={grow} />
+            <Button
+                id="offset.back"
+                label="Back, grown"
+                on_click={move || {
+                    moved.set(0.0);
+                    grow();
+                }}
+            />
         </List>
     }
 }
