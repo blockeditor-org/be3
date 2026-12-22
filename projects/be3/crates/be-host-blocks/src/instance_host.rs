@@ -227,12 +227,12 @@ impl ServingHost for InstanceHost {
         self.raised.borrow_mut().push((instance, event));
     }
 
-    fn copying(&self, instance: EditorInstanceId) {
-        self.services.copying(instance);
+    fn copying(&self, instance: EditorInstanceId, copy: u64) {
+        self.services.copying(instance, copy);
     }
 
-    fn copy(&self, _: &str, instance: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>) {
-        self.services.copy(instance, items);
+    fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems) {
+        self.services.copy(instance, copied);
     }
 
     /// Among the stack's notices, which its root shows.

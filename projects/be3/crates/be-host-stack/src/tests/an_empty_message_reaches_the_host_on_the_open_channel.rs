@@ -23,26 +23,17 @@ fn an_empty_message_reaches_the_host_on_the_open_channel() {
     flush_and_send();
     assert_eq!(status().error, None);
 
-    let mut events = join_as_editor(&host, block, true);
+    let mut events = host.join_as_editor(block, true);
     want_channel(Owner::Editor(1), Some(block));
-    let (member, mut admitted) = admit(&host, &mut events, block);
+    let (member, mut admitted) = host.admit(&mut events, block);
     let open = ChannelEvent::Open(host.account().into_bytes());
     let heard = channel_until("heard it open", block, |count| count >= 1);
     assert_eq!(heard, [open]);
 
     tell_host(block, Vec::new());
-    let (from, asked) = host.runtime.block_on(next_hosted(&mut events, block));
-    assert_eq!(from, member);
-    let asked = admitted.channel.open(&asked).expect("the same channel");
+    let asked = host.hears(&mut events, block, member, &mut admitted);
     assert!(asked.is_empty());
-    let sealed = admitted.channel.seal(b"state");
-    host.runtime
-        .block_on(
-            host.peer
-                .connection()
-                .send_host(block, Some(member), sealed),
-        )
-        .expect("the host's message goes");
+    host.tell(block, member, &mut admitted, b"state");
     let heard = channel_until("heard the state", block, |count| count >= 1);
     assert_eq!(heard, [ChannelEvent::Said(b"state".to_vec())]);
 }

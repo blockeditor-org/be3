@@ -277,8 +277,8 @@ fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: 
             | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
                 visit(instance, BlockIdRole::Existing, block_id)
             }
-            ShellMessage::Copy(items) => {
-                for item in items {
+            ShellMessage::Copy(copied) => {
+                for item in &mut copied.items {
                     visit_refs(instance, &mut item.refs, visit);
                 }
             }

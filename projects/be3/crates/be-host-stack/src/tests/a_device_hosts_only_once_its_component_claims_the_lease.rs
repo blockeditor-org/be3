@@ -80,7 +80,7 @@ fn a_device_hosts_only_once_its_component_claims_the_lease() {
 
     // Another editor's device opens the block's replica, running the type's build as this
     // device does.
-    let Member { runtime, peer, .. } = other;
+    let testing::Member { runtime, peer, .. } = other.device;
     let local = tokio::task::LocalSet::new();
     let session = local.block_on(&runtime, async move {
         be_tool_cli::replica::Session::open(peer, block, super::types::sources().await, Vec::new())

@@ -368,7 +368,8 @@ naming the root's instance its editor runs in and the app the stack opened the
 editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard (`host.copy`; an
-editor renders every representation as it copies, `Clip::rendered_latest`), a file picked or
+editor renders every representation as it copies, `Clip::rendered`, and of the copies
+editors started only the last reaches the clipboard, `Services::copying`), a file picked or
 saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
 editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, of
 which an editor makes a block of the type that takes it with

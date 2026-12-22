@@ -17,7 +17,9 @@ use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::{ActionOf, ActionRun, ChildCreation, DragStart, ShellMessage};
+use be_sdk_api::shell_types::{
+    ActionOf, ActionRun, ChildCreation, CopiedItems, DragStart, ShellMessage,
+};
 use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
@@ -41,13 +43,18 @@ pub struct BlockDrag {
 }
 
 /// A copy an editor started (`EditorHost::copying`).
-pub struct Copying(EditorHost);
+pub struct Copying {
+    host: EditorHost,
+    copy: u64,
+}
 
 impl Copying {
     /// Puts `items` on the clipboard, representations of the same content, richest first,
     /// unless something else was copied since.
     pub fn copied(self, items: Vec<ClipItem>) {
-        self.0.tell(ShellMessage::Copy(items));
+        let copy = self.copy;
+        self.host
+            .tell(ShellMessage::Copy(CopiedItems { copy, items }));
     }
 }
 
@@ -626,6 +633,8 @@ pub struct EditorHost {
     /// What this editor tells the shell, in the order it made it (`shell-message`); the frame
     /// sends them in one `tell`.
     told: Rc<RefCell<Vec<ShellMessage>>>,
+    /// The number of the copy it started last.
+    copies: Rc<Cell<u64>>,
     watches: Rc<RefCell<Watches>>,
     picker: Rc<RefCell<Option<PickerRequest>>>,
     renaming: Rc<Cell<Option<RenameRequest>>>,
@@ -927,8 +936,7 @@ impl EditorHost {
     }
 
     /// A Join member tells the host of `block_id` `payload`, sealed on its channel: lost while
-    /// the channel is not open.
-    /// An empty one asks the host for the block's state instead (`MemberEvent::Joined`).
+    /// the channel is not open, and refused when empty.
     pub fn tell_host(&self, block_id: Uuid, payload: Vec<u8>) {
         self.command(block_id, BlockCommand::TellHost(payload));
     }
@@ -2484,8 +2492,13 @@ impl EditorHost {
     /// Starts a copy, which takes the place of every one started before it, in this app or
     /// another, and holds what `Copying::copied` hands it once that is rendered.
     pub fn copying(&self) -> Copying {
-        self.tell(ShellMessage::Copying);
-        Copying(self.clone())
+        let copy = self.copies.get() + 1;
+        self.copies.set(copy);
+        self.tell(ShellMessage::Copying(copy));
+        Copying {
+            host: self.clone(),
+            copy,
+        }
     }
 
     pub fn request_paste(&self) {

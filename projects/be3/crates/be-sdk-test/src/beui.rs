@@ -1677,7 +1677,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// The `format` item of each copy that has one.
     pub fn take_copied(&mut self, format: &str) -> Vec<be_sdk_api::ClipItem> {
         self.take_shell_messages(|call| match call {
-            ShellMessage::Copy(items) => items.iter().find(|item| item.format == format).cloned(),
+            ShellMessage::Copy(copied) => copied
+                .items
+                .iter()
+                .find(|item| item.format == format)
+                .cloned(),
             _ => None,
         })
     }

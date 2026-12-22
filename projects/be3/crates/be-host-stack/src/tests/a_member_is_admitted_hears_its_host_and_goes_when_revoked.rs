@@ -13,8 +13,9 @@ fn queued_until(
 
 /// While this device holds a hosted block's lease, a member that speaks on its host channel is
 /// admitted once the handshake and its first message check (projects/be3/guides/blocks/hosted.md, "Hosting"):
-/// the host component hears it join with its account and level, and what it says, and join again as it asks for the state with an empty message; what the
-/// component tells it reaches it sealed on its channel; and once its grant is revoked it goes.
+/// the host component hears it join with its account and level, and what it says, and join again
+/// as it asks for the state with an empty message; what the component tells it reaches it sealed
+/// on its channel; and once its grant is revoked it goes.
 #[test]
 fn a_member_is_admitted_hears_its_host_and_goes_when_revoked() {
     let harness = Harness::start();

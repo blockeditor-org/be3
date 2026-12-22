@@ -12,7 +12,11 @@ impl PlatformHandle for HostPlatform<'_> {
     /// Copies the clip whole, since the host never asks the editor back for a representation.
     fn copy(&mut self, clip: Clip) {
         let copying = self.0.host().copying();
-        clip.rendered_latest(move |items| copying.copied(items));
+        clip.rendered(move |items| {
+            if !items.is_empty() {
+                copying.copied(items);
+            }
+        });
     }
 
     fn paste(&mut self, _formats: &[String], answer: PasteAnswer) {

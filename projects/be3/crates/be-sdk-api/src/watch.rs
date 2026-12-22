@@ -108,7 +108,8 @@ impl crate::shell_types::EditorEvent {
     /// matters (where a drag is, the child focused, the place revealed, the settings an artifact
     /// is made again with) the one waiting goes, and any other is kept once, at its latest place;
     /// only what a host channel carried, a drop, and a dismissal, each of which ends one more of
-    /// what the editor shows, is never replaced. The stack keeps a channel's news back while any waits here.
+    /// what the editor shows, is never replaced. The stack keeps a channel's news back while any
+    /// waits here.
     pub fn queue(events: &mut Vec<Self>, event: Self) {
         events.retain(|waiting| match (waiting, &event) {
             (Self::Drag(drag), Self::Drag(_)) => drag.as_ref().is_some_and(|drag| drag.dropped),

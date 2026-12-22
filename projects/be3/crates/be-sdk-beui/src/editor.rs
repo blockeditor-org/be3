@@ -1347,7 +1347,8 @@ impl Editor {
     }
 
     /// For a Join member: calls `receive` with each change of the block's host channel, in
-    /// order: opened to the account that hosts, closed, or what the host said.
+    /// order: opened to the account that hosts, closed, or what the host said. The host's state may come
+    /// at any time, after changes to it too, and replaces what the editor had.
     pub fn on_channel(&self, receive: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static) {
         let core = self.core();
         let changed = self.pushed(Pushed::Channel);
@@ -1363,8 +1364,7 @@ impl Editor {
     }
 
     /// For a Join member: tells the block's host `payload`, sealed on its channel; lost while
-    /// the channel is not open.
-    /// An empty one asks the host for the block's state instead (`MemberEvent::Joined`).
+    /// the channel is not open, and refused when empty.
     pub fn tell_host(&self, payload: Vec<u8>) {
         self.core().host().tell_host(self.block_id(), payload);
     }

@@ -1,8 +1,8 @@
 //! What the editors the block stack's instance serves ask of their host that only the platform
 //! does (projects/be3/guides/apps/host_services.md, "Platform services through the root"), directly or behind
 //! another call of theirs (an export saved, an import picked): picking and saving a file, opening
-//! a link, copying and turning the device's notifications on or off, which the instance asks its root to do with its own host, a call of its
-//! own each (`be3:stack`'s `services`, which the root serves the instance), the root's instance
+//! a link, copying and turning the device's notifications on or off, which the instance asks its
+//! root to do with its own host, a call of its own each (`be3:stack`'s `services`, which the root serves the instance), the root's instance
 //! the editor runs in naming its app to the host. A pick or save the root answers reaches the
 //! editor that asked; at most one of them waits per editor, and another asked meanwhile is
 //! refused.
@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use be_sdk_api::shell_types::CopiedItems;
 use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, SavedFile, StoredPick};
 
 use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
@@ -77,8 +78,9 @@ pub enum Asked {
 #[derive(Default)]
 struct Queue {
     next: u64,
-    /// Who started the copy started last, until it is rendered (`Services::copying`).
-    copying: Option<EditorInstanceId>,
+    /// The copy started last, by who started it and its number there, until it is rendered
+    /// (`Services::copying`).
+    copying: Option<(EditorInstanceId, u64)>,
     /// Asked, by its id and the editor, until the root takes it (`take`).
     asked: Vec<(u64, EditorInstanceId, Asked)>,
     /// The picks and saves the root has yet to answer, by id.
@@ -182,26 +184,26 @@ impl Services {
         }
     }
 
-    /// The editor `editor` started a copy, which takes the place of any editor's before it that
+    /// The editor `editor` started its copy `copy`, which takes the place of any editor's before it that
     /// is still rendered or that the root has not taken yet.
-    pub fn copying(&self, editor: EditorInstanceId) {
+    pub fn copying(&self, editor: EditorInstanceId, copy: u64) {
         let mut queue = self.queue.borrow_mut();
-        queue.copying = Some(editor);
+        queue.copying = Some((editor, copy));
         queue
             .asked
             .retain(|(_, _, waiting)| !matches!(waiting, Asked::Copy(_)));
     }
 
-    /// The copy of the editor `editor` holds `items`, which the root hands the platform's
+    /// A copy of the editor `editor` holds `copied`, which the root hands the platform's
     /// clipboard: nothing where a copy was started since.
-    pub fn copy(&self, editor: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>) {
+    pub fn copy(&self, editor: EditorInstanceId, copied: CopiedItems) {
         let latest = self
             .queue
             .borrow_mut()
             .copying
-            .take_if(|copying| *copying == editor);
+            .take_if(|copying| *copying == (editor, copied.copy));
         if latest.is_some() {
-            self.push(editor, Asked::Copy(items));
+            self.push(editor, Asked::Copy(copied.items));
         }
     }
 

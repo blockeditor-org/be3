@@ -209,10 +209,10 @@ pub type FileSaver =
 pub trait ServingHost {
     /// Something `instance` did that the host acts on.
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent);
-    /// It started a copy (`shell-message.copying`).
-    fn copying(&self, instance: EditorInstanceId);
-    /// Its copy holds `items` (`shell-message.copy`).
-    fn copy(&self, app_id: &str, instance: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>);
+    /// It started its copy `copy` (`shell-message.copying`).
+    fn copying(&self, instance: EditorInstanceId, copy: u64);
+    /// What a copy of its holds (`shell-message.copy`).
+    fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`.

@@ -3013,7 +3013,7 @@ impl State {
                 // What a dialog's placer's status says (its pick, its answer), which its host words
                 // that status from, what it copied, which its host puts on the clipboard, and a
                 // failure it reports to the person, which its host shows as a notice.
-                ShellMessage::Copying
+                ShellMessage::Copying(_)
                 | ShellMessage::Copy(_)
                 | ShellMessage::ReportFailure(_)
                 | ShellMessage::Picked(_)

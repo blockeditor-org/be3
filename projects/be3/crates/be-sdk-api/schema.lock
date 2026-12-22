@@ -502,6 +502,10 @@ struct ContactsContactsWatchNewArgs
 
 struct ContactsContactsWatchNextArgs
 
+struct CopiedItems
+  1 copy
+  2 items
+
 enum CreationProgress
   1 Options
   2 Working

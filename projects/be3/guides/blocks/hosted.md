@@ -163,10 +163,12 @@ guarantees:
 - **`joined` means "send this member your state"**, and a host component can hear
   it more than once of one member, so it must not count players by it. It hears
   it as the member is admitted, and again as the member sends an empty message on
-  its channel, which be-host sends for an editor that comes while its device's
-  channel is open. An app's own empty message (`tell-host`) asks the same and is
-  never heard as `said`. The state goes to the device: every editor of the block
-  on it hears it, as `said`, so an app takes it in place of what it had.
+  its channel, with no `left` between. be-host alone sends that one, for an
+  editor that comes while its device's channel is open; an app's own empty
+  `tell-host` is refused. The state goes to the device: every editor of the block
+  on it hears it, as `said`, so an app takes it in place of what it had. An
+  editor may hear what the host said before it got to the ask first, so an app
+  whose host sends changes must cope with changes that arrive before the state.
 
 ### Who hosts
 
