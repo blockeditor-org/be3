@@ -28,7 +28,7 @@ fn main() {
         panic!(
             "{} does not exist. buck2 builds it by itself; for a cargo build, point \
              GHOSTTY_VT_LIBRARY_DIRECTORY at a directory holding the archive \
-             `./scripts/buck build //projects/be3/crates/be-lib-ghostty-vt:libghostty-vt.a` builds.",
+             `./scripts/buck build --out DIRECTORY //projects/be3/crates/be-lib-ghostty-vt:libghostty-vt.a` writes.",
             archive.display()
         );
     }

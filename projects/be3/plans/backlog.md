@@ -37,16 +37,6 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
   (projects/be3/decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
   the credential granted to an instance only for the hosts it may reach.
 
-## 49. A build that downloads only what it is asked for
-
-`./scripts/buck build` downloads every target it builds, so a wide check (`//projects/<project>/crates/X:`) costs
-gigabytes unless the caller passes `-M none` (projects/monorepo/guides/buck2.md). `materializations =
-deferred_skip_final_artifacts` in `.buckconfig` was tried and taken out: it also kept what BXL
-scripts ensure off the disk, so verify's autofixes and paintings and buckify's generated facts were
-never written. Done when: the bootstrap passes `-M none` to `build` unless the command names `-M`,
-`--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
---update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
-
 ## 56. Replicas and keys
 
 - **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
@@ -73,26 +63,6 @@ never written. Done when: the bootstrap passes `-M none` to `build` unless the c
 - **Waiting for a take.** Tests that wait for a dragged or carried item to be taken poll the
   editor by hand. Done when: a `BeuiTest` helper in be-sdk-test that waits on the take as an explicit
   signal, used by those tests.
-
-## 58. Dependencies and tools
-
-- **The bootstrap pin's leftovers.** `scripts/internal/pins` still holds `buck2_version`,
-  `cargo_version` and the cargo sizes, and mentions the lfs.pfg.pw mirror, though
-  projects/monorepo/crates/be-tool-bootstrap now reads buck2 and cargo from third-party/dependencies.json
-  (`deps::version`, `deps::locked`) and scripts/internal/bootstrap.sh reads only the bootstrap's
-  own lines and `bootstrap_from`. Done when: those lines and their comments go, once the pinned
-  bootstrap release is one that does not read them.
-- **The direct-download lint is easy to miss.** `direct_downloads` (projects/monorepo/crates/be-tool-bootstrap,
-  `deps.rs`) scans only `BUCK` and `*.bzl` under projects/ and third-party/, and only a
-  call on one line. Done when: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and
-  matches a rule named on one line and called on the next.
-- **A key in a cloud session.** `be_lib_prompt::Saved::require` fails in a cloud session where
-  the proxy injects the real key. Done when: its message says to set the variable to any value
-  there (`BE3_DEPS_STORAGE_KEY=proxy-injected`), as projects/monorepo/guides/dependencies.md does.
-- **`~/.config/be3`'s permissions.** `save_private` writes its files 0600 but makes the
-  directory with default permissions. Done when: the directory is made 0700.
-- **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
-  upload, a 404, or another error. Done when: those paths tested against a fake storage zone.
 
 ## 59. Audits
 
