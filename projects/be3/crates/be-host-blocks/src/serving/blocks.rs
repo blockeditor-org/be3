@@ -461,13 +461,18 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             content,
             replace,
         } = written;
+        // First content is for a block that has none, which nothing may list yet: only one
+        // listed as less than Edit is refused, as `may_load` reads one not listed.
         let allowed = match replace {
             true => editable(block),
-            false => self
-                .serving
-                .blocks
-                .get(&instance)
-                .is_some_and(|entry| entry.holds(block)),
+            false => {
+                (be_host_stack::node(block).is_none() || editable(block))
+                    && self
+                        .serving
+                        .blocks
+                        .get(&instance)
+                        .is_some_and(|entry| entry.holds(block))
+            }
         };
         if !allowed || !be_host_stack::is_known(content_type) {
             return Err(OpError::Denied);
