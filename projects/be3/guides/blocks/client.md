@@ -435,9 +435,9 @@ arrives.
 - **A journal that does not open.** This device's journal may hold edits nothing else does, so
   one it cannot open (its key is not here) is left as it is: the block waits for its key as any
   locked one does. A server's journal that does not open once the block's keys were fetched fails
-  the join alike. An entry this device failed to write is not held in memory either, so numbering
-  it again writes it; past one the server numbered, the journal answers only what this device
-  numbered itself (`RefsDb::journal`), until a join replaces it.
+  the join alike. What this device heard and failed to write stays in memory and is written with
+  the journal's next change, in one transaction (`Refs::write_journal`), so the database never
+  holds an entry past one it lacks. An entry it numbers itself and fails to write is not numbered.
 - **A seal on its way.** The holder goes on applying the order while its seal
   waits on the server. The seal's commit records the last sequence it holds
   (`Commit::sealed_through`), and the server trims the journal to it as the

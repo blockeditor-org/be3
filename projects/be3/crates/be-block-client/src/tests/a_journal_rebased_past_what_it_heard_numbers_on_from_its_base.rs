@@ -4,7 +4,7 @@ use be_block_store::Hash;
 
 use super::*;
 
-/// A seal can hold entries this device's journal lacks, whose writes failed: the journal then goes
+/// A seal can hold entries this device's journal lacks: the journal then goes
 /// on from the seal, so what it numbers offline comes after everything the replica applied.
 #[test]
 fn a_journal_rebased_past_what_it_heard_numbers_on_from_its_base() {

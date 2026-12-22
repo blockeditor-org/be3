@@ -368,6 +368,7 @@ impl RefsDb {
             backend: Arc::clone(&self.backend),
             scope,
             state: Mutex::new(state),
+            writing_journal: Mutex::new(()),
         })
     }
 }
@@ -1118,6 +1119,17 @@ pub enum KeptChange {
 struct Journaled {
     head: JournalHead,
     entries: BTreeMap<u64, JournalEntry>,
+    /// Its rows the database does not have as they stand here, by key: those a write that failed
+    /// left, which go with the next (`Refs::write_journal`).
+    unwritten: BTreeMap<Vec<u8>, Row>,
+}
+
+impl Journaled {
+    /// The rows it let go that the database still has.
+    fn gone_unwritten(&self) -> impl Iterator<Item = Row> + '_ {
+        let gone = |row: &&Row| row.value.is_none();
+        self.unwritten.values().filter(gone).cloned()
+    }
 }
 
 fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
@@ -1373,7 +1385,14 @@ impl State {
                     .remove(&block)
                     .map(|journal| journal.entries)
                     .unwrap_or_default();
-                self.journals.insert(block, Journaled { head, entries });
+                self.journals.insert(
+                    block,
+                    Journaled {
+                        head,
+                        entries,
+                        unwritten: BTreeMap::new(),
+                    },
+                );
             }
             Table::JournalEntry => {
                 let (block, sequence) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1395,6 +1414,7 @@ impl State {
                             order: be_block_session::Sequencer::starting(0),
                         },
                         entries: BTreeMap::new(),
+                        unwritten: BTreeMap::new(),
                     })
                     .entries
                     .insert(sequence, entry);
@@ -1414,6 +1434,9 @@ pub(crate) struct Refs {
     backend: Arc<Backend>,
     scope: Scope,
     state: Mutex<State>,
+    /// Held as a journal changes until its rows are written, so they are written in the order the
+    /// journal changed (`write_journal`).
+    writing_journal: Mutex<()>,
 }
 
 impl Refs {
@@ -3114,26 +3137,10 @@ impl Refs {
     pub fn journal(&self, block: Uuid) -> Option<Journal> {
         let state = self.state.lock().unwrap();
         let journal = state.journals.get(&block)?;
-        // Past one whose write failed (`append_journal`), what the server numbered is as if this
-        // device had not heard it either: opened on it, a replica would miss the one before.
-        // What it numbered itself nothing else holds.
-        let mut next = journal.head.base.sequence + 1;
-        let entries = journal
-            .entries
-            .values()
-            .filter(|entry| {
-                let heard = entry.received.is_none() || entry.sequence == next;
-                if entry.sequence == next {
-                    next += 1;
-                }
-                heard
-            })
-            .cloned()
-            .collect();
         Some(Journal {
             tag: journal.head.tag,
             base: journal.head.base.clone(),
-            entries,
+            entries: journal.entries.values().cloned().collect(),
             lost: false,
         })
     }
@@ -3161,7 +3168,43 @@ impl Refs {
                 order: be_block_session::Sequencer::starting(0),
             },
             entries: BTreeMap::new(),
+            unwritten: BTreeMap::new(),
         })
+    }
+
+    /// Makes `change` to `block`'s journal and writes the rows it answers, with those an earlier
+    /// write failed to: the database holds the journal as it stood at some time, never an entry
+    /// past one it lacks. A change that fails to be written stands here all the same.
+    fn write_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        change: impl FnOnce(&mut Journaled) -> Vec<Row>,
+    ) -> Result<(), StoreError> {
+        let _writing = self.writing_journal.lock().unwrap();
+        self.write_journal_held(block, tag, change)
+    }
+
+    /// `write_journal`, while `writing_journal` is held.
+    fn write_journal_held(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        change: impl FnOnce(&mut Journaled) -> Vec<Row>,
+    ) -> Result<(), StoreError> {
+        let rows = {
+            let mut state = self.state.lock().unwrap();
+            let journal = Self::journaled(&mut state, block, tag);
+            for row in change(journal) {
+                journal.unwritten.insert(row.key.clone(), row);
+            }
+            journal.unwritten.values().cloned().collect()
+        };
+        self.write(rows)?;
+        if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
+            journal.unwritten.clear();
+        }
+        Ok(())
     }
 
     /// Keeps entries the order numbered (sealed) past the journal's last, starting the journal
@@ -3172,62 +3215,52 @@ impl Refs {
         tag: Hash,
         entries: Vec<JournalEntry>,
     ) -> Result<(), StoreError> {
+        self.write_journal(block, tag, |journal| {
+            Self::appended(journal, block, tag, entries)
+        })
+    }
+
+    fn appended(
+        journal: &mut Journaled,
+        block: Uuid,
+        tag: Hash,
+        entries: Vec<JournalEntry>,
+    ) -> Vec<Row> {
         let mut rows = Vec::new();
-        let mut added = Vec::new();
-        let (before, dropped) = {
-            let mut state = self.state.lock().unwrap();
-            let journal = Self::journaled(&mut state, block, tag);
-            let before = journal.head.clone();
-            let mut dropped = BTreeMap::new();
-            if journal.head.tag != tag {
-                dropped = std::mem::take(&mut journal.entries);
-                for sequence in dropped.keys() {
-                    rows.push(Row {
-                        table: Table::JournalEntry,
-                        key: journal_entry_key(block, *sequence),
-                        value: None,
-                    });
-                }
-                journal.head.tag = tag;
+        if journal.head.tag != tag {
+            for sequence in std::mem::take(&mut journal.entries).into_keys() {
+                rows.push(Row {
+                    table: Table::JournalEntry,
+                    key: journal_entry_key(block, sequence),
+                    value: None,
+                });
             }
-            for entry in entries {
-                if entry.sequence <= journal.head.order.sequence {
-                    continue;
-                }
-                journal.head.order.sequence = entry.sequence;
-                journal.head.order.barrier = journal.head.order.barrier.max(entry.floor);
-                rows.push(row(
-                    Table::JournalEntry,
-                    journal_entry_key(block, entry.sequence),
-                    &entry,
-                ));
-                added.push(entry.sequence);
-                journal.entries.insert(entry.sequence, entry);
-            }
-            rows.push(row(
-                Table::JournalBase,
-                block.as_bytes().to_vec(),
-                &journal.head,
-            ));
-            (before, dropped)
-        };
-        let written = self.write(rows);
-        // Not kept, it is not held here either: numbered again (`number_offline`), it is written.
-        if written.is_err() {
-            let mut state = self.state.lock().unwrap();
-            let journal = Self::journaled(&mut state, block, tag);
-            for sequence in added {
-                journal.entries.remove(&sequence);
-            }
-            journal.entries.extend(dropped);
-            journal.head = before;
+            journal.head.tag = tag;
         }
-        written
+        for entry in entries {
+            if entry.sequence <= journal.head.order.sequence {
+                continue;
+            }
+            journal.head.order.sequence = entry.sequence;
+            journal.head.order.barrier = journal.head.order.barrier.max(entry.floor);
+            rows.push(row(
+                Table::JournalEntry,
+                journal_entry_key(block, entry.sequence),
+                &entry,
+            ));
+            journal.entries.insert(entry.sequence, entry);
+        }
+        rows.push(row(
+            Table::JournalBase,
+            block.as_bytes().to_vec(),
+            &journal.head,
+        ));
+        rows
     }
 
     /// Numbers `submission` (its payload sealed) in this device's own order, as the server
     /// would, for a session kept offline, and keeps it: the entry every replica of the block on
-    /// this device is to hear.
+    /// this device is to hear. One it fails to write is not numbered.
     pub fn number_offline(
         &self,
         block: Uuid,
@@ -3244,7 +3277,8 @@ impl Refs {
             };
             self.rebase_journal(block, tag, base)?;
         }
-        let entry = {
+        let _writing = self.writing_journal.lock().unwrap();
+        let (entry, order) = {
             let mut state = self.state.lock().unwrap();
             let journal = Self::journaled(&mut state, block, tag);
             let be_block_session::OpId { origin, counter } = submission.id;
@@ -3256,10 +3290,10 @@ impl Refs {
             {
                 return Ok(held.clone());
             }
-            // Numbered on a copy: `append_journal` keeps the entry and moves the order past it.
+            // Numbered on a copy: `appended` keeps the entry and moves the order past it.
             let mut order = journal.head.order;
             let op = order.number(submission, None);
-            JournalEntry {
+            let entry = JournalEntry {
                 sequence: op.sequence,
                 origin,
                 counter,
@@ -3267,9 +3301,23 @@ impl Refs {
                 floor: op.floor,
                 received: None,
                 payload: op.payload,
-            }
+            };
+            (entry, journal.head.order)
         };
-        self.append_journal(block, tag, vec![entry.clone()])?;
+        let numbered = vec![entry.clone()];
+        let written = self.write_journal_held(block, tag, |journal| {
+            Self::appended(journal, block, tag, numbered)
+        });
+        if let Err(error) = written {
+            if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
+                journal.entries.remove(&entry.sequence);
+                journal
+                    .unwritten
+                    .remove(&journal_entry_key(block, entry.sequence));
+                journal.head.order = order;
+            }
+            return Err(error);
+        }
         Ok(entry)
     }
 
@@ -3282,10 +3330,8 @@ impl Refs {
         tag: Hash,
         base: JournalBase,
     ) -> Result<(), StoreError> {
-        let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            let journal = Self::journaled(&mut state, block, tag);
+        self.write_journal(block, tag, |journal| {
+            let mut rows = Vec::new();
             let other = journal.head.tag != tag;
             let order = journal.head.order;
             let goes_on = !other
@@ -3294,8 +3340,8 @@ impl Refs {
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
             }
-            // It holds less than its replica sealed when an entry's write failed: it numbers on
-            // from the base, or the replica would pass over the next entry as applied.
+            // On a base past what it heard, it numbers on from the base, or the replica that
+            // sealed it would pass over the next entry as applied.
             journal.head.order.sequence = journal.head.order.sequence.max(base.sequence);
             let cut = match other {
                 true => u64::MAX,
@@ -3324,17 +3370,15 @@ impl Refs {
                 block.as_bytes().to_vec(),
                 &journal.head,
             ));
-        }
-        self.write(rows)
+            rows
+        })
     }
 
     /// Makes this device's journal `journal` (sealed), as the server holds it: its base, its
     /// entries and its order, whatever this device held before.
     pub fn replace_journal(&self, block: Uuid, journal: Journal) -> Result<(), StoreError> {
-        let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            let held = Self::journaled(&mut state, block, journal.tag);
+        self.write_journal(block, journal.tag, |held| {
+            let mut rows = Vec::new();
             for sequence in std::mem::take(&mut held.entries).into_keys() {
                 rows.push(Row {
                     table: Table::JournalEntry,
@@ -3366,8 +3410,8 @@ impl Refs {
                 block.as_bytes().to_vec(),
                 &held.head,
             ));
-        }
-        self.write(rows)
+            rows
+        })
     }
 
     pub fn creating(&self, block: Uuid) -> bool {
@@ -3596,7 +3640,8 @@ impl Refs {
             for block in &gone {
                 announcements::forget(state, *block, &mut rows);
                 Self::forget_replaced(state, *block, &mut rows);
-                if state.journals.remove(block).is_some() {
+                if let Some(journal) = state.journals.remove(block) {
+                    rows.extend(journal.gone_unwritten());
                     rows.push(Row {
                         table: Table::JournalBase,
                         key: block.as_bytes().to_vec(),
@@ -3887,6 +3932,7 @@ impl Refs {
             });
         }
         if let Some(journal) = state.journals.remove(&block) {
+            rows.extend(journal.gone_unwritten());
             for sequence in journal.entries.into_keys() {
                 rows.push(Row {
                     table: Table::JournalEntry,
