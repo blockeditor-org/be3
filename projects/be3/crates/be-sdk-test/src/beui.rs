@@ -168,6 +168,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// What the host says of the editor.
     context: EditorContext,
     exited: bool,
+    /// Whether the app closed the editor (`close`).
+    closed: bool,
     draft: Vec<u8>,
     requests: Vec<(Option<OpId>, Call)>,
     /// Each revision preview the editor holds, by its op, with its block and commit.
@@ -569,6 +571,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             reported: 0,
             context,
             exited: false,
+            closed: false,
             draft: data,
             requests: Vec::new(),
             revision_previews: BTreeMap::new(),
@@ -1079,6 +1082,21 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
+    /// Closes the editor, as its host does once nothing shows it: the app says what it has left to
+    /// say of it first, which the test then has heard.
+    pub fn close(mut self) -> Self {
+        self.wire.close(INSTANCE);
+        while !self.closed {
+            let frames = self.outbound();
+            assert!(!frames.is_empty(), "the app never closes the editor");
+            self.deliver(Inbound::Frames(frames));
+            // Its answer comes once it took that in.
+            self.deliver(Inbound::Frames(Vec::new()));
+            self.hear();
+        }
+        self
+    }
+
     pub fn exited(&self) -> bool {
         self.exited
     }
@@ -1509,6 +1527,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             (self.app.take_frames().into_iter()).partition(|frame| holds(frame));
         for frame in held.into_iter().chain(self.serving.route(frames)) {
             match self.is_of_editor(&frame) {
+                true if (told.iter()).any(|told| matches!(told, Heard::Closed(_))) => {
+                    panic!("the app closed the editor with more to say of it")
+                }
                 true => self.editor_wire.receive(&frame, &mut heard),
                 false => self.wire.receive(&frame, &mut told),
             }
@@ -1520,8 +1541,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         for told in told {
             // The app's session runs in process (`HeadlessApp`), which takes its hello, frames
             // and the rest without the wire: what else it says there is of its own.
-            if let Heard::Told(_, messages) = told {
-                self.told_host(messages);
+            match told {
+                Heard::Told(_, messages) => self.told_host(messages),
+                Heard::Closed(_) => self.closed = true,
+                _ => {}
             }
         }
         self.answer_wire();
