@@ -12,6 +12,9 @@ use be_wasm_schema_lock::{
 
 use crate::{collect_rust_files, crate_directories, relative};
 
+/// Where be3's crates are, whose types and interfaces the lockfiles number.
+pub(crate) const CRATES: &str = "projects/be3/crates";
+
 /// A crate's lockfile: where it is, what it holds, and what it should hold (`None`: no file,
 /// as the crate has no `Schema` types).
 struct Planned {
@@ -118,7 +121,7 @@ fn plan_interfaces(root: &Path) -> Result<(Option<String>, Option<String>), Box<
         Err(error) => return Err(error.into()),
     };
     let mut paths = Vec::new();
-    collect_rust_files(root, &mut paths)?;
+    collect_rust_files(&root.join(CRATES), &mut paths)?;
     paths.sort();
     let mut texts = Vec::new();
     for file in &paths {

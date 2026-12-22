@@ -118,6 +118,7 @@ An agent shows a visual change with a painting (projects/be3/guides/testing_a_gu
 | `./scripts/buck run //:fuzz` | every fuzz target, taking turns with every core (`BE3_FUZZ_SLICE` seconds each, 600 by default), until it is stopped |
 | `./scripts/buck run //projects/be3/crates/be-lib-sequence:fuzz-sequence -- FILE` | one fuzz target; with an input file, runs it once |
 | `./scripts/buckify` | brings `Cargo.lock` and the crates' facts (each `projects/<project>/crates/<crate>/PACKAGE`, `projects/monorepo/buck/rust/members.bzl`, `third-party/rust/crates.bzl`) up to date with the manifests (the bootstrap's lock step, then the plans on a worker) |
+| `./projects/be3/scripts/locks [--check]` | brings `projects/be3/interfaces.lock` and every be3 crate's `schema.lock` up to date with the interfaces and `Schema` types in the source, and changes nothing else: after changing one, when no `./scripts/verify` follows |
 | `./scripts/deps lock\|update NAME [VERSION]\|outdated\|pin\|mirror\|check\|url` | pins, updates and uploads the third-party dependencies (projects/monorepo/guides/dependencies.md) |
 | `./scripts/buck run //:rust-project` | writes `rust-project.json` for rust-analyzer |
 | `./scripts/buck run //:pdfium -- REVISION` | regenerates `third-party/pdfium/sources.bzl` from PDFium's GN build at REVISION (a commit, or a branch such as `chromium/8046`), which is how PDFium is updated; it checks PDFium and its DEPS out under `target/pdfium`, pins the GitHub archive of each repository the build reads by hash and size, and needs git, curl and python3 |
