@@ -59,6 +59,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
+- **`discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_kept`**
+  (projects/be3/crates/be-host-stack). It failed once in December 2026, in a run of many crates'
+  tests, waiting for "counted 1" after the relay came back: the unsent edits were set aside, but
+  the block stood at 3 for 60 s, its replica at this device's head and not the server's, with
+  nothing owed and nothing under way. That is a viewer shown an edit the server never took, so
+  suspect the rejoin as a viewer rather than the test. Done when: why the replica keeps its own
+  head is found and fixed.
 
 ## 61. The search index's commits
 
