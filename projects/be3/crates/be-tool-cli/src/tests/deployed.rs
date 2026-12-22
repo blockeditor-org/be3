@@ -156,7 +156,13 @@ impl Deployed {
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(directory.join(be_lib_build_id::FILE), metadata.for_be()).unwrap();
         std::fs::write(directory.join("mirror.pem"), &mirror.certificate).unwrap();
-        std::fs::copy(named("BE"), directory.join("be")).unwrap();
+        // Another process copies it: were it written here, a process another test starts
+        // meanwhile would hold it open for writing, and it could not be run ("Text file busy").
+        let copied = Command::new("cp")
+            .arg(named("BE"))
+            .arg(directory.join("be"))
+            .status();
+        assert!(copied.unwrap().success(), "be is copied");
         Self {
             directory,
             mirror,
