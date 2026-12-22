@@ -357,13 +357,8 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .map_err(|error| error.to_string())
         .and_then(|core| {
             // Android has no dev workspace for the stack's instance to open.
-            beui_host_window::block_on(root::run(
-                core,
-                None,
-                None,
-                run_options(),
-            ))
-            .map_err(|error| error.to_string())
+            beui_host_window::block_on(root::run(core, None, None, run_options()))
+                .map_err(|error| error.to_string())
         }) {
         Ok(()) => 0,
         Err(error) => {

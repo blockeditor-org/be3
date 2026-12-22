@@ -54,31 +54,41 @@ const BE_ROOT: &str = "be_root.wasm";
 /// Far enough off that a child that answers at all answers before it.
 const PATIENT: Duration = Duration::from_secs(30);
 
-/// Runs the checks, answering what passed or why one failed.
+/// Runs the checks of `group`, answering what passed or why one failed: `root`, `app` and `child`,
+/// those of a sandbox each of them holds; `rest`, the others. Each is a page test of its own (BUCK).
 #[wasm_bindgen]
-pub async fn run() -> Result<String, JsValue> {
+pub async fn run(group: String) -> Result<String, JsValue> {
     be_wasm_threads::initialize_page();
     let mut passed = Vec::new();
-    passed.push(a_frame_waits_for_its_child_and_shows_it().await?);
-    passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
-    passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
-    passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
-    passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
-    passed.push(a_module_that_imports_more_than_a_pure_guest_may_runs_as_none().await?);
-    passed.push(a_module_that_cannot_be_fetched_fails_to_start().await?);
-    passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
-    passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
-    passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
-    passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
-    passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
-    passed.push(a_running_instance_is_granted_sound_and_has_it_taken_back().await?);
-    passed.push(a_request_its_instance_lets_go_of_is_aborted().await?);
-    passed.push(an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?);
-    passed.push(two_live_instances_granted_the_same_files_write_and_read_each_others().await?);
-    for below in 0..3 {
-        passed.push(a_sandbox_passes_every_check(below).await?);
+    match group.as_str() {
+        "rest" => {
+            passed.push(a_frame_waits_for_its_child_and_shows_it().await?);
+            passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
+            passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
+            passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
+            passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
+            passed.push(a_module_that_imports_more_than_a_pure_guest_may_runs_as_none().await?);
+            passed.push(a_module_that_cannot_be_fetched_fails_to_start().await?);
+            passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
+            passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
+            passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
+            passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
+            passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
+            passed.push(a_running_instance_is_granted_sound_and_has_it_taken_back().await?);
+            passed.push(a_request_its_instance_lets_go_of_is_aborted().await?);
+            passed.push(
+                an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
+            );
+            passed.push(
+                two_live_instances_granted_the_same_files_write_and_read_each_others().await?,
+            );
+            passed.push(a_second_linked_root_waits_for_the_first_to_go().await?);
+        }
+        "root" => passed.push(a_sandbox_passes_every_check(0).await?),
+        "app" => passed.push(a_sandbox_passes_every_check(1).await?),
+        "child" => passed.push(a_sandbox_passes_every_check(2).await?),
+        _ => return Err(format!("no checks are named {group:?}").into()),
     }
-    passed.push(a_second_linked_root_waits_for_the_first_to_go().await?);
     Ok(passed.join("; "))
 }
 
@@ -203,11 +213,9 @@ async fn a_second_linked_root_waits_for_the_first_to_go() -> Result<String, JsVa
         "a second linked root started on a page whose first still runs".to_owned()
     })?;
     drop(first);
-    Root::load(BE_ROOT, holds())
-        .await
-        .map_err(|error| {
-            format!("a linked root could not start once the first was dropped: {error}")
-        })?;
+    Root::load(BE_ROOT, holds()).await.map_err(|error| {
+        format!("a linked root could not start once the first was dropped: {error}")
+    })?;
     Ok("a second linked root waited for the first to go".to_owned())
 }
 

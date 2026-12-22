@@ -17,7 +17,6 @@ mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel;
 mod two_be_hosts_in_process_stepped_in_turn_keep_their_notices_apart;
 
-
 /// Waits until the workspace be-root opened as it started (`in_host_signed_in`) shows its files
 /// and its stack is in step.
 fn opened(running: &mut InHost) {
