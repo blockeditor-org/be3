@@ -1,6 +1,6 @@
 use super::*;
 use crate::root::StorageRoot;
-use be_sdk_beui::{AccountStorage, StorageUsageWatch};
+use be_sdk_beui::{AccountStorage, BlockSize, StorageUsageWatch};
 
 const GB: u64 = 1_000_000_000;
 
@@ -24,7 +24,7 @@ fn storage_shows_the_quota_used_and_goes_into_the_blocks_that_use_it() {
         Uuid::from_u128(0xa4),
     );
     let store = storage.store();
-    for (id, parent, name, size, tree_size) in [
+    for (id, parent, name, own, tree) in [
         (work, BlockParent::Root, "Work", GB / 10, 6 * GB),
         (personal, BlockParent::Root, "Personal", GB, GB),
         (photos, BlockParent::Block(work), "Photos", GB / 5, 4 * GB),
@@ -38,12 +38,11 @@ fn storage_shows_the_quota_used_and_goes_into_the_blocks_that_use_it() {
     ] {
         let mut info = BlockInfo::new(id, SettingsContent::CONTENT_TYPE, parent);
         info.set_name(name);
-        info.size = size;
-        info.tree_size = tree_size;
         if id == work {
             info.references = vec![photos, notes];
         }
         store.add_block(info);
+        store.set_size(id, BlockSize { own, tree });
     }
     storage.run();
     assert!(!storage.shown("settings.storage.unknown"));

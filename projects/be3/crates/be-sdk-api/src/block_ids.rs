@@ -1,5 +1,5 @@
 use crate::{
-    ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, ChildContent,
+    ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, BlockSize, ChildContent,
     ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
     OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
 };
@@ -204,6 +204,12 @@ impl BlockInfo {
     }
 }
 
+impl BlockSize {
+    pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
+        visit(BlockIdRole::Existing, &mut self.block_id);
+    }
+}
+
 impl SearchResults {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         for hit in &mut self.hits {
@@ -366,7 +372,8 @@ impl crate::blocks::embed::Call {
             }
             Self::OpenBlock { request, .. } => request.visit_block_ids(visit),
             Self::BlockWatchNew { subject, .. } => match subject {
-                crate::blocks::BlockSubject::Blocks(query) => query.visit_block_ids(visit),
+                crate::blocks::BlockSubject::Blocks(query)
+                | crate::blocks::BlockSubject::Sizes(query) => query.visit_block_ids(visit),
                 crate::blocks::BlockSubject::History(block)
                 | crate::blocks::BlockSubject::Head(block)
                 | crate::blocks::BlockSubject::Artifact(block) => visit(existing, block),
@@ -398,7 +405,8 @@ impl crate::blocks::embed::Call {
             }
             Self::Act { command, .. } => command.may_be_made_by_a_host(),
             Self::BlockWatchNew { subject, .. } => match subject {
-                crate::blocks::BlockSubject::Blocks(query) => match query {
+                crate::blocks::BlockSubject::Blocks(query)
+                | crate::blocks::BlockSubject::Sizes(query) => match query {
                     BlockQuery::Children(_)
                     | BlockQuery::References(_)
                     | BlockQuery::Backrefs(_)

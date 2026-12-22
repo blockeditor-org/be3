@@ -29,6 +29,8 @@ use uuid::Uuid;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Subject {
     Blocks(BlockQuery),
+    /// The sizes of the blocks a query lists.
+    Sizes(BlockQuery),
     History(Uuid),
     Head(Uuid),
     Artifact(Uuid),
@@ -47,6 +49,7 @@ impl From<BlockSubject> for Subject {
     fn from(subject: BlockSubject) -> Self {
         match subject {
             BlockSubject::Blocks(query) => Self::Blocks(query),
+            BlockSubject::Sizes(query) => Self::Sizes(query),
             BlockSubject::History(block) => Self::History(Uuid::from_bytes(block)),
             BlockSubject::Head(block) => Self::Head(Uuid::from_bytes(block)),
             BlockSubject::Artifact(block) => Self::Artifact(Uuid::from_bytes(block)),
@@ -62,6 +65,7 @@ impl Subject {
         matches!(
             (self, value),
             (Self::Blocks(_), BlockValue::Blocks(_))
+                | (Self::Sizes(_), BlockValue::Sizes(_))
                 | (Self::History(_), BlockValue::History(_))
                 | (Self::Head(_), BlockValue::Head(_))
                 | (Self::Artifact(_), BlockValue::Artifact(_))

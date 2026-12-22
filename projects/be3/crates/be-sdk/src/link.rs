@@ -43,6 +43,7 @@ pub(crate) struct Link {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Subject {
     Blocks(BlockQuery),
+    Sizes(BlockQuery),
     History(Uuid),
     Head(Uuid),
     Artifact(Uuid),
@@ -54,6 +55,7 @@ impl Subject {
     fn encode(self) -> BlockSubject {
         match self {
             Self::Blocks(query) => BlockSubject::Blocks(query.encode()),
+            Self::Sizes(query) => BlockSubject::Sizes(query.encode()),
             Self::History(block) => BlockSubject::History(block.into_bytes()),
             Self::Head(block) => BlockSubject::Head(block.into_bytes()),
             Self::Artifact(block) => BlockSubject::Artifact(block.into_bytes()),
@@ -72,6 +74,13 @@ impl Subject {
             (Self::Blocks(query), BlockValue::Blocks(Err(error))) => {
                 host.fail_blocks(query, error.to_string());
             }
+            (Self::Sizes(query), BlockValue::Sizes(sizes)) => host.set_sizes(
+                query,
+                sizes
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|size| (Uuid::from_bytes(size.block_id), size.into())),
+            ),
             (Self::History(block), BlockValue::History(history)) => host.set_history(
                 block,
                 BlockHistory {

@@ -260,8 +260,8 @@ struct BlockInfo
   8 locked
   9 deleted
   10 sets_access
-  11 size
-  12 tree_size
+  11 retired size
+  12 retired tree_size
   13 out_of_reach
   14 unread
 
@@ -297,6 +297,11 @@ enum BlockQuery
   10 OpenSettings
   11 OwnerOffers
 
+struct BlockSize
+  1 block_id
+  2 own
+  3 tree
+
 enum BlockSubject
   1 Blocks
   2 History
@@ -304,6 +309,7 @@ enum BlockSubject
   4 Artifact
   5 Version
   6 Members
+  7 Sizes
 
 enum BlockValue
   1 Blocks
@@ -312,6 +318,7 @@ enum BlockValue
   4 Artifact
   5 Version
   6 Members
+  7 Sizes
 
 struct BlocksActArgs
   1 block

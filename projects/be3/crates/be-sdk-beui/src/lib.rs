@@ -47,7 +47,7 @@ pub use editor::{
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_chooser::{ContentFileCreation, ContentFileReplace, FileChooser};
 pub use fitting::Fitting;
-pub use graph::{BlockList, Blocks};
+pub use graph::{BlockList, BlockSizes, Blocks};
 pub use instance::BeuiApp;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,
