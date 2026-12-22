@@ -1,6 +1,7 @@
 use super::*;
 
 mod a_device_whose_clock_runs_ahead_of_its_server_says_why_it_opens_nothing;
+mod a_drawn_be_host_shows_the_same_pixels_one_at_a_time_and_in_parallel;
 mod a_root_run_without_a_ui_registers_the_distributors_endpoint_again_once_its_stack_connects;
 mod be_hosts_root_path_adds_an_account_by_target_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_copies_and_pastes_through_the_windows_clipboard_alike_one_at_a_time_and_in_parallel;
@@ -66,16 +67,17 @@ fn in_host_as(
     signed_in: bool,
     background: Option<Vec<be_wasm_root_api::PushAskKind>>,
 ) -> InHost {
-    in_host_at(setup, signed_in, background, WALL)
+    in_host_at(setup, signed_in, background, WALL, false)
 }
 
 /// Starts be-host as `in_host_as` does, its own wall clock reading `wall` as it starts where the
-/// server's reads `WALL`.
+/// server's reads `WALL`, and its window drawn on lavapipe when `gpu`.
 fn in_host_at(
     setup: Setup,
     signed_in: bool,
     background: Option<Vec<be_wasm_root_api::PushAskKind>>,
     wall: Duration,
+    gpu: bool,
 ) -> InHost {
     let seams = Seams::new(&setup).expect("the seams are made");
     let account = signed_in.then(|| seams.server().account("Dev").id);
@@ -95,6 +97,7 @@ fn in_host_at(
         wall,
         window: beui::vec2(WINDOW.width, WINDOW.height),
         screen: None,
+        gpu,
         dev_workspace,
     };
     let host = match background {

@@ -48,8 +48,7 @@ be-sdk-root and be-sdk-beui-root. projects/be3/guides/apps/runtime.md says how t
 
 Where it stands:
 
-- be-host always runs a root: be-root, unless `--root=APP` (natively) or `?root=APP` (on the
-  web) names another. Android runs be-root too.
+- be-host always runs a root: be-root, unless `--root=APP` names another (natively).
 - The root reaches the block stack through the stack's instance
   (`projects/be3/crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
@@ -350,20 +349,6 @@ Each step lands on its own.
     host component as be-root opens any editor, or, if hosted blocks are dropped, `be BLOCK host`
     goes with them. Done when: be-host-runtime is deleted and nothing runs an app but a root.
     Depends on step 10. Touches be-tool-cli, be-host-runtime, be-wasm-root-host, be-root.
-
-36. **Host tests on one backend, but the desktop's.** be-host-tests runs a host in process on the
-    test host (projects/be3/guides/test_host.md) unless a test asks for `Options::gpu` (13 tests,
-    for `shot()` and textures) or `Options::desktop` (20, the compositor and real program
-    windows), which start a be-host process; to keep those starts cheap be-host runs several test
-    sessions in one process (`BE3_HOST_SESSIONS`, be-host's `src/sessions.rs`, be-tool-drive's
-    `src/shared.rs`), so all of be-host must let go of per-process state between sessions
-    (`forget_last_session`). Give the in-process host lavapipe under `Options::gpu`, keeping it
-    deterministic (the paced GPU, `be_wasm_gpu_host::Gpu::pace`), and move the GPU tests onto
-    it; then, if the desktop tests' process starts cost little measured as
-    projects/be3/guides/performance.md says, delete the shared sessions, so a be-host process is
-    always one session. Done when: only `Options::desktop` starts a be-host process, and the
-    shared sessions are gone or the measurement says why they stay. Touches be-host-tests,
-    be-sim-host, be-host, be-tool-drive.
 
 37. **Editor tests on the test host.** be-sdk-test (`BeuiTest`) fakes a host around one editor in
     process: a block store and session of its own (`src/store.rs`), fetches, sound and
