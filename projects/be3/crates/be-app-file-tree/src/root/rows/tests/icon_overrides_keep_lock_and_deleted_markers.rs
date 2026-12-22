@@ -5,7 +5,6 @@ use super::*;
 
 #[test]
 fn icon_overrides_keep_lock_and_deleted_markers() {
-    let client = client();
     let types = BlockCatalog::new([(
         LISTED,
         BlockTypeEntry {
@@ -18,20 +17,8 @@ fn icon_overrides_keep_lock_and_deleted_markers() {
         },
     )]);
     let describe = |info: &BlockInfo| {
-        super::super::describe(
-            &client,
-            &types,
-            &block_types(),
-            info,
-            Placement {
-                key: RowKey::Block(vec![info.id]),
-                depth: 1,
-                container: None,
-                expanded: false,
-                trashed: false,
-            },
-            |id| id.to_string(),
-        )
+        let place = Outlined::block(RowKey::Block(vec![info.id]), 1, info.id);
+        super::super::describe(&types, &place, info, None)
     };
     let mut info = BlockInfo::new(Uuid::from_u128(5), LISTED, BlockParent::Root);
     let row = describe(&info);

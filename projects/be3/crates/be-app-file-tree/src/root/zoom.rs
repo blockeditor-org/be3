@@ -131,30 +131,21 @@ impl Zoom {
     }
 
     pub(crate) fn enter(&self, key: RowKey) {
-        let rows = self.tree.rows();
-        let Some(row) = rows.with_untracked(|rows| rows.iter().find(|row| row.key == key).cloned())
-        else {
+        let Some(row) = untrack(|| self.tree.find(&key)) else {
             return;
         };
         if row.expandable && !row.expanded {
-            self.tree.toggle(&row.key, row.id, false);
+            self.tree.toggle(&row.key, false);
         }
         self.zoomed.set(Some(key));
     }
 
     pub(crate) fn up(&self) {
-        let rows = self.tree.rows();
         let Some(focus) = self.focus.get_untracked() else {
             return;
         };
-        let parent = rows.with_untracked(|rows| {
-            rows[..focus.at]
-                .iter()
-                .rev()
-                .find(|row| row.depth < focus.depth)
-                .map(|row| row.key.clone())
-        });
-        self.zoomed.set(parent);
+        self.zoomed
+            .set(focus.trail.last().map(|(key, _)| key.clone()));
     }
 
     pub(crate) fn out_to(&self, key: RowKey) {

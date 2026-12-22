@@ -75,11 +75,7 @@ impl Renaming {
     }
 
     pub(crate) fn start(&self, key: RowKey) {
-        let editable = self
-            .tree
-            .rows()
-            .with_untracked(|rows| rows.iter().any(|row| row.key == key && row.can_edit));
-        if editable {
+        if untrack(|| self.tree.find(&key)).is_some_and(|row| row.can_edit) {
             self.pending.set(None);
             self.editing.set(Some(key));
         }
@@ -87,8 +83,7 @@ impl Renaming {
 
     pub(crate) fn rename_when_shown(&self, id: Uuid, parent: Option<Uuid>) {
         if let Some(parent) = parent {
-            self.tree
-                .toggle(&RowKey::Block(vec![parent]), Some(parent), false);
+            self.tree.toggle(&RowKey::Block(vec![parent]), false);
         }
         self.editing.set(None);
         self.pending.set(Some(id));
