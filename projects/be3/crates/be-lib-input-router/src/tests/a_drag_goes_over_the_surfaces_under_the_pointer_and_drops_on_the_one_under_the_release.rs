@@ -5,7 +5,7 @@ fn a_drag_goes_over_the_surfaces_under_the_pointer_and_drops_on_the_one_under_th
     let test = canvas_with_editor();
     let mut router = Router::new(ROOT);
     router.route(&test, press(250.0, 250.0, true));
-    let started = router.start_drag(&test, EDITOR);
+    let started = router.start_drag(&test, EDITOR, Pointer::Mouse);
     assert_eq!(
         started,
         vec![

@@ -11,7 +11,7 @@ fn escape_puts_a_carry_down_and_reaches_nothing_else() {
         Modifiers::CTRL,
         "a drop reads the keys held"
     );
-    router.start_drag(&test, EDITOR);
+    router.start_drag(&test, EDITOR, Pointer::Mouse);
     router.route(&test, Input::PointerMoved(pos2(150.0, 150.0)));
     assert!(router.carrying());
 

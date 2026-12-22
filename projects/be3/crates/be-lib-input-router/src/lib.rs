@@ -149,6 +149,8 @@ struct Press<T> {
 
 #[derive(Clone, Copy, Debug)]
 struct Carry<T> {
+    /// The pointer that carries, whose moves and release are the carry's.
+    pointer: Pointer,
     from: T,
     over: Option<T>,
 }
@@ -246,6 +248,24 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// put down.
     pub fn carrying(&self) -> bool {
         self.carry.is_some()
+    }
+
+    /// Whether `pointer` carries something between surfaces.
+    fn carries(&self, pointer: Pointer) -> bool {
+        self.carry.is_some_and(|carry| carry.pointer == pointer)
+    }
+
+    /// Where the pointer that carries something between surfaces was last, in the window.
+    pub fn carried_at(&self) -> Option<Pos2> {
+        let pointer = self.carry?.pointer;
+        match pointer {
+            Pointer::Touch(_) => self
+                .presses
+                .iter()
+                .find(|press| press.pointer == pointer)
+                .map(|press| press.at),
+            _ => self.pointer,
+        }
     }
 
     /// The surface the mouse's press is held for, until every button lifts.
@@ -544,7 +564,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             Input::PointerMoved(at) | Input::PointerRested(at) | Input::Predicted(at) => {
                 self.pointer = Some(at);
-                if self.carry.is_some() {
+                if self.carries(Pointer::Mouse) {
                     self.carry_over(test, at, &mut out);
                     return out;
                 }
@@ -568,8 +588,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
             Input::PointerLeft => {
                 self.pointer = None;
                 self.end_gesture();
-                if let Some(carry) = &mut self.carry
-                    && let Some(over) = carry.over.take()
+                if self.carries(Pointer::Mouse)
+                    && let Some(over) = self.carry.as_mut().and_then(|carry| carry.over.take())
                 {
                     out.push(Routed::Drag {
                         target: over,
@@ -660,6 +680,23 @@ impl<T: Copy + Eq + Debug> Router<T> {
             } => self.touch(test, id, phase, pos, force, &mut out),
             Input::Pen { phase, pos, pen } => {
                 self.pointer = Some(pos);
+                if self.carries(Pointer::Pen) {
+                    match phase {
+                        PenPhase::Up(button) => {
+                            self.release(Pointer::Pen, button);
+                            if !self.pressing(Pointer::Pen) {
+                                self.drop_carry(test, pos, &mut out);
+                            }
+                        }
+                        PenPhase::Gone => {
+                            self.cancel(Pointer::Pen);
+                            self.end_carry(&mut out);
+                        }
+                        PenPhase::Move => self.carry_over(test, pos, &mut out),
+                        PenPhase::Down(_) => {}
+                    }
+                    return out;
+                }
                 let target = match phase {
                     PenPhase::Down(button) => {
                         let target = self.press(test, Pointer::Pen, button, pos);
@@ -768,25 +805,48 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `from`, holding a press, starts carrying something between surfaces: its press ends
-    /// cancelled, and until every button lifts the surface under the pointer hears the carry
-    /// over it, and the one under the release hears the drop.
-    pub fn start_drag<H: HitTest<Target = T>>(&mut self, test: &H, from: T) -> Vec<Routed<T>> {
+    /// `pointer`, whose press `from` holds, starts carrying something between surfaces: its press
+    /// ends cancelled, and until it lifts the surface under it hears the carry over it, and the
+    /// one under the release hears the drop. A finger that carries leaves the others to their
+    /// gesture. Nothing where `from` does not hold the press, or something is carried already.
+    pub fn start_drag<H: HitTest<Target = T>>(
+        &mut self,
+        test: &H,
+        from: T,
+        pointer: Pointer,
+    ) -> Vec<Routed<T>> {
         let mut out = Vec::new();
-        if self.pressed() != Some(from) {
+        if self.carry.is_some() || self.held(pointer) != Some(from) {
             return out;
         }
-        out.push(Routed::Input {
-            target: from,
-            input: Input::PointersCancelled,
-        });
+        match pointer {
+            Pointer::Touch(id) => {
+                let press = self.presses.iter().find(|press| press.pointer == pointer);
+                let at = press.map_or(Pos2::ZERO, |press| press.at);
+                let cancel = Input::Touch {
+                    id,
+                    phase: TouchPhase::Cancel,
+                    pos: at,
+                    force: None,
+                };
+                deliver(test, from, cancel, at, &mut out);
+            }
+            _ => out.push(Routed::Input {
+                target: from,
+                input: Input::PointersCancelled,
+            }),
+        }
         for press in &mut self.presses {
-            if press.pointer == Pointer::Mouse {
+            if press.pointer == pointer {
                 press.target = None;
             }
         }
-        self.carry = Some(Carry { from, over: None });
-        if let Some(at) = self.pointer {
+        self.carry = Some(Carry {
+            pointer,
+            from,
+            over: None,
+        });
+        if let Some(at) = self.carried_at() {
             self.carry_over(test, at, &mut out);
         }
         out
@@ -875,8 +935,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
         }
         if let Some(carry) = &mut self.carry {
             if carry.from == target {
+                let pointer = carry.pointer;
                 self.carry = None;
-                self.presses.retain(|press| press.pointer != Pointer::Mouse);
+                self.presses.retain(|press| press.pointer != pointer);
             } else if carry.over == Some(target) {
                 carry.over = None;
             }
@@ -893,7 +954,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out: &mut Vec<Routed<T>>,
     ) {
         if pressed {
-            if self.carry.is_some() {
+            if self.carries(Pointer::Mouse) {
                 self.presses
                     .retain(|press| !(press.pointer == Pointer::Mouse && press.button == button));
                 self.presses.push(Press {
@@ -919,32 +980,11 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             return;
         }
-        if let Some(carry) = self.carry {
-            self.presses
-                .retain(|press| !(press.pointer == Pointer::Mouse && press.button == button));
+        if self.carries(Pointer::Mouse) {
+            self.release(Pointer::Mouse, button);
             if !self.pressing(Pointer::Mouse) {
-                let under = test.hit(at);
-                if let Some(over) = carry.over
-                    && Some(over) != under
-                {
-                    out.push(Routed::Drag {
-                        target: over,
-                        drag: Drag::Left,
-                    });
-                }
-                if let Some(target) = under
-                    && let Some(local) = test.local(target, at)
-                {
-                    out.push(Routed::Drag {
-                        target,
-                        drag: Drag::Dropped {
-                            at: local,
-                            from: carry.from,
-                        },
-                    });
-                }
-                self.carry = None;
-                self.left_into(under, out);
+                self.drop_carry(test, at, out);
+                self.left_into(test.hit(at), out);
             }
             return;
         }
@@ -978,12 +1018,33 @@ impl<T: Copy + Eq + Debug> Router<T> {
             force,
         };
         let finger = Pointer::Touch(id);
+        if self.carries(finger) {
+            self.moved(test, finger, at);
+            match phase {
+                TouchPhase::Start => {}
+                TouchPhase::Move => self.carry_over(test, at, out),
+                TouchPhase::End => {
+                    self.cancel(finger);
+                    self.drop_carry(test, at, out);
+                }
+                TouchPhase::Cancel => {
+                    self.cancel(finger);
+                    self.end_carry(out);
+                }
+            }
+            return;
+        }
+        // The fingers of a gesture: one that carries something is on its own.
+        let carrying = self.carry.map(|carry| carry.pointer);
+        let gestures = |press: &Press<T>| {
+            matches!(press.pointer, Pointer::Touch(_)) && Some(press.pointer) != carrying
+        };
         let fingers = |router: &Self| -> Vec<Press<T>> {
             router
                 .presses
                 .iter()
                 .copied()
-                .filter(|press| matches!(press.pointer, Pointer::Touch(_)))
+                .filter(|press| gestures(press))
                 .collect()
         };
         match phase {
@@ -1018,7 +1079,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                         deliver(test, held, cancel, press.at, out);
                     }
                 }
-                for press in &mut self.presses {
+                for press in self.presses.iter_mut().filter(|press| gestures(press)) {
                     if let Pointer::Touch(id) = press.pointer
                         && press.target != Some(target)
                     {
@@ -1175,6 +1236,32 @@ impl<T: Copy + Eq + Debug> Router<T> {
             out.push(Routed::Drag {
                 target,
                 drag: Drag::Over(local),
+            });
+        }
+    }
+
+    /// The pointer that carries something let go at `at`: the surface there hears the drop, and
+    /// another it was over last that it left.
+    fn drop_carry<H: HitTest<Target = T>>(&mut self, test: &H, at: Pos2, out: &mut Vec<Routed<T>>) {
+        let Some(carry) = self.carry.take() else {
+            return;
+        };
+        let under = test.hit(at);
+        if let Some(over) = carry.over.filter(|over| Some(*over) != under) {
+            out.push(Routed::Drag {
+                target: over,
+                drag: Drag::Left,
+            });
+        }
+        if let Some(target) = under
+            && let Some(local) = test.local(target, at)
+        {
+            out.push(Routed::Drag {
+                target,
+                drag: Drag::Dropped {
+                    at: local,
+                    from: carry.from,
+                },
             });
         }
     }

@@ -38,8 +38,9 @@ hears what the target did with it, and the app's own board plays no part.
   refused), which the root passes back to the source as its commit or put-down.
 - **Nothing is written before release** (projects/be3/decisions/tentative_edits_wait_for_release.md): the
   source holds a tentative removal while a move is carried; peers see the drag as presence.
-- **The pressing pointer.** With two pointers pressing, the carry starts from the one that
-  pressed in the sending view, not the first the router holds.
+- **The pressing pointer.** The carry names the pointer that pressed in the sending view
+  (mouse, pen or a finger), which be-lib-input-router's `start_drag` takes; be-sdk-root still
+  gives it the mouse.
 
 ## Steps
 

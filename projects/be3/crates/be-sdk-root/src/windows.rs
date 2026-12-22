@@ -290,7 +290,9 @@ impl Windows {
         let Some(from) = routing.router.pressed() else {
             return Vec::new();
         };
-        let routed = routing.router.start_drag(&routing.layers, from);
+        let routed = routing
+            .router
+            .start_drag(&routing.layers, from, Pointer::Mouse);
         let modifiers = routing.router.modifiers();
         let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
         self.dragged.extend(dragged);
