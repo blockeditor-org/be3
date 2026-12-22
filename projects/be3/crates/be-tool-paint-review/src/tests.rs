@@ -154,7 +154,7 @@ impl Review {
     fn camera(&self) -> beui::canvas::PanZoomView {
         let document = self.test.document();
         document
-            .api::<beui::styled::PanZoomApi>(
+            .api::<beui::canvas::PanZoomApi>(
                 document.find_test_id("paint_review.pan_zoom").unwrap(),
             )
             .view()
