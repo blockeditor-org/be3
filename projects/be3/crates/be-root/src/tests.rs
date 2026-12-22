@@ -20,6 +20,7 @@ mod a_root_draws_its_own_surface_on_the_hosts_device;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_locks_from_its_palette_while_its_host_can;
 mod a_root_opens_a_window_on_each_further_display_and_locks_them_all;
+mod a_root_reads_the_apps_again_when_asked_to;
 mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
@@ -115,10 +116,17 @@ fn offered() -> Vec<Option<Entry>> {
 /// text face and icons, drawing on a stand-in for the host's device. Its host ships no app and
 /// gives it nothing more.
 fn embedding() -> Root {
+    embedding_beside(shipped)
+}
+
+/// `embedding`, of a host that ships what `shipped` answers.
+fn embedding_beside(
+    shipped: impl Fn(&str) -> Result<Stored, String> + Clone + Send + Sync + 'static,
+) -> Root {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
     let display = be_wasm_host::Display::ready(device, queue);
     let app = Host::drawing(display.clone())
-        .and_then(|host| host.load_from(ENTRY, shipped))
+        .and_then(|host| host.load_from(ENTRY, shipped.clone()))
         .expect("the root loads, linked against its libraries");
     let holds = Holds {
         modules: Modules::Shipped,
