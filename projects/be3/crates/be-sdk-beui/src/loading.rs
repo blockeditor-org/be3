@@ -5,6 +5,8 @@ use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
+/// How long a wait goes unsaid: most end within it, and saying so would draw the view twice
+/// more, which e-paper shows as flashes.
 const GRACE: Duration = Duration::from_millis(300);
 
 /// How many things a view still waits for: each `LoadingPane` shown, and each child preview

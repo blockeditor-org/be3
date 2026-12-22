@@ -18,8 +18,8 @@ use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, DisplaysWatch, Editor,
     EditorHost, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
-    ShellDialog, WindowsWatch,
+    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
+    ShareLink, ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -1580,18 +1580,18 @@ pub fn PanelWindow(workspace: Workspace, panel: HostPanel) -> DockNode {
 
 #[component]
 pub fn PanelStatus(state: ReadSignal<ChildState>, loading: String) -> NodeId {
-    let message = create_memo(move || {
-        state.with(|state| match &state.error {
-            Some(error) => error.clone(),
-            None => loading.clone(),
-        })
-    });
+    let error = create_memo(move || state.with(|state| state.error.clone()));
+    let opening =
+        create_memo(move || state.with(|state| !state.available && state.error.is_none()));
     view! {
         <Layers>
-            <Show value={move || state.with(|state| !state.available || state.error.is_some())}>
+            <Show value={opening}>
+                <LoadingPane label={loading.clone()} />
+            </Show>
+            <Show value={error}>|error: ReadSignal<String>|
                 <Frame padding=PANEL_PADDING>
                     <List spacing=PANEL_SPACING>
-                        <Text style=TextStyle::CAPTION>{message}</Text>
+                        <Text style=TextStyle::CAPTION>{error}</Text>
                         <Spacer />
                     </List>
                 </Frame>
