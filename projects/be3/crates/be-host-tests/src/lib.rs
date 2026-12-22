@@ -23,6 +23,8 @@ pub fn server() -> Server {
 const STILL_STEP: u32 = 100;
 const STILL_STEPS: usize = 50;
 const SIZE: &str = "1100x720";
+/// The PineNote's panel, held upright.
+const EPAPER_SIZE: &str = "936x1248@1.5";
 const MISSING_EDITOR: [&str; 2] = ["Unsupported block type", "No block types match."];
 const SLOW_WAIT: Duration = Duration::from_secs(5);
 /// How long a failed test's report waits for the host to say what it is out of step with.
@@ -82,6 +84,9 @@ pub struct Options {
     /// (projects/be3/guides/running/drive.md), in place of its one window: with
     /// [`Options::desktop`], which shows each display's view.
     pub displays: Option<&'static str>,
+    /// An e-paper tablet of the PineNote's size with no keyboard, as `BEUI_HEADLESS_EPAPER` makes
+    /// it (projects/be3/guides/running/drive.md): with [`Options::desktop`], as the PineNote runs.
+    pub epaper: bool,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
@@ -178,7 +183,7 @@ impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
         match options.desktop {
-            true => Self::desktop(options.gpu, "Pane \"Desktop\"", options.displays),
+            true => Self::desktop(options, "Pane \"Desktop\""),
             false => Self::in_process(options.gpu),
         }
     }
@@ -364,19 +369,26 @@ impl HostTest {
 
     /// Starts be-host as the desktop with the dev workspace open and waits for `ready`: in a
     /// process of its own, since it is a Wayland compositor, which other programs connect to.
-    fn desktop(gpu: bool, ready: &str, displays: Option<&str>) -> Self {
+    fn desktop(options: Options, ready: &str) -> Self {
         let started = Instant::now();
         let host = Driven::start(be_tool_drive::Start {
             program: std::env::var("BE_HOST")
                 .expect("BE_HOST names the host to test; run these through ./scripts/buck test //projects/be3/crates/be-host-tests:test"),
             arguments: vec!["--dev-workspace".to_owned(), "--desktop".to_owned()],
-            size: SIZE.to_owned(),
+            size: match options.epaper {
+                true => EPAPER_SIZE,
+                false => SIZE,
+            }
+            .to_owned(),
             libraries: std::env::var("HOST_LIBRARIES").ok(),
-            render: gpu,
-            environment: displays
-                .map(|displays| ("BEUI_HEADLESS_DISPLAYS".to_owned(), displays.to_owned()))
-                .into_iter()
-                .collect(),
+            render: options.gpu,
+            environment: [
+                ("BEUI_HEADLESS_DISPLAYS", options.displays),
+                ("BEUI_HEADLESS_EPAPER", options.epaper.then_some("1")),
+            ]
+            .into_iter()
+            .filter_map(|(name, value)| Some((name.to_owned(), value?.to_owned())))
+            .collect(),
             ..be_tool_drive::Start::default()
         })
         .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));

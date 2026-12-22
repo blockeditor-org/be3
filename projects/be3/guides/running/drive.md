@@ -51,6 +51,9 @@ driven without code of its own:
 - `BEUI_HEADLESS_WINDOW=WxH[@SCALE]` (1100x720) and `BEUI_HEADLESS_SCREEN=WxH`, headless only.
 - `BEUI_HEADLESS_DISPLAYS=WxH[@SCALE],WxH[@SCALE]...`, headless only: displays side by side, the
   main window the first's (projects/be3/guides/beui/platforms.md, Windows).
+- `BEUI_HEADLESS_EPAPER=1`, headless only: an e-paper tablet, as the PineNote is
+  (projects/be3/guides/pinenote.md): no keyboard attached, a touchscreen, the E-paper theme and
+  instant motion.
 - `BEUI_RENDERER=none`: headless with no GPU. Frames are laid out and painted but not drawn, so
   `drive paint` works and `drive shot` does not; be-host's root and apps then get no device and
   draw nothing either (`be3:root`'s `host.draws`), and only paint.

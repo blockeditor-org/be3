@@ -115,6 +115,7 @@ APPS = {
     "an_app_under_the_root_plays_sound_through_its_host": ["audio"],
     "an_app_with_no_editor_open_stops_once_idle_for_a_while": ["text"],
     "an_edit_made_offline_reads_as_kept_on_the_device_and_syncs_without_an_error": ["text"],
+    "an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens": ["desktop"],
     "an_editor_closed_while_its_menu_is_open_takes_the_menu_with_it": ["text"],
     "an_editor_without_the_keyboard_that_asks_to_paste_gets_no_clipboard_read": ["example-triangle"],
     "an_idle_app_stops_at_once_while_memory_is_short": ["text"],
