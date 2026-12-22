@@ -38,7 +38,7 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
         .menu();
     let move_to = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     let at = harness.center(move_to);
     harness.frame(vec![Input::PointerMoved(at)]);
@@ -46,7 +46,7 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
     assert!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .page()
             .is_none(),
         "hovering a page item does not open its page"
@@ -56,13 +56,13 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
     harness.frame(vec![Input::PointerLeft]);
     let page = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .page()
         .expect("clicking a page item opens its page");
     assert!(harness.document().node_rect(move_to).is_none());
     let count = harness
         .document()
-        .api::<unstyled::MenuListApi>(page)
+        .api::<unstyled::MenuPanelApi>(page)
         .row_button(0);
     assert!(
         harness
@@ -85,7 +85,7 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
     assert!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .page()
             .is_some()
     );
@@ -95,13 +95,13 @@ fn a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back() 
     assert!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .page()
             .is_none()
     );
     let move_to = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     assert!(
         harness

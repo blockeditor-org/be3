@@ -2962,9 +2962,9 @@ fn DiscardDialog() -> NodeId {
                 ]}
                 on_dismiss={move || dialog.set(false)}
             >
-                <Text style=TextStyle::PARAGRAPH>
-                    "Escape, a click outside or the back gesture dismisses a dialog."
-                </Text>
+                <DialogMessage
+                    text="Escape, a click outside or the back gesture dismisses a dialog."
+                />
             </Dialog>
         </List>
     }
@@ -3105,9 +3105,7 @@ fn InviteDialog() -> NodeId {
                     ]}
                     on_dismiss={move || asking.set(false)}
                 >
-                    <Text style=TextStyle::PARAGRAPH>
-                        "A confirmation inside a dialog is an alert of its own."
-                    </Text>
+                    <DialogMessage text="A confirmation inside a dialog is an alert of its own." />
                 </Dialog>
             </Dialog>
         </List>

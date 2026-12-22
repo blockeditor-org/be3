@@ -104,6 +104,7 @@ mod a_context_menu_as_tall_as_the_window_allows_shows_every_item;
 mod a_context_menu_is_built_only_while_it_is_open_or_leaving;
 mod a_context_menu_item_follows_the_signals_its_tag_was_written_with;
 mod a_context_menu_near_the_edge_of_its_region_escapes_into_its_layer_space;
+mod a_context_menu_opened_by_a_finger_is_built_only_while_it_is_open_or_leaving;
 mod a_context_menu_opens_at_the_press_when_measurement_comes_late;
 mod a_context_menu_reads_its_rows_as_named_menu_items;
 mod a_context_menu_row_loses_its_highlight_when_the_pointer_leaves_it;
@@ -369,9 +370,11 @@ mod a_modal_dock_dialog_blocks_its_parent_until_it_closes;
 mod a_modal_dock_dialog_hides_its_parent_from_assistive_technology;
 mod a_modal_hides_what_lies_beneath_it_from_assistive_technology_and_its_actions;
 mod a_modal_sheet_fits_its_content_and_a_tap_above_it_closes_it;
+mod a_modal_sheet_opened_after_the_window_turned_lays_out_for_it_from_its_first_frame;
 mod a_modal_sheet_opened_again_rests_where_it_did_the_first_time;
 mod a_modal_sheet_rests_where_it_would_when_measurement_comes_late;
 mod a_modal_sheet_slides_in_and_out;
+mod a_modal_sheets_room_is_less_its_own_grip_not_one_of_a_sheet_inside_it;
 mod a_modal_with_nothing_to_focus_hears_escape;
 mod a_modifier_drag_moves_a_floating_window_by_its_content_or_its_tab_bar;
 mod a_modifier_drag_on_a_docked_pane_moves_nothing_and_reaches_nothing;
@@ -734,6 +737,7 @@ mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
 mod an_action_bar_keeps_the_pins_it_has_room_for_and_offers_the_rest;
 mod an_action_placed_at_a_node_answers_only_while_the_focus_is_inside_it;
 mod an_action_shortcut_runs_in_the_scope_that_holds_the_focus;
+mod an_alerts_messages_describe_it;
 mod an_animation_can_start_its_next_phase_from_completion;
 mod an_animation_catches_up_after_a_stalled_frame;
 mod an_animation_restarted_from_its_step_keeps_its_new_schedule;
@@ -2754,7 +2758,7 @@ use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::{Modal, Scrim};
-use crate::unstyled::{WindowAnchor, WindowBackdrop, WindowBackdropHandle};
+use crate::unstyled::WindowAnchor;
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
@@ -3558,21 +3562,6 @@ fn assert_hovered_not_pointed(rows: &Menu, what: &str) {
 }
 
 const SCRIM: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 100);
-
-fn dimmed() -> RenderFn<WindowBackdropHandle, NodeId> {
-    RenderFn::new(|WindowBackdropHandle { content, dims }| {
-        view! {
-            <Backdrop
-                color={move || match dims.get() {
-                    true => SCRIM.into(),
-                    false => beui::Color::TRANSPARENT,
-                }}
-            >
-                {content}
-            </Backdrop>
-        }
-    })
-}
 
 struct Dock {
     harness: Harness,

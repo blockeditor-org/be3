@@ -69,7 +69,7 @@ fn a_menu_from_a_zoomed_out_window_escapes_at_full_size() {
         .menu();
     let row = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(2);
     let at = zoomed.to_host.point(harness.center(row));
     let row_host = zoomed.to_host.rect(harness.rect(row));

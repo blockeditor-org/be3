@@ -64,7 +64,7 @@ pub(crate) use bars::{BarCovers, BarFloats};
 use bars::{BarHolder, BarPanels, DockBarLifted, DockBarWindows, DockBarred, Lifting};
 use compact::DockCompactView;
 use dialog::{DialogParts, DockDialogs};
-pub use dialog::{DockDialogBackdropHandle, DockDialogHandle, DockDialogSheetHandle};
+pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
 pub use hosting::{DockArea, DockHost, DockHostLayout, DockSnap, DockWindowActions, holding_area};
@@ -330,7 +330,6 @@ struct State {
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     dialog_beak: f32,
     curves: DockCurves,
-    dialog_backdrop: Option<RenderFn<DockDialogBackdropHandle, NodeId>>,
     window_border: f32,
     dialog_frames: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_bodies: Stored<RefCell<HashMap<TabId, NodeRef>>>,
@@ -1552,7 +1551,6 @@ pub(crate) struct DockConfig {
     pub(crate) dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     pub(crate) dialog_beak: f32,
     pub(crate) curves: DockCurves,
-    pub(crate) dialog_backdrop: Option<RenderFn<DockDialogBackdropHandle, NodeId>>,
     pub(crate) window_border: f32,
     pub(crate) bar_margin: f32,
     pub(crate) covers: Signal<BarCovers>,
@@ -1616,7 +1614,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dialog_sheet,
         dialog_beak,
         curves,
-        dialog_backdrop,
         window_border,
         bar_margin,
         bar_band,
@@ -1710,7 +1707,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dialog_sheet,
         dialog_beak,
         curves,
-        dialog_backdrop,
         window_border,
         dialog_frames: store(RefCell::default()),
         dialog_bodies: store(RefCell::default()),

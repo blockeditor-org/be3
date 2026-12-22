@@ -38,12 +38,12 @@ fn right_arrow_opens_a_submenu_and_left_arrow_closes_it_and_refocuses_the_parent
         .menu();
     let share_button = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     assert!(
         harness
             .document()
-            .api::<unstyled::MenuListApi>(content)
+            .api::<unstyled::MenuPanelApi>(content)
             .row_submenu_content(0)
             .is_none()
     );
@@ -72,12 +72,12 @@ fn right_arrow_opens_a_submenu_and_left_arrow_closes_it_and_refocuses_the_parent
 
     let submenu = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_submenu_content(0)
         .expect("share's submenu is built once it opens");
     let email_button = harness
         .document()
-        .api::<unstyled::MenuListApi>(submenu)
+        .api::<unstyled::MenuPanelApi>(submenu)
         .row_button(0);
     assert!(
         harness

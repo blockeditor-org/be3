@@ -7,7 +7,9 @@ pub use crate::components::keep_alive::{KeepAlive, Kept};
 pub use crate::components::layers::{Layer, Layers};
 pub use crate::components::list::{List, ListItem, Spacer};
 pub use crate::components::offset::Offset;
-pub use crate::components::overlay::{Backdrop, Overlay, WindowLayer};
+pub use crate::components::overlay::{
+    Backdrop, Overlay, OverlayScrim, WindowLayer, use_overlay_scrim,
+};
 pub use crate::components::portal::Portal;
 pub use crate::components::replica::Replica;
 pub use crate::components::root::Root;

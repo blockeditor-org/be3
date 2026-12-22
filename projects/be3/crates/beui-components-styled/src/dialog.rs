@@ -4,19 +4,19 @@ use beui_view::types::LayerLevel;
 use beui_view::types::icons::ICON_X;
 use beui_view::types::text::Phrase;
 
+use crate::backdrop::{Backdrop, Scrim};
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::scroll::{Bleed, Scroll};
-use crate::sheet::ModalSheet;
-use crate::text::{Text, TextStyle};
-use crate::theme::{POINTER_REACH, use_theme};
+use crate::sheet::{ModalSheet, SHEET_STOPS};
+use crate::text::{Text, TextColor, TextStyle};
+use crate::theme::POINTER_REACH;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ActionRole, DialogAction, DialogAnchor, DialogForm, DialogHandle, DialogKind, DialogLayout,
-    DialogPanelHandle, DialogSize, WindowBackdropHandle,
+    ActionRole, DialogAction, DialogAnchor, DialogHandle, DialogKind, DialogLayout,
+    DialogPanelHandle, DialogSize,
 };
-use beui_view::primitives::{Backdrop, KeepAlive, Kept, Spacer};
+use beui_view::primitives::{KeepAlive, Kept, Spacer};
 use beui_view::reactive::NodeId;
-use beui_view::types::Color;
 
 use crate::list::List;
 use crate::tokens::{Padding, Size, Space};
@@ -30,26 +30,6 @@ const ACTION_SPACING: Space = Space::Md;
 pub const DIALOG_WIDTH: Size = Size::Dialog;
 pub const SHEET_BELOW: f32 = 400.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scrim {
-    Soft,
-    Dim,
-    Strong,
-    Opaque,
-}
-
-impl Scrim {
-    fn color(self) -> Memo<Color> {
-        let theme = use_theme();
-        create_memo(move || match self {
-            Scrim::Soft => theme.scrim_soft.get(),
-            Scrim::Dim => theme.scrim.get(),
-            Scrim::Strong => theme.scrim_strong.get(),
-            Scrim::Opaque => theme.background.get(),
-        })
-    }
-}
-
 #[component]
 pub fn Modal(
     open: Prop<bool>,
@@ -58,10 +38,9 @@ pub fn Modal(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let color = scrim.color();
     view! {
         <unstyled::Modal open level on_dismiss={on_dismiss}>||
-            <Backdrop color>{content.call()}</Backdrop>
+            <Backdrop scrim>{content.call()}</Backdrop>
         </unstyled::Modal>
     }
 }
@@ -147,26 +126,19 @@ pub fn DialogFrame(
             on_dismiss={on_dismiss}
             body={content}
         >|dialog: DialogHandle| {
-            let DialogHandle { form, open, close, outside, pointer, room, body } = dialog;
-            match form {
-                DialogForm::Card => view! {
-                    <unstyled::DialogBackdrop
-                        face={|backdrop: WindowBackdropHandle| view! {
-                            <Scrimmed backdrop />
-                        }}
-                    >
-                        <Frame padding=MARGIN>
-                            <Card padding=Space::None max_width={width.clone().map(Some)} pointer>
-                                {body.call()}
-                            </Card>
-                        </Frame>
-                    </unstyled::DialogBackdrop>
-                },
-                DialogForm::Sheet { tall: true } => view! {
+            let DialogHandle { sheet, shown, close, outside, pointer, room, body } = dialog;
+            let large = size == DialogSize::Large;
+            let (rest, stops) = match large {
+                true => (1.0, vec![1.0]),
+                false => (SHEET_STOPS[2], SHEET_STOPS.to_vec()),
+            };
+            match sheet {
+                true => view! {
                     <ModalSheet
-                        open
-                        rest=1.0
-                        stops={vec![1.0]}
+                        open={shown}
+                        rest
+                        stops
+                        fit={!large}
                         room
                         on_close={close}
                         on_outside={outside}
@@ -174,36 +146,33 @@ pub fn DialogFrame(
                         body.call()
                     }</ModalSheet>
                 },
-                DialogForm::Sheet { tall: false } => view! {
-                    <ModalSheet open fit=true room on_close={close} on_outside={outside}>|| {
-                        body.call()
-                    }</ModalSheet>
+                false => view! {
+                    <Backdrop>
+                        <Frame padding=MARGIN>
+                            <Card padding=Space::None max_width={width.clone().map(Some)} pointer>
+                                {body.call()}
+                            </Card>
+                        </Frame>
+                    </Backdrop>
                 },
             }
         }</unstyled::Dialog>
     }
 }
 
-/// The theme's scrim over what a window blocks: what a `WindowBackdrop` or a `DialogBackdrop`
-/// is given as its face.
+/// What a dialog or an alert says as a whole, in its body: the alert's question. It describes
+/// the dialog to assistive technology, which reads it out as the dialog opens.
 #[component]
-pub fn Scrimmed(
-    backdrop: WindowBackdropHandle,
-    #[prop(default = Scrim::Dim)] scrim: Scrim,
-    #[prop(default = 0.0)] radius: Prop<f32>,
+pub fn DialogMessage(
+    text: Prop<Phrase>,
+    #[prop(default = TextStyle::PARAGRAPH)] style: Prop<TextStyle>,
+    /// Its own colour in place of the style's.
+    color: Option<Prop<TextColor>>,
 ) -> NodeId {
-    let WindowBackdropHandle { content, dims } = backdrop;
-    let color = scrim.color();
     view! {
-        <Backdrop
-            color={move || match dims.get() {
-                true => color.get(),
-                false => Color::TRANSPARENT,
-            }}
-            radius
-        >
-            {content}
-        </Backdrop>
+        <unstyled::DialogDescription text>|text: Memo<Phrase>|
+            <Text style color={color}>{text}</Text>
+        </unstyled::DialogDescription>
     }
 }
 

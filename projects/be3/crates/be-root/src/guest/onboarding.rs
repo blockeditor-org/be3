@@ -385,7 +385,7 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
                 ]}
                 on_dismiss={move || asking.set(false)}
             >
-                <Text style=TextStyle::PARAGRAPH>{confirmation}</Text>
+                <DialogMessage text={confirmation} />
             </Dialog>
         </be_root_accounts_ui::Column>
     }
@@ -1312,9 +1312,9 @@ pub(super) fn ForgetAccountDialog(key: String, name: String, done: Callback<Clos
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}
             >
-                <Text style=TextStyle::PARAGRAPH>
-                    "This account lives only on this device and has no password, so once it is removed nobody can open it again. Its blocks and settings are lost, except what it shared with other accounts."
-                </Text>
+                <DialogMessage
+                    text="This account lives only on this device and has no password, so once it is removed nobody can open it again. Its blocks and settings are lost, except what it shared with other accounts."
+                />
             </DialogBody>
         </Frame>
     }

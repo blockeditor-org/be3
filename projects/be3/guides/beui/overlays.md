@@ -171,7 +171,8 @@ from), counts it in the layer's covers for presses and embeds, makes the layer
 modal to assistive technology while it dims, and hands it to a host that paints
 scrims itself across other apps (`Context::windows().hosts_scrims()`) as a colour and a
 radius. No component draws one of its own: the face of a `Modal`, `Dialog`,
-`ModalSheet` or `Window` places it (Modals and dialogs).
+`ModalSheet` or `Window` places it, always as a `Backdrop` (the styled one names a `Scrim` and
+a `Radius`; Modals and dialogs).
 
 Components name a layer by its role with unstyled's `LayerPolicy`, which
 `unstyled::Overlay` maps onto those mechanisms and which the layer stack uses
@@ -351,12 +352,13 @@ while the secret shows, so a stray press does not lose it. A confirmation
 inside a dialog is an alert of its own opened over it.
 
 An `unstyled::Dialog` holds its `body` and hands its face a `DialogHandle` for each form it
-opens in (`DialogForm::Card` in its window, or `Sheet`), which places the body in a card on a
-`DialogBackdrop` or in a `ModalSheet`. The body is a `DialogPanel`, the dialog node, holding the
-actions, with a `DialogTitle` and a `DialogDescription` that name and describe it. A `Window` that
-`blocks` shows its scrim where its content places a `WindowBackdrop`, whose face puts a base
-`Backdrop` around what it is handed: the window's content while it is an overlay, and a cover over
-its owner while it is a window of its own (`styled::Scrimmed` is that face).
+opens in, as an anchored popup does (`sheet`, `shown`, `close`), which places the body in a card on a
+`Backdrop` or in a `ModalSheet`. The body is a `DialogPanel`, the dialog node, holding the
+actions, with a `DialogTitle` and `DialogDescription`s that name and describe it: say an alert's
+question, and any message about the dialog as a whole, with `styled::DialogMessage`. A `Window` that
+`blocks` shows the scrim of the `Backdrop` around its content over what it covers while it is an
+overlay, and over its owner, in the owner's window, while it is a window of its own; `dims=false`
+(a dialog pointing at its control) leaves that bright.
 
 `styled::Dialog` is `DialogFrame` (outer part) plus `DialogBody` (title row,
 scrolling content, pinned footer); `DialogFrame` alone presents a body of the

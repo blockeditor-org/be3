@@ -58,7 +58,7 @@ fn a_context_menu_as_tall_as_the_window_allows_shows_every_item() {
         .menu();
     let last = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(19);
     let last_rect = harness.rect(last);
     assert!(

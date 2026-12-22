@@ -198,12 +198,7 @@ impl Reveal {
 #[component]
 pub fn Scrollbar(#[prop(children)] content: Render<ScrollbarHandle, NodeId>) -> NodeId {
     let root = ScrollRoot::of("Scrollbar");
-    root.bar.set(Some(component_node()));
-    on_cleanup(move || {
-        if root.bar.is_alive() {
-            root.bar.set(None);
-        }
-    });
+    root.bar.add(component_node());
     if root.browser {
         return view! {
             <Frame />

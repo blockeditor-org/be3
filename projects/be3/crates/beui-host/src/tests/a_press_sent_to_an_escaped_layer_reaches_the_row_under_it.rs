@@ -39,7 +39,7 @@ fn a_press_sent_to_an_escaped_layer_reaches_the_row_under_it() {
         .menu();
     let row = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(2);
     let at = LAYER_SPACE.to_host.point(harness.center(row));
     for input in [

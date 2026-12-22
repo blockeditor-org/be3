@@ -18,7 +18,7 @@ use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction, Justify};
 
 const GLYPH_SPACING: Space = Space::Sm;
-const MIN_HIT: Size = Size::Custom(unstyled::ICON_BUTTON_HIT);
+const MIN_HIT: Size = Size::Custom(24.0);
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum ButtonSize {

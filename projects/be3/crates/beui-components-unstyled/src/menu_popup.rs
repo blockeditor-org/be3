@@ -1,5 +1,7 @@
 use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
+use crate::registered::Registered;
+use crate::sheet::SheetGone;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -17,7 +19,7 @@ pub(crate) struct MenuRoot {
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.
-    pub(crate) triggered: StoredCell<bool>,
+    pub(crate) triggered: Registered<()>,
     /// Whether the open menu takes the focus.
     pub(crate) focusing: Signal<bool>,
     pub(crate) overlay: NodeRef,
@@ -35,7 +37,7 @@ impl MenuRoot {
             open,
             at,
             anchor: NodeRef::new(),
-            triggered: StoredCell::new(false),
+            triggered: Registered::new(),
             focusing: create_signal(true),
             overlay: NodeRef::new(),
             list: NodeRef::new(),
@@ -59,8 +61,8 @@ impl MenuRoot {
 }
 
 /// The root of a menu of `items`, which lays out nothing itself. Among what it builds are a
-/// `MenuTrigger` and a [`MenuPopup`], whose face places a `MenuList`; or, for a menu laid out in
-/// place, the `MenuList` itself, which has the keyboard while `open`.
+/// `MenuTrigger` and a [`MenuPopup`], whose face places a `MenuPanel`; or, for a menu laid out in
+/// place, the `MenuPanel` itself, which has the keyboard while `open`.
 ///
 /// Opened `at` a point, the popup lies there rather than beside the trigger. Choosing an item
 /// closes every level (unless its `MenuThen` says otherwise), as a press outside does.
@@ -78,7 +80,7 @@ pub fn Menu(
 }
 
 /// What the menu it is placed in opens, as `Anchored` places it beside `anchor` (without one, the
-/// trigger, or what a context menu opens over). Its face frames a `MenuList`, in a sheet where
+/// trigger, or what a context menu opens over). Its face frames a `MenuPanel`, in a sheet where
 /// the handle says so. It is built when the menu opens and dropped once its close has finished
 /// leaving, so a closed menu costs nothing.
 #[component]
@@ -104,7 +106,7 @@ pub fn MenuPopup(
     } = root;
     let overlay = overlay.unwrap_or(root.overlay);
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(root.anchor)));
-    let trigger = triggered.get().then_some(root.anchor);
+    let trigger = create_memo(move || triggered.any().then_some(root.anchor));
     let built = create_signal(false);
     create_effect(move || {
         if open.get() {
@@ -133,8 +135,9 @@ pub fn MenuPopup(
                     trigger={trigger}
                     overlay
                 >|popup: PopupHandle| {
-                    if !popup.sheet {
-                        on_cleanup(move || gone.call(()));
+                    match popup.sheet {
+                        true => provide_context(SheetGone(gone)),
+                        false => on_cleanup(move || gone.call(())),
                     }
                     let mut level =
                         root.level(Prop::dynamic(move || popup.shown.get() && focusing.get()));
