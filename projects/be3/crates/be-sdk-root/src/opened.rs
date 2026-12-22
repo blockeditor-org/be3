@@ -1,6 +1,5 @@
-//! The windows a root opens beside its host's own (projects/be3/plans/host_as_platform_adapter.md,
-//! step 23): it asks with be-lib-ui-types' `WindowRequest`s (be3:root's
-//! `frame-done.window-requests`), draws each in its layer list under the id it chose, and hears
+//! The windows a root opens beside its host's own: it asks with be-lib-ui-types' `WindowRequest`s
+//! (be3:root's `frame-done.window-requests`), draws each in its layer list under the id it chose, and hears
 //! what came of them in its next frame (`frame-request.windows` and `reports`).
 
 use std::collections::BTreeMap;

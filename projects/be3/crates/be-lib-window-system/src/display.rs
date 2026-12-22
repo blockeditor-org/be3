@@ -33,8 +33,8 @@ struct Shared {
 
 #[derive(Clone, Default)]
 /// The displays on the desktop, handed to the app through `Setup`, the one the main window is on
-/// first. The app opens a window on each other at `placement(id)` and the display's size; one placed nowhere
-/// else is an overlay in the window it was opened in. Mirrors and displays turned
+/// first. The app opens a window on each other at `placement(id)` and the display's size; one
+/// placed nowhere else is an overlay in the window it was opened in. Mirrors and displays turned
 /// off are not listed.
 pub struct Displays(Rc<Shared>);
 
