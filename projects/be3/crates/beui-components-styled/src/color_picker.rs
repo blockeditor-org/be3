@@ -9,9 +9,9 @@ use crate::text_input::TextInput;
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled::ValueDrag;
 use beui_components_unstyled::{
-    AlphaSlider, ChoiceOptionHandle, ColorAreaHandle, ColorPickerArea, ColorPickerState, HexText,
-    HueSlider, SliderHandle, SwatchHandle, Swatches, alpha_image, hue_image, plane_image,
-    texel_centres,
+    AlphaSlider, ChoiceButton, ChoiceButtonHandle, ColorAreaHandle, ColorPickerArea,
+    ColorPickerState, HexText, HueSlider, SliderHandle, Swatches, alpha_image, hue_image,
+    plane_image, texel_centres,
 };
 use beui_view::primitives::Drawing;
 use beui_view::reactive::NodeId;
@@ -19,7 +19,7 @@ use beui_view::reactive::Painter;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
 use beui_view::types::{Align2, Track};
-use beui_view::types::{Color32, Hsva};
+use beui_view::types::{Color32, Hsva, format_hex};
 use beui_view::types::{Pos2, Rect, Vec2, pos2};
 
 pub const PICKER_WIDTH: f32 = 244.0;
@@ -100,12 +100,21 @@ pub fn ColorPicker(
                 </List>
                 <ColorFields picker={picker} alpha />
                 {has_swatches.then(|| view! {
-                    <Swatches
-                        picker={picker}
-                        swatches
-                        spacing={crate::choice::OPTION_SPACING.px()}
-                    >|handle: SwatchHandle|
-                        <SwatchFace handle />
+                    <Swatches picker={picker} swatches={swatches.clone()}>
+                        <List
+                            direction=Direction::Horizontal
+                            wrap=true
+                            spacing={crate::choice::OPTION_SPACING}
+                        >
+                            <ForEach value={swatches}>|color: Color32|
+                                <ChoiceButton
+                                    value=color
+                                    label={format_hex(color, false)}
+                                >|handle: ChoiceButtonHandle|
+                                    <SwatchFace color handle />
+                                </ChoiceButton>
+                            </ForEach>
+                        </List>
                     </Swatches>
                 })}
             </List>
@@ -333,12 +342,9 @@ pub fn ColorSwatch(color: Prop<Color32>, width: Size, height: Size) -> NodeId {
 }
 
 #[component]
-fn SwatchFace(handle: SwatchHandle) -> NodeId {
-    let SwatchHandle {
-        color,
-        option: ChoiceOptionHandle {
-            selected, focused, ..
-        },
+fn SwatchFace(color: Color32, handle: ChoiceButtonHandle) -> NodeId {
+    let ChoiceButtonHandle {
+        selected, focused, ..
     } = handle;
     let ring = create_memo(move || {
         selected.get().then(|| {

@@ -1,3 +1,5 @@
+use std::hash::Hash;
+
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::reactive::NodeId;
 use beui_view::types::Overflow;
@@ -6,7 +8,9 @@ use beui_view::types::TextAlign;
 use crate::list::List;
 use crate::select::Select;
 use crate::tokens::{Padding, Size, Space, Stroke};
-use beui_components_unstyled::{ChoiceOption, ChoiceOptionHandle, FirstFit};
+use beui_components_unstyled::{
+    Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceOption, FirstFit,
+};
 use beui_view::reactive::*;
 
 use crate::text::{Text, TextColor};
@@ -20,12 +24,59 @@ const MARK_DOT: Size = Size::Custom(8.0);
 const OPTION_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Sm);
 const SEGMENT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Xs);
 
+/// A `Choice` of `options`, in a line of buttons that each show `face`.
 #[component]
-pub(super) fn OptionFace<T>(kind: Kind, handle: ChoiceOptionHandle<T>) -> NodeId
+pub(super) fn ChoiceLine<T>(
+    api: ComponentRef<ChoiceApi<T>>,
+    options: Run<ChoiceOption<T>>,
+    selected: Binding<Option<T>>,
+    kind: Kind,
+    #[prop(default = String::new())] label: Prop<String>,
+    #[prop(default = Direction::Horizontal)] direction: Direction,
+    spacing: Space,
+    #[prop(children)] face: RenderFn<ChoiceButtonHandle, NodeId>,
+) -> NodeId
 where
-    T: 'static,
+    T: Clone + Eq + Hash + 'static,
 {
-    let ChoiceOptionHandle {
+    let held = options.clone();
+    let values = create_memo(move || {
+        let options = held.items();
+        options
+            .iter()
+            .map(|option| option.value().clone())
+            .collect::<Vec<_>>()
+    });
+    let buttons = options.build_keyed(move |option, _| {
+        let label = option.label();
+        let button = view! {
+            <ChoiceButton
+                value={option.value().clone()}
+                label={move || match label.is_alive() {
+                    true => label.get(),
+                    false => String::new(),
+                }}
+            >|handle: ChoiceButtonHandle| {
+                face.call(handle)
+            }</ChoiceButton>
+        };
+        if let Some(test_id) = option.test_id() {
+            bind_test_id(button, test_id);
+        }
+        view! {
+            <ListItem>{button}</ListItem>
+        }
+    });
+    view! {
+        <Choice api values selected kind direction label>
+            <List direction spacing children={buttons} />
+        </Choice>
+    }
+}
+
+#[component]
+pub(super) fn OptionFace(kind: Kind, handle: ChoiceButtonHandle) -> NodeId {
+    let ChoiceButtonHandle {
         label,
         selected,
         hovered,
@@ -53,7 +104,7 @@ where
 #[component]
 fn ChoiceLabel(
     kind: Kind,
-    label: Prop<String>,
+    label: Memo<String>,
     color: Prop<TextColor>,
     checked: Memo<bool>,
 ) -> NodeId {
@@ -147,11 +198,8 @@ where
 }
 
 #[component]
-pub(super) fn SegmentFace<T>(handle: ChoiceOptionHandle<T>) -> NodeId
-where
-    T: 'static,
-{
-    let ChoiceOptionHandle {
+pub(super) fn SegmentFace(handle: ChoiceButtonHandle) -> NodeId {
+    let ChoiceButtonHandle {
         label,
         selected,
         hovered,

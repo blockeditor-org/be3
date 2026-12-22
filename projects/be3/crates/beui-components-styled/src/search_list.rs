@@ -1,23 +1,17 @@
-use std::rc::Rc;
-
 use accesskit::{Node, Role};
-use be_lib_stable_hash::HashMap;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    CommandRowHandle, PaletteItem, SearchListApi, SearchRowHandle, TextRow,
-};
+use beui_components_unstyled::{PaletteItem, PaletteList, PaletteRowHandle, SearchListApi};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Overflow, TextAlign};
+use beui_view::types::{Align, Overflow, TextAlign, Track};
 
-use crate::command_palette::{PaletteRow, PaletteSearch};
+use crate::command_palette::{PaletteField, PaletteRow};
 use crate::frame::{ColorRole, Frame, Radius};
-use crate::list::List;
+
+use crate::list::{Grid, List};
 use crate::picture::Picture;
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize};
-use crate::text_area::FieldText;
-use crate::text_input::field_geometry;
 use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 
@@ -42,106 +36,82 @@ pub fn SearchList(
     #[prop(default = "search-list".to_owned())] id: String,
     on_choose: Callback<String>,
 ) -> NodeId {
-    let listed = create_memo(move || items.get());
-    let by_key = create_memo(move || {
-        listed.with(|items| {
-            Rc::new(
-                items
-                    .iter()
-                    .enumerate()
-                    .map(|(at, item)| (item.key.clone(), at))
-                    .collect::<HashMap<_, _>>(),
-            )
-        })
-    });
-    let item = move |key: &str| {
-        let at = by_key.with(|keys| keys.get(key).copied())?;
-        listed.with(|items| items.get(at).cloned())
-    };
-    let ranked = move |query: String| {
-        listed.with(|items| {
-            unstyled::rank(items, &query, PaletteItem::score)
-                .into_iter()
-                .map(|at| items[at].key.clone())
-                .collect::<Vec<_>>()
-        })
-    };
-    let enabled = move |key: String| item(&key).is_some_and(|item| !item.disabled);
     let search_accessibility = create_memo(move || {
         let mut node = Node::new(Role::SearchInput);
         node.set_label(label.get());
         node
     });
-    let row_label = move |key: String| item(&key).map(|item| item.title).unwrap_or_default();
     let columns = create_memo(move || columns.get().max(1));
-    let tiled = create_memo(move || columns.get() > 1);
-    let search_id = format!("{id}.search");
-    let row = move |handle: SearchRowHandle<String>| {
-        let key = handle.key.clone();
-        let row_test_id = format!("{id}.item.{key}");
-        let found = create_memo({
-            let key = key.clone();
-            move || item(&key)
-        });
-        let text = move |read: fn(&PaletteItem) -> String| {
-            create_memo(move || found.with(|item| item.as_ref().map(read).unwrap_or_default()))
-        };
-        let enabled = handle.enabled;
-        let row = CommandRowHandle {
-            key,
-            label: text(|item| item.title.clone()),
-            detail: text(|item| item.detail.clone()),
-            glyph: create_memo(move || found.with(|item| item.as_ref()?.glyph)),
-            image: create_memo(move || found.with(|item| item.as_ref()?.image.clone())),
-            shortcut: text(|item| item.shortcut.clone()),
-            checked: create_memo(move || found.with(|item| item.as_ref()?.checked)),
-            disabled: create_memo(move || !enabled.get()),
-            highlighted: handle.highlighted,
-            hovered: handle.hovered,
-        };
-        match tiled.get_untracked() {
-            true => view! {
-                <PaletteTile @test_id={row_test_id} handle={row} />
-            },
-            false => view! {
-                <PaletteRow @test_id={row_test_id} handle={row} />
-            },
-        }
-    };
+    let gridded = create_memo(move || columns.get() > 1);
+    let list_height = create_memo(move || list_height.get());
     view! {
-        <unstyled::SearchList
+        <PaletteList
             api
+            items
             query
             highlighted
-            rank={ranked}
-            enabled
-            columns
-            on_choose={move |key: String| on_choose.call(key)}
+            gridded
             focused
-            placeholder
-            geometry={field_geometry()}
-            text={|row: TextRow| view! {
-                <FieldText row />
-            }}
             search_accessibility
-            field={move |handle| view! {
-                <PaletteSearch @test_id={search_id.clone()} handle />
-            }}
-            list_height
-            fill_height
-            spacing={SPACING.px()}
-            scroll={|rows: NodeId| view! {
-                <Scroll fit=true>{rows}</Scroll>
-            }}
-            row_label
-            row
-        />
+            on_choose
+        >|shown: Memo<Vec<String>>|
+            <List spacing=SPACING>
+                <PaletteField @test_id={format!("{id}.search")} placeholder />
+                <ListItem
+                    length={move || fill_height.get().then(|| list_height.get())}
+                    max=list_height
+                    shrink=1.0
+                >
+                    <Scroll fit=true>
+                        <PaletteRows shown columns id />
+                    </Scroll>
+                </ListItem>
+            </List>
+        </PaletteList>
+    }
+}
+
+/// The rows in a column, or as tiles in a grid of more `columns`.
+#[component]
+fn PaletteRows(shown: Memo<Vec<String>>, columns: Memo<usize>, id: String) -> NodeId {
+    let id = store(id);
+    let row_id = move |key: &str| id.with(|id| format!("{id}.item.{key}"));
+    view! {
+        <List spacing=Space::None>
+            <Show
+                value={move || columns.get() > 1}
+                fallback={move || view! {
+                    <ForEach value={shown}>|key: String|
+                        <PaletteRow @test_id={row_id(&key)} key={key.clone()} />
+                    </ForEach>
+                }}
+            >
+                <Grid
+                    columns={move || vec![Track::Fraction(1.0); columns.get()]}
+                    column_spacing=SPACING
+                    row_spacing=SPACING
+                >
+                    <ForEach value={shown}>|key: String|
+                        <PaletteTile @test_id={row_id(&key)} key={key.clone()} />
+                    </ForEach>
+                </Grid>
+            </Show>
+        </List>
     }
 }
 
 #[component]
-fn PaletteTile(handle: CommandRowHandle) -> NodeId {
-    let CommandRowHandle {
+fn PaletteTile(key: String) -> NodeId {
+    view! {
+        <unstyled::PaletteRow key>|handle: PaletteRowHandle|
+            <TileFace handle />
+        </unstyled::PaletteRow>
+    }
+}
+
+#[component]
+fn TileFace(handle: PaletteRowHandle) -> NodeId {
+    let PaletteRowHandle {
         label,
         glyph,
         image,

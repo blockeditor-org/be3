@@ -5422,19 +5422,13 @@ const BLEND_MODES: [&str; 6] = [
     "Normal", "Multiply", "Screen", "Overlay", "Darken", "Lighten",
 ];
 
-/// The side pane's tab: a select as wide as the narrow pane, whose list keeps within the pane
-/// (its `bounds`), so it never covers the status bars' band below it.
+/// The side pane's tab: a select as wide as the narrow pane.
 #[sample]
 #[component]
 fn LayersSide() -> NodeId {
-    let area = NodeRef::new();
-    let bounds = create_memo(move || {
-        let area = area.try_get()?;
-        measure(area).get().map(|measured| measured.rect)
-    });
     let blend = create_signal(Some(BLEND_MODES[0]));
     view! {
-        <Frame @node_ref=&area @test_id="bars.note" width=Length::FILL height=Length::FILL>
+        <Frame @test_id="bars.note" width=Length::FILL height=Length::FILL>
             <Scroll>
                 <Frame padding=PAGE_PADDING>
                     <List spacing=SECTION_SPACING>
@@ -5447,7 +5441,6 @@ fn LayersSide() -> NodeId {
                             selected={blend}
                             label="Blend mode"
                             width=Length::FILL
-                            bounds
                             @test_id="bars.blend"
                         />
                         <Text style=TextStyle::PARAGRAPH>

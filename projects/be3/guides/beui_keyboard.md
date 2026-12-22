@@ -221,7 +221,7 @@ publishes its actions outside itself (`DocumentActions::published`, from a
 reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
 whether or not a driver is attached. It, `styled::SearchList` (inline, no
-overlay) and `Select` are stylings of `unstyled::SearchList`. A menu is described once as
+overlay) and `Select` are built on `unstyled::SearchList`. A menu is described once as
 `MenuNode`s; `<MenuNodes nodes />` renders it, and `add_to_menu` adds to the
 enclosing `menu_scope()`, which an editor frame opens around its editor's view and
 hands its host. A scope, not the document: one document holds every editor an app
