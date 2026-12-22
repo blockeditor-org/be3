@@ -296,8 +296,9 @@ Each step lands on its own.
     headless in the app protocol goes. A guest narrows the surface it holds to a region of its view
     and grants it to an instance it spawned, which the root then serves directly; the layer list
     names that instance's textures as it names an app's. What the root sees of how an editor is
-    shown (`MenuPick`, `ChildFocused`, `ChildDetails`, `Drag`, `Dismiss`, `PresentingChanged` and
-    `Resized`) goes from it to the editor over the surface, and `stack.tell_editor` and
+    shown (`ChildFocused`, `ChildDetails`, `Drag`, `Dismiss`, `StopPresenting`, and the
+    `presenting`, `focus` and `size` of its `EditorContext`) goes from it to the editor over the
+    surface, and `stack.tell_editor` and
     `stack.assign_size` go: what the stack's instance needs of it (a menu pick noted, its own part
     in presenting, a checkout's local ids in a drag) it is told as a fact of its own. An editor
     then hears its content and its surface as two streams, and nothing relies on the order between
