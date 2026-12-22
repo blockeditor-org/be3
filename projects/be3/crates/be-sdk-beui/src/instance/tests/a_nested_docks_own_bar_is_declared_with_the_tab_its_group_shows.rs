@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_api::DockMessage;
+use be_sdk_api::DockTabPath;
 
 struct NestedBarRoot;
 
@@ -68,10 +69,10 @@ fn a_nested_docks_own_bar_is_declared_with_the_tab_its_group_shows() {
     }
 
     let joined = declared(&mut session).expect("the nested dock joins the declaration");
-    let titles: Vec<&str> = joined.tabs.iter().map(|tab| tab.title.as_str()).collect();
+    let nodes = joined.nest().expect("the declaration is valid");
     assert!(
-        !titles.contains(&"One"),
-        "the tab that holds the nested dock gives way to it: {titles:?}"
+        !nodes.tabs().contains(&&DockTabPath::own(1)),
+        "the tab that holds the nested dock gives way to it"
     );
     let [bar] = joined.bars.as_slice() else {
         panic!("the nested dock's bar is declared: {:?}", joined.bars);

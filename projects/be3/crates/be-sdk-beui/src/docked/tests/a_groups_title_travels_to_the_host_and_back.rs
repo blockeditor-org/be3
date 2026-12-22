@@ -46,10 +46,9 @@ fn a_groups_title_travels_to_the_host_and_back() {
         }],
         hosts: Vec::new(),
     };
-    let path = |tab: TabId| Some(DockTabPath::own(tab.value()));
     let declared = declaration_to_api(
         &declaration,
-        &path,
+        &Own,
         &|_| None,
         &|_| beui::vec2(160.0, 32.0),
         &|kind| kind.to_owned(),

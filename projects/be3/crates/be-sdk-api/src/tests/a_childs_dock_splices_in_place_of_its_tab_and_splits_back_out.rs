@@ -11,7 +11,15 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
         Ok(true)
     );
     assert_eq!(spliced.validate(), Ok(()));
-    assert_eq!(spliced.tab(&DockTabPath::own(3)), None);
+    let took = DockTabPath::own(3);
+    assert!(
+        !spliced.nest().unwrap().tabs().contains(&&took),
+        "the child's dock is in the tab's place"
+    );
+    assert!(
+        spliced.tab(&took).is_some(),
+        "the tab is still described, for the group to stand for"
+    );
     assert_eq!(
         spliced.tab(&side).map(|tab| tab.key.clone()),
         Some(format!("{prefix}/side-tab"))
@@ -27,7 +35,13 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
             compact: Vec::new(),
             auto_hidden: Vec::new(),
         },
-        tabs: spliced.tabs.iter().map(|tab| tab.tab.clone()).collect(),
+        tabs: spliced
+            .nest()
+            .unwrap()
+            .tabs()
+            .into_iter()
+            .cloned()
+            .collect(),
         focused: Some(side.clone()),
         shown: None,
         visible: vec![DockTabPath::own(2), side.clone()],
