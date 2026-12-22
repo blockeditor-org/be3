@@ -175,6 +175,11 @@ impl BeuiRoot {
         self.0.preferences.replace(preferences) != preferences
     }
 
+    /// The person's preferences, as they were last set (`set_preferences`).
+    pub fn preferences(&self) -> Preferences {
+        self.0.preferences.get()
+    }
+
     /// The frame clock's time the host handed last.
     pub fn time(&self) -> Duration {
         self.0.clock.get().0

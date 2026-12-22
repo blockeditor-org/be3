@@ -27,7 +27,6 @@ use be_sdk_api::ops::guest::spawn;
 use be_sdk_api::ops::guest::with_parent;
 use be_sdk_api::shell::guest as shell;
 use be_sdk_api::shell_types::DialogRequest;
-use be_sdk_api::shell_types::DragOver;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::SurfaceEvent;
 
@@ -300,10 +299,12 @@ impl Guest for Exports {
                 wire.call(instance, move |session| session.child_focused(child));
             }
             SurfaceEvent::Drag(drag) => {
-                let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
                 wire.call(instance, move |session| {
-                    session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
+                    session.drag_heard(crate::DragHeard::Over(drag));
                 });
+            }
+            SurfaceEvent::DragEnded => {
+                wire.call(instance, |session| session.drag_heard(crate::DragHeard::Ended));
             }
         }
         Box::pin(std::future::ready(()))
@@ -431,39 +432,6 @@ impl Shared {
                 });
             }
         }
-    }
-}
-
-/// What a drag over the editor carries: a block, or files.
-fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
-    use be_sdk_api::clipboard::{Blocks, StoredFiles};
-    let blocks = drag.items.iter().find_map(|item| item.decode::<Blocks>());
-    let files = drag
-        .items
-        .iter()
-        .find_map(|item| item.decode::<StoredFiles>());
-    match (
-        blocks.and_then(|blocks| blocks.blocks.into_iter().next()),
-        files,
-    ) {
-        (Some(block), _) => Some(crate::host::Dragged::Block(crate::host::BlockDrag {
-            position: drag.pos,
-            block_id: block.id,
-            block_type: block.block_type,
-            dropped: drag.dropped,
-            action: drag.action,
-        })),
-        (None, Some(files)) => Some(crate::host::Dragged::Files(crate::host::FileDrop {
-            position: drag.pos,
-            files: files
-                .files
-                .into_iter()
-                // A file whose part does not decode is no file the host stored.
-                .filter_map(crate::StoredFile::of)
-                .collect(),
-            dropped: drag.dropped,
-        })),
-        (None, None) => None,
     }
 }
 

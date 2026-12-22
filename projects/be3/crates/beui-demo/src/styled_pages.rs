@@ -2,7 +2,6 @@ use super::*;
 use be_lib_motion::SpringMotion;
 use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
-use beui::Pos2;
 use beui::TextAlign;
 use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
 use beui::icons::Glyph;
@@ -4055,8 +4054,6 @@ fn ProjectTree() -> NodeId {
     let comfortable = create_signal(false);
     let names = create_signal(TREE_NODES.map(|(name, _)| name.to_owned()).to_vec());
     let editing = create_signal(None::<usize>);
-    let landing = create_signal(None::<usize>);
-    let tree = ComponentRef::new();
     let name = move |row: usize| names.with(|names| names[row].clone());
     provide_density(create_memo(move || match comfortable.get() {
         true => Density::Comfortable,
@@ -4068,17 +4065,23 @@ fn ProjectTree() -> NodeId {
         (None, Some(row)) => format!("{} selected", name(row)),
         (None, None) => "Nothing selected".to_owned(),
     });
-    let over = move |row: usize, at: Pos2| {
-        let tree: TreeApi<usize> = tree.get();
-        tree.drag_over(Some(at), |drop: &TreeDrop<usize>| {
-            nodes.with(|nodes| moved_tree_row(nodes, row, drop).is_some())
-        })
-        .and_then(|over| over.drop)
-    };
+    // A row lifts its own key, which the tree takes back wherever moving it there changes it.
+    let drops = RowDrops::new(
+        move |row: &usize, drop: &RowDrop<usize>| {
+            nodes.with(|nodes| moved_tree_row(nodes, *row, drop).is_some())
+        },
+        move |row: usize, drop: RowDrop<usize>| {
+            let moved = nodes.with_untracked(|nodes| moved_tree_row(nodes, row, &drop));
+            if let Some(moved) = moved {
+                chosen.set(Some(format!("Moved {}", name(row))));
+                nodes.set(moved);
+            }
+        },
+    );
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Arrow keys walk the tree and Enter selects; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside"
+                "Arrow keys walk the tree and Enter selects; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside; Ctrl+Shift and an arrow, or Move in the palette, move the focused row the same way"
             </Text>
             <LabelledSwitch
                 @test_id="demo.tree.comfortable"
@@ -4087,15 +4090,14 @@ fn ProjectTree() -> NodeId {
             />
             <ListItem length=TREE_HEIGHT>
                 <Tree
-                    api=tree
                     keys
                     item={move |row: usize| nodes.with(|nodes| tree_item(nodes, row, &name(row), &collapsed.get()))}
                     selected
                     editing
-                    reorder=true
+                    drag={|row: usize| Some(beui::drag::Carry::new(row))}
+                    drops={vec![drops.clone()]}
                     ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
                     row_test_id={|row: usize| format!("demo.tree.{row}")}
-                    outline={move |row: usize| (landing.get() == Some(row)).then_some(ColorRole::Accent)}
                     menu={move |row: usize| Some(ItemMenu {
                         items: view! {
                             <MenuItem
@@ -4150,25 +4152,6 @@ fn ProjectTree() -> NodeId {
                                 collapsed.push(row);
                             }
                         });
-                    }}
-                    on_drag_move={move |(row, at): (usize, Pos2)| {
-                        let into = match over(row, at) {
-                            Some(TreeDrop::Into(folder)) => Some(folder),
-                            _ => None,
-                        };
-                        landing.set(into);
-                    }}
-                    on_drop={move |(row, at): (usize, Pos2)| {
-                        landing.set(None);
-                        let moved = over(row, at).and_then(|drop| {
-                            nodes.with_untracked(|nodes| moved_tree_row(nodes, row, &drop))
-                        });
-                        let tree: TreeApi<usize> = tree.get();
-                        tree.drag_end(moved.is_some());
-                        if let Some(moved) = moved {
-                            chosen.set(Some(format!("Moved {}", name(row))));
-                            nodes.set(moved);
-                        }
                     }}
                 >|row: TreeRow<usize>|
                     <Text>{create_memo(move || name(row.key))}</Text>
@@ -4260,7 +4243,7 @@ fn subtree_end(nodes: &[(usize, usize)], at: usize) -> usize {
 fn moved_tree_row(
     nodes: &[(usize, usize)],
     moved: usize,
-    drop: &TreeDrop<usize>,
+    drop: &RowDrop<usize>,
 ) -> Option<Vec<(usize, usize)>> {
     let from = nodes.iter().position(|(id, _)| *id == moved)?;
     let carried = nodes[from..subtree_end(nodes, from)].to_vec();
@@ -4271,11 +4254,11 @@ fn moved_tree_row(
         .collect();
     let find = |id: usize| rest.iter().position(|(shown, _)| *shown == id);
     let (at, depth) = match drop {
-        TreeDrop::Into(folder) => {
+        RowDrop::Into(folder) => {
             let at = find(*folder).filter(|at| has_children(&rest, rest[*at].0))?;
             (subtree_end(&rest, at), rest[at].1 + 1)
         }
-        TreeDrop::Among { parent, after } => {
+        RowDrop::Among { parent, after } => {
             let depth = match parent {
                 Some(parent) => rest[find(*parent)?].1 + 1,
                 None => 0,

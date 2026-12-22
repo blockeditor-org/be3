@@ -93,7 +93,7 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor_state::{
-    ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, Drag, EditorCore, Fit,
+    ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
     PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
 };
 pub use graph::{
@@ -101,11 +101,11 @@ pub use graph::{
     SearchHit, SearchResults, SizesWatch,
 };
 pub use host::{
-    Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, EditorHost, ExportDialogRequest,
-    FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent, OpenRequest, Pasted,
-    PeerMessage, PeerPresence, PerformanceMeasurementGuard, PerformanceReporter, PickerRequest,
-    Pushed, RenameRequest, RevisionPreview, SavedFile, SeededContent, SentToPeers, ShowRequest,
-    ShownPresence, StoredFile, StoredHead, Waker,
+    Artifact, ArtifactState, BlockHistory, BlockMember, DragHeard, EditorHost,
+    ExportDialogRequest, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent,
+    OpenRequest, Pasted, PeerMessage, PeerPresence, PerformanceMeasurementGuard,
+    PerformanceReporter, PickerRequest, Pushed, RenameRequest, RevisionPreview, SavedFile,
+    SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredFile, StoredHead, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget,
