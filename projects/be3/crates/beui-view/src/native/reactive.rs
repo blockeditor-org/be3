@@ -4,7 +4,6 @@ use std::rc::Rc;
 use crate::types::{Direction, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_tree::reactive::*;
 
-use beui_core::document::Document;
 use beui_types::Key;
 use beui_types::Vec2;
 
@@ -18,19 +17,19 @@ pub(crate) use beui_core::current::{
 };
 
 pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
-    with_document(|document| document.copy(clip));
+    with_document(|document| document.requests().copy(clip));
 }
 
 pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
-    with_document(|document| document.share(clip));
+    with_document(|document| document.requests().share(clip));
 }
 
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {
-    with_document(|document| document.watch_share_sheet())
+    with_document(|document| document.requests().watch_share_sheet())
 }
 
 pub(crate) fn request_paste() {
-    with_document(Document::request_paste);
+    with_document(|document| document.requests().request_paste());
 }
 
 pub(crate) fn pixels_per_point() -> ReadSignal<f32> {
@@ -120,7 +119,7 @@ pub(crate) fn on_paste(
         let formats = formats.get();
         *held.formats.borrow_mut() = formats;
     });
-    with_document(|document| document.pastes.listen(Rc::downgrade(&listener)));
+    with_document(|document| document.pastes().listen(Rc::downgrade(&listener)));
     on_cleanup(move || drop(listener));
 }
 
@@ -129,7 +128,7 @@ fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -
     let window = crate::window::use_window().map(|window| window.id);
     with_document(|document| {
         document
-            .keys
+            .keys()
             .listen(at, phase, reveal, Rc::downgrade(&handler), window)
     });
     on_cleanup(move || drop(handler));

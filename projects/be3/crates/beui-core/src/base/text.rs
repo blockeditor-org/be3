@@ -754,19 +754,24 @@ impl TextNode {
             Some(span) => {
                 let content = span.content();
                 (
-                    doc.resolve_color(content.color.unwrap_or(self.color)),
+                    doc.preferences()
+                        .resolve_color(content.color.unwrap_or(self.color)),
                     content.underline.unwrap_or(self.underline),
                     content.strikethrough.unwrap_or(false),
                 )
             }
-            None => (doc.resolve_color(self.color), self.underline, false),
+            None => (
+                doc.preferences().resolve_color(self.color),
+                self.underline,
+                false,
+            ),
         };
         let fill = |areas: Vec<Rect>, background: SpanBackground| {
             for area in areas {
                 painter.rect_filled(
                     area.expand2(background.outset).translate(origin),
                     background.radius,
-                    doc.resolve_color(background.color),
+                    doc.preferences().resolve_color(background.color),
                 );
             }
         };
@@ -813,7 +818,11 @@ impl TextNode {
                     area.center().x - shaped.size().x / 2.0,
                     baseline - shaped.baseline(),
                 );
-                painter.galley(at + origin, shaped.clone(), doc.resolve_color(glyph.color));
+                painter.galley(
+                    at + origin,
+                    shaped.clone(),
+                    doc.preferences().resolve_color(glyph.color),
+                );
             }
         }
         for item in self.parts.nodes() {
@@ -821,7 +830,8 @@ impl TextNode {
                 crate::paint::paint(doc, painter, rects, item);
             }
         }
-        let blinking = doc.motion().animates() && self.carets.iter().any(|caret| caret.blink);
+        let blinking =
+            doc.preferences().motion().animates() && self.carets.iter().any(|caret| caret.blink);
         let elapsed = painter
             .ctx()
             .clock()
@@ -849,16 +859,16 @@ impl TextNode {
                 painter.rotated(shape.center(), angle).rect_filled(
                     shape,
                     corners,
-                    doc.resolve_color(caret.color),
+                    doc.preferences().resolve_color(caret.color),
                 );
                 continue;
             }
-            painter.rect_filled(area, 0.0, doc.resolve_color(caret.color));
+            painter.rect_filled(area, 0.0, doc.preferences().resolve_color(caret.color));
             if caret.flag {
                 painter.rect_filled(
                     Rect::from_min_size(pos2(area.min.x, area.min.y - CARET_FLAG.y), CARET_FLAG),
                     0.0,
-                    doc.resolve_color(caret.color),
+                    doc.preferences().resolve_color(caret.color),
                 );
             }
         }
@@ -869,7 +879,7 @@ impl TextNode {
                 painter.rotated(shape.center(), angle).rect_filled(
                     shape,
                     corners,
-                    doc.resolve_color(*color),
+                    doc.preferences().resolve_color(*color),
                 );
             }
         }
@@ -1149,37 +1159,45 @@ impl Document {
         self.set_text_hang(text, style.hang);
     }
 
-    pub fn set_text_horizontal_align(&mut self, text: NodeOf<TextNode>, horizontal: TextAlign) {
+    pub(crate) fn set_text_horizontal_align(
+        &mut self,
+        text: NodeOf<TextNode>,
+        horizontal: TextAlign,
+    ) {
         if self.arena.get_as::<TextNode>(text).horizontal != horizontal {
             self.arena.get_mut_as::<TextNode>(text).horizontal = horizontal;
         }
     }
 
-    pub fn set_text_vertical_align(&mut self, text: NodeOf<TextNode>, vertical: TextAlign) {
+    pub(crate) fn set_text_vertical_align(&mut self, text: NodeOf<TextNode>, vertical: TextAlign) {
         if self.arena.get_as::<TextNode>(text).vertical != vertical {
             self.arena.get_mut_as::<TextNode>(text).vertical = vertical;
         }
     }
 
-    pub fn set_text_overflow(&mut self, text: NodeOf<TextNode>, overflow: Overflow) {
+    pub(crate) fn set_text_overflow(&mut self, text: NodeOf<TextNode>, overflow: Overflow) {
         if self.arena.get_as::<TextNode>(text).overflow != overflow {
             self.arena.get_mut_as::<TextNode>(text).overflow = overflow;
         }
     }
 
-    pub fn set_text_font(&mut self, text: NodeOf<TextNode>, font: FontId) {
+    pub(crate) fn set_text_font(&mut self, text: NodeOf<TextNode>, font: FontId) {
         if self.arena.get_as::<TextNode>(text).font != font {
             self.arena.get_mut_as::<TextNode>(text).font = font;
         }
     }
 
-    pub fn set_text_line_height(&mut self, text: NodeOf<TextNode>, line_height: Option<f32>) {
+    pub(crate) fn set_text_line_height(
+        &mut self,
+        text: NodeOf<TextNode>,
+        line_height: Option<f32>,
+    ) {
         if self.arena.get_as::<TextNode>(text).line_height != line_height {
             self.arena.get_mut_as::<TextNode>(text).line_height = line_height;
         }
     }
 
-    pub fn set_text_color(&mut self, text: NodeOf<TextNode>, color: impl Into<Color>) {
+    pub(crate) fn set_text_color(&mut self, text: NodeOf<TextNode>, color: impl Into<Color>) {
         let color = color.into();
         if self.arena.get_as::<TextNode>(text).color != color {
             self.arena.paint_mut_as::<TextNode>(text).color = color;
@@ -1225,7 +1243,7 @@ impl Document {
         found
     }
 
-    pub fn set_text_underline(&mut self, text: NodeOf<TextNode>, underline: bool) {
+    pub(crate) fn set_text_underline(&mut self, text: NodeOf<TextNode>, underline: bool) {
         if self.arena.get_as::<TextNode>(text).underline != underline {
             self.arena.paint_mut_as::<TextNode>(text).underline = underline;
         }
@@ -1305,13 +1323,13 @@ impl Element for TextItemNode {
 }
 
 impl Document {
-    pub fn set_text_line_padding(&mut self, text: NodeOf<TextNode>, padding: (f32, f32)) {
+    pub(crate) fn set_text_line_padding(&mut self, text: NodeOf<TextNode>, padding: (f32, f32)) {
         if self.arena.get_as::<TextNode>(text).padding != padding {
             self.arena.get_mut_as::<TextNode>(text).padding = padding;
         }
     }
 
-    pub fn set_text_hang(&mut self, text: NodeOf<TextNode>, hang: usize) {
+    pub(crate) fn set_text_hang(&mut self, text: NodeOf<TextNode>, hang: usize) {
         if self.arena.get_as::<TextNode>(text).hang != hang {
             self.arena.get_mut_as::<TextNode>(text).hang = hang;
         }
@@ -1397,11 +1415,6 @@ impl Document {
         width: f32,
     ) -> Option<Rect> {
         self.text_geometry(text)?.caret_rect(index, width)
-    }
-
-    pub fn text_index_at(&self, text: NodeOf<TextNode>, pos: Pos2) -> Option<usize> {
-        let index = self.text_geometry(text)?.index_at(pos)?;
-        Some(index.min(self.text(text).len()))
     }
 
     pub fn text_layout(&self, text: NodeOf<TextNode>) -> Option<Rc<RichLayout>> {

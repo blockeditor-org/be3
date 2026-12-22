@@ -394,20 +394,21 @@ mutates a `Document` directly. The `base` module is private: re-export what is
 meant for composition from `beui::reactive`, and keep helpers for one unstyled
 control crate-private.
 
-`Document` is being split into a struct per concern (projects/be3/plans/beui_core_split.md),
-each a crate-private field of `Document`:
+`Document` keeps a struct per concern, each a private field of it:
 
-- `DocumentRequests` (`requests.rs`): what it asks of the platform (the clipboard, the
+- `DocumentRequests` (`requests.rs`, `Document::requests`): what it asks of the platform (the clipboard, the
   share sheet, a paste, file dialogs).
 - `NodeTestIds` (`test_ids.rs`): the test ids its nodes carry.
 - `FrameTimers` (`timer.rs`): its timers, those armed and the frame each fires
   in.
 - `DocumentActions` (`actions.rs`, `Document::actions`): the hooks that run requested actions, the
   groups it publishes, and which window hosts which.
-- `DocumentPreferences` (`preferences.rs`): theme, motion, canvas touch and
+- `DocumentPreferences` (`preferences.rs`, `Document::preferences`): theme, motion, canvas touch and
   colour definitions.
-- `DocumentInput` (`document_input.rs`): where the focus is and is going,
+- `DocumentInput` (`document_input.rs`, `Document::input`): where the focus is and is going,
   what the keyboard and the input method hold, and where the pointer last was.
+- `DocumentWindows` (`window/hosted.rs`, `Document::windows`): its windows as
+  its host opens, places and shows them.
 - `NodeComponents` (`component_records.rs`): the records of the components
   that built each node, and the state they leave on it (`api`).
 - `Measurements` (`measurements.rs`): what layout measured of each node
@@ -419,16 +420,23 @@ each a crate-private field of `Document`:
   node (down to a scroll within it), walked once a layout pass, which layout
   never culls.
 
-`Document`'s public methods (`copy`, `pick_file`, `find_test_id`, ...) stay
-the one way in; put new state of such a concern in its struct, not on
-`Document`.
+A concern is reached one way: through the accessor named above
+(`document.requests().copy(clip)`, `document.preferences().motion()`), never
+also through a method of `Document` that forwards to it; the context's are
+reached through `Document::context()`. `Document`'s own public methods are the
+tree, layout and paint, and what walks or marks the tree or makes its layout
+stale (`find_test_id`, `window_of`, `focus_ancestry`), which one concern's
+struct cannot do alone. Put new state of a concern in its struct and new
+methods on it, public only where something outside beui-core calls them.
+`Context` follows the same rule through its handles (`ctx.clock()`,
+`ctx.windows()`).
 
 Views read a document's input on `Document::input()` (focus, keyboard, touch,
 finger taps, modifiers, intercepted keys) and what its host does with its
 windows on `Document::windows()` (whether it opens or places them, fullscreen,
-work areas), listen for keys on `Document::keys`, follow its preferences as
-they change on `Document::preference_state()`, and read its frames'
-measurements on `Document::performance()`; a platform answers the program's clipboard, share
+work areas), listen for keys on `Document::keys()`, follow its preferences as
+they change on `Document::preferences()`, and read its frames' measurements on
+`Document::performance()`; a platform answers the program's clipboard, share
 sheet and file dialogs on `Context::requests()`.
 
 What is `Document`'s own is split by file into child modules of `document`,

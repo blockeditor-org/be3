@@ -17,7 +17,7 @@ pub(crate) fn placed_windows() -> ReadSignal<bool> {
 }
 
 pub(crate) fn window_origin(window: WindowId) -> Option<Pos2> {
-    with_document(|document| document.window_origin(window))
+    with_document(|document| document.context()?.windows().origin(window))
 }
 
 /// Tells the document a window it named will not open again (`Document::forget_window`).

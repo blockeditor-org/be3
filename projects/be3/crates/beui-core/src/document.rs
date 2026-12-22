@@ -19,8 +19,6 @@ use beui_text_layout::Galley;
 use beui_tree::child_list::SlotId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use beui_types::{FileFilter, FilePick};
-use beui_types::{FileSave, SavedFile};
 use beui_types::{FontId, TextLayout};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
@@ -89,13 +87,12 @@ pub struct Document {
     attached: ::beui_reactive::OwnedTrigger,
     /// Bumped each time the layers change (`watch_layers`).
     layers_watched: ::beui_reactive::OwnedSignal<u64>,
-    share_sheet: ::beui_reactive::OwnedSignal<bool>,
     viewport_size: ::beui_reactive::OwnedSignal<Vec2>,
     reattached: Cell<bool>,
     pub(crate) pointer_lockers: RefCell<Vec<NodeOf<crate::base::interactive::InteractiveNode>>>,
     pub(crate) pointer_locked: Cell<bool>,
-    pub keys: crate::keys::KeyListeners,
-    pub pastes: crate::paste::PasteListeners,
+    pub(crate) keys: crate::keys::KeyListeners,
+    pub(crate) pastes: crate::paste::PasteListeners,
     actions: crate::actions::DocumentActions,
     pub(crate) press_claimants: HashSet<NodeId>,
     raised: HashSet<NodeId>,
@@ -268,7 +265,6 @@ impl Document {
             scale: ::beui_reactive::OwnedSignal::new(1.0),
             attached: ::beui_reactive::OwnedTrigger::new(),
             layers_watched: ::beui_reactive::OwnedSignal::new(0),
-            share_sheet: ::beui_reactive::OwnedSignal::new(false),
             viewport_size: ::beui_reactive::OwnedSignal::new(Vec2::ZERO),
             reattached: Cell::new(false),
             pointer_lockers: RefCell::default(),
@@ -285,7 +281,7 @@ impl Document {
             above_embeds: HashMap::default(),
             forward: Default::default(),
             pointers: Default::default(),
-            requests: crate::requests::DocumentRequests::default(),
+            requests: crate::requests::DocumentRequests::new(),
             test_ids: crate::test_ids::NodeTestIds::default(),
             layout_revision: 0,
             paint_revision: 0,
@@ -359,10 +355,6 @@ impl Document {
         self.root
     }
 
-    pub fn appearance(&self) -> Option<&Appearance> {
-        self.appearance.as_ref()
-    }
-
     /// Clears `window` (the main one when `None`) to `color` from now on.
     pub fn set_clear_color(&mut self, window: Option<WindowId>, color: beui_types::Color32) {
         let color = color.into();
@@ -425,26 +417,9 @@ impl Document {
         std::mem::take(&mut self.inspector_requested)
     }
 
-    pub(crate) fn context(&self) -> Option<&Context> {
+    /// The context the document is shown in: none while it is shown nowhere.
+    pub fn context(&self) -> Option<&Context> {
         self.viewport.as_ref().map(|(context, _, _)| context)
-    }
-
-    /// Where `window` lies on the screen, read through the context the document is shown in:
-    /// none while it is shown nowhere or the window has not reported.
-    pub fn window_origin(&self, window: WindowId) -> Option<Pos2> {
-        self.context()?.windows().origin(window)
-    }
-
-    /// Sets the preference layer `source` to `layer` on the context the document is shown in,
-    /// which every document it shows then follows; nothing while it is shown nowhere.
-    pub fn set_preference_layer(
-        &self,
-        source: beui_types::PreferenceSource,
-        layer: beui_types::PreferenceLayer,
-    ) {
-        if let Some(context) = self.context() {
-            context.preferences().set_layer(source, layer);
-        }
     }
 
     /// Asks for a frame once `delay` has passed for a timer started now, armed in `armed`,
@@ -480,11 +455,6 @@ impl Document {
 
     pub fn watch_viewport_size(&self) -> ::beui_reactive::ReadSignal<Vec2> {
         self.viewport_size.read_only()
-    }
-
-    /// Whether the platform has a share sheet for `share`.
-    pub fn watch_share_sheet(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.share_sheet.read_only()
     }
 
     /// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks:
@@ -575,7 +545,7 @@ impl Document {
             .viewport
             .as_ref()
             .is_some_and(|(ctx, _, _)| ctx.requests().has_share_sheet());
-        self.share_sheet.set(share_sheet);
+        self.requests.set_share_sheet(share_sheet);
         let size = self
             .viewport
             .as_ref()
@@ -764,38 +734,31 @@ impl Document {
         &self.windows
     }
 
-    /// The motion the document's preferences ask for now: the common read, as a component that
-    /// starts an animation reads it, so it stays on `Document`; following it as it changes is
-    /// `preference_state().watch_motion()`. A platform reads the motion of the preferences it
-    /// gives every document on `Context::preferences`.
-    pub fn motion(&self) -> beui_types::Motion {
-        self.preferences.motion()
+    /// The document's preferences as they are now (`current`, `motion`, colours as they resolve)
+    /// and as they change (`watch_theme`, `watch_motion`, ...). A component that animates follows
+    /// the motion; one that reads it as it starts something reads it once.
+    pub fn preferences(&self) -> &crate::preferences::DocumentPreferences {
+        &self.preferences
     }
 
-    /// The document's preferences as they change: the layers they resolve from, and what views
-    /// follow (theme, motion, canvas touch). `preferences` is what they resolve to now.
-    pub fn preference_state(&self) -> &crate::preferences::DocumentPreferences {
-        &self.preferences
+    /// What the document asks of its platform: the clipboard, the share sheet, a paste and file
+    /// dialogs, sent at the end of the frame.
+    pub fn requests(&mut self) -> &mut crate::requests::DocumentRequests {
+        &mut self.requests
+    }
+
+    /// Who hears keys, by where they listen.
+    pub fn keys(&self) -> &crate::keys::KeyListeners {
+        &self.keys
+    }
+
+    /// Who hears pastes, by the node they listen at.
+    pub fn pastes(&self) -> &crate::paste::PasteListeners {
+        &self.pastes
     }
 
     pub fn animations(&self) -> Rc<Cell<usize>> {
         Rc::clone(&self.animations)
-    }
-
-    pub fn preferences(&self) -> beui_types::Preferences {
-        self.preferences.preferences()
-    }
-
-    pub fn color_scheme(&self) -> beui_types::ColorScheme {
-        self.preferences.color_scheme()
-    }
-
-    pub fn resolve_color(&self, color: beui_types::Color) -> beui_types::Color32 {
-        self.preferences.resolve_color(color)
-    }
-
-    pub(crate) fn color_definitions(&self) -> std::rc::Rc<beui_types::ColorDefinitions> {
-        self.preferences.colors()
     }
 
     pub fn set_color_definitions(&mut self, colors: beui_types::ColorDefinitions) {
@@ -815,7 +778,7 @@ impl Document {
         });
     }
 
-    pub fn set_accessibility(&mut self, id: NodeId, node: Node, rank: u64) {
+    pub(crate) fn set_accessibility(&mut self, id: NodeId, node: Node, rank: u64) {
         if self
             .accessibility_ranks
             .get(&id)
@@ -855,35 +818,6 @@ impl Document {
     /// The description `set_description` gave `id`.
     pub(crate) fn description(&self, id: NodeId) -> Option<&str> {
         self.descriptions.get(&id).map(String::as_str)
-    }
-
-    pub fn copy(&mut self, clip: be_lib_window_system::clip::Clip) {
-        self.requests.copy(clip);
-    }
-
-    /// Hands `clip` to the platform's share sheet at the end of the frame.
-    pub fn share(&mut self, clip: be_lib_window_system::clip::Clip) {
-        self.requests.share(clip);
-    }
-
-    pub fn request_paste(&mut self) {
-        self.requests.request_paste();
-    }
-
-    pub(crate) fn paste_requested(&self) -> bool {
-        self.requests.paste_requested()
-    }
-
-    pub fn pick_file(&mut self, filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
-        self.requests.pick_file(filter, Box::new(picked));
-    }
-
-    pub fn save_file(&mut self, file: SavedFile, saved: impl FnOnce(FileSave) + 'static) {
-        self.requests.save_file(file, Box::new(saved));
-    }
-
-    fn send_file_dialogs(&mut self, ctx: &Context) {
-        self.requests.send_file_dialogs(ctx);
     }
 
     fn deliver_file_dialogs(&mut self, ctx: &Context) {
@@ -1117,7 +1051,7 @@ impl Document {
     /// build invalidates from marking `node` or its ancestors, which are mid-layout.
     /// Flush the build with `ScopeContext::flush_owned`; writes to signals outside the
     /// subtree wake their effects once the walk ends.
-    pub fn build_within<R>(&mut self, node: NodeId, build: impl FnOnce() -> R) -> R {
+    pub(crate) fn build_within<R>(&mut self, node: NodeId, build: impl FnOnce() -> R) -> R {
         let outer = self.arena.fence(Some(node));
         let built = crate::current::lend(self, build);
         self.arena.fence(outer);
@@ -1629,7 +1563,7 @@ impl Document {
         }
     }
 
-    pub fn enter_space(
+    pub(crate) fn enter_space(
         &mut self,
         host: NodeId,
         slot: u8,
@@ -1683,16 +1617,7 @@ impl Document {
         Some(ctx.painter().layout_text(text, font, layout))
     }
 
-    pub fn rich_layout(
-        &self,
-        pieces: &[beui_types::Piece],
-        options: beui_types::RichOptions,
-    ) -> Option<beui_text_layout::rich::RichLayout> {
-        let (ctx, _, _) = self.viewport.as_ref()?;
-        Some(ctx.painter().rich_layout(pieces, options))
-    }
-
-    pub fn pixel_grid(&self) -> PixelGrid {
+    pub(crate) fn pixel_grid(&self) -> PixelGrid {
         PixelGrid::new(self.pixels_per_point())
     }
 
@@ -1715,7 +1640,7 @@ impl Document {
         measured
     }
 
-    pub fn needs_layout(&self) -> bool {
+    pub(crate) fn needs_layout(&self) -> bool {
         self.layout_revision != self.arena.layout_revision
             || self.root.is_some_and(|root| self.arena.unplaced(root))
     }
@@ -1745,10 +1670,7 @@ impl Default for Document {
 impl Drop for Document {
     fn drop(&mut self) {
         self.actions.detach(self.accessibility_id);
-        drop(std::mem::replace(
-            &mut self.reactive_scope,
-            ::beui_reactive::Scope::detached(),
-        ));
+        self.reactive_scope.dispose();
         ::beui_reactive::forget_zone(self.zone);
     }
 }

@@ -2323,7 +2323,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     fn painted(&self) -> Snapshot {
-        let behind = beui::styled::Theme::of(self.document().preferences().theme).background;
+        let behind =
+            beui::styled::Theme::of(self.document().preferences().current().theme).background;
         let shown = self
             .shown_output()
             .expect("the editor has not drawn its window yet");

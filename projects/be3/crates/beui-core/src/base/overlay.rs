@@ -140,9 +140,18 @@ impl Element for BeakNode {
         let turned = painter
             .with_clip_rect(clip)
             .rotated(centre, std::f32::consts::FRAC_PI_4);
-        turned.rect_filled(square, tip, doc.resolve_color(self.style.fill));
+        turned.rect_filled(
+            square,
+            tip,
+            doc.preferences().resolve_color(self.style.fill),
+        );
         if let Some(outline) = self.style.outline {
-            turned.rect_stroke(square, tip, outline.width, doc.resolve_color(outline.color));
+            turned.rect_stroke(
+                square,
+                tip,
+                outline.width,
+                doc.preferences().resolve_color(outline.color),
+            );
         }
     }
 
@@ -736,7 +745,7 @@ impl Document {
         self.arena.kind_of::<OverlayNode>(node)
     }
 
-    pub fn overlay_window(&self, overlay: NodeOf<OverlayNode>) -> Option<&WindowSpec> {
+    pub(crate) fn overlay_window(&self, overlay: NodeOf<OverlayNode>) -> Option<&WindowSpec> {
         self.arena.get_as::<OverlayNode>(overlay).window.as_ref()
     }
 
@@ -915,7 +924,7 @@ impl Document {
             .is_some_and(|overlay| self.arena.get_as(overlay).open)
     }
 
-    pub fn overlay_scrim(&self, overlay: NodeOf<OverlayNode>) -> NodeId {
+    pub(crate) fn overlay_scrim(&self, overlay: NodeOf<OverlayNode>) -> NodeId {
         self.arena.get_as::<OverlayNode>(overlay).scrim.id()
     }
 

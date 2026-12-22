@@ -293,7 +293,7 @@ Ctrl+V unanswered gets no paste on the web.
 `reactive::share(Clip)` hands a clip to the platform's share sheet, and
 `reactive::use_share_sheet()` says whether there is one: show a Share control
 only while it is true. The native core keeps the clip until the end of the frame
-(`Document::share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
+(`Document::requests().share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
 calls `PlatformHandle::share`, where `has_share_sheet`, read each frame, says
 there is a sheet. Call it from the press: the web shares only within a user
 gesture, which the end of the press's frame still is. The web
