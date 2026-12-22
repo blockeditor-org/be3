@@ -855,8 +855,8 @@ impl Embedding {
                 self.keyed.push(keyed);
                 continue;
             }
-            if self.windows.focused(keyed.window).is_none()
-                && let Some(owner) = keyed.owner
+            if let Some(owner) = keyed.owner
+                && self.windows.keyed_with(keyed.window, owner).is_none()
             {
                 told.extend(self.windows.focus(keyed.window, Some(owner)));
             }
@@ -1312,9 +1312,9 @@ impl Embedding {
     }
 
     /// Moves the keyboard in `window` to the layer `target`, or takes it from every layer there
-    /// (`Windows::focus`): a dialog of the root's own takes it once drawn, and gives it back to
-    /// the layer that had it once it closes. An app whose screen lost or got it hears so; what
-    /// the root's own surfaces hear of it is answered.
+    /// (`Windows::focus`): a layer that captures presses (a dialog, the lock screen) takes it once
+    /// drawn, and holds it from every layer beneath until it goes. An app whose screen lost or got
+    /// it hears so; what the root's own surfaces hear of it is answered.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
         let told = self.windows.focus(window, target);
         self.forward(told).own
@@ -1708,6 +1708,7 @@ impl Embedding {
         self.carry();
         told.extend(self.key_anchored());
         told.extend(self.key_windows());
+        told.extend(self.windows.settle_focus());
         self.follow_interceptor();
         let apps = &self.apps;
         told.extend(self.windows.lock(|layer| {

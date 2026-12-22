@@ -1,12 +1,14 @@
 use std::time::{Duration, Instant};
 
 use be_lib_layers::{LayerId, LayerList};
+use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
 use be_wasm_host::Host;
-use be_wasm_root_api::{FrameDone, FrameRequest};
+use be_wasm_root_api::{Display, FrameDone, FrameRequest, ShownWindow, WindowSize};
 use be_wasm_root_host::{Password, Root};
 
 use crate::MENU_BUTTON;
 
+mod a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard;
 mod a_root_asks_its_host_to_lock_on_super_l;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
 mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
@@ -166,6 +168,63 @@ fn request(time: u64) -> FrameRequest {
         host_popups: Vec::new(),
         displays: Vec::new(),
     }
+}
+
+/// The display right of the host's window's, half its size at two pixels a point.
+fn second() -> Display {
+    Display {
+        placement: "second".to_owned(),
+        x: WINDOW.0,
+        y: 100.0,
+        size: WindowSize {
+            width: 400.0,
+            height: 300.0,
+            pixels_per_point: 2.0,
+        },
+    }
+}
+
+/// Draws a frame for `time` with the host's window on the first display, `further` the others,
+/// `opened` the windows shown on them, and `reports` of them.
+fn frame_on(
+    root: &mut Root,
+    time: &mut u64,
+    further: &[Display],
+    opened: &[(WindowId, WindowSize)],
+    reports: &[WindowReport],
+) -> FrameDone {
+    *time += 1;
+    let first = Display {
+        placement: "first".to_owned(),
+        x: 0.0,
+        y: 0.0,
+        size: window(),
+    };
+    let own = ShownWindow {
+        window: None,
+        size: window(),
+    };
+    let opened = opened.iter().map(|(window, size)| ShownWindow {
+        window: Some(window.raw()),
+        size: size.clone(),
+    });
+    root.frame(
+        FrameRequest {
+            windows: std::iter::once(own).chain(opened).collect(),
+            reports: WindowReport::encode_all(reports),
+            displays: std::iter::once(first)
+                .chain(further.iter().cloned())
+                .collect(),
+            ..request(*time)
+        },
+        Instant::now() + PATIENT,
+    )
+    .expect("the root draws")
+}
+
+/// What the root asked of its windows with a frame.
+fn asked(done: &FrameDone) -> Vec<WindowRequest> {
+    WindowRequest::decode_all(&done.window_requests).expect("the root's window requests decode")
 }
 
 /// What the root painted of each of its own surfaces, by id, asked with a frame for `time`, the
