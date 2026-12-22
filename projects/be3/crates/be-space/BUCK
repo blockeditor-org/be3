@@ -11,5 +11,4 @@ app_module(
     module = "be_space",
 )
 
-# Its constants, which be-host and the tests that run it read natively.
 cargo_library()

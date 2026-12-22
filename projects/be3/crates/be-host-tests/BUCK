@@ -92,6 +92,7 @@ APPS = {
         "//projects/be3/crates/be-wasm-root-testing",
     ],
     "a_text_in_space_takes_the_words_typed_through_its_panel": ["text"],
+    "files_dragged_off_a_panel_in_space_are_no_longer_over_its_window": ["//projects/be3/crates/be-wasm-root-testing"],
     "each_window_of_a_root_in_space_is_a_panel_of_its_own": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_locked_session_leaves_nothing_to_a_root_in_space_that_goes_on_drawing_an_old_picture": ["//projects/be3/crates/be-space-testing"],
     "a_root_that_locks_its_session_leaves_nothing_of_it_to_a_root_in_space": [

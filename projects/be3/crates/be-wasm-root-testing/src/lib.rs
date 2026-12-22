@@ -178,6 +178,10 @@ pub const SECOND_PRESSED: &str = "second-pressed:";
 /// What it says of a window its host closed, or would not open, before the window's id.
 pub const WINDOW_CLOSED: &str = "window-closed:";
 
+/// What it says of files dragged over a window of its own, before `hovered`, `cancelled` or
+/// `dropped`.
+pub const FILES: &str = "files:";
+
 /// The cursor a frame asks for while the pointer is over the child's screen, by its CSS name.
 pub const CHILD_CURSOR: &str = "crosshair";
 
@@ -348,12 +352,15 @@ impl input::exports::Guest for Frames {
         Box::pin(async {})
     }
 
-    /// It carries no files: its child takes no drags.
-    fn drag_files(
-        &self,
-        _window: Option<u64>,
-        _drag: be_wasm_root_api::input::FileDrag,
-    ) -> LocalFuture<()> {
+    /// It says what files dragged over its windows do, and carries them no further: its child
+    /// takes no drags.
+    fn drag_files(&self, _window: Option<u64>, drag: input::FileDrag) -> LocalFuture<()> {
+        let did = match drag {
+            input::FileDrag::Hovered => "hovered",
+            input::FileDrag::Cancelled => "cancelled",
+            input::FileDrag::Dropped(_) => "dropped",
+        };
+        self.say(format!("{FILES}{did}"));
         Box::pin(async {})
     }
 
