@@ -1,4 +1,4 @@
-//! be-host's root guest (be-root, or the module `--root=MODULE` names;
+//! be-host's root guest (be-root:
 //! projects/be3/plans/host_as_platform_adapter.md, The root guest): it runs as the
 //! root (be-wasm-root-host's `Root`) on the window's device, loaded and linked against the app
 //! libraries as an app is (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), with the fonts be-host
@@ -131,19 +131,18 @@ pub(crate) fn headless(
     }
 }
 
-/// Runs the root `app` without a UI on `core` (`host.background`: Android's push receiver):
+/// Runs be-root without a UI on `core` (`host.background`: Android's push receiver):
 /// it starts the block stack's instance, hands it `asks`, and answers how it answered them,
 /// once it answered every one, it stopped, or `PRESSED_PATIENCE` passed, stopping the root.
 /// Between frames it waits for an instance to end a step (the process's bell).
 #[cfg(target_os = "android")]
 pub(crate) fn run_background(
-    app: String,
     core: Platform,
     asks: Vec<be_wasm_root_api::PushAskKind>,
 ) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
     use beui::native::Program;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
+    let mut shell = RootShell::new(BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.background = true;
     for ask in asks {
         shell.ask_push(ask);
@@ -236,7 +235,7 @@ impl Sim {
     }
 }
 
-/// The root a host runs when it names no other: be-root, by its module among the files shipped
+/// The root every host runs: be-root, by its module among the files shipped
 /// with the host (projects/be3/crates/be-root/BUCK).
 pub const BE_ROOT: &str = "be_root.wasm";
 
@@ -245,18 +244,17 @@ pub const BE_ROOT: &str = "be_root.wasm";
 /// the web it is a directory of the origin private file system beside be-host's own files.
 const GRANTED_FILES: &str = "granted";
 
-/// Runs the module `app` as the root in a window opened with `options`, until the window
+/// Runs be-root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error. The stack's instance the root spawns opens
 /// `dev_workspace`, and `opened_link`, the link the host was opened at.
 pub(crate) async fn run(
-    app: String,
     core: Platform,
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     opened_link: Option<String>,
     options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
+    let mut shell = RootShell::new(BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
     shell.opened_links.extend(opened_link);
     #[cfg(not(target_arch = "wasm32"))]
@@ -271,7 +269,8 @@ pub(crate) async fn run(
 /// be-host's root path: the program its window runs (`run`), and a test steps in process
 /// (`crate::testing`).
 pub struct RootShell {
-    /// The root's module, by its path among the files shipped with the host.
+    /// The root's module, by its path among the files shipped with the host: be-root, or the one
+    /// a test names (`crate::testing`).
     app: String,
     /// What runs it under `sim`, in a test.
     #[cfg(not(target_arch = "wasm32"))]

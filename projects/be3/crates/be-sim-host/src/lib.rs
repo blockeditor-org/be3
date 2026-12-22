@@ -260,7 +260,7 @@ impl Drop for Directory {
 }
 
 impl SimHost {
-    /// Starts the module `app` as the root, as be-host's `--root=MODULE` does.
+    /// Starts the module `app` as the root.
     pub fn root(app: &str, setup: Setup) -> Result<Self, String> {
         let seams = Seams::new(&setup)?;
         let granted = seams.directory().join("granted");

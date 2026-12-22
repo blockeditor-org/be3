@@ -77,7 +77,7 @@ fn ask(files: PathBuf, ask: PushAskKind) -> Option<PushAnswer> {
     let platform = crate::host_platform::Platform::open(files)
         .map_err(|error| eprintln!("be-host: the host did not open for a push: {error}"))
         .ok()?;
-    crate::root::run_background(crate::root::BE_ROOT.to_owned(), platform, vec![ask])
+    crate::root::run_background(platform, vec![ask])
         .into_iter()
         .next()
         .map(|(_, answer)| answer)

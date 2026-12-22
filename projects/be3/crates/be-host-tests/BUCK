@@ -14,7 +14,7 @@ cargo_package()
 # builds and reruns only for those. A test not named here stages every app:
 # keep it so for a test whose paintings show every block type, such as the add
 # menu's. An entry that is a package's label stages that package as an app,
-# such as a root a test runs with --root=MODULE, which no host ships.
+# such as a root a test runs, which no host ships.
 APPS = {
     "a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group": ["example-beui-gallery"],
     "a_block_added_from_the_files_is_named_in_its_row": ["text"],

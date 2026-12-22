@@ -407,8 +407,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   answers the texture it presented last, kept from each frame's presents and
   releases, so a surface configured afresh shows its last frame until it is
   presented again. be-host runs a root
-  (`projects/be3/crates/be-host/src/root.rs`), be-root unless `--root=MODULE` names
-  another file shipped with it: the module is loaded as an app's is,
+  (`projects/be3/crates/be-host/src/root.rs`), be-root, a file shipped with it: the module is loaded as an app's is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
   (projects/be3/decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
