@@ -148,6 +148,17 @@ pub(super) fn named(
     })
 }
 
+/// The image the child `child` of `placer`'s app was last told it shows, offered already.
+pub(super) fn shown(placer: u64, child: u64) -> Option<u64> {
+    PICTURES.with_borrow(|pictures| {
+        let shown = pictures.shown.get(&(placer, child))?;
+        pictures
+            .offered
+            .contains_key(&(placer, shown.image))
+            .then_some(shown.image)
+    })
+}
+
 /// A kept thumbnail the host offered to `placer`'s app as `image`, `width` by `height` pixels,
 /// as it answered for it.
 pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {

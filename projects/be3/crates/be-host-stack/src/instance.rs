@@ -1076,12 +1076,6 @@ impl stack::Guest for Stack {
     fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<ThumbnailRead> {
         use crate::thumbnails::{Answered, Asked};
         let block = Uuid::from_bytes(block);
-        // An editor of it open here draws it live: what that shows may be ahead of any picture
-        // kept. (Not content still held: a replica closes some time after its last editor
-        // detaches, as a render's does once its picture is kept.)
-        if crate::editing(block) {
-            return Box::pin(async { ThumbnailRead::Live });
-        }
         let read = answered(&self.0, |reply| {
             crate::thumbnails::request(block, Asked::Read, move |answer| {
                 reply(match answer {
