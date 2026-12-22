@@ -41,11 +41,8 @@ Stacking:
 
 ## Anchors and placement
 
-An overlay is anchored (`OverlayAnchor`) to a node, a point, a rect, a
-`Pinned` rect that follows a node as it moves, or a `Band`: the node pushed out
-to a band's edges on the axis the placement opens along (`layer::banded`), so
-a button's panel in a bar opens just past the whole bar while lining up with
-the button.
+An overlay is anchored (`OverlayAnchor`) to a node, a point, a rect, or a
+`Pinned` rect that follows a node as it moves.
 
 `Placement::Beside { side, align, gap, margin }` is the anchored placement:
 `side` is `AnchorSide::{Above, Below, Left, Right}`, `align` lines it up with
@@ -64,10 +61,9 @@ content in that room, and content can size itself to it before it opens.
 `Placement::Menu`, which menus (`MenuPopup`, context menus) use,
 instead covers its anchor when neither side has room, as low as the window
 allows, and shrinks only when it is taller than the window
-(`layer::resolve_rect`). A menu that must keep clear of what opened it passes
-`placement=Placement::BELOW_START` to its `MenuButton` or `ContextMenu`: a dock
-bar's grip and the desktop bar's own menus (tray, layouts, window chips), which
-must not hide the bar. The HTML core places a `Menu` and a `Beside` from its
+(`layer::resolve_rect`). A `MenuButton` given `bounds`, those of what is around
+its bar, opens `BELOW_START` instead: a dock bar's grip and the desktop bar's own
+menus, which must not hide the bar. The HTML core places a `Menu` and a `Beside` from its
 measured size through `layer::resolve_rect`, as the native core does: CSS
 anchor positioning cannot cover an anchor, and its fallbacks re-align a box
 instead of shifting it and ignore the margin. So an open one there moves only
@@ -337,8 +333,8 @@ A dialog's buttons are data
 `actions` is a list of `DialogAction`s with an `ActionRole`, and the dialog
 places, orders, focuses and binds them (`unstyled::DialogPanel`, painted by
 `styled::DialogBody`). Cancel, Escape, back, the scrim and the close button
-all run the dialog's `on_dismiss`, but a dialog given
-`dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
+all run the dialog's `on_dismiss`, but a `DialogFrame`
+given `dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
 secret it cannot show again (an agent's credentials, a contact link) sets it
 while the secret shows, so a stray press does not lose it. A confirmation
 inside a dialog is an alert of its own opened over it.

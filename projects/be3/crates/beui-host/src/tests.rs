@@ -76,7 +76,6 @@ mod a_click_handler_can_mutate_the_tree_in_the_current_frame;
 mod a_click_outside_an_open_color_input_closes_it_and_lands_on_what_was_clicked;
 mod a_clicked_number_input_selects_its_text_until_enter;
 mod a_closed_overlay_leaves_its_content_out_of_the_tree;
-mod a_closed_sheet_gives_its_space_back;
 mod a_closure_child_receives_the_handle_its_slot_hands_over;
 mod a_collapsed_frame_in_a_list_takes_no_space_or_spacing;
 mod a_collapsed_frame_in_a_wrapping_list_neither_breaks_a_line_nor_spaces_one;
@@ -2263,23 +2262,18 @@ pub(crate) const SHEET_ROW_HEIGHT: f32 = 60.0;
 pub(crate) fn sheet_of_rows(rest: f32, sheet: NodeRef, closed: Signal<usize>) -> Document {
     build_node(move || {
         view! {
-            <List spacing=0.0>
-                <ListItem grow=1.0>
-                    <Frame />
-                </ListItem>
-                <styled::Sheet
-                    @node_ref=&sheet
-                    extent=600.0
-                    rest
-                    on_close={move || closed.update(|closed| *closed += 1)}
-                >
-                    <List @test_id="rows" spacing=0.0>
-                        <ForEach value={indices(SHEET_ROWS)}>|_: usize|
-                            <Frame height=SHEET_ROW_HEIGHT />
-                        </ForEach>
-                    </List>
-                </styled::Sheet>
-            </List>
+            <styled::ModalSheet
+                @node_ref=&sheet
+                open=true
+                rest
+                on_close={move || closed.update(|closed| *closed += 1)}
+            >
+                <List @test_id="rows" spacing=0.0>
+                    <ForEach value={indices(SHEET_ROWS)}>|_: usize|
+                        <Frame height=SHEET_ROW_HEIGHT />
+                    </ForEach>
+                </List>
+            </styled::ModalSheet>
         }
     })
 }
@@ -2295,14 +2289,18 @@ pub(crate) fn banded(harness: &Harness, scroll: NodeId) -> f32 {
 /// How far a sheet is raised: its one scroll's offset, up to its highest stop (the height of
 /// its node).
 pub(crate) fn sheet_raised(harness: &Harness, sheet: NodeId) -> f32 {
-    let top = harness.rect(sheet).height();
-    harness.document().scroll_offset(sheet).min(top)
+    let offset = harness.document().scroll_offset(sheet);
+    offset.min(sheet_top(harness, sheet))
 }
 
 /// How far what a sheet holds has scrolled: its one scroll's offset past its highest stop.
 pub(crate) fn sheet_scrolled(harness: &Harness, sheet: NodeId) -> f32 {
-    let top = harness.rect(sheet).height();
-    (harness.document().scroll_offset(sheet) - top).max(0.0)
+    let offset = harness.document().scroll_offset(sheet);
+    (offset - sheet_top(harness, sheet)).max(0.0)
+}
+
+fn sheet_top(harness: &Harness, sheet: NodeId) -> f32 {
+    harness.rect(sheet).height() * styled::SHEET_STOPS[2]
 }
 
 pub(crate) fn indices(count: usize) -> Vec<usize> {
@@ -2767,7 +2765,7 @@ use crate::LayerLevel;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::{Backdrop, Interactive};
-use crate::styled::Modal;
+use crate::styled::Fullscreen;
 use crate::unstyled::OverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{WindowId, WindowPlacement, WindowRequest};

@@ -1,13 +1,12 @@
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
 use beui_view::reactive::OverlayAnchor;
+use beui_view::types::Dismiss;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
-use beui_view::types::{Dismiss, LayerLevel};
 
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::WindowId;
 
 /// A plain overlay over its whole window, on the `Backdrop` its content places: what is not a
 /// window
@@ -22,8 +21,6 @@ use beui_view::types::WindowId;
 #[component]
 pub fn Modal(
     open: Prop<bool>,
-    #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
-    #[prop(default = None)] shown_in: Prop<Option<WindowId>>,
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
@@ -32,8 +29,6 @@ pub fn Modal(
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             open={open}
             placement=Placement::Fill
-            level={level}
-            shown_in={shown_in}
             policy=LayerPolicy::BlocksAll
             on_dismiss={move |_: Dismiss| on_dismiss.call(())}
             content={content}

@@ -8,7 +8,7 @@ use beui::icons::{
     ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER, ICON_PUZZLE,
     ICON_RADIO_TOWER, ICON_SHIELD_ALERT, ICON_USER_COG, ICON_USER_PLUS, ICON_USERS,
 };
-use beui::{Placement, ScrollPosition, Vec2};
+use beui::{ScrollPosition, Vec2};
 
 /// Where the root's menu is hit, in its surface's pixels: its button at the window's top
 /// right, and the menu it opens while it shows.
@@ -326,8 +326,6 @@ pub(super) fn HostMenu(
         MenuShape::Sheet { done } => view! {
             <MenuPopup
                 items
-                anchor={OverlayAnchor::Point(Pos2::ZERO)}
-                placement=Placement::Fill
                 open={Binding::new(true, move |open: bool| {
                     if !open {
                         done.call(());

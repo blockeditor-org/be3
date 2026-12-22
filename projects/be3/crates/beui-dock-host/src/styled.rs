@@ -26,9 +26,7 @@ use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
-use beui_components_styled::theme::{
-    NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, POINTER_REACH, SHORT_HEIGHT, use_theme,
-};
+use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
 use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::tool_pill::BAND_FILL;
 use beui_components_styled::tooltip::Tooltip;
@@ -158,7 +156,6 @@ pub fn DockHost(
             dialog_sheet={move |handle: DockDialogSheetHandle| view! {
                 <DockDialogSheetFace handle />
             }}
-            dialog_beak=POINTER_REACH
             curves=CURVES
             window_border=CHROME_BORDER
             tab={move |handle: DockTabHandle| view! {

@@ -26,7 +26,6 @@ fn a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring() {
             <CommandPalette
                 open
                 items={PaletteItems::list(items)}
-                score={PaletteItem::fuzzy_score as PaletteScore}
                 id="hits"
                 on_choose={move |key: String| heard.update(|heard| heard.push(key))}
             />

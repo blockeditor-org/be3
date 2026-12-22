@@ -13,7 +13,6 @@ fn removing_a_menus_toolbar_while_it_shows_closes_it_and_opens_no_menu() {
             <ContextMenu
                 api=menu
                 toolbar_at={selected}
-                on_toolbar_close={move || selected.set(None)}
                 items={view! {
                     <MenuItem label="Copy" />
                 }}

@@ -103,7 +103,7 @@ pub use beui_components_unstyled::{GlideApi, GlideHold};
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back};
 pub use beui_components_unstyled::{Modality, Overlay, use_modal};
-pub use beui_components_unstyled::{PaletteItem, PaletteItems, PaletteScore};
+pub use beui_components_unstyled::{PaletteItem, PaletteItems};
 pub use beui_components_unstyled::{
     Parting, PartingGap, PartingItem, ReorderHandle, ReorderItemHandle, ReorderMove,
 };
@@ -128,9 +128,7 @@ pub use command_palette::CommandPalette;
 pub use context_menu::{ContextMenu, MenuFace, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_field::DateTimeField;
-pub use dialog::{
-    DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, DialogMessage, Modal, SHEET_BELOW,
-};
+pub use dialog::{DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, DialogMessage, SHEET_BELOW};
 pub use focus_ring::FocusRing;
 pub use frame::{Border, ColorRole, Frame, Radius};
 pub use fullscreen::Fullscreen;
@@ -154,7 +152,7 @@ pub use segmented_control::SegmentedControl;
 pub use select::Select;
 pub use selectable_text::SelectableText;
 pub use settings::{SettingsLink, SettingsPage, SettingsRow, SettingsSection};
-pub use sheet::{ModalSheet, SHEET_STOPS, Sheet};
+pub use sheet::{ModalSheet, SHEET_STOPS};
 pub use shortcut::Shortcut;
 pub use slider::Slider;
 pub use split_button::SplitButton;

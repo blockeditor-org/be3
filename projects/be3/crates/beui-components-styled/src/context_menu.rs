@@ -1,5 +1,6 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::types::Overflow;
+use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
 use beui_view::types::icons::Glyph;
 
@@ -7,19 +8,17 @@ use crate::border::Separator;
 use crate::button::{ButtonFace, ButtonVariant};
 use crate::list::{Grid, List};
 use crate::row::{RowFace, RowSize, RowTrailing};
-use crate::scroll::ScrollFace;
+use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, MenuItem, MenuMark, MenuRowHandle, MenuRowKind, PopupHandle, ScrollHandle,
-    SheetWhen,
+    ButtonHandle, MenuItem, MenuMark, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Placement;
 use beui_view::types::TextAlign;
 use beui_view::types::Track;
 use beui_view::types::icons::{
@@ -45,52 +44,39 @@ const TILE_SPACING: Space = Space::Xs;
 const TREE_INDENT: Space = Space::Lg;
 const TREE_CHEVRON: Size = Size::Xs;
 
+/// Where a menu lies: one given `bounds` opened from a bar beside them, which it keeps clear of.
+pub(crate) fn menu_placement(bounds: &Prop<Option<Rect>>) -> Placement {
+    match bounds {
+        Prop::Static(None) => Placement::Menu,
+        _ => Placement::BELOW_START,
+    }
+}
+
 #[component]
 pub fn ContextMenu(
     children: NodeId,
     items: Children<MenuItem>,
     #[prop(default = 0.0)] child_grow: Prop<f32>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
-    #[prop(default = Placement::Menu)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    /// Its child is text with a selection: its menu never opens as a sheet, which would cover it.
-    #[prop(default = false)]
-    selection: bool,
-    #[prop(default = None)] toolbar_at: Prop<Option<Rect>>,
-    #[prop(default = true)] opens_on_hold: bool,
-    on_toolbar_close: Callback<()>,
 ) -> NodeId {
-    let sheet = match selection {
-        true => SheetWhen::Never,
-        false => SheetWhen::Touched,
-    };
+    let placement = menu_placement(&bounds);
     view! {
-        <unstyled::ContextMenu
-            items
-            disabled={disabled}
-            open
-            at
-            toolbar_at
-            opens_on_hold
-            on_toolbar_close={on_toolbar_close}
-        >||
+        <unstyled::ContextMenu items disabled={disabled}>||
             <List spacing=Space::None>
                 <ListItem grow={child_grow}>{children}</ListItem>
-                <unstyled::MenuPopup placement bounds sheet>|popup: PopupHandle|
+                <unstyled::MenuPopup placement bounds>|popup: PopupHandle|
                     <MenuFace popup />
                 </unstyled::MenuPopup>
-                <SelectionToolbar />
             </List>
         </unstyled::ContextMenu>
     }
 }
 
-/// `field`, a text's, with the popup and toolbar of the `TextContextMenu` it is placed in,
-/// growing by `grow`.
+/// `field`, a text with a selection, growing by `grow`, with the popup and toolbar of the menu it
+/// is placed in: the menu never opens as a sheet, which would cover the text.
 #[component]
-pub(crate) fn TextMenuParts(field: NodeId, grow: f32) -> NodeId {
+pub(crate) fn TextMenuParts(field: NodeId, grow: Prop<f32>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ListItem grow>{field}</ListItem>
@@ -102,33 +88,35 @@ pub(crate) fn TextMenuParts(field: NodeId, grow: f32) -> NodeId {
     }
 }
 
+/// A menu of its own beside `anchor`, or, without one, filling the window it is the menu of.
 #[component]
 pub fn MenuPopup(
     items: Children<MenuItem>,
-    anchor: Prop<OverlayAnchor>,
+    anchor: Option<Prop<OverlayAnchor>>,
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
-    #[prop(default = Placement::Menu)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = false)] sheet: Prop<bool>,
-    #[prop(default = Size::Menu)] min_width: Size,
     overlay: Option<NodeRef>,
 ) -> NodeId {
     let sheet = create_memo(move || match sheet.get() {
         true => SheetWhen::Always,
         false => SheetWhen::Touched,
     });
+    let placement = match anchor.is_some() {
+        true => Placement::Menu,
+        false => Placement::Fill,
+    };
+    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Point(Pos2::ZERO)));
     view! {
         <unstyled::Menu items open at>||
             <List spacing=Space::None>
                 <unstyled::MenuPopup
                     anchor
-                    placement
-                    bounds
+                    placement={placement}
                     sheet={sheet}
                     overlay
                 >|popup: PopupHandle|
-                    <MenuFace popup min_width />
+                    <MenuFace popup />
                 </unstyled::MenuPopup>
             </List>
         </unstyled::Menu>
@@ -141,7 +129,6 @@ pub fn MenuPopup(
 #[component]
 pub fn MenuRows(
     items: Children<MenuItem>,
-    #[prop(default = Size::Menu)] min_width: Size,
     #[prop(default = false)] active: Prop<bool>,
     on_scroll: Callback<ScrollPosition>,
 ) -> NodeId {
@@ -150,14 +137,14 @@ pub fn MenuRows(
             items
             open={Binding::new(create_memo(move || active.get()), Callback::empty())}
         >||
-            <MenuDropdown min_width on_scroll />
+            <MenuDropdown on_scroll />
         </unstyled::Menu>
     }
 }
 
 /// The face of an `unstyled::MenuPopup`: a panel of the menu's rows, or a sheet of them.
 #[component]
-pub fn MenuFace(popup: PopupHandle, #[prop(default = Size::Menu)] min_width: Size) -> NodeId {
+pub fn MenuFace(popup: PopupHandle) -> NodeId {
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=SHEET_PADDING>||
@@ -174,16 +161,16 @@ pub fn MenuFace(popup: PopupHandle, #[prop(default = Size::Menu)] min_width: Siz
             </AnchoredSheet>
         },
         false => view! {
-            <MenuDropdown min_width on_scroll={Callback::empty()} />
+            <MenuDropdown on_scroll={Callback::empty()} />
         },
     }
 }
 
 /// One level of a menu in its panel, whose submenus open beside their rows.
 #[component]
-fn MenuDropdown(min_width: Size, on_scroll: Callback<ScrollPosition>) -> NodeId {
+fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
     view! {
-        <MenuCard min_width on_scroll>
+        <MenuCard on_scroll>
             <unstyled::MenuPanel>||
                 <List spacing=MENU_ROW_SPACING>
                     <unstyled::MenuBack>|handle: MenuRowHandle|
@@ -191,7 +178,7 @@ fn MenuDropdown(min_width: Size, on_scroll: Callback<ScrollPosition>) -> NodeId 
                     </unstyled::MenuBack>
                     <unstyled::MenuItems
                         sub={BuildFn::new(move || view! {
-                            <MenuDropdown min_width on_scroll />
+                            <MenuDropdown on_scroll />
                         })}
                     >|handle: MenuRowHandle|
                         <MenuRow handle />
@@ -247,8 +234,8 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
         MenuRowKind::Caption => view! {
             <MenuCaptionFace handle padding=PADDING_HORIZONTAL spacing=MENU_PADDING />
         },
-        MenuRowKind::Grid(columns) => view! {
-            <MenuGridFace separated={handle.separated} columns tile_padding=PADDING_VERTICAL />
+        MenuRowKind::Grid => view! {
+            <MenuGridFace separated={handle.separated} tile_padding=PADDING_VERTICAL />
         },
         MenuRowKind::Tile => view! {
             <MenuTileFace handle padding=PADDING_VERTICAL />
@@ -459,14 +446,14 @@ fn MenuCaptionFace(handle: MenuRowHandle, padding: Space, spacing: Space) -> Nod
 }
 
 #[component]
-fn MenuGridFace(separated: Prop<bool>, columns: usize, tile_padding: Space) -> NodeId {
+fn MenuGridFace(separated: Prop<bool>, tile_padding: Space) -> NodeId {
     view! {
         <List spacing=MENU_ROW_SPACING>
             <Show value={separated}>
                 <Separator />
             </Show>
             <Grid
-                columns={vec![Track::Fraction(1.0); columns]}
+                columns={vec![Track::Fraction(1.0); unstyled::GRID_COLUMNS]}
                 column_spacing=MENU_ROW_SPACING
                 row_spacing=MENU_ROW_SPACING
             >
@@ -532,8 +519,8 @@ fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
         MenuRowKind::Caption => view! {
             <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING spacing=SHEET_SEPARATOR_SPACING />
         },
-        MenuRowKind::Grid(columns) => view! {
-            <MenuGridFace separated={handle.separated} columns tile_padding=SHEET_TILE_PADDING />
+        MenuRowKind::Grid => view! {
+            <MenuGridFace separated={handle.separated} tile_padding=SHEET_TILE_PADDING />
         },
         MenuRowKind::Tile => view! {
             <MenuTileFace handle padding=SHEET_TILE_PADDING />
@@ -606,19 +593,16 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
 }
 
 #[component]
-fn MenuCard(min_width: Size, on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
-    let min_width = min_width.px();
+fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <ListItem min=min_width max=MENU_MAX_WIDTH shrink=1.0>
+            <ListItem min={Size::Menu.px()} max=MENU_MAX_WIDTH shrink=1.0>
                 <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Md>
                     <List spacing=Space::None>
                         <ListItem shrink=1.0>
-                            <unstyled::Scroll fit=true on_change={on_scroll}>|scroll: ScrollHandle|
-                                <ScrollFace scroll bar=false>
-                                    <Frame padding=MENU_PADDING>{children}</Frame>
-                                </ScrollFace>
-                            </unstyled::Scroll>
+                            <Scroll fit=true on_change={on_scroll}>
+                                <Frame padding=MENU_PADDING>{children}</Frame>
+                            </Scroll>
                         </ListItem>
                     </List>
                 </Frame>

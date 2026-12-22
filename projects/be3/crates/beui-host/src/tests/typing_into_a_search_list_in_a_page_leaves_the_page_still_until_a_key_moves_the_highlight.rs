@@ -49,10 +49,10 @@ fn typing_into_a_search_list_in_a_page_leaves_the_page_still_until_a_key_moves_t
     );
     assert_eq!(harness.document().scroll_offset(page), 0.0);
 
-    with_installed(harness.document_mut(), |_| query.set("1".to_owned()));
+    with_installed(harness.document_mut(), |_| query.set("item".to_owned()));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    assert_eq!(list.get().highlighted().as_deref(), Some("item01"));
+    assert_eq!(list.get().highlighted().as_deref(), Some("item00"));
     assert_eq!(
         harness.document().scroll_offset(page),
         0.0,
@@ -66,8 +66,8 @@ fn typing_into_a_search_list_in_a_page_leaves_the_page_still_until_a_key_moves_t
     }
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    assert_eq!(list.get().highlighted().as_deref(), Some("item15"));
-    let row = harness.rect(list.get().row(&"item15".to_owned()).unwrap());
+    assert_eq!(list.get().highlighted().as_deref(), Some("item06"));
+    let row = harness.rect(list.get().row(&"item06".to_owned()).unwrap());
     assert!(
         row.top() >= 0.0 && row.bottom() <= 200.0,
         "the row a key moved to sits at {row:?}, outside the page's view"

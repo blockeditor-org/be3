@@ -243,7 +243,6 @@ impl Root {
                         <CommandPalette
                             open
                             items={PaletteItems::list(items)}
-                            score={PaletteItem::fuzzy_score as PaletteScore}
                             query
                             placeholder={placeholder.to_owned()}
                             label={label.to_owned()}

@@ -11,13 +11,12 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
-use beui_view::types::{Pos2, Rect};
+use beui_view::types::Rect;
 
 /// What the parts of one `Popover` share, found through context.
 #[derive(Clone, Copy)]
 struct PopoverRoot {
     open: Binding<bool>,
-    at: Binding<Option<Pos2>>,
     label: Memo<String>,
     disabled: Memo<bool>,
     trigger: NodeRef,
@@ -36,15 +35,13 @@ impl PopoverRoot {
 /// [`PopoverPanel`]. Without a trigger there is no button: the popup hangs from its `anchor`,
 /// something outside the popover, and opens and closes only through `open`.
 ///
-/// Opened `at` a point, the popup lies there instead, on the node it hangs from. `label` names
-/// the trigger and the panel; while `disabled` it is closed.
+/// `label` names the trigger and the panel; while `disabled` it is closed.
 #[component]
 pub fn Popover(
     #[prop(default = ComponentRef::new())] api: ComponentRef<PopoverApi>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let disabled = create_memo(move || disabled.get());
@@ -55,7 +52,6 @@ pub fn Popover(
     });
     let root = PopoverRoot {
         open,
-        at,
         label: create_memo(move || label.get()),
         disabled,
         trigger: NodeRef::new(),
@@ -107,16 +103,14 @@ pub fn PopoverTrigger(
 #[component]
 pub fn PopoverPopup(
     anchor: Option<Prop<OverlayAnchor>>,
-    band: Option<NodeRef>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
-    #[prop(default = 0.0)] beak: Prop<f32>,
+    #[prop(default = false)] beak: Prop<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let PopoverRoot {
         open,
-        at,
         trigger,
         triggered,
         ..
@@ -127,17 +121,9 @@ pub fn PopoverPopup(
         true => Some(trigger),
         false => held.get().node(),
     });
-    let anchor = match band {
-        Some(band) => Prop::dynamic(move || match anchor.get() {
-            OverlayAnchor::Node(node) => OverlayAnchor::Band { node, band },
-            anchor => anchor,
-        }),
-        None => anchor,
-    };
     view! {
         <Anchored
             anchor
-            at
             placement
             bounds
             beak

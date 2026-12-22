@@ -11,7 +11,7 @@ fn item(key: &str, title: &str, detail: &str, terms: &[&str]) -> PaletteItem {
 }
 
 fn ranked(items: &[PaletteItem], query: &str) -> Vec<String> {
-    crate::unstyled::rank(items, query, PaletteItem::fuzzy_score)
+    crate::unstyled::rank(items, query, PaletteItem::score)
         .into_iter()
         .map(|index| items[index].key.clone())
         .collect()

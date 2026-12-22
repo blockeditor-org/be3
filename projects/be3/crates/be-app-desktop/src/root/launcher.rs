@@ -98,14 +98,8 @@ fn run_item(query: &str) -> PaletteItem {
         title: format!("Run \u{201c}{}\u{201d}", query.trim()),
         detail: "Run it as a command".to_owned(),
         glyph: Some(ICON_TERMINAL),
+        ranked: Some(0),
         ..PaletteItem::default()
-    }
-}
-
-fn score(item: &PaletteItem, query: &str) -> Option<u32> {
-    match item.key == RUN {
-        true => Some(0),
-        false => item.fuzzy_score(query),
     }
 }
 
@@ -142,7 +136,6 @@ pub(super) fn ProgramSearch(
         <List spacing=Space::Sm>
             <SearchList
                 items
-                score={score as fn(&PaletteItem, &str) -> Option<u32>}
                 query
                 highlighted={programs.highlighted}
                 columns={move || match searching.get() {

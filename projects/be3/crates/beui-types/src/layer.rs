@@ -637,34 +637,14 @@ pub enum OverlayAnchor {
         node: crate::node::NodeRef,
         rect: Rect,
     },
-    Band {
-        node: crate::node::NodeRef,
-        band: crate::node::NodeRef,
-    },
 }
 
 impl OverlayAnchor {
     pub fn node(&self) -> Option<crate::node::NodeRef> {
         match self {
-            OverlayAnchor::Node(node)
-            | OverlayAnchor::Pinned { node, .. }
-            | OverlayAnchor::Band { node, .. } => Some(*node),
+            OverlayAnchor::Node(node) | OverlayAnchor::Pinned { node, .. } => Some(*node),
             OverlayAnchor::Point(_) | OverlayAnchor::Rect(_) => None,
         }
-    }
-}
-
-/// The anchor a `Band` gives: `node` pushed out to `band`'s edges along the axis `placement`
-/// opens on, so it opens just past the band while lining up with the node.
-pub fn banded(node: Rect, band: Rect, placement: Placement) -> Rect {
-    match placement.side().map(AnchorSide::vertical) {
-        Some(true) => {
-            Rect::from_min_max(pos2(node.min.x, band.min.y), pos2(node.max.x, band.max.y))
-        }
-        Some(false) => {
-            Rect::from_min_max(pos2(band.min.x, node.min.y), pos2(band.max.x, node.max.y))
-        }
-        None => node,
     }
 }
 

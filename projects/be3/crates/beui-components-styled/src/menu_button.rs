@@ -1,7 +1,7 @@
 use beui_view::types::icons::Glyph;
 
 use crate::button::{ButtonFace, ButtonSize, ButtonVariant};
-use crate::context_menu::MenuFace;
+use crate::context_menu::{MenuFace, menu_placement};
 use crate::list::List;
 use crate::tokens::Space;
 use beui_components_unstyled as unstyled;
@@ -9,9 +9,9 @@ use beui_components_unstyled::{MenuItem, PopupHandle, PopupTriggerHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Image;
+use beui_view::types::Rect;
 use beui_view::types::ScrollGesture;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
-use beui_view::types::{Placement, Pos2, Rect};
 
 #[component]
 pub fn MenuButton(
@@ -28,8 +28,6 @@ pub fn MenuButton(
     #[prop(default = false)] secondary_opens: Prop<bool>,
     #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
-    #[prop(default = Placement::Menu)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
     leading: Option<Child>,
     items: Children<MenuItem>,
@@ -40,8 +38,9 @@ pub fn MenuButton(
 ) -> NodeId {
     let image = create_memo(move || image.get());
     let arrow = create_memo(move || arrow.get());
+    let placement = menu_placement(&bounds);
     view! {
-        <unstyled::Menu items open at>||
+        <unstyled::Menu items open>||
             <List spacing=Space::None>
                 <unstyled::MenuTrigger
                     label
