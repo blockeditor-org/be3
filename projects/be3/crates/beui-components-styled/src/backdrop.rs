@@ -9,7 +9,6 @@ pub enum Scrim {
     Soft,
     Dim,
     Strong,
-    Opaque,
 }
 
 impl Scrim {
@@ -18,7 +17,6 @@ impl Scrim {
             Scrim::Soft => ColorRole::ScrimSoft,
             Scrim::Dim => ColorRole::Scrim,
             Scrim::Strong => ColorRole::ScrimStrong,
-            Scrim::Opaque => ColorRole::Background,
         }
     }
 }

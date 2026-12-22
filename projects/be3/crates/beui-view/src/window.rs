@@ -117,11 +117,6 @@ pub fn placed_windows() -> crate::reactive::ReadSignal<bool> {
     crate::core::placed_windows()
 }
 
-/// Whether the document is locked (a `LayerLevel::Lock` layer is open).
-pub fn locked() -> crate::reactive::ReadSignal<bool> {
-    crate::core::window::locked()
-}
-
 /// Clears `window` to `color` from now on, as a `Root` in it would.
 pub fn clear_window(window: WindowId, color: Color32) {
     crate::core::window::clear_window(window, color);

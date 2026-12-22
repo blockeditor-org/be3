@@ -27,7 +27,7 @@ pub(super) fn KeepDisplayDialog(
         Some(remaining.min(Duration::from_secs(1)))
     });
     ticking.start(within.min(Duration::from_secs(1)));
-    let message = create_memo(move || match left.get().as_secs_f64().ceil() as u64 {
+    let countdown = create_memo(move || match left.get().as_secs_f64().ceil() as u64 {
         1 => "Reverting in 1 second.".to_owned(),
         seconds => format!("Reverting in {seconds} seconds."),
     });
@@ -42,7 +42,8 @@ pub(super) fn KeepDisplayDialog(
                 ]}
                 on_dismiss={move || done.call(Closed::Reverted(round))}
             >
-                <DialogMessage text={message} />
+                <DialogMessage text="Otherwise the display goes back to how it was." />
+                <Text>{countdown}</Text>
             </DialogBody>
         </Frame>
     }

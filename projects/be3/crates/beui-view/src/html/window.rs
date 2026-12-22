@@ -17,11 +17,6 @@ pub(crate) fn placed_windows() -> ReadSignal<bool> {
 /// The HTML core opens no window of its own, so it keeps nothing for one.
 pub(crate) fn forget_window(_window: WindowId) {}
 
-/// The HTML core opens no window of its own, so none needs to close while locked.
-pub(crate) fn locked() -> ReadSignal<bool> {
-    create_signal(false).read_only()
-}
-
 pub(crate) fn window_origin(_window: WindowId) -> Option<Pos2> {
     None
 }

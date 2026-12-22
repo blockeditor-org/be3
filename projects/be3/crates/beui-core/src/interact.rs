@@ -184,7 +184,7 @@ fn key_pressed(doc: &mut Document, event: &Event, fate: Fate, tap: bool) -> bool
         doc.reveal_focus();
     }
     if tap && fate != Fate::Taken {
-        let route = route(doc, press.key);
+        let route = route(doc);
         if !route.inhibited {
             let event = event_for(KeyInput::Tap(press.key), &route);
             let _ = answer(outer(doc, &route, KeyPhase::Capture), event);
@@ -202,11 +202,10 @@ impl Fate {
 struct Route {
     target: KeyTarget,
     nodes: Vec<NodeId>,
-    window: bool,
     inhibited: bool,
 }
 
-fn route(doc: &Document, key: Key) -> Route {
+fn route(doc: &Document) -> Route {
     let layers = doc.layers();
     let focused = doc.input.focused.filter(|focused| doc.contains(*focused));
     let program = forward::takes_keys(doc);
@@ -236,7 +235,6 @@ fn route(doc: &Document, key: Key) -> Route {
             program,
         },
         nodes,
-        window: !layers.locked() || key.is_media(),
         inhibited,
     }
 }
@@ -266,11 +264,11 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
         handler: Handler::Own(Rc::new(handler)),
         reveal: true,
     };
-    let listening = |stop: Stop| match route.window && !(stop == Stop::Window && route.inhibited) {
-        true => doc.keys.at(stop, phase, doc.key_window(), &|window| {
+    let listening = |stop: Stop| match stop == Stop::Window && route.inhibited {
+        true => Vec::new(),
+        false => doc.keys.at(stop, phase, doc.key_window(), &|window| {
             doc.host_window_of(window)
         }),
-        false => Vec::new(),
     };
     let mut placed = Vec::new();
     match phase {
@@ -279,7 +277,7 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
             placed.push(own(builtin::grab));
             placed.extend(listening(Stop::Host));
             placed.extend(listening(Stop::Window));
-            if route.window && !route.inhibited {
+            if !route.inhibited {
                 placed.push(own(builtin::cycle));
             }
         }
@@ -384,7 +382,7 @@ fn key_press(doc: &mut Document, press: KeyPress) -> Fate {
     if let Some(fate) = held_key(doc, press) {
         return fate;
     }
-    let route = route(doc, press.key);
+    let route = route(doc);
     let event = event_for(KeyInput::Press(press), &route);
     if let Some(placed) = answer(outer(doc, &route, KeyPhase::Capture), event) {
         hold(doc, press, placed.handler, true);
@@ -440,7 +438,7 @@ fn held_key(doc: &mut Document, press: KeyPress) -> Option<Fate> {
     if press.pressed && !doc.keys.held[at].2 {
         return None;
     }
-    let route = route(doc, press.key);
+    let route = route(doc);
     let handler = match press.pressed {
         true => doc.keys.held[at].1.clone(),
         false => doc.keys.held.remove(at).1,
@@ -527,7 +525,6 @@ fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
 }
 
 fn from_program(doc: &mut Document, input: KeyInput) {
-    let media = matches!(input, KeyInput::Press(press) if press.key.is_media());
     let route = Route {
         target: KeyTarget {
             node: None,
@@ -535,7 +532,6 @@ fn from_program(doc: &mut Document, input: KeyInput) {
             program: true,
         },
         nodes: Vec::new(),
-        window: !doc.layers().locked() || media,
         inhibited: false,
     };
     let event = event_for(input, &route);

@@ -1,4 +1,4 @@
-use crate::registered::Registered;
+use crate::registered::{Placed, Registered};
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -539,7 +539,7 @@ struct Motion {
     /// latches its own).
     latch: Option<WheelLatch>,
     /// The [`ScrollOverscroll`] placed in it.
-    overscroll: Registered<()>,
+    overscroll: Placed,
     /// The offset it last drove the scroll to.
     driven: Cell<f32>,
 }
@@ -1083,7 +1083,7 @@ pub fn Scroll(
         autoscrolling: Cell::default(),
         autoscrolled: Cell::new(now()),
         latch: (!browser).then(WheelLatch::new),
-        overscroll: Registered::new(),
+        overscroll: Placed::new(),
         driven: Cell::new(0.0),
     });
     api.fill(ScrollApi(motion));
@@ -1166,7 +1166,7 @@ pub fn ScrollOverscroll(#[prop(children)] face: Render<OverscrollHandle, NodeId>
         pull,
         ..
     } = ScrollRoot::of("ScrollOverscroll");
-    motion.with(|motion| motion.overscroll.add(()));
+    motion.with(|motion| motion.overscroll.add());
     let bring_back = Callback::new(move |pull: f32| {
         if let Some(motion) = motion.try_value() {
             motion.bring_back(pull);

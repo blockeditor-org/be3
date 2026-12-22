@@ -423,7 +423,7 @@ windows. The code is `beui-core/src/window.rs` and `window/`; the component is
 `beui::unstyled::Window` (`beui-components-unstyled/src/window.rs`), which shows through the base
 `WindowLayer` (an `Overlay` a host may show as a window of its own). The mechanisms it uses are
 beui-view's `window` module: `WindowHandle` and `use_window` (the window something is built in),
-`opens_windows`, `placed_windows`, `locked`, `clear_window`.
+`opens_windows`, `placed_windows`, `clear_window`.
 
 - **Output**: `FrameOutput::windows` holds a `WindowOutput` per window (`WindowId::MAIN` first)
   with its own layers, damage and pixels per point; what happens once per program stays on
@@ -467,10 +467,6 @@ A dialog's window of its own (one with an `anchor`, or that `blocks`):
 - It opens at `WindowLevel::Normal` unless its `level` is above `LayerLevel::Normal`, which
   `Dialog` passes for a dialog about the whole session (the desktop's notices): then
   `WindowLevel::Above`, so programs' windows do not cover it.
-- It closes while the document is locked (`Document::watch_locked`, published as a lock layer
-  opens or closes), since the lock layer of a display's window does not paint over a window of
-  its own, and opens again once unlocked, at a fresh place from its anchor; a dock's windows are
-  left to the host.
 - A `DockDialog` or `Dialog` asks for one (`own_window`) only where a host opens windows
   (`opens_windows()`) and not as a sheet; where it only places them (an app whose region has no
   windows) it stays an overlay, an anchored view.

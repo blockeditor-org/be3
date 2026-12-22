@@ -22,9 +22,8 @@ pub enum LayerPolicy {
     /// live (a modal `DockDialog`).
     BlocksParent,
     /// A press anywhere outside is shut out and asks the layer to close, and nothing
-    /// beneath is hovered (a menu, a dialog). With a scrim, or at `LayerLevel::Lock`, it is
-    /// modal to assistive technology too: what it covers is hidden and an `Embed` beneath
-    /// hears it is inert.
+    /// beneath is hovered (a menu, a dialog). With a scrim it is modal to assistive technology
+    /// too: what it covers is hidden and an `Embed` beneath hears it is inert.
     #[default]
     BlocksAll,
 }

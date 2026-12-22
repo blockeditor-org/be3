@@ -286,7 +286,7 @@ fn Shown(windows: Windows) -> NodeId {
                     <Overlay
                         anchor=OverlayAnchor::Point(Pos2::ZERO)
                         placement=Placement::Fill
-                        level=LayerLevel::Lock
+                        level=LayerLevel::Top
                         open={locked}
                     >
                         <TextInput @test_id={"test.lock"} value="" />

@@ -1,6 +1,6 @@
 use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
-use crate::registered::Registered;
+use crate::registered::Placed;
 use crate::sheet::SheetGone;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -19,7 +19,7 @@ pub(crate) struct MenuRoot {
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.
-    pub(crate) triggered: Registered<()>,
+    pub(crate) triggered: Placed,
     /// Whether the open menu takes the focus.
     pub(crate) focusing: Signal<bool>,
     pub(crate) overlay: NodeRef,
@@ -37,7 +37,7 @@ impl MenuRoot {
             open,
             at,
             anchor: NodeRef::new(),
-            triggered: Registered::new(),
+            triggered: Placed::new(),
             focusing: create_signal(true),
             overlay: NodeRef::new(),
             list: NodeRef::new(),

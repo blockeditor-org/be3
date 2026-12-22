@@ -5,7 +5,7 @@ use beui_view::types::icons::Glyph;
 
 use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use crate::popup_trigger::{PopupTrigger, PopupTriggerHandle};
-use crate::registered::Registered;
+use crate::registered::Placed;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -22,7 +22,7 @@ struct PopoverRoot {
     disabled: Memo<bool>,
     trigger: NodeRef,
     /// Whether a [`PopoverTrigger`] is placed.
-    triggered: Registered<()>,
+    triggered: Placed,
 }
 
 impl PopoverRoot {
@@ -59,7 +59,7 @@ pub fn Popover(
         label: create_memo(move || label.get()),
         disabled,
         trigger: NodeRef::new(),
-        triggered: Registered::new(),
+        triggered: Placed::new(),
     };
     api.fill(PopoverApi(root));
     provide_context(root);
@@ -81,7 +81,7 @@ pub fn PopoverTrigger(
         triggered,
         ..
     } = PopoverRoot::of("PopoverTrigger");
-    triggered.add(());
+    triggered.add();
     view! {
         <PopupTrigger
             @node_ref=&trigger

@@ -13,8 +13,8 @@ pub enum InertBelow {
     /// assistive technology skips it; everything else stays live (a modal `DockDialog`).
     Owner,
     /// Everything beneath it: presses outside are shut out and nothing beneath is hovered (a
-    /// menu, a dialog). With a scrim, or at `LayerLevel::Lock`, it is modal to assistive
-    /// technology too: what it covers is hidden and an `Embed` beneath hears it is inert.
+    /// menu, a dialog). With a scrim it is modal to assistive technology too: what it covers
+    /// is hidden and an `Embed` beneath hears it is inert.
     #[default]
     Everything,
 }
@@ -45,8 +45,6 @@ pub enum LayerLevel {
     /// Over every window and dialog (a drag preview, toasts, so a toast stays pressable
     /// while a dialog is open).
     Top,
-    /// The lock screen.
-    Lock,
 }
 
 impl LayerLevel {

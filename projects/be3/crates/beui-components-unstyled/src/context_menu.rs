@@ -9,7 +9,7 @@ use crate as unstyled;
 use crate::button::ButtonHandle;
 use crate::menu::MenuItem;
 use crate::menu_popup::MenuRoot;
-use crate::registered::Registered;
+use crate::registered::Placed;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -18,14 +18,14 @@ use beui_view::reactive::*;
 use beui_view::types::Placement;
 use beui_view::types::PointerPress;
 use beui_view::types::{Key, KeyPhase};
-use beui_view::types::{Pos2, Rect, pos2};
+use beui_view::types::{Pos2, Rect};
 
 /// What the toolbar parts of one `ContextMenu` share, found through context.
 #[derive(Clone, Copy)]
 struct ToolbarRoot {
     at: Memo<Option<Rect>>,
     /// Whether a [`MenuToolbar`] is placed.
-    placed: Registered<()>,
+    placed: Placed,
     shown: Memo<bool>,
     toolbar: NodeRef,
     /// The face of the toolbar, whose presses are its own.
@@ -47,8 +47,8 @@ impl ToolbarRoot {
 /// beneath) and then `open`; an owner opens it the same way. Among what it builds is a
 /// `MenuPopup`, whose keys are its `MenuPanel`'s.
 ///
-/// `toolbar_at` asks for a toolbar over what is selected there, a [`MenuToolbar`]; where none is
-/// placed it opens the menu itself.
+/// `toolbar_at` asks for a toolbar over what is selected there, a [`MenuToolbar`] among what it
+/// builds, and `on_toolbar_close` takes that back.
 #[component]
 pub fn ContextMenu(
     #[prop(default = ComponentRef::new())] api: ComponentRef<ContextMenuApi>,
@@ -94,7 +94,7 @@ pub fn ContextMenu(
             true
         },
     );
-    let placed = Registered::new();
+    let placed = Placed::new();
     let toolbar_at = create_memo(move || toolbar_at.get());
     let shown = create_memo(move || {
         placed.any() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
@@ -131,11 +131,8 @@ pub fn ContextMenu(
     });
     let content = content.call();
     create_effect(move || {
-        if placed.any() {
-            return;
-        }
-        if let Some(rect) = toolbar_at.get() {
-            toolbar.on_more.call(pos2(rect.center().x, rect.bottom()));
+        if !placed.any() && toolbar_at.with(Option::is_some) {
+            on_toolbar_close.call(());
         }
     });
     view! {
@@ -176,7 +173,7 @@ pub fn MenuToolbar(#[prop(children)] face: BuildFn<NodeId>) -> DynamicSegment<Li
         on_close,
         ..
     } = ToolbarRoot::of("MenuToolbar");
-    placed.add(());
+    placed.add();
     let anchor = create_memo(move || OverlayAnchor::Rect(at.get().unwrap_or(Rect::NOTHING)));
     view! {
         <Show value={shown}>

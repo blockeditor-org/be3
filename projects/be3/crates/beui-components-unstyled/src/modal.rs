@@ -12,7 +12,7 @@ use beui_view::types::WindowId;
 /// A plain overlay over its whole window, on the `Backdrop` its content places: what is not a
 /// window
 /// (projects/be3/decisions/a_dialog_is_a_window_of_its_owner_not_of_the_dock.md) and must
-/// never move or be covered, as be-host's lock screen, and `Fullscreen`.
+/// never move or be covered, as `Fullscreen`.
 ///
 /// Escape, back and a press on the scrim reach `on_dismiss` at once, but the
 /// modal only leaves when its owner writes `open` false, so an owner that asks

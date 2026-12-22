@@ -14,12 +14,11 @@ fn opened(harness: &mut Harness) -> Vec<(WindowId, WindowLevel)> {
 }
 
 #[test]
-fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow_and_closes_while_locked() {
+fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow() {
     let _root = crate::reactive::RootScope::new();
     let open = create_signal(false);
     let narrow = create_signal(false);
     let session = create_signal(false);
-    let locked = create_signal(false);
     let level = create_memo(move || match session.get() {
         true => LayerLevel::Raised,
         false => LayerLevel::Normal,
@@ -36,9 +35,6 @@ fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow_and_closes_while_l
                 >||
                     <Text color=Color32::WHITE>"Body"</Text>
                 </DialogFrame>
-                <Modal open={locked} scrim=Scrim::Opaque level=LayerLevel::Lock>||
-                    <Frame />
-                </Modal>
             </List>
         }
     });
@@ -53,18 +49,6 @@ fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow_and_closes_while_l
         matches!(windows[..], [(_, WindowLevel::Normal)]),
         "where windows are hosted it is a window of its own, at the normal level: {windows:?}"
     );
-    let (window, _) = windows[0];
-
-    locked.set(true);
-    harness.frame(Vec::new());
-    harness.frame(Vec::new());
-    assert!(
-        harness
-            .take_window_requests()
-            .contains(&WindowRequest::Close(window)),
-        "the lock layer does not paint over it, so its window closes while locked"
-    );
-    locked.set(false);
     open.set(false);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
