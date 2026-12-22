@@ -1,10 +1,13 @@
 //! How a command that runs until it is stopped (`be sync --watch`, `be TARGET terminal-host`,
-//! `be BLOCK host`) hears that it is: Ctrl-C, or SIGTERM, which a service manager stops it with.
+//! `be BLOCK host`) hears that it is: Ctrl-C, SIGTERM, which a service manager stops it with, or
+//! SIGHUP, which a terminal that closes sends.
 
 /// The signals heard, from when it is made: until then each ends the process.
 struct Signals {
     #[cfg(unix)]
     terminated: tokio::signal::unix::Signal,
+    #[cfg(unix)]
+    hung_up: tokio::signal::unix::Signal,
 }
 
 impl Signals {
@@ -12,6 +15,8 @@ impl Signals {
         Ok(Self {
             #[cfg(unix)]
             terminated: tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?,
+            #[cfg(unix)]
+            hung_up: tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?,
         })
     }
 
@@ -21,6 +26,7 @@ impl Signals {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => 130,
             _ = self.terminated.recv() => 143,
+            _ = self.hung_up.recv() => 129,
         }
         #[cfg(not(unix))]
         {

@@ -100,6 +100,8 @@ struct Root {
     hosts: Rc<Cell<Option<[u8; 16]>>>,
     hosting_said: Rc<RefCell<Option<TaskSaid>>>,
     ending: Rc<Cell<bool>>,
+    /// With no UI, why a block stack it had stopped before its task ended.
+    stack_stopped: Rc<RefCell<Option<String>>>,
     /// What its host holds of each of its windows, so each frame sends what changed.
     sent: Rc<RefCell<HashMap<Option<u64>, SentOfWindow>>>,
     /// The layer list of its last frame, which a frame sends only when it changed
@@ -487,6 +489,7 @@ impl Root {
             hosts: Rc::default(),
             hosting_said: Rc::default(),
             ending: Rc::default(),
+            stack_stopped: Rc::default(),
             sent: Rc::default(),
             sent_layers: Rc::default(),
             displays: Rc::default(),
@@ -907,6 +910,9 @@ impl Root {
             if self.ending.get() {
                 return;
             }
+            if background {
+                self.stack_stopped.borrow_mut().get_or_insert(why.clone());
+            }
             if !be_sdk_root::stack::respawns(started, be_sdk_root::next_frame().await) {
                 self.fail_stack(
                     "The block stack stopped as it started",
@@ -916,7 +922,8 @@ impl Root {
             }
             match background {
                 true => say_task(TaskSaid::Told(format!(
-                    "The block stack stopped and is started again: {why}"
+                    "The block stack stopped, so the last changes may be lost, and is started \
+                     again: {why}"
                 ))),
                 false => self.toast_stopped("The block stack", &why),
             }
@@ -941,8 +948,20 @@ impl Root {
         }
         self.ending.set(true);
         let hosted = self.hosts.take();
+        // What it made before a stack stopped on it stays in doubt, however the next one ends.
+        let stopped = self
+            .stack_stopped
+            .take()
+            .map(|why| format!("changes made before the block stack stopped may be lost: {why}"));
+        let ended = |ended: Result<(), String>| {
+            let why: Vec<String> = stopped.into_iter().chain(ended.err()).collect();
+            say_task(TaskSaid::Ended(match why.is_empty() {
+                true => Ok(()),
+                false => Err(why.join("; ")),
+            }));
+        };
         let Some(stack) = be_sdk_root::stack::reach() else {
-            say_task(TaskSaid::Ended(Ok(())));
+            ended(Ok(()));
             return;
         };
         be_sdk_root::headless::shut_down().await;
@@ -950,7 +969,7 @@ impl Root {
             // A stack that stopped says so as it is asked to stop.
             let _ = stack.ask_core(CoreCommand::StopHosting(block)).await;
         }
-        let ended = match stack.stop().await {
+        ended(match stack.stop().await {
             Ok(left) => {
                 if left.unsent {
                     say_task(TaskSaid::Told(
@@ -968,8 +987,7 @@ impl Root {
             Err(why) => Err(format!(
                 "the last changes may be lost, as the block stack stopped: {why}"
             )),
-        };
-        say_task(TaskSaid::Ended(ended));
+        });
     }
 
     /// Has `stack` host the block of `task`, a `HostTask` encoded, as its host has the root do
