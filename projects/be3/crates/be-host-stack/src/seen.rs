@@ -418,6 +418,10 @@ pub struct Seen, delta SeenDelta {
 }
 }
 
+/// How much news of a block's host channel waits for its app to take it: one that falls this far
+/// behind loses a channel, which it hears, rather than an event.
+const EVENTS_KEPT: usize = 4096;
+
 /// News of hosted blocks' channels the worker queued, each numbered so the page can say which
 /// it took (`Edit::TookMemberNews`, `Edit::TookChannelNews`). Kept by block and number, so
 /// queuing and taking one costs a logarithm, and an update to the page carries only the news
@@ -453,6 +457,12 @@ impl<T: Clone> NewsQueue<T> {
     /// How many news `block` has queued.
     pub fn len(&self, block: Uuid) -> usize {
         self.held.get(&block).copied().unwrap_or_default()
+    }
+
+    /// Whether `block` has `EVENTS_KEPT` news queued, so no more is said to its app until it took
+    /// them.
+    pub(crate) fn full(&self, block: Uuid) -> bool {
+        self.len(block) >= EVENTS_KEPT
     }
 
     /// `block`'s news, oldest first, with the number of the last.
