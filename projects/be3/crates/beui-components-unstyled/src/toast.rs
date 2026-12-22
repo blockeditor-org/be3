@@ -128,8 +128,6 @@ pub fn Toasts(
     toasts: Prop<Vec<Toast>>,
     #[prop(default = Some(TOAST_DURATION))] duration: Prop<Option<Duration>>,
     edge: Prop<Edge>,
-    /// How far a toast moves to be off the stack.
-    travel: Prop<f32>,
     #[prop(default = String::from("Notifications"))] label: Prop<String>,
     #[prop(default = TOAST_LIMIT)] limit: Prop<usize>,
     on_dismiss: Callback<u64>,
@@ -168,7 +166,6 @@ pub fn Toasts(
         Edge::TopStart | Edge::BottomStart => -1.0,
         Edge::Top | Edge::TopEnd | Edge::Bottom | Edge::BottomEnd => 1.0,
     });
-    let travel = create_memo(move || travel.get());
     provide_context(Stack {
         toasts,
         shown,
@@ -177,7 +174,6 @@ pub fn Toasts(
         swipe: Swipe {
             settle: use_settle(),
             side,
-            travel,
         },
         label,
         on_dismiss,
@@ -245,8 +241,6 @@ struct Swipe {
     settle: Settle,
     /// The side a toast comes in from and is sent off to: 1 the right, -1 the left.
     side: Memo<f32>,
-    /// How far a toast moves to be off its stack.
-    travel: Memo<f32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -282,6 +276,8 @@ struct Grip {
 struct Motion {
     swipe: Swipe,
     offset: Signal<f32>,
+    /// Its laid out width, how far it moves to be off its stack: 0 until it is laid out.
+    width: Signal<f32>,
     held: RefCell<Held>,
     animation: Cell<Option<Animation>>,
     gone: Signal<bool>,
@@ -289,14 +285,25 @@ struct Motion {
 }
 
 impl Motion {
-    fn travel(&self) -> f32 {
-        self.swipe.travel.get_untracked().max(1.0)
+    /// Hears its laid out width: the first puts it off its stack, to come in from there.
+    fn laid_out(&self, width: f32) {
+        let was = self.width.get_untracked();
+        if width <= 0.0 || width == was {
+            return;
+        }
+        self.width.set(width);
+        if was == 0.0 {
+            self.offset.set(self.swipe.side.get_untracked() * width);
+            if let Some(animation) = self.animation.get() {
+                animation.start();
+            }
+        }
     }
 
     fn target(&self, heading: Heading) -> f32 {
         match heading {
             Heading::Rest => 0.0,
-            Heading::Off(side) => side * self.travel(),
+            Heading::Off(side) => side * self.width.get_untracked(),
         }
     }
 
@@ -356,7 +363,7 @@ impl Motion {
     /// One dismissed while held goes whatever way it is let go.
     fn release(&self, velocity: f32) {
         let offset = self.offset.get_untracked();
-        let width = self.swipe.travel.get_untracked();
+        let width = self.width.get_untracked();
         let away = match offset == 0.0 {
             true => velocity.signum(),
             false => offset.signum(),
@@ -456,7 +463,7 @@ impl Motion {
         self.held.borrow_mut().motion = motion;
         let offset = target + motion.displacement;
         let off = match heading {
-            Heading::Off(side) => offset * side >= self.travel(),
+            Heading::Off(side) => offset * side >= self.width.get_untracked(),
             Heading::Rest => false,
         };
         if off || !moving {
@@ -511,11 +518,13 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
             on_dismiss.call(id);
         }
     });
-    let offset = create_signal(swipe.side.get_untracked() * swipe.travel.get_untracked());
+    let offset = create_signal(0.0_f32);
+    let width = create_signal(0.0_f32);
     let gone = create_signal(false);
     let motion = store(Motion {
         swipe,
         offset,
+        width,
         held: RefCell::new(Held {
             heading: Heading::Rest,
             motion: SpringMotion::default(),
@@ -533,7 +542,6 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
         move || motion.value().finish(),
     );
     motion.with(|motion| motion.animation.set(Some(animation)));
-    animation.start();
     let expiry = create_timer(move || {
         motion.value().dismiss();
         None
@@ -572,8 +580,11 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
     };
     let translate = create_memo(move || vec2(offset.get(), 0.0));
     let opacity = create_memo(move || {
-        let travel = swipe.travel.get().max(1.0);
-        1.0 - (offset.get().abs() / travel).clamp(0.0, 1.0)
+        let width = width.get();
+        match width > 0.0 {
+            true => 1.0 - (offset.get().abs() / width).clamp(0.0, 1.0),
+            false => 0.0,
+        }
     });
     let press = crate::Press::new()
         .on_press(move |press: PointerPress| motion.value().press(press))
@@ -592,17 +603,24 @@ pub fn ToastItem(toast: Toast, #[prop(children)] face: Render<ToastHandle, NodeI
                 })
                 .on_cancel(move || motion.value().let_go(true)),
         );
+    let item = view! {
+        <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
+            press_focus=false
+            children={Some(view! {
+                <Frame translate={translate} opacity={opacity}>{face.call(handle)}</Frame>
+            })}
+        />
+    };
+    let measured = measure(item);
+    create_effect(move || {
+        if let Some(measured) = measured.get() {
+            untrack(|| motion.value().laid_out(measured.size.x));
+        }
+    });
     view! {
-        <Frame collapsed={gone}>
-            <Interactive
-                presses={gesture.presses()}
-                on_pointer={gesture.on_pointer()}
-                press_focus=false
-                children={Some(view! {
-                    <Frame translate={translate} opacity={opacity}>{face.call(handle)}</Frame>
-                })}
-            />
-        </Frame>
+        <Frame collapsed={gone}>{item}</Frame>
     }
 }
 

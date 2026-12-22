@@ -95,11 +95,6 @@ impl RowCaret {
 pub enum TextInline {
     Marker(TextMarker),
     Widget(WidgetHandle),
-    /// Who wrote the text after it and where in their writing, while that is shown.
-    Run {
-        label: Memo<String>,
-        author: Memo<u64>,
-    },
 }
 
 #[derive(Clone, Copy)]

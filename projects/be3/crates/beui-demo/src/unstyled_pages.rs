@@ -2163,7 +2163,6 @@ fn DeleteAlert() -> NodeId {
             <unstyled::Dialog
                 open={open}
                 kind=DialogKind::Alert
-                sheet_below=480.0
                 on_dismiss={move || open.set(false)}
                 body={move || view! {
                     <AlertPanel

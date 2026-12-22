@@ -593,9 +593,7 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
                 inputs.columns = Some(columns);
             }
             let key = row_key(&inputs, start, end, newline);
-            if let Some(key) = &key
-                && let Some(row) = held.row_cache.borrow_mut().find(&env, key)
-            {
+            if let Some(row) = held.row_cache.borrow_mut().find(&env, &key) {
                 return match row.line == line && row.start == start {
                     true => row,
                     false => Rc::new(row.moved(line, start)),
@@ -603,9 +601,7 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
             }
             cx.state.count_row_built();
             let row = Rc::new(build_row(&inputs, line, start, end, newline));
-            if let Some(key) = key {
-                held.row_cache.borrow_mut().remember(key, Rc::clone(&row));
-            }
+            held.row_cache.borrow_mut().remember(key, Rc::clone(&row));
             row
         })
     })
@@ -739,7 +735,6 @@ enum InlineKind {
     Marker(MarkerPiece),
     Quote,
     Widget,
-    Run,
     Void,
 }
 
@@ -763,7 +758,6 @@ impl InlineKind {
             Inline::Marker(ListMarker::Check(_)) => Self::Marker(MarkerPiece::Check),
             Inline::Quote => Self::Quote,
             Inline::Widget(_) => Self::Widget,
-            Inline::Run(_) => Self::Run,
             Inline::Void => Self::Void,
         }
     }
@@ -943,13 +937,6 @@ fn InlineView(
         InlineKind::Widget => view! {
             <WidgetItem cx item={shown} face />
         },
-        InlineKind::Run => face.call(TextInline::Run {
-            label: label_of(shown),
-            author: create_memo(move || match shown.get().map(|item| item.inline) {
-                Some(Inline::Run(author)) => author,
-                _ => 0,
-            }),
-        }),
     }
 }
 
