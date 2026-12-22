@@ -5,7 +5,6 @@ use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
 use be_block_store::Hash;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     AccessList, AccountId, AccountName, AccountStorage, Below, BlockId, BlockMute, BlockSummary,
@@ -21,7 +20,7 @@ use crate::{
 
 /// A browser sign-in's step, made as a one-shot call (`POST .../call`) alone; a signed-in
 /// connection is refused it.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum DeviceLoginStep {
     /// Starts one.
@@ -32,7 +31,7 @@ pub enum DeviceLoginStep {
     Poll { code: String, secret: String },
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum DeviceLoginAnswer {
     Begun(BrowserLogin),
@@ -40,7 +39,7 @@ pub enum DeviceLoginAnswer {
 }
 
 /// What a read asks for, and what it follows with `follow`.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Query {
     /// The summaries of the first of `blocks` (at most `be_block_protocol::MAX_SUMMARIES_ASKED`),
@@ -216,9 +215,7 @@ pub enum Query {
 }
 
 /// The entry a caller holds an access log up to: its place, root 0, and its hash.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct HeldEntry {
     pub place: u64,
@@ -230,7 +227,7 @@ pub struct HeldEntry {
 
 /// An access log as served: its entries from place `from`, which is one past the held entry when
 /// only those after it are sent, else 0.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct AccessLogPage {
     pub from: u64,
@@ -243,7 +240,7 @@ pub struct AccessLogPage {
 /// keeps the changes after (it keeps a block's last few hundred), or one of another server, of the
 /// database before a restore, or of the block before it was forgotten and made again, is answered
 /// whole. `head` is the block's head as read, which every entry's `head` marks.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct HistoryPage {
     pub cursor: Vec<u8>,
@@ -253,9 +250,7 @@ pub struct HistoryPage {
     pub head: Option<CommitId>,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct LogRedactionsQuery {
     pub block: BlockId,
@@ -264,7 +259,7 @@ pub struct LogRedactionsQuery {
 
 /// A log's redactions after the count asked: how many there are now, and the places of those after
 /// it, in the order they were.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct LogRedactions {
     pub block: BlockId,
@@ -273,7 +268,7 @@ pub struct LogRedactions {
 }
 
 /// A read's answer: the case its query asks for.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Page {
     Summaries(Vec<Option<BlockSummary>>),
@@ -308,7 +303,7 @@ pub enum Page {
     Session(JoinedSession),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JoinedSession {
     /// This connection, as the session's participants name it.
@@ -332,9 +327,7 @@ pub struct JoinedSession {
 }
 
 /// What a connection follows: a read with `follow` starts it, and `unfollow` stops it.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Topic {
     Tree(BlockId),
@@ -354,7 +347,7 @@ pub enum Topic {
 
 /// One change a `write` makes. A write's ops apply in order, in one transaction: one refused
 /// refuses the write, and none of it is kept.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Op {
     /// Makes a block. Its data key `key` is a key row the same write stores
@@ -602,7 +595,7 @@ pub enum Op {
 }
 
 /// The commit a publish moves the head to.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct NewCommit {
     pub id: CommitId,
@@ -618,7 +611,7 @@ pub struct NewCommit {
 }
 
 /// A signed record for an access log, by the kind of log entry it is.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum LogRecord {
     /// Sets `account`'s access to `block`. `signed` is the signed grant (be_block_keys::Grant)
@@ -667,7 +660,7 @@ pub enum LogRecord {
 }
 
 /// Keys stored in the organization, by what storing them means.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum PutKeys {
     /// Stores rows, and tells `keys` to every other connection of an account a key in them is
@@ -683,7 +676,7 @@ pub enum PutKeys {
     Reseal(Vec<SealedKey>),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct RecoveryKeyPart {
     pub public: PublicKey,
@@ -692,7 +685,7 @@ pub struct RecoveryKeyPart {
     pub retirements: Vec<Retirement>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum PushEndpointChange {
     /// Registers the endpoint, replacing one with the same address.
@@ -702,7 +695,7 @@ pub enum PushEndpointChange {
 }
 
 /// What an op made, in the order of a write's ops.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Done {
     /// The op answers nothing.
@@ -720,7 +713,7 @@ pub enum Done {
 }
 
 /// Why a write was refused: the index of the op refused, and why. None of the write is kept.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct WriteError {
     pub index: u32,
@@ -728,7 +721,7 @@ pub struct WriteError {
 }
 
 /// Where a send goes. A send is answered once it was handed on.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Target {
     /// To a block's live session, which the connection is in.
@@ -755,9 +748,7 @@ pub enum Target {
     },
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum SessionSend {
     /// Hands the order a submission, the payload: the server numbers it, keeps it in the block's
@@ -780,9 +771,7 @@ pub enum SessionSend {
     Host(Option<ClientId>),
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Submission {
     pub origin: u64,
@@ -792,7 +781,7 @@ pub struct Submission {
 }
 
 /// What `events` tells.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Event {
     /// A tree the connection follows advanced: its changes up to `sequence` are there to read with
@@ -823,9 +812,7 @@ pub enum Event {
     Redacted(Redacted),
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Redacted {
     pub organization: OrganizationId,
@@ -837,7 +824,7 @@ pub struct Redacted {
 /// to `head`, and `consistency` shows `head` extends the head of size `previous`. A follower that
 /// holds that head takes them as they are; one that holds an older one reads what it missed with
 /// `Query::BlockLog`.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Appended {
     pub organization: OrganizationId,

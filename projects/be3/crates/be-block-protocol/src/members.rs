@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, BlockId, OrganizationRole};
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct Member {
     pub account: AccountId,
@@ -19,7 +19,7 @@ pub struct Member {
     pub contact: bool,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Agent {
     pub account: AccountId,
@@ -28,7 +28,7 @@ pub struct Agent {
 }
 
 /// An agent just made, with the token it signs in with.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct CreatedAgent {
     pub agent: Agent,
@@ -37,7 +37,7 @@ pub struct CreatedAgent {
 
 /// A block's agent's block, and the grant of Edit on it to the agent that its creator signed
 /// (be_block_keys::Grant).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BoundAgent {
     pub block: BlockId,

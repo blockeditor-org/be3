@@ -8,9 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, BlockId, BlockSummary, Journal, OrganizationRole};
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum PublishOutcome {
     /// The head moved to this commit.
@@ -21,7 +19,7 @@ pub enum PublishOutcome {
 
 /// The objects a commit holds besides itself, as a change from those its expected head holds: those
 /// in `removed` go, then `added` join.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ObjectChange {
     pub added: Vec<Hash>,
@@ -29,9 +27,7 @@ pub struct ObjectChange {
 }
 
 /// A reference that joins a list at `index` of the new list.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct PlacedReference {
     pub index: u32,
@@ -40,7 +36,7 @@ pub struct PlacedReference {
 
 /// A commit's references as a change from its expected head's: those in `removed` go, then each of
 /// `added`, in order, goes in at its index. A reference that moves is removed and added.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ReferenceChange {
     pub removed: Vec<BlockId>,
@@ -49,9 +45,7 @@ pub struct ReferenceChange {
 
 /// A place in the order of an organization's changes: the changes after it are those with a larger
 /// `changed`, or the same `changed` and a larger `block` (ids compared as bytes).
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct ChangeCursor {
     pub changed: u64,
@@ -59,7 +53,7 @@ pub struct ChangeCursor {
 }
 
 /// A page of what changed in a tree after a cursor, oldest change first.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ChangedPage {
     /// Blocks in the tree now that the caller may view and that changed.
@@ -74,7 +68,7 @@ pub struct ChangedPage {
     pub sequence: u64,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct HistoryEntry {
     pub commit: CommitId,
@@ -88,7 +82,7 @@ pub struct HistoryEntry {
 
 /// The summaries of the first blocks asked for that fit in a sixteenth of a frame, and as many of
 /// the objects of their heads as fit in half a frame, in order; a client asks again for the rest.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Contents {
     pub blocks: Vec<BlockSummary>,
@@ -99,7 +93,7 @@ pub struct Contents {
 
 /// A listing's blocks, and the organization's change sequence when the server read them: a block
 /// that changes after the answer does so at a larger sequence (`BlockSummary::changed`).
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Listed {
     pub sequence: u64,
@@ -114,7 +108,7 @@ pub struct Listed {
     pub next: Option<BlockId>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct AccessEntry {
     pub account: AccountId,
@@ -132,7 +126,7 @@ pub struct AccessEntry {
     pub through_link: bool,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct AccessList {
     pub entries: Vec<AccessEntry>,
@@ -148,7 +142,7 @@ pub struct AccessList {
 
 /// An account that may view a block, with the name it gave the server (`Query::Names`): no more of
 /// it than that.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct AccountName {
     pub account: AccountId,
@@ -158,9 +152,7 @@ pub struct AccountName {
 /// A block offered to the caller (`Query::OwnerOffers`), and who offered it. Its name is sealed in
 /// its metadata, which the caller reads once it has the block's keys, so the server has none to
 /// give.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct OwnerOffer {
     pub block: BlockId,

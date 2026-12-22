@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use be_block_keys::{Level, Placement, Step};
 use uuid::Uuid;
 
-use super::{KeptLog, Row, Signed, Table, schema_row};
+use super::{KeptLog, Row, Signed, Table, row};
 
 /// What a kept log holds at one of its places.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -127,7 +127,7 @@ fn places(block: Uuid, kept: &KeptLog, from: u64) -> Vec<Row> {
     }
     places
         .into_iter()
-        .map(|(place, held)| schema_row(Table::LogPlace, key(block, place), &held))
+        .map(|(place, held)| row(Table::LogPlace, key(block, place), &held))
         .collect()
 }
 
@@ -163,11 +163,7 @@ fn deleted(block: Uuid, place: u64) -> Row {
 /// `old` kept beyond them.
 pub(super) fn rows(block: Uuid, old: Option<&KeptLog>, new: &KeptLog) -> Vec<Row> {
     let from = first(new);
-    let mut rows = vec![schema_row(
-        Table::Logs,
-        block.as_bytes().to_vec(),
-        &own(new),
-    )];
+    let mut rows = vec![row(Table::Logs, block.as_bytes().to_vec(), &own(new))];
     let grew = old.filter(|old| {
         alike(old, new)
             && new.place >= old.place

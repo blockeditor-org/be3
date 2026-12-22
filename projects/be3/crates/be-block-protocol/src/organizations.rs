@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{AccountId, EscrowKey, OrganizationId, OrganizationKind, OrganizationRole, PublicKey};
 
 /// An organization the account is a member of: its role there, and the organization's escrow chain.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct Organization {
     pub id: OrganizationId,
@@ -17,9 +17,7 @@ pub struct Organization {
 }
 
 /// The server's own account, which blocks shared with the server are sealed to.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct ServerAccount {
     pub account: AccountId,
@@ -31,7 +29,7 @@ pub struct ServerAccount {
 /// was started with credentials; without, a device registers only a Web Push endpoint), and its
 /// clock when it answered, in milliseconds since the epoch: a client stamps its commits no later
 /// than it plus a little, so the server takes them however fast the client's own clock runs.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ServerInfo {
     pub server: ServerAccount,

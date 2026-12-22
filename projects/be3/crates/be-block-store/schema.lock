@@ -20,6 +20,10 @@ struct NodeRef
   1 hash
   2 length
 
+struct Noted
+  1 block
+  2 owner
+
 enum PartRef
   1 Chunk
   2 Chunks

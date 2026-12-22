@@ -13,7 +13,7 @@ use crate::{AccountId, BlockId, EntryHash, LinkAdmits, LinkId, OrganizationId, P
 /// An invitation into an organization. Its link is a bearer secret: any account on the server that
 /// opens it may accept it, once, before it expires, and joins as an editor, never as an
 /// administrator, signing itself into the organization's log with the key the code derives.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Invitation {
     pub organization: OrganizationId,
@@ -24,7 +24,7 @@ pub struct Invitation {
 
 /// Where an invitation stands.
 #[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
 )]
 #[schema(unfrozen, closed)]
 pub enum InvitationState {
@@ -38,7 +38,7 @@ pub enum InvitationState {
 }
 
 /// An invitation as anyone holding its link reads it, before signing in.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct InvitationPreview {
     pub organization_name: String,
@@ -48,7 +48,7 @@ pub struct InvitationPreview {
 }
 
 /// An invitation in its organization's invite list.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct InvitationRow {
     pub id: LinkId,
@@ -69,7 +69,7 @@ pub struct InvitationRow {
 }
 
 /// What accepting a link does beyond making two contacts.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum LinkKind {
     /// Only the two contacts. An invitation to a block carries a share link with the same code
@@ -80,7 +80,7 @@ pub enum LinkKind {
 }
 
 /// A share link as the holder of its code reads it to open it.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ShareLink {
     pub id: LinkId,
@@ -99,7 +99,7 @@ pub struct ShareLink {
 }
 
 /// A share link open on a block, as its managers see it.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct ShareLinkRow {
     pub id: LinkId,
@@ -118,7 +118,7 @@ pub struct ShareLinkRow {
 }
 
 /// A link as the holder of its code reads it.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Link {
     pub id: LinkId,

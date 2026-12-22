@@ -9,7 +9,7 @@ use crate::BlockId;
 
 /// The service a device takes pushes from.
 #[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
 )]
 #[schema(unfrozen, closed)]
 pub enum PushService {
@@ -24,7 +24,7 @@ pub enum PushService {
 /// Where one device takes pushes, and the keys each push is encrypted to (RFC 8291): `p256dh`, the
 /// device's P-256 public key, uncompressed (65 bytes), and `auth`, its 16-byte authentication
 /// secret.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct PushEndpoint {
     pub service: PushService,
@@ -35,7 +35,7 @@ pub struct PushEndpoint {
 
 /// Which notifications about a block reach an account.
 #[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
+    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
 )]
 #[schema(unfrozen, closed)]
 pub enum NotifyMode {
@@ -46,9 +46,7 @@ pub enum NotifyMode {
 }
 
 /// A block the account muted: its notifications set to other than `all`.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct BlockMute {
     pub block: BlockId,

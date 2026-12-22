@@ -4,7 +4,7 @@ Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
 `be_block_model` documents as CBOR keyed by name, registers as serde in CBOR, bincode
-(tabletop), postcard (many of the refs database's rows, ops frames), and the WIT
+(tabletop), postcard (ops frames, worker messages), and the WIT
 protocols that are left (the server protocol, `be3:sandbox`) over postcard through
 be-wasm-ops-bindgen, whose `with` maps records onto hand-written Rust types whose field order
 must match by hand. This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
@@ -45,9 +45,7 @@ marker, with every rule an older build relies on already in place.
   docs say.
 - **Saved data.** Signed bytes keep their own encodings
   (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md); an imported log entry
-  (`ExportedEntry::sealed`) stays postcard, since its hash is what its importer signs. A moved
-  type inside a row still on serde travels as its bytes (be-block-client's refs.rs
-  `schema_bytes`); a refs row is its version byte then be-wasm-schema's bytes (`schema_row`).
+  (`ExportedEntry::sealed`) stays postcard, since its hash is what its importer signs.
 - **JSON-edited types** (decided): JSON stays for files people edit and tools' output. A type both
   saved and edited as JSON gets a JSON text encoding of its descriptor from `Schema` (field names
   from the descriptor, variants by name, unknown fields kept), not a second derive. Until that is
@@ -104,9 +102,6 @@ examples.
    call, and with them `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only
    they use) once be-wasm-gpu-abi's `encodings:` no longer names them:
    - 5b. `be3:sandbox` (be-wasm-sandbox-api), and be-wasm-sandbox-host on it.
-   - 5c. The refs database's tables whose values are server protocol types: `Session`, `Summary`,
-     `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`, `ListingEntry`, `LogEntry`, the journal rows and
-     `Unsure`.
 
    Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (its async calls' ticket
    lowering, projects/be3/plans/deferred/wasi_webgpu_async.md), by its own tests, and by the tests of its
