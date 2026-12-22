@@ -354,10 +354,13 @@ pub struct Document<R> {
 }
 
 impl<R: Model> Document<R> {
+    /// The document of `root`, what it nests deeper than a document may put further up.
     pub fn new(root: &R) -> Self {
         let mut objects = Vec::new();
         root.write(ObjectId::ROOT, None, &mut objects);
-        Self::from_tree(Tree::from_objects(objects))
+        let mut tree = Tree::from_objects(objects);
+        tree.lift(R::kind);
+        Self::from_tree(tree)
     }
 
     fn from_tree(tree: Tree) -> Self {
@@ -544,7 +547,9 @@ impl<R: Model> Document<R> {
     /// it. An unchanged object or stretch of text gives the same part each
     /// save, so a save stores only the parts on the path to what changed.
     pub fn to_parts(&self) -> DocumentPart {
-        parts::split_document(&stored::document(&self.tree, R::kind()), &self.chunked)
+        let document = stored::document(&self.tree, R::kind())
+            .expect("a document is under 4 GiB, and nests no deeper than edits may");
+        parts::split_document(&document, &self.chunked)
     }
 
     /// `to_parts` as the vault saves them, handing back every part unchanged
