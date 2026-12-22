@@ -508,7 +508,7 @@ unsafe fn libc_close(fd: std::os::fd::RawFd) {
     drop(unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) });
 }
 
-pub fn adapter_for(node: u64) -> Option<wgpu::Adapter> {
+pub fn adapter_for(node: u64) -> Option<(wgpu::Instance, wgpu::Adapter)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
@@ -526,7 +526,8 @@ pub fn adapter_for(node: u64) -> Option<wgpu::Adapter> {
             1
         }
     };
-    adapters.into_iter().min_by_key(rank)
+    let adapter = adapters.into_iter().min_by_key(rank)?;
+    Some((instance, adapter))
 }
 
 // unsafe(ffi)

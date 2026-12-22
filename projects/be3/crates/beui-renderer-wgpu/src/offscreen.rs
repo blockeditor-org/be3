@@ -1,21 +1,36 @@
 use std::error::Error;
+use std::rc::Rc;
 
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::platform::Surface;
+use be_lib_window_system::window::CursorPixels;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
 use beui_runner::renderer::Capture;
 use beui_runner::renderer::Renderer;
-use beui_types::Color32;
-use beui_types::Vec2;
+use beui_types::{Color32, CursorIcon, Vec2, WindowId};
 
-use crate::present::{Gpu, OpenDevice, Presented, Target, create_offscreen};
+use crate::present::{
+    Drew, Gpu, GpuSetup, OpenDevice, Presented, Target, create_offscreen, create_pictured,
+};
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub struct OffscreenSurface {
     gpu: Gpu,
     target: Target,
+    /// The window it draws and what shows its picture, where the platform does
+    /// (`Surface::Pictured`).
+    shown: Option<(WindowId, Rc<Shows>)>,
+}
+
+/// What shows the pictures drawn of a program's windows: a platform that puts them on the
+/// screen itself. Once their device is lost they are drawn no more: the platform's session ends.
+pub struct Shows {
+    /// Takes the window's picture each time it was drawn, and where that changed it.
+    pub picture: Box<dyn Fn(WindowId, &wgpu::Texture, Drew)>,
+    /// Draws an icon at a scale, as `Renderer::cursor` does.
+    pub cursor: fn(&GpuSetup, CursorIcon, f32) -> Option<CursorPixels>,
 }
 
 impl OffscreenSurface {
@@ -28,7 +43,34 @@ impl OffscreenSurface {
         Ok(Self {
             target: Target::offscreen(&gpu, width, height),
             gpu,
+            shown: None,
         })
+    }
+
+    /// Draws the program's windows in `format` on a device opened on `adapter` with
+    /// `extensions`, and hands each picture to `shows`: this one the main window's, and those
+    /// `beside` it the others'.
+    pub fn pictured(
+        adapter: (wgpu::Instance, wgpu::Adapter),
+        extensions: &'static [&'static std::ffi::CStr],
+        format: wgpu::TextureFormat,
+        shows: Shows,
+    ) -> Result<Self, Box<dyn Error>> {
+        let open_device = OpenDevice {
+            extensions,
+            gpu: None,
+        };
+        let gpu = pollster::block_on(create_pictured(adapter, format, open_device))?;
+        Ok(Self {
+            // Its size comes with the first display.
+            target: Target::offscreen(&gpu, 0, 0),
+            gpu,
+            shown: Some((WindowId::MAIN, Rc::new(shows))),
+        })
+    }
+
+    pub fn setup(&self) -> GpuSetup {
+        self.gpu.setup()
     }
 }
 
@@ -38,7 +80,7 @@ impl Renderer for OffscreenSurface {
     }
 
     fn provide(&self, setup: &mut Setup) {
-        setup.provide(self.gpu.setup());
+        setup.provide(self.setup());
     }
 
     fn lose_device(&mut self) -> bool {
@@ -49,7 +91,7 @@ impl Renderer for OffscreenSurface {
     }
 
     fn recover(&mut self) -> Result<bool, Box<dyn Error>> {
-        if !self.gpu.stale() {
+        if self.shown.is_some() || !self.gpu.stale() {
             return Ok(false);
         }
         let (width, height) = self.target.size();
@@ -60,14 +102,22 @@ impl Renderer for OffscreenSurface {
 
     fn beside(
         &self,
-        _surface: Surface,
+        surface: Surface,
         width: u32,
         height: u32,
     ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        let shown = match (surface, &self.shown) {
+            (Surface::Pictured { window, .. }, Some((_, shows))) => {
+                Some((window, Rc::clone(shows)))
+            }
+            (Surface::Offscreen { .. }, None) => None,
+            _ => return Err("an offscreen window is drawn as the main one is".into()),
+        };
         let gpu = self.gpu.beside();
         Ok(Box::new(Self {
             target: Target::offscreen(&gpu, width, height),
             gpu,
+            shown,
         }))
     }
 
@@ -89,10 +139,21 @@ impl Renderer for OffscreenSurface {
     }
 
     fn present(&mut self, background: Color32) -> bool {
-        matches!(
+        let again = matches!(
             self.target.present(&mut self.gpu, background),
             Presented::Again
-        )
+        );
+        if let Some((window, shows)) = &self.shown
+            && let Some((picture, drew)) = self.target.take_drawn()
+        {
+            (shows.picture)(*window, picture, drew);
+        }
+        again
+    }
+
+    fn cursor(&mut self, icon: CursorIcon, scale: f32) -> Option<CursorPixels> {
+        let (_, shows) = self.shown.as_ref()?;
+        (shows.cursor)(&self.gpu.setup(), icon, scale)
     }
 
     fn capture(&mut self) -> Option<Capture> {

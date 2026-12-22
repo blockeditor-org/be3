@@ -34,6 +34,7 @@ mod a_frame_paints_its_outline_over_its_fill;
 mod a_gpu_lost_mid_frame_is_reopened_and_paints_again;
 mod a_layer_of_a_turned_and_clipped_quad_shows_what_the_quad_shows;
 mod a_layer_painted_above_a_filter_keeps_its_own_colours;
+mod a_moved_popup_is_among_what_changed_where_it_was_and_is;
 mod a_punch_clears_what_it_covers;
 mod a_rect_rounds_each_corner_by_its_own_radius;
 mod a_renderer_at_an_origin_paints_the_part_of_the_document_there;
@@ -44,6 +45,7 @@ mod a_replaced_drawing_is_released_once_it_is_repainted;
 mod a_rotated_rectangle_covers_the_corners_it_turned_onto;
 mod a_rounded_texture_quad_leaves_its_corners_uncovered;
 mod a_screen_in_a_composited_window_blends_over_the_ui_beneath_it_and_fades_with_its_group;
+mod a_scroll_changes_a_picture_where_it_landed_too;
 mod a_scrolled_document_moves_the_rows_it_already_encoded;
 mod a_shape_painted_after_a_group_holding_a_drawing_reaches_past_the_group;
 mod a_stroked_path_joins_caps_and_dashes_its_line;
@@ -91,6 +93,15 @@ use beui_types::FontId;
 use beui_types::{Image, Pos2, Rect, pos2, vec2};
 
 const SIZE: u32 = 64;
+
+/// A device for a picture handed over (`present::Target::take_drawn`).
+fn offscreen_gpu() -> present::Gpu {
+    pollster::block_on(present::create_offscreen(
+        wgpu::TextureFormat::Rgba8Unorm,
+        Default::default(),
+    ))
+    .expect("no graphics adapter is available")
+}
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 pub struct Capture {

@@ -657,8 +657,7 @@ window's input goes to the root, which routes it between surfaces over the list'
 
 A beui window can also be composited from a list its own drawings make (`beui_draw::compose`,
 turned on by `composite_windows`, which be-host-runtime's `presenter::install` calls natively;
-beui-renderer-wgpu's `composite.rs`). The renderer (present.rs's, and each display's in
-beui-platform-drm) renders the UI into textures of its own: `Surface::Root(0)`, and above each
+beui-renderer-wgpu's `composite.rs`). The renderer (present.rs's) renders the UI into textures of its own: `Surface::Root(0)`, and above each
 anchored view it shows, one more for what the UI paints after that view (`Root(1)` above the
 first). Every drawing that shows a surface lists it (`Draw::layers`): be-host-wayland's
 `WindowDraw` and a `TextureDraw` made `hosted` (win32's captured windows) their program windows
