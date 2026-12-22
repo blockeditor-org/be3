@@ -23,6 +23,16 @@ enum Grant
   7 Extension
   8 Sibling
 
+enum GrantName
+  1 Net
+  2 Timers
+  3 Audio
+  4 Display
+  5 Files
+  6 Sandbox
+  7 Extension
+  8 Sibling
+
 struct HeldHeldNewArgs
   1 name
 

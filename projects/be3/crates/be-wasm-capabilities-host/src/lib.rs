@@ -697,7 +697,6 @@ impl Serving {
             }
         }
         self.claimed.clear();
-        self.siblings.unclaim();
         self.starting = starting;
         self.serve();
         self.starting.clear();

@@ -6,7 +6,7 @@
 
 use be_wasm_ops::OpError;
 use be_wasm_sandbox_api::sandbox::{
-    Config, Grant, Module, NamedModule, SandboxGrant, SiblingGrant,
+    Config, Grant, GrantName, Module, NamedModule, SandboxGrant, SiblingGrant,
     guest::{Instance, compile},
 };
 
@@ -368,7 +368,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             holds(answer == "holding", || answer)?;
             let listens = crate::command("below net hear");
             instance.send(vec![listens]).await.map_err(called)?;
-            instance.revoke(Grant::Net).await.map_err(called)??;
+            instance.revoke(GrantName::Net).await.map_err(called)??;
             let ended = crate::heard(&instance).await?;
             refused(Err::<(), _>(ended), "Denied")?;
             for command in [&fetch, &below] {
@@ -380,7 +380,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             // The clock, its files and its device it has as it starts, or never.
             let timers = instance.grant(Grant::Timers).await.map_err(called)?;
             refused(timers, "as an instance starts")?;
-            let timers = instance.revoke(Grant::Timers).await.map_err(called)?;
+            let timers = instance.revoke(GrantName::Timers).await.map_err(called)?;
             refused(timers, "as an instance starts")?;
             // Its sandbox taken back stops what it spawned, and what that had is its spawner's.
             let others: Vec<Instance> = (0..INSTANCES - 2).map(|_| spawn(PURE, pure())).collect();
@@ -388,12 +388,10 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 started(other).await??;
             }
             refused(started(&spawn(PURE, pure())).await?, "instances")?;
-            let sandbox = Grant::Sandbox(SandboxGrant {
-                modules: Vec::new(),
-                instances: 0,
-                memory: 0,
-            });
-            instance.revoke(sandbox).await.map_err(called)??;
+            instance
+                .revoke(GrantName::Sandbox)
+                .await
+                .map_err(called)??;
             started(&spawn(PURE, pure())).await?
         }
         "gives an instance no memory past its limit within a step" => {
@@ -446,7 +444,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             })?;
             // So does one spawned with a sandbox given while its spawner runs.
             let grant = Grant::Sandbox(sandbox);
-            instance.revoke(grant.clone()).await.map_err(called)??;
+            instance.revoke(grant.name()).await.map_err(called)??;
             instance.grant(grant).await.map_err(called)??;
             for (command, wanted) in [
                 ("let-go", "let go"),
@@ -460,7 +458,8 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             Ok(())
         }
         "has one instance serve another" => {
-            let [holder, server] = [(); 2].map(|()| spawn(ENTRY, linked(vec![Grant::Timers])));
+            let [holder, other, server] =
+                [(); 3].map(|()| spawn(ENTRY, linked(vec![Grant::Timers])));
             let shelf = |name: &str, server: u64| {
                 Grant::Sibling(SiblingGrant {
                     name: name.to_owned(),
@@ -468,6 +467,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 })
             };
             let grant = |name, server| holder.grant(shelf(name, server));
+            let shelved = || GrantName::Sibling("shelf".to_owned());
             let tell = async |instance: &Instance, command: &str| {
                 let told = instance.send(vec![crate::command(command)]).await;
                 told.map_err(called)
@@ -492,10 +492,33 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
 
             ran("cover shelf Emma", "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
+            // As one granted nothing at all: its spawner sees no call of it.
+            let bare = spawn(ENTRY, linked(Vec::new()));
+            tell(&bare, "cover shelf Emma").await?;
+            hears(&bare, "failed Denied").await?;
+            drop(bare);
+            // A call made before the other serves it waits for it to, and is no work of theirs.
             grant("shelf", server.op()).await.map_err(called)??;
+            tell(&holder, "cover shelf Emma").await?;
+            holder.settled().await.map_err(called)?;
+            server.settled().await.map_err(called)?;
             tell(&server, "serve shelf").await?;
-            ran("cover shelf Emma", "covers Emma").await?;
+            hears(&holder, "covers Emma").await?;
+            ran(
+                "pages shelf",
+                &format!("heard {} pages", crate::shelf::PAGES),
+            )
+            .await?;
             ran("nap shelf", "slept").await?;
+            // The same instance serves another too.
+            other
+                .grant(shelf("second", server.op()))
+                .await
+                .map_err(called)??;
+            tell(&server, "serve second").await?;
+            tell(&other, "cover second Emma").await?;
+            hears(&other, "covers Emma").await?;
+            tell(&other, "restock second").await?;
             // By a name of its own at both, and only one that runs, to another.
             let again = grant("shelf", server.op()).await.map_err(called)?;
             refused(again, "already")?;
@@ -514,30 +537,34 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             refused(started(&early).await?, "was spawned")?;
             drop(early);
 
-            // Taken back while a call waits: it ends at both.
+            // Taken back while a call waits: it ends at both, and so does what is asked of a
+            // resource it opened under it.
+            ran("read-book shelf 0", "read it").await?;
             tell(&holder, "restock shelf").await?;
             ran("cover shelf Persuasion", "covers Persuasion").await?;
-            holder
-                .revoke(shelf("shelf", server.op()))
-                .await
-                .map_err(called)??;
+            holder.revoke(shelved()).await.map_err(called)??;
             hears(&holder, "failed Denied").await?;
             hears(&server, "served, 1 waiting: the grant was taken back").await?;
             ran("cover shelf Emma", "failed Denied").await?;
+            ran("read-book shelf 0", "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
-            // Let go of by the one that serves it.
+            // The other holder's goes on, until it stops.
+            tell(&other, "cover second Emma").await?;
+            hears(&other, "covers Emma").await?;
+            tell(&other, "panic").await?;
+            hears(&server, "served, 1 waiting: the grant was taken back").await?;
+            // Let go of by the one that serves it, after a resource the holder opened under it.
             grant("shelf", server.op()).await.map_err(called)??;
             tell(&server, "serve shelf").await?;
             ran("cover shelf Emma", "covers Emma").await?;
+            ran("read-book shelf 1", "no page").await?;
+            ran("read-book shelf 0", "failed Canceled").await?;
             tell(&holder, "restock shelf").await?;
             tell(&server, "let-go-of shelf").await?;
             hears(&server, "let go").await?;
             hears(&holder, "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
-            holder
-                .revoke(shelf("shelf", server.op()))
-                .await
-                .map_err(called)??;
+            holder.revoke(shelved()).await.map_err(called)??;
 
             // Either of the two stopping takes it back.
             grant("shelf", server.op()).await.map_err(called)??;

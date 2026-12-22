@@ -4,8 +4,11 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 pub use be_wasm_interface_test::shelf::guest;
 use be_wasm_interface_test::shelf::{Cover, embed::Call};
-use be_wasm_ops::{Connection, Incoming, Outcome, Side};
+use be_wasm_ops::{Connection, Incoming, Outcome, STREAM_WINDOW, Side};
 use be_wasm_sandbox_api::{held::embed::Call as HeldCall, served::guest::Served};
+
+/// The pages of a book heard as a stream: more than go out before its reader grants credit.
+pub const PAGES: u32 = 3 * STREAM_WINDOW;
 
 thread_local! {
     /// What it serves, by name, until `stop`.
@@ -25,6 +28,7 @@ pub async fn serve(name: &str) -> Result<String, String> {
     SERVED.with_borrow_mut(|held| held.insert(name.to_owned(), served));
     let mut calls = Connection::new(Side::Host);
     let mut waiting = Vec::new();
+    let mut pages = Vec::new();
     loop {
         let Some(next) = serving.upgrade().map(|served| served.next()) else {
             return std::future::pending().await;
@@ -50,7 +54,16 @@ pub async fn serve(name: &str) -> Result<String, String> {
                             image: Vec::new(),
                         }),
                     ),
-                    Some(Call::Restocked { reply, .. }) => waiting.push(reply.into_op()),
+                    Some(Call::Restocked { reply, .. } | Call::Shelve { reply, .. }) => {
+                        waiting.push(reply.into_op());
+                    }
+                    Some(Call::Pages { stream, .. }) => pages.push((stream, PAGES)),
+                    Some(Call::BookRead { this, reply, at }) => {
+                        reply.send(&mut calls, &(at == 0).then(|| "read it".to_owned()));
+                        if at > 0 {
+                            calls.complete(this.op(), Outcome::ended());
+                        }
+                    }
                     _ => {}
                 },
                 Incoming::Canceled { op } => {
@@ -58,6 +71,15 @@ pub async fn serve(name: &str) -> Result<String, String> {
                     calls.complete(op, Outcome::ended());
                 }
                 _ => {}
+            }
+        }
+        for (stream, mut left) in std::mem::take(&mut pages) {
+            while left > 0 && stream.send(&mut calls, &vec![0]).is_ok() {
+                left -= 1;
+            }
+            match left {
+                0 => stream.finish(&mut calls),
+                _ => pages.push((stream, left)),
             }
         }
         let answers = calls.take_outbound();

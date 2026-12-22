@@ -504,12 +504,24 @@ impl Inner {
         }
     }
 
-    fn start(&self, method: Method, args: Vec<u8>) -> OpId {
-        let op = self
-            .connection
-            .borrow_mut()
-            .start(self.parent.get(), method, args);
-        self.calls.borrow_mut().insert(op, Call::default());
+    /// Starts a call under the parent `with_parent` set. One under an op that ended is not sent:
+    /// it fails at once as that op did, or canceled if it did not fail.
+    fn start(&self, method: Method, mut args: Vec<u8>) -> OpId {
+        let mut connection = self.connection.borrow_mut();
+        let mut calls = self.calls.borrow_mut();
+        let ended = self.parent.get().filter(|parent| !connection.live(*parent));
+        let (op, outcome) = match ended {
+            None => (connection.start(self.parent.get(), method, args), None),
+            Some(parent) => {
+                scrub(&mut args);
+                let error = match calls.get(&parent).and_then(|call| call.outcome.as_ref()) {
+                    Some(Outcome::Err(error)) => *error,
+                    _ => OpError::Canceled,
+                };
+                (connection.next_op(), Some(Outcome::Err(error)))
+            }
+        };
+        calls.entry(op).or_default().outcome = outcome;
         op
     }
 

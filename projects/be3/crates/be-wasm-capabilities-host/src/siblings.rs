@@ -5,7 +5,7 @@
 //! taken. The other instance's end hands them to it by `Served`'s `next`, one of its own calls.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::Arc,
 };
 
@@ -29,26 +29,24 @@ type Frames = Result<Vec<Vec<u8>>, String>;
 #[derive(Default)]
 pub(crate) struct Siblings {
     held: BTreeMap<String, Arc<End>>,
-    /// The calls under what it holds not answered yet, each `Held` among them.
-    open: HashMap<OpId, Open>,
-    /// Those `claims` took for this ahead of `route`.
-    claimed: HashSet<OpId>,
-    /// Those that ended `Denied` as the guest's last step was routed, which later frames of that
-    /// step may be about.
-    denied: HashSet<OpId>,
-    /// Each `Held` that ended `Denied`, which the guest may keep and still start calls under.
-    ended: HashSet<OpId>,
+    /// The calls under what it holds, each `Held` among them, until no frame of the guest's can
+    /// be about one any more.
+    calls: HashMap<OpId, Call>,
     /// What it serves and has yet to make a `Served` of.
-    serves: BTreeMap<String, Arc<End>>,
+    serves: BTreeMap<String, Served>,
     served: BTreeMap<OpId, Served>,
     crossing: Crossing,
 }
 
-struct Open {
-    /// The grant's name.
-    of: String,
-    /// Whether it is the `Held` itself.
-    held: bool,
+enum Call {
+    /// `claims` took its start for this ahead of `route`.
+    Claimed,
+    /// Open at the other instance, under the grant of this name.
+    Open(String),
+    /// Ended, which a call under it then ends with too. The guest hears of it in its next step,
+    /// or with `told` in the one it was last handed answers for, and until that step is over may
+    /// still send a frame about it: from then on it starts nothing under it.
+    Ended { error: OpError, told: bool },
 }
 
 struct Served {
@@ -60,6 +58,22 @@ struct Served {
 }
 
 impl Served {
+    fn new(name: String, end: Option<Arc<End>>) -> Self {
+        Self {
+            name,
+            end,
+            received: Vec::new(),
+            next: None,
+        }
+    }
+
+    fn take(&mut self, crossing: &mut Crossing) {
+        if let Some(end) = &self.end {
+            self.received.extend(end.take().0);
+            crossing.took(end);
+        }
+    }
+
     fn answer(&mut self, connection: &mut Connection) {
         let answer = match &self.end {
             _ if !self.received.is_empty() => Ok(()),
@@ -95,7 +109,8 @@ impl Siblings {
             }
             (Role::Holds, None) => self.end_held(&name, ready),
             (Role::Serves, Some(end)) => {
-                self.serves.insert(name, end);
+                self.serves
+                    .insert(name.clone(), Served::new(name, Some(end)));
             }
             (Role::Serves, None) => {
                 self.serves.remove(&name);
@@ -109,31 +124,24 @@ impl Siblings {
 
     fn end_held(&mut self, name: &str, ready: &mut Vec<Vec<u8>>) {
         self.held.remove(name);
-        let ended = self.open.extract_if(|_, open| open.of == name);
-        let mut ended: Vec<(OpId, bool)> = ended.map(|(op, open)| (op, open.held)).collect();
+        let open = self.calls.iter();
+        let mut ended: Vec<OpId> = open
+            .filter(|(_, call)| matches!(call, Call::Open(of) if of == name))
+            .map(|(op, _)| *op)
+            .collect();
         // What was started first ends last, so a call hears it before the `Held` it is under.
         ended.sort_unstable_by(|one, other| other.cmp(one));
-        for (op, held) in ended {
-            self.deny(op, held, ready);
+        for op in ended {
+            self.end(op, OpError::Denied, ready);
         }
     }
 
-    fn deny(&mut self, op: OpId, held: bool, ready: &mut Vec<Vec<u8>>) {
-        match held {
-            true => self.ended.insert(op),
-            false => self.denied.insert(op),
-        };
+    fn end(&mut self, op: OpId, error: OpError, ready: &mut Vec<Vec<u8>>) {
+        self.calls.insert(op, Call::Ended { error, told: false });
         ready.push(be_wasm_ops::encode_frame(&Frame::Complete {
             op,
-            outcome: Outcome::Err(OpError::Denied),
+            outcome: Outcome::Err(error),
         }));
-    }
-
-    fn holds(&self, op: OpId) -> bool {
-        self.open.contains_key(&op)
-            || self.claimed.contains(&op)
-            || self.denied.contains(&op)
-            || self.ended.contains(&op)
     }
 
     /// Whether the frame of `head`, which the guest sent and no part of the host's own answers, is
@@ -142,8 +150,8 @@ impl Siblings {
         match *head {
             FrameHead::Start {
                 op, parent, method, ..
-            } => parent.is_some_and(|parent| self.holds(parent)) || opens(op, method),
-            FrameHead::Cancel { op } | FrameHead::Credit { op } => self.holds(op),
+            } => parent.is_some_and(|parent| self.calls.contains_key(&parent)) || opens(op, method),
+            FrameHead::Cancel { op } | FrameHead::Credit { op } => self.calls.contains_key(&op),
             FrameHead::Yield { .. } | FrameHead::Complete { .. } => false,
         }
     }
@@ -151,78 +159,81 @@ impl Siblings {
     /// Notes a frame `takes` answered for ahead of `route`.
     pub(crate) fn claim(&mut self, head: &FrameHead) {
         if let FrameHead::Start { op, .. } = head {
-            self.claimed.insert(*op);
+            self.calls.insert(*op, Call::Claimed);
         }
-    }
-
-    pub(crate) fn unclaim(&mut self) {
-        self.claimed.clear();
     }
 
     /// Passes on `frame`, which `takes` took, or ends the call it starts.
     pub(crate) fn route(&mut self, head: FrameHead, mut frame: Vec<u8>, ready: &mut Vec<Vec<u8>>) {
-        let held = matches!(head, FrameHead::Start { op, method, .. } if opens(op, method));
-        let name = match head {
-            FrameHead::Start { .. } if held => {
+        let held = match head {
+            FrameHead::Start { op, method, .. } if opens(op, method) => {
                 let opened = opened(&frame);
                 be_wasm_ops::scrub(&mut frame);
-                opened.map(|(name, unparented)| {
+                opened.ok_or(OpError::Denied).map(|(name, unparented)| {
                     frame = unparented;
                     name
                 })
             }
-            FrameHead::Start { parent, .. } => {
-                parent.and_then(|parent| Some(self.open.get(&parent)?.of.clone()))
+            FrameHead::Start {
+                parent: Some(of), ..
             }
-            _ => self.open.get(&head.op()).map(|open| open.of.clone()),
+            | FrameHead::Cancel { op: of }
+            | FrameHead::Credit { op: of } => match self.calls.get(&of) {
+                Some(Call::Open(name)) => Ok(name.clone()),
+                Some(Call::Ended { error, .. }) => Err(*error),
+                Some(Call::Claimed) | None => Err(OpError::Canceled),
+            },
+            _ => Err(OpError::Canceled),
         };
-        let end = name
-            .as_ref()
-            .and_then(|name| self.held.get(name))
-            .map(Arc::clone);
-        match (end, name) {
-            (Some(end), Some(of)) => {
+        let end = held.and_then(|name| match self.held.get(&name) {
+            Some(end) => Ok((name, Arc::clone(end))),
+            None => Err(OpError::Denied),
+        });
+        match (end, head) {
+            (Ok((name, end)), _) => {
                 if let FrameHead::Start { op, .. } = head {
-                    self.open.insert(op, Open { of, held });
+                    self.calls.insert(op, Call::Open(name));
                 }
                 self.crossing.sent(&end, Passed::Frames(vec![frame]));
             }
-            _ => {
+            (Err(error), FrameHead::Start { op, .. }) => {
                 be_wasm_ops::scrub(&mut frame);
-                match head {
-                    FrameHead::Start { op, .. } => self.deny(op, held, ready),
-                    // It let go of a `Held` that had ended.
-                    _ => _ = self.ended.remove(&head.op()),
-                }
+                self.end(op, error, ready);
             }
+            // About a call that ended, which the guest had yet to hear.
+            (Err(_), _) => {}
         }
     }
 
     /// Takes in what the other instances sent, for the guest's next step: the answers to its
     /// calls in `ready`, and the calls of what it serves to a waiting `next`.
     pub(crate) fn take_arrived(&mut self, ready: &mut Vec<Vec<u8>>, connection: &mut Connection) {
-        self.denied.clear();
+        self.calls
+            .retain(|_, call| !matches!(call, Call::Ended { told: true, .. }));
         let mut over = Vec::new();
         for (name, end) in &self.held {
             let (frames, ended) = end.take();
             self.crossing.took(end);
             for mut frame in frames {
-                let answers = match FrameHead::of(&frame) {
-                    Ok(FrameHead::Yield { op }) => {
-                        self.open.get(&op).is_some_and(|open| open.of == *name)
-                    }
-                    Ok(FrameHead::Complete { op })
-                        if self.open.get(&op).is_some_and(|open| open.of == *name) =>
-                    {
-                        self.open.remove(&op);
-                        true
+                let head = FrameHead::of(&frame);
+                let answers = match head {
+                    Ok(FrameHead::Yield { op } | FrameHead::Complete { op }) => {
+                        matches!(self.calls.get(&op), Some(Call::Open(of)) if of == name)
                     }
                     _ => false,
                 };
-                match answers {
-                    true => ready.push(frame),
-                    false => be_wasm_ops::scrub(&mut frame),
+                if !answers {
+                    be_wasm_ops::scrub(&mut frame);
+                    continue;
                 }
+                if let Ok(FrameHead::Complete { op }) = head {
+                    let ended = Call::Ended {
+                        error: OpError::Canceled,
+                        told: false,
+                    };
+                    self.calls.insert(op, ended);
+                }
+                ready.push(frame);
             }
             if ended {
                 over.push(name.clone());
@@ -231,11 +242,13 @@ impl Siblings {
         for name in over {
             self.end_held(&name, ready);
         }
-        for served in self.served.values_mut() {
-            if let Some(end) = &served.end {
-                served.received.extend(end.take().0);
-                self.crossing.took(end);
+        for call in self.calls.values_mut() {
+            if let Call::Ended { told, .. } = call {
+                *told = true;
             }
+        }
+        for served in self.serves.values_mut().chain(self.served.values_mut()) {
+            served.take(&mut self.crossing);
             served.answer(connection);
         }
     }
@@ -257,20 +270,13 @@ impl Siblings {
     pub(crate) fn call(&mut self, call: ServedCall, connection: &mut Connection) {
         match call {
             ServedCall::ServedNew { resource, name } => {
-                let served = Served {
-                    end: self.serves.remove(&name),
-                    name,
-                    received: Vec::new(),
-                    next: None,
-                };
+                let served = self.serves.remove(&name);
+                let served = served.unwrap_or_else(|| Served::new(name, None));
                 self.served.insert(resource.op(), served);
             }
             ServedCall::ServedNext { this, reply } => match self.served.get_mut(&this.op()) {
                 Some(served) => {
-                    if let Some(end) = &served.end {
-                        served.received.extend(end.take().0);
-                        self.crossing.took(end);
-                    }
+                    served.take(&mut self.crossing);
                     served.next = Some((reply.op(), Box::new(move |value| reply.answer(value))));
                     served.answer(connection);
                 }

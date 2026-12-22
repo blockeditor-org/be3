@@ -102,8 +102,8 @@ impl Grants {
 }
 
 /// A guest run with what its spawner granted it: its capability calls are answered here, on its
-/// own thread, and only its other frames reach the spawner. One granted nothing passes everything
-/// through.
+/// own thread, those not granted refused, and only its other frames reach the spawner, which may
+/// not speak them. A pure guest, which is granted nothing, passes everything through.
 pub(crate) struct Capable<R> {
     guest: R,
     serving: Option<Serving>,
@@ -113,8 +113,6 @@ pub(crate) struct Capable<R> {
     changed: bool,
     /// What its grants change by while it runs.
     regrants: Regrants,
-    /// What asks its thread for a step of its own, once it can step.
-    step: Option<Arc<dyn Fn() + Send + Sync>>,
     /// How many of its spawner's frames it stepped on.
     seen: u64,
 }
@@ -135,14 +133,13 @@ pub(crate) struct Interfaces {
 impl<R> Capable<R> {
     pub(crate) fn new(
         guest: R,
+        pure: bool,
         grants: Grants,
         clock: Clock,
         granted: Granted,
         regrants: Regrants,
     ) -> Self {
-        // Any grant at all answers every capability call here, refusing those not granted, so
-        // none reaches a spawner that may not speak them.
-        let serving = (!grants.is_empty()).then(|| {
+        let serving = (!pure).then(|| {
             Serving::new(be_wasm_capabilities_host::Grants {
                 net: grants.net,
                 timers: grants
@@ -159,28 +156,16 @@ impl<R> Capable<R> {
             granted,
             changed: false,
             regrants,
-            step: None,
             seen: 0,
         }
     }
 
-    /// Takes in what its grants changed by since its last step: an instance granted nothing so
-    /// far answers its capability calls here from now on.
+    /// Takes in what its grants changed by since its last step.
     fn take_regrants(&mut self) {
-        let changes = self.regrants.take(self.seen);
-        if changes.is_empty() {
-            return;
-        }
-        let step = self.step.clone();
-        let serving = self.serving.get_or_insert_with(|| {
-            let serving = Serving::new(be_wasm_capabilities_host::Grants::default());
-            if let Some(step) = step {
-                serving.set_step(step);
+        if let Some(serving) = &mut self.serving {
+            for change in self.regrants.take(self.seen) {
+                serving.regrant(change);
             }
-            serving
-        });
-        for change in changes {
-            serving.regrant(change);
         }
     }
 
@@ -246,8 +231,7 @@ impl<R: Runnable> Runnable for Capable<R> {
         if let Some(serving) = &self.serving {
             serving.set_step(Arc::clone(&step));
         }
-        self.regrants.set_step(Arc::clone(&step));
-        self.step = Some(step);
+        self.regrants.set_step(step);
         self.guest.on_host_steps(steps);
     }
 

@@ -173,17 +173,14 @@ pub use native::*;
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use super::*;
-    use crate::tally::Tally;
     use be_wasm_ops::{
         FrameHead, MethodId,
         open::{MethodNames, OpenOps},
     };
 
-    /// What crossed a pipe says of the calls made over it.
-    pub(super) struct Known {
-        open: OpenOps,
-        tally: Tally,
-    }
+    /// What crossed a pipe says of the calls made over it, until either end is done with it, which
+    /// ends them.
+    pub(super) type Known = Option<OpenOps>;
 
     /// An end of a pipe as its instance is handed it.
     pub type Handed = End;
@@ -203,7 +200,7 @@ mod native {
         /// The awaited calls open on it, by their methods' names (`OpenOps::awaited_names`).
         pub fn awaited(&self) -> Vec<String> {
             let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-            let awaited = known.open.awaited_names().into_iter();
+            let awaited = known.iter().flat_map(OpenOps::awaited_names);
             awaited.map(|(_, method)| method).collect()
         }
     }
@@ -216,21 +213,24 @@ mod native {
             mailbox.lock().cleared = Some(Arc::clone(wake));
             Arc::new(mailbox)
         });
-        let known = Arc::new(Mutex::new(Known {
-            open: OpenOps::new(MethodNames::installed()),
-            tally: Tally::default(),
-        }));
+        let known = Arc::new(Mutex::new(Some(OpenOps::new(MethodNames::installed()))));
         let end = |own: usize| {
             let other = Arc::clone(&mailboxes[1 - own]);
             let noted = Arc::clone(&known);
             End {
                 post: Box::new(move |passed| {
-                    if let Passed::Frames(frames) = &passed {
-                        let mut known = noted.lock().unwrap_or_else(PoisonError::into_inner);
-                        for frame in frames {
-                            let _ = known.open.relayed(frame);
+                    let mut known = noted.lock().unwrap_or_else(PoisonError::into_inner);
+                    match &passed {
+                        Passed::Frames(frames) => {
+                            for open in known.iter_mut() {
+                                for frame in frames {
+                                    let _ = open.relayed(frame);
+                                }
+                            }
                         }
+                        Passed::Ended => *known = None,
                     }
+                    drop(known);
                     other.put(passed);
                 }),
                 mailbox: Arc::clone(&mailboxes[own]),
@@ -251,14 +251,23 @@ mod native {
                 })
         }
 
-        /// The bytes of its frames, by the method of the call each starts or answers, as
-        /// `Tally::sent`.
+        /// The bytes of its frames, each by the method of the call it starts or answers, as
+        /// `Tally::sent`: a call it answers is open until it is sent.
         pub(crate) fn bytes(&self) -> Vec<(Option<MethodId>, usize)> {
             self.frames()
                 .flat_map(|(end, frames)| {
-                    let mut known = end.known.lock().unwrap_or_else(PoisonError::into_inner);
-                    known.tally.delivered(frames);
-                    known.tally.sent(frames)
+                    let known = end.known.lock().unwrap_or_else(PoisonError::into_inner);
+                    let method = |frame: &Vec<u8>| match FrameHead::of_start(frame).ok()? {
+                        FrameHead::Start { method, .. } => Some(method),
+                        FrameHead::Yield { op } | FrameHead::Complete { op } => {
+                            let mut open = known.as_ref()?.open();
+                            open.find(|(open, _)| *open == op)
+                                .map(|(_, open)| open.method)
+                        }
+                        FrameHead::Cancel { .. } | FrameHead::Credit { .. } => None,
+                    };
+                    let bytes = frames.iter().map(|frame| (method(frame), frame.len()));
+                    bytes.collect::<Vec<_>>()
                 })
                 .collect()
         }

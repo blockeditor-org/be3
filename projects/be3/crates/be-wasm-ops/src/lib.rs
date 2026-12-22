@@ -682,10 +682,15 @@ impl Connection {
         self.outbound.push(encode_frame(frame));
     }
 
+    /// The id of an op of its own.
+    fn next_op(&mut self) -> OpId {
+        self.next += 1;
+        self.side.bit() | self.next
+    }
+
     /// Starts an op of `method`, whose id and kind its `Start` frame carries.
     pub fn start(&mut self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
-        self.next += 1;
-        let op = self.side.bit() | self.next;
+        let op = self.next_op();
         self.started.insert(op, parent);
         // Encoded straight into its frame, and zeroed once copied there, as the arguments may
         // hold a secret.

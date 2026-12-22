@@ -18,12 +18,7 @@ fn an_instance_ends_with_the_one_that_spawned_it_or_with_its_sandbox() {
         assert!(!dropped(&url), "it waits while its spawner runs");
         if ends == "revoked" {
             held.push(pump.run(async move {
-                let sandbox = api::Grant::Sandbox(api::SandboxGrant {
-                    modules: Vec::new(),
-                    instances: 0,
-                    memory: 0,
-                });
-                let revoked = spawned.revoke(sandbox).await.unwrap();
+                let revoked = spawned.revoke(api::GrantName::Sandbox).await.unwrap();
                 revoked.expect("a sandbox is taken back");
                 assert_eq!(
                     reports(&spawned, &["let-go"]).await,

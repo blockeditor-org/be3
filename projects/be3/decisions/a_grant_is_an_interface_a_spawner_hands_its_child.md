@@ -154,6 +154,7 @@ the root or the stack:
     through what that asks of it.
   - It ends `denied` at the holder, and `next` says so at the one that serves it, as it is taken
     back or either of them stops.
+  - What crosses and waits for either end is not bounded, as all plugins are trusted for now.
 - **A surface is held, narrowed and handed on.** An app that spawns an instance which draws grants
   it a surface within its own: a region of the app's view, which the app places as it places a
   child block's editor. The root serves the narrower surface directly, as any delegated grant is
