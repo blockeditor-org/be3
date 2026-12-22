@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::List;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::schema::basic::{self, Basic, CODE_BLOCK};
 use beui_text_editor_core::{Document, TextBuffer, Value};
 use std::sync::Arc;
@@ -20,13 +20,7 @@ fn a_click_below_a_rich_text_areas_last_line_opens_a_plain_line_under_a_code_blo
         view! {
             <List spacing=0.0>
                 <ListItem length=300.0>
-                    <TextArea
-                        colors={area_colors()}
-                        look={area_look()}
-                        font_size=AREA_FONT_SIZE
-                        padding=AREA_PADDING
-                        state
-                    />
+                    <Area state />
                 </ListItem>
             </List>
         }
