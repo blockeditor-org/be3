@@ -2,8 +2,7 @@ use super::*;
 
 use be_block_graph::BlockParent;
 use be_sdk_api::clipboard::ClipBody;
-use be_sdk_api::shell_types::ClipOffer;
-use be_sdk_api::{BlockCommand, BlockQuery, OfferedClipItem, PickedBlock};
+use be_sdk_api::{BlockCommand, BlockQuery, PickedBlock};
 use be_type_text::TextContent;
 
 /// The block, by the id the editor hears, and its parent, that `editor` is told of `asked`.
@@ -44,16 +43,13 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
     editor.forwarded.shell_told(
         editor.instance,
         vec![
-            ShellMessage::Copy(ClipOffer {
-                serial: 1,
-                items: vec![OfferedClipItem {
-                    format: "be3/any-format".to_owned(),
-                    body: Some(ClipBody {
-                        data: vec![1, 2, 3],
-                        refs: vec![local, elsewhere],
-                    }),
-                }],
-            }),
+            ShellMessage::Copy(vec![be_sdk_api::ClipItem::of_body(
+                "be3/any-format".to_owned(),
+                ClipBody {
+                    data: vec![1, 2, 3],
+                    refs: vec![local, elsewhere],
+                },
+            )]),
             ShellMessage::Picked(Ok(Some(PickedBlock {
                 block_id: local.into_bytes(),
                 block_type: TextContent::CONTENT_TYPE.into_bytes(),
@@ -63,10 +59,13 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
             }))),
         ],
     );
-    let (_, copied) = editor.services.take_offer().expect("the copy is offered");
+    let asked = editor.services.take(usize::MAX);
+    let [(_, _, crate::instance_services::Asked::Copy(copied))] = asked.as_slice() else {
+        panic!("one copy, got {asked:?}");
+    };
     assert_eq!(
-        copied.items[0].body.as_ref().map(|body| &body.refs),
-        Some(&vec![copy, elsewhere]),
+        copied[0].refs,
+        [copy, elsewhere],
         "a relayed copy names the real blocks"
     );
     let picked = editor.forwarded.picked(editor.instance);

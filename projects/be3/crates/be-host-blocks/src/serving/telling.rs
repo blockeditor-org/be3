@@ -1,7 +1,7 @@
 //! What a pass opens an instance with and tells it (`Serving::tell`).
 
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::app::EditorEvent;
+use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
     EditorContext, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
     OpenJoin, OpenRename, Opening, OpeningKind,
@@ -19,6 +19,9 @@ pub struct Telling {
     pub client: (Uuid, Uuid, Uuid),
     pub graph_moved: bool,
     pub contacts_moved: bool,
+    /// Whether it, and every other editor here that joins its block's host channel, took what
+    /// happened before, so what the channel carried since is taken for it.
+    pub listening: bool,
 }
 
 impl Serving {
@@ -37,6 +40,7 @@ impl Serving {
             client: (client_id, account, organization),
             graph_moved,
             contacts_moved,
+            listening,
         } = telling;
         let scope = self.scope(instance);
         let focus = &self.focus;
@@ -177,8 +181,10 @@ impl Serving {
         // A host component hears its block's host channel members come, speak and go
         // (projects/be3/guides/blocks/hosted.md, "Hosting"), as the stack admits them.
         // Taken on every pass it reaches, so news queued while it was skipped (no
-        // connection yet) waits for it rather than being passed over.
-        if let InstanceRole::Host(_, block) = blocks.role {
+        // connection yet) or has yet to take what came before waits for it.
+        if let InstanceRole::Host(_, block) = blocks.role
+            && listening
+        {
             for event in be_host_stack::take_member_events(block.id) {
                 out.push(Outbound::Event(instance, EditorEvent::Member(event)));
             }
@@ -196,14 +202,16 @@ impl Serving {
                     )),
                 ));
             }
-            let events = channel_news
-                .entry(block.id)
-                .or_insert_with(|| be_host_stack::take_channel_events(block.id));
-            for event in events.iter() {
-                out.push(Outbound::Event(
-                    instance,
-                    EditorEvent::Channel(event.clone()),
-                ));
+            if listening {
+                let events = channel_news
+                    .entry(block.id)
+                    .or_insert_with(|| be_host_stack::take_channel_events(block.id));
+                for event in events.iter() {
+                    out.push(Outbound::Event(
+                        instance,
+                        EditorEvent::Channel(event.clone()),
+                    ));
+                }
             }
         }
         blocks.offer_blocks(scope);

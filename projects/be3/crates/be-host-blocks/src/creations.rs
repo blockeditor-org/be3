@@ -169,23 +169,25 @@ impl Creation {
     }
 }
 
-/// How far a creation's block got, as its placer's status says it: `creation`'s progress once
-/// its editor is open, else failed when its editor could not open (`error`) for a creation of
-/// `target`, as a template that fails to open says.
+/// How far a creation's block got, as its placer's status says it: failed once its editor could
+/// not open or its app stopped (`error`), whatever it was asked, unless it had made the block;
+/// else `creation`'s progress. `target` is the creation it is of while it runs no editor.
 pub fn creation_status(
     creation: Option<&Creation>,
     error: Option<&String>,
     target: Option<&CreationTarget>,
 ) -> Option<CreationProgress> {
-    creation
-        .and_then(|creation| creation.progress.clone())
-        .or_else(|| match (error, target) {
-            (Some(error), Some(target)) => Some(CreationProgress::Failed(creation_failed(
+    let progress = creation.and_then(|creation| creation.progress.clone());
+    let target = creation.map(|creation| &creation.target).or(target);
+    match (error, target) {
+        (Some(error), Some(target)) if !matches!(progress, Some(CreationProgress::Created(_))) => {
+            Some(CreationProgress::Failed(creation_failed(
                 &target.name,
                 error,
-            ))),
-            _ => None,
-        })
+            )))
+        }
+        _ => progress,
+    }
 }
 
 #[cfg(test)]

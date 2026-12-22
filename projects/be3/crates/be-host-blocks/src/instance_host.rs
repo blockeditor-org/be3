@@ -63,14 +63,6 @@ pub trait RaisedTargets {
     fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>);
     /// How making an artifact again went, as the exporter `from` answered.
     fn artifact_outcome(&mut self, from: (u64, u64), outcome: Result<(), String>);
-    /// The editor `from` rendered a representation of what it copied, as the render `request`
-    /// asked (none where it had none).
-    fn rendered(
-        &mut self,
-        from: (u64, u64),
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    );
     /// Makes the artifact `block` again, or unlinks it from its source.
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction);
     /// The block the editor `editor` (the root's instance and the editor) shows.
@@ -111,11 +103,6 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
         ServedEvent::ArtifactOutcome(outcome) => {
             if let Some(from) = from {
                 targets.artifact_outcome(from, outcome);
-            }
-        }
-        ServedEvent::Rendered { request, body } => {
-            if let Some(from) = from {
-                targets.rendered(from, request, body);
             }
         }
         ServedEvent::Command { block, command } => match command {
@@ -240,8 +227,8 @@ impl ServingHost for InstanceHost {
         self.raised.borrow_mut().push((instance, event));
     }
 
-    fn copy(&self, _: &str, instance: EditorInstanceId, clip: be_sdk_api::shell_types::ClipOffer) {
-        self.services.offer(instance, clip);
+    fn copy(&self, _: &str, instance: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>) {
+        self.services.copy(instance, items);
     }
 
     /// Among the stack's notices, which its root shows.

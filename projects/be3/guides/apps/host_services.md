@@ -367,8 +367,8 @@ the instance's own channel (`be3:stack`'s `services`, be-sdk-root's
 naming the root's instance its editor runs in and the app the stack opened the
 editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
-(`host.open-page`), what it copied put on the clipboard once its editor
-rendered every representation it offered (`host.copy`), a file picked or
+(`host.open-page`), what it copied put on the clipboard (`host.copy`; an
+editor renders every representation as it copies, `Clip::rendered_latest`), a file picked or
 saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
 editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, of
 which an editor makes a block of the type that takes it with
@@ -586,15 +586,18 @@ If an editor needs something the host has, add it to the `be3:app` protocol in
 interface joins `editor_app`'s `Call`, and `./projects/be3/scripts/locks` numbers it in projects/be3/interfaces.lock. Run it after
 changing any interface or `Schema` type (`./scripts/verify` does the same): tests check the
 lockfiles against the source. When it
-concerns one instance, happens once and nothing answers it, it is a variant of `editor-event`
-(host: `Instances` makes an `Outbound::Event`, `Wire::event` queues it, and
-`Wire::call` flushes the queue as one `editor.hear` before any call that is not an
-event; guest: `OpenEditor::hear_one`). What is so of an editor now, and a later value
+concerns one instance and happens once, it is a variant of `editor-event`, which
+the editor reads in order from its `editor-events-watch` and whose place in
+`EditorEvent::queue` says what it replaces while a busy editor has yet to take it
+(host: `Serving` makes an `Outbound::Event`, which `Wire::event` puts on the watch;
+guest: be-sdk's `Shared::happened`). One that asks the editor to do something is
+answered with a call of `shell`, which `Wire` takes only while the editor owes it
+(`wire/events.rs`). What is so of an editor now, and a later value
 replaces, is a field: of `editor-context` where the host says it (`Serving::tell` builds one,
 `EditorSession::set_context` hands the editor what differs), of `editor-state` or a view's
 `view-state` where the editor does (`EditorSession::said` builds one, sent in the layout commit
 when it differs, and its placer reads it in `child-status.state`; `EditorHost::say` changes a
-field). Only a request that answers is a method of the `editor` resource. What the app
+field). What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `EditorHost::tell` queues each in the order the editor made it, and
 `EditorSession::outbound` sends the queue). Every function is an `async fn`; a followed value is a resource whose

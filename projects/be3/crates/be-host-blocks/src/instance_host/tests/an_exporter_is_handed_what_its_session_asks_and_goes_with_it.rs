@@ -1,4 +1,10 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use be_block_graph::BlockParent;
+use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
+use be_sdk_api::shell::guest::{self as shell, EditorEventsWatch};
+use be_sdk_api::shell_types::EditorEvent;
 
 use crate::artifacts::{ArtifactSession, Artifacts, set_artifact};
 
@@ -49,17 +55,48 @@ fn artifact() -> Uuid {
     block
 }
 
+/// An exporter's app: each time one of its editors is asked to make its artifact again it counts
+/// in `remade`, and answers that it did.
+fn exporter_app(remade: Rc<Cell<usize>>) -> Executor {
+    Executor::new(Box::new(move |_, started| {
+        let (editor, remade) = (started.op, Rc::clone(&remade));
+        spawn(async move {
+            let instance = EditorInstanceId(7);
+            let watch = with_parent(editor, || EditorEventsWatch::new(instance));
+            while let Ok(events) = watch.next().await {
+                for event in events {
+                    if matches!(event, EditorEvent::RegenerateArtifact(_)) {
+                        remade.set(remade.get() + 1);
+                        let done =
+                            with_parent(editor, || shell::artifact_regenerated(instance, Ok(())));
+                        let _ = done.await;
+                    }
+                }
+            }
+        });
+        Serve::Resource {
+            instance: Rc::new(()),
+            on_drop: Box::new(|| Box::pin(async {})),
+        }
+    }))
+}
+
 /// The instance as it serves its artifacts' exporters (`serve_exporters`), with the root's
 /// instance 9 running the exporters' app.
 struct Instance {
     artifacts: Artifacts<InstanceArtifact>,
     headless: Headless,
     served: be_lib_stable_hash::HashMap<u64, Forwarded<InstanceHost>>,
+    app: Executor,
+    remade: Rc<Cell<usize>>,
 }
 
 impl Instance {
     fn new() -> Self {
+        let remade = Rc::default();
         Self {
+            app: exporter_app(Rc::clone(&remade)),
+            remade,
             artifacts: Artifacts::default(),
             headless: Headless::default(),
             served: be_lib_stable_hash::HashMap::default(),
@@ -92,7 +129,7 @@ impl Instance {
     }
 
     /// The root opens the exporter `key` in its instance 9.
-    fn open(&mut self, key: u64) {
+    fn open(&mut self, key: u64) -> Vec<Vec<u8>> {
         let catalog = Arc::new(crate::serving::AppCatalog::of(&[]));
         self.headless
             .open(&mut self.served, 9, key, Uuid::nil(), &catalog, |app| {
@@ -107,7 +144,8 @@ impl Instance {
                     ),
                 )
             })
-            .expect("the root opens it");
+            .expect("the root opens it")
+            .frames
     }
 
     fn running(&self, key: u64) -> bool {
@@ -116,11 +154,19 @@ impl Instance {
             .is_some_and(|forwarded| forwarded.is_open(EditorInstanceId(key)))
     }
 
-    /// The frames the root's instance 9 is sent since this was last asked.
-    fn sent(&mut self) -> usize {
-        self.served
-            .get_mut(&9)
-            .map_or(0, |forwarded| forwarded.step().len())
+    /// Passes `frames` and what follows between the root's instance 9 and the stack's until
+    /// nothing moves: how often the app was asked to make an artifact again since the last time.
+    fn asked(&mut self, mut frames: Vec<Vec<u8>>) -> usize {
+        let forwarded = self.served.get_mut(&9).expect("the app is served");
+        frames.extend(forwarded.step());
+        while !frames.is_empty() {
+            let mut sent = Vec::new();
+            self.app
+                .step(frames, &mut sent)
+                .expect("the host's frames decode");
+            frames = forwarded.receive(sent).expect("the app keeps the protocol");
+        }
+        self.remade.take()
     }
 }
 
@@ -146,16 +192,16 @@ fn an_exporter_is_handed_what_its_session_asks_and_goes_with_it() {
         1,
         "its exporter is wanted"
     );
-    instance.open(7);
-    let _ = instance.sent();
+    let opened = instance.open(7);
+    assert_eq!(instance.asked(opened), 0);
     instance.serve();
-    assert!(
-        instance.sent() > 0,
+    assert_eq!(
+        instance.asked(Vec::new()),
+        1,
         "making it again, asked before its exporter opened, is handed on once it did"
     );
-    assert_eq!(instance.sent(), 0);
     instance.serve();
-    assert_eq!(instance.sent(), 0, "and handed on once");
+    assert_eq!(instance.asked(Vec::new()), 0, "and handed on once");
 
     instance
         .artifacts

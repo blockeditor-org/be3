@@ -8,12 +8,17 @@ use be_sdk_app_host::calls::{AppCall, Outbound};
 use uuid::Uuid;
 
 use super::{
-    ContentLink, InstanceRole, ServedEvent, Serving, ServingHost, Telling, own_content_type,
+    ContentLink, InstanceBlocks, InstanceRole, Serving, ServingHost, Telling, own_content_type,
 };
 
 impl Serving {
-    /// One pass over the app's instances: what to send the app, in order.
-    pub fn pass(&mut self, host: &impl ServingHost) -> Vec<Outbound> {
+    /// One pass over the app's instances: what to send the app, in order. What a host channel
+    /// carried waits in the stack, which bounds it, until the instance `listens` for more.
+    pub fn pass(
+        &mut self,
+        host: &impl ServingHost,
+        listens: &dyn Fn(EditorInstanceId) -> bool,
+    ) -> Vec<Outbound> {
         let client = self
             .client
             .map(|client_id| (client_id, be_host_stack::identity().unwrap_or_default()));
@@ -67,6 +72,7 @@ impl Serving {
             let Some((client_id, (account, organization))) = client else {
                 continue;
             };
+            let listening = self.shares_channel(instance).all(listens);
             self.tell(
                 host,
                 Telling {
@@ -74,12 +80,32 @@ impl Serving {
                     client: (client_id, account, organization),
                     graph_moved,
                     contacts_moved,
+                    listening,
                 },
                 &mut channel_news,
                 &mut opened,
             );
         }
         opened
+    }
+
+    /// `instance`, and every other editor here that joins the host channel it joins: news of it
+    /// is taken once, for all of them.
+    fn shares_channel(
+        &self,
+        instance: EditorInstanceId,
+    ) -> impl Iterator<Item = EditorInstanceId> + '_ {
+        let joins = |blocks: &InstanceBlocks| match blocks.role {
+            InstanceRole::Editor(_, block) if blocks.joined => Some(block.id),
+            _ => None,
+        };
+        let channel = self.blocks.get(&instance).and_then(joins);
+        self.blocks
+            .iter()
+            .filter(move |(other, blocks)| {
+                **other == instance || channel.is_some() && joins(blocks) == channel
+            })
+            .map(|(other, _)| *other)
     }
 
     /// Forgets what a run of the app had of `instance` once the app no longer has it open (it
@@ -90,16 +116,6 @@ impl Serving {
             return;
         };
         blocks.state.opened = false;
-        for request in blocks.state.renders.drain() {
-            host.emit(
-                &self.app_id,
-                instance,
-                ServedEvent::Rendered {
-                    request,
-                    body: None,
-                },
-            );
-        }
         blocks.state.said = Default::default();
         blocks.state.context = None;
         blocks.state.published.forget_reported();

@@ -54,12 +54,14 @@ uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
 out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
-It exports `app`: `resource editor`, one open editor instance,
-whose methods are what the host says to that instance and whose drop closes it:
-what happens around the editor, one way (`editor-event`: drags,
-dismissals, dialogs), is a list in one `hear`, and the
-methods besides it (creating, regenerating, replacing, rendering) are the
-calls that answer;
+It exports `app`: `resource editor`, one open editor instance, whose drop closes
+it. The editor reads what happens around it (`editor-event`: drags, dismissals,
+dialogs) from its `editor-events-watch`, one list in order. Two of those ask it
+to do something, make a creation's block (`commit-creation`) or generate its
+artifact again (`regenerate-artifact`), and it answers with a call
+(`creation-committed`, `artifact-regenerated`) before it asks for the next
+events: asking for them first, or closing, refuses what it was asked.
+`app` also exports
 the screens and their configure, `draw`, whose answer is the frame,
 description, and shutdown. Everything an editor asks the host to do with a
 block is one call, `blocks.act`, with a `block-command`: undo, redo, history,
@@ -84,7 +86,10 @@ screen's window requests ask for every sample; a scroll straight after one in th
 adds to it, a zoom straight after a zoom multiplies it, and modifiers straight after the same
 ones are left out; everything else is kept, all in order. A watch answered
 with a list of events has a merge rule that keeps it bounded: show requests keep
-each request once, at its latest place.
+each request once, at its latest place, and an editor's events the latest of each
+kind that a later one replaces (`EditorEvent::queue`). What a host channel carried
+is never replaced; it waits in the block stack until the editor took the events
+before it.
 
 The host handles the calls an app makes in the order it made them, whatever
 interface each belongs to: one heard while the host draws a frame waits for the

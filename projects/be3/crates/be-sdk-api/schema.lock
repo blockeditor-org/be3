@@ -116,20 +116,8 @@ struct AppDrawArgs
   2 wall_micros
   3 seen
 
-struct AppEditorCommitCreationArgs
-
-struct AppEditorHearArgs
-  1 events
-
 struct AppEditorNewArgs
   1 opening
-
-struct AppEditorRegenerateArtifactArgs
-  1 data
-
-struct AppEditorRenderClipArgs
-  1 serial
-  2 format
 
 struct AppNodeActionArgs
   1 screen
@@ -497,10 +485,6 @@ struct ChildStatus
   26 state
   27 frame
   28 answer
-
-struct ClipOffer
-  1 serial
-  2 items
 
 struct Color
   1 red
@@ -903,6 +887,8 @@ enum EditorEvent
   15 Channel
   16 retired Hosting
   17 StopPresenting
+  18 CommitCreation
+  19 RegenerateArtifact
 
 newtype EditorInstanceId
 
@@ -1608,10 +1594,6 @@ struct Occluder
   1 after
   2 rect
 
-struct OfferedClipItem
-  1 format
-  2 body
-
 struct OfferedLevel
   1 access
   2 name
@@ -2166,6 +2148,10 @@ struct ShareLink
   6 maker_name
   7 opened_by
 
+struct ShellArtifactRegeneratedArgs
+  1 instance
+  2 outcome
+
 struct ShellBlockTypesWatchNewArgs
 
 struct ShellBlockTypesWatchNextArgs
@@ -2174,6 +2160,10 @@ struct ShellChildStatusesWatchNewArgs
   1 instance
 
 struct ShellChildStatusesWatchNextArgs
+
+struct ShellCreationCommittedArgs
+  1 instance
+  2 created
 
 enum ShellDialog
   1 Share
@@ -2184,6 +2174,11 @@ struct ShellEditorContextWatchNewArgs
   1 instance
 
 struct ShellEditorContextWatchNextArgs
+
+struct ShellEditorEventsWatchNewArgs
+  1 instance
+
+struct ShellEditorEventsWatchNextArgs
 
 enum ShellMessage
   1 retired Menu
@@ -2688,10 +2683,10 @@ interface account
 
 interface app
   1 editor.new
-  2 editor.hear
-  3 editor.commit_creation
-  4 editor.regenerate_artifact
-  5 editor.render_clip
+  2 retired editor.hear
+  3 retired editor.commit_creation
+  4 retired editor.regenerate_artifact
+  5 retired editor.render_clip
   6 describe
   7 run_action
   8 node_action
@@ -2854,6 +2849,10 @@ interface shell
   12 tell
   13 editor_context_watch.new
   14 editor_context_watch.next
+  15 editor_events_watch.new
+  16 editor_events_watch.next
+  17 creation_committed
+  18 artifact_regenerated
 
 interface tray
   1 tray_watch.new

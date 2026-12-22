@@ -12,14 +12,12 @@ use crate::graph::BlockParent;
 use crate::network::{Request, Response};
 use crate::state::Subscription;
 use be_lib_geometry::{Pos2, Rect, Vec2};
-use be_sdk_api::OfferedClipItem;
+use be_sdk_api::ClipItem;
 use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::{
-    ActionOf, ActionRun, ChildCreation, ClipOffer, DragStart, ShellMessage,
-};
+use be_sdk_api::shell_types::{ActionOf, ActionRun, ChildCreation, DragStart, ShellMessage};
 use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
@@ -597,9 +595,6 @@ struct Watches {
     calls: Vec<Box<dyn FnOnce()>>,
 }
 
-/// Renders a representation of a copy on request (`EditorHost::copy`).
-pub type ClipRender = Rc<dyn Fn(&str, Box<dyn FnOnce(Option<be_sdk_api::clipboard::ClipBody>)>)>;
-
 /// Whether the editor offers sharing (`opening.offers-share`): true until its opening says
 /// otherwise, so an editor made without one offers it.
 #[derive(Clone)]
@@ -693,8 +688,6 @@ pub struct EditorHost {
     placed_content: Rc<Cell<Option<Rect>>>,
     frame_anchor: Rc<Cell<Option<Rect>>>,
     spec_anchor: Rc<Cell<Option<Option<Rect>>>>,
-    held_clip: Rc<RefCell<Option<(u64, ClipRender)>>>,
-    next_copy: Rc<Cell<u64>>,
     next_frame: Rc<RefCell<HashMap<Option<ViewId>, Duration>>>,
     content_updates: Rc<RefCell<HashMap<Option<Uuid>, Vec<ToEditor>>>>,
     /// The projection of each block other than the instance's own, while one is held: every
@@ -2474,28 +2467,9 @@ impl EditorHost {
         }
     }
 
-    /// Copies `items`, richest first. An item without data is rendered by
-    /// `render` when a paste asks for it, until the editor copies again.
-    pub fn copy(&self, items: Vec<OfferedClipItem>, render: ClipRender) {
-        let serial = self.next_copy.get() + 1;
-        self.next_copy.set(serial);
-        *self.held_clip.borrow_mut() = Some((serial, render));
-        self.tell(ShellMessage::Copy(ClipOffer { serial, items }));
-    }
-
-    /// Renders representation `format` of copy `serial`, answering `None`
-    /// once the editor copied again.
-    pub fn render_clip(
-        &self,
-        serial: u64,
-        format: &str,
-        answer: Box<dyn FnOnce(Option<be_sdk_api::clipboard::ClipBody>)>,
-    ) {
-        let render = match &*self.held_clip.borrow() {
-            Some((held, render)) if *held == serial => render.clone(),
-            _ => return answer(None),
-        };
-        render(format, answer);
+    /// Copies `items`, representations of the same content, richest first.
+    pub fn copy(&self, items: Vec<ClipItem>) {
+        self.tell(ShellMessage::Copy(items));
     }
 
     pub fn request_paste(&self) {

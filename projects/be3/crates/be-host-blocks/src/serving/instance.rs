@@ -1,16 +1,16 @@
 //! What the host keeps of each instance apart from its screens, read and changed for the host
-//! (`InstanceState`'s state, pick, artifact, renders and published interfaces), and the answers
+//! (`InstanceState`'s state, pick, artifact and published interfaces), and the answers
 //! an instance gives the host.
 
 use be_lib_geometry::Vec2;
-use be_sdk_api::app::DialogRequest;
-use be_sdk_api::app::EditorEvent;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::{OpError, Outcome};
+use be_sdk_api::shell_types::DialogRequest;
+use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
     BlockPick, DialogAnswer, EditorInstanceId, EditorState, Focus, PerformanceMeasurement,
 };
-use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
+use be_sdk_app_host::calls::{EditorAnswer, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -54,9 +54,9 @@ impl Serving {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();
         }
-        vec![Outbound::Editor(
+        vec![Outbound::Event(
             instance,
-            EditorCall::RegenerateArtifact(data.to_vec()),
+            EditorEvent::RegenerateArtifact(data.to_vec()),
         )]
     }
 
@@ -65,33 +65,6 @@ impl Serving {
         self.blocks
             .get(&instance)
             .is_some_and(|entry| entry.state.opened)
-    }
-
-    /// Asks the instance to render representation `format` of its copy
-    /// `serial`; a `ServedEvent::Rendered` with the request answers.
-    pub fn render_clip(
-        &mut self,
-        instance: EditorInstanceId,
-        serial: u64,
-        format: String,
-    ) -> (Vec<Outbound>, Option<u64>) {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return (Vec::new(), None);
-        };
-        entry.state.next_render += 1;
-        let request_id = entry.state.next_render;
-        entry.state.renders.insert(request_id);
-        (
-            vec![Outbound::Editor(
-                instance,
-                EditorCall::RenderClip {
-                    request_id,
-                    serial,
-                    format,
-                },
-            )],
-            Some(request_id),
-        )
     }
 
     /// Hands each published call an instance made, in instance order, to `accept`.
@@ -202,7 +175,7 @@ impl Serving {
         opens
     }
 
-    /// What `instance` answered the host: a creation, a regenerated artifact or a render,
+    /// What `instance` answered the host: a creation or a regenerated artifact,
     /// raised as a `ServedEvent`. False only for an instance not open.
     pub fn answered(
         &mut self,
@@ -210,9 +183,9 @@ impl Serving {
         instance: EditorInstanceId,
         answer: EditorAnswer,
     ) -> bool {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
+        if !self.blocks.contains_key(&instance) {
             return false;
-        };
+        }
         match answer {
             EditorAnswer::Created(created) => {
                 let created = created
@@ -227,18 +200,6 @@ impl Serving {
                     instance,
                     ServedEvent::ArtifactOutcome(outcome),
                 );
-            }
-            EditorAnswer::Rendered { request_id, body } => {
-                if entry.state.renders.remove(&request_id) {
-                    host.emit(
-                        &self.app_id,
-                        instance,
-                        ServedEvent::Rendered {
-                            request: request_id,
-                            body,
-                        },
-                    );
-                }
             }
         }
         true
@@ -266,7 +227,7 @@ impl Serving {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();
         }
-        vec![Outbound::Editor(instance, EditorCall::CommitCreation)]
+        vec![Outbound::Event(instance, EditorEvent::CommitCreation)]
     }
 
     /// Tells the instance where in its block it was opened (`editor-event.reveal`).
