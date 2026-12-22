@@ -64,3 +64,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   publish by what the publish changed. A first part, on the server alone: an object both the new
   commit and the one it replaces hold keeps its count and charge, rather than having each taken
   and then released.
+
+## 62. The canvas's fitted region
+
+- **A canvas fitted to its shapes clips the outer half of their strokes.** `Entities::region`
+  (be-app-infinite-canvas's `root/entities.rs`), which a preview, a thumbnail and the camera fit
+  to, is the union of the shapes' boxes (`entity_bounds`), while a stroke, an arrowhead or a
+  rough line reaches past its box (`item_bounds`, what an export covers). The region is also the
+  size a canvas is embedded at, so covering the strokes there moves the content of every embedded
+  canvas. Done when: a thumbnail of one thick-outlined rectangle shows its whole outline, with
+  the exporter and the region taking one reach.

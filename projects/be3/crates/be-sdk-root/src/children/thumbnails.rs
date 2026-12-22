@@ -5,7 +5,8 @@
 //! `RENDERS_AT_ONCE` at a time, in the order asked, opening its editor for its preview view at
 //! the thumbnail's size; once a frame of it has nothing left to load the stack's instance keeps it
 //! (`stack.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
-//! drops its editor, and with it its turn in the queue.
+//! drops its editor, and with it its turn in the queue. One whose block the root shows live
+//! elsewhere is drawn live until it no longer does.
 
 use std::{cell::RefCell, collections::VecDeque, rc::Weak, time::Duration};
 
@@ -36,6 +37,9 @@ pub(super) enum Thumb {
     /// preview.
     #[default]
     Live,
+    /// Its editor draws it live while its block is shown live elsewhere in the root, where it may
+    /// be edited: once it is not, its thumbnail is asked for as for one newly placed.
+    Beside,
     /// Its kept thumbnail is asked for.
     Asking,
     /// Its kept thumbnail, current, offered to its placer as this image.
@@ -107,7 +111,7 @@ fn next_image(placer: u64) -> u64 {
 /// waits or its render has not presented yet.
 pub(super) fn picture(child: &Child) -> Option<PreviewPicture> {
     let image = match &*child.editor.thumbnail.borrow() {
-        Thumb::Live | Thumb::Asking => return None,
+        Thumb::Live | Thumb::Beside | Thumb::Asking => return None,
         Thumb::Kept { image } => Some(*image),
         Thumb::Queued { stale, .. } | Thumb::Rendered { stale, .. } => *stale,
         Thumb::Rendering { stale, .. } => {
@@ -296,16 +300,19 @@ async fn live(
     editor: &Weak<Editor>,
     wake: &std::rc::Rc<dyn Fn()>,
 ) {
-    if let Some(held) = editor.upgrade() {
+    if let Some(held) = editor.upgrade()
+        && !matches!(&*held.thumbnail.borrow(), Thumb::Beside)
+    {
         *held.thumbnail.borrow_mut() = Thumb::Live;
     }
     let opened = open_with(app, shown, true, with).await;
     super::opened_editor(editor, opened, wake);
 }
 
-/// Opens `child`'s editor to draw its preview live, in place of a kept or queued picture.
+/// Opens `child`'s editor to draw its preview live beside its block, in place of a kept or
+/// queued picture.
 fn go_live(child: &Child, spawning: &Spawning, now: Duration) {
-    *child.editor.thumbnail.borrow_mut() = Thumb::Live;
+    *child.editor.thumbnail.borrow_mut() = Thumb::Beside;
     *child.editor.showing.borrow_mut() = Showing::Opening;
     let editor = std::rc::Rc::downgrade(&child.editor);
     let shown = child.editor.shown.clone();
@@ -436,15 +443,23 @@ pub(super) fn step(
     live: &be_lib_stable_hash::HashSet<[u8; 16]>,
 ) {
     let editor = &child.editor;
-    // Its block is shown live elsewhere, where it may be edited: its preview is drawn live
-    // too, not from a picture its edits would outdate.
-    let pictured = matches!(
-        &*editor.thumbnail.borrow(),
-        Thumb::Kept { .. } | Thumb::Queued { .. }
-    );
-    if pictured && child.block.is_some_and(|block| live.contains(&block)) {
-        go_live(child, spawning, now);
-        return;
+    let beside = child.previewed() && child.block.is_some_and(|block| live.contains(&block));
+    let running = child.hosted().is_some();
+    let mut thumbnail = editor.thumbnail.borrow_mut();
+    match &*thumbnail {
+        // Drawn live too, not from a picture the edits made there would outdate.
+        Thumb::Kept { .. } | Thumb::Queued { .. } if beside => {
+            drop(thumbnail);
+            return go_live(child, spawning, now);
+        }
+        Thumb::Live if beside && running => *thumbnail = Thumb::Beside,
+        Thumb::Beside if !beside && running && child.previewed() => {
+            drop(thumbnail);
+            close(editor, embedding, None);
+            *editor.showing.borrow_mut() = Showing::Opening;
+            return self::spawn(child, placer, spawning, now);
+        }
+        _ => drop(thumbnail),
     }
     if !gave_up(editor, now)
         && let Thumb::Rendering {
