@@ -10,9 +10,6 @@ use be_sdk_beui::{
 use beui::Overflow;
 use beui::{Align, Direction};
 
-const PADDING: Space = Space::Xl3;
-const SECTION_SPACING: Space = Space::Xl2;
-
 #[component]
 pub fn RepositoryView(editor: Editor) -> NodeId {
     let content = editor.block_content::<RepositoryContent>();
@@ -64,118 +61,82 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
     };
 
     view! {
-        <List spacing=Space::None>
-            <ListItem grow=1.0>
-                <Scroll>
-                    <Frame padding=PADDING>
-                        <List spacing=SECTION_SPACING>
-                            <List spacing=Space::Sm>
-                                <Text style=TextStyle::HEADING>"Repository"</Text>
-                                <Show value={move || !note.with(String::is_empty)}>
-                                    <Text style=TextStyle::CAPTION @test_id={"repository.note"}>
-                                        {note}
-                                    </Text>
-                                </Show>
-                            </List>
-                            <Show
-                                value={unversioned}
-                                fallback={move || view! {
-                                    <Card>
-                                        <List spacing=Space::Md>
-                                            <Text style=TextStyle::HEADING>"Branches"</Text>
-                                            <ForEach value={branches} view={rows} />
-                                        </List>
-                                    </Card>
-                                }}
-                            >
-                                <Card>
-                                    <List spacing=Space::Md>
-                                        <Text>"Nothing is versioned here yet."</Text>
-                                        <Text style=TextStyle::CAPTION>
-                                            "Choose a block, and everything inside it is saved as the first change. From then on its edits gather into changes you describe and save, and any step can be undone."
-                                        </Text>
-                                        <Button
-                                            @node_ref={&adopt}
-                                            label="Choose what to version"
-                                            variant=ButtonVariant::Primary
-                                            disabled={blocked}
-                                            @test_id={"repository.adopt"}
-                                            on_click={choose}
-                                        />
-                                    </List>
-                                </Card>
-                            </Show>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"Original"</Text>
-                                    <Show
-                                        value={has_upstream}
-                                        fallback={|| view! {
-                                            <Text style=TextStyle::CAPTION>
-                                                "A copy of a repository follows the one it was made from: it can bring in its changes and send its own back."
-                                            </Text>
-                                        }}
-                                    >
-                                        <BlockLink
-                                            editor={editor}
-                                            block={move || {
-                                                upstream
-                                                    .get()
-                                                    .map(|upstream| ChildTarget::new(upstream, Repository::CONTENT_TYPE))
-                                            }}
-                                            @test_id={"repository.upstream"}
-                                        />
-                                    </Show>
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=Space::Md
-                                    >
-                                        <Button
-                                            label="Copy this history"
-                                            variant=ButtonVariant::Secondary
-                                            disabled={blocked}
-                                            @test_id={"repository.fork"}
-                                            on_click={move || editor.version(VersionCommand::Fork)}
-                                        />
-                                        <Button
-                                            label="Bring in"
-                                            variant=ButtonVariant::Secondary
-                                            disabled={pull_blocked}
-                                            @test_id={"repository.pull"}
-                                            on_click={move || editor.version(VersionCommand::PullUpstream)}
-                                        />
-                                        <Button
-                                            label="Send back"
-                                            variant=ButtonVariant::Secondary
-                                            disabled={pull_blocked}
-                                            @test_id={"repository.push"}
-                                            on_click={move || editor.version(VersionCommand::PushUpstream)}
-                                        />
-                                    </List>
-                                </List>
-                            </Card>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"Saved changes"</Text>
-                                    <VersionHistory log={log} />
-                                </List>
-                            </Card>
-                            <Card>
-                                <List spacing=Space::Md>
-                                    <Text style=TextStyle::HEADING>"What was done"</Text>
-                                    <VersionSteps
-                                        editor={editor}
-                                        operations={operations}
-                                        blocked={blocked}
-                                    />
-                                </List>
-                            </Card>
-                        </List>
-                    </Frame>
-                </Scroll>
-            </ListItem>
-        </List>
+        <Page title="Repository">
+            <Show value={move || !note.with(String::is_empty)}>
+                <Text style=TextStyle::CAPTION @test_id={"repository.note"}>{note}</Text>
+            </Show>
+            <Show
+                value={unversioned}
+                fallback={move || view! {
+                    <Section title="Branches">
+                        <ForEach value={branches} view={rows} />
+                    </Section>
+                }}
+            >
+                <Section
+                    title="Nothing is versioned here yet."
+                    description="Choose a block, and everything inside it is saved as the first change. From then on its edits gather into changes you describe and save, and any step can be undone."
+                >
+                    <Button
+                        @node_ref={&adopt}
+                        label="Choose what to version"
+                        variant=ButtonVariant::Primary
+                        disabled={blocked}
+                        @test_id={"repository.adopt"}
+                        on_click={choose}
+                    />
+                </Section>
+            </Show>
+            <Section title="Original">
+                <Show
+                    value={has_upstream}
+                    fallback={|| view! {
+                        <Text style=TextStyle::CAPTION>
+                            "A copy of a repository follows the one it was made from: it can bring in its changes and send its own back."
+                        </Text>
+                    }}
+                >
+                    <BlockLink
+                        editor={editor}
+                        block={move || {
+                            upstream
+                                .get()
+                                .map(|upstream| ChildTarget::new(upstream, Repository::CONTENT_TYPE))
+                        }}
+                        @test_id={"repository.upstream"}
+                    />
+                </Show>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Button
+                        label="Copy this history"
+                        variant=ButtonVariant::Secondary
+                        disabled={blocked}
+                        @test_id={"repository.fork"}
+                        on_click={move || editor.version(VersionCommand::Fork)}
+                    />
+                    <Button
+                        label="Bring in"
+                        variant=ButtonVariant::Secondary
+                        disabled={pull_blocked}
+                        @test_id={"repository.pull"}
+                        on_click={move || editor.version(VersionCommand::PullUpstream)}
+                    />
+                    <Button
+                        label="Send back"
+                        variant=ButtonVariant::Secondary
+                        disabled={pull_blocked}
+                        @test_id={"repository.push"}
+                        on_click={move || editor.version(VersionCommand::PushUpstream)}
+                    />
+                </List>
+            </Section>
+            <Section title="Saved changes">
+                <VersionHistory log={log} />
+            </Section>
+            <Section title="What was done">
+                <VersionSteps editor={editor} operations={operations} blocked={blocked} />
+            </Section>
+        </Page>
     }
 }
 

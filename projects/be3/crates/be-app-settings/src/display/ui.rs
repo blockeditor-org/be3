@@ -52,10 +52,11 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     let power = editor.offered::<PowerWatch>();
     let page = NodeRef::new();
     view! {
-        <SettingsPage @node_ref=&page>
+        <Page @node_ref=&page>
             <AppearanceSection editor={editor} settings={settings} read_only={read_only} />
             <Show value={move || bar.get() || offered.get()}>
-                <SettingsSection
+                <Section
+                    grouped=true
                     title={move || match offered.get() {
                         true => "Screens".to_owned(),
                         false => "Desktop bar".to_owned(),
@@ -107,7 +108,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             />
                         </LayeredSettingsRow>
                     </Show>
-                </SettingsSection>
+                </Section>
             </Show>
             <ForEach value={ids}>|id: String|
                 <ScreenSection
@@ -121,6 +122,6 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                 <PowerSection settings={settings} read_only={read_only} />
             </Show>
             <ChangesToast changes={settings.changes()} anchor={page} />
-        </SettingsPage>
+        </Page>
     }
 }

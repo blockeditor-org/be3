@@ -398,13 +398,14 @@ fn DevicesRow(model: Memo<Model>, key: String) -> NodeId {
 pub(super) fn DevicesPage(editor: Editor) -> NodeId {
     let settings = editor.block_content::<SettingsContent>();
     view! {
-        <SettingsPage>
-            <SettingsSection
+        <Page>
+            <Section
+                grouped=true
                 title="Compare devices"
                 description="What each profile keeps for itself, beside what applies on all devices. Each profile is listed under Devices in Settings."
             >
                 <DevicesTable editor={editor} settings={settings} />
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
