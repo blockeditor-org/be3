@@ -4102,7 +4102,7 @@ fn app_key(instance: u64) -> String {
 fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
     // A block placed as a preview is shown from its kept thumbnail where it has one.
     if child.previewed() && matches!(child.shown, Shown::Block(_)) {
-        thumbnails::spawn(child, placer, spawning, now);
+        thumbnails::spawn(child, placer, None, spawning, now);
         return;
     }
     let editor = Rc::downgrade(&child.editor);
