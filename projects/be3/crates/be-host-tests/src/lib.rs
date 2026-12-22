@@ -122,6 +122,15 @@ impl Host {
         }
     }
 
+    fn give_share_sheet(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => {
+                Err("a host in a process of its own has its platform's share sheet".to_owned())
+            }
+            Self::InProcess(host) => host.give_share_sheet(),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -269,6 +278,21 @@ impl HostTest {
         if let Err(error) = pressed {
             self.fail(&format!("the host's memory could not be pressed: {error}"));
         }
+    }
+
+    /// Closes the host and starts it again as [`HostTest::restart`] does, its window now with a
+    /// share sheet, as a phone's or a browser's has: a host run in process only.
+    pub fn restart_with_share_sheet(&mut self) {
+        self.steps.push("# with a share sheet".to_owned());
+        let given = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .give_share_sheet();
+        if let Err(error) = given {
+            self.fail(&format!("the host was given no share sheet: {error}"));
+        }
+        self.restart();
     }
 
     /// Takes this device's network to the server away: its connections drop and it cannot

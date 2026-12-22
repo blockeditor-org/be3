@@ -97,6 +97,7 @@ fn in_host_at(
         wall,
         window: beui::vec2(WINDOW.width, WINDOW.height),
         screen: None,
+        share_sheet: false,
         gpu,
         dev_workspace,
     };
