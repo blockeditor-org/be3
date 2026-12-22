@@ -15,8 +15,8 @@ type is unfrozen.
 Every type be3 saves is a `Schema` type (`projects/be3/crates/be-wasm-schema`),
 each `#[schema(frozen)]` or `#[schema(unfrozen)]`, its ids kept in its crate's
 checked-in `schema.lock`; every one is unfrozen. The tools to freeze a format
-stay, so freezing later is a matter of marking types and adding data. What still
-moves onto that encoding is projects/be3/plans/unified_serialization.md.
+stay, so freezing later is a matter of marking types and adding data. Only signed
+records are encoded otherwise (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md).
 
 A file people edit is JSON, and nothing else be3 saves is. `projects/be3/crates/be-wasm-schema-json`
 reads and writes a `Schema` type as JSON from its descriptor (`from_text`, `Text::to_text`), and

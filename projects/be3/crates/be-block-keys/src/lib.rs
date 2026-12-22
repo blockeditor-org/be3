@@ -642,8 +642,8 @@ impl CardRole {
 }
 
 /// In be-wasm-schema's format where it is sealed (`seal`) or kept (be-block-client's
-/// `OwnContact`); serde stays for state not yet moved (projects/be3/plans/unified_serialization.md).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+/// `OwnContact`).
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct ContactCard {
     pub account: [u8; 16],
