@@ -2,7 +2,7 @@
 //! (`InstanceState`), with no beui, so a forwarded instance is served without them.
 
 use be_lib_geometry::Vec2;
-use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_stable_hash::HashMap;
 use be_sdk_api::{
     BlockPick, ChildId, ChildStatus, DialogAnswer, EditorContext, EditorState, ViewId,
 };
@@ -33,7 +33,4 @@ pub struct InstanceState {
     /// The statuses last reported of the children it placed in each view.
     pub statuses: HashMap<ViewId, HashMap<ChildId, ChildStatus>>,
     pub published: Watched,
-    /// The requests for renders of copied representations still waiting for an answer.
-    pub renders: HashSet<u64>,
-    pub next_render: u64,
 }

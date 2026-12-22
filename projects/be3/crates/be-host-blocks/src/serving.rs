@@ -196,11 +196,6 @@ pub enum ServedEvent {
     Created(Result<Uuid, String>),
     /// How regenerating its artifact went.
     ArtifactOutcome(Result<(), String>),
-    /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
-    Rendered {
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    },
 }
 
 /// Saves a file the person names (`ServingHost::file_saver`), and hands on how that went.
@@ -212,13 +207,8 @@ pub type FileSaver =
 pub trait ServingHost {
     /// Something `instance` did that the host acts on.
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent);
-    /// It offered what it copied (`shell-message.copy`).
-    fn copy(
-        &self,
-        app_id: &str,
-        instance: EditorInstanceId,
-        clip: be_sdk_api::shell_types::ClipOffer,
-    );
+    /// It copied `items` (`shell-message.copy`).
+    fn copy(&self, app_id: &str, instance: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`.

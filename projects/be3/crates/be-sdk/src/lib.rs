@@ -45,7 +45,6 @@ pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 /// A representation an editor copies (`EditorHost::copy`).
-pub use be_sdk_api::OfferedClipItem;
 pub use be_sdk_api::SearchLocation;
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
@@ -105,11 +104,11 @@ pub use graph::{
     SearchResults,
 };
 pub use host::{
-    Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, ClipRender, EditorHost,
-    ExportDialogRequest, FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent,
-    OpenRequest, Pasted, PeerMessage, PeerPresence, PerformanceMeasurementGuard,
-    PerformanceReporter, PickerRequest, Pushed, RenameRequest, RevisionPreview, SavedFile,
-    SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredFile, StoredHead, Waker,
+    Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, EditorHost, ExportDialogRequest,
+    FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent, OpenRequest, Pasted,
+    PeerMessage, PeerPresence, PerformanceMeasurementGuard, PerformanceReporter, PickerRequest,
+    Pushed, RenameRequest, RevisionPreview, SavedFile, SeededContent, SentToPeers, ShowRequest,
+    ShownPresence, StoredFile, StoredHead, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget,

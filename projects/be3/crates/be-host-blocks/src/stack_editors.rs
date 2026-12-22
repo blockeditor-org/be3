@@ -215,31 +215,6 @@ impl StackEditors {
         None
     }
 
-    /// Has the editor that copied since render each representation it offered without a body,
-    /// so the root is handed the copy whole (`Services::copying`).
-    fn render_copy(&mut self) {
-        let Some((editor, offer)) = self.services.take_offer() else {
-            return;
-        };
-        let Some(forwarded) = self
-            .instance_of(editor)
-            .and_then(|instance| self.served.get_mut(&instance))
-        else {
-            return;
-        };
-        let renders: Vec<(u64, usize)> = offer
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| item.body.is_none())
-            .filter_map(|(place, item)| {
-                let request = forwarded.render_clip(editor, offer.serial, item.format.clone())?;
-                Some((request, place))
-            })
-            .collect();
-        self.services.copying(editor, offer.items, renders);
-    }
-
     /// Lets go of what it kept of the editors `gone` names, which closed.
     fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
         self.placed.forget(gone);
@@ -1077,7 +1052,8 @@ impl be_host_stack::instance::Editors for StackEditors {
             return;
         };
         // A root that encodes what no editor can read has nothing to tell it.
-        if let Some(event) = be_sdk_api::ops::decode::<be_sdk_api::app::EditorEvent>(&event) {
+        if let Some(event) = be_sdk_api::ops::decode::<be_sdk_api::shell_types::EditorEvent>(&event)
+        {
             forwarded.tell(EditorInstanceId(editor), event);
         }
     }
@@ -1190,7 +1166,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.transfer(showing, |transfers, host| transfers.step(host));
         self.served_watching.gather(self.served.iter_mut());
         self.ask_platform();
-        self.render_copy();
         self.step_hosts();
         self.step_artifacts();
         self.reveal_opened();
@@ -1351,17 +1326,6 @@ impl RaisedTargets for Acting<'_> {
         {
             session.heard(outcome);
         }
-    }
-
-    fn rendered(
-        &mut self,
-        from: (u64, u64),
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    ) {
-        self.editors
-            .services
-            .rendered(EditorInstanceId(from.1), request, body);
     }
 
     fn artifact(&mut self, block: Uuid, action: be_sdk_api::ArtifactAction) {

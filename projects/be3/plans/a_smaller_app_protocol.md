@@ -53,7 +53,7 @@ All 38 watches have the shape `new()` + `next()`, but `next()` means three thing
 value (preferences, the UTC offset, the account's role), changes merged since the last answer
 (fonts, child statuses, dock updates), or queued events (`Input`,
 `ShowRequests`). And what the host pushes arrives two ways: some as app exports (`screens`,
-`configure`, `describe`, `run_action`, `node_action`, `Editor::hear`), some as watches the app
+`configure`, `describe`, `run_action`, `node_action`), some as watches the app
 pulls (input, preferences).
 
 Change:
@@ -62,7 +62,7 @@ Change:
   and `Stream<T>`, events in order (be-wasm-ops already has streams). Each subject is a method
   returning one of them, not a resource type of its own.
 - An app export is only a call the host waits on an answer from (`draw`, `shutdown`,
-  `commit_creation`, `render_clip`, `paintings`). Everything else the host sends is on a watch
+  `paintings`). Everything else the host sends is on a watch
   or a stream the app reads.
 - Small watches of one subject merge into one record: the account (role, storage usage, push
   device, mutes, preference sources, contacts), the host's environment (preferences, UTC

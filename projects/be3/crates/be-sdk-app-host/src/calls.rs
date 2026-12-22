@@ -20,13 +20,11 @@ use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::ViewRef;
-use be_sdk_api::app::EditorEvent;
-use be_sdk_api::clipboard::ClipBody;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::ChildCreation;
-use be_sdk_api::shell_types::ClipOffer;
 use be_sdk_api::shell_types::DragStart;
+use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::ShellMessage;
 use uuid::Uuid;
 
@@ -34,7 +32,7 @@ use uuid::Uuid;
 pub enum Outbound {
     Open(Box<Opening>),
     Close(EditorInstanceId),
-    /// What happened around an editor (`editor.hear`): queued and sent in order.
+    /// What happened around an editor, for it to read in order (`editor-events-watch`).
     Event(EditorInstanceId, EditorEvent),
     Editor(EditorInstanceId, EditorCall),
     App(AppCall),
@@ -77,13 +75,6 @@ pub enum EditorCall {
         open: be_sdk_api::ops::MethodId,
         value: std::sync::Arc<Vec<u8>>,
     },
-    CommitCreation,
-    RegenerateArtifact(Vec<u8>),
-    RenderClip {
-        request_id: u64,
-        serial: u64,
-        format: String,
-    },
     Dock(be_sdk_api::DockUpdate),
 }
 
@@ -91,10 +82,6 @@ pub enum EditorCall {
 pub enum EditorAnswer {
     Created(Result<[u8; 16], Failure>),
     Regenerated(Result<(), Failure>),
-    Rendered {
-        request_id: u64,
-        body: Option<ClipBody>,
-    },
 }
 
 impl From<AppCall> for Outbound {
@@ -119,13 +106,12 @@ impl Outbound {
     }
 
     /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
-    /// app asks none of its own: input, an action, and what happened around an editor. be-sdk's
+    /// app asks none of its own: input and an action. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
         // No wildcard: a message added to the protocol says here whether it comes with one.
         match self {
-            Self::Event(..) => true,
-            Self::Open(_) | Self::Close(_) | Self::Editor(..) => false,
+            Self::Open(_) | Self::Close(_) | Self::Event(..) | Self::Editor(..) => false,
             Self::App(call) => match call {
                 AppCall::Input(_) | AppCall::RunAction { .. } | AppCall::NodeAction { .. } => true,
                 AppCall::Preferences(_)
@@ -176,9 +162,13 @@ pub fn instance_of(call: &ShellCall) -> Option<EditorInstanceId> {
     match call {
         ShellCall::Tell { instance, .. }
         | ShellCall::ChildStatusesWatchNew { instance, .. }
-        | ShellCall::EditorContextWatchNew { instance, .. } => Some(*instance),
+        | ShellCall::EditorContextWatchNew { instance, .. }
+        | ShellCall::EditorEventsWatchNew { instance, .. }
+        | ShellCall::CreationCommitted { instance, .. }
+        | ShellCall::ArtifactRegenerated { instance, .. } => Some(*instance),
         ShellCall::ChildStatusesWatchNext { .. }
         | ShellCall::EditorContextWatchNext { .. }
+        | ShellCall::EditorEventsWatchNext { .. }
         | ShellCall::BlockTypesWatchNew { .. }
         | ShellCall::BlockTypesWatchNext { .. } => None,
     }
@@ -287,11 +277,9 @@ fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: 
             | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
                 visit(instance, BlockIdRole::Existing, block_id)
             }
-            ShellMessage::Copy(ClipOffer { items, .. }) => {
+            ShellMessage::Copy(items) => {
                 for item in items {
-                    if let Some(body) = &mut item.body {
-                        visit_refs(instance, &mut body.refs, visit);
-                    }
+                    visit_refs(instance, &mut item.refs, visit);
                 }
             }
             _ => {}
@@ -310,17 +298,8 @@ impl BlockIds for (EditorInstanceId, EditorState) {
 
 impl BlockIds for (EditorInstanceId, EditorAnswer) {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
-        match self {
-            (instance, EditorAnswer::Created(Ok(block_id))) => {
-                visit(*instance, BlockIdRole::Existing, block_id)
-            }
-            (
-                instance,
-                EditorAnswer::Rendered {
-                    body: Some(body), ..
-                },
-            ) => visit_refs(*instance, &mut body.refs, visit),
-            _ => {}
+        if let (instance, EditorAnswer::Created(Ok(block_id))) = self {
+            visit(*instance, BlockIdRole::Existing, block_id);
         }
     }
 }

@@ -78,8 +78,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
     let started = Rc::clone(&editor);
     let mut root = Root {
         wire: Wire::default(),
-        // The app: the editor, which the stack opens under nothing, and what it tells the
-        // editor after (`editor.hear`), which it starts under it.
+        // The app: the editor, which the stack opens under nothing.
         app: Executor::new(Box::new(move |_, op| {
             if op.parent.is_none() {
                 started.set(Some(op.op));
