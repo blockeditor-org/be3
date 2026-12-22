@@ -6,7 +6,9 @@ use be_type_example_counter::{Counter, CounterContent};
 use uuid::Uuid;
 
 use super::*;
+
 use crate::search::Searching;
+use be_block_client::{Admitted, Event};
 
 mod a_batch_given_back_waits_for_its_index_to_move_on_or_a_growing_delay;
 mod a_batch_on_an_index_head_the_server_let_go_is_written_on_the_newer_one;
@@ -214,6 +216,7 @@ mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
 mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
+mod an_editor_too_far_behind_its_channel_hears_it_close_and_open_again;
 mod an_empty_search_request_is_not_a_change;
 mod an_error_that_is_not_about_sending_outlasts_a_device_in_step;
 mod an_idle_peer_never_wakes_its_worker;
@@ -839,6 +842,90 @@ fn ask_for(queries: Vec<Query>) {
     let mut wanted = with_graph(|graph| graph.wanted(owner).to_vec()).unwrap_or_default();
     wanted.extend(queries);
     want(owner, wanted);
+}
+
+/// What `block`'s Join editors have yet to hear, once `ready` holds of how many there are.
+fn channel_until(
+    what: &str,
+    block: Uuid,
+    ready: impl Fn(usize) -> bool,
+) -> Vec<be_sdk_api::blocks::ChannelEvent> {
+    take_channel_events_until(what, block, |events| ready(events.len()))
+}
+
+/// The next message on `block`'s host channel that `events` hear.
+async fn next_hosted(
+    events: &mut tokio::sync::broadcast::Receiver<Event>,
+    block: Uuid,
+) -> (u64, Vec<u8>) {
+    loop {
+        match events.recv().await {
+            Ok(Event::Hosted {
+                block: of,
+                from,
+                payload,
+                ..
+            }) if of == block => return (from, payload),
+            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+            Err(closed) => panic!("the events ended: {closed}"),
+        }
+    }
+}
+
+/// Joins `block`'s session as `host`, an editor, claiming its lease if `claim`, and answers
+/// what it hears there.
+fn join_as_editor(
+    host: &Member,
+    block: Uuid,
+    claim: bool,
+) -> tokio::sync::broadcast::Receiver<Event> {
+    let peer = &host.peer;
+    let organization = peer.organization();
+    host.runtime.block_on(async {
+        let events = peer.connection().subscribe();
+        peer.refresh_keys(None)
+            .await
+            .expect("the host's keys arrive");
+        peer.connection()
+            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
+            .await
+            .expect("the host joins");
+        if claim {
+            peer.connection()
+                .claim(block)
+                .await
+                .expect("the host claims the lease");
+        }
+        events
+    })
+}
+
+/// Admits, as `host`, which holds `block`'s lease, the member that handshakes with it: the
+/// member's client and the channel to it.
+fn admit(
+    host: &Member,
+    events: &mut tokio::sync::broadcast::Receiver<Event>,
+    block: Uuid,
+) -> (u64, Admitted) {
+    let peer = &host.peer;
+    host.runtime.block_on(async {
+        let (member, first) = next_hosted(events, block).await;
+        let (admitting, answer) = peer.admit(block, &first).await.expect("the member checks");
+        peer.connection()
+            .send_host(block, Some(member), answer)
+            .await
+            .expect("the answer goes");
+        let (from, confirming) = next_hosted(events, block).await;
+        assert_eq!(from, member);
+        let (admitted, said) = admitting
+            .confirm(&confirming)
+            .expect("the member's first message opens");
+        assert!(
+            said.is_empty(),
+            "the first message only confirms the channel"
+        );
+        (member, admitted)
+    })
 }
 
 #[track_caller]
