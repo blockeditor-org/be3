@@ -5,6 +5,7 @@ use super::*;
 
 mod a_display_plugged_in_shows_its_window_and_one_unplugged_gives_the_others_their_place;
 mod a_frame_is_shown_only_where_something_changed;
+mod a_pen_leaves_the_pointer_drawn_on_e_paper_where_it_was;
 mod a_press_gives_the_keyboard_to_the_window_of_its_display;
 mod a_session_with_no_display_runs_on_and_first_shows_what_it_last_ran;
 mod another_terminal_takes_the_displays_and_gives_them_back;
@@ -377,6 +378,11 @@ struct Rig {
 impl Rig {
     /// The session on `plugged`, its main window filled with red.
     fn new(plugged: Vec<Plugged>) -> Self {
+        Self::on(plugged, None)
+    }
+
+    /// The same on e-paper, when there is a `panel`.
+    fn on(plugged: Vec<Plugged>, panel: Option<Panel>) -> Self {
         let (device, queue) =
             be_lib_dmabuf::testing::vulkan_device(beui_renderer_wgpu::present::open_vulkan_device);
         let desk = Rc::new(RefCell::new(Desk {
@@ -406,7 +412,7 @@ impl Rig {
             &event_loop,
             Box::new(app),
             Box::new(Bench(Rc::clone(&desk))),
-            None,
+            panel,
             Gpu::new(device, queue, FORMAT),
             Lost::default(),
             pictures,
@@ -420,19 +426,25 @@ impl Rig {
         }
     }
 
+    /// Flips to the frames queued, and says whether there were any.
+    fn flip(&mut self) -> bool {
+        let flipping = std::mem::take(&mut self.desk.borrow_mut().flipping);
+        for crtc in &flipping {
+            self.session.flipped(*crtc, None);
+        }
+        !flipping.is_empty()
+    }
+
     /// Runs the session until `done`, each frame it shows flipping at once.
     fn run_until(&mut self, done: impl Fn(&Self) -> bool) {
         loop {
             self.session.idle();
-            let flipping = std::mem::take(&mut self.desk.borrow_mut().flipping);
-            for crtc in &flipping {
-                self.session.flipped(*crtc, None);
-            }
+            let flipped = self.flip();
             if done(self) {
                 return;
             }
             // A flip lets the next frame run at once.
-            let wait = (!flipping.is_empty()).then_some(Duration::ZERO);
+            let wait = flipped.then_some(Duration::ZERO);
             self.event_loop
                 .dispatch(wait, &mut self.session)
                 .expect("the event loop runs");
