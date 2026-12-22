@@ -10,11 +10,11 @@ fn input_waits_while_the_lock_screen_is_not_drawn_yet() {
     let mut core = Platform::new(store);
     core.screen_lock = Some(ScreenLock::start());
     let mut shown = Shown::default();
-    assert!(!shown.holds_input(&core), "unlocked, none waits");
+    assert!(!shown.holds_back(&core), "unlocked, none waits");
 
     let lock = core.screen_lock.as_mut().expect("a lock");
     lock.lock(Trigger::Root);
-    assert!(shown.holds_input(&core));
+    assert!(shown.holds_back(&core));
     shown.lock_drawn = true;
-    assert!(!shown.holds_input(&core), "the lock screen takes it");
+    assert!(!shown.holds_back(&core), "the lock screen takes it");
 }
