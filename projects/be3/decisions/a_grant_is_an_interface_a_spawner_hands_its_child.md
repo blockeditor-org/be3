@@ -153,7 +153,9 @@ the root or the stack:
   - The one that serves it only answers. It has nothing to ask of an instance it did not spawn, but
     through what that asks of it.
   - It ends `denied` at the holder, and `next` says so at the one that serves it, as it is taken
-    back or either of them stops.
+    back or either of them stops. What the holder had sent by the last its spawner heard of it
+    still arrives first: the spawner tells the one that serves it how many messages that is, as
+    nothing on the web orders what crosses between the two against what their spawner says.
   - What crosses and waits for either end is not bounded, as all plugins are trusted for now.
 - **A surface is held, narrowed and handed on.** An app that spawns an instance which draws grants
   it a surface within its own: a region of the app's view, which the app places as it places a

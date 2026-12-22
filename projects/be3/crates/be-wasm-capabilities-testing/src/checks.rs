@@ -576,6 +576,16 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             hears(&other, "covers Emma").await?;
             tell(&other, "panic").await?;
             hears(&server, "served, 1 waiting: the grant was taken back").await?;
+            // What the holder had sent by the last its spawner heard of it still arrives, though it
+            // is taken back at once.
+            for _ in 0..SETTLES {
+                grant("shelf", server.op()).await.map_err(called)??;
+                tell(&server, "serve shelf").await?;
+                ran("shelve-last shelf", "asked").await?;
+                holder.revoke(shelved()).await.map_err(called)??;
+                hears(&server, "served, 1 waiting: the grant was taken back").await?;
+                ran("let-go-of shelf", "let go").await?;
+            }
             // Let go of by the one that serves it, after a resource the holder opened under it.
             grant("shelf", server.op()).await.map_err(called)??;
             tell(&server, "serve shelf").await?;
@@ -620,7 +630,25 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             tell(&holder, "restock shelf").await?;
             ran("cover shelf Emma", "covers Emma").await?;
             drop(holder);
-            hears(&server, "served, 1 waiting: the grant was taken back").await
+            hears(&server, "served, 1 waiting: the grant was taken back").await?;
+            // So does what one had sent that is stopped as its spawner hears of it, though the other
+            // has yet to start: on the web, what waits at a port outlives the worker that sent it.
+            for running in [true, false].repeat(3) {
+                let holder = spawn(ENTRY, linked(Vec::new()));
+                started(&holder).await??;
+                let late = (!running).then(|| spawn(ENTRY, linked(Vec::new())));
+                let server = late.as_ref().unwrap_or(&server);
+                holder
+                    .grant(shelf("shelf", server.op()))
+                    .await
+                    .map_err(called)??;
+                tell(server, "serve shelf").await?;
+                tell(&holder, "shelve-last shelf").await?;
+                hears(&holder, "asked").await?;
+                drop(holder);
+                hears(server, "served, 1 waiting: the grant was taken back").await?;
+            }
+            Ok(())
         }
         _ => Err(format!("no check is named {name:?}")),
     }

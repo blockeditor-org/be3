@@ -20,6 +20,7 @@ use be_wasm_dylink::ImportedMemory;
 use be_wasm_guest_host::{
     Presented, Wake, Worker,
     canonical::host::{MODULE, names},
+    pipe::{Change, Handed},
     web::{Code, Pictures, Runs, Sound, WebGuest},
 };
 use js_sys::{Array, Object, Reflect, Uint8Array, WebAssembly};
@@ -562,7 +563,7 @@ pub enum Regrant {
     Audio(Option<()>),
     Sandbox(Option<Holds>),
     Extension(String, Option<GivenExtension>),
-    Sibling(String, Role, Option<be_wasm_guest_host::pipe::Handed>),
+    Sibling(String, Role, Change<Handed>),
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -828,16 +829,22 @@ impl Instance {
                     set("value", &Array::of2(&name.into(), &shell.into()));
                     ("extension", given.is_some())
                 }
-                Regrant::Sibling(name, role, handed) => {
+                Regrant::Sibling(name, role, change) => {
                     let serves = role == Role::Serves;
                     let value = Array::of2(&name.into(), &serves.into());
-                    if let Some(handed) = &handed {
-                        value.push(&handed.port);
-                        value.push(&handed.end.into());
-                    }
+                    let given = match change {
+                        Change::Given(Handed { port, end }) => {
+                            value.push(&end.into());
+                            value.push(&port);
+                            transfer = Some(port);
+                            true
+                        }
+                        Change::TakenBack { sent } => {
+                            value.push(&sent.into());
+                            false
+                        }
+                    };
                     set("value", &value);
-                    let given = handed.is_some();
-                    transfer = handed.map(|handed| handed.port);
                     ("sibling", given)
                 }
             };

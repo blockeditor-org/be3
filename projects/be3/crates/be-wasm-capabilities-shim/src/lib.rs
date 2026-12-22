@@ -22,7 +22,7 @@ use std::{
 };
 
 use be_wasm_capabilities_host::{Grants, Net, Regrant, Role, Serving, Timers};
-use be_wasm_guest_host::pipe::{End, Handed};
+use be_wasm_guest_host::pipe::{Change, End, Handed};
 use js_sys::{Array, Function, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -87,8 +87,9 @@ fn granted_sandbox(value: &JsValue) -> Result<be_wasm_capabilities_host::MakeInt
 /// (`given`), as its spawner asked (`be3:sandbox`'s `instance.grant`): `value` is the page's end
 /// of a new channel to Web Audio for sound given, the sandbox as `start` takes it, the
 /// extension's name and whether it is held with its shell-only part, or the name of what it holds
-/// of another instance or serves it, whether it serves it, its port to the other and what the
-/// spawner knows that end by. Taking one back ends what it holds with `denied`.
+/// of another instance or serves it, whether it serves it, and what the spawner knows its end by
+/// and the end's port, or how many messages its holder had sent (`pipe::Change`). Taking one
+/// back ends what it holds with `denied`.
 #[wasm_bindgen]
 pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
     let regrant = match what {
@@ -118,16 +119,17 @@ pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
         }
         "sibling" => {
             let value = Array::from(&value);
+            let number = value.get(2).as_f64().unwrap_or_default() as u32;
             Regrant::Sibling(
                 value.get(0).as_string().unwrap_or_default(),
                 match value.get(1).is_truthy() {
                     true => Role::Serves,
                     false => Role::Holds,
                 },
-                value.get(2).dyn_into().ok().map(|port| {
-                    let end = value.get(3).as_f64().unwrap_or_default() as u32;
-                    End::over(Handed { port, end })
-                }),
+                match value.get(3).dyn_into() {
+                    Ok(port) if given => Change::Given(End::over(Handed { port, end: number })),
+                    _ => Change::TakenBack { sent: number },
+                },
             )
         }
         _ => return Err(JsError::new(&format!("no grant is named {what}"))),
