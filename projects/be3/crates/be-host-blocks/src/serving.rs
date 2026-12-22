@@ -499,38 +499,32 @@ impl InstanceBlocks {
                 continue;
             };
             let graph_query = be_host_stack::app_graph::query_of(query);
-            let failed = match be_host_stack::ready(graph_query) {
-                true => None,
+            let listed = match be_host_stack::ready(graph_query) {
+                true => Ok(()),
                 false => match be_host_stack::failure(graph_query) {
-                    Some(error) => Some(be_sdk_api::Failure::Failed(error)),
+                    Some(error) => Err(be_sdk_api::Failure::Failed(error)),
                     None => continue,
                 },
             };
             let value = match subject {
-                Subject::Sizes(_) => BlockValue::Sizes(failed.map_or_else(
-                    || {
-                        let mut sizes = be_host_stack::app_graph::sizes(query);
-                        Serving::translated(scope, false, |visit| {
-                            for size in &mut sizes {
-                                size.visit_block_ids(visit);
-                            }
-                        });
-                        Ok(sizes)
-                    },
-                    Err,
-                )),
-                _ => BlockValue::Blocks(failed.map_or_else(
-                    || {
-                        let mut blocks = be_host_stack::app_graph::answer(query);
-                        Serving::translated(scope, false, |visit| {
-                            for block in &mut blocks {
-                                block.visit_block_ids(visit);
-                            }
-                        });
-                        Ok(blocks)
-                    },
-                    Err,
-                )),
+                Subject::Sizes(_) => BlockValue::Sizes(listed.map(|()| {
+                    let mut sizes = be_host_stack::app_graph::sizes(query);
+                    Serving::translated(scope, false, |visit| {
+                        for size in &mut sizes {
+                            size.visit_block_ids(visit);
+                        }
+                    });
+                    sizes
+                })),
+                _ => BlockValue::Blocks(listed.map(|()| {
+                    let mut blocks = be_host_stack::app_graph::answer(query);
+                    Serving::translated(scope, false, |visit| {
+                        for block in &mut blocks {
+                            block.visit_block_ids(visit);
+                        }
+                    });
+                    blocks
+                })),
             };
             self.held.offer(subject, &value);
         }
