@@ -33,7 +33,6 @@ impl Schema {
     }
 }
 
-const PADDING: Space = Space::Xl2;
 const SECTION_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
 const NAME_WIDTH: Size = Size::Custom(240.0);
@@ -120,65 +119,49 @@ pub fn SchemaView(editor: Editor) -> NodeId {
     };
 
     view! {
-        <Frame padding=PADDING>
-            <List spacing=SECTION_SPACING>
-                <Text style=TextStyle::HEADING>"Fields"</Text>
-                <ListItem grow=1.0>
-                    <Scroll>
-                        <List spacing=SECTION_SPACING>
-                            <Reorder
-                                value={keys}
-                                payload={Func::new(|id: Uuid| Some(id))}
-                                disabled={read_only}
-                                lifts_on_long_press=true
-                                text={name}
-                                preview={preview}
-                                on_move={moved}
-                            >|reorder: ReorderHandle<Uuid, Uuid>|
-                                <List spacing=SECTION_SPACING>
-                                    <ForEach
-                                        value={reorder.order}
-                                        handle={reorder.rows}
-                                    >|id: Uuid| {
-                                        let field = create_memo(move || {
-                                            rows.with(|rows| {
-                                                rows.iter().find(|field| field.id == id).cloned()
-                                            })
-                                        });
-                                        view! {
-                                            <ReorderItem reorder item=id>|_: ReorderItemHandle|
-                                                <FieldRow
-                                                    editor={editor}
-                                                    schema={schema}
-                                                    reorder={reorder}
-                                                    id={id}
-                                                    field={field}
-                                                    read_only={read_only}
-                                                />
-                                            </ReorderItem>
-                                        }
-                                    }</ForEach>
-                                </List>
-                            </Reorder>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=ROW_SPACING
-                            >
-                                <Button
-                                    label="Add field"
-                                    variant=ButtonVariant::Primary
-                                    disabled={read_only}
-                                    @test_id={"database-schema.add-field"}
-                                    on_click={add}
+        <Page title="Fields">
+            <Reorder
+                value={keys}
+                payload={Func::new(|id: Uuid| Some(id))}
+                disabled={read_only}
+                lifts_on_long_press=true
+                text={name}
+                preview={preview}
+                on_move={moved}
+            >|reorder: ReorderHandle<Uuid, Uuid>|
+                <List spacing=SECTION_SPACING>
+                    <ForEach value={reorder.order} handle={reorder.rows}>|id: Uuid| {
+                        let field = create_memo(move || {
+                            rows.with(|rows| {
+                                rows.iter().find(|field| field.id == id).cloned()
+                            })
+                        });
+                        view! {
+                            <ReorderItem reorder item=id>|_: ReorderItemHandle|
+                                <FieldRow
+                                    editor={editor}
+                                    schema={schema}
+                                    reorder={reorder}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                                <Spacer />
-                            </List>
-                        </List>
-                    </Scroll>
-                </ListItem>
+                            </ReorderItem>
+                        }
+                    }</ForEach>
+                </List>
+            </Reorder>
+            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                <Button
+                    label="Add field"
+                    variant=ButtonVariant::Primary
+                    disabled={read_only}
+                    @test_id={"database-schema.add-field"}
+                    on_click={add}
+                />
+                <Spacer />
             </List>
-        </Frame>
+        </Page>
     }
 }
 

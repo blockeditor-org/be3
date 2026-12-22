@@ -1,14 +1,12 @@
 use crate::button::ButtonVariant;
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::form::Labelled;
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::row::{RowFace, RowSize, RowTrailing};
-use crate::text::TextColor;
 use beui_view::types::icons::ICON_ELLIPSIS;
 
 use crate::border::Separator;
 use crate::button::ButtonSize;
 use crate::menu_button::MenuButton;
-use crate::scroll::Scroll;
-use crate::text::{Text, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
@@ -16,109 +14,20 @@ use beui_view::reactive::NodeId;
 use crate::list::List;
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
-use beui_view::types::{Align, Align2, Direction, Extent, Justify};
+use beui_view::types::{Align, Align2, Direction, Justify};
 
-const PAGE_MAX_WIDTH: f32 = 680.0;
-const SECTION_INSET: Space = Space::Xl2;
-const PAGE_PADDING_VERTICAL: Space = Space::Xl3;
-const PAGE_SPACING: Space = Space::Xl3;
-const SECTION_SPACING: Space = Space::Md;
-const HEADER_SPACING: Space = Space::Xs2;
-const HEADER_INSET: Space = Space::Xs;
 const ROW_PADDING_HORIZONTAL: Space = Space::Xl;
 const ROW_PADDING_VERTICAL: Space = Space::Lg;
-const ROW_SPACING: Space = Space::Xl;
-const STACKED_SPACING: Space = Space::Md;
-const LABEL_SPACING: Space = Space::Xs2;
 const CONTROL_SPACING: Space = Space::Md;
 const STACK_BELOW: f32 = 400.0;
-const LABEL_WEIGHT: f32 = 0.55;
-const CONTROL_WEIGHT: f32 = 0.45;
 const MARKER_WIDTH: Size = Size::Custom(4.0);
 const CONTENT_INSET: Space = Space::Lg;
-const EDGE_TO_EDGE_BELOW: f32 = 520.0;
 const LINK_INSET: Space = Space::Xs;
-const SECTION_TITLE: TextStyle = TextStyle::BODY.bold();
-const NOTE: TextStyle = TextStyle::CAPTION.color(TextColor::Accent);
 const MENU_INSET: Space = Space::Md;
 
-#[component]
-pub fn SettingsPage(#[prop(children)] sections: Build<Children<ListItem>>) -> NodeId {
-    view! {
-        <Scroll>
-            <Frame
-                padding={Padding::vertical(PAGE_PADDING_VERTICAL)}
-                align={Align2::new(Align::Center, Align::Start)}
-            >
-                <Frame width={Extent::at_most(PAGE_MAX_WIDTH + 2.0 * SECTION_INSET.px())}>
-                    <unstyled::Container>|_size|
-                        <List spacing=PAGE_SPACING children={sections.call()} />
-                    </unstyled::Container>
-                </Frame>
-            </Frame>
-        </Scroll>
-    }
-}
-
-#[component]
-pub fn SettingsSection(
-    #[prop(default = String::new())] title: Prop<String>,
-    #[prop(default = String::new())] description: Prop<String>,
-    children: Children<ListItem>,
-) -> NodeId {
-    let title = create_memo(move || title.get());
-    let description = create_memo(move || description.get());
-    let titled = create_memo(move || !title.with(String::is_empty));
-    let described = create_memo(move || !description.with(String::is_empty));
-    let headed = create_memo(move || titled.get() || described.get());
-    let edge = unstyled::narrower_than(EDGE_TO_EDGE_BELOW);
-    let inset = create_memo(move || match edge.get() {
-        true => Padding::ZERO,
-        false => Padding::horizontal(SECTION_INSET),
-    });
-    let header_inset = create_memo(move || match edge.get() {
-        true => Padding::horizontal(ROW_PADDING_HORIZONTAL),
-        false => Padding::horizontal(HEADER_INSET),
-    });
-    let border = create_memo(move || match edge.get() {
-        true => None,
-        false => Some(Border::DEFAULT),
-    });
-    let radius = create_memo(move || match edge.get() {
-        true => Radius::None,
-        false => Radius::Lg,
-    });
-    view! {
-        <Frame padding={inset}>
-            <List spacing=SECTION_SPACING>
-                <Show value={headed}>
-                    <Frame padding={header_inset}>
-                        <List spacing=HEADER_SPACING>
-                            <Show value={titled}>
-                                <Text style=SECTION_TITLE>{title}</Text>
-                            </Show>
-                            <Show value={described}>
-                                <Text style=TextStyle::CAPTION>{description}</Text>
-                            </Show>
-                        </List>
-                    </Frame>
-                </Show>
-                <List spacing=Space::None>
-                    <Show value={edge}>
-                        <Separator />
-                    </Show>
-                    <Frame fill=ColorRole::Surface border={border} radius={radius}>
-                        <List spacing=Space::None>{children}</List>
-                    </Frame>
-                    <Show value={edge}>
-                        <Separator />
-                    </Show>
-                </List>
-            </List>
-        </Frame>
-    }
-}
-
+/// A row of a grouped `Section` that sets one value: laid out as a `Field` is, beside what
+/// only a setting has, a mark while it is `modified`, a `note` on where its value comes from
+/// and a `menu` of what can be done with it.
 #[component]
 pub fn SettingsRow(
     label: Prop<String>,
@@ -132,18 +41,11 @@ pub fn SettingsRow(
     menu: Children<MenuItem>,
     children: Children<ListItem>,
 ) -> NodeId {
-    let label = create_memo(move || label.get());
-    let description = create_memo(move || description.get());
-    let note = create_memo(move || note.get());
     let has_menu = !menu.is_empty();
     let marker = create_memo(move || match modified.get() {
         true => ColorRole::Accent,
         false => ColorRole::None,
     });
-    let (label_grow, control_grow) = match compact {
-        true => (1.0, 0.0),
-        false => (LABEL_WEIGHT, CONTROL_WEIGHT),
-    };
     let menu_button = has_menu.then(|| {
         view! {
             <Frame
@@ -163,12 +65,8 @@ pub fn SettingsRow(
             </Frame>
         }
     });
-    let narrow = unstyled::narrower_than(STACK_BELOW + 2.0 * ROW_PADDING_HORIZONTAL.px());
-    let narrow = create_memo(move || !compact && narrow.get());
-    let spacing = create_memo(move || match narrow.get() {
-        true => STACKED_SPACING.px(),
-        false => ROW_SPACING.px(),
-    });
+    let narrow = unstyled::narrower_than(STACK_BELOW);
+    let stacked = create_memo(move || !compact && narrow.get());
     view! {
         <List spacing=Space::None>
             <Show value={separated}>
@@ -182,29 +80,16 @@ pub fn SettingsRow(
                 </Frame>
                 <ListItem grow=1.0>
                     <Frame padding={Padding::symmetric(CONTENT_INSET, ROW_PADDING_VERTICAL)}>
-                        <unstyled::Stack spacing={spacing} narrow={narrow}>
-                            <ListItem grow=label_grow>
-                                <List justify=Justify::Center spacing=LABEL_SPACING>
-                                    <Text>{label}</Text>
-                                    <Show value={move || !description.with(String::is_empty)}>
-                                        <Text style=TextStyle::CAPTION>{description}</Text>
-                                    </Show>
-                                    <Show value={move || !note.with(String::is_empty)}>
-                                        <Text style=NOTE>{note}</Text>
-                                    </Show>
-                                </List>
-                            </ListItem>
-                            <ListItem grow=control_grow>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    justify=Justify::End
-                                    spacing=CONTROL_SPACING
-                                >
-                                    {children}
-                                </List>
-                            </ListItem>
-                        </unstyled::Stack>
+                        <Labelled label description note compact stacked={stacked}>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                justify=Justify::End
+                                spacing=CONTROL_SPACING
+                            >
+                                {children}
+                            </List>
+                        </Labelled>
                     </Frame>
                 </ListItem>
                 {menu_button}

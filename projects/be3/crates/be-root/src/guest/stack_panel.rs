@@ -78,23 +78,20 @@ pub(super) fn BlockStackPanel(shown: Signal<StackShown>) -> NodeId {
     // keys its row.
     let lines = create_memo(move || shown.with(stack_lines));
     view! {
-        <Scroll>
-            <Frame padding=Space::Md>
-                <List spacing=Space::Xs>
-                    <Text style=TextStyle::TITLE>"Block Stack"</Text>
-                    <ForEach value={lines}>|(indent, text): (u8, String)| {
-                        let padding = match indent {
-                            0 => Padding::ZERO,
-                            _ => Padding::ZERO.left(Space::Lg),
-                        };
-                        view! {
-                            <Frame padding={padding}>
-                                <Text style=TextStyle::CODE>{text}</Text>
-                            </Frame>
-                        }
-                    }</ForEach>
-                </List>
-            </Frame>
-        </Scroll>
+        <Page title="Block Stack">
+            <List spacing=Space::Xs>
+                <ForEach value={lines}>|(indent, text): (u8, String)| {
+                    let padding = match indent {
+                        0 => Padding::ZERO,
+                        _ => Padding::ZERO.left(Space::Lg),
+                    };
+                    view! {
+                        <Frame padding={padding}>
+                            <Text style=TextStyle::CODE>{text}</Text>
+                        </Frame>
+                    }
+                }</ForEach>
+            </List>
+        </Page>
     }
 }

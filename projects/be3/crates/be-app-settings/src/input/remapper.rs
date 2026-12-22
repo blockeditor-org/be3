@@ -105,7 +105,7 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
         reset();
     };
     view! {
-        <SettingsSection title="Remaps">
+        <Section grouped=true title="Remaps">
             <LayeredSettingsRow
                 setting={row}
                 label="Remapper"
@@ -160,6 +160,6 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                     text="Resetting deletes the remaps made here, and this device follows the ones its other settings pick, if any."
                 />
             </Dialog>
-        </SettingsSection>
+        </Section>
     }
 }

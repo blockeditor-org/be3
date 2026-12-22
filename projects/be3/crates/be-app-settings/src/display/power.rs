@@ -21,7 +21,7 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
     let set_screen_off = settings.setter(&screen_off);
     let set_lock_after = settings.setter(&lock_after);
     view! {
-        <SettingsSection title="Power and lock">
+        <Section grouped=true title="Power and lock">
             <LayeredSettingsRow
                 setting={screen_off_row}
                 label="Turn off screens after"
@@ -74,6 +74,6 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
                     />
                 </ListItem>
             </LayeredSettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }
