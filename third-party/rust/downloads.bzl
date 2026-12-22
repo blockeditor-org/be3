@@ -476,12 +476,6 @@ downloads = {
         "size_bytes": 32227,
         "version": "1.8.3",
     },
-    "bincode-1.3.3": {
-        "name": "bincode",
-        "sha256": "b1f45e9417d87227c7a56d22e471c6206462cba514c7590c09aff4cf6d1ddcad",
-        "size_bytes": 28958,
-        "version": "1.3.3",
-    },
     "bindgen-0.72.1": {
         "name": "bindgen",
         "sha256": "993776b509cfb49c750f11b8f07a46fa23e0a1386ffc01fb1e7d343efc387895",

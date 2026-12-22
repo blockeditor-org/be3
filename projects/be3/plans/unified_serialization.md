@@ -3,7 +3,7 @@
 Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
-postcard (ops frames, worker messages, peer messages, view states) and, for tabletop's saves, bincode.
+postcard (ops frames, worker messages, peer messages, view states).
 This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
 crate docs describe it (with be-wasm-schema-derive, be-wasm-schema-lock and be-wasm-interface).
 
@@ -80,7 +80,7 @@ examples.
    these enums first and rewrite be-sdk-api as this does (never in parallel with them); and
    projects/be3/plans/host_as_platform_adapter.md's steps 5 and 6 (the switch on the web), 8
    (`Reach::Host` removed) and 16 (be-host's own UI deleted), so fewer hosts match them.
-7. **The rest.** bincode (tabletop) and the remaining postcard, ops frames among them, with
+7. **The rest.** The remaining postcard, ops frames among them, with
    projects/be3/decisions/app_libraries_are_coarse.md rewritten (be-wasm-schema in place of postcard and
    serde in the base library). `Pending`, `Stream`, `Reply`, `Ticket`, `Producer` and `Outlets`
    lose their encoding type parameter with it: every interface's is `wire::Schema`, and

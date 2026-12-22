@@ -23,8 +23,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -37,8 +37,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -51,8 +51,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -65,8 +65,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -79,8 +79,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -93,8 +93,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -107,8 +107,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
@@ -121,8 +121,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/tabletop-host:tabletop-host",
-                "//third-party/rust:bincode-1.3.3",
             ],
             "test_features": [],
         },
