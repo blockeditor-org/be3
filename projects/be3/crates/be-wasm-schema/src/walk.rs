@@ -20,6 +20,37 @@ pub fn references(wire: Wire, bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     Ok(found)
 }
 
+/// How many levels of messages and lists nest in `bytes` (a value of wire type `wire` alone, as
+/// `encode` wrote it), that one counted. Refuses what no walk gets through: a value cut short,
+/// a list that does not hold what it claims, one nested past `MAX_DEPTH`, or a `Wire::Parts`,
+/// which only what saves a value in parts writes.
+pub fn levels(wire: Wire, bytes: &[u8]) -> Result<u32, Error> {
+    fn below(value: Value<'_>) -> Result<u32, Error> {
+        let mut deepest = 0;
+        match value {
+            Value::Message(_) => {
+                let mut reader = Reader::of(value)?;
+                while !reader.is_empty() {
+                    deepest = deepest.max(below(reader.field()?.1)?);
+                }
+            }
+            // Its items take no bytes, so a few bytes may claim billions: nothing to step through.
+            Value::List(items) if items.wire == Wire::Empty => ItemsReader::any(items)?.finish()?,
+            Value::List(items) => {
+                let mut items = ItemsReader::any(items)?;
+                while let Some(item) = items.next() {
+                    deepest = deepest.max(below(item?)?);
+                }
+                items.finish()?;
+            }
+            Value::Parts(_) => return Err(value.mismatch(Wire::Message)),
+            _ => return Ok(0),
+        }
+        Ok(deepest + 1)
+    }
+    below(Value::outermost(wire, bytes)?)
+}
+
 fn walk<'de>(value: Value<'de>, visit: &mut impl FnMut(Value<'de>)) -> Result<(), Error> {
     visit(value);
     match value {
@@ -29,6 +60,8 @@ fn walk<'de>(value: Value<'de>, visit: &mut impl FnMut(Value<'de>)) -> Result<()
                 walk(reader.field()?.1, visit)?;
             }
         }
+        // As in `levels`.
+        Value::List(items) if items.wire == Wire::Empty => ItemsReader::any(items)?.finish()?,
         Value::List(items) => {
             let mut items = ItemsReader::any(items)?;
             while let Some(item) = items.next() {

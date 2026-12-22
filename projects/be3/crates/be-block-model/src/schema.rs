@@ -58,7 +58,7 @@ pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> bool {
 pub fn encode<M: Model>(model: &M, w: &mut Writer) -> Result<(), Error> {
     let mut objects = Vec::new();
     model.write(ObjectId::ROOT, None, &mut objects);
-    w.bytes(&stored::document(&Tree::from_objects(objects), M::kind()));
+    w.bytes(&stored::document(&Tree::from_objects(objects), M::kind())?);
     Ok(())
 }
 

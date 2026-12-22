@@ -28,7 +28,10 @@ fn a_saved_document_is_its_fields_by_id_and_a_lists_items_beside_theirs() {
     for id in [todo, done] {
         let item = items.raw_value(Wire::Message).expect("an item");
         let held = fields(item);
-        assert_eq!(held[0], (1, Wire::Fixed128, id.as_uuid().as_bytes().as_slice()));
+        assert_eq!(
+            held[0],
+            (1, Wire::Fixed128, id.as_uuid().as_bytes().as_slice())
+        );
         assert_eq!((held[1].0, held[1].1), (2, Wire::Message));
     }
     assert!(items.is_empty());

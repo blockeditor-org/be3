@@ -7,7 +7,7 @@ use crate::items::ItemsState;
 use crate::rebase::Spot;
 use crate::{
     Anchor, Change, Items, Kind, Malformed, Model, Object, ObjectId, Objects, Place, Sequence,
-    Shape, Touched, Value,
+    Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
@@ -72,7 +72,7 @@ impl Tree {
         {
             return Vec::new();
         }
-        be_wasm_schema::encode(&session).unwrap_or_default()
+        be_wasm_schema::encode(&session).expect(stored::ENCODES)
     }
 
     pub(crate) fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
@@ -105,6 +105,9 @@ impl Tree {
                 return Err(Malformed);
             };
             let rich = Rich::from_state(state, &held.text.visible()).map_err(|_| Malformed)?;
+            if !stored::sound_rich(&rich) {
+                return Err(Malformed);
+            }
             adopted.push((place, Value::Rich(rich)));
         }
         for (place, state) in series {
@@ -172,7 +175,21 @@ impl Tree {
             .collect()
     }
 
+    /// Whether `change` may be made: nothing it changes is locked, what it puts in could be
+    /// saved (`stored::sound_change`), and nothing ends up nested too deep. Every replica
+    /// applies the same changes to the same tree, so each decides alike.
     fn permits(&self, root: fn() -> Kind, change: &Change) -> bool {
+        let shape = || {
+            let Change::Series { object, field, .. } = change else {
+                return None;
+            };
+            let mut kind = self.kind_of(root, *object)?;
+            let field = usize::from(*field);
+            (field < kind.properties.len()).then(|| kind.properties.swap_remove(field).shape)
+        };
+        if !stored::sound_change(change, shape) {
+            return false;
+        }
         let locked = |id: &ObjectId| self.objects.get(id).is_some_and(Object::is_locked);
         let parent_locked = |id: &ObjectId| {
             self.objects
@@ -193,14 +210,19 @@ impl Tree {
             | Change::Mark { object, .. }
             | Change::Unmark { object, .. }
             | Change::Series { object, .. } => !locked(object),
-            Change::Insert { place, .. } | Change::MoveRange { place, .. } => {
+            Change::Insert { place, objects, .. } => {
                 !locked(&place.object)
+                    && self.listed(root, *place).is_some_and(|kind| {
+                        stored::sound_objects(kind, objects, self.depth(place.object) + 1)
+                    })
             }
+            Change::MoveRange { place, .. } => !locked(&place.object),
             Change::Remove { object } | Change::RemoveIf { object, .. } => !parent_locked(object),
             Change::Move { object, place, .. } => {
                 !parent_locked(object)
                     && !locked(&place.object)
                     && self.same_kind(root, *object, *place)
+                    && self.nests_at(*object, *place)
             }
         }
     }
@@ -217,11 +239,125 @@ impl Tree {
     }
 
     fn listed_kind(&self, root: fn() -> Kind, place: Place) -> Option<&'static str> {
+        self.listed(root, place).map(|child| child().name)
+    }
+
+    /// The kind of the objects the list at `place` holds.
+    fn listed(&self, root: fn() -> Kind, place: Place) -> Option<fn() -> Kind> {
         let kind = self.kind_of(root, place.object)?;
-        let Shape::List(child) = kind.properties.get(usize::from(place.field))?.shape else {
-            return None;
-        };
-        Some(child().name)
+        match kind.properties.get(usize::from(place.field))?.shape {
+            Shape::List(child) => Some(child),
+            _ => None,
+        }
+    }
+
+    /// How many objects `object` is inside.
+    fn depth(&self, object: ObjectId) -> usize {
+        std::iter::successors(self.parent(object), |id| self.parent(*id)).count()
+    }
+
+    fn parent(&self, object: ObjectId) -> Option<ObjectId> {
+        Some(self.objects.get(&object)?.parent?.object)
+    }
+
+    /// Whether `object` and all it holds can be saved in the list at `place`.
+    fn nests_at(&self, object: ObjectId, place: Place) -> bool {
+        self.parent(object) == Some(place.object)
+            || self.nests(object, self.depth(place.object) + 1)
+    }
+
+    /// Whether `object` and all it holds can be saved `depth` below the root.
+    fn nests(&self, object: ObjectId, depth: usize) -> bool {
+        let mut pending = vec![(object, depth)];
+        while let Some((id, depth)) = pending.pop() {
+            let Some(held) = self.objects.get(&id) else {
+                continue;
+            };
+            if depth > stored::DEEPEST_OBJECTS || !stored::kept_fits(&held.kept, depth) {
+                return false;
+            }
+            for value in &held.fields {
+                if let Value::List(items) = value {
+                    pending.extend(items.iter().map(|child| (*child, depth + 1)));
+                }
+            }
+        }
+        true
+    }
+
+    /// Puts every object nested deeper than a document may be further up, until none is:
+    /// objects nest so deep only through one of their own kind, and the nearest above it that is
+    /// one makes way for it, so it lands right behind that. Returns how many it moved.
+    pub(crate) fn lift(&mut self, root: fn() -> Kind) -> usize {
+        let mut moved = 0;
+        while !self.nests(ObjectId::ROOT, 0)
+            && let Some((object, behind)) = self.too_deep(root)
+        {
+            let places =
+                [object, behind].map(|id| self.objects.get(&id).and_then(|object| object.parent));
+            let [Some(from), Some(to)] = places else {
+                break;
+            };
+            let mut left = self.list_ids(from);
+            left.retain(|id| *id != object);
+            self.set_list(from, left);
+            let mut items = self.list_ids(to);
+            let at = items.iter().position(|id| *id == behind);
+            items.insert(at.map_or(items.len(), |at| at + 1), object);
+            self.set_list(to, items);
+            if let Some(held) = self.objects.get_mut(&object) {
+                held.parent = Some(to);
+            }
+            moved += 1;
+        }
+        moved
+    }
+
+    /// Of the first path of objects that nests too deep, the lowest two of one kind, the lower
+    /// first.
+    fn too_deep(&self, root: fn() -> Kind) -> Option<(ObjectId, ObjectId)> {
+        struct Step {
+            id: ObjectId,
+            kind: fn() -> Kind,
+            depth: usize,
+        }
+        let mut path: Vec<(ObjectId, &'static str)> = Vec::new();
+        let mut pending = vec![Step {
+            id: ObjectId::ROOT,
+            kind: root,
+            depth: 0,
+        }];
+        while let Some(Step { id, kind, depth }) = pending.pop() {
+            let Some(object) = self.objects.get(&id) else {
+                continue;
+            };
+            let kind = kind();
+            path.truncate(depth);
+            path.push((id, kind.name));
+            if depth > stored::DEEPEST_OBJECTS || !stored::kept_fits(&object.kept, depth) {
+                // The root is in no list to be put behind it.
+                let pair = (1..path.len()).rev().find_map(|low| {
+                    (1..low)
+                        .rev()
+                        .find(|high| path[*high].1 == path[low].1)
+                        .map(|high| (path[low].0, path[high].0))
+                });
+                if pair.is_some() {
+                    return pair;
+                }
+            }
+            for (value, property) in object.fields.iter().zip(&kind.properties).rev() {
+                if let (Value::List(items), Shape::List(child)) = (value, &property.shape) {
+                    let steps = items.ids().into_iter().rev();
+                    pending.extend(steps.map(|id| Step {
+                        id,
+                        kind: *child,
+                        depth: depth + 1,
+                    }));
+                }
+            }
+        }
+        None
     }
 
     /// Whether the list at `place` is marked `#[model(merge_appends)]`.
@@ -817,7 +953,7 @@ impl Tree {
         self.objects.get(&object)?.fields.get(usize::from(field))
     }
 
-    fn value_mut(&mut self, object: ObjectId, field: u16) -> Option<&mut Value> {
+    pub(crate) fn value_mut(&mut self, object: ObjectId, field: u16) -> Option<&mut Value> {
         self.objects
             .get_mut(&object)?
             .fields
