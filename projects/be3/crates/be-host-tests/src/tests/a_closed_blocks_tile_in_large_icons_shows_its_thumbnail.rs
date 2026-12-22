@@ -70,7 +70,7 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
 
     // Open in a tab, its tile is drawn live, whether it was shown before or is shown anew, and
     // once the tab closes from its picture again.
-    for shown_anew in [false, true] {
+    for (shown_anew, drawn) in [(false, None), (true, Some(((0.1, 0.7), (0.3, 0.9))))] {
         host.double_click("ListBoxOption \"Canvas\"");
         host.wait("#infinite-canvas.canvas");
         if shown_anew {
@@ -79,6 +79,10 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
                 host.click(&format!("#file-tree.display.{view}"));
                 host.run(&["settle"]);
             }
+        }
+        if let Some((from, to)) = drawn {
+            host.click("#infinite-canvas.dock.tool.Rectangle");
+            host.run(&["drag", &at(from), &at(to)]);
         }
         host.run(&["settle"]);
         assert_eq!(canvases(&mut host), 2, "the tab's editor and the tile's");
@@ -92,5 +96,20 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
             "no canvas editor stays open for the tile once the tab closes"
         );
     }
+    // With the shape drawn while it was open.
+    host.snapshot("a_blocks_tile_shows_what_was_drawn_once_its_tab_closes");
+
+    // Closed while the tile, shown anew, is still opening its editor.
+    host.double_click("ListBoxOption \"Canvas\"");
+    host.wait("#infinite-canvas.canvas");
+    host.click("#file-tree.view");
+    host.click("#file-tree.display.tree");
+    host.click("#file-tree.view");
+    host.run(&["--no-settle", "click", "#file-tree.display.large-icons"]);
+    host.run(&["--no-settle", "click", "Button \"Close tab\""]);
+    host.gone("#infinite-canvas.canvas");
+    host.run(&["settle"]);
+    host.run(&["settle"]);
+    assert_eq!(canvases(&mut host), 0, "nor for one still opening then");
     host.close();
 }
