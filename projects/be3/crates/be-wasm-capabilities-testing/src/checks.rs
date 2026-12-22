@@ -647,7 +647,25 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             tell(&holder, "restock shelf").await?;
             ran("cover shelf Emma", "covers Emma").await?;
             drop(holder);
-            hears(&server, "served, 1 waiting: the grant was taken back").await
+            hears(&server, "served, 1 waiting: the grant was taken back").await?;
+            // So does what one had sent that is stopped as its spawner hears of it, though the other
+            // has yet to start: on the web, what waits at a port outlives the worker that sent it.
+            for running in [true, false].repeat(3) {
+                let holder = spawn(ENTRY, linked(Vec::new()));
+                started(&holder).await??;
+                let late = (!running).then(|| spawn(ENTRY, linked(Vec::new())));
+                let server = late.as_ref().unwrap_or(&server);
+                holder
+                    .grant(shelf("shelf", server.op()))
+                    .await
+                    .map_err(called)??;
+                tell(server, "serve shelf").await?;
+                tell(&holder, "shelve-last shelf").await?;
+                hears(&holder, "asked").await?;
+                drop(holder);
+                hears(server, "served, 1 waiting: the grant was taken back").await?;
+            }
+            Ok(())
         }
         _ => Err(format!("no check is named {name:?}")),
     }
