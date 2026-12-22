@@ -18,11 +18,9 @@ fn an_editor_that_reads_on_still_answers_what_it_was_asked() {
     editing.happens(EditorEvent::CommitCreation);
     assert!(editing.asks().is_empty());
     let watch = Rc::downgrade(&editing.watch);
-    editing.watch = editing.guest.enter(|| {
-        Rc::new(with_parent(editing.editor, || {
-            EditorEventsWatch::new(EditorInstanceId(9))
-        }))
-    });
+    editing.watch = editing
+        .holding
+        .under(|| Rc::new(EditorEventsWatch::new()));
     assert!(watch.upgrade().is_none());
     assert_eq!(
         editing.answers(),

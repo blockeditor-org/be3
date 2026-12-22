@@ -1,5 +1,5 @@
 //! What the host keeps of an instance apart from its screens and its blocks
-//! (`InstanceState`), with no beui, so a forwarded instance is served without them.
+//! (`InstanceState`), with no beui, so an instance a root runs is served without them.
 
 use be_lib_geometry::Vec2;
 use be_lib_stable_hash::HashMap;

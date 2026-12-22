@@ -353,7 +353,7 @@ impl Link {
 /// (`EditorHost::ask`), so the host hears of a block made before a call about it.
 pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) {
     for command in host.take_graph_commands() {
-        under(instance, || match command {
+        let made = match command {
             GraphCommand::Create {
                 id,
                 block_type,
@@ -361,38 +361,47 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 defined,
                 content,
                 owner_only,
-            } => blocks::create_block(
-                id.into_bytes(),
-                block_type.into_bytes(),
-                parent.encode(),
-                crate::graph::wire_entries(&defined),
-                content,
-                owner_only,
-            )
-            .detach(),
+            } => under(instance, || {
+                blocks::create_block(
+                    id.into_bytes(),
+                    block_type.into_bytes(),
+                    parent.encode(),
+                    crate::graph::wire_entries(&defined),
+                    content,
+                    owner_only,
+                )
+            }),
             GraphCommand::CreateOfFile {
                 id,
                 parent,
                 name,
                 stored,
-            } => blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
-                .detach(),
+            } => under(instance, || {
+                blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
+            }),
             GraphCommand::SetParent { id, parent } => {
-                blocks::act(id.into_bytes(), BlockCommand::SetParent(parent.encode())).detach();
+                act(instance, id, BlockCommand::SetParent(parent.encode()));
+                continue;
             }
-            GraphCommand::Define { id, key, value } => blocks::act(
-                id.into_bytes(),
-                BlockCommand::Define {
-                    key: key.into_bytes(),
-                    value,
-                },
-            )
-            .detach(),
+            GraphCommand::Define { id, key, value } => {
+                let key = key.into_bytes();
+                act(instance, id, BlockCommand::Define { key, value });
+                continue;
+            }
             GraphCommand::Act { id, command } => {
-                blocks::act(id.into_bytes(), command).detach();
+                act(instance, id, command);
+                continue;
             }
-        });
+        };
+        if let Some(instance) = instance {
+            crate::asked::made(instance, made.op());
+        }
+        made.detach();
     }
+}
+
+fn act(instance: Option<EditorInstanceId>, block: Uuid, command: BlockCommand) {
+    under(instance, || blocks::act(block.into_bytes(), command).detach());
 }
 
 fn under<R>(instance: Option<EditorInstanceId>, run: impl FnOnce() -> R) -> R {

@@ -5,14 +5,17 @@ use std::{
 };
 
 use be_host_stack_guest_testing::ENTRY;
+use be_wasm_guest_host::pipe::{Change, Crossing, End, Passed, Piped, pipe};
 use be_wasm_host::{
     Stored,
+    capabilities::{Regrant, Role},
     sandbox::{self, Config, Grants, Instance, Source},
 };
 use be_wasm_sandbox_host::{Holds, Host, Modules};
 
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
-mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root;
+mod a_block_placed_as_it_is_made_opens_once_the_stack_took_it;
+mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant;
 mod a_kind_of_settings_no_block_holds_is_the_defaults;
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
 mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
@@ -46,51 +49,54 @@ const INSTANCE: u64 = 7;
 const COUNTER_EDITOR: [u8; 16] =
     *uuid::Uuid::from_u128(0x1c13640d_d444_4406_b19b_3fa0c75a073a).as_bytes();
 
-/// Passes frames between the app, the root's wire and the stack's instance until none moves:
-/// what the app sends on the editor's ops the root forwards (`forward`), and what the stack
-/// answers (`forwarded`) it relays to the app unread.
-struct Root {
-    wire: be_sdk_app_host::wire::Wire,
+/// An app that holds an editor of the stack's by its grant, as the root has the sandbox hand it
+/// over (`Grant::Sibling`): what the two say of the editor crosses the pipe between them alone.
+struct App {
+    end: Arc<End>,
+    piped: Piped,
+    /// Hears that the stack sent it something.
+    woken: mpsc::Receiver<()>,
     app: be_sdk_api::ops::guest::Executor,
+    held: be_wasm_sandbox_api::held::guest::Held,
 }
 
-impl Root {
-    /// Moves what is waiting: the stack's answers to the app, the app's frames to the stack.
-    /// Whether anything moved.
-    fn exchange(&mut self, served: &mut Served, relayed: Vec<Vec<u8>>) -> bool {
-        self.wire
-            .relay_forwarded(relayed)
-            .expect("the stack's frames decode");
-        let mut items = Vec::new();
+impl App {
+    /// Runs `run` in the app, its calls under the editor.
+    fn under<R>(&self, run: impl FnOnce() -> R) -> R {
+        let held = self.held.op();
         self.app
-            .step(self.wire.take_outbound(), &mut items)
-            .expect("the root's frames decode");
-        let mut heard = Vec::new();
-        for item in &items {
-            self.wire
-                .receive(item, &mut heard)
-                .expect("the app's frames decode");
-        }
-        assert!(heard.is_empty(), "the root hears nothing of the editor");
-        let frames = self.wire.take_forwarded();
-        let moved = !items.is_empty() || !frames.is_empty();
-        if !frames.is_empty() {
-            let forward =
-                be_wasm_stack_api::stack::embed::forward(&mut served.connection, INSTANCE, frames);
-            served.answer(forward);
-        }
-        moved
+            .enter(|| be_sdk_api::ops::guest::with_parent(held, run))
     }
 
-    /// What the stack sent the app since, waiting for some.
-    fn take_relayed(&mut self, served: &mut Served) -> Vec<Vec<u8>> {
-        let forwarded = be_wasm_stack_api::stack::embed::forwarded(&mut served.connection);
-        let relayed: Vec<be_wasm_stack_api::RelayedFrames> = served.answer(forwarded);
-        relayed
-            .into_iter()
-            .inspect(|app| assert_eq!(app.instance, INSTANCE, "only one app is open"))
-            .flat_map(|app| app.frames)
-            .collect()
+    /// Passes what the app asks and what the stack answers until `done`.
+    fn until(&mut self, done: impl Fn() -> bool) {
+        loop {
+            let mut crossing = Crossing::default();
+            let arrived = self.end.take().frames;
+            crossing.took(&self.end);
+            let mut sent = Vec::new();
+            self.app
+                .step(arrived, &mut sent)
+                .expect("the stack's frames decode");
+            if !sent.is_empty() {
+                crossing.sent(&self.end, Passed::Frames(sent));
+                crossing.send();
+            }
+            drop(crossing);
+            if done() {
+                return;
+            }
+            self.woken
+                .recv_timeout(Duration::from_secs(120))
+                .expect("the stack answers in time");
+        }
+    }
+
+    /// Sends the stack `frame` under the editor's grant.
+    fn sends(&self, frame: Vec<u8>) {
+        let mut crossing = Crossing::default();
+        crossing.sent(&self.end, Passed::Frames(vec![frame]));
+        crossing.send();
     }
 }
 
@@ -239,6 +245,60 @@ impl Served {
             }
             self.turn();
         }
+    }
+
+    /// Has the stack serve a grant named `name`, as the root does before it opens an editor: the
+    /// app that holds it.
+    fn grant(&mut self, name: &str) -> App {
+        let (holds, serves, piped) =
+            pipe(&(Arc::new(|| {}) as be_wasm_guest_host::Wake)).expect("a pipe opens");
+        let (wake, woken) = mpsc::channel();
+        holds.waking(Arc::new(move || {
+            let _ = wake.send(());
+        }));
+        self.instance.regrant(Regrant::Sibling(
+            name.to_owned(),
+            Role::Serves,
+            Change::Given(serves),
+        ));
+        let app = be_sdk_api::ops::guest::Executor::new(Box::new(|_, _| {
+            panic!("the stack asks its editors nothing")
+        }));
+        let held = app.enter(|| be_wasm_sandbox_api::held::guest::Held::new(name.to_owned()));
+        App {
+            end: Arc::new(holds),
+            piped,
+            woken,
+            app,
+            held,
+        }
+    }
+
+    /// Takes back the grant `app` holds its editor by.
+    fn take_back(&mut self, name: &str, app: &App) {
+        let sent = app.piped.sent();
+        self.instance.regrant(Regrant::Sibling(
+            name.to_owned(),
+            Role::Serves,
+            Change::TakenBack { sent },
+        ));
+    }
+
+    /// Opens `block`'s editor in the root's instance `INSTANCE`, by a grant named "editor".
+    fn open(&mut self, block: uuid::Uuid) -> (be_wasm_stack_api::OpenedEditor, App) {
+        let app = self.grant("editor");
+        let shown = be_wasm_stack_api::Shown::Block(be_wasm_stack_api::ShownBlock {
+            block: block.into_bytes(),
+            editor: None,
+            view_block: None,
+        });
+        let opening = be_wasm_stack_api::stack::embed::open_editor(
+            &mut self.connection,
+            INSTANCE,
+            shown,
+            "editor".to_owned(),
+        );
+        (self.answer(opening).expect("the editor opens"), app)
     }
 
     /// What the stack shows the person once it changed from `view` (`core`), which says only

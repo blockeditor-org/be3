@@ -41,8 +41,8 @@ apps it awaited answered, before it draws (be-root's `session_frame`), so a
 child shows where it is placed in the frame that placed it, as be-host lays out
 again with its apps' answers. It shows each block child placed to run its editor as
 that block's editor, which the stack's instance opens and serves as it does the root's
-other editors (`be3:stack`'s `open-editor`, and `stack.close-editor` once no
-place shows it). Each staged app runs once for every child, holding every
+other editors (`be3:stack`'s `open-editor`), and closes it once no place
+shows it. Each staged app runs once for every child, holding every
 editor of it the root shows, each asked for screens of its own; the app
 showing the session's block is not one of them. Each place gets a live editor
 of its own: a block placed twice is edited in each place, as two editor views

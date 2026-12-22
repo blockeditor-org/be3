@@ -46,7 +46,6 @@ use be_sdk_api::ViewState;
 use be_sdk_api::ViewportMetrics;
 use be_sdk_api::WindowRequests;
 use be_sdk_api::accessibility::Color;
-use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::DragStart;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
@@ -62,11 +61,11 @@ use be_sdk_app_host::{
     wire::Wire,
 };
 use be_wasm_root_api::host::guest as host;
-use be_wasm_stack_api::{Shown, ShownBlock};
+use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::sandbox::{
-    Config, ExtensionGrant, Grant, Module, SandboxGrant, guest::Instance,
+    Config, ExtensionGrant, Grant, GrantName, Module, SandboxGrant, SiblingGrant, guest::Instance,
 };
 use presenting::Presenting;
 
@@ -223,6 +222,9 @@ struct State {
     extensions: Vec<String>,
     /// What each editor it has open needs granted (`Kind`).
     kinds: HashMap<EditorInstanceId, Kind>,
+    /// The grant the stack serves each of its editors by, from the opening of the editor until
+    /// the app closed it (`Embedded::open`).
+    served: HashMap<EditorInstanceId, String>,
     /// What the instance was last granted (`Embedded::regrant`).
     grants: GrantsHeld,
     /// The app's name, once its host opened an editor in it (`open_editor`): the label of the
@@ -250,10 +252,8 @@ struct State {
     fonts: Rc<Fonts>,
     /// The generation of the host's catalog it was told last (`tell_types`): 0 for none.
     told_types: u64,
-    /// The frames that open the editors its root's host opened, and whatever else the host sent
-    /// it after them, relayed in order once the app says hello: what follows an opening (a
-    /// creation's commit) must not reach the app ahead of it.
-    opening: Vec<Vec<u8>>,
+    /// The editors opened in it before it said hello, in order, which it is told of then.
+    opening: Vec<EditorInstanceId>,
     /// Whether the app said hello: one that stops after it stopped, one that stops before it
     /// could not start.
     started: bool,
@@ -420,10 +420,6 @@ struct Stop {
 
 impl Drop for State {
     fn drop(&mut self) {
-        // The app stops with it: the stack lets go of the editors it opened there.
-        if let Some(stack) = crate::stack::reach() {
-            stack.let_go(self.instance.op());
-        }
         self.stop.stopped.set(true);
         if let Some(waker) = self.stop.waker.take() {
             waker.wake();
@@ -459,7 +455,7 @@ impl Embedded {
     /// answers once the host did, or with why the host would not.
     pub async fn spawn_block(spawn: BlockSpawn, now: Duration) -> Result<Hosted, SpawnFailure> {
         let editor =
-            crate::stack::reached(|stack| stack.editor_of(Shown::Block(spawn.shown.clone())))
+            crate::stack::reached(|stack| stack.editor_of(Shown::Block(spawn.shown.clone()), None))
                 .await
                 .map_err(|error| {
                     format!("the host did not answer which app edits the block: {error}")
@@ -512,11 +508,9 @@ impl Embedded {
     }
 
     /// Spawns the staged app `app`'s entry point `module` at the frame clock's `now`, to run
-    /// the editors its root's host opens in it (`open_editor`), asked for no screens yet: the
-    /// root relays the frames that open each as they are, forwards everything the app then sends
-    /// under them to the stack's instance (`stack.forward`), and relays what that answers
-    /// (`stack.forwarded`). Call it on the root's executor, from a frame or an input: the app is
-    /// heard by a task of its own there.
+    /// the editors its root's host opens in it (`open_editor`), asked for no screens yet. Call it
+    /// on the root's executor, from a frame or an input: the app is heard by a task of its own
+    /// there.
     pub fn spawn_app(
         app: String,
         module: String,
@@ -530,7 +524,7 @@ impl Embedded {
         // link its module is not the app's to answer for.
         let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), preferences());
         // Held until the hello: the session does not run yet.
-        let _ = run.queue([AppCall::Screens(Vec::new()).into()]);
+        let _ = run.queue([AppCall::Screens(Vec::new())]);
         run.pacing.need();
         let handle = instance.op();
         let stop = Rc::new(Stop::default());
@@ -539,6 +533,7 @@ impl Embedded {
             app,
             extensions,
             kinds: HashMap::default(),
+            served: HashMap::default(),
             grants: GrantsHeld {
                 audio: true,
                 extensions: None,
@@ -611,7 +606,6 @@ impl Embedded {
             stop: Rc::clone(&stop),
         }));
         state.borrow_mut().this = Rc::downgrade(&state);
-        relay_to(handle, &state);
         tell_types_to(&state);
         be_wasm_ops::guest::spawn(hear(Rc::downgrade(&state), instance, stop));
         Self {
@@ -621,44 +615,86 @@ impl Embedded {
     }
 
     /// Has the stack's instance open `shown`'s editor in this app (`stack.open-editor`), which must
-    /// run the app that edits it, and serve it from then on: the editor's instance, once the
-    /// frames that open it are on their way to the app, or why the host would not.
+    /// run the app that edits it, and serve it from then on: the editor's instance, once the app
+    /// is told of it, or why the host would not.
     pub async fn open_editor(&self, shown: Shown, kind: Kind) -> Result<EditorInstanceId, String> {
-        let opened = crate::stack::reached(|stack| stack.open_editor(self.instance, shown))
-            .await
-            .map_err(|error| format!("the host did not open the block's editor: {error}"))
-            .and_then(|opened| opened)?;
-        let editor = EditorInstanceId(opened.editor);
-        // Granted what it needs before the frames that open it reach the app.
-        self.state.borrow_mut().kinds.insert(editor, kind);
-        self.regrant();
-        let mut state = self.state.borrow_mut();
-        if let Some(failure) = &state.failure {
-            return Err(failure.clone());
-        }
-        state.name = Some(opened.name);
-        // Before the hello the frames wait with the rest that open its editors.
-        state.relay(opened.frames);
-        Ok(editor)
+        self.open(kind, |stack, instance, grant| {
+            stack.open_editor(instance, shown, grant)
+        })
+        .await
+        .map_err(|why| format!("the stack did not open the block's editor: {why}"))
     }
 
     /// Has the stack open the headless editor `key` (`be3:stack`'s `open-headless`) in this
-    /// app, which it serves from then on with no view: its instance, once the frames that open
-    /// it are on their way to the app, or why the stack would not.
+    /// app, which it serves from then on with no view: its instance, once the app is told of it,
+    /// or why the stack would not.
     pub async fn open_headless(&self, key: u64) -> Result<EditorInstanceId, String> {
-        let opened = crate::stack::reached(|stack| stack.open_headless(self.instance, key))
+        self.open(Kind::Headless, |stack, instance, grant| {
+            stack.open_headless(instance, key, grant)
+        })
+        .await
+        .map_err(|why| format!("the stack did not open the headless editor: {why}"))
+    }
+
+    /// Opens the editor of `kind` that `ask` has the stack serve over a grant it names, in the
+    /// app, which holds that grant: what the two say of the editor's content never reaches the
+    /// root. The stack serves the editor until the grant is taken back (`Heard::Closed`) or the
+    /// app stops.
+    async fn open(
+        &self,
+        kind: Kind,
+        ask: impl FnOnce(
+            &crate::stack::Stack,
+            u64,
+            String,
+        ) -> crate::stack::Answer<Result<OpenedEditor, String>>,
+    ) -> Result<EditorInstanceId, String> {
+        let stack = crate::stack::reach().ok_or(crate::stack::NO_STACK)?;
+        let instance = Rc::clone(&self.state.borrow().instance);
+        let name = NEXT_GRANT.with(|next| {
+            next.set(next.get() + 1);
+            format!("editor-{}", next.get())
+        });
+        let grant = Grant::Sibling(SiblingGrant {
+            name: name.clone(),
+            server: stack.instance(),
+        });
+        instance
+            .grant(grant)
             .await
-            .map_err(|error| format!("the stack did not open the headless editor: {error}"))
-            .and_then(|opened| opened)?;
+            .map_err(|error| error.to_string())??;
+        let opened = match ask(&stack, self.instance, name.clone()).await {
+            Ok(Ok(opened)) => opened,
+            Ok(Err(why)) | Err(why) => {
+                self.state.borrow().take_back(name);
+                return Err(why);
+            }
+        };
         let editor = EditorInstanceId(opened.editor);
-        self.state.borrow_mut().kinds.insert(editor, Kind::Headless);
+        // Granted what it needs before the app is told of it.
+        {
+            let mut state = self.state.borrow_mut();
+            state.kinds.insert(editor, kind);
+            state.served.insert(editor, name);
+        }
         self.regrant();
         let mut state = self.state.borrow_mut();
         if let Some(failure) = &state.failure {
             return Err(failure.clone());
         }
         state.name = Some(opened.name);
-        state.relay(opened.frames);
+        match state.started {
+            true => {
+                state.open(editor);
+                // What it opens as changes what the app draws, so the root owes the frame that
+                // shows it: a host waiting for its root to settle waits for that frame.
+                state.run.pacing.need();
+                state.flush();
+                state.wake();
+            }
+            // Told with the rest it is sent once it says hello.
+            false => state.opening.push(editor),
+        }
         Ok(editor)
     }
 
@@ -710,9 +746,9 @@ impl Embedded {
         });
     }
 
-    /// Closes its editor `editor`: the app is asked for none of its screens, and the stack's instance
-    /// stops serving it and closes it in the app (`stack.close-editor`). The app keeps running
-    /// its other editors.
+    /// Closes its editor `editor`: the app is asked for none of its screens, and closes it, which
+    /// the stack hears once the app sent the last of what the editor had to say
+    /// (`Heard::Closed`). The app keeps running its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
         {
@@ -732,11 +768,17 @@ impl Embedded {
             return;
         }
         self.regrant();
-        let closed = crate::stack::reached(|stack| stack.close_editor(self.instance, editor.0));
-        be_wasm_ops::guest::spawn(async move {
-            // A host that stopped answering stops the root too.
-            let _ = closed.await;
-        });
+        let mut state = self.state.borrow_mut();
+        let told = state.opening.len();
+        state.opening.retain(|opening| *opening != editor);
+        match state.opening.len() == told {
+            true => {
+                state.wire.close(editor);
+                state.flush();
+            }
+            // The app was yet to be told of it.
+            false => state.closed(editor),
+        }
     }
 
     /// Asks the app for `screens` in place of those it was asked for, as when the window it
@@ -901,7 +943,7 @@ impl Embedded {
                 return None;
             }
             state.painted_answer = None;
-            state.wire.app_call(AppCall::Paintings);
+            state.wire.send([AppCall::Paintings]);
             state.flush();
         }
         std::future::poll_fn(|context| {
@@ -1193,20 +1235,9 @@ impl Embedded {
         self.instance
     }
 
-    /// Hands the stack's instance what the app sent it and the root holds still
-    /// (`stack.forward`), unless drive holds the app: a call of the stack's made after this
-    /// reaches it after them, as calls go out in the order they are made. What the root asks
-    /// before counting what is unsaved (a close) calls it first.
-    pub fn forward_held(&self) {
-        let mut state = self.state.borrow_mut();
-        if !state.held() {
-            state.forward();
-        }
-    }
-
-    /// Has the app end its editors and stop, answering once it did, what it sent until then
-    /// handed to the stack's instance (`forward_held`): or once it failed, as one that does not
-    /// stop in time does (`Session::tick`). One that does not run yet is not waited for.
+    /// Has the app end its editors and stop, answering once it did, or once it failed, as one that
+    /// does not stop in time does (`Session::tick`). One that does not run yet is not waited for.
+    /// What its editors said last the stack has once it settled (`Stack::settled`).
     pub async fn shut_down(&self) {
         {
             let mut state = self.state.borrow_mut();
@@ -1227,7 +1258,6 @@ impl Embedded {
             Poll::Pending
         })
         .await;
-        self.forward_held();
     }
 
     /// Why the app stopped, if it did.
@@ -1278,11 +1308,7 @@ impl Embedded {
                 state.fail(format!("its module did not load within {LOAD_TIMEOUT:?}"));
             }
             state.run.session.tick(millis(now));
-            // What a late present or a hold kept is heard as the frame starts, after what it
-            // asked its host meanwhile goes on.
-            if !state.held() {
-                state.forward();
-            }
+            // What a late present or a hold kept is heard as the frame starts.
             state.take_in(Vec::new(), false);
             state.spring_back();
             state.failed_session();
@@ -1723,7 +1749,7 @@ impl Embedded {
         }
         let send = state
             .run
-            .send_for_frame(vec![AppCall::RunAction { view, id, anchor }.into()]);
+            .send_for_frame(vec![AppCall::RunAction { view, id, anchor }]);
         state.wire.send(send);
         state.flush();
     }
@@ -1771,7 +1797,7 @@ impl Embedded {
             screen,
             request: request.into(),
         };
-        let send = state.run.send_for_frame(vec![action.into()]);
+        let send = state.run.send_for_frame(vec![action]);
         state.wire.send(send);
         state.flush();
     }
@@ -1871,7 +1897,7 @@ impl Embedded {
         }
         let mut batch = InputBatch::new(screen, false);
         batch.dismissed = views;
-        let send = state.run.send_for_frame(vec![AppCall::Input(batch).into()]);
+        let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
         state.wire.send(send);
         state.flush();
     }
@@ -2012,7 +2038,7 @@ impl Embedded {
             time_micros: time.map(|nanos| nanos / 1000),
             over: over.map(|over| over.screen),
         });
-        let send = state.run.send_for_frame(vec![AppCall::Input(batch).into()]);
+        let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
         state.wire.send(send);
         state.flush();
     }
@@ -2374,8 +2400,8 @@ impl State {
         // The screens a Running Apps panel lists changed.
         apps_changed();
         let send = self.run.queue([
-            AppCall::Screens(screens).into(),
-            AppCall::Configure(serial).into(),
+            AppCall::Screens(screens),
+            AppCall::Configure(serial),
         ]);
         self.run.pacing.need();
         self.wire.send(send);
@@ -2431,11 +2457,11 @@ impl State {
         });
         if ask == Ask::Draw {
             let micros = |at: Duration| u64::try_from(at.as_micros()).unwrap_or(u64::MAX);
-            self.wire.app_call(AppCall::Draw {
+            self.wire.send([AppCall::Draw {
                 now_micros: micros(self.now),
                 wall_micros: micros(wall_clock_at(self.now)),
                 seen: true,
-            });
+            }]);
             self.flush();
         }
         ask
@@ -2457,10 +2483,6 @@ impl State {
                 self.fail(failure);
                 return;
             }
-        }
-        // While held, what it asks its host waits too, so it overtakes nothing held.
-        if !self.held() {
-            self.forward();
         }
         self.take_in(heard, presents_late());
         self.failed_session();
@@ -2557,26 +2579,9 @@ impl State {
     }
 
     fn heard(&mut self, heard: Heard) {
-        // What the root serves no app yet is refused at once, so nothing the app asks waits on
-        // it, but the shell's `tell`, which it takes and does nothing with. What an editor its
-        // host opened asks never reaches here: the wire leaves it to the host (`forward`).
-        let heard = match heard {
-            Heard::Shell(ShellCall::Tell {
-                instance,
-                messages,
-                reply,
-            }) => {
-                let (op, outcome) = reply.answer(&());
-                self.wire.answer(op, outcome);
-                self.hear_tell(instance, messages);
-                return;
-            }
-            heard => match self.wire.refuse_unserved(heard) {
-                Some(heard) => heard,
-                None => return,
-            },
-        };
         match heard {
+            Heard::Told(instance, messages) => self.hear_tell(instance, messages),
+            Heard::Closed(instance) => self.closed(instance),
             Heard::Hello(hello) => {
                 self.started = true;
                 apps_changed();
@@ -2588,10 +2593,8 @@ impl State {
                 }
                 let accepted = self.run.session.connect(&hello, self.run.preferences());
                 self.wire.accept(&accepted);
-                let opening = std::mem::take(&mut self.opening);
-                if let Err(failure) = self.wire.relay_forwarded(opening) {
-                    self.fail(failure);
-                    return;
+                for editor in std::mem::take(&mut self.opening) {
+                    self.open(editor);
                 }
                 let queued = self.run.deliverable();
                 self.wire.send(queued);
@@ -2838,20 +2841,31 @@ impl State {
                     .fail(SessionFailure::Protocol(failure.clone()));
                 self.fail(failure);
             }
-            // The root offers no published values yet; a watch it never sets waits until the
-            // app drops it.
-            Heard::Watch(..)
-            | Heard::Unwatch(..)
-            | Heard::Ended(_)
-            | Heard::Withdrawn(_)
-            | Heard::Answer(..)
-            | Heard::Shell(_)
-            | Heard::Blocks(..)
-            | Heard::Service(_)
-            | Heard::Network(..)
-            | Heard::Debug(..)
-            | Heard::Published(..) => {}
         }
+    }
+
+    /// Tells the app of its editor `editor`, which the stack serves it by the grant it names.
+    fn open(&mut self, editor: EditorInstanceId) {
+        if let Some(grant) = self.served.get(&editor) {
+            self.wire.open(editor, grant.clone());
+        }
+    }
+
+    /// The editor `editor` said the last it had to: the stack closes it as its grant ends, once
+    /// it took all of that.
+    fn closed(&mut self, editor: EditorInstanceId) {
+        if let Some(grant) = self.served.remove(&editor) {
+            self.take_back(grant);
+        }
+    }
+
+    /// Takes back the grant `name` an editor of the app was served by.
+    fn take_back(&self, name: String) {
+        let instance = Rc::clone(&self.instance);
+        be_wasm_ops::guest::spawn(async move {
+            // One that cannot be is of an app that stopped, which ended it.
+            let _ = instance.revoke(GrantName::Sibling(name)).await;
+        });
     }
 
     /// Whether the editor `instance` may open the root's palette (`shell-message.open-palette`),
@@ -2937,7 +2951,7 @@ impl State {
                 if state.failure.is_some() {
                     return;
                 }
-                let send = state.run.send_for_frame(vec![AppCall::Fonts(fonts).into()]);
+                let send = state.run.send_for_frame(vec![AppCall::Fonts(fonts)]);
                 state.wire.send(send);
                 state.flush();
             }
@@ -2957,7 +2971,7 @@ impl State {
                 over: None,
             });
         }
-        let send = self.run.send_for_frame(vec![AppCall::Input(batch).into()]);
+        let send = self.run.send_for_frame(vec![AppCall::Input(batch)]);
         self.wire.send(send);
         self.flush();
     }
@@ -3128,9 +3142,7 @@ impl State {
         };
         self.told_describing = telling.describing;
         let told = self.run.tell(telling);
-        let send = self
-            .run
-            .send_for_frame(told.into_iter().map(Into::into).collect());
+        let send = self.run.send_for_frame(told);
         self.wire.send(send);
         self.tell_types();
     }
@@ -3149,57 +3161,12 @@ impl State {
             return;
         }
         self.told_types = types.generation;
-        self.wire
-            .app_call(AppCall::BlockTypes(types.catalog.clone()));
-        self.wire
-            .app_call(AppCall::DebugTemplates(types.debug_templates.clone()));
+        self.wire.send([
+            AppCall::BlockTypes(types.catalog.clone()),
+            AppCall::DebugTemplates(types.debug_templates.clone()),
+        ]);
         // What it draws may change with it: the root owes the frame that shows it, which a
         // host waiting for its root to settle waits for.
-        self.run.pacing.need();
-        self.flush();
-        self.wake();
-    }
-
-    /// Hands the stack's instance what the app sent it, under the editor the stack's instance opened
-    /// (`stack.forward`). The call's `Start` goes out as it is made, before the task awaiting
-    /// it is spawned (be-wasm-ops' `guest::call`), so the host hears each app's frames in the
-    /// order it sent them.
-    fn forward(&mut self) {
-        // Held until the root reaches the stack: an app it spawned as it started (`warm_app`)
-        // may send before then, and the stack must hear all of it.
-        if crate::stack::reach().is_none() {
-            return;
-        }
-        let frames = self.wire.take_forwarded();
-        if frames.is_empty() {
-            return;
-        }
-        let forwarded = crate::stack::reached(|stack| stack.forward(self.instance.op(), frames));
-        be_wasm_ops::guest::spawn(async move {
-            // A host that stopped answering stops the root too.
-            let _ = forwarded.await;
-        });
-    }
-
-    /// Relays the app what the stack's instance sent it (`stack.forwarded`), after the frames that
-    /// open its editors: before its hello, held with them. The order holds because the host
-    /// answers the open-editor call with those frames before it forwards anything, and the guest
-    /// executor runs tasks first in, first out.
-    fn relay(&mut self, frames: Vec<Vec<u8>>) {
-        if self.failure.is_some() {
-            return;
-        }
-        if !self.started {
-            self.opening.extend(frames);
-            return;
-        }
-        if let Err(failure) = self.wire.relay_forwarded(frames) {
-            self.fail(failure);
-            return;
-        }
-        // What the host sent may change what the app draws (a screen asked anew, an answer it
-        // shows), so the root owes the frame that shows it: a host waiting for its root to
-        // settle waits for that frame, not only for the app to ask for it on its own.
         self.run.pacing.need();
         self.flush();
         self.wake();
@@ -3280,11 +3247,9 @@ thread_local! {
     /// Which hearing of the stack's catalog is the one that tells the apps: each new one, and
     /// the hearing of the catalog ending, ends those before it (`hear_catalog_through`).
     static CATALOG_EPOCH: Cell<u64> = const { Cell::new(0) };
-    /// The apps whose editors the stack's instance opened, by their instances' handles, which hear
-    /// what the stack's instance sends them (`stack.forwarded`).
-    static RELAYS: RefCell<HashMap<u64, Weak<RefCell<State>>>> = RefCell::default();
-    /// Whether a task hears what the root's host sends its apps.
-    static HEARING_HOST: Cell<bool> = const { Cell::new(false) };
+    /// How many grants it named, which numbers the next (`Embedded::open`): the stack and an app
+    /// are told of each by its name.
+    static NEXT_GRANT: Cell<u64> = const { Cell::new(0) };
 }
 
 thread_local! {
@@ -3315,32 +3280,24 @@ pub fn staged_apps() -> Vec<be_wasm_stack_api::FoundApp> {
         .unwrap_or_default()
 }
 
-/// Whether the root runs the staged app `app` as `handle`, an app whose editors its host or
-/// the stack's instance serves (`relay_to`).
+/// Whether the root runs the staged app `app` as `handle`.
 pub(crate) fn runs(handle: u64, app: &str) -> bool {
-    RELAYS
-        .with_borrow(|relays| relays.get(&handle).and_then(Weak::upgrade))
-        .is_some_and(|state| state.borrow().app == app)
+    running(handle).is_some_and(|state| state.borrow().app == app)
 }
 
-/// Relays the app `state` runs as `handle` what the root's host sends it, hearing the host
-/// from now on if nothing did yet.
-fn relay_to(handle: u64, state: &Rc<RefCell<State>>) {
-    RELAYS.with_borrow_mut(|relays| {
-        relays.retain(|_, state| state.strong_count() > 0);
-        relays.insert(handle, Rc::downgrade(state));
-    });
-    hear_host_again();
-}
-
-/// Hears the host if it relays to any app and nothing hears it: an app spawned before the root
-/// reached a stack (`warm_app`) found none to hear, so reaching one hears it again
-/// (`stack::reach_through`).
-pub(crate) fn hear_host_again() {
-    let relaying = RELAYS.with_borrow(|relays| !relays.is_empty());
-    if relaying && !HEARING_HOST.replace(true) {
-        be_wasm_ops::guest::spawn(hear_host());
+/// Stops the app the root runs as `handle`, whose editors broke the app protocol for `why`.
+pub(crate) fn broke(handle: u64, why: &str) {
+    if let Some(state) = running(handle) {
+        stop(&state, format!("it broke the app protocol: {why}"));
     }
+}
+
+fn running(handle: u64) -> Option<Rc<RefCell<State>>> {
+    APPS.with_borrow(|apps| {
+        apps.iter()
+            .filter_map(Weak::upgrade)
+            .find(|state| state.borrow().instance.op() == handle)
+    })
 }
 
 /// Tells the app `state` runs the host's catalog once it runs and each time it changes, hearing
@@ -3423,36 +3380,6 @@ fn stop(state: &RefCell<State>, why: String) {
     state.stop.stopped.set(true);
     if let Some(waker) = state.stop.waker.take() {
         waker.wake();
-    }
-}
-
-/// Hears what the stack's instance the root reaches sends the apps it spawned
-/// (`stack.forwarded`) and relays each its own, until that instance stops answering: then the
-/// one reached in its place, if any, is heard instead.
-async fn hear_host() {
-    let Some(stack) = crate::stack::reach() else {
-        HEARING_HOST.set(false);
-        return;
-    };
-    while let Ok(relayed) = stack.forwarded().await {
-        for relayed in relayed {
-            let state =
-                RELAYS.with_borrow(|relays| relays.get(&relayed.instance).and_then(Weak::upgrade));
-            // An app the root let go of is stopped: what the host still sent it goes nowhere.
-            let Some(state) = state else {
-                continue;
-            };
-            state.borrow_mut().relay(relayed.frames);
-            // Its editors broke the app protocol: the stack serves them no more, and the app
-            // stops, as be-host stops an app of its own that breaks it.
-            if let Some(why) = relayed.broke {
-                stop(&state, format!("it broke the app protocol: {why}"));
-            }
-        }
-    }
-    HEARING_HOST.set(false);
-    if !crate::stack::reaches(&stack) && crate::stack::reach().is_some() {
-        hear_host_again();
     }
 }
 

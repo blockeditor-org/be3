@@ -96,10 +96,6 @@ pub struct Serving {
     focus: Option<be_sdk_api::Focus>,
     /// The device its instances open for (`Serving::connect`).
     client: Option<Uuid>,
-    /// The app's block types, which it hears once, and again after a restart.
-    block_types: Option<std::sync::Arc<AppCatalog>>,
-    /// Whether the block types are due to the app.
-    block_types_due: bool,
     /// What the host stack changed since the last pass.
     stack_changes: be_host_stack::ChangeWatch,
     /// The instances that closed, which hear nothing more.
@@ -107,7 +103,7 @@ pub struct Serving {
     /// The shell among its instances, which alone hears some interfaces.
     shell: Option<EditorInstanceId>,
     /// Whether the shell said it lays out as on a phone (`set-phone-layout`), as a root's host
-    /// hears it of the root's shell (`Forwarded::phone_layout`).
+    /// hears it of the root's shell (`ServedApp::phone_layout`).
     phone_layout: bool,
     /// What the host publishes its editors (`Published`).
     published: Published,
@@ -260,14 +256,9 @@ pub trait ServingHost {
 }
 
 impl Serving {
-    /// The device `client_id` its instances open for, and the app's block types, kept from the
-    /// first instance taken in.
-    pub fn connect(&mut self, client_id: Uuid, block_types: &std::sync::Arc<AppCatalog>) {
+    /// The device `client_id` its instances open for.
+    pub fn connect(&mut self, client_id: Uuid) {
         self.client = Some(client_id);
-        if self.block_types.is_none() {
-            self.block_types = Some(std::sync::Arc::clone(block_types));
-            self.block_types_due = true;
-        }
     }
 
     /// Which of its instances is the shell; whether that changed. A new shell lays out as on a

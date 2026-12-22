@@ -8,7 +8,7 @@ use be_sdk_api::{CreationProgress, EditorInstanceId, shell_types::ChildCreation}
 use be_sdk_manifest::AppManifest;
 use uuid::Uuid;
 
-use crate::forwarded::Forwarded;
+use crate::served_app::ServedApp;
 use crate::serving::ServingHost;
 
 /// A template of an app's editor: the editor, the template's id, whether its options show as a
@@ -115,7 +115,7 @@ pub struct Creation {
     pub target: CreationTarget,
     /// The commit its placer sent (`commit-child`).
     pub commit: Option<ChildCreation>,
-    /// Whether its editor was asked to make the block (`Forwarded::commit_creation`).
+    /// Whether its editor was asked to make the block (`ServedApp::commit_creation`).
     committed: bool,
     pub progress: Option<CreationProgress>,
 }
@@ -130,12 +130,12 @@ impl Creation {
         }
     }
 
-    /// Steps it as `step_creation` does: once its editor `editor` in `forwarded` is open (and its
+    /// Steps it as `step_creation` does: once its editor `editor` in `app` is open (and its
     /// dialog accepted), asks it to make the block, which it answers with `created` (the block it
     /// made, or why not). Answers whether its progress changed.
     pub fn step<H: ServingHost + Default>(
         &mut self,
-        forwarded: &mut Forwarded<H>,
+        app: &mut ServedApp<H>,
         editor: EditorInstanceId,
         created: Option<Result<Uuid, String>>,
     ) -> bool {
@@ -147,15 +147,15 @@ impl Creation {
         } = self;
         step_creation(&target.name, commit, progress, || {
             let ready = match target.dialog {
-                true => forwarded.answer(editor) == Some(be_sdk_api::DialogAnswer::Accepted),
-                false => forwarded.is_open(editor),
+                true => app.answer(editor) == Some(be_sdk_api::DialogAnswer::Accepted),
+                false => app.is_open(editor),
             };
             if !ready {
                 return Ok(None);
             }
             if !*committed {
                 *committed = true;
-                forwarded.commit_creation(editor);
+                app.commit_creation(editor);
             }
             match created {
                 None => Ok(None),

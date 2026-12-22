@@ -1175,20 +1175,13 @@ impl Root {
     /// to the stack the root reaches (`saving`), else once they discard the rest
     /// (`close_discards`).
     fn ask_close(&self) {
-        // The editors' edits the root holds reach the stack's instance before it counts what is
-        // unsaved: its calls go out in the order they are made.
-        let embedding = self.embedding.borrow();
-        for app in embedding
-            .apps()
-            .iter()
-            .chain(&be_sdk_root::headless::apps())
-        {
-            app.forward_held();
-        }
-        drop(embedding);
         self.closing.set(true);
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
+            // The stack takes the editors' last edits before it counts what is unsaved.
+            if let Some(stack) = be_sdk_root::stack::reach() {
+                stack.settled().await;
+            }
             let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
                 .await
                 .is_ok_and(|saving| saving.unsaved);

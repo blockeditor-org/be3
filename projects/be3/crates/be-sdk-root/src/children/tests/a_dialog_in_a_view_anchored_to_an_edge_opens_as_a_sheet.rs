@@ -42,6 +42,7 @@ fn a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet() {
             1.0,
             placement,
             sheets.contains(&(EditorInstanceId(1), ViewId(view))),
+            None,
         )
         .expect("a picker runs in an editor")
     };

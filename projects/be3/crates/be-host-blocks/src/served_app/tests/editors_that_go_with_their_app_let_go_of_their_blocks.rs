@@ -27,6 +27,7 @@ fn editors_that_go_with_their_app_let_go_of_their_blocks() {
     });
     let other = editor.open_another(block, CounterContent::CONTENT_TYPE);
     // The other editor holds the block too, through a replica of its own.
+    editor.instance = other;
     let (held, sent) = editor.replica_again(block, CounterContent::CONTENT_TYPE);
     editor.app.enter(|| {
         let resend = held.send(be_sdk_type_api::encode_frame(&FromEditor::Resend));
@@ -55,7 +56,7 @@ fn editors_that_go_with_their_app_let_go_of_their_blocks() {
         },
     );
 
-    editor.forwarded.close_all();
+    editor.served.close_all();
 
     be_host_stack::wait_until("the block let go of", |shared| {
         (!shared.blocks.contains_key(&block)).then_some(())
