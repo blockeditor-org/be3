@@ -23,7 +23,9 @@ reads and out what it writes, by one table of what each call's arguments are (`F
 beside `FILE_CALLS`), and splits a read or write longer than the window into calls of what fits.
 be-wasm-guest-host's `WebGuest`, which starts the instance's worker, joins it to its directory's
 files worker (`Files`), started for the first instance granted the directory and ended with the
-last, which lets go of what an instance held open as it leaves.
+last, which lets go of what an instance held open as it leaves. An instance that spawns others hands
+them directories inside its own, so the worker that answers it answers them too, reached through a
+port that comes with its sandbox (`Files::nest`).
 
 Sound is answered in the worker too, but plays on the page, as only a window reaches Web Audio:
 `WebGuest` hands the worker one end of a channel (`Grants::audio`), and the page's end opens an

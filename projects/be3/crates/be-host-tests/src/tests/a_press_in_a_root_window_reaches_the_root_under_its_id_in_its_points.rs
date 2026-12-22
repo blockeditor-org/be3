@@ -2,8 +2,7 @@ use be_wasm_root_testing::SECOND_PRESSED;
 
 use super::*;
 
-/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
-/// as an app.
+/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing).
 const ROOT: &str = be_wasm_root_testing::ENTRY;
 
 /// A window the root opens at the pointer shows there, as an overlay in the host's own window

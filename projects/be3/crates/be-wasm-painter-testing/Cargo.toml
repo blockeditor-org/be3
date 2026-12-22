@@ -1,6 +1,6 @@
 [package]
 name = "be-wasm-painter-testing"
-description = "The staged app that paints one surface, which be-wasm-root-testing's root spawns and shows"
+description = "The guest that paints one surface, which be-wasm-root-testing's root spawns and shows"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

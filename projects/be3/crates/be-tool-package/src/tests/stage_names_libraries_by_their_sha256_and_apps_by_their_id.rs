@@ -16,12 +16,16 @@ fn stage_names_libraries_by_their_sha256_and_apps_by_their_id() {
     for name in ["notes_types.wasm", "data/files/a.txt"] {
         std::fs::write(path(name), name).unwrap();
     }
+    // The root, no app, which imports the function env.fill.
+    let root = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x02\x0c\x01\x03env\x04fill\0\0";
+    std::fs::write(path("root.wasm"), root).unwrap();
     let staged = layout(&[
         format!("--library={}", path("library.wasm")),
         format!("{}={}", path("manifest.json"), path("notes.wasm")),
         format!("--data={}", path("data")),
         format!("--app-type={}", path("notes_types.wasm")),
         "--index".into(),
+        format!("--module={}", path("root.wasm")),
     ])
     .unwrap();
     assert_eq!(
@@ -33,6 +37,7 @@ fn stage_names_libraries_by_their_sha256_and_apps_by_their_id() {
             "library-imports.txt",
             "notes.wasm",
             "notes_types.wasm",
+            "root.wasm",
         ]
     );
     let Entry::Write(index) = &staged["apps.json"] else {
@@ -48,7 +53,7 @@ fn stage_names_libraries_by_their_sha256_and_apps_by_their_id() {
     );
     assert_eq!(
         staged["library-imports.txt"],
-        Entry::Write(b"draw\n".to_vec())
+        Entry::Write(b"draw\nfill\n".to_vec())
     );
     let input = |argument, part, within: &str| Entry::Input {
         argument,

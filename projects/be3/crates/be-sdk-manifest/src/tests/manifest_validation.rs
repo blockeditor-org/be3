@@ -51,10 +51,9 @@ fn manifest_validation() {
     invalid.editors[0].views = vec![ParentView::Preview];
     assert_eq!(invalid.validate(), Err(ManifestError::InvalidViews));
 
-    // A root and the block stack's module declare no editors or block types.
-    let mut bare = manifest.clone();
-    bare.editors.clear();
-    assert_eq!(bare.validate(), Ok(()));
+    let mut invalid = manifest.clone();
+    invalid.editors.clear();
+    assert_eq!(invalid.validate(), Err(ManifestError::NothingDeclared));
 
     let mut invalid = manifest.clone();
     invalid.editors.push(editor.clone());

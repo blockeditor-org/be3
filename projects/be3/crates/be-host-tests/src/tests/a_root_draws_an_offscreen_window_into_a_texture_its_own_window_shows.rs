@@ -6,8 +6,7 @@ use be_wasm_root_testing::{
 
 use super::*;
 
-/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
-/// as an app.
+/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing).
 const ROOT: &str = be_wasm_root_testing::ENTRY;
 
 /// The window's width in points .

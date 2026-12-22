@@ -1,6 +1,7 @@
 //! Its host's notices and the stack's instance's as toasts, and the slow save's toast.
 
 use super::*;
+use be_wasm_ops::guest::Sender;
 
 /// A notice of its host's as a toast: one that says something failed is an alert, which stays
 /// until it is answered; it offers to copy its report and to open its link.
@@ -77,17 +78,34 @@ const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.
 const COPY_REPORT: &str = "copy-report";
+/// The key of a toast's action that does what failed again.
+const RETRY: &str = "retry";
 
 /// A toast of the root's own, with the report its Copy report copies.
-#[derive(Clone, Debug, PartialEq)]
 pub(super) struct OwnToast {
     toast: Toast,
     report: String,
+    /// What does it again once the toast is gone, if it says it can be (`failure_toast`).
+    _retry: Option<Sender<()>>,
 }
 
 /// A toast of the root's own saying `what` failed for `why`: its first line after `what`, and
-/// Copy report, which copies all of it. Each is numbered after those in `own`.
-pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast {
+/// Copy report, which copies all of it. Each is numbered after those in `own`. With a `retry` it
+/// stays until the person presses Retry or dismisses it, either of which drops `retry`.
+pub(super) fn failure_toast(
+    own: &[OwnToast],
+    what: &str,
+    why: &str,
+    retry: Option<Sender<()>>,
+) -> OwnToast {
+    let retries = retry.iter().map(|_| ToastAction {
+        key: RETRY.to_owned(),
+        label: "Retry".to_owned(),
+    });
+    let copies = ToastAction {
+        key: COPY_REPORT.to_owned(),
+        label: "Copy report".to_owned(),
+    };
     let first = why.lines().next().unwrap_or_default();
     let id = own
         .iter()
@@ -99,13 +117,12 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
             id,
             message: format!("{what}: {first}"),
             danger: true,
-            actions: vec![ToastAction {
-                key: COPY_REPORT.to_owned(),
-                label: "Copy report".to_owned(),
-            }],
+            sticky: retry.is_some(),
+            actions: retries.chain([copies]).collect(),
             ..Toast::default()
         },
         report: why.to_owned(),
+        _retry: retry,
     }
 }
 
@@ -174,6 +191,10 @@ pub(super) fn Notices(
                     }
                     notices.update(|notices| notices.retain(|notice| notice.id != id));
                     dismiss(id, &cached);
+                    return;
+                }
+                if key == RETRY {
+                    own.update(|own| own.retain(|own| own.toast.id != id));
                     return;
                 }
                 let report = own.with_untracked(|own| {

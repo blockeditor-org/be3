@@ -14,10 +14,14 @@
 //!   `spawned`, or why not;
 //! - `hang NAME`: spawns the module it holds as NAME, an echo guest, as a pure guest, waits for it
 //!   to start, sends it the echo guest's `hang` and reports `hanging`, keeping the instance
-//!   mid-step until `let-go`, which drops it (and a request `hold-fetch` keeps) and reports
-//!   `let go`;
-//! - `below COMMAND`: runs COMMAND in an instance of itself granted the network, spawned once and
-//!   kept, and reports what it reported;
+//!   mid-step until `let-go`, which drops it (and a request `hold-fetch` keeps and the instance `below` does)
+//!   and reports `let go`;
+//! - `below GRANT COMMAND`: runs COMMAND in an instance of itself granted `net`, `audio`, the
+//!   directory `below` of its own (`files`) or the platform extension GRANT names, spawned once
+//!   and kept, and reports what it reported;
+//! - `grow BYTES`: sleeps, then takes BYTES more bytes in the step its host runs for it alone, and
+//!   reports `grew`;
+//! - `open NAME`: opens `/data/NAME`, keeps it open and reports `open`;
 //! - `check ...` (`checks::command`): runs one of the checks of the sandbox it holds, or has an
 //!   instance of itself run it, and reports `passed` or why it failed;
 //! - `drain URL`: opens a WebSocket to URL and takes every message it hears until it ends,
@@ -58,7 +62,7 @@ use be_wasm_ops::{
 };
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Grant, Module},
+    sandbox::{Config, ExtensionGrant, Grant, Module},
 };
 
 pub mod checks;
@@ -96,6 +100,8 @@ thread_local! {
     static FETCHING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
     /// The socket `hold` keeps open.
     static HELD: RefCell<Option<Rc<net::Socket>>> = const { RefCell::new(None) };
+    /// The file `open` keeps open.
+    static OPEN: RefCell<Option<std::fs::File>> = const { RefCell::new(None) };
 }
 
 pub struct Capable {
@@ -186,7 +192,16 @@ async fn heard(instance: &Instance) -> Result<String, String> {
 }
 
 /// What `command` reports in the instance of this guest `below` keeps.
-async fn below(command: &str) -> Result<String, String> {
+async fn below(grant: &str, command: &str) -> Result<String, String> {
+    let grant = match grant {
+        "net" => Grant::Net,
+        "audio" => Grant::Audio,
+        "files" => Grant::Files("below".to_owned()),
+        name => Grant::Extension(ExtensionGrant {
+            name: name.to_owned(),
+            shell: false,
+        }),
+    };
     let kept = BELOW.with_borrow_mut(|below| {
         Rc::clone(below.get_or_insert_with(|| {
             Rc::new(Instance::new(
@@ -194,7 +209,7 @@ async fn below(command: &str) -> Result<String, String> {
                 Config {
                     name: "below".to_owned(),
                     memory_limit: 1 << 30,
-                    grants: vec![Grant::Net],
+                    grants: vec![grant],
                     between_passes: false,
                     pure: None,
                 },
@@ -217,8 +232,11 @@ async fn next_of(socket: &net::Socket) -> Result<String, String> {
 }
 
 async fn run(command: &str) -> Result<String, String> {
-    if let Some(command) = command.strip_prefix("below ") {
-        return below(command).await;
+    if let Some((grant, command)) = command
+        .strip_prefix("below ")
+        .and_then(|below| below.split_once(' '))
+    {
+        return below(grant, command).await;
     }
     let words: Vec<&str> = command.splitn(3, ' ').collect();
     match words.as_slice() {
@@ -325,6 +343,7 @@ async fn run(command: &str) -> Result<String, String> {
         }
         ["let-go"] => {
             HANGING.take();
+            BELOW.take();
             FETCHING.take();
             Ok("let go".to_owned())
         }
@@ -408,6 +427,19 @@ async fn run(command: &str) -> Result<String, String> {
             std::fs::write(&path, text).map_err(|error| error.to_string())?;
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
             Ok(format!("wrote {read}"))
+        }
+        ["open", name] => {
+            let file = std::fs::File::open(format!("/data/{name}"));
+            OPEN.set(Some(file.map_err(|error| error.to_string())?));
+            Ok("open".to_owned())
+        }
+        ["grow", bytes] => {
+            let bytes: usize = bytes.parse().map_err(|_| "not a number")?;
+            timers::sleep_until(monotonic() + 1)
+                .await
+                .map_err(|error| format!("{error:?}"))?;
+            std::mem::forget(std::hint::black_box(vec![1u8; bytes]));
+            Ok("grew".to_owned())
         }
         ["read", name] => {
             let read = std::fs::read_to_string(format!("/data/{name}"))

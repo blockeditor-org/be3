@@ -230,6 +230,7 @@ export function runtime(post) {
             const started = performance.now();
             for (const frame of capabilities.answers()) inbox.push(frame);
             guest.exports.app_step();
+            checkMemory();
             report("ran", performance.now() - started);
         } catch (error) {
             fail(error);

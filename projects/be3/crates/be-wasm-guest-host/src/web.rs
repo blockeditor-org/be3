@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
     convert::Infallible,
     rc::Rc,
@@ -31,8 +31,9 @@ pub struct Grants {
     pub held_clock: Option<f64>,
     /// The directory of the origin private file system its WASI reaches as `/data`, which the
     /// files.js worker of that directory answers (be-host's `web/files.js`, staged beside the
-    /// extension that links it), shared by every guest granted it (`Files`).
-    pub files: Option<String>,
+    /// extension that links it), shared by every guest granted it (`Files`), and how that worker
+    /// is reached from here.
+    pub files: Option<(String, ReachFiles)>,
     /// The sandbox, as be-wasm-sandbox-host hands it on (its `web::granted_sandbox`), which the
     /// shim serves with the rest.
     pub sandbox: Option<JsValue>,
@@ -145,14 +146,18 @@ impl<P: Pictures> WebGuest<P> {
                 if let Some(held) = grants.held_clock {
                     set(&granted, "heldClock", &held.into());
                 }
-                if let Some(sandbox) = &grants.sandbox {
-                    set(&granted, "sandbox", sandbox);
-                }
-                if let Some(directory) = &grants.files {
-                    let (joined, port) = Files::join(&extension, directory)?;
+                if let Some((directory, reach)) = &grants.files {
+                    let (joined, port) = Files::join(&extension, directory, reach)?;
                     set(&granted, "files", &port);
                     transfer.push(&port);
                     files = Some(joined);
+                }
+                if let Some(sandbox) = &grants.sandbox {
+                    if let Some(files) = &files {
+                        let port = files.nest(sandbox)?;
+                        transfer.push(&port);
+                    }
+                    set(&granted, "sandbox", sandbox);
                 }
                 set(&message, "grants", &granted.into());
             }
@@ -212,6 +217,15 @@ impl<P: Pictures> WebGuest<P> {
         Ok(Some(port))
     }
 
+    /// Has `sandbox`, the sandbox it is given while it runs, reach the files worker that answers
+    /// it, if one does: the port to transfer with it (`Files::nest`).
+    pub fn nest_files(&self, sandbox: &JsValue) -> Result<Option<web_sys::MessagePort>, String> {
+        self.files
+            .as_ref()
+            .map(|files| files.nest(sandbox))
+            .transpose()
+    }
+
     pub fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> bool {
         match transfer {
             Some(transfer) => self
@@ -254,58 +268,116 @@ thread_local! {
     /// guest granted a directory is answered by its one worker, so two live guests granted it
     /// reach the same files, as natively they reach the one directory.
     static FILES: RefCell<BTreeMap<(String, String), FilesWorker>> = RefCell::default();
+    /// The ids given to the guests that joined through a port (`ReachFiles`).
+    static JOINED: Cell<u32> = const { Cell::new(0) };
+}
+
+const FILES_PORT: &str = "filesPort";
+
+/// How a guest spawned from here reaches the files worker that answers it. The page starts one
+/// for each directory it grants; a guest's worker, whose guests are granted directories inside
+/// its guest's own, has the worker that answers its guest answer them too, through the port the
+/// sandbox came with (`Files::nest`).
+#[derive(Clone, Default)]
+pub struct ReachFiles(Option<web_sys::MessagePort>);
+
+impl ReachFiles {
+    /// As the guest handed `sandbox` does.
+    pub fn from_sandbox(sandbox: &JsValue) -> Self {
+        Self(get(sandbox, FILES_PORT).dyn_into().ok())
+    }
 }
 
 /// A guest's place among those the files.js worker of its directory answers: the worker lets go
 /// of what the guest held open once dropped, and ends with its last guest.
 struct Files {
-    key: (String, String),
+    /// The worker, among `FILES`, or the port it is reached through.
+    worker: Result<web_sys::MessagePort, (String, String)>,
     guest: u32,
 }
 
 impl Files {
     /// Joins the files.js worker staged beside `extension` that answers from `directory` of the
-    /// origin private file system as `/data`, started if none runs, and answers the port the
-    /// guest's worker is handed: files.js sends the channel it made (be-host's wasi.js,
-    /// `bindFiles`) through it, so this side needs to know nothing of its shape.
-    fn join(extension: &str, directory: &str) -> Result<(Self, web_sys::MessagePort), String> {
-        let refused = |_| "the guest's files worker could not be started".to_owned();
-        let url = web_sys::Url::new_with_base("./files.js", extension)
-            .map_err(|_| "the guest's files worker could not be addressed".to_owned())?
-            .href();
-        let key = (url, directory.to_owned());
-        FILES.with_borrow_mut(|running| {
-            if !running.contains_key(&key) {
-                running.insert(key.clone(), start_files(&key.0)?);
-            }
-            let files = running.get_mut(&key).expect("started above");
-            let guest = files.next;
-            files.next = files.next.wrapping_add(1);
-            let channel = web_sys::MessageChannel::new().map_err(refused)?;
-            let message = js_sys::Object::new();
-            set(&message, "port", &channel.port1());
-            set(&message, "guest", &guest.into());
-            set(&message, "directory", &JsValue::from_str(directory));
-            set(&message, "preopen", &JsValue::from_str("/data"));
-            files
-                .worker
-                .post_message_with_transfer(&message, &js_sys::Array::of1(&channel.port1()))
-                .map_err(refused)?;
-            files.guests.borrow_mut().insert(guest, None);
-            Ok((
+    /// origin private file system as `/data`, reached as `reach` says and started if none runs,
+    /// and answers the port the guest's worker is handed: files.js sends the channel it made
+    /// (be-host's wasi.js, `bindFiles`) through it, so this side needs to know nothing of its
+    /// shape.
+    fn join(
+        extension: &str,
+        directory: &str,
+        reach: &ReachFiles,
+    ) -> Result<(Self, web_sys::MessagePort), String> {
+        let joined = match &reach.0 {
+            Some(port) => Self {
+                worker: Ok(port.clone()),
+                guest: JOINED.replace(JOINED.get().wrapping_add(1)),
+            },
+            None => {
+                let url = web_sys::Url::new_with_base("./files.js", extension)
+                    .map_err(|_| "the guest's files worker could not be addressed".to_owned())?
+                    .href();
+                let key = (url, directory.to_owned());
+                let guest = FILES.with_borrow_mut(|running| {
+                    if !running.contains_key(&key) {
+                        running.insert(key.clone(), start_files(&key.0)?);
+                    }
+                    let files = running.get_mut(&key).expect("started above");
+                    let guest = files.next;
+                    files.next = files.next.wrapping_add(1);
+                    files.guests.borrow_mut().insert(guest, None);
+                    Ok::<_, String>(guest)
+                })?;
                 Self {
-                    key: key.clone(),
+                    worker: Err(key),
                     guest,
-                },
-                channel.port2(),
-            ))
-        })
+                }
+            }
+        };
+        let message = js_sys::Object::new();
+        set(&message, "directory", &directory.into());
+        set(&message, "preopen", &"/data".into());
+        let port = joined.hand(&message, "port")?;
+        Ok((joined, port))
     }
 
-    /// Has `failed` hear it if its files worker fails.
+    /// Has the guests that `sandbox`, handed to this guest, spawns answered by its worker: the
+    /// port they join through (`ReachFiles::from_sandbox`), set in `sandbox`, to transfer with it.
+    fn nest(&self, sandbox: &JsValue) -> Result<web_sys::MessagePort, String> {
+        let port = self.hand(&js_sys::Object::new(), "nest")?;
+        set(sandbox.unchecked_ref(), FILES_PORT, &port);
+        Ok(port)
+    }
+
+    /// Sends the worker `message` about this guest with one end of a new channel as `name`, and
+    /// answers the other.
+    fn hand(&self, message: &js_sys::Object, name: &str) -> Result<web_sys::MessagePort, String> {
+        let refused = |_| "the guest's files worker could not be reached".to_owned();
+        let channel = web_sys::MessageChannel::new().map_err(refused)?;
+        set(message, name, &channel.port1());
+        set(message, "guest", &self.guest.into());
+        self.post(message, &js_sys::Array::of1(&channel.port1()))
+            .map_err(refused)?;
+        Ok(channel.port2())
+    }
+
+    fn post(&self, message: &js_sys::Object, transfer: &js_sys::Array) -> Result<(), JsValue> {
+        match &self.worker {
+            Ok(port) => port.post_message_with_transferable(message, transfer),
+            Err(key) => FILES.with_borrow(|running| match running.get(key) {
+                Some(files) => files.worker.post_message_with_transfer(message, transfer),
+                None => Ok(()),
+            }),
+        }
+    }
+
+    /// Has `failed` hear it if its files worker fails, which one reached through a port fails the
+    /// guest that handed the port for.
     fn on_failure(&self, failed: Failed) {
+        let Err(key) = &self.worker else {
+            return;
+        };
         FILES.with_borrow(|running| {
-            if let Some(files) = running.get(&self.key)
+            if let Some(files) = running.get(key)
                 && let Some(heard) = files.guests.borrow_mut().get_mut(&self.guest)
             {
                 *heard = Some(failed);
@@ -316,16 +388,17 @@ impl Files {
 
 impl Drop for Files {
     fn drop(&mut self) {
+        let leave = js_sys::Object::new();
+        set(&leave, "leave", &self.guest.into());
+        let _ = self.post(&leave, &js_sys::Array::new());
+        let Err(key) = &self.worker else {
+            return;
+        };
         let ended = FILES.with_borrow_mut(|running| {
-            let files = running.get_mut(&self.key)?;
+            let files = running.get_mut(key)?;
             files.guests.borrow_mut().remove(&self.guest);
-            let leave = js_sys::Object::new();
-            set(&leave, "leave", &self.guest.into());
-            let _ = files.worker.post_message(&leave);
-            if !files.guests.borrow().is_empty() {
-                return None;
-            }
-            running.remove(&self.key)
+            let last = files.guests.borrow().is_empty();
+            last.then(|| running.remove(key)).flatten()
         });
         if let Some(files) = ended {
             files.worker.set_onerror(None);

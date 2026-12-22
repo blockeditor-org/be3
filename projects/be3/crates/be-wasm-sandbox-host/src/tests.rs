@@ -23,6 +23,7 @@ use super::*;
 mod a_capability_call_under_its_spawners_op_is_answered;
 mod a_compile_under_way_is_work_in_flight;
 mod a_files_grant_names_one_directory_directly_under_the_hosts;
+mod a_grant_taken_back_is_taken_from_the_instances_below_too;
 mod a_granted_app_plays_sound_on_its_hosts_output;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
 mod a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_clock;
@@ -37,6 +38,7 @@ mod a_worker_that_stops_fails_what_waits_for_it_and_the_next_call_starts_it_anew
 mod an_app_granted_no_timers_reads_its_hosts_clock;
 mod an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled;
 mod an_extension_is_asked_of_the_platform_for_each_instance_and_handed_on_no_wider;
+mod an_instance_ends_with_the_one_that_spawned_it_or_with_its_sandbox;
 mod calls_of_a_worker_share_one_instance_and_are_each_answered;
 mod frames_no_guest_asks_for_are_not_work_in_flight;
 mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
@@ -101,6 +103,26 @@ fn networked() -> Holds {
     }
 }
 
+/// An instance of the capabilities testing guest granted `granted` and room for one of its own
+/// below it (its `below`).
+fn spawner(granted: Option<api::Grant>) -> guest::sandbox::Instance {
+    let sandbox = api::Grant::Sandbox(api::SandboxGrant {
+        modules: vec![api::NamedModule {
+            name: ENTRY.to_owned(),
+            module: capabilities(),
+        }],
+        instances: 1,
+        memory: 1 << 30,
+    });
+    guest::sandbox::Instance::new(
+        capabilities(),
+        Config {
+            grants: granted.into_iter().chain([sandbox]).collect(),
+            ..app_config()
+        },
+    )
+}
+
 /// The echo guest, linked.
 fn echo_app() -> Module {
     Module::Named(checks::ECHO.to_owned())
@@ -158,6 +180,25 @@ fn flood_fits() -> usize {
 /// The URLs of the requests to `SILENT` that were dropped, cancelled.
 static DROPPED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// Told as `DROPPED` grows.
+static DROPS: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Waits until a request to `url` is dropped.
+fn until_dropped(url: &str) {
+    let seen = DROPPED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (_seen, waited) = DROPS
+        .wait_timeout_while(seen, Duration::from_secs(60), |seen| {
+            !seen.iter().any(|dropped| dropped == url)
+        })
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert!(
+        !waited.timed_out(),
+        "the request to {url} was not cancelled"
+    );
+}
+
 /// Whether a request to `url` was dropped.
 fn dropped(url: &str) -> bool {
     DROPPED
@@ -176,6 +217,7 @@ impl Drop for Unanswered {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(std::mem::take(&mut self.0));
+        DROPS.notify_all();
     }
 }
 
