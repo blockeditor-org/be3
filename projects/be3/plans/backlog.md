@@ -75,3 +75,15 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
+
+## 61. The search index's commits
+
+- **Each commit counts every object of the index again.** A publish names all the objects of its
+  commit, and be-server takes and charges a reference on each and releases them when the commit is
+  thinned, so a block indexed costs the server as much as its search index has parts, whatever it
+  changed: about 530 objects in a folder of 2,000 blocks, where the server's work for one block made
+  alone was 39 ms, 28 ms more than at 25 blocks (release build, December 2026; `thin_history`, which
+  reads the block's whole history at each publish, is in that too). Parked until measured to hurt.
+  Done when: a publish names only the objects its parent's commit does not, the server keeping what
+  a commit holds as a change to its parent's that thinning folds into the next one kept, with a test
+  that bounds the references written per publish by what the publish changed.
