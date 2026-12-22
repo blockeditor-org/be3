@@ -529,7 +529,10 @@ order: presence, channel messages and held layers. The rules an agent most needs
   so their copies agree.
 - **Own edits.** A replica applies its edit to `visible` at once and submits it
   once nothing of its own is in flight; what it types meanwhile waits in `unsent`,
-  absorbed, and goes as one submission when the first comes back. An entry of
+  absorbed, and goes as one submission when the first comes back. One the server
+  does not take while the replica is in its session (its journal is full) stays
+  shown and kept, and goes again once a seal or a merge trims the journal
+  (`submit_not_taken`). An entry of
   its own coming back is compared with what it submitted; another's numbered
   first goes beneath its unconfirmed edits (`LiveEdit::apply_beneath`, told to
   editors as `Beneath`).

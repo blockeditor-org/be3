@@ -828,6 +828,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The undo being taken cancelled the layer, which is all it does.
     undo_spent: bool,
     in_flight: u64,
+    /// The submission the server did not take while this replica is in its session, by its
+    /// counter: it goes again once a seal trims the journal, which may have been full.
+    not_taken: Option<u64>,
     covered: bool,
     /// The last sequence number of the order applied.
     applied: u64,
@@ -1398,6 +1401,7 @@ where
             held_now: None,
             undo_spent: false,
             in_flight: 0,
+            not_taken: None,
             covered: true,
             applied: 0,
             ahead: BTreeMap::new(),
@@ -2568,6 +2572,7 @@ where
                 self.heard_seals.push_back(seal);
                 self.resuming_past_seal = false;
                 self.take_heard_seal();
+                self.submit_not_taken();
                 self.flush();
             }
             Input::Claim => self.claim(),
@@ -5299,6 +5304,31 @@ where
         });
     }
 
+    /// Submits again, under its id, the edit the server did not take (`not_taken`).
+    fn submit_not_taken(&mut self) {
+        let Some(counter) = self.not_taken.take() else {
+            return;
+        };
+        let Some(sent) = self.pending.iter().find(|sent| sent.id.counter == counter) else {
+            return;
+        };
+        let submission = Submission {
+            id: sent.id,
+            base: self.applied,
+            barrier: false,
+            payload: Submitted {
+                through: sent.through,
+                entry: sent.entry.clone(),
+            }
+            .encode(),
+        };
+        self.out.push(Effect::Submit {
+            replica: self.id,
+            epoch: self.epoch,
+            submission,
+        });
+    }
+
     /// How the host answered the submission `counter`.
     fn answer_submitted(&mut self, counter: u64, outcome: Outcome) {
         // A change waiting on what it submitted (a replacement) is answered once the server holds
@@ -5337,7 +5367,9 @@ where
                 // It never reached the order: the host opens the replica again once it is back
                 // in the session, giving it again what this one had not had numbered. (One
                 // refused for a key not on the device yet is not failed: the host holds it and
-                // submits it again once the key arrives.)
+                // submits it again once the key arrives.) One the server refused as its journal
+                // is full goes again once a seal trims it (`submit_not_taken`).
+                self.not_taken = Some(counter);
                 self.error(format!("an edit did not reach the session: {error}"));
             }
             Outcome::Refused(error) => {
