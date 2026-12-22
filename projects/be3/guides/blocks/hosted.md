@@ -156,8 +156,11 @@ guarantees:
   The app may show which account hosts, since it is checked as one
   (projects/be3/decisions/share_links_are_an_out_of_band_start.md).
 - **A Join editor that falls behind loses the channel, not a message.** One that
-  leaves `EVENTS_KEPT` events untaken hears `closed` after them, and its device
-  joins again once it took them (`projects/be3/crates/be-host-stack/src/joining.rs`).
+  leaves `EVENTS_KEPT` events untaken hears `closed` after them and nothing
+  more, while the device's other editors of the block go on
+  (`projects/be3/crates/be-host-blocks/src/serving/channel.rs`). Once it took them its device
+  joins again, which closes and opens the channel for each of them, since a host
+  says how things stand to a member that comes.
 
 ### Who hosts
 

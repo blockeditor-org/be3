@@ -56,7 +56,7 @@ pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
 pub use search::{SearchAsk, SearchHit, Searched};
-pub use seen::{Frame, Part, Seen};
+pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
     History, OFFLINE_LEAVING, OFFLINE_PAIRING, OFFLINE_SHARING, PairingRequest, SharePreview,
     Shared,
@@ -1509,6 +1509,12 @@ pub fn want_channel(owner: Owner, block: Option<Uuid>) {
     if let Some(blocks) = changed {
         send(Command::WantChannels(blocks));
     }
+}
+
+/// Opens this device's channel to `block`'s host anew, for an editor that lost what it said: the
+/// host greets a member that comes again with what one just come needs.
+pub fn rejoin_channel(block: Uuid) {
+    send(Command::RejoinChannel(block));
 }
 
 /// The account hosting `block`, while the channel to it of an editor here that joins it is

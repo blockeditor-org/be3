@@ -209,6 +209,8 @@ pub(super) enum Command {
     /// The blocks whose host channel an editor here joins as a Join member
     /// (`crate::joining::want`).
     WantChannels(std::collections::HashSet<Uuid>),
+    /// Joins a block's session and opens its host channel again (`crate::joining::again`).
+    RejoinChannel(Uuid),
     /// A Join editor tells its block's host something (`crate::joining::tell`).
     TellHost {
         block: Uuid,
@@ -505,6 +507,7 @@ impl Command {
             Command::RestartHost(..) => "restart host",
             Command::ReleaseHost(..) => "release host",
             Command::WantChannels(..) => "want channels",
+            Command::RejoinChannel(..) => "rejoin channel",
             Command::TellHost { .. } => "tell host",
             Command::FromEditor { .. } => "from editor",
             Command::HoldClock(..) => "hold clock",
@@ -727,6 +730,7 @@ impl Command {
             | Command::RestartHost(_)
             | Command::ReleaseHost(_)
             | Command::WantChannels(_)
+            | Command::RejoinChannel(_)
             | Command::TellHost { .. } => None,
         }
     }
@@ -4611,6 +4615,10 @@ async fn apply(
         }
         Command::WantChannels(blocks) => {
             crate::joining::want(peer, shared, tasks, blocks);
+            false
+        }
+        Command::RejoinChannel(block) => {
+            crate::joining::again(shared, block);
             false
         }
         Command::TellHost { block, payload } => {

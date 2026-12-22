@@ -43,6 +43,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
     editor.forwarded.shell_told(
         editor.instance,
         vec![
+            ShellMessage::Copying,
             ShellMessage::Copy(vec![be_sdk_api::ClipItem::of_body(
                 "be3/any-format".to_owned(),
                 ClipBody {

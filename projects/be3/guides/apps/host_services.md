@@ -385,8 +385,10 @@ the instance, as it does a published call's (`FileAsk::app`), and refuses one
 for an instance it runs no app in; the platforms' dialogs take no title from it
 yet, and an answer reaches only the root it was asked for (be-host's
 `root::file_dialogs`). Nothing an editor asks piles up: a second pick or save
-of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link or
-a copy takes the place of its last not yet asked, at most
+of an editor is refused as it asks while one waits (`ONE_AT_A_TIME`), a link
+takes the place of its last not yet asked, a copy that of every editor's started
+before it (`shell-message.copying`, sent as it starts, since one with a
+representation still to render arrives later), at most
 `MAX_SERVICE_REQUESTS` calls wait on each side (past it the instance's asks
 wait in its queue, the oldest dropped, a dialog among them refused, and the root
 refuses a call), and a root that stops takes its instance's calls with it. An
@@ -592,7 +594,9 @@ the editor reads in order from its `editor-events-watch` and whose place in
 (host: `Serving` makes an `Outbound::Event`, which `Wire::event` puts on the watch;
 guest: be-sdk's `Shared::happened`). One that asks the editor to do something is
 answered with a call of `shell`, which `Wire` takes only while the editor owes it
-(`wire/events.rs`). What is so of an editor now, and a later value
+(`wire/events.rs`): the editor reads on while it works, a newer
+`regenerate-artifact` takes the place of the one before, and only the editor or
+its watch ending refuses what was asked. What is so of an editor now, and a later value
 replaces, is a field: of `editor-context` where the host says it (`Serving::tell` builds one,
 `EditorSession::set_context` hands the editor what differs), of `editor-state` or a view's
 `view-state` where the editor does (`EditorSession::said` builds one, sent in the layout commit

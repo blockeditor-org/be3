@@ -1,6 +1,7 @@
 //! What a pass opens an instance with and tells it (`Serving::tell`).
 
 use be_lib_stable_hash::HashMap;
+use be_sdk_api::blocks::ChannelEvent;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
     EditorContext, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
@@ -10,6 +11,7 @@ use be_sdk_app_host::blocks::Subject;
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 use uuid::Uuid;
 
+use super::channel::ChannelNews;
 use super::{InstanceRole, Serving, ServingHost, head_value};
 
 /// What a pass tells one instance (`Serving::tell`).
@@ -19,8 +21,8 @@ pub struct Telling {
     pub client: (Uuid, Uuid, Uuid),
     pub graph_moved: bool,
     pub contacts_moved: bool,
-    /// Whether it, and every other editor here that joins its block's host channel, took what
-    /// happened before, so what the channel carried since is taken for it.
+    /// Whether it took what happened before, and so is told what its block's host channel carried
+    /// since.
     pub listening: bool,
 }
 
@@ -32,7 +34,7 @@ impl Serving {
         &mut self,
         host: &impl ServingHost,
         telling: Telling,
-        channel_news: &mut HashMap<Uuid, Vec<be_sdk_api::blocks::ChannelEvent>>,
+        channel_news: &mut HashMap<Uuid, Vec<ChannelEvent>>,
         out: &mut Vec<Outbound>,
     ) {
         let Telling {
@@ -194,23 +196,27 @@ impl Serving {
         if let InstanceRole::Editor(_, block) = blocks.role
             && blocks.joined
         {
-            if fresh && let Some(hosted_by) = be_host_stack::channel_host(block.id) {
-                out.push(Outbound::Event(
-                    instance,
-                    EditorEvent::Channel(be_sdk_api::blocks::ChannelEvent::Open(
-                        hosted_by.into_bytes(),
-                    )),
-                ));
+            if fresh {
+                blocks.channel = ChannelNews::default();
+                if let Some(hosted_by) = be_host_stack::channel_host(block.id) {
+                    blocks
+                        .channel
+                        .hear(ChannelEvent::Open(hosted_by.into_bytes()));
+                }
+            }
+            let events = channel_news
+                .entry(block.id)
+                .or_insert_with(|| be_host_stack::take_channel_events(block.id));
+            for event in events.iter() {
+                blocks.channel.hear(event.clone());
             }
             if listening {
-                let events = channel_news
-                    .entry(block.id)
-                    .or_insert_with(|| be_host_stack::take_channel_events(block.id));
-                for event in events.iter() {
-                    out.push(Outbound::Event(
-                        instance,
-                        EditorEvent::Channel(event.clone()),
-                    ));
+                let (events, lost) = blocks.channel.take();
+                for event in events {
+                    out.push(Outbound::Event(instance, EditorEvent::Channel(event)));
+                }
+                if lost {
+                    be_host_stack::rejoin_channel(block.id);
                 }
             }
         }

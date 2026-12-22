@@ -40,6 +40,17 @@ pub struct BlockDrag {
     pub action: be_sdk_api::DropAction,
 }
 
+/// A copy an editor started (`EditorHost::copying`).
+pub struct Copying(EditorHost);
+
+impl Copying {
+    /// Puts `items` on the clipboard, representations of the same content, richest first,
+    /// unless something else was copied since.
+    pub fn copied(self, items: Vec<ClipItem>) {
+        self.0.tell(ShellMessage::Copy(items));
+    }
+}
+
 #[derive(Clone)]
 pub struct HostContent {
     pub content_type: Uuid,
@@ -2469,9 +2480,11 @@ impl EditorHost {
         }
     }
 
-    /// Copies `items`, representations of the same content, richest first.
-    pub fn copy(&self, items: Vec<ClipItem>) {
-        self.tell(ShellMessage::Copy(items));
+    /// Starts a copy, which takes the place of every one started before it, in this app or
+    /// another, and holds what `Copying::copied` hands it once that is rendered.
+    pub fn copying(&self) -> Copying {
+        self.tell(ShellMessage::Copying);
+        Copying(self.clone())
     }
 
     pub fn request_paste(&self) {

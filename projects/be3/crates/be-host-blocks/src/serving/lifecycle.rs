@@ -117,6 +117,7 @@ impl Serving {
                 ShellMessage::CloseDialog(answer) => {
                     entry.state.answer.get_or_insert(answer);
                 }
+                ShellMessage::Copying => host.copying(instance),
                 ShellMessage::Copy(clip) => host.copy(&self.app_id, instance, clip),
                 ShellMessage::ReportFailure(message) => host.report_failure(message),
                 _ => {}

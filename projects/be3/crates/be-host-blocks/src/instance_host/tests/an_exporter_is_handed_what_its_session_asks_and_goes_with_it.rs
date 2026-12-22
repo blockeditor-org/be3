@@ -65,10 +65,11 @@ fn exporter_app(remade: Rc<Cell<usize>>) -> Executor {
             let watch = with_parent(editor, || EditorEventsWatch::new(instance));
             while let Ok(events) = watch.next().await {
                 for event in events {
-                    if matches!(event, EditorEvent::RegenerateArtifact(_)) {
+                    if let EditorEvent::RegenerateArtifact(settings) = event {
                         remade.set(remade.get() + 1);
-                        let done =
-                            with_parent(editor, || shell::artifact_regenerated(instance, Ok(())));
+                        let done = with_parent(editor, || {
+                            shell::artifact_regenerated(instance, settings, Ok(()))
+                        });
                         let _ = done.await;
                     }
                 }

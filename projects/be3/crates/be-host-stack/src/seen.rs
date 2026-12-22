@@ -418,9 +418,9 @@ pub struct Seen, delta SeenDelta {
 }
 }
 
-/// How much news of a block's host channel waits for its app to take it: one that falls this far
-/// behind loses a channel, which it hears, rather than an event.
-const EVENTS_KEPT: usize = 4096;
+/// How much news of a block's host channel waits for an editor to take it: one that falls this
+/// far behind loses a channel, which it hears, rather than an event.
+pub const EVENTS_KEPT: usize = 4096;
 
 /// News of hosted blocks' channels the worker queued, each numbered so the page can say which
 /// it took (`Edit::TookMemberNews`, `Edit::TookChannelNews`). Kept by block and number, so

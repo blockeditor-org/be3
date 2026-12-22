@@ -68,7 +68,7 @@ pub enum Asked {
     PickFile(FileFilter),
     SaveFile(SavedFile),
     OpenLink(String),
-    /// What it copied.
+    /// What the copy started last holds.
     Copy(Vec<be_sdk_api::ClipItem>),
     /// The device's notifications turned on or off.
     SetPushDevice(bool),
@@ -77,6 +77,8 @@ pub enum Asked {
 #[derive(Default)]
 struct Queue {
     next: u64,
+    /// Who started the copy started last, until it is rendered (`Services::copying`).
+    copying: Option<EditorInstanceId>,
     /// Asked, by its id and the editor, until the root takes it (`take`).
     asked: Vec<(u64, EditorInstanceId, Asked)>,
     /// The picks and saves the root has yet to answer, by id.
@@ -143,6 +145,10 @@ impl Services {
     /// The editor `editor` asks to open `url`, which the root opens as an app's link: in place of
     /// one it asked before that the root has not taken yet.
     pub fn open_link(&self, editor: EditorInstanceId, url: &str) {
+        self.queue
+            .borrow_mut()
+            .asked
+            .retain(|(_, by, waiting)| *by != editor || !matches!(waiting, Asked::OpenLink(_)));
         self.push(editor, Asked::OpenLink(url.to_owned()));
     }
 
@@ -176,25 +182,33 @@ impl Services {
         }
     }
 
-    /// The editor `editor` copied `items`, which the root hands the platform's clipboard: in
-    /// place of a copy of its before that the root has not taken yet.
-    pub fn copy(&self, editor: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>) {
-        self.push(editor, Asked::Copy(items));
-    }
-
-    /// Asks the root `asked` for the editor `editor`: a link or a copy in place of one of the
-    /// same editor's the root has not taken yet, and at most `MAX_SERVICE_REQUESTS` waiting.
-    fn push(&self, editor: EditorInstanceId, asked: Asked) {
+    /// The editor `editor` started a copy, which takes the place of any editor's before it that
+    /// is still rendered or that the root has not taken yet.
+    pub fn copying(&self, editor: EditorInstanceId) {
         let mut queue = self.queue.borrow_mut();
-        let replaces = |waiting: &Asked| {
-            matches!(
-                (waiting, &asked),
-                (Asked::OpenLink(_), Asked::OpenLink(_)) | (Asked::Copy(_), Asked::Copy(_))
-            )
-        };
+        queue.copying = Some(editor);
         queue
             .asked
-            .retain(|(_, by, waiting)| !(*by == editor && replaces(waiting)));
+            .retain(|(_, _, waiting)| !matches!(waiting, Asked::Copy(_)));
+    }
+
+    /// The copy of the editor `editor` holds `items`, which the root hands the platform's
+    /// clipboard: nothing where a copy was started since.
+    pub fn copy(&self, editor: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>) {
+        let latest = self
+            .queue
+            .borrow_mut()
+            .copying
+            .take_if(|copying| *copying == editor);
+        if latest.is_some() {
+            self.push(editor, Asked::Copy(items));
+        }
+    }
+
+    /// Asks the root `asked` for the editor `editor`, with at most `MAX_SERVICE_REQUESTS`
+    /// waiting.
+    fn push(&self, editor: EditorInstanceId, asked: Asked) {
+        let mut queue = self.queue.borrow_mut();
         queue.next += 1;
         let id = queue.next;
         queue.asked.push((id, editor, asked));

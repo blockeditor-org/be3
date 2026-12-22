@@ -3386,6 +3386,11 @@ pub mod shell_types {
         /// details action of the bar the host draws above its frame.
         Details,
         RunAction(ActionRun),
+        /// The editor copies something, which `copy` carries once each
+        /// representation is rendered: it takes the place of every copy started
+        /// before it, whoever's.
+        Copying,
+        /// What the copy the editor started last holds, richest first.
         Copy(Vec<ClipItem>),
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
@@ -3512,8 +3517,10 @@ pub mod shell {
     /// What happens around an editor. `next` answers with everything that
     /// happened since the last answer, in order, but for what a later event
     /// replaces while it waits (`editor-event.queue`). An editor asked to do
-    /// something (`commit-creation`, `regenerate-artifact`) answers before it
-    /// asks for the next events: asking first refuses it.
+    /// something (`commit-creation`, `regenerate-artifact`) answers with a call
+    /// once it did, and may read on meanwhile: only closing, or dropping this,
+    /// refuses it. Settings to regenerate an artifact with take the place of
+    /// any before them, which are answered no more.
     #[resource]
     pub trait EditorEventsWatch {
         #[constructor]
@@ -3541,9 +3548,11 @@ pub mod shell {
             created: Result<BlockId, Failure>,
         );
         /// How an editor asked to generate its artifact again
-        /// (`editor-event.regenerate-artifact`) did, once it is done.
+        /// (`editor-event.regenerate-artifact`) with `settings` did, once it is
+        /// done.
         async fn artifact_regenerated(
             instance: crate::EditorInstanceId,
+            settings: Vec<u8>,
             outcome: Result<(), Failure>,
         );
     }

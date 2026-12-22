@@ -59,8 +59,11 @@ it. The editor reads what happens around it (`editor-event`: drags, dismissals,
 dialogs) from its `editor-events-watch`, one list in order. Two of those ask it
 to do something, make a creation's block (`commit-creation`) or generate its
 artifact again (`regenerate-artifact`), and it answers with a call
-(`creation-committed`, `artifact-regenerated`) before it asks for the next
-events: asking for them first, or closing, refuses what it was asked.
+(`creation-committed`, `artifact-regenerated`) once it did, reading on
+meanwhile: only closing, or dropping its watch, refuses what it was asked. Newer
+settings to generate an artifact with take the place of any before them: the
+answer names the settings it is for, and one for older settings counts for
+nothing.
 `app` also exports
 the screens and their configure, `draw`, whose answer is the frame,
 description, and shutdown. Everything an editor asks the host to do with a
