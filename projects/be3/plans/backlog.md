@@ -37,10 +37,6 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
 
 ## 56. Replicas and keys
 
-- **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
-  itself offline for a while after its connection is back. Done when: the flag follows the
-  connection's state as it changes, with a test that reconnects and sees it online in the
-  same settle.
 - **A diverged replica's journaled edits after it closes.** Decided: keep them, give them again,
   and make them a conflict where they no longer apply. Today a replica that has diverged (or
   whose seal cannot merge) keeps its journaled, unsealed edits only in the device journal when
@@ -49,9 +45,14 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
   them again even online; edits that no longer apply become a conflict record
   (projects/be3/guides/blocks/version_control.md), with a be-block-type-host test that makes a replica
   really diverge.
-- **An administrator's new phrase and a member's write.** A member's write that races an
-  administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
-  shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
+- **A key sealed to a phrase its reader is replacing.** A member's device seals a key to another
+  account (`Peer::seals`, `PutKeys::Rows`) with the key a log named as it looked, while that account
+  takes a new phrase. Whether the server stores the wrap just before the move or after it, the wrap
+  stays sealed to the replaced key. When the sender is no contact, no device of the reader opens it
+  (`KeyBook::open_sealed` tries a retired secret only for a contact), and key work lists only keys
+  with no wrap (`key_work`), so no one seals it again: the reader lacks the key until the scope
+  rotates. Done when: a be-block-client test has the reader's new phrase open the key in both
+  orders, with a retired secret opening nothing more than it does now.
 
 ## 60. Flaky host tests
 
