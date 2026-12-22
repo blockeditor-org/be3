@@ -132,7 +132,14 @@ impl DesktopHost for Linux {
             gpu.format,
             setup.waker.clone(),
         );
-        let cursor = setup.get::<beui_platform_drm::SoftwareCursor>().cloned();
+        // A layer that shows the program's windows itself (Space) draws their cursor too.
+        let layered = setup
+            .get::<beui_host::native::Context>()
+            .is_some_and(|context| context.windows().opens_windows());
+        let cursor = setup
+            .get::<beui_platform_drm::SoftwareCursor>()
+            .filter(|_| !layered)
+            .cloned();
         let display = setup.get::<beui_platform_drm::DisplayControl>().cloned();
         let flips = setup.get::<beui_platform_drm::Flips>().cloned();
         if flips.is_some() {
@@ -554,7 +561,12 @@ pub fn set_keyboard(keyboard: &be_host_wayland::KeyboardConfig) -> bool {
 /// The whole desktop as the displays show it, for the screenshot portal; `None`
 /// while be-host runs in a window rather than on the displays.
 pub fn screenshot() -> Option<beui::Image> {
-    with(|running| running.screenshots.as_ref()?.take()).flatten()
+    let pixels = with(|running| running.screenshots.as_ref()?.take()).flatten()?;
+    Some(beui::Image::from_rgba(
+        pixels.width,
+        pixels.height,
+        pixels.rgba,
+    ))
 }
 
 pub fn set_layout(index: u32) {

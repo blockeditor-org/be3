@@ -10,6 +10,7 @@ use std::{
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
 use be_lib_layers::{Layer, LayerList, Surface};
+use be_lib_texture_quad::{Pipelines, Quad, Quads};
 use be_lib_ui_types::window::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 use be_lib_window_system::display::Displays;
 use be_sdk_api::HostWindowId;
@@ -18,7 +19,6 @@ use be_wasm_root_host::Root;
 use beui::LayerLevel;
 use beui::WindowHandle;
 use beui::native::painting::{Painting, Paints, Pixels};
-use beui::native::texture_quad::{Pipelines, Quad, Quads};
 use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};
 use beui::reactive::*;
 use beui::styled::*;
@@ -1440,7 +1440,7 @@ impl Draw for ShownLayers {
         _encoder: &mut wgpu::CommandEncoder,
         at: DrawAt,
     ) {
-        let pipelines = Pipelines::of(device, &at);
+        let pipelines = Pipelines::of(device, at.renderer);
         let mut bound = Vec::new();
         for (layer, shown) in self.layers.borrow().iter() {
             // Its fill first, over its whole clip, under its surface.

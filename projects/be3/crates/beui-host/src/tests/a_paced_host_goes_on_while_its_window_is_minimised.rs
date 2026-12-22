@@ -1,13 +1,12 @@
 use super::*;
 use be_lib_window_system::app::Frame;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Layer, LayerFrame, Runner};
+use beui_runner::{Layer, LayerFrame, Runner};
 use std::time::Instant;
 
 struct Nowhere;
@@ -38,15 +37,10 @@ impl Program for Still {
 
 fn frames_while_minimised(paces: bool) -> Vec<Vec2> {
     let framed = Rc::new(RefCell::new(Vec::new()));
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Still),
-        layers: vec![Box::new(Paced {
-            paces,
-            framed: framed.clone(),
-        })],
-    });
+    let mut runner = Runner::new(context(), Box::new(Still)).layers(vec![Box::new(Paced {
+        paces,
+        framed: framed.clone(),
+    })]);
     let loaded = Loaded {
         renderer: Box::new(crate::native::testing::Screen(vec2(200.0, 100.0))),
         fonts: None,

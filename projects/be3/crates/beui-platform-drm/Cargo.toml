@@ -8,11 +8,9 @@ license.workspace = true
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-lib-dmabuf = { path = "../be-lib-dmabuf" }
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-texture-readback = { path = "../be-lib-texture-readback" }
-beui = { path = "../beui" }
-beui-host = { path = "../beui-host" }
-beui-types = { path = "../beui-types" }
-beui-runner = { path = "../beui-runner" }
 rustix = { workspace = true, features = ["event"] }
 smithay = { workspace = true, features = [
     "backend_drm",
@@ -26,8 +24,7 @@ be-lib-ui-types = { path = "../be-lib-ui-types" }
 wgpu = { workspace = true, features = ["vulkan"] }
 
 [dev-dependencies]
-beui-core = { path = "../beui-core" }
-beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 
 [lints]
 workspace = true

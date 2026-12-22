@@ -16,7 +16,7 @@ fn displays_side_by_side_make_one_picture() {
     ])
     .unwrap();
 
-    assert_eq!((picture.width(), picture.height()), (6, 3));
+    assert_eq!((picture.width, picture.height), (6, 3));
     assert_eq!(pixel(&picture, 3, 1), RED);
     assert_eq!(pixel(&picture, 4, 1), BLUE);
     assert_eq!(pixel(&picture, 5, 2), BLUE);

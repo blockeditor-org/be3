@@ -10,7 +10,14 @@ pub struct RunOptions {
     #[cfg(not(target_arch = "wasm32"))]
     pub device_extensions: &'static [&'static std::ffi::CStr],
     #[cfg(not(target_arch = "wasm32"))]
-    pub platforms: Vec<Box<dyn beui_runner::Platform>>,
+    pub platforms: Vec<DrawnPlatform>,
+}
+
+/// A platform to run a program on, with what loads the program's renderer on the window it opens.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct DrawnPlatform {
+    pub platform: Box<dyn be_lib_window_system::platform::Platform>,
+    pub load: beui_runner::renderer::Load,
 }
 
 impl Default for RunOptions {

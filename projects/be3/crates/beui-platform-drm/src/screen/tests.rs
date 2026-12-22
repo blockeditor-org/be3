@@ -8,12 +8,12 @@ mod each_screen_shows_its_own_window_at_its_own_scale;
 mod settling_tells_the_display_everything_drawn_while_hurried;
 mod the_display_is_told_only_what_changed;
 
-use beui::pos2;
+use be_lib_geometry::pos2;
 
 use be_lib_dmabuf::testing::read;
 
 fn vulkan_device() -> (wgpu::Device, wgpu::Queue) {
-    be_lib_dmabuf::testing::vulkan_device(beui_host::native::open_vulkan_device)
+    be_lib_dmabuf::testing::vulkan_device(beui_renderer_wgpu::present::open_vulkan_device)
 }
 
 const WIDTH: u32 = 32;

@@ -19,7 +19,7 @@ fn a_display_at_a_smaller_scale_is_enlarged_to_the_largest() {
     .unwrap();
 
     assert_eq!(
-        (picture.width(), picture.height()),
+        (picture.width, picture.height),
         (8, 4),
         "the desktop at the largest scale"
     );

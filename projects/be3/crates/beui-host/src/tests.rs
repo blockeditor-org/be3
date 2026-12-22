@@ -3044,12 +3044,10 @@ impl Intaken {
     pub(crate) fn new() -> Self {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let ask = PasteAsk::default();
-        let mut runner = beui_runner::Runner::new(beui_runner::Launch {
-            main_window: be_lib_window_system::app::MainWindow::default(),
-            context: context(),
-            program: Box::new(Seeing(Rc::clone(&seen), Rc::clone(&ask))),
-            layers: Vec::new(),
-        });
+        let mut runner = beui_runner::Runner::new(
+            context(),
+            Box::new(Seeing(Rc::clone(&seen), Rc::clone(&ask))),
+        );
         runner
             .start(
                 beui_runner::renderer::Loaded {

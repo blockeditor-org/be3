@@ -4,7 +4,7 @@ enum Streak {
     Stalled,
 }
 
-pub(crate) trait Card {
+pub(crate) trait Recovers {
     type Output: Copy + Eq;
 
     fn suspend(&mut self);
@@ -34,7 +34,7 @@ impl<K: Copy + Eq> Recovery<K> {
         self.active
     }
 
-    pub(crate) fn pause(&mut self, card: &mut impl Card<Output = K>) {
+    pub(crate) fn pause(&mut self, card: &mut impl Recovers<Output = K>) {
         if !self.active {
             return;
         }
@@ -42,7 +42,7 @@ impl<K: Copy + Eq> Recovery<K> {
         card.suspend();
     }
 
-    pub(crate) fn activate(&mut self, card: &mut impl Card<Output = K>) {
+    pub(crate) fn activate(&mut self, card: &mut impl Recovers<Output = K>) {
         self.active = true;
         self.streaks.clear();
         card.release(None);
@@ -50,7 +50,7 @@ impl<K: Copy + Eq> Recovery<K> {
         card.rescan();
     }
 
-    pub(crate) fn changed(&mut self, card: &mut impl Card<Output = K>) {
+    pub(crate) fn changed(&mut self, card: &mut impl Recovers<Output = K>) {
         if !self.active {
             return;
         }
@@ -66,7 +66,12 @@ impl<K: Copy + Eq> Recovery<K> {
         self.streaks.retain(|(known, _)| *known != output);
     }
 
-    pub(crate) fn failed(&mut self, card: &mut impl Card<Output = K>, output: K, problem: String) {
+    pub(crate) fn failed(
+        &mut self,
+        card: &mut impl Recovers<Output = K>,
+        output: K,
+        problem: String,
+    ) {
         if !self.active {
             return;
         }

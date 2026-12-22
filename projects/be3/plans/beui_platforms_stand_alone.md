@@ -29,30 +29,18 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   fullscreen, raising and showing a window, each method with a default.
 - **Accessibility.** The platforms host AccessKit's adapters and its whole lifecycle (first tree,
   actions, deactivated), which SDL and GLFW don't have.
-- **Dependencies.** winit, Android and the web platform depend only on `beui-core`, `beui-types`
-  and `beui-runner`. `beui-web-input` (DOM events to `Input`, the IME mirror, the text agent)
-  depends only on `beui-types`.
+- **Every platform runs an `App`** (`be_lib_window_system::platform::Platform`), which beui's
+  `Runner` is: winit, the web (with beui-web-input), Android, DRM and the dummy platform
+  (be-lib-window-dummy) that headless runs on. They depend on the API crate, be-lib-ui-types and
+  be-lib-geometry alone, and the clipboard, the file picker and saver, `WindowState`,
+  `WindowReports`, `Lifecycle` and the rest of the contract's types live in the API crate.
 
 **Tied to beui:**
 
-- **The platform runs beui.** winit, the web (with beui-web-input) and Android run an `App`
-  (`be_lib_window_system::platform::Platform`) and depend on the API crate, be-lib-ui-types and
-  be-lib-geometry alone; beui-host-window and beui-host run them through
-  `beui_runner::ThroughApp`, as they do the dummy platform (be-lib-window-dummy) that headless
-  runs on. DRM still implements beui-runner's own
-  `Platform::run(Launch)`, which receives beui's `Context`, `Program` and layers, builds
-  `beui_runner::Runner` itself, and drives its frame, present, reports, close, lifecycle and
-  accessibility calls; removing `ThroughApp` and that trait is the first thing to land once they
-  run an `App` too.
-- **The contract's types are in `be-lib-window-system`, but platforms still take them through
-  beui.** The clipboard (`clip`, `clipboard`), the file picker and saver, `WindowState`,
-  `WindowReports`, `Resize`, `WindowSize`, `Appearance`, `SystemBars`, `Lifecycle`,
-  `SafeArea`, `Setup`, `Waker` and the touch cursor live there; the platforms still depend on
-  beui-core, beui-types and beui-runner for `Launch` and the runner.
 - **Normalization is the runner's.** A platform running an `App` hands each input with its
   time and scale, in physical pixels; the runner converts it to logical pixels by that scale and
   to points at frame time, and applies `SCROLL_LINE` and `SCROLL_PAGE` and host transforms.
-  DRM, beui's test harness and beui's layers still push the runner's `Incoming` in `Units`.
+  beui's test harness and beui's layers still push the runner's `Incoming` in `Units`.
 - **Pacing is beui's frame.** `Frame::wait` and `next(presenting)`, and the context's refresh
   interval.
 - **Every window an `App` has is in the contract and draws.** `App::windows`
@@ -69,7 +57,6 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   and request, so they need no change to it.
 - **Layers.** Space, XR and drive are `beui_runner::Layer`s between the platform and the program.
   XR's controllers are the contract's (`be_lib_window_system::controller`, `Event::Controller`).
-- **DRM isn't a platform in this sense yet:** projects/be3/plans/beui_platform_drm_split.md.
 
 ## The shape
 
@@ -127,16 +114,11 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-6. **Launch goes.** be-host's root runs as an `App` on the platform, the root's input already in
-   the contract's terms (`Program::input`, `be3:root`'s `input.deliver`); `Launch`,
-   `beui_runner::ThroughApp` and beui-runner's own `Platform` are deleted, every platform
-   running an `App`. Depends on: projects/be3/plans/beui_platform_drm_split.md step 4.
 8. **XR off the runner's layers.** XR (`XrSpace`, the Space layer and a headset) becomes a
    virtual platform over another as Space leaves the runner, its controllers feeding Space's guest
    (`Event::Controller`, already in the contract). Behaviour is tested with the Space simulator on
-   Linux; XR on a headset is not tested.
+   Linux; XR on a headset is not tested. The guides follow
+   (projects/be3/guides/beui/platforms.md, programs.md and space.md).
    Depends on: projects/be3/plans/space_in_a_guest.md step 3.
-10. **Guides.** `projects/be3/guides/beui/platforms.md`, `projects/be3/guides/beui/programs.md`, `projects/be3/guides/apps/runtime.md`.
-    Depends on: steps 6 and 8.
 
 Gamepads are not in the vocabulary; add them when a program needs them.

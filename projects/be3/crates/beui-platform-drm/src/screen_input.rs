@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui::{Pos2, Rect, Vec2};
+use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use crate::layout::{inside, moved};
 

@@ -1,6 +1,6 @@
 use super::*;
 
-use beui::Key;
+use be_lib_ui_types::Key;
 
 #[test]
 fn a_shifted_letter_types_its_capital() {

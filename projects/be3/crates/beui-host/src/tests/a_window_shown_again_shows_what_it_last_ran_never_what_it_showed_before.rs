@@ -4,10 +4,10 @@ use std::rc::Rc;
 use super::*;
 use crate::native::testing::Showing;
 use be_lib_texture_readback::Alpha;
-use be_lib_window_system::app::{App, MainWindow, SafeArea};
+use be_lib_window_system::app::{App, SafeArea};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use beui_renderer_wgpu::offscreen::{OffscreenSurface, Shows};
-use beui_runner::Launch;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 
 /// A platform that puts the pictures of the program's window on the screen itself.
@@ -49,14 +49,8 @@ fn a_window_shown_again_shows_what_it_last_ran_never_what_it_showed_before() {
     let pictures = Rc::clone(&handed);
     let gpu = Rc::<RefCell<Option<crate::native::GpuSetup>>>::default();
     let opened = Rc::clone(&gpu);
-    let mut app: Box<dyn App> = Box::new(
-        Launch {
-            main_window: MainWindow::default(),
-            context: context(),
-            program: Box::new(Showing(document)),
-            layers: Vec::new(),
-        }
-        .app(Box::new(move |_| {
+    let mut app: Box<dyn App> = Box::new(Runner::new(context(), Box::new(Showing(document))).load(
+        Box::new(move |_| {
             Box::pin(async move {
                 let (instance, _) =
                     beui_renderer_wgpu::present::OpenDevice::default().instance()?;
@@ -80,8 +74,8 @@ fn a_window_shown_again_shows_what_it_last_ran_never_what_it_showed_before() {
                     fonts: None,
                 })
             })
-        })),
-    );
+        }),
+    ));
     let reports = app.windows()[0].reports.clone();
     let mut platform = Shown;
     app.resumed(&mut platform).expect("the renderer loads");

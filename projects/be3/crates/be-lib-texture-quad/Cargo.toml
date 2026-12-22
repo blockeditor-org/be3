@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-texture-quad"
+description = "Draws a wgpu texture as a quad: placed, turned, clipped, rounded and blended, knowing nothing of what it shows"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+wgpu = { workspace = true, features = ["std", "wgsl"] }
+
+[lints]
+workspace = true

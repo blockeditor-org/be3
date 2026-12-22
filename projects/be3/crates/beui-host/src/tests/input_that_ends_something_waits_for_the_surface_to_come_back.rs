@@ -1,11 +1,10 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 struct Nowhere;
 
@@ -36,12 +35,7 @@ fn touch(phase: TouchPhase) -> Input {
 fn input_that_ends_something_waits_for_the_surface_to_come_back() {
     let _root = crate::reactive::RootScope::new();
     let heard = Rc::new(RefCell::new(Vec::new()));
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Heard(heard.clone())),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Heard(heard.clone())));
     runner
         .start(
             Loaded {

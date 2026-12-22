@@ -5,6 +5,7 @@ use std::error::Error;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use accesskit::TreeUpdate;
 use be_lib_ui_types::WindowId;
@@ -68,6 +69,21 @@ pub enum Surface {
     /// A canvas in a web page, which a renderer opens asynchronously.
     #[cfg(target_arch = "wasm32")]
     Canvas(web_sys::HtmlCanvasElement),
+}
+
+/// Whether the device a program draws on is lost: set by whoever opened it, as it hears of the
+/// loss, and read by what draws on it and by a platform that shows its pictures.
+#[derive(Clone, Default, Debug)]
+pub struct Lost(Arc<AtomicBool>);
+
+impl Lost {
+    pub fn set(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_lost(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
 }
 
 /// Where drawing a window changed its picture (`Surface::Pictured`).

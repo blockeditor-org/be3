@@ -101,7 +101,7 @@ frame that drew the lock screen in every window it has open, each at its display
 shows only such frames, so after a lock request or a resume the window shows nothing new until one
 comes, and the login session counts them as the lock drawn. Input waits for the first of them too
 (`Shown::holds_input`), as the root routes it over the layers it drew last.
-With no display plugged in, or the screens off, the platform runs the program once a second without
+With no display plugged in, the screens off, or another terminal on them, the platform runs the program once a second without
 presenting it (`Session::unseen`), so the session still locks, and draws what it last ran before a
 display shows it again.
 logind's `Unlock` is not obeyed; only a password unlocks.

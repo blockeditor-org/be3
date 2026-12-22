@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use be_lib_window_system::app::Setup;
+use be_lib_window_system::platform::Lost;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
 use beui_runner::renderer;
@@ -30,7 +31,7 @@ pub struct CanvasSurface {
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
     prepared: Option<(Vec2, f32, Color32)>,
-    lost: crate::Lost,
+    lost: Lost,
 }
 
 impl CanvasSurface {
@@ -76,8 +77,8 @@ impl CanvasSurface {
                 .unwrap_or(wgpu::CompositeAlphaMode::Auto),
         };
         let info = renderer_info(&adapter.get_info(), format);
-        let lost = crate::Lost::watch(&device);
-        lost.panic_on_errors(&device);
+        let lost = crate::watch_loss(&device);
+        crate::panic_on_errors(&device, &lost);
         let renderer = Renderer::new(&crate::Resources::new(&device, format, &lost));
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,

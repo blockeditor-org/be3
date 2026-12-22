@@ -9,6 +9,7 @@ be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-failure-budget = { path = "../be-lib-failure-budget" }
 be-host-programs = { path = "../be-host-programs" }
 be-lib-dmabuf = { path = "../be-lib-dmabuf" }
+be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 beui = { path = "../beui" }

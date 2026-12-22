@@ -79,6 +79,7 @@ be-wasm-threads = { path = "../be-wasm-threads" }
 beui-host-window = { path = "../beui-host-window" }
 be-sdk-window-stack = { path = "../be-sdk-window-stack" }
 # A root guest in place of the host's own UI (src/root.rs), on every platform.
+be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui-root-painting = { path = "../beui-root-painting" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
@@ -97,6 +98,7 @@ be-wasm-host = { path = "../be-wasm-host" }
 # The root's instances stepped in a test's rounds (src/testing.rs).
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
+beui-runner = { path = "../beui-runner" }
 wgpu = { workspace = true, features = ["noop"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

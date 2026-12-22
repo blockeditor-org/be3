@@ -2,13 +2,12 @@ use super::*;
 use std::cell::Cell;
 use std::sync::Arc;
 
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{CursorPixels, WindowState};
 use beui_core::program::Program;
+use beui_runner::Runner;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, Runner};
 
 /// Draws each icon as one pixel whose red is the icon's place in `CursorIcon::ALL`, and
 /// counts what it was asked to draw.
@@ -90,12 +89,7 @@ fn a_platform_without_system_cursors_is_handed_each_icon_drawn_once() {
     for system in [false, true] {
         let icon = Rc::new(Cell::new(CursorIcon::Text));
         let drawn = Rc::new(RefCell::new(Vec::new()));
-        let mut runner = Runner::new(Launch {
-            main_window: MainWindow::default(),
-            context: context(),
-            program: Box::new(Pointing(Rc::clone(&icon))),
-            layers: Vec::new(),
-        });
+        let mut runner = Runner::new(context(), Box::new(Pointing(Rc::clone(&icon))));
         runner
             .start(
                 Loaded {

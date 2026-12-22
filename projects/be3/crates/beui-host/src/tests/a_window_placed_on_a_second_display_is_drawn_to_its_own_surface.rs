@@ -7,14 +7,14 @@ use crate::native::testing::Showing;
 use crate::unstyled::Window;
 use crate::{WindowHandle, WindowId};
 use be_lib_window_dummy::{Simulation, side_by_side};
-use be_lib_window_system::app::{App, MainWindow, SafeArea};
+use be_lib_window_system::app::{App, SafeArea};
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::platform::Surface;
 use be_lib_window_system::window::WindowSize;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
 use beui_renderer_wgpu::offscreen::OffscreenSurface;
-use beui_runner::Launch;
+use beui_runner::Runner;
 use beui_runner::renderer::{Loaded, Renderer};
 
 /// What a window's surface was drawn: whether each frame changed it, and its pixels.
@@ -123,14 +123,8 @@ fn a_window_placed_on_a_second_display_is_drawn_to_its_own_surface() {
     });
     let surfaces = Surfaces::default();
     let loaded = Rc::clone(&surfaces);
-    let mut app: Box<dyn App> = Box::new(
-        Launch {
-            main_window: MainWindow::default(),
-            context: context(),
-            program: Box::new(Showing(document)),
-            layers: Vec::new(),
-        }
-        .app(Box::new(move |surface| {
+    let mut app: Box<dyn App> = Box::new(Runner::new(context(), Box::new(Showing(document))).load(
+        Box::new(move |surface| {
             let Surface::Offscreen { width, height } = surface else {
                 panic!("the dummy platform draws offscreen");
             };
@@ -141,8 +135,8 @@ fn a_window_placed_on_a_second_display_is_drawn_to_its_own_surface() {
                     fonts: None,
                 })
             })
-        })),
-    );
+        }),
+    ));
     let mut platform = Simulation::new(first, None, app.windows()[0].reports.clone());
     platform.show_displays(displays);
     platform.wake_with(Waker::new(|| {}));

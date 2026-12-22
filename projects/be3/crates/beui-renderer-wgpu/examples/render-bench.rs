@@ -11,12 +11,13 @@
 
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::platform::Lost;
 use beui_core::context::Context;
 use beui_core::document::Document;
 use beui_core::filter::Filter;
 use beui_core::node::SpaceId;
 use beui_core::painter::{Painter, Zoom};
-use beui_renderer_wgpu::{Lost, Renderer, Repaint, Resources, wgpu_color_in};
+use beui_renderer_wgpu::{Renderer, Repaint, Resources, watch_loss, wgpu_color_in};
 use beui_types::geometry::Region;
 use beui_types::{Color32, FillRule, FontId, NodeId, Path, Rect, Stroke, pos2, vec2};
 
@@ -143,7 +144,7 @@ impl Gpu {
         }))
         .expect("the adapter did not provide a device");
         let timestamps = timed.then(|| Timestamps::new(&device, &queue));
-        let lost = Lost::watch(&device);
+        let lost = watch_loss(&device);
         Self {
             adapter,
             device,

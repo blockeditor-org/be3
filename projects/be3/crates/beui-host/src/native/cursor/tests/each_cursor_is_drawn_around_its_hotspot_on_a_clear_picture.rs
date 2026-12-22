@@ -1,15 +1,14 @@
-use beui::CursorIcon;
 use beui_core::drawn_cursor;
 
-/// What the runner hands this platform for an icon (`Renderer::cursor`, which the display's
-/// renderer answers with `beui_host::native::cursor_pixels`): the icon drawn at the scale asked,
-/// on a clear picture, its hotspot in the middle.
+use super::*;
+
+/// What a platform without cursors of its own is handed for an icon.
 #[test]
-fn beui_hands_each_cursor_over_drawn_around_its_hotspot() {
+fn each_cursor_is_drawn_around_its_hotspot_on_a_clear_picture() {
     let (device, queue) =
-        be_lib_dmabuf::testing::vulkan_device(beui_host::native::open_vulkan_device);
-    let lost = beui_host::native::Lost::default();
-    let pixels = beui_host::native::cursor_pixels(&device, &queue, &lost, CursorIcon::Text, 2.0)
+        be_lib_dmabuf::testing::vulkan_device(beui_renderer_wgpu::present::open_vulkan_device);
+    let lost = Lost::default();
+    let pixels = cursor_pixels(&device, &queue, &lost, CursorIcon::Text, 2.0)
         .expect("the GPU hands the picture back");
     let side = (drawn_cursor::EXTENT * 2.0).ceil() as u32;
     assert_eq!((pixels.width, pixels.height), (side, side));

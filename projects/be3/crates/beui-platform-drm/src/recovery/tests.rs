@@ -27,7 +27,7 @@ impl FakeCard {
     }
 }
 
-impl Card for FakeCard {
+impl Recovers for FakeCard {
     type Output = u32;
 
     fn suspend(&mut self) {

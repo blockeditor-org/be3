@@ -52,8 +52,8 @@ mod bench {
     use beui::{Color32, Input, PointerButton, Pos2, Rect, ScrollDelta, Vec2};
     use beui_core::context::RendererInfo;
     use beui_demo::DemoRoot;
+    use beui_host::native::Incoming;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch};
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
     use beui_runner::renderer::{Loaded, Renderer};
@@ -151,18 +151,17 @@ mod bench {
     impl Bench {
         fn new(context: Context, gpu: Gpu) -> Self {
             let prepared = Rc::new(Cell::new(Duration::ZERO));
-            let mut runner = Runner::new(Launch {
-                main_window: MainWindow {
-                    size: VIEWPORT,
-                    ..MainWindow::default()
-                },
+            let mut runner = Runner::new(
                 context,
-                program: Box::new(beui_host::native::build(|| {
+                Box::new(beui_host::native::build(|| {
                     view! {
                         <DemoRoot today={beui_demo::today()} />
                     }
                 })),
-                layers: Vec::new(),
+            )
+            .main_window(MainWindow {
+                size: VIEWPORT,
+                ..MainWindow::default()
             });
             let timing = Timing {
                 gpu: Rc::clone(&gpu),

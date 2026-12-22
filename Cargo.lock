@@ -1117,6 +1117,7 @@ dependencies = [
 name = "be-app-scene-3d"
 version = "0.1.0"
 dependencies = [
+ "be-lib-texture-quad",
  "be-sdk-beui",
  "be-sdk-test",
  "be-type-scene-3d",
@@ -1591,6 +1592,7 @@ dependencies = [
  "be-lib-layers",
  "be-lib-net",
  "be-lib-stable-hash",
+ "be-lib-texture-quad",
  "be-lib-ui-types",
  "be-lib-window-system",
  "be-sdk-api",
@@ -1618,6 +1620,7 @@ dependencies = [
  "beui-reactive",
  "beui-renderer-wgpu",
  "beui-root-painting",
+ "beui-runner",
  "directories-next",
  "futures-util",
  "image",
@@ -2076,6 +2079,7 @@ dependencies = [
  "be-lib-failure-budget",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-texture-quad",
  "be-lib-window-system",
  "beui",
  "beui-host",
@@ -2351,6 +2355,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-texture-quad"
+version = "0.1.0"
+dependencies = [
+ "wgpu",
+]
+
+[[package]]
 name = "be-lib-texture-readback"
 version = "0.1.0"
 dependencies = [
@@ -2540,6 +2551,7 @@ dependencies = [
  "be-block-graph",
  "be-block-store",
  "be-lib-stable-hash",
+ "be-lib-texture-quad",
  "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
@@ -4265,6 +4277,7 @@ name = "beui-draw"
 version = "0.1.0"
 dependencies = [
  "be-lib-layers",
+ "be-lib-texture-quad",
  "beui-core",
  "beui-types",
  "wgpu",
@@ -4297,6 +4310,7 @@ name = "beui-host"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-dmabuf",
  "be-lib-motion",
  "be-lib-stable-hash",
  "be-lib-texture-readback",
@@ -4311,6 +4325,7 @@ dependencies = [
  "beui-inspector",
  "beui-keyboard",
  "beui-layer-drive",
+ "beui-paint-snapshot",
  "beui-platform-headless",
  "beui-platform-web",
  "beui-reactive",
@@ -4523,17 +4538,14 @@ name = "beui-platform-drm"
 version = "0.1.0"
 dependencies = [
  "be-lib-dmabuf",
+ "be-lib-geometry",
  "be-lib-stable-hash",
+ "be-lib-texture-quad",
  "be-lib-texture-readback",
  "be-lib-ui-types",
  "be-lib-window-system",
  "be-wasm-panic",
- "beui",
- "beui-core",
- "beui-host",
- "beui-paint-snapshot",
- "beui-runner",
- "beui-types",
+ "beui-renderer-wgpu",
  "rustix 1.1.4",
  "smithay",
  "wgpu",
@@ -4630,6 +4642,7 @@ dependencies = [
  "be-lib-layers",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-texture-quad",
  "be-lib-texture-readback",
  "be-lib-window-system",
  "be-tool-bench",
