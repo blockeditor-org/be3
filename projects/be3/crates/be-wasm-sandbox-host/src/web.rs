@@ -494,6 +494,8 @@ pub(crate) enum Asks {
     Read {
         id: u64,
     },
+    /// Nothing any more: withdrawn before its worker answered.
+    Withdrawn,
 }
 
 /// A worker's answer to one message, on a port of its own, which it needs no step for.
@@ -504,7 +506,7 @@ pub(crate) struct Answered {
 }
 
 impl Answered {
-    /// The answer, once it came.
+    /// The answer, once it came. A picture is its taker's to close.
     pub(crate) fn take(&self) -> Option<JsValue> {
         self.answer.borrow_mut().take()
     }
@@ -514,7 +516,15 @@ impl Drop for Answered {
     fn drop(&mut self) {
         self.port.set_onmessage(None);
         self.port.close();
+        if let Some(picture) = self.take().as_ref().and_then(picture) {
+            picture.close();
+        }
     }
+}
+
+/// The picture a worker answered, or none.
+pub(crate) fn picture(answer: &JsValue) -> Option<&web_sys::ImageBitmap> {
+    answer.dyn_ref()
 }
 
 /// The pixels a worker answered of a picture read back: `[rgba, width, height]`, or null.
@@ -717,18 +727,12 @@ impl Instance {
     }
 
     /// Hands its worker `bitmap`, another worker's picture, as the image `image` for the app to
-    /// import, ahead of any frame that names it. Answers its size, or None if it is no picture.
-    pub(crate) fn offer_bitmap(&self, image: u64, bitmap: &JsValue) -> Option<[u32; 2]> {
-        let size = bitmap
-            .dyn_ref::<web_sys::ImageBitmap>()
-            .map(|bitmap| [bitmap.width(), bitmap.height()])?;
+    /// import, ahead of any frame that names it. Whether it was handed over.
+    pub(crate) fn offer_bitmap(&self, image: u64, bitmap: &web_sys::ImageBitmap) -> bool {
         let message = be_wasm_guest_host::web::message("import");
         be_wasm_guest_host::web::set(&message, "image", &image.into());
         be_wasm_guest_host::web::set(&message, "bitmap", bitmap);
-        self.worker
-            .channel()
-            .post(&message, Some(bitmap))
-            .then_some(size)
+        self.worker.channel().post(&message, Some(bitmap))
     }
 
     /// Hands its worker `rgba`, a picture kept, `width` by `height` pixels in rows of RGBA, as the
