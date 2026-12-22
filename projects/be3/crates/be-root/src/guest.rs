@@ -656,7 +656,8 @@ impl Root {
     }
 
     /// Hands beui the host's clocks for the frame, and makes its surfaces the first time: its
-    /// own, filled with the theme's `background`, and its toasts, which beui draws in the host's fonts.
+    /// own, filled with the theme's background, and its toasts, which beui draws in the host's
+    /// fonts.
     async fn own(&self, time: Duration, wall_clock: Duration) -> Result<(), String> {
         if let Some(beui) = &*self.beui.borrow() {
             beui.set_clock(time, wall_clock);

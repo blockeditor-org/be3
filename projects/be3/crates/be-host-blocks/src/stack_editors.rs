@@ -850,7 +850,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         let before = said(forwarded);
         forwarded.report(id, state);
         self.told = true;
-        // Those of the rest go by these alone.
+        // What the rest are told of it goes by these alone.
         if said(forwarded) != before {
             self.follow_states();
         }
