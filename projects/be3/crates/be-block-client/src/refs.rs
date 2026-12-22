@@ -1669,17 +1669,24 @@ impl Refs {
     }
 
     /// `summary` with what the outbox has yet to tell the server of its block: where a waiting
-    /// move puts it, and the metadata a waiting definition gives it. Kept as the server said it,
-    /// an answer the server gave before those reached it would undo them here.
+    /// move puts it, and the metadata a waiting definition gives it, or a waiting commit that goes
+    /// on the head `summary` names (on another, the two are to be merged, and the server's
+    /// stands until then). Kept as the server said it, an answer the server gave before those
+    /// reached it would undo them here.
     pub fn with_outbox(&self, summary: BlockSummary) -> BlockSummary {
         Self::with_outbox_locked(&self.state.lock().unwrap(), summary)
     }
 
     fn with_outbox_locked(state: &State, mut summary: BlockSummary) -> BlockSummary {
+        let mut head = summary.head;
         for (_, op) in state.outbox.of(summary.id) {
             match op {
                 Op::Move(moving) => summary.parent = Some(moving.parent),
                 Op::Define(defining) => summary.metadata = defining.metadata.clone(),
+                Op::Publish(pending) if pending.expected == head => {
+                    head = Some(pending.commit);
+                    summary.metadata = pending.metadata.clone();
+                }
                 Op::Create(_) | Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_) => {}
             }
         }

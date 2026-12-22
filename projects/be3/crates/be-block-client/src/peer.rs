@@ -4166,7 +4166,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// A summary the server answered, as this device has it: where a move waiting in the
-    /// outbox puts the block, and the metadata a waiting definition gives it
+    /// outbox puts the block, and the metadata a waiting definition or commit gives it
     /// (`RefsDb::with_outbox`).
     pub fn summary_with_outbox(&self, summary: BlockSummary) -> BlockSummary {
         self.refs.with_outbox(summary)
