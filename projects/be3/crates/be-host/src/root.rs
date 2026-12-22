@@ -1018,11 +1018,7 @@ impl RootShell {
             // Program windows run only natively.
             #[cfg(target_arch = "wasm32")]
             host_popups: Vec::new(),
-            #[cfg(not(target_arch = "wasm32"))]
             displays: self.surfaces.displays(),
-            // The page is on no display of its own.
-            #[cfg(target_arch = "wasm32")]
-            displays: Vec::new(),
         };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
