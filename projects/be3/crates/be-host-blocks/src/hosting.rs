@@ -1,5 +1,5 @@
-//! Runs a hosted block's host component on this device while it hosts the block, through what
-//! runs it here (`HostRunner`: be-host's runtime, or the stack's instance's root)
+//! Runs a hosted block's host component on this device while it hosts the block, through the
+//! stack's root (`HostRunner`)
 //! (projects/be3/guides/blocks/hosted.md, "Hosting"): an editor of the block open here, this account allowed
 //! to edit it, and no other device hosting its session (`be_host_stack::may_host`). Starting the
 //! component claims the session's lease (`be_host_stack::restart_host`), which makes this device
@@ -21,8 +21,7 @@ use uuid::Uuid;
 
 use crate::serving::EditorBlock;
 
-/// What runs host components for `Hosts`: be-host's runtime, or the root the stack's instance
-/// asks.
+/// What runs host components for `Hosts`: the root the stack's instance asks.
 pub trait HostRunner {
     /// The blocks editors are open on here, and the host components that run.
     fn editing_and_hosting(&self) -> (Vec<EditorBlock>, Vec<EditorInstanceId>);

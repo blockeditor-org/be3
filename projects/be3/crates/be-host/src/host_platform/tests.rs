@@ -1,4 +1,5 @@
 use super::*;
 
+mod deleting_the_devices_data_leaves_none_of_it_once_the_host_stops;
 mod the_platform_tells_whether_the_device_shows_notifications_once_it_changes;
 mod the_roots_close_goes_through_the_hosts_own_close;

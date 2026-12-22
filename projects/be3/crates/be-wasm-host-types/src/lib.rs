@@ -3,6 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
+use be_lib_ui_types::DisplayConfig;
 use be_wasm_schema::Schema;
 
 /// Something a host or the stack tells the person of its own: that
@@ -160,15 +161,15 @@ pub struct ViewSize {
 
 /// A change the host's platform made to how its displays are set up, which the account's settings
 /// take in: a change the person did not keep put back, or a mode this device showed kept.
-#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct DisplayChange {
-    /// How they were set up, and are now: be-lib-ui-types' `DisplayConfig` in its encoding
-    /// (`DisplayConfig::encode`).
-    pub from: Vec<u8>,
-    pub to: Vec<u8>,
-    /// The displays, by id, whose mode set for them this device showed and nobody kept, so it
-    /// shows another: what every other device shows there stays as it is.
+    /// How they were set up, and are now.
+    pub from: DisplayConfig,
+    pub to: DisplayConfig,
+    /// The displays, by id, that show another mode than the one set for them since nobody here
+    /// kept it: that is this device's own, and what every other device shows there stays as it
+    /// is.
     pub fallen_back: Vec<String>,
 }
 

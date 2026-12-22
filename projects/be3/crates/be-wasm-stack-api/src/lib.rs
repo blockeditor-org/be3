@@ -17,6 +17,7 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
+    use be_lib_ui_types::{DisplayConfig, InputConfig, PreferenceLayer};
     use be_wasm_host_types::{PictureSize, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
@@ -586,7 +587,7 @@ pub mod types {
 
     /// What the account's settings have this device do, their layers resolved
     /// (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself").
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DeviceSettings {
         /// Which change of them it is, which the next `device-settings` call
@@ -594,29 +595,41 @@ pub mod types {
         pub generation: u64,
         /// The display settings, none until every layer of them is read.
         pub display: Option<SessionSettings>,
-        /// How the platform reads its input devices, be-lib-ui-types'
-        /// `InputConfig` in its encoding (`InputConfig::encode`): none until
-        /// every layer of the input settings, and the remapper block they name,
-        /// is read.
-        pub input: Option<Vec<u8>>,
+        /// How the platform reads its input devices: none until every layer of
+        /// the input settings, and the remapper block they name, is read.
+        pub input: Option<InputConfig>,
     }
 
-    /// What the display settings have a session do.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    /// How long nobody uses a session before its displays turn off and it
+    /// locks, in seconds, where nothing says otherwise.
+    const DEFAULT_IDLE: Option<u64> = Some(be_lib_ui_types::DEFAULT_IDLE_MINUTES as u64 * 60);
+
+    /// What the display settings have a session do. Its default, which empty
+    /// bytes decode as too, is what settings nobody made have it do.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SessionSettings {
-        /// How the platform's displays are set up, be-lib-ui-types'
-        /// `DisplayConfig` in its encoding (`DisplayConfig::encode`).
-        pub displays: Vec<u8>,
-        /// The person's preferences over the system's, be-sdk-api's
-        /// `PreferenceLayer` in be-wasm-ops' encoding.
-        pub preferences: Vec<u8>,
+        /// How the platform's displays are set up.
+        pub displays: DisplayConfig,
+        /// The person's preferences over the system's.
+        pub preferences: PreferenceLayer,
         /// How long nobody uses the session before its displays turn off, and
         /// before it locks, in seconds; none for never.
+        #[schema(default = DEFAULT_IDLE)]
         pub displays_off_after: Option<u64>,
+        #[schema(default = DEFAULT_IDLE)]
         pub lock_after: Option<u64>,
+    }
+
+    impl Default for SessionSettings {
+        fn default() -> Self {
+            Self {
+                displays: DisplayConfig::default(),
+                preferences: PreferenceLayer::default(),
+                displays_off_after: DEFAULT_IDLE,
+                lock_after: DEFAULT_IDLE,
+            }
+        }
     }
 
     /// The block types, templates and editors of the apps staged on this
@@ -1424,6 +1437,7 @@ pub mod stack {
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
+    use be_lib_ui_types::ThemeKind;
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1629,11 +1643,10 @@ pub mod stack {
         /// Writes a change the host's platform made to its displays (`be3:root`'s
         /// `display-changes`), each setting of a display to the layer it is kept in: kept until
         /// the layer's block holds it, and sent again over what it holds as the stack restarts.
-        /// Refused, writing nothing, if either setup does not decode.
-        async fn change_displays(change: DisplayChange) -> Result<(), String>;
-        /// Writes the theme the person chose, be-sdk-api's `ThemeKind` in be-wasm-ops' encoding
-        /// or none for the system's, as `change-displays` writes a setting.
-        async fn set_theme(theme: Option<Vec<u8>>) -> Result<(), String>;
+        async fn change_displays(change: DisplayChange);
+        /// Writes the theme the person chose, none for the system's, as `change-displays`
+        /// writes a setting.
+        async fn set_theme(theme: Option<ThemeKind>);
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;

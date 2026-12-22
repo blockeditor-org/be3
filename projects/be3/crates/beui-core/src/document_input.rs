@@ -34,7 +34,6 @@ pub struct DocumentInput {
     /// The window its host says has the keyboard (`WindowReport::Focused`), in a document whose
     /// host reports its windows' keyboard; none otherwise.
     pub(crate) keyboard_window: ::beui_reactive::OwnedSignal<Option<beui_types::WindowId>>,
-    pub(crate) input_frames: u64,
     pub(crate) modifiers: ::beui_reactive::OwnedSignal<Modifiers>,
     pub(crate) intercepted_keys: ::beui_reactive::OwnedSignal<Vec<KeyChord>>,
 }
@@ -76,11 +75,6 @@ impl DocumentInput {
     /// Whether a finger, not a mouse or a pen, made the last touch.
     pub fn touched_by_finger(&self) -> bool {
         self.finger_pressed && self.touched()
-    }
-
-    /// How many frames carried the person's input (`Document::note_input`).
-    pub fn frames(&self) -> u64 {
-        self.input_frames
     }
 
     /// The modifier keys held, as they change.
@@ -125,7 +119,6 @@ impl DocumentInput {
             tapping: None,
             keyboard: ::beui_reactive::OwnedSignal::new(true),
             keyboard_window: ::beui_reactive::OwnedSignal::new(None),
-            input_frames: 0,
             modifiers: ::beui_reactive::OwnedSignal::new(Modifiers::NONE),
             intercepted_keys: ::beui_reactive::OwnedSignal::new(Vec::new()),
         }

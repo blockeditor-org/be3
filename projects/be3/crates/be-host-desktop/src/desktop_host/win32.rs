@@ -336,7 +336,7 @@ impl DesktopHost for Win32 {
         });
     }
 
-    fn after(_context: &Context, _document: &mut Document) {}
+    fn after(_context: &Context) {}
 
     fn replace_gpu(setup: &Setup) {
         CAPTURES.with_borrow_mut(HashMap::clear);

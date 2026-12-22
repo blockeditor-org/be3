@@ -385,9 +385,8 @@ pub struct RootShell {
     describing: bool,
     /// What the root was last shown of the platform: the screen lock and the displays.
     platform: platform::Shown,
-    /// Whether the person did anything (a key, the pointer, a touch) since the last frame, which
-    /// the root took before beui's document could hear it: the desktop host counts the time to
-    /// lock the screen and turn the displays off from the document's input.
+    /// Whether the person did anything (a key, the pointer, a touch) since the last frame:
+    /// the desktop host counts the time to lock the screen and turn the displays off from it.
     active: bool,
     /// Whether the last frame was hurried (`Drive::hurried`): the block stack seals what its blocks
     /// owe at once, and `busy` waits for that.
@@ -1372,7 +1371,8 @@ impl RootShell {
         // comes, after a lock request or a resume, the window shows nothing new.
         let held = platform::locked(&self.core) && !done.locked;
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
-        self.platform.serve(&mut self.core, root, time, done.locked);
+        self.platform
+            .serve(&mut self.core, root, context.now(), time, done.locked);
         thumbnails::serve_thumbnails(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
@@ -1642,8 +1642,8 @@ impl beui::native::Program for RootShell {
         // What the page's push notifications ask of the stack, through this root.
         #[cfg(target_arch = "wasm32")]
         push::serve(self);
-        if std::mem::take(&mut self.active) {
-            self.document.note_input();
+        if std::mem::take(&mut self.active) && self.core.desktop {
+            Host::used();
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
@@ -1702,7 +1702,7 @@ impl beui::native::Program for RootShell {
         self.relay_dropped_reads();
         self.document.show(context, rect);
         if self.core.desktop {
-            Host::after(context, &mut self.document);
+            Host::after(context);
         }
         // After the document, whose own requests (it hears no input, so the default cursor) the
         // root's replace.
@@ -2034,8 +2034,8 @@ impl beui::native::Program for RootShell {
     }
 }
 
-/// Whether `input` is the person doing something, as beui's document counts its input frames
-/// (`Document::note_input`).
+/// Whether `input` is the person using the session. A pointer that rested is left out on purpose:
+/// it says a view appeared under a pointer that did not move.
 fn activity(input: &Input) -> bool {
     matches!(
         input,

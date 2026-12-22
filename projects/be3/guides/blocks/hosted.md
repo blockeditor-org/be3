@@ -119,9 +119,8 @@ guarantees:
   stored, so only what the host held in memory is lost.
 - **When a device hosts.** be-host runs a block's host component where an
   editor of it is open, the account may edit, and no other device hosts it
-  (be-host-blocks' `hosting::Hosts`, which be-host runs in its runtime); under a
-  root that reaches the block stack through its instance, the instance runs the
-  same `Hosts` and asks the root to run each component as a headless editor
+  (be-host-blocks' `hosting::Hosts`). The block stack's instance runs `Hosts`
+  and asks its root to run each component as a headless editor
   (`be3:stack`'s `headless` and `open-headless`, be-sdk-root's `headless`),
   listing the blocks kept in `core-view.hosting`. A component whose app failed
   the root tells the stack of (`headless-failed`), which stops wanting it until

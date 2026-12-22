@@ -1,9 +1,6 @@
 //! How the platform's displays and input devices are set up, which the app hands its platform and
 //! the platform hands back where it had to change it.
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-
 use crate::{InputDevice, PointerSettings};
 
 pub use crate::types::{
@@ -59,16 +56,6 @@ impl DisplayConfig {
             None => self.displays.push(display),
         }
     }
-
-    /// The configuration as bytes, as a root guest and its host hand it each other (be3:root's
-    /// `configure-displays`), which `decode` reads back.
-    pub fn encode(&self) -> Vec<u8> {
-        encode(self)
-    }
-
-    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        decode(bytes, "displays")
-    }
 }
 
 impl InputConfig {
@@ -88,23 +75,4 @@ impl InputConfig {
     fn setup(&self, device: &InputDevice) -> Option<&PointerSetup> {
         self.pointers.iter().find(|setup| setup.device == *device)
     }
-
-    /// The configuration as bytes, as a root guest hands it its host (be3:root's
-    /// `configure-input`), which `decode` reads back.
-    pub fn encode(&self) -> Vec<u8> {
-        encode(self)
-    }
-
-    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        decode(bytes, "input devices")
-    }
-}
-
-fn encode(config: &impl Serialize) -> Vec<u8> {
-    postcard::to_allocvec(config).expect("a configuration always serializes")
-}
-
-fn decode<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T, String> {
-    postcard::from_bytes(bytes)
-        .map_err(|error| format!("the {what}' configuration could not be read: {error}"))
 }

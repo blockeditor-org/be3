@@ -2,7 +2,7 @@
 //! module, linked with wasi-libc whole as SQLite needs, that serves `be3:stack`
 //! (projects/be3/crates/be-wasm-stack-api) from be-host-stack's `instance::Stack`, its editors through
 //! be-host-blocks' `StackEditors`, its core through be-host-core's `InstanceCore` and the settings
-//! the host applies through its `InstanceSettings`. The root spawns it with a directory, timers and the sandbox
+//! the device itself takes through its `InstanceSettings`. The root spawns it with a directory, timers and the sandbox
 //! granted, and a network for an account with a server.
 
 #[cfg(target_arch = "wasm32")]
