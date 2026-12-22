@@ -77,7 +77,7 @@ use be_sdk_api::{
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, ParentView,
     Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2, ViewFrame,
     ViewId, ViewPlacement, ViewRef, ViewportMetrics,
-    app::EditorEvent,
+    shell_types::EditorEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};

@@ -68,7 +68,7 @@ pub enum Asked {
     PickFile(FileFilter),
     SaveFile(SavedFile),
     OpenLink(String),
-    /// What it copied, every representation rendered.
+    /// What it copied.
     Copy(Vec<be_sdk_api::ClipItem>),
     /// The device's notifications turned on or off.
     SetPushDevice(bool),
@@ -83,20 +83,6 @@ struct Queue {
     waiting: std::collections::BTreeMap<u64, (EditorInstanceId, Answering)>,
     /// The picks asked since the last step, not yet queued.
     picks: Vec<(EditorInstanceId, FileFilter, Box<dyn FnOnce(StoredPick)>)>,
-    /// What an editor copied since, not yet rendered: the newest only.
-    offered: Option<(EditorInstanceId, be_sdk_api::shell_types::ClipOffer)>,
-    /// The copy whose representations its editor renders now, until each is.
-    copying: Option<Copying>,
-}
-
-/// A copy whose lazy representations its editor is asked to render (`EditorCall::RenderClip`),
-/// handed to the root once each answered.
-struct Copying {
-    editor: EditorInstanceId,
-    /// Each representation, by format, with its body once it has one.
-    items: Vec<(String, Option<be_sdk_api::clipboard::ClipBody>)>,
-    /// The render requests not answered yet, each with its representation's place.
-    waiting: std::collections::BTreeMap<u64, usize>,
 }
 
 /// The services its editors asked of the platform, which every `InstanceHost` of the instance
@@ -190,86 +176,9 @@ impl Services {
         }
     }
 
-    /// The editor `editor` copied `offer`, which is rendered (`take_offer`, `copying`) and then
-    /// handed to the root, in place of any copy before it not handed on yet.
-    pub fn offer(&self, editor: EditorInstanceId, offer: be_sdk_api::shell_types::ClipOffer) {
-        let mut queue = self.queue.borrow_mut();
-        queue.copying = None;
-        queue.offered = Some((editor, offer));
-    }
-
-    /// The copy offered since, to render.
-    pub fn take_offer(&self) -> Option<(EditorInstanceId, be_sdk_api::shell_types::ClipOffer)> {
-        self.queue.borrow_mut().offered.take()
-    }
-
-    /// The editor `editor`'s copy of `items` is rendered: each without a body by the render
-    /// request `renders` names for its place, asked of the editor. With none to render, it is
-    /// handed on at once.
-    pub fn copying(
-        &self,
-        editor: EditorInstanceId,
-        items: Vec<be_sdk_api::OfferedClipItem>,
-        renders: impl IntoIterator<Item = (u64, usize)>,
-    ) {
-        let copying = Copying {
-            editor,
-            items: items
-                .into_iter()
-                .map(|item| (item.format, item.body))
-                .collect(),
-            waiting: renders.into_iter().collect(),
-        };
-        self.queue.borrow_mut().copying = Some(copying);
-        self.copied();
-    }
-
-    /// The editor `editor` answered the render `request` with `body` (none where it has no
-    /// such representation any more), which the copy that waits on it takes.
-    pub fn rendered(
-        &self,
-        editor: EditorInstanceId,
-        request: u64,
-        body: Option<be_sdk_api::clipboard::ClipBody>,
-    ) {
-        {
-            let mut queue = self.queue.borrow_mut();
-            let Some(copying) = queue
-                .copying
-                .as_mut()
-                .filter(|copying| copying.editor == editor)
-            else {
-                return;
-            };
-            let Some(place) = copying.waiting.remove(&request) else {
-                return;
-            };
-            copying.items[place].1 = body;
-        }
-        self.copied();
-    }
-
-    /// Hands the copy on once nothing of it waits: each representation rendered, those its
-    /// editor had none of left out.
-    fn copied(&self) {
-        let mut queue = self.queue.borrow_mut();
-        if !queue
-            .copying
-            .as_ref()
-            .is_some_and(|copying| copying.waiting.is_empty())
-        {
-            return;
-        }
-        let Some(copying) = queue.copying.take() else {
-            return;
-        };
-        let items = copying
-            .items
-            .into_iter()
-            .filter_map(|(format, body)| Some(be_sdk_api::ClipItem::of_body(format, body?)))
-            .collect();
-        let editor = copying.editor;
-        drop(queue);
+    /// The editor `editor` copied `items`, which the root hands the platform's clipboard: in
+    /// place of a copy of its before that the root has not taken yet.
+    pub fn copy(&self, editor: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>) {
         self.push(editor, Asked::Copy(items));
     }
 
@@ -388,20 +297,6 @@ impl Services {
     pub fn closed(&self, editor: EditorInstanceId) {
         let gone = {
             let mut queue = self.queue.borrow_mut();
-            if queue
-                .copying
-                .as_ref()
-                .is_some_and(|copying| copying.editor == editor)
-            {
-                queue.copying = None;
-            }
-            if queue
-                .offered
-                .as_ref()
-                .is_some_and(|(offered, _)| *offered == editor)
-            {
-                queue.offered = None;
-            }
             queue.asked.retain(|(_, asked, _)| *asked != editor);
             let ids: Vec<u64> = queue
                 .waiting

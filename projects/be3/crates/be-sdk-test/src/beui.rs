@@ -1,4 +1,3 @@
-use be_sdk_api::app::{DialogRequest, EditorEvent};
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::host_services::embed::Call;
 use be_sdk_api::ops::OpError;
@@ -6,7 +5,8 @@ use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::shell::embed::Call as ShellCall;
-use be_sdk_api::shell_types::{ActionRun, ChildCreation, ClipOffer, ShellMessage};
+use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
+use be_sdk_api::shell_types::{DialogRequest, EditorEvent};
 use be_sdk_api::{
     BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea, FrameChrome,
     FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock,
@@ -726,9 +726,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Asks the artifact instance to make its artifact again from `data`, its settings as the
     /// host applied them, as be-host does on Apply and Regenerate.
     pub fn regenerate(&mut self, data: Vec<u8>) {
-        self.wire
-            .call(self.instance, EditorCall::RegenerateArtifact(data));
-        self.send();
+        self.tell(vec![EditorEvent::RegenerateArtifact(data)]);
         self.run();
     }
 
@@ -1465,18 +1463,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.desk_asked(asked, &reports);
     }
 
-    /// Tells the editor `events` (`editor.hear`), with the next frame.
+    /// Tells the editor `events` (`editor-events-watch`), with the next frame.
     fn tell(&mut self, events: Vec<EditorEvent>) {
         let told = self.told(events);
         self.inbox.push(told);
     }
 
-    /// What tells the editor `events` (`editor.hear`).
+    /// What tells the editor `events` (`editor-events-watch`).
     fn told(&mut self, events: Vec<EditorEvent>) -> Inbound {
         for event in events {
             self.wire.event(self.instance, event);
         }
-        self.wire.flush_hearing();
         Inbound::Frames(self.wire.take_outbound())
     }
 
@@ -1675,13 +1672,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.take_keyboard_asks();
     }
 
-    /// The `format` item of each copy that offered it ready.
+    /// The `format` item of each copy that has one.
     pub fn take_copied(&mut self, format: &str) -> Vec<be_sdk_api::ClipItem> {
         self.take_shell_messages(|call| match call {
-            ShellMessage::Copy(ClipOffer { items, .. }) => items
-                .iter()
-                .find(|item| item.format == format)
-                .and_then(|item| Some(be_sdk_api::ClipItem::of_body(format, item.body.clone()?))),
+            ShellMessage::Copy(items) => items.iter().find(|item| item.format == format).cloned(),
             _ => None,
         })
     }

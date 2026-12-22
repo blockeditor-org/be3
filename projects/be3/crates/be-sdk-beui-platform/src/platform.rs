@@ -1,36 +1,18 @@
-use be_lib_window_system::clip::{Clip, ClipData, RenderAnswer};
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::PlatformHandle;
 use be_sdk::accesskit::TreeUpdate;
 use be_sdk::driver::HostServices;
-use beui_types::clipboard::ClipBody;
 
 pub(crate) struct HostPlatform<'a>(pub(crate) &'a mut HostServices);
 
 impl PlatformHandle for HostPlatform<'_> {
+    /// Copies the clip whole, since the host never asks the editor back for a representation.
     fn copy(&mut self, clip: Clip) {
-        let items = clip
-            .entries
-            .iter()
-            .map(|entry| be_sdk_api::OfferedClipItem {
-                format: entry.format.clone(),
-                body: match &entry.data {
-                    ClipData::Ready(body) => Some(ClipBody::clone(body)),
-                    ClipData::Lazy(_) => None,
-                },
-            })
-            .collect();
-        let render = move |format: &str, answer: RenderAnswer| {
-            let entry = clip.entries.iter().find(|entry| entry.format == format);
-            match entry.map(|entry| &entry.data) {
-                Some(ClipData::Lazy(render)) => render(answer),
-                Some(ClipData::Ready(body)) => answer(Some(ClipBody::clone(body))),
-                None => answer(None),
-            }
-        };
-        self.0.copy(items, std::rc::Rc::new(render));
+        let host = self.0.host().clone();
+        clip.rendered_latest(move |items| host.copy(items));
     }
 
     fn paste(&mut self, _formats: &[String], answer: PasteAnswer) {

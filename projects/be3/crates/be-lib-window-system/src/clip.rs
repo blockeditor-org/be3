@@ -1,5 +1,6 @@
 //! The clip a program copies, with representations rendered on request.
 
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_lib_ui_types::clipboard::{ClipBody, ClipItem, formats};
@@ -104,6 +105,53 @@ impl Clip {
                 ClipData::Lazy(_) => None,
             })
             .collect()
+    }
+
+    /// Hands `done` every representation, in order, once each is rendered, a lazy one too: for
+    /// a copy handed to what never asks back for one. One that renders as nothing is left off.
+    pub fn rendered(self, done: impl FnOnce(Vec<ClipItem>) + 'static) {
+        let count = self.entries.len();
+        if count == 0 {
+            return done(Vec::new());
+        }
+        let rendered = Rc::new(RefCell::new((0..count).map(|_| None).collect::<Vec<_>>()));
+        let left = Rc::new(Cell::new(count));
+        let done = Rc::new(RefCell::new(Some(done)));
+        for (place, entry) in self.entries.into_iter().enumerate() {
+            let rendered = Rc::clone(&rendered);
+            let left = Rc::clone(&left);
+            let done = Rc::clone(&done);
+            let format = entry.format;
+            let answer = move |body: Option<ClipBody>| {
+                rendered.borrow_mut()[place] = body.map(|body| ClipItem::of_body(format, body));
+                left.set(left.get() - 1);
+                if left.get() > 0 {
+                    return;
+                }
+                if let Some(done) = done.borrow_mut().take() {
+                    done(rendered.take().into_iter().flatten().collect());
+                }
+            };
+            match entry.data {
+                ClipData::Ready(body) => answer(Some(ClipBody::clone(&body))),
+                ClipData::Lazy(render) => render(Box::new(answer)),
+            }
+        }
+    }
+
+    /// As `rendered`, for a copy: hands `done` nothing once this thread copied something else,
+    /// nor for a clip that renders as nothing.
+    pub fn rendered_latest(self, done: impl FnOnce(Vec<ClipItem>) + 'static) {
+        thread_local! {
+            static COPIES: Cell<u64> = const { Cell::new(0) };
+        }
+        let copy = COPIES.get() + 1;
+        COPIES.set(copy);
+        self.rendered(move |items| {
+            if !items.is_empty() && COPIES.get() == copy {
+                done(items);
+            }
+        });
     }
 
     /// Answers with the first of `wanted` the clip holds, rendering it if it

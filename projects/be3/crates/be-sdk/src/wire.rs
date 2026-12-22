@@ -1,6 +1,7 @@
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 use be_sdk_api::EditorInstanceId;
+use be_sdk_api::Failure;
 use be_sdk_api::Fonts;
 use be_sdk_api::Hello;
 use be_sdk_api::HelloAccepted;
@@ -10,8 +11,6 @@ use be_sdk_api::Preferences;
 use be_sdk_api::PresentCommit;
 use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenRequest;
-use be_sdk_api::app::DialogRequest;
-use be_sdk_api::app::EditorEvent;
 use be_sdk_api::app::exports::Guest;
 use be_sdk_api::app::exports::GuestEditor;
 use be_sdk_api::debug::debug::guest as debug;
@@ -25,7 +24,9 @@ use be_sdk_api::ops::guest::oneshot;
 use be_sdk_api::ops::guest::spawn;
 use be_sdk_api::ops::guest::with_parent;
 use be_sdk_api::shell::guest as shell;
+use be_sdk_api::shell_types::DialogRequest;
 use be_sdk_api::shell_types::DragOver;
+use be_sdk_api::shell_types::EditorEvent;
 
 use crate::asked::follow;
 use crate::editor_session::EditorSession;
@@ -48,12 +49,8 @@ pub(crate) enum Delivery {
     Shutdown,
     Open(Opening),
     Close(EditorInstanceId),
-    /// A call on an editor's session, and whether it comes with a frame (`comes_with_frame`).
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "read by the wasm runtime")
-    )]
-    Editor(EditorInstanceId, EditorCall, bool),
+    /// A call on an editor's session.
+    Editor(EditorInstanceId, EditorCall),
     /// A call on the screens, and whether it comes with a frame (`comes_with_frame`).
     #[cfg_attr(
         not(target_arch = "wasm32"),
@@ -65,8 +62,8 @@ pub(crate) enum Delivery {
 
 impl Delivery {
     /// Whether the host asks the app for a frame with it, so the app asks none of its own:
-    /// input, an action (`run-action`, `node-action`) and an editor's event (`editor.hear`), as
-    /// be-sdk-app-host's `Outbound::comes_with_frame` says for every host. Asked again, its
+    /// input and an action (`run-action`, `node-action`), as be-sdk-app-host's
+    /// `Outbound::comes_with_frame` says for every host. Asked again, its
     /// `frame-needed` would reach the host while that frame is in flight and have it ask for
     /// one more after it, an empty frame what comes next then waits behind.
     #[cfg_attr(
@@ -74,10 +71,7 @@ impl Delivery {
         expect(dead_code, reason = "read by the wasm runtime")
     )]
     pub(crate) fn comes_with_frame(&self) -> bool {
-        matches!(
-            self,
-            Self::Input(_) | Self::Editor(.., true) | Self::Call(_, true)
-        )
+        matches!(self, Self::Input(_) | Self::Call(_, true))
     }
 
     pub(crate) fn name(&self) -> &'static str {
@@ -124,12 +118,7 @@ impl Shared {
     }
 
     fn call(&self, instance: EditorInstanceId, call: impl FnOnce(&mut EditorSession) + 'static) {
-        self.push(Delivery::Editor(instance, Box::new(call), false));
-    }
-
-    /// What happened around the editor `instance` (`editor.hear`), which comes with a frame.
-    fn heard(&self, instance: EditorInstanceId, call: impl FnOnce(&mut EditorSession) + 'static) {
-        self.push(Delivery::Editor(instance, Box::new(call), true));
+        self.push(Delivery::Editor(instance, Box::new(call)));
     }
 
     fn screens(&self, call: impl FnOnce(&mut crate::screens::Screens) + 'static) {
@@ -256,6 +245,15 @@ impl Guest for Exports {
                 wire.call(instance, move |session| session.set_context(context));
             }
         });
+        let watch = with_parent(op, || shell::EditorEventsWatch::new(instance));
+        let wire = self.0.clone();
+        spawn(async move {
+            while let Ok(events) = watch.next().await {
+                for event in events {
+                    wire.happened(op, instance, event).await;
+                }
+            }
+        });
         OpenEditor {
             wire: self.0.clone(),
             instance,
@@ -324,39 +322,57 @@ impl Guest for Exports {
     }
 }
 
-impl OpenEditor {
-    fn hear_one(&self, event: EditorEvent) {
-        let wire = &self.wire;
-        let instance = self.instance;
+impl Shared {
+    /// Hands `event` to the session of `instance`, opened as `editor`. One that asks something is
+    /// answered before the next is taken: a session that lets go of it answers `unavailable`.
+    async fn happened(&self, editor: OpId, instance: EditorInstanceId, event: EditorEvent) {
         match event {
-            EditorEvent::Dismiss => wire.heard(instance, |session| session.dismiss()),
+            EditorEvent::Dismiss => self.call(instance, |session| session.dismiss()),
             EditorEvent::StopPresenting => {
-                wire.heard(instance, |session| session.stop_presenting());
+                self.call(instance, |session| session.stop_presenting());
             }
             EditorEvent::ChildDetails(child) => {
-                wire.heard(instance, move |session| session.child_details(child));
+                self.call(instance, move |session| session.child_details(child));
             }
             EditorEvent::ChildFocused(child) => {
-                wire.heard(instance, move |session| session.child_focused(child));
+                self.call(instance, move |session| session.child_focused(child));
             }
             EditorEvent::Drag(drag) => {
                 let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
-                wire.heard(instance, move |session| {
+                self.call(instance, move |session| {
                     session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
                 });
             }
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
                 let block = uuid::Uuid::from_bytes(block);
-                wire.heard(instance, move |session| session.show_dialog(block, dialog));
+                self.call(instance, move |session| session.show_dialog(block, dialog));
             }
             EditorEvent::Reveal(at) => {
-                wire.heard(instance, move |session| session.reveal(at));
+                self.call(instance, move |session| session.reveal(at));
             }
             EditorEvent::Member(event) => {
-                wire.heard(instance, move |session| session.member(event));
+                self.call(instance, move |session| session.member(event));
             }
             EditorEvent::Channel(event) => {
-                wire.heard(instance, move |session| session.channel(event));
+                self.call(instance, move |session| session.channel(event));
+            }
+            EditorEvent::CommitCreation => {
+                let (sender, created) = oneshot();
+                self.call(instance, move |session| {
+                    sender.send(session.commit_creation())
+                });
+                let created = created.await.unwrap_or(Err(Failure::Unavailable));
+                // A host that no longer waits for it closed the editor.
+                let _ = with_parent(editor, || shell::creation_committed(instance, created)).await;
+            }
+            EditorEvent::RegenerateArtifact(data) => {
+                let (sender, regenerated) = oneshot();
+                self.call(instance, move |session| {
+                    session.regenerate_artifact(&data, sender)
+                });
+                let outcome = regenerated.await.unwrap_or(Err(Failure::Unavailable));
+                let _ =
+                    with_parent(editor, || shell::artifact_regenerated(instance, outcome)).await;
             }
         }
     }
@@ -396,49 +412,6 @@ fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
 }
 
 impl GuestEditor for OpenEditor {
-    fn hear(&self, events: Vec<EditorEvent>) -> LocalFuture<()> {
-        for event in events {
-            self.hear_one(event);
-        }
-        Box::pin(std::future::ready(()))
-    }
-
-    fn commit_creation(&self) -> LocalFuture<Result<[u8; 16], be_sdk_api::Failure>> {
-        let (sender, created) = oneshot();
-        self.wire.call(self.instance, move |session| {
-            sender.send(session.commit_creation())
-        });
-        Box::pin(async move {
-            created
-                .await
-                .unwrap_or(Err(be_sdk_api::Failure::Unavailable))
-        })
-    }
-
-    fn regenerate_artifact(&self, data: Vec<u8>) -> LocalFuture<Result<(), be_sdk_api::Failure>> {
-        let (sender, regenerated) = oneshot();
-        self.wire.call(self.instance, move |session| {
-            session.regenerate_artifact(&data, sender)
-        });
-        Box::pin(async move {
-            regenerated
-                .await
-                .unwrap_or(Err(be_sdk_api::Failure::Unavailable))
-        })
-    }
-
-    fn render_clip(
-        &self,
-        serial: u64,
-        format: String,
-    ) -> LocalFuture<Option<be_sdk_api::clipboard::ClipBody>> {
-        let (sender, rendered) = oneshot();
-        self.wire.call(self.instance, move |session| {
-            session.render_clip(serial, &format, sender)
-        });
-        Box::pin(async move { rendered.await.flatten() })
-    }
-
     fn on_drop(&self) -> LocalFuture<()> {
         crate::asked::closed(self.instance);
         self.wire.push(Delivery::Close(self.instance));

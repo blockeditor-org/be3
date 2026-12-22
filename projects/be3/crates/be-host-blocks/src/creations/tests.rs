@@ -1,3 +1,4 @@
 use super::*;
 
 mod a_creation_that_failed_tries_again_once_committed_again;
+mod a_creation_whose_app_stopped_has_failed_unless_it_made_its_block;

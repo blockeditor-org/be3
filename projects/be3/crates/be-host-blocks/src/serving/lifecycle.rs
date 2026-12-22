@@ -7,7 +7,7 @@ use be_sdk_api::{EditorInstanceId, EditorState, shell_types::ShellMessage};
 use be_sdk_app_host::calls::BlockIds;
 use uuid::Uuid;
 
-use super::{InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost, roles_changed};
+use super::{InstanceBlocks, InstanceRole, Serving, ServingHost, roles_changed};
 
 impl Serving {
     /// Takes `instance` in as `role`, unless it is in already.
@@ -17,10 +17,9 @@ impl Serving {
             .or_insert_with(|| InstanceBlocks::new(role));
     }
 
-    /// Closes `instance`: what it asked and what waits for it ends, it lets go of what it held
-    /// of the stack, and its renders still asked are answered with nothing. Whether it was open
-    /// in its app.
-    pub fn close(&mut self, host: &impl ServingHost, instance: EditorInstanceId) -> bool {
+    /// Closes `instance`: what it asked and what waits for it ends, and it lets go of what it
+    /// held of the stack. Whether it was open in its app.
+    pub fn close(&mut self, instance: EditorInstanceId) -> bool {
         self.withdraw_all(instance);
         self.gone.insert(instance);
         self.early_shows.remove(&instance);
@@ -33,16 +32,6 @@ impl Serving {
         be_host_stack::want_searches(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_versions(be_host_stack::Owner::Editor(instance.0), Vec::new());
         be_host_stack::want_channel(be_host_stack::Owner::Editor(instance.0), None);
-        for request in blocks.state.renders.drain() {
-            host.emit(
-                &self.app_id,
-                instance,
-                ServedEvent::Rendered {
-                    request,
-                    body: None,
-                },
-            );
-        }
         blocks.let_go(instance, &self.app_id);
         blocks.state.opened
     }
@@ -50,30 +39,10 @@ impl Serving {
     /// Closes every instance, as `close` closes one, for an app that goes with its instances
     /// open: they let go of what they held of the stack, so no replica keeps an editor that is
     /// gone and no block stays open or wanted for it.
-    pub fn close_all(&mut self, host: &impl ServingHost) {
+    pub fn close_all(&mut self) {
         let instances: Vec<EditorInstanceId> = self.blocks.keys().copied().collect();
         for instance in instances {
-            self.close(host, instance);
-        }
-    }
-
-    /// Answers the renders still asked of instances that go with their app, as the app is let
-    /// go of with them open.
-    pub fn let_go_all(&mut self, host: &impl ServingHost) {
-        if !self.blocks.is_empty() {
-            roles_changed();
-        }
-        for (instance, entry) in &mut self.blocks {
-            for request in entry.state.renders.drain() {
-                host.emit(
-                    &self.app_id,
-                    *instance,
-                    ServedEvent::Rendered {
-                        request,
-                        body: None,
-                    },
-                );
-            }
+            self.close(instance);
         }
     }
 
