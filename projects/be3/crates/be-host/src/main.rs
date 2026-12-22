@@ -28,10 +28,10 @@ pub mod testing;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
 
-/// What starts a root and steps it, which the deterministic test host (be-sim-host) starts its
+/// A frame's times as a root takes them, which the deterministic test host (be-sim-host) steps its
 /// root with too.
 pub use root::nanos;
-#[cfg(not(target_arch = "wasm32"))]
+
 use std::{error::Error, path::PathBuf};
 
 use be_host_base::panic_guard;
