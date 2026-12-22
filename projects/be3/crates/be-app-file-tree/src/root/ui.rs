@@ -307,18 +307,18 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                 on_edit={move |key: RowKey| renaming.start(key)}
                                                 on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                                                 on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                                leading={move |face: TreeRowFace<RowKey>| view! {
-                                                    <RowGlyph row={tree.row(face.key)} />
+                                                leading={move |item: TreeRow<RowKey>| view! {
+                                                    <RowGlyph row={tree.row(item.key)} />
                                                 }}
-                                            >|face: TreeRowFace<RowKey>| {
-                                                let row = tree.row(face.key.clone());
+                                            >|item: TreeRow<RowKey>| {
+                                                let row = tree.row(item.key.clone());
                                                 let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
                                                 if workspace {
                                                     return view! {
                                                         <SectionRow
                                                             editor={editor}
                                                             row={row}
-                                                            face={face}
+                                                            item
                                                             filter={filter}
                                                         />
                                                     };
@@ -327,7 +327,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                     <TreeRow
                                                         editor={editor}
                                                         row={row}
-                                                        face={face}
+                                                        item
                                                         filter={filter}
                                                     />
                                                 }
@@ -469,10 +469,10 @@ pub(crate) fn row_test_id(key: &RowKey) -> String {
 fn TreeRow(
     editor: Editor,
     row: Memo<Option<Row>>,
-    face: TreeRowFace<RowKey>,
+    item: TreeRow<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
-    let row_focused = face.focused;
+    let row_focused = item.focused;
     let label = create_memo(move || row.get().map(|row| row.label).unwrap_or_default());
     let (before, hit, after) = highlighted(label, filter);
     let tag_keys = create_memo(move || {
@@ -498,7 +498,7 @@ fn TreeRow(
         false => String::new(),
     });
     let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
-    let unread_test_id = format!("{}.unread", row_test_id(&face.key));
+    let unread_test_id = format!("{}.unread", row_test_id(&item.key));
     let generated_color = TextColor::Muted;
     let access_color = TextColor::Muted;
     let muted = move || {
@@ -571,7 +571,7 @@ fn TreeRow(
                 <RowActions
                     editor={editor}
                     row={row}
-                    key={face.key.clone()}
+                    key={item.key.clone()}
                     row_focused={row_focused}
                 />
             </Show>
@@ -604,10 +604,10 @@ fn RowGlyph(row: Memo<Option<Row>>) -> Children<ListItem> {
 fn SectionRow(
     editor: Editor,
     row: Memo<Option<Row>>,
-    face: TreeRowFace<RowKey>,
+    item: TreeRow<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
-    let row_focused = face.focused;
+    let row_focused = item.focused;
     let label = create_memo(move || row.get().map(|row| row.label).unwrap_or_default());
     let (before, hit, after) = highlighted(label, filter);
     let (detail, detailed, _) = detail(editor, row);
@@ -630,7 +630,7 @@ fn SectionRow(
                 <RowActions
                     editor={editor}
                     row={row}
-                    key={face.key.clone()}
+                    key={item.key.clone()}
                     row_focused={row_focused}
                 />
             </Show>

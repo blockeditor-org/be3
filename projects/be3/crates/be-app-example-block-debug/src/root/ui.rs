@@ -87,8 +87,8 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                             }
                         });
                     }}
-                >|face: TreeRowFace<String>| {
-                    let path = face.key;
+                >|item: TreeRow<String>| {
+                    let path = item.key;
                     let label = create_memo(move || {
                         rows.with(|rows| {
                             rows.iter()

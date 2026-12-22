@@ -30,9 +30,9 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
                         pasted.update(|pasted| pasted.push((key, clip.as_text().unwrap_or_default())))
                     }}
                     on_open={move |key: usize| opened.update(|opened| opened.push(key))}
-                >|face: TileFace<usize>|
+                >|key: usize|
                     <Frame width={Size::Custom(80.0)} height={Size::Custom(60.0)}>
-                        <Text>{format!("tile {}", face.key)}</Text>
+                        <Text>{format!("tile {}", key)}</Text>
                     </Frame>
                 </TileGrid>
             </Frame>

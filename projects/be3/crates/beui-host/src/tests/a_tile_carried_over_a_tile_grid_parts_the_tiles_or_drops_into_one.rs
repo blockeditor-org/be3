@@ -25,9 +25,9 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
                     tile_test_id={|key: usize| format!("tile.{key}")}
                     on_select={move |key: usize| selected.update(|selected| selected.push(key))}
                     on_drag_start={move |key: usize| started.update(|started| started.push(key))}
-                >|face: TileFace<usize>|
+                >|key: usize|
                     <Frame width={Size::Custom(80.0)} height={Size::Custom(60.0)}>
-                        <Text>{format!("tile {}", face.key)}</Text>
+                        <Text>{format!("tile {}", key)}</Text>
                     </Frame>
                 </TileGrid>
             </Frame>
