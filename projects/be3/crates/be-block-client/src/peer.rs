@@ -2408,6 +2408,18 @@ impl<S: ObjectStore> Peer<S> {
         found
     }
 
+    /// What the server holds for `block`'s `commit` (`held_by`) and what that references.
+    async fn held_and_listed(
+        &self,
+        block: Uuid,
+        commit: &Commit,
+    ) -> Result<(Vec<Hash>, Vec<Uuid>), ClientError> {
+        Ok((
+            self.held_by(commit).await?,
+            self.references_of(block, commit).await?,
+        ))
+    }
+
     /// The objects the server holds for a commit besides the commit itself: its manifest
     /// tree's, and for a merge each other parent and its tree's, as `seal` lists them.
     async fn held_by(&self, commit: &Commit) -> Result<Vec<Hash>, ClientError> {
@@ -4811,11 +4823,14 @@ impl<S: ObjectStore> Peer<S> {
             });
         let manifest = made.manifest;
         let merging = parents.len() > usize::from(expected.is_some());
+        // The server keeps all its head holds and lists: a commit it no longer has in whole is
+        // not its head, so it refuses this publish and answers the head to merge with, whatever
+        // the change is told from.
         let (held, listed) = match &previous {
-            Some(previous) => (
-                self.held_by(previous).await?,
-                self.references_of(block, previous).await?,
-            ),
+            Some(previous) => match self.held_and_listed(block, previous).await {
+                Err(ClientError::MissingObject(_)) => (Vec::new(), Vec::new()),
+                known => known?,
+            },
             None => (Vec::new(), Vec::new()),
         };
         let held = ObjectChange::between(&held, chunks);
