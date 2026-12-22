@@ -147,8 +147,7 @@ pub(crate) fn IconGrid(
                     on_select={on_open}
                     on_edit={move |key: RowKey| renaming.start(key)}
                     on_drag_start={on_drag_start}
-                >|face: TileFace<RowKey>| {
-                    let key = face.key;
+                >|key: RowKey| {
                     let row = tools.tree.row(key.clone());
                     let renamed = {
                         let key = key.clone();

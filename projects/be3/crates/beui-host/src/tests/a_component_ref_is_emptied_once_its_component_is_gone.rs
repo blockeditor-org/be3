@@ -21,7 +21,7 @@ fn a_component_ref_is_emptied_once_its_component_is_gone() {
                         keys={vec![0usize]}
                         item={|key: usize| TreeItem { label: format!("row {key}"), depth: 0, expandable: false, expanded: false }}
                         selected=None
-                    >|row: TreeRowFace<usize>|
+                    >|row: TreeRow<usize>|
                         <Text>{format!("row {}", row.key)}</Text>
                     </Tree>
                 </Show>

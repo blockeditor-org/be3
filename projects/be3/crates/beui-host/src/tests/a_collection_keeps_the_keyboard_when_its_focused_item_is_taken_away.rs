@@ -23,7 +23,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                         selected=None
                         row_test_id={|key: usize| format!("row.{key}")}
                         on_open={move |key: usize| opened.update(|opened| opened.push(format!("row {key}")))}
-                    >|row: TreeRowFace<usize>|
+                    >|row: TreeRow<usize>|
                         <Text>{format!("row {}", row.key)}</Text>
                     </Tree>
                 </Frame>
@@ -34,9 +34,9 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                         selected=None
                         tile_test_id={|key: usize| format!("tile.{key}")}
                         on_open={move |key: usize| opened.update(|opened| opened.push(format!("tile {key}")))}
-                    >|face: TileFace<usize>|
+                    >|key: usize|
                         <Frame width={Size::Custom(80.0)} height={Size::Custom(40.0)}>
-                            <Text>{format!("tile {}", face.key)}</Text>
+                            <Text>{format!("tile {}", key)}</Text>
                         </Frame>
                     </TileGrid>
                 </Frame>

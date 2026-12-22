@@ -73,7 +73,7 @@ pub fn TreeFixture() -> NodeId {
                             }
                         });
                     }}
-                >|row: TreeRowFace<usize>|
+                >|row: TreeRow<usize>|
                     <Text>{NODES[row.key].0}</Text>
                 </Tree>
             </Frame>

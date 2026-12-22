@@ -1,5 +1,5 @@
 use super::*;
-use crate::styled::{ItemMenu, Text, Tree, TreeRowFace};
+use crate::styled::{ItemMenu, Text, Tree, TreeRow};
 use crate::unstyled::TreeItem;
 
 #[test]
@@ -24,7 +24,7 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
                         <unstyled::MenuItem label="Delete" />
                     },
                 })}
-            >|face: TreeRowFace<usize>|
+            >|face: TreeRow<usize>|
                 <Text>{format!("Row {}", face.key)}</Text>
             </Tree>
         }

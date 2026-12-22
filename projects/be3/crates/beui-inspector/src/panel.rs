@@ -381,7 +381,7 @@ fn TreePanel(
                             on_hover_change={move |(key, hovered): (Key, bool)| {
                                 state.value().hover(key.node(), hovered);
                             }}
-                        >|row: TreeRowFace<Key>|
+                        >|row: TreeRow<Key>|
                             <TreeCells row_key={row.key} entries={entries} />
                         </Tree>
                     </ListItem>

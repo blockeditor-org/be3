@@ -6,6 +6,7 @@ mod beui_rules;
 mod core_api;
 mod hash_order;
 mod schema_locks;
+mod styled_api;
 mod views;
 
 use be_tool_fix_rust::Rules;
@@ -23,9 +24,10 @@ pub struct Be3Rules;
 
 impl Rules for Be3Rules {
     fn violations(&self, tree: &SourceFile, source: &str, relative: &str) -> Vec<String> {
-        let mut violations = beui_rules::beui_violations(tree, source, relative);
         let relative = &relative.replace('\\', "/");
+        let mut violations = beui_rules::beui_violations(tree, source, relative);
         violations.extend(core_api::core_api_violations(tree, source, relative));
+        violations.extend(styled_api::styled_api_violations(tree, source, relative));
         violations.extend(hash_order::hash_order_violations(tree, source, relative));
         violations
     }
