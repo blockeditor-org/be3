@@ -1,11 +1,11 @@
-use be_sdk_root_testing::{
+use be_wasm_root_testing::{
     OFFSCREEN_COLOR, OFFSCREEN_ORIGIN, OFFSCREEN_SIZE, OFFSCREEN_WINDOW, WINDOW_CLOSED,
 };
 
 use super::*;
 
-/// The root built on be-sdk-root that embeds the triangle (projects/be3/crates/be-sdk-root-testing), staged as
-/// an app.
+/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
+/// as an app.
 const ROOT: &str = "be3.root-testing";
 
 /// The window's width in points (`SIZE`).
@@ -30,8 +30,7 @@ fn offscreen_colour(colour: [u8; 3]) -> bool {
 
 /// An offscreen window the root opens (`WindowPlacement::Offscreen`) is drawn into a texture,
 /// which a layer of its own window shows (`Surface::Offscreen`): the window's pixels read back
-/// hold what the root drew into it, its fill and the triangle's screen, there and only while it
-/// is open.
+/// hold what the root drew into it, there and only while it is open.
 #[test]
 fn a_root_draws_an_offscreen_window_into_a_texture_its_own_window_shows() {
     let mut host = HostTest::root(
@@ -44,7 +43,7 @@ fn a_root_draws_an_offscreen_window_into_a_texture_its_own_window_shows() {
     );
     host.run(&["settle"]);
     let (left, top) = OFFSCREEN_ORIGIN;
-    let (width, height) = OFFSCREEN_SIZE;
+    let (width, height) = (OFFSCREEN_SIZE.0 as f32, OFFSCREEN_SIZE.1 as f32);
     let middle = (left + width / 2.0, top + height / 2.0);
     let before = at(&mut host, middle.0, middle.1);
     assert!(
@@ -54,7 +53,7 @@ fn a_root_draws_an_offscreen_window_into_a_texture_its_own_window_shows() {
 
     host.key("shift+F11");
     host.run(&["settle"]);
-    // Its fill where the triangle's screen is clear: its corners.
+    // Its corners.
     for (x, y) in [
         (left + 2.0, top + 2.0),
         (left + width - 2.0, top + height - 2.0),

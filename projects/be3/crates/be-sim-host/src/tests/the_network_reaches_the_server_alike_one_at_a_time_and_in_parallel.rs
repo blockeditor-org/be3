@@ -8,20 +8,17 @@ use super::*;
 /// What the network the test host grants hears of the server in process: a socket's events,
 /// once it greeted the server, and a fetch's status and body.
 fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
-    let mut host = SimHost::root(
-        ROOT,
-        Setup {
-            run,
-            ..Setup::default()
-        },
-    )
-    .expect("the root starts");
+    let seams = Seams::new(&Setup {
+        run,
+        ..Setup::default()
+    })
+    .expect("the seams are made");
     let events = Arc::new(Mutex::new(Vec::new()));
     let fetched = Arc::new(Mutex::new(None));
-    let url = host.seams().server().url();
+    let url = seams.server().url();
     let mut socket = {
         let events = Arc::clone(&events);
-        host.seams().net().connect(
+        seams.net().connect(
             format!("{}/", url.replacen("http", "ws", 1)),
             Vec::new(),
             Box::new(move |event| {
@@ -40,7 +37,7 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
     // Held until it is answered: dropped, it would be cancelled.
     let _fetching = {
         let fetched = Arc::clone(&fetched);
-        host.seams().net().fetch(
+        seams.net().fetch(
             Request {
                 method: "GET".to_owned(),
                 url: format!("{url}/auth"),
@@ -61,8 +58,10 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
             }),
         )
     };
-    for _ in 0..10 {
-        host.frame().expect("the root draws");
+    let mut advance = seams.advance();
+    for frame in 1..=10 {
+        advance(FRAME * frame);
+        seams.run_rounds().expect("the rounds end");
     }
     let events = events.lock().unwrap().clone();
     let fetched = fetched.lock().unwrap().take();

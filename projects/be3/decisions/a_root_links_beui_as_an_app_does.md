@@ -17,7 +17,7 @@ guest it is single-threaded, so it can start no threads.
 
 - The libraries already hold beui, its runner, its wgpu renderer, wgpu's `custom` backend over
   `be3:gpu` and beui's fonts. A root linked against them holds only what they do not
-  (be-sdk-root-testing's module, 1.4 MB, holds be-sdk-root, be-sdk-app-host, be-sdk-beui-root
+  (its module holds be-sdk-root, be-sdk-app-host, be-sdk-beui-root
   and itself), and natively shares the one compile of each library every app on the device
   uses (`Host`'s library cache is per flavor, so a pure root would compile beui again).
 - Every guest is to end up on one triple (since built: projects/be3/guides/app_libraries.md, Pure guests); building the

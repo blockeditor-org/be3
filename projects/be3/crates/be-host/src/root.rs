@@ -55,8 +55,8 @@
 //! The root is the app: one that fails to start or stops closes the window, and be-host exits
 //! saying why, as it would on a panic.
 //!
-//! On the web (`?root=APP`) the root runs on the
-//! page (be-wasm-root-host's web `Root`): linked through app.js as an app is, it draws its own
+//! On the web be-root runs on the page (be-wasm-root-host's web
+//! `Root`): linked through app.js as an app is, it draws its own
 //! surfaces on the page's gpu shim, and each app it spawns draws in a worker of its own. The page
 //! shows each layer of its frame in a canvas of its own in `#layers`, above the host's canvas,
 //! placed by CSS (`page`); the host's canvas, which beui draws, shows only the background. A

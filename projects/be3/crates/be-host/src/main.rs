@@ -317,11 +317,6 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         page.set_hash("");
         location.replace(&page.href()).map_err(thrown)?;
     }
-    // `?root=APP` names the root, as `--root` natively; be-root runs without it.
-    let root = page
-        .search_params()
-        .get("root")
-        .unwrap_or_else(|| root::BE_ROOT.to_owned());
     // be-host keeps the platform alone, as natively: the root reaches the block stack through
     // the stack's instance it spawns, which opens the dev workspace on the page's own server,
     // signing in through the browser.
@@ -336,6 +331,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         }),
         false => None,
     };
+    let root = root::BE_ROOT.to_owned();
     root::run(root, platform, dev_workspace, opened_link, options).await
 }
 

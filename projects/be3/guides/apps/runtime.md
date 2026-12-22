@@ -472,20 +472,18 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   and sessions through the stack's instance, on the page as natively (the page
   offers `host.stack-start` from the apps it staged, `src/root/page.rs`). A
   root that stops closes the window and be-host exits saying why. Every
-  host stages be-root, and Android runs it as natively; the web page runs it unless `?root=`
-  names another (projects/be3/guides/running/web.md). The host test
+  host stages be-root, and Android runs it as natively, and the web page always
+  (projects/be3/guides/running/web.md). The host test
   `shows_its_onboarding` runs it with no workspace, filling
   be-host's window, and
   `shows_its_signed_in_block_stack` with the dev workspace
-  too, where it paints the session's view, the workspace app's frame, under the root's menu; the host tests `a_test_root_*` stage be-sdk-root-testing as
-  one, and see a press, a key and a touch reach the triangle it embeds, which
-  tints its screen by what it heard, and its dialog take drive's input method
-  and the window's clipboard and give the focus back to the triangle. Tests also run a root natively in
-  be-wasm-root-host's, and in Chromium
-  `//projects/be3/crates/be-wasm-root-web-testing:web-test` and `:web-test-linked` (the
-  checks that link the root built on be-sdk-root, which share one root after
-  the first), which also serve a guest on the page the sandbox for modules from
-  bytes. That page is the crate's
+  too, where it paints the session's view, the workspace app's frame, under the root's menu. What a host owes any root (its windows, the cursor
+  it asks for, a tree that is not one) the host tests check on
+  be-wasm-root-testing, a root that draws no UI and does what a test asks of it by key (its
+  `KEYS`), staged as an app. be-wasm-root-host's tests run that root natively, and in Chromium
+  `//projects/be3/crates/be-wasm-root-web-testing:web-test` does, which also serves a guest on
+  the page the sandbox for modules from bytes. A new op of `be3:root` lands in be-root with its
+  test; be-wasm-root-testing grows only what a check of the host needs. That page is the crate's
   `:web-module`, a program-role module through wasm-bindgen, and reads
   be-wasm-root-testing's constants as a library: only that crate's `:module`,
   built with its `module` feature, exports a guest's entry points, so the page
@@ -585,15 +583,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   compares `Embedding::wants` after every step with what its apps wanted when
   its last frame was done, and wakes its host when they want a frame sooner or
   owe one (`Root::stepped`), else the host sleeps with the frame owed. The wake
-  asks for a frame at once, even when the sooner frame is due later. be-sdk-root-testing is a
-  root built on it, which fills its own surface with `ROOT_COLOR` and draws a
-  strip over it with beui, a line of text in styled components, under the
-  triangle's screen, its host's notices as styled `Toasts` over
-  everything, on a layer listed only while one shows, hit only where they are
-  and never taking the focus, a dialog F2 opens over a scrim, and a panel of
-  its host's statistics F3 opens and closes, as lines of text, and a bare lock
-  screen while the session is locked: a fixture, nothing in it the product's, which be-wasm-root-host's tests run with the
-  triangle on a stand-in device, and be-host's host test with `--root=APP`. be-root
+  asks for a frame at once, even when the sooner frame is due later. be-root
   (projects/be3/decisions/the_real_root_is_its_own_crate_not_the_testing_root.md) is the root be-host
   runs by default, filling
   the window it is told of: the lock card and the host's panels its session places (the
@@ -601,7 +591,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the question of keeping display settings, the block stack's onboarding and its dialogs, which
   a menu at the window's top right opens, its entries
   following `core-view`'s organization, role and status fields; its own tests run it
-  as be-wasm-root-host's run the fixture. A root is
+  on be-wasm-root-host with a stand-in device and no stack. A root is
   built as an app is (`app_module`, in the `wasi-guest` plan, linked against
   base and beui; projects/be3/decisions/a_root_links_beui_as_an_app_does.md); only
   be-wasm-root-testing, which draws no UI, is a pure guest (`pure_guest_crate`), built in the

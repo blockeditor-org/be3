@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn be_root_in_be_hosts_root_path_reaches_its_account_picker_the_same_every_run() {
     let picker = |run| {
-        let mut running = in_host("be3.root", run);
+        let mut running = in_host(run);
         let host = &mut running.host;
         host.drive(&["settle"]);
         let tree = host.drive(&["tree"]);
