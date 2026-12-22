@@ -1683,7 +1683,30 @@ impl Refs {
     /// on the head `summary` names (on another, the two are to be merged, and the server's
     /// stands until then). Kept as the server said it, an answer the server gave before those
     /// reached it would undo them here.
-    pub fn with_outbox(&self, summary: BlockSummary) -> BlockSummary {
+    ///
+    /// One read before the server took the commit a waiting one goes on, and heard after, names
+    /// a head `behind` the one known (`set_remote`), or none: it is answered as of that head.
+    pub fn with_outbox(
+        &self,
+        mut summary: BlockSummary,
+        behind: impl Fn(CommitId, CommitId) -> bool,
+    ) -> BlockSummary {
+        let state = self.state.lock().unwrap();
+        let waits_on = state.remotes.get(&summary.id).copied().filter(|known| {
+            summary.head != Some(*known)
+                && state.outbox.of(summary.id).any(
+                    |(_, op)| matches!(op, Op::Publish(pending) if pending.expected == Some(*known)),
+                )
+        });
+        let Some(known) = waits_on else {
+            return Self::with_outbox_locked(&state, summary);
+        };
+        // `behind` reads commits, so it is asked with the state let go; a head the known one
+        // is past stays so, whatever the server took since.
+        drop(state);
+        if summary.head.is_none_or(|head| behind(head, known)) {
+            summary.head = Some(known);
+        }
         Self::with_outbox_locked(&self.state.lock().unwrap(), summary)
     }
 

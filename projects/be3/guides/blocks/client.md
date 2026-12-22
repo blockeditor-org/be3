@@ -758,7 +758,8 @@ sends it. `Peer::write` does both.
   (`Drained::Diverged`). A publish that waits answers `Saved::Kept`, never a
   head the server has. Every
   summary the server gives is laid over with what the outbox has yet to send of
-  its block, a waiting move's parent and a waiting define's metadata, as it is
+  its block, a waiting move's parent and the metadata of a waiting define or of a
+  waiting commit on the server's head as this device knows it, as it is
   kept (`Refs::set_listing_locked`, which `Peer::note` and listings keep it
   through) and where it is returned (`Peer::summary_with_outbox`), and a server
   listing with what the outbox adds or moves (`Peer::with_outbox`): an answer

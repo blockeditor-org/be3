@@ -1704,7 +1704,7 @@ impl<S: ObjectStore> Peer<S> {
             self.make_current(summary.id, key);
         }
         self.observe(std::slice::from_ref(summary));
-        let _ = self.refs.note(summary);
+        let _ = self.refs.note(&self.summary_with_outbox(summary.clone()));
         if !summary.access.can_edit() && self.refs.has_pending(summary.id) {
             let _ = self.move_to_unsent(summary.id, None);
         }
@@ -4167,7 +4167,7 @@ impl<S: ObjectStore> Peer<S> {
     /// outbox puts the block, and the metadata a waiting definition or commit gives it
     /// (`RefsDb::with_outbox`).
     pub fn summary_with_outbox(&self, summary: BlockSummary) -> BlockSummary {
-        self.refs.with_outbox(summary)
+        self.refs.with_outbox(summary, self.behind())
     }
 
     /// Marks where the creations and moves the server took stand now: taken before a listing
