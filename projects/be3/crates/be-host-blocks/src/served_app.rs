@@ -74,10 +74,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
         self.serving.take_in(instance, role);
         self.wires.insert(
             instance,
-            EditorWire::new(
-                self.extensions.clone(),
-                be_host_grants::published::offered,
-            ),
+            EditorWire::new(self.extensions.clone(), be_host_grants::published::offered),
         );
     }
 
@@ -110,9 +107,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
     /// Whether the call `op` of the editor `instance` reached it, as one of an editor it serves
     /// no more did if it ever will.
     pub fn took(&self, instance: EditorInstanceId, op: OpId) -> bool {
-        self.wires
-            .get(&instance)
-            .is_none_or(|wire| wire.took(op))
+        self.wires.get(&instance).is_none_or(|wire| wire.took(op))
     }
 
     fn send(&mut self, messages: Vec<Outbound>) {
@@ -404,9 +399,9 @@ impl<H: ServingHost + Default> ServedApp<H> {
                 self.serving.publish(open, value);
             }
         }
-        let mut messages = self
-            .serving
-            .pass(&self.outside, &|instance| self.wires.get(&instance).is_some_and(EditorWire::listens));
+        let mut messages = self.serving.pass(&self.outside, &|instance| {
+            self.wires.get(&instance).is_some_and(EditorWire::listens)
+        });
         for message in &mut messages {
             self.serving.translate(message, false);
         }

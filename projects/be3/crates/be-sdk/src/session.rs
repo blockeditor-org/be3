@@ -108,7 +108,8 @@ impl ClientSession {
                 true => Ok(()),
                 false => Err(format!("editor instance {} was opened twice", instance.0)),
             },
-            (State::Running, Delivery::Close(instance, _)) => match self.instances.remove(instance) {
+            (State::Running, Delivery::Close(instance, _)) => match self.instances.remove(instance)
+            {
                 true => Ok(()),
                 false => Err(format!(
                     "editor instance {} was closed without being open",

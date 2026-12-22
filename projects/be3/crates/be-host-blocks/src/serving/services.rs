@@ -387,7 +387,12 @@ impl Serving {
         }
     }
 
-    pub fn serve(&mut self, host: &mut impl ServingHost, instance: EditorInstanceId, mut call: Call) {
+    pub fn serve(
+        &mut self,
+        host: &mut impl ServingHost,
+        instance: EditorInstanceId,
+        mut call: Call,
+    ) {
         self.scoped(instance, true, &mut |visit| {
             call.visit_block_ids(&mut |id| visit(id))
         });

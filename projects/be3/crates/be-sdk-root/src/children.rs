@@ -83,7 +83,8 @@ use be_sdk_api::{
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_host_types::ViewSize;
 use be_wasm_stack_api::{
-    OpenedIn, PlacedAfter, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow,
+    OpenedIn, PlacedAfter, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownPreview, ShownWindow,
 };
 use uuid::Uuid;
 

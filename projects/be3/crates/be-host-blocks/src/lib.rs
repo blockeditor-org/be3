@@ -15,7 +15,6 @@ pub mod child_status;
 pub mod creations;
 pub mod cuts;
 pub mod dialogs;
-pub mod served_app;
 pub mod heads;
 pub mod hosting;
 pub mod instance_host;
@@ -25,6 +24,7 @@ pub mod placing;
 pub mod quick_open;
 pub mod read_from;
 pub mod reveals;
+pub mod served_app;
 pub mod serving;
 #[cfg(be_guest)]
 pub mod stack_editors;

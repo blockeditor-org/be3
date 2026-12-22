@@ -29,7 +29,9 @@ struct Holding {
 impl Holding {
     fn granted(extensions: &[&str], offered: fn(&str) -> bool) -> Self {
         let extensions = extensions.iter().map(|&name| name.to_owned()).collect();
-        let guest = Executor::new(Box::new(|_, _| panic!("what serves an editor asks nothing")));
+        let guest = Executor::new(Box::new(|_, _| {
+            panic!("what serves an editor asks nothing")
+        }));
         let held = guest.enter(|| Held::new("editor".to_owned()));
         let mut holding = Self {
             wire: EditorWire::new(extensions, offered),
