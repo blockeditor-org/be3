@@ -14,6 +14,7 @@ fn a_settled_map_wakes_the_app_without_its_polling() {
             label: None,
         },
     );
+    forget_wakes(&wakes);
     let mapping = gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     wakes
         .recv_timeout(std::time::Duration::from_secs(30))

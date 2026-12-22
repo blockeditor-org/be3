@@ -7,6 +7,7 @@ fn submitted_work_wakes_the_app_once_the_gpu_has_done_it() {
     let device = device(&mut gpu, Vec::new()).unwrap();
     let queue = gpu.gpu_device_queue(device);
     gpu.gpu_queue_submit(queue, vec![]);
+    forget_wakes(&wakes);
     let working = gpu.on_submitted_work_done(queue);
     wakes
         .recv_timeout(std::time::Duration::from_secs(30))

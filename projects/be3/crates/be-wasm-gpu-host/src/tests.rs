@@ -15,6 +15,46 @@ fn waking() -> (Gpu, std::sync::mpsc::Receiver<()>) {
     (gpu, wakes)
 }
 
+/// Forgets the wakes so far, those asking for a device among them, so the next one is of what the
+/// test does next.
+fn forget_wakes(wakes: &std::sync::mpsc::Receiver<()>) {
+    while wakes.try_recv().is_ok() {}
+}
+
+/// Holds the background poller, inside one of its polls, until this is dropped: a map asked for
+/// meanwhile stays in flight unless the test polls.
+struct PollerHeld {
+    _release: std::sync::mpsc::Sender<()>,
+    _buffer: wgpu::Buffer,
+}
+
+impl PollerHeld {
+    fn new(gpu: &mut Gpu, device: web::GpuDevice) -> Self {
+        use crate::canonical::{tickets::Host as _, webgpu::Host as _};
+        use web::{GpuBufferUsage, GpuMapMode, buffer};
+        let usage = GpuBufferUsage::MAP_READ | GpuBufferUsage::COPY_DST;
+        let held = gpu.gpu_device_create_buffer(device, buffer(usage));
+        let held = gpu.buffers.get(held.0, "buffer").unwrap().clone();
+        let (entered, holds) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        // The poller runs the callback of each map its poll lands, one after another.
+        held.map_async(wgpu::MapMode::Read, .., move |_| {
+            let _ = entered.send(());
+            let _ = released.recv();
+        });
+        // It polls while a map of the app's is pending.
+        let polled = gpu.gpu_device_create_buffer(device, buffer(usage));
+        let _ = gpu.map_async(polled, GpuMapMode::READ, None, None);
+        holds
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the poller polls");
+        Self {
+            _release: release,
+            _buffer: held,
+        }
+    }
+}
+
 mod a_buffer_range_past_the_end_of_its_buffer_is_reported;
 mod a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands;
 mod a_canvas_answers_its_configuration_with_the_defaults_filled_in;

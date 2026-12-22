@@ -20,8 +20,7 @@ fn an_async_pipeline_is_made_off_the_apps_thread_and_settles_through_the_poll() 
     let (mut gpu, wakes) = waking();
     let device = device(&mut gpu, Vec::new()).unwrap();
     let module = module(&mut gpu, device, "@compute @workgroup_size(1) fn main() {}");
-    // Only the pipeline's wake may answer the wait below, not one from asking for the device.
-    while wakes.try_recv().is_ok() {}
+    forget_wakes(&wakes);
     let making = gpu.create_compute_pipeline_async(device, compute(module, "main"));
     wakes
         .recv_timeout(std::time::Duration::from_secs(30))

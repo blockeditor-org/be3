@@ -7,6 +7,7 @@ fn a_device_the_gpu_owns_tells_the_app_when_it_is_lost() {
     let mut gpu = gpu.owning_device();
     let device = device(&mut gpu, Vec::new()).unwrap();
     let losing = gpu.lost(device);
+    forget_wakes(&wakes);
     gpu.device().destroy();
     let _ = gpu.device().poll(wgpu::PollType::wait_indefinitely());
     wakes
