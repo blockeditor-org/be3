@@ -126,11 +126,20 @@ virtual clock's origin and its pinned wall clock, the root app and the dev works
 any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
 
 - **The clock.** Everything reads the virtual clock: the root's frames and their deadlines, the WASI
-  clock guests read, timers, the root's sleeps, and the server's tokio time. Only drive moves it
-  (`clock_moved_by_drive_alone`). Not yet: an app granted no timers reads the wall's monotonic clock;
-  WASI's `random_get` reads the system's randomness; and a socket's or fetch's call reaches the
-  polled runtime in the order the guests' threads made it, not the order they joined. A step that
+  clocks every guest reads, granted timers or not (`sandbox::Config::clock`), timers, the root's
+  sleeps, and the server's tokio time. It is held and pinned before the root starts
+  (`RootStart::clock`). Only drive moves it (`clock_moved_by_drive_alone`). A step that
   runs past `STEP_TIMEOUT` is still interrupted on wall time, which only fails the test.
+- **Randomness.** Each guest draws WASI's `random_get` from a stream of its own, seeded from
+  `Setup::seed`, its name and how many of that name were loaded before it (`Pacer::seed`), so its ids
+  and keys are the same every run and under every schedule's seed. Only a pacer gives an app such a
+  seed, and only a test has a pacer: everywhere else an app draws the operating system's randomness.
+  An app with such a seed reads no real time either, whatever it is granted (`Wasi::app`): a clock its
+  host has not held or pinned stands at zero, and its files say no times.
+- **Not yet.** A socket's or fetch's call reaches the polled runtime in the order the guests' threads
+  made it, not the order they joined; two guests that each spawn an app of one name in the same round
+  take its places and seeds in whichever order their threads get there; and the server's push key is
+  ring's, drawn from the system, so its bytes differ between runs.
 - **The server inside.** be-host-server's test `Server` with `Transport::Memory` runs be-server over
   streams in memory (`be_server::listen::memory`) on a be-sim `Polled` runtime, current-thread with
   its time paused, which the rounds poll until nothing is ready before their guests step, and whose

@@ -35,6 +35,7 @@
 //!   towards 1, waits for them to play and reports `played FRAMES` as the stream counts them;
 //! - `sleep MILLISECONDS`: sleeps that long on its host's frame clock, which WASI reads to it as
 //!   its monotonic one, and reports `slept` once that clock has passed it;
+//! - `now`: reports `now NANOSECONDS`, WASI's monotonic clock as it reads it;
 //! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
 //! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
 //! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in
@@ -435,6 +436,7 @@ async fn run(command: &str) -> Result<String, String> {
                 false => Err("woke early".to_owned()),
             }
         }
+        ["now"] => Ok(format!("now {}", monotonic())),
         ["file", name, text] => {
             let path = format!("/data/{name}");
             std::fs::write(&path, text).map_err(|error| error.to_string())?;

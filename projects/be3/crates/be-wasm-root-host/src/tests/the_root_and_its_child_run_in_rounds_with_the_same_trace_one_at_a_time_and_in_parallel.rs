@@ -5,7 +5,7 @@ use super::*;
 /// What a root shows over a run of frames under `sim`, and the rounds' whole trace.
 fn frames_in_rounds(run: Run, schedule: Schedule) -> (Vec<Vec<LayerId>>, Vec<be_sim::Stepped>) {
     let rounds = Rounds::scheduled(run, schedule);
-    let mut root = root_unpaced().paced(Arc::new(rounds.clone()));
+    let mut root = paced(Arc::new(rounds.clone()), root_unpaced);
     let shown_frames = (1..=16)
         .map(|time| {
             if time > 12 {

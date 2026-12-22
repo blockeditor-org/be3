@@ -115,6 +115,9 @@ pub struct RootStart {
     pub display: Option<be_wasm_host::Display>,
     /// Where the directories it grants are kept, one per name.
     pub granted: std::path::PathBuf,
+    /// The clock the root and what it spawns read and sleep on: one that follows the system's,
+    /// or in a test's rounds one already held and pinned, since the root reads it as it starts.
+    pub clock: be_wasm_host::Clock,
     /// The network it grants.
     pub net: Arc<dyn be_wasm_host::capabilities::Net>,
     /// The platform's published interfaces it grants an app whose manifest names them.
@@ -143,10 +146,10 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
     };
     // The root's own sleeps and monotonic clock follow the host's frame clock, as the timers it
     // grants its instances do: one clock for all of them.
-    let clock = be_wasm_host::Clock::default();
-    let module = staged_app(app, &manifest.entry_point)?.load(&host.with_clock(clock.clone()))?;
+    let host = host.with_clock(start.clock.clone());
+    let module = staged_app(app, &manifest.entry_point)?.load(&host)?;
     let mut root =
-        be_wasm_root_host::Root::start(module, Box::new(staged_app), start.display, clock)?
+        be_wasm_root_host::Root::start(module, Box::new(staged_app), start.display, start.clock)?
             .with_fonts(root_fonts())
             .with_fallbacks(root_fallbacks);
     if let Some(stack_start) = start.stack_start {

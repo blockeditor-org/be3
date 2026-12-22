@@ -82,7 +82,7 @@ fn heard(run: be_sim::Run, schedule: be_sim::Schedule) -> Heard {
 
 /// An app stepped in a test's rounds on a real device (lavapipe) awaits what the gpu does off
 /// its thread, an async pipeline and, across its steps, a buffer map, as an app drawing a frame
-/// does: paced (be-wasm-host's `App::pace`, the gpu's `Gpu::pace`), each lands at the poll after
+/// does: paced (the gpu's `Gpu::pace`), each lands at the poll after
 /// it was asked for, never later, so no step finds one pending, whatever the gpu's own threads
 /// do. Three such guests on one device give the same reports, the same frames read back and the
 /// same trace one at a time and in parallel, and under seeds, which hold their reports rounds

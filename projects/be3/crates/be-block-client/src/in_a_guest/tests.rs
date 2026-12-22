@@ -38,9 +38,10 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
             name: "block client guest".to_owned(),
             memory_limit: 1 << 30,
             display: None,
+            clock: be_wasm_host::Clock::default(),
             grants: Grants {
                 net: Some(Arc::new(be_lib_net::Native::default())),
-                timers: Some(be_wasm_host::Clock::default()),
+                timers: true,
                 files: Some(directory),
                 ..Grants::default()
             },

@@ -174,12 +174,16 @@ fn start(
             shell.ask_push(ask);
         }
     }
+    let origin = be_wasm_host::Clock::origin();
+    let clock = be_wasm_host::Clock::default();
+    clock.hold(Some(origin));
+    clock.pin_wall(Some(seams.wall));
     shell.simulated(crate::root::Sim {
+        clock,
         net: seams.net,
         pacer: seams.pacer,
         advance: seams.advance,
     });
-    let origin = be_wasm_host::Clock::origin();
     beui::reactive::pin_wall_clock(Some((origin, seams.wall)));
     // As be-host's window does, before the window's setup (`root::run`).
     shell.start_before_window();

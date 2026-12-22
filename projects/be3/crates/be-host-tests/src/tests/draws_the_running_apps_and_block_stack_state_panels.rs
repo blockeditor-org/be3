@@ -26,10 +26,8 @@ fn draws_the_running_apps_and_block_stack_state_panels() {
     host.wait("Tab \"Block Stack State\" selected");
     host.wait("Peer: Running");
     host.run(&["settle"]);
-    // The dev workspace's local account, and so its organization, is made by the stack's
-    // instance with `Uuid::now_v7`, whose random bits a staged app draws from the system
-    // (be-wasm-host's `random_get`; only pure guests' randomness is seeded), so its ids differ
-    // from run to run: only the lines under them are painted.
+    // Only the lines under the ids of the dev workspace's local account and organization, which
+    // change with anything the stack's instance draws before it makes them.
     host.crop("62,170,756,165");
     host.snapshot("be_root_draws_the_block_stack_state_panel");
     host.close();

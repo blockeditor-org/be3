@@ -49,6 +49,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -77,6 +78,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -106,6 +108,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",
@@ -139,6 +142,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -167,6 +171,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -196,6 +201,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",
@@ -229,6 +235,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -257,6 +264,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -286,6 +294,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",
@@ -319,6 +328,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -347,6 +357,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -376,6 +387,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",
@@ -409,6 +421,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -437,6 +450,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -466,6 +480,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",
@@ -498,6 +513,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -525,6 +541,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -553,6 +570,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",
@@ -585,6 +603,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -612,6 +631,7 @@ write_package_value("rust.crate", {
                     "deps": [
                         "//projects/be3/crates/be-sdk-api:be-sdk-api",
                         "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                        "//projects/be3/crates/be-sim:be-sim",
                         "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                         "//projects/be3/crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                         "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
@@ -640,6 +660,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
+                "//projects/be3/crates/be-sim:be-sim",
                 "//projects/be3/crates/be-wasm-guest-echo:be-wasm-guest-echo",
                 "//projects/be3/crates/be-wasm-guest-webgpu:be-wasm-guest-webgpu",
                 "//third-party/rust:uuid-1.29.1",

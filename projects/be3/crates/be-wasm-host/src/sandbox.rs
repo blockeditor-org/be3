@@ -27,7 +27,7 @@ use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
 
 pub use crate::capabilities::Grants;
 use crate::{
-    App, Code, Host, Imports, PresentedTexture, Presenting, Stored,
+    App, Clock, Code, Host, Imports, PresentedTexture, Presenting, Stored,
     capabilities::{Capable, Granted},
     engine,
 };
@@ -183,6 +183,9 @@ pub struct Config {
     pub display: Option<crate::Display>,
     /// What it may do beside its frames (capabilities.rs): only a staged app may be granted any.
     pub grants: Grants,
+    /// Its host's clock, which a staged app's WASI clocks read (`Host::with_clock`), and which it
+    /// sleeps on if granted timers.
+    pub clock: Clock,
 }
 
 /// What an instance runs.
@@ -275,10 +278,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
-    let host = match &grants.timers {
-        Some(clock) => host.with_clock(clock.clone()),
-        None => host,
-    };
+    let clock = config.clock;
+    let host = host.with_clock(clock.clone());
     let granted = Granted::default();
     let interfaces = Arc::clone(&granted);
     let regrants = crate::capabilities::Regrants::default();
@@ -293,7 +294,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 }
                 Source::App(staged) | Source::Pure { staged, .. } => staged.load(host),
             };
-            guest.map(|guest| Capable::new(Presenting(guest), grants, interfaces, regranting))
+            let guest = Presenting(guest?);
+            Ok(Capable::new(guest, grants, clock, interfaces, regranting))
         },
         wake,
         Arc::clone(&waiting),

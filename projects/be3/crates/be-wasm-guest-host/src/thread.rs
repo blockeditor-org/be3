@@ -42,6 +42,12 @@ pub trait Pacer: Send + Sync {
     /// what the guest produced.
     fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate>;
 
+    /// What an app named `name` about to be loaded draws its randomness (WASI's `random_get`)
+    /// from in place of the system's, so a run draws the same every time: another for each it is
+    /// asked for, in the order its spawners load them. With no pacer an app draws the system's,
+    /// and only tests have one, so nothing drawn from a seed is ever a key a person holds.
+    fn seed(&self, name: &str) -> [u8; 32];
+
     /// A guest named `guest` stepped on the calling thread rather than joined (be-wasm-root-host's
     /// root) sent frames of these many bytes by method (`sent_inline`), which a pacer that
     /// counts what guests send counts with theirs.

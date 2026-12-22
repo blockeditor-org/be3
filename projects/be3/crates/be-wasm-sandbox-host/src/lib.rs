@@ -159,9 +159,9 @@ pub struct Server {
     display: bool,
     /// What the guest may grant the instances it spawns: nothing unless the host says.
     capabilities: Capabilities,
-    /// The clock the instances it grants timers sleep on (`hold_clock`): none for a granted
-    /// sandbox's, which grants nothing.
-    clock: Option<Clock>,
+    /// The clock the instances it grants timers sleep on (`hold_clock`), and natively the one
+    /// every staged app it spawns reads.
+    clock: Clock,
     /// Whether what those instances send waits for the guest's next pass (`pass_starts`).
     holding: bool,
 }
@@ -224,16 +224,17 @@ impl Server {
             #[cfg(target_arch = "wasm32")]
             display: false,
             capabilities: Capabilities::default(),
-            clock: Some(Clock::default()),
+            clock: Clock::default(),
             holding: false,
         }
     }
 
-    /// Has the instances it grants timers sleep on and read `clock`, which its spawner shares
-    /// (the root guest's own, `be_wasm_root_host::Root::start`), rather than one of its own.
+    /// Has the staged apps it spawns read `clock`, and those it grants timers sleep on it, which
+    /// its spawner shares (the root guest's own, `be_wasm_root_host::Root::start`), rather than
+    /// one of its own.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn with_clock(mut self, clock: Clock) -> Self {
-        self.clock = Some(clock);
+        self.clock = clock;
         self
     }
 
@@ -263,7 +264,6 @@ impl Server {
                 type_modules,
                 ..Capabilities::default()
             },
-            clock: None,
             ..Self::new(
                 wake,
                 Box::new(move |app, module| {
@@ -285,46 +285,36 @@ impl Server {
         self.capabilities = capabilities;
     }
 
-    /// Holds the clock the instances it grants timers sleep on and read as their monotonic one at
-    /// `at`, the host's frame clock while it is stopped (drive's `clock stop`), so their sleeps
-    /// fire only as the host moves it; `None`, while the host's clock runs, lets it follow the
-    /// monotonic clock. On the web each instance's worker follows it as it hears of it.
+    /// Holds the clock the instances it spawns read as their monotonic one (on the web, those it
+    /// grants timers) and sleep on at `at`, the host's frame clock while it is stopped (drive's
+    /// `clock stop`), so their sleeps fire only as the host moves it; `None`, while the host's
+    /// clock runs, lets it follow the monotonic clock. On the web each instance's worker follows it
+    /// as it hears of it.
     pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
-        let Some(clock) = &mut self.clock else {
-            return;
-        };
         #[cfg(not(target_arch = "wasm32"))]
-        clock.hold(at);
+        self.clock.hold(at);
         #[cfg(target_arch = "wasm32")]
-        if clock.hold(at) {
+        if self.clock.hold(at) {
             for served in self.instances.values() {
                 if let Ok(instance) = &served.instance {
-                    instance.hold_clock(clock);
+                    instance.hold_clock(&self.clock);
                 }
             }
         }
     }
 
-    /// The clock the instances it grants timers sleep on, which only a granted sandbox's server,
-    /// granting nothing, lacks.
-    fn timers(&self) -> Result<&Clock, String> {
-        self.clock.as_ref().ok_or_else(|| GRANTS_NOTHING.to_owned())
-    }
-
-    /// Has the wall clock of the instances it grants timers follow `wall`, the host's wall
-    /// clock while a test pins it, else the system's (`be_wasm_host::Clock::pin_wall`).
+    /// Has the wall clock of the instances it spawns follow `wall`, the host's wall clock while a
+    /// test pins it, else the system's (`be_wasm_host::Clock::pin_wall`).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
-        if let Some(clock) = &self.clock {
-            clock.pin_wall(wall);
-        }
+        self.clock.pin_wall(wall);
     }
 
     /// When each sleep of the instances it granted timers falls due on its clock, soonest first:
     /// while the host holds it, those only the host moving it fires.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
-        self.clock.as_ref().map_or_else(Vec::new, Clock::pending)
+        self.clock.pending()
     }
 
     /// When each sleep of the instances that serve the guest between its passes
@@ -332,9 +322,6 @@ impl Server {
     /// next to do on the clock.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn pending_sleeps_between_passes(&self) -> Vec<std::time::Instant> {
-        let Some(clock) = &self.clock else {
-            return Vec::new();
-        };
         let mut apps: Vec<&str> = self
             .instances
             .values()
@@ -345,7 +332,7 @@ impl Server {
         apps.dedup();
         let mut due: Vec<_> = apps
             .into_iter()
-            .flat_map(|app| clock.pending_of(app))
+            .flat_map(|app| self.clock.pending_of(app))
             .collect();
         due.sort_unstable();
         due
@@ -714,21 +701,14 @@ impl Server {
                 }
                 #[cfg(target_arch = "wasm32")]
                 api::Grant::Audio => grants.audio = true,
-                // Natively a staged app's sleeps are counted as its own (`pending_sleeps_between_passes`).
                 #[cfg(not(target_arch = "wasm32"))]
-                api::Grant::Timers => {
-                    let clock = self.timers()?;
-                    grants.timers = Some(match app {
-                        Some(app) => clock.owned_by(app),
-                        None => clock.clone(),
-                    });
-                }
+                api::Grant::Timers => grants.timers = true,
                 #[cfg(target_arch = "wasm32")]
-                api::Grant::Timers => grants.timers = Some(self.timers()?.clone()),
+                api::Grant::Timers => grants.timers = Some(self.clock.clone()),
                 #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Sandbox(which) => grants.interfaces.push((
                     "sandbox".to_owned(),
-                    granted_interface(self.spawnable(which, app)?),
+                    granted_interface(self.spawnable(which, app)?, self.clock.clone()),
                 )),
                 // Served in the instance's worker, which is handed the staged modules it may spawn
                 // (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
@@ -824,7 +804,10 @@ impl Server {
             (api::Grant::Audio, false) => Regrant::Audio(None),
             (api::Grant::Sandbox(which), true) => Regrant::Interface(
                 "sandbox".to_owned(),
-                Some(granted_interface(self.spawnable(*which, app.as_deref())?)),
+                Some(granted_interface(
+                    self.spawnable(*which, app.as_deref())?,
+                    self.clock.clone(),
+                )),
             ),
             (api::Grant::Extension(extension), true) => {
                 app.ok_or("only a staged app's module is granted an extension")?;
@@ -1022,6 +1005,12 @@ impl Server {
                 #[cfg(not(target_arch = "wasm32"))]
                 let extensions = held_extensions(&config.grants);
                 let grants = self.grants(config.grants, app.as_deref(), resource.op());
+                // A staged app's sleeps are counted as its own (`pending_sleeps_between_passes`).
+                #[cfg(not(target_arch = "wasm32"))]
+                let clock = match &app {
+                    Some(app) => self.clock.owned_by(app),
+                    None => self.clock.clone(),
+                };
                 let instance = source.and_then(|source| {
                     let grants = grants?;
                     sandbox::spawn(
@@ -1034,6 +1023,8 @@ impl Server {
                             #[cfg(target_arch = "wasm32")]
                             display: self.display,
                             grants,
+                            #[cfg(not(target_arch = "wasm32"))]
+                            clock,
                         },
                         Arc::clone(&self.wake),
                     )
@@ -1354,12 +1345,17 @@ fn held_extensions(grants: &[api::Grant]) -> std::collections::BTreeSet<String> 
 
 /// The sandbox an instance is granted (`grant.sandbox`), spawning the modules it compiles and the
 /// staged ones `spawnable` holds (`Server::granted`), answered at the instance's own end as its
-/// capabilities are: on its thread natively, in its worker on the web (be-wasm-capabilities-shim).
-pub fn granted_interface(spawnable: Spawnable) -> be_wasm_capabilities_host::MakeInterface {
+/// capabilities are: on its thread natively, where what it spawns reads `clock` as it does, in
+/// its worker on the web (be-wasm-capabilities-shim).
+pub fn granted_interface(
+    spawnable: Spawnable,
+    #[cfg(not(target_arch = "wasm32"))] clock: Clock,
+) -> be_wasm_capabilities_host::MakeInterface {
     Arc::new(move |wake| {
-        Box::new(Granted {
-            server: Server::granted(wake, spawnable.clone()),
-        }) as Box<dyn be_wasm_capabilities_host::Interface>
+        let server = Server::granted(wake, spawnable.clone());
+        #[cfg(not(target_arch = "wasm32"))]
+        let server = server.with_clock(clock.clone());
+        Box::new(Granted { server }) as Box<dyn be_wasm_capabilities_host::Interface>
     })
 }
 
