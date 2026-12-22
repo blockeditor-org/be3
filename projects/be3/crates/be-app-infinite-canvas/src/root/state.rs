@@ -19,7 +19,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::beui::{Pos2, Rect, Thumbhash, Vec2, pos2};
+use be_sdk_beui::beui::{PointerId, Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{Arrival, BlockFilter, ChildState, Editor, InteractionMode, ResizeMode};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -91,6 +91,13 @@ pub(crate) fn common_value<T: Copy + PartialEq>(
         true => CommonValue::Uniform(first),
         false => CommonValue::Mixed,
     }
+}
+
+/// Where the pointer is over the canvas, and which pointer it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pointing {
+    pub(crate) at: CanvasPoint,
+    pub(crate) by: PointerId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -594,7 +601,7 @@ pub(crate) struct CanvasState {
     cells: Stored<CanvasCells>,
     editor: Editor,
     preview: bool,
-    pub(crate) pointer: Signal<Option<CanvasPoint>>,
+    pub(crate) pointer: Signal<Option<Pointing>>,
     caret: Signal<Option<CanvasCaret>>,
     pub(crate) entities: Entities,
     /// The tool the person chose, None until they do and once one is put down that was chosen
@@ -1816,8 +1823,8 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn note_pointer(&self, at: Option<CanvasPoint>) {
-        self.pointer.set(at);
+    pub(crate) fn note_pointer(&self, at: CanvasPoint, by: PointerId) {
+        self.pointer.set(Some(Pointing { at, by }));
     }
 
     pub(crate) fn hold_pointer(&self, down: bool) {
@@ -2644,6 +2651,7 @@ impl CanvasState {
         let context = self.take_context_position();
         self.pointer
             .get_untracked()
+            .map(|pointer| pointer.at)
             .or(context)
             .unwrap_or_else(|| self.viewport_center())
     }
@@ -3698,7 +3706,7 @@ impl CanvasState {
             // Peers are shown nothing of a text box not written yet.
             let drafted = self.entities.drafted().get_untracked();
             CanvasCursor {
-                pointer: self.pointer.get_untracked(),
+                pointer: self.pointer.get_untracked().map(|pointer| pointer.at),
                 selection: self
                     .selection
                     .get_untracked()
