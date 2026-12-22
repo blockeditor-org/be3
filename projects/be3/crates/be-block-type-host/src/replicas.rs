@@ -2050,6 +2050,13 @@ impl<H: Host> Replicas<H> {
         self.replica_of(block).is_some_and(|(_, open)| open.closing)
     }
 
+    /// Whether `block` has a replica or is opening one. The connection is in a block's session
+    /// once, whichever join took it there, so one answered for a replica that went leaves the
+    /// session only where no other needs it.
+    fn held_open(&self, block: Uuid) -> bool {
+        self.blocks.contains_key(&block) || self.opening.contains_key(&block)
+    }
+
     /// Whether a replica of `block` is about to leave its session, or leaving it.
     pub fn is_leaving(&self, block: Uuid) -> bool {
         self.left_blocks.contains_key(&block) || self.leaving.contains(&block)
@@ -3459,7 +3466,7 @@ impl<H: Host> Replicas<H> {
         arrivals: u64,
     ) {
         let Some(open) = self.open.get_mut(&replica) else {
-            if joined.is_ok() && !self.blocks.contains_key(&block) {
+            if joined.is_ok() && !self.held_open(block) {
                 self.leaving.push(block);
             }
             return;
@@ -6402,7 +6409,7 @@ impl<H: Host> Replicas<H> {
         joined: Rejoined,
     ) {
         let Some(open) = self.open.get_mut(&replica) else {
-            if joined.is_ok() && rejoin == self.rejoins && !self.blocks.contains_key(&block) {
+            if joined.is_ok() && rejoin == self.rejoins && !self.held_open(block) {
                 self.leaving.push(block);
             }
             return;
