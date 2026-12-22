@@ -1245,7 +1245,7 @@ pub mod types {
         /// Whether the editor pans and zooms its own world (its manifest's
         /// `pan-and-zoom` capability): placed with an intrinsic size, the
         /// root tells it the part of its world it shows
-        /// (`screen-request.view-frame`, with the screens it asks for)
+        /// (`editor-shown.view-frame`, with the screens it asks for)
         /// rather than laying it out at that size and drawing it at its
         /// place's zoom.
         pub pan_and_zoom: bool,
@@ -1504,7 +1504,6 @@ pub mod stack {
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
     use be_wasm_host_types::ShownNotices;
-    use be_wasm_host_types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
     use be_wasm_ops::ids::OrganizationId;
@@ -1750,15 +1749,16 @@ pub mod stack {
         /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): what a dialog picked
         /// (`picked`) and how it asked to be closed (`close-dialog`), which its
         /// placer's status says; the commit its placer sent it
-        /// (`commit-child`); what it copied (`copy`), for the clipboard; and a
-        /// failure it reports to the person (`report-failure`). The root acts
-        /// on the rest itself, and the stack drops any other.
+        /// (`commit-child`); an artifact's settings its dialog accepts
+        /// (`apply-settings`), to store and make it again with; what it copied
+        /// (`copy`), for the clipboard; and a failure it reports to the person
+        /// (`report-failure`). The root acts on the rest itself, and the stack
+        /// drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
         /// What the editor `editor`, opened in the root's `instance`, says of
         /// itself now (be-sdk-api's `EditorState`, by be-wasm-ops' `wire::Schema`),
         /// each time it differs: its placer's status of it says it, and the
-        /// stack works out from it where the focus is and which editors show
-        /// within one that presents.
+        /// stack works out from it where the focus is.
         async fn report_editor(instance: u64, editor: u64, state: Vec<u8>);
         /// What the editors it serves asked to close, and the apps that broke the app
         /// protocol (`EditorAsks`), once it differs from the generation `seen`: at once
@@ -1772,26 +1772,15 @@ pub mod stack {
         /// the manifest of the app shown in it says), until the next call for
         /// that view; a child left out it no longer reports.
         async fn show_children(instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
-        /// Tells the editor `editor`, opened in the root's `instance`, what the
-        /// root saw that the app protocol says as an `editor-event` (be-sdk-api's
-        /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
-        /// updates): the keyboard went into a child it placed (`child-focused`),
-        /// a child asked for its details (`child-details`), a
-        /// block is dragged over one of its views (`drag`), its placer asked it
-        /// to close (`dismiss`), or the person ended the full screen it asked
-        /// for (`stop-presenting`). The stack sends it as
-        /// be-host sends its own editors those, and drops any other.
-        async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
+        /// The id by which the editor `to` knows the block the editor `from` knows as `block`,
+        /// each an app's `instance` of the root's and the editor opened in it: a block dragged
+        /// from one to the other, whose ids differ where either is within a checkout.
+        async fn known_as(block: BlockId, from: (u64, u64), to: (u64, u64)) -> BlockId;
         /// Asks an editor the stack opened in an app the root spawned to show one of the host
         /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
         /// encoding), as be-host asks its shell when its menu opens one: the root asks the
         /// editor showing its session's block. The stack drops a panel it cannot read.
         async fn show_panel(instance: u64, editor: u64, panel: Vec<u8>);
-        /// Tells the editor `editor`, opened in the root's `instance`, the size
-        /// it is laid out at as a child placed with an intrinsic size
-        /// (`child-placement.intrinsic`), which the root draws at its place's
-        /// zoom: the app protocol's `editor-context.size`. The root calls it once the size changed.
-        async fn assign_size(instance: u64, editor: u64, size: ViewSize);
         /// Hands the editor `editor`, opened in the root's `instance`, the dock
         /// updates the root's docks made for it (projects/be3/guides/apps/children.md, Docks
         /// across apps), in order: the app protocol's `list<dock-update>`

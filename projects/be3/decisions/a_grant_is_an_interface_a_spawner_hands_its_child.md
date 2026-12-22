@@ -114,23 +114,27 @@ answered as before it.
 
 ## The editor as a grant
 
-Its content is built. Its surface, a region narrowed (below), and handing on an interface the
-spawner holds itself rather than one another instance serves are not:
-projects/be3/plans/host_as_platform_adapter.md, step 43.
-
-An editor is a grant. When the block stack's instance opens an editor in an app, the root grants
-the app an `editor`: one resource per editor, the handle every per-editor call is made under
-(projects/be3/plans/a_smaller_app_protocol.md, step 1). It says which editor a call is for, and
-carries two interfaces, each served by whoever has what it gives:
+An editor is a grant. When the block stack's instance opens an editor in an app, the root makes
+the app an `editor`: one resource per editor, which names the grant its content is served by. It
+has two parts, each served by whoever has what it gives:
 
 - **Its content** (block calls, host services, the published interfaces the stack serves), served
   by the block stack's instance, which opened the editor and holds every per-app rule
   (projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md). It is
   delegated: the host routes its frames between the app's channel and the instance's, and the root
   relays none.
-- **Its surface** (its screens, its frames and presents, the input that falls in it), served by
-  the root, which composites. A headless editor (an artifact's exporter, a hosted block's
-  component) is an editor granted no surface, not a mode the protocol names.
+- **Its surface** (its screens, the input that falls in them, how it is shown), served by the root,
+  which composites, on the app's own connection. A headless editor (an artifact's exporter, a
+  hosted block's component) is an editor the root gives no screens, not a mode the protocol names:
+  the root knows which editors it shows, and refuses `denied` what one it shows nowhere tells its
+  shell.
+- **An app has one frame loop, not one per editor.** Its screens each name their editor. An app
+  draws all its editors in one pass and presents them at once, so two editors of it (a deck and its
+  slide's preview) show one edit in the same frame. A surface for each editor would take a draw
+  and a present for each, in passes that show different moments, to tell apart what the screens
+  tell apart already.
+- **Nothing orders its content against its surface**, since they come from two servers. What needs
+  both comes in one message: the answer that accepts an artifact's settings carries them.
 
 Closing the editor revokes its grant: everything made under it ends with `denied`, which is the
 protocol's one way to close an editor. An app that shows a child block's editor asks the root to
@@ -141,7 +145,7 @@ Both interfaces follow from the one sandbox every guest gets, with no rule that 
 the root or the stack:
 
 - **An interface a sibling serves.** Any spawner may hand one instance it spawned an interface
-  another instance it spawned serves, or one it holds itself. The spawner holds what its children
+  another instance it spawned serves. The spawner holds what its children
   serve it, so it still grants only what it holds, and revoking works as for any delegated grant.
   The root does this with the stack's instance; an app may with two of its own.
   - It is `be3:sandbox`'s `Grant::Sibling`, given and taken back while both run. The spawner names
@@ -157,7 +161,8 @@ the root or the stack:
     still arrives first: the spawner tells the one that serves it how many messages that is, as
     nothing on the web orders what crosses between the two against what their spawner says.
   - What crosses and waits for either end is not bounded, as all plugins are trusted for now.
-- **A surface is held, narrowed and handed on.** An app that spawns an instance which draws grants
+- **A surface is held, narrowed and handed on.** Decided but not built, with handing on any other
+  interface the spawner holds itself: projects/be3/plans/deferred/surfaces_handed_on.md. An app that spawns an instance which draws grants
   it a surface within its own: a region of the app's view, which the app places as it places a
   child block's editor. The root serves the narrower surface directly, as any delegated grant is
   served, so it paces the child, routes it the input that falls in the region, and names its

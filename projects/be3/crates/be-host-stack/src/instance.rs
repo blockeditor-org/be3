@@ -12,9 +12,10 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::DisplayChange;
-use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
+use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices};
 use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
+use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
     EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
@@ -90,9 +91,9 @@ pub trait Editors {
         children: Vec<ShownChild>,
         shell: Option<Shell>,
     );
-    fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>);
+    /// The id by which the editor `to` knows the block the editor `from` knows as `block`.
+    fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> BlockId;
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
-    fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
     /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
     /// session's editor being the one showing `showing` (the `shell`, once its editor is
@@ -1351,12 +1352,9 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> LocalFuture<()> {
-        self.0
-            .editors
-            .borrow_mut()
-            .tell_editor(instance, editor, event);
-        Box::pin(async {})
+    fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> LocalFuture<BlockId> {
+        let known = self.0.editors.borrow().known_as(block, from, to);
+        Box::pin(async move { known })
     }
 
     fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> LocalFuture<()> {
@@ -1364,14 +1362,6 @@ impl stack::Guest for Stack {
             .editors
             .borrow_mut()
             .show_panel(instance, editor, panel);
-        Box::pin(async {})
-    }
-
-    fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> LocalFuture<()> {
-        self.0
-            .editors
-            .borrow_mut()
-            .assign_size(instance, editor, size);
         Box::pin(async {})
     }
 

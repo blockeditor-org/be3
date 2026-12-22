@@ -98,7 +98,10 @@ fn request(instance: EditorInstanceId, view_frame: Option<ViewFrame>) -> ScreenR
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame,
+        shown: be_sdk_api::EditorShown {
+            view_frame,
+            ..be_sdk_api::EditorShown::default()
+        },
     }
 }
 
@@ -121,7 +124,7 @@ fn open(app: &mut HeadlessApp, instance: EditorInstanceId, drawn: &Rc<Cell<u32>>
 }
 
 /// A camera's move asks again for the same screens with another view
-/// (`screen-request.view-frame`): only the editor whose view moved is drawn again, none keeps
+/// (`editor-shown.view-frame`): only the editor whose view moved is drawn again, none keeps
 /// the last view, and an editor opened again is handed its view anew.
 #[test]
 fn a_moved_view_draws_only_its_editor_again() {

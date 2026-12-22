@@ -1,7 +1,8 @@
 use super::*;
+use be_sdk_api::blocks::ChannelEvent;
 use be_sdk_api::ops::guest::{Executor, spawn, with_parent};
 use be_sdk_api::shell::guest::{self as shell, EditorEventsWatch};
-use be_sdk_api::{ChildId, EditorInstanceId, SearchLocation};
+use be_sdk_api::{EditorInstanceId, SearchLocation};
 use be_wasm_sandbox_api::held::guest::Held;
 use std::cell::RefCell;
 use std::rc::Rc;

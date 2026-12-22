@@ -83,7 +83,7 @@ fn frame(session: &mut EditorSession, content: Option<Rect>, top_bar: TopBar) {
             docked: false,
             anchor_space: None,
             fit: false,
-            view_frame: None,
+            shown: be_sdk_api::EditorShown::default(),
         }],
     );
 }
@@ -123,7 +123,7 @@ fn dock_screen(shown: View, screen: u64, docked: bool) -> (ScreenPlacement, Scre
         docked: docked && shown.is_main(),
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     };
     (placement, request)
 }

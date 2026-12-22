@@ -341,14 +341,27 @@ pub mod types {
         /// content, lists its screen at that size and reports it as the view's
         /// `view-size`.
         pub fit: bool,
-        /// For an editor that pans and zooms through its host's camera, the
-        /// part of its world it shows and at what scale, which it lays its
-        /// views out against: on its views' requests, so the view and the
-        /// frame content it is drawn in come in one call. Every request of
-        /// one editor carries the same; of two that differ the first wins.
-        /// `none` where the host keeps no camera of it, and after a view,
-        /// `none` keeps the last one.
+        /// How its editor is shown. Every request of one editor carries the
+        /// same; of two that differ the first wins.
+        pub shown: EditorShown,
+    }
+
+    /// How the host shows an editor, whichever of its views it shows.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorShown {
+        /// Of an editor that pans and zooms through its host's camera, the part
+        /// of its world it shows and at what scale, which it lays its views out
+        /// against: on its views' requests, so the view and the frame content
+        /// it is drawn in come in one call. `none` where the host keeps no
+        /// camera of it, and after a view, `none` keeps the last one.
         pub view_frame: Option<ViewFrame>,
+        /// Whether it is presented full screen, itself or within an editor that
+        /// is.
+        pub presenting: bool,
+        /// Placed with a size of its own, the size it is laid out at, once the
+        /// person or its placer sized it.
+        pub size: Option<be_lib_geometry::Vec2>,
     }
 
     /// Maps a view's logical points to the host window's (host
@@ -865,7 +878,7 @@ pub mod types {
         /// canvas, a bar, a translucent window).
         pub backdrop: Option<Color>,
         /// The view the editor was handed when it laid this frame out
-        /// (`screen-request.view-frame`), for a view showing its content:
+        /// (`editor-shown.view-frame`), for a view showing its content:
         /// a placer whose host keeps its camera elsewhere (a root) maps the
         /// children it places that follow its view
         /// (`child-placement.follows-view`) from it to the view it hands the
@@ -1090,7 +1103,7 @@ pub mod types {
         /// Where its focus is.
         pub focus: Option<Focus>,
         /// Shown as a dialog, whether it answers a dismissal itself
-        /// (`editor-event.dismiss`) by asking to close with `close-dialog`.
+        /// (`surface-event.dismiss`) by asking to close with `close-dialog`.
         /// Until it says so, the host answers a `dismiss-child` for it at once,
         /// with `dismissed`.
         pub handles_dismiss: bool,
@@ -1098,7 +1111,7 @@ pub mod types {
         /// placed it frames, rather than a menu that draws its own surface.
         pub card: bool,
         /// Whether it asks to be shown full screen; false once the person ended
-        /// it (`editor-event.stop-presenting`). An editor that then asks anew
+        /// it (`surface-event.stop-presenting`). An editor that then asks anew
         /// before it said so sends both, in order: the host shows it full screen
         /// again only once it heard the end.
         pub presents: bool,
@@ -1107,9 +1120,6 @@ pub mod types {
         /// Why the artifact it makes could not be made again as its source last
         /// changed; none once it was.
         pub artifact_failure: Option<String>,
-        /// The artifact's settings as the person changed them here, none while
-        /// they are as saved (`editor-context.artifact`).
-        pub artifact_draft: Option<Vec<u8>>,
     }
 
     /// The state of one editor (`layout-commit.editors`).
@@ -1158,18 +1168,12 @@ pub mod types {
     pub struct EditorContext {
         /// Whether the person may edit what it shows.
         pub editable: bool,
-        /// Whether it is presented full screen, itself or within an editor that
-        /// is.
-        pub presenting: bool,
         /// Whether it shows its user's presence to others.
         pub presence: bool,
         /// Where the focus of the host is.
         pub focus: Option<Focus>,
         /// Whether this device hosts its block, and keeps hosting it.
         pub hosting: HostingHere,
-        /// Placed with a size of its own, the size it is laid out at, once the
-        /// person or its placer sized it.
-        pub size: Option<be_lib_geometry::Vec2>,
         /// Opened on an artifact, its settings as saved; empty for any other.
         pub artifact: Vec<u8>,
     }
@@ -3218,6 +3222,9 @@ pub mod shell_types {
         ChangeView(ViewChange),
         /// The editor, shown as a dialog, asks to be closed.
         CloseDialog(DialogAnswer),
+        /// The editor, shown as an artifact's settings, asks to be closed
+        /// accepted, with the settings to store on the artifact.
+        ApplySettings(Vec<u8>),
         /// The user asked to dismiss a child the editor shows as a dialog: pressed
         /// Escape or back, or outside it. The host passes it to the child, whose
         /// answer arrives as its `child-status.answer`, and answers at once for a child
@@ -3261,10 +3268,11 @@ pub mod shell_types {
         pub dialog: ShellDialog,
     }
 
-    /// Something that happened around an editor.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    /// Something the person did with an editor where the host shows it
+    /// (`app.surface-event`).
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
-    pub enum EditorEvent {
+    pub enum SurfaceEvent {
         /// The user asked for the details of a child the editor placed, from
         /// the child's bar.
         ChildDetails(crate::ChildId),
@@ -3280,6 +3288,12 @@ pub mod shell_types {
         /// The user ended the full screen the editor asked for: pressed Escape
         /// or back. The editor asks for it no longer (`editor-state.presents`).
         StopPresenting,
+    }
+
+    /// Something that happened to what an editor edits.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum EditorEvent {
         /// Shows one of the dialogs the instance that draws the window draws.
         ShowDialog(DialogRequest),
         /// The block the editor shows was opened at a place in it: the editor
@@ -4076,6 +4090,7 @@ pub mod host {
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
     pub use super::accessibility::ActionRequest;
+    pub use super::shell_types::SurfaceEvent;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
 
@@ -4109,6 +4124,8 @@ pub mod app {
         /// The host follows it with a `draw`, so the app need not call
         /// `frame-needed` for it.
         async fn node_action(screen: crate::ScreenId, request: ActionRequest);
+        /// Tells an editor the host shows what the person did with it there.
+        async fn surface_event(instance: crate::EditorInstanceId, event: SurfaceEvent);
         /// The screens the host shows, replacing the ones it showed before.
         async fn screens(screens: Vec<ScreenRequest>);
         /// Numbers the screens and views sent since the last configure; the frame
@@ -5950,13 +5967,13 @@ pub use shell_types::{
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
-    ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorState, Failure, Focus,
-    FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform, HostView,
-    InputBatch, Insets, LayoutCommit, MenuAsk, Occluder, OpenArtifact, OpenBlock, OpenCreation,
-    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
-    ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat,
-    SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
-    ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
+    ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
+    Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
+    HostView, InputBatch, Insets, LayoutCommit, MenuAsk, Occluder, OpenArtifact, OpenBlock,
+    OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
+    PressClaim, ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
+    SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor,
+    ViewEdge, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{
     BlockFilter, BlockLocation, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,

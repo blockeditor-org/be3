@@ -8,7 +8,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
 use be_sdk_manifest::AppManifest;
-use be_wasm_host_types::ViewSize;
+use be_wasm_ops::ids::BlockId;
 use be_wasm_sandbox_api::served::guest::Served;
 use be_wasm_stack_api::{
     BrokenApp, EditorApp, OpenedEditor, PlacedAfter, Shown, ShownBlock, ShownChild,
@@ -357,20 +357,13 @@ impl StackEditors {
             .map(|(key, _)| *key)
     }
 
-    /// Works out again, from what its editors say of themselves and how they are placed, what
-    /// those say of the rest: each editor that shows within one that presents is presented, and
-    /// the focus is where the shell says, on into the child it places showing that block that
+    /// Works out again, from what its editors say of themselves and how they are placed, where
+    /// the focus is: where the shell says, on into the child it places showing that block that
     /// says a block of its own, the innermost such.
-    fn follow_states(&mut self) {
+    fn follow_focus(&mut self) {
         let (served, placed) = (&self.served, &self.placed);
         let said =
             |(instance, editor): (u64, u64)| served.get(&instance)?.said(EditorInstanceId(editor));
-        let presents = |key| said(key).is_some_and(|said| said.presents);
-        let presented: Vec<((u64, u64), bool)> = self
-            .opened
-            .keys()
-            .map(|key| (*key, placed.around(*key).any(presents)))
-            .collect();
         let shell = self.opened.keys().copied().find(|(instance, editor)| {
             served
                 .get(instance)
@@ -391,11 +384,6 @@ impl StackEditors {
             focus = inner.map(|(_, says)| says).or(focus);
         }
         *self.shared.focus.borrow_mut() = focus;
-        for ((instance, editor), presented) in presented {
-            if let Some(app) = self.served.get_mut(&instance) {
-                app.set_presented(EditorInstanceId(editor), presented);
-            }
-        }
     }
 
     /// Starts and stops the host components of the blocks this device hosts now, which the
@@ -763,7 +751,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                     _ => None,
                 };
                 // What it runs, which its host answers as it opens (a picker's picks, an
-                // Export dialog's request) and a commit applies (an artifact's settings).
+                // Export dialog's request) or is asked to store (an artifact's settings).
                 self.shared.dialogs.borrow_mut().insert(opened, dialog);
                 match artifact {
                     Some((exporter, data)) => {
@@ -795,27 +783,28 @@ impl be_host_stack::instance::Editors for StackEditors {
             ShellMessage::CommitChild(commit) => Some(commit.clone()),
             _ => None,
         });
+        // An artifact's settings its dialog accepts, which it is stored with from now on.
+        let applied = messages.iter().find_map(|message| match message {
+            ShellMessage::ApplySettings(settings) => Some(settings.clone()),
+            _ => None,
+        });
+        // One already closed accepts nothing more.
+        let applied = applied.filter(|_| app.answer(editor).is_none());
         app.shell_told(editor, messages);
         self.told = true;
         // The commit of a creation its placer sent, which makes its block.
         if let Some(creation) = self.creations.get_mut(&key)
-            && let Some(commit) = &commit
+            && let Some(commit) = commit
         {
-            creation.commit = Some(commit.clone());
+            creation.commit = Some(commit);
         }
-        // Accepted artifact settings its placer committed, which the stack applies.
         let artifact = match self.shared.dialogs.borrow().get(&editor) {
             Some(Dialog::ArtifactSettings(block, ..)) => Some(block.id),
             _ => None,
         };
-        if commit.is_some()
-            && let Some(artifact) = artifact
-            && let Some(draft) = app
-                .said(editor)
-                .and_then(|said| said.artifact_draft.clone())
-        {
+        if let (Some(artifact), Some(settings)) = (artifact, applied) {
             self.artifacts
-                .store_settings::<crate::instance_host::ArtifactCx<'static>>(artifact, draft);
+                .store_settings::<crate::instance_host::ArtifactCx<'static>>(artifact, settings);
         }
     }
 
@@ -828,15 +817,12 @@ impl be_host_stack::instance::Editors for StackEditors {
             return;
         };
         let id = EditorInstanceId(editor);
-        let said = |app: &ServedApp<InstanceHost>| {
-            app.said(id).map(|said| (said.presents, said.focus.clone()))
-        };
-        let before = said(app);
+        let focused = |app: &ServedApp<InstanceHost>| app.said(id).map(|said| said.focus.clone());
+        let before = focused(app);
         app.report(id, state);
         self.told = true;
-        // What the rest are told of it goes by these alone.
-        if said(app) != before {
-            self.follow_states();
+        if focused(app) != before {
+            self.follow_focus();
         }
     }
 
@@ -849,7 +835,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) {
         let shown = self.placed.show((instance, editor, view), children);
-        self.follow_states();
+        self.follow_focus();
         self.word_children(vec![shown], shell);
     }
 
@@ -979,15 +965,14 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.hosts.keep(block, false);
     }
 
-    fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>) {
-        let Some(app) = self.served.get_mut(&instance) else {
-            return;
-        };
-        // A root that encodes what no editor can read has nothing to tell it.
-        if let Some(event) = be_sdk_api::ops::decode::<be_sdk_api::shell_types::EditorEvent>(&event)
-        {
-            app.tell(EditorInstanceId(editor), event);
+    fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> BlockId {
+        let mut known = block;
+        for ((instance, editor), inward) in [(from, true), (to, false)] {
+            if let Some(app) = self.served.get(&instance) {
+                app.translate(EditorInstanceId(editor), &mut known, inward);
+            }
         }
+        known
     }
 
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>) {
@@ -997,15 +982,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         // A root that encodes what no editor can read asks for nothing.
         if let Some(panel) = be_sdk_api::ops::decode::<be_sdk_api::HostPanel>(&panel) {
             app.show_panel(EditorInstanceId(editor), panel);
-        }
-    }
-
-    fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize) {
-        if let Some(app) = self.served.get_mut(&instance) {
-            app.resized(
-                EditorInstanceId(editor),
-                be_lib_geometry::vec2(size.width, size.height),
-            );
         }
     }
 
@@ -1232,7 +1208,7 @@ impl StackEditors {
             }
         }
         self.placed.forget(|placed| *placed == key);
-        self.follow_states();
+        self.follow_focus();
     }
 }
 

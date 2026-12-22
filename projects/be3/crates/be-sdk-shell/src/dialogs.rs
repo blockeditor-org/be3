@@ -8,8 +8,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockParent, ChildId, ChildMode, ChildState, DialogAnswer,
-    ExportRequest, LinkAdmits, ShareLink, Subregion, SubregionContent,
+    AccessLevel, AccessListing, ChildId, ChildMode, ChildState, ExportRequest, LinkAdmits,
+    ShareLink, Subregion, SubregionContent,
 };
 use uuid::Uuid;
 
@@ -136,17 +136,8 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
         if let Some(size) = state.said.intrinsic {
             height.set(size.y.max(1.0));
         }
-        match state.answer {
-            Some(DialogAnswer::Accepted) => {
-                if let Some(child) = state.child {
-                    workspace
-                        .host()
-                        .commit_child(child, BlockParent::Root, None);
-                }
-                workspace.close_dialog();
-            }
-            Some(DialogAnswer::Dismissed) => workspace.close_dialog(),
-            None => {}
+        if state.answer.is_some() {
+            workspace.close_dialog();
         }
     });
     let dismiss = move || match child.get_untracked() {

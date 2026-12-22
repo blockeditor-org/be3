@@ -730,7 +730,7 @@ pub struct EditorHost {
     offers_share: OffersShare,
     page_origin: Rc<RefCell<String>>,
     module: Rc<RefCell<std::rc::Weak<crate::module::ModuleState>>>,
-    settings_draft: Rc<RefCell<Option<crate::SettingsDraft>>>,
+    saved_settings: Rc<RefCell<Vec<u8>>>,
     pub(crate) docks: Rc<RefCell<crate::docks::Docks>>,
 }
 
@@ -2524,25 +2524,19 @@ impl EditorHost {
         self.module().is_some_and(|module| module.handles())
     }
 
-    pub fn settings_draft(&self) -> Option<crate::SettingsDraft> {
-        self.settings_draft.borrow().clone()
+    /// The settings stored on the artifact the editor was opened on, empty for any other.
+    pub fn saved_settings(&self) -> Vec<u8> {
+        self.saved_settings.borrow().clone()
     }
 
-    pub fn set_settings_draft(&self, draft: Vec<u8>) {
-        if let Some(open) = self.settings_draft.borrow_mut().as_mut() {
-            open.draft = draft;
-        }
+    pub(crate) fn set_saved_settings(&self, saved: Vec<u8>) {
+        *self.saved_settings.borrow_mut() = saved;
     }
 
-    pub(crate) fn open_settings_draft(&self, draft: Option<crate::SettingsDraft>) {
-        *self.settings_draft.borrow_mut() = draft;
-    }
-
-    pub(crate) fn close_settings_draft(&self) -> Option<Vec<u8>> {
-        self.settings_draft
-            .borrow_mut()
-            .take()
-            .map(|settings| settings.draft)
+    /// Asks to close the artifact's settings the editor shows, storing `settings` on the artifact.
+    pub fn apply_settings(&self, settings: Vec<u8>) {
+        self.tell(ShellMessage::ApplySettings(settings));
+        self.changed();
     }
 
     pub fn leave_frame(&self) {

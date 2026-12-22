@@ -8,7 +8,7 @@ fn an_editor_that_reads_on_still_answers_what_it_was_asked() {
     editing.happens(EditorEvent::CommitCreation);
     assert!(editing.asks().is_empty());
     assert!(editing.asks().is_empty(), "it reads on");
-    editing.happens(EditorEvent::Dismiss);
+    editing.happens(reveal("meanwhile"));
     assert!(editing.answers().is_empty());
     assert_eq!(
         editing.creates(Ok([9; 16])),

@@ -2,7 +2,6 @@
 //! (`InstanceState`'s state, pick, artifact and published interfaces), and the answers
 //! an instance gives the host.
 
-use be_lib_geometry::Vec2;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::{OpError, Outcome};
 use be_sdk_api::shell_types::DialogRequest;
@@ -313,26 +312,6 @@ impl Serving {
                     .push(call.refuse(OpError::Unsupported));
                 false
             }
-        }
-    }
-
-    /// The size `instance` is laid out at, which it hears at the next pass.
-    pub fn resized(&mut self, instance: EditorInstanceId, size: Vec2) {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return;
-        };
-        let held = entry.state.size;
-        if held
-            .is_none_or(|held| (held.x - size.x).abs() >= 0.01 || (held.y - size.y).abs() >= 0.01)
-        {
-            entry.state.size = Some(size);
-        }
-    }
-
-    /// Whether `instance` shows within an editor that presents, which it hears at the next pass.
-    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) {
-        if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.presented = presented;
         }
     }
 }

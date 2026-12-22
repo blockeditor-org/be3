@@ -14,7 +14,8 @@ use std::{
 };
 
 use be_lib_ui_types::ThemeKind;
-use be_wasm_host_types::{DisplayChange, InStep, ShownNotices, ViewSize};
+use be_wasm_host_types::{DisplayChange, InStep, ShownNotices};
+use be_wasm_ops::ids::BlockId;
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
@@ -969,16 +970,13 @@ impl Stack {
         self.ask(|connection| stack::show_children(connection, instance, editor, view, children))
     }
 
-    pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {
-        self.ask(|connection| stack::tell_editor(connection, instance, editor, event))
+    /// The id by which the editor `to` knows the block the editor `from` knows as `block`.
+    pub fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> Answer<BlockId> {
+        self.ask(|connection| stack::known_as(connection, block, from, to))
     }
 
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::show_panel(connection, instance, editor, panel))
-    }
-
-    pub fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> Answer<()> {
-        self.ask(|connection| stack::assign_size(connection, instance, editor, size))
     }
 
     pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
