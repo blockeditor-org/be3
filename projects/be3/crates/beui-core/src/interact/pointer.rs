@@ -1137,7 +1137,10 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 && !session.dragged
                 && !cancelled
                 && doc.focused_node() == focused
-                && focused == session.pressed_focus
+                // The focus stays where it moved since the press began, which presses what it
+                // landed on if that is where it is: a view handed the keyboard by a tap focuses
+                // its field before the finger lifts.
+                && (focused == session.pressed_focus || focused == session.focus)
             {
                 doc.press_focus(session.focus);
             }
