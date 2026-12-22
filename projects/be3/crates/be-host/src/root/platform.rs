@@ -69,9 +69,11 @@ impl Shown {
         self.need(revert.map(|at| at.saturating_sub(host_now)));
     }
 
-    /// Whether input waits: the session is locked, and the root routes input over the layers it
-    /// drew last, which hold no lock screen yet.
-    pub(super) fn holds_input(&self, core: &Platform) -> bool {
+    /// Whether the root's last frame is held back, and input with it: the session is locked, and
+    /// the frame drew no lock screen, whether it came before a lock request or a resume, or asked
+    /// for the lock itself. The window then shows nothing new and has no tree of the root's, and
+    /// the root would route input over the layers it drew last.
+    pub(super) fn holds_back(&self, core: &Platform) -> bool {
         locked(core) && !self.lock_drawn
     }
 
