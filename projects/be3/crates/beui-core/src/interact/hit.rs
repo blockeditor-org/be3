@@ -283,9 +283,7 @@ fn claiming(
     if claims(doc, rects, id, pos, held) {
         return Some(id);
     }
-    doc.arena
-        .get(id)
-        .pointer_children()
+    doc.children_as_drawn(id)
         .into_iter()
         .rev()
         .filter(|child| rects.contains_key(child))
@@ -365,7 +363,7 @@ fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
         return Walk::Nothing;
     }
     let mut declined = false;
-    for child in doc.arena.get(id).pointer_children().into_iter().rev() {
+    for child in doc.children_as_drawn(id).into_iter().rev() {
         if !rects.contains_key(&child) {
             continue;
         }
