@@ -624,9 +624,10 @@ impl<S: ObjectStore> Vault<S> {
         let mut added = Vec::new();
         self.walk_manifest(manifest, 0..u64::MAX, |part, _| {
             let hash = part.hash();
-            if !self.store.has(hash)? || !marked.insert(hash) {
+            if marked.contains(&hash) || !self.store.has(hash)? {
                 return Ok(false);
             }
+            marked.insert(hash);
             added.push(hash);
             Ok(true)
         })?;
