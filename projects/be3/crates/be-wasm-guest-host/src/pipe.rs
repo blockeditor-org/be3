@@ -319,7 +319,7 @@ mod web {
         taken: u32,
         /// Whether it is done with the pipe.
         ended: bool,
-        /// The methods of the awaited calls open on it.
+        /// The methods of the awaited calls open on it, which its holder's worker says.
         awaited: Vec<MethodId>,
     }
 
@@ -403,7 +403,7 @@ mod web {
 
     /// What this worker's instance has to say of its ends that changed since, for its spawner to
     /// hear (`heard`) with the step that changed it: for each its number, its counts, whether it
-    /// ended, and the methods awaited.
+    /// ended, and the methods it awaits if it is the holder's.
     pub fn crossed() -> Array {
         CHANGED
             .take()
@@ -414,7 +414,8 @@ mod web {
                 let awaited: Array = known
                     .open
                     .borrow()
-                    .awaited()
+                    .iter()
+                    .flat_map(OpenOps::awaited)
                     .map(|(_, open)| JsValue::from(open.method))
                     .collect();
                 [
@@ -464,7 +465,8 @@ mod web {
     pub(super) struct Known {
         end: u32,
         said: RefCell<Said>,
-        open: RefCell<OpenOps>,
+        /// The calls open on it, at the holder's end.
+        open: RefCell<Option<OpenOps>>,
         /// Whether it is among `CHANGED`.
         queued: std::cell::Cell<bool>,
     }
@@ -486,8 +488,7 @@ mod web {
 
         /// Notes a message either way.
         fn passed(&self, passed: &Passed) {
-            if let Passed::Frames(frames) = passed {
-                let mut open = self.open.borrow_mut();
+            if let (Passed::Frames(frames), Some(open)) = (passed, &mut *self.open.borrow_mut()) {
                 for frame in frames {
                     let _ = open.relayed(frame);
                 }
@@ -509,13 +510,14 @@ mod web {
     }
 
     impl End {
-        /// The end of a pipe this worker was handed (`pipe`).
-        pub fn over(Handed { port, end }: Handed) -> Self {
+        /// The end of a pipe this worker was handed (`pipe`), whose instance `holds` what the other
+        /// serves, or serves it.
+        pub fn over(Handed { port, end }: Handed, holds: bool) -> Self {
             let mailbox = Arc::<Mailbox>::default();
             let known = Rc::new(Known {
                 end,
                 said: RefCell::default(),
-                open: RefCell::new(OpenOps::new(MethodNames::installed())),
+                open: RefCell::new(holds.then(|| OpenOps::new(MethodNames::installed()))),
                 queued: std::cell::Cell::new(false),
             });
             let heard = Closure::<dyn FnMut(MessageEvent)>::new({
