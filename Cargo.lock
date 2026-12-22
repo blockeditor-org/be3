@@ -24,8 +24,6 @@ version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3b7f7f85a7e5f68090000ed7622545829afd484d210358702ae4cb97dd0c320"
 dependencies = [
- "enumn",
- "serde",
  "uuid",
 ]
 
@@ -1472,7 +1470,6 @@ dependencies = [
  "be-lib-parts",
  "be-wasm-schema",
  "libc",
- "serde",
  "uuid",
 ]
 
@@ -2143,7 +2140,6 @@ name = "be-lib-geometry"
 version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
- "serde",
 ]
 
 [[package]]
@@ -2209,7 +2205,6 @@ name = "be-lib-parts"
 version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
- "serde",
  "sha2 0.10.9",
  "uuid",
 ]
@@ -2333,7 +2328,6 @@ name = "be-lib-ui-keys"
 version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
- "serde",
 ]
 
 [[package]]
@@ -2341,7 +2335,6 @@ name = "be-lib-ui-preferences"
 version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
- "serde",
 ]
 
 [[package]]
@@ -2353,7 +2346,6 @@ dependencies = [
  "be-lib-ui-preferences",
  "be-wasm-ops",
  "be-wasm-schema",
- "serde",
  "uuid",
 ]
 
@@ -2600,7 +2592,6 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
  "be-wasm-schema",
- "serde",
 ]
 
 [[package]]
@@ -3900,7 +3891,6 @@ dependencies = [
  "be-wasm-interface",
  "be-wasm-schema",
  "futures-core",
- "serde",
 ]
 
 [[package]]
@@ -6386,17 +6376,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "enumn"
-version = "0.1.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f9ed6b3789237c8a0c1c505af1c7eb2c560df6186f01b098c3a1064ea532f38"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.117",
-]
-
-[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7580,7 +7559,6 @@ dependencies = [
  "imbl-sized-chunks",
  "rand_core 0.9.5",
  "rand_xoshiro",
- "serde",
  "version_check",
 ]
 

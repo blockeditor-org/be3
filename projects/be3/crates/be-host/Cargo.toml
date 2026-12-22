@@ -63,7 +63,7 @@ serde_json.workspace = true
 # Only the synchronisation primitives are shared with the browser build; the
 # new block stack's worker gets its executor and its timer from be/ instead.
 tokio = { workspace = true, features = ["sync"] }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 beui-host-window = { path = "../beui-host-window" }

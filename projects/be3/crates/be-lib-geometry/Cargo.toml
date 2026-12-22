@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
-serde = { workspace = true, features = ["derive"] }
 
 [lints]
 workspace = true

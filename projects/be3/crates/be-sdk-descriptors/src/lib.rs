@@ -52,21 +52,7 @@ pub enum ResizeMode {
     Vertical,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Schema,
-    ::serde::Serialize,
-    ::serde::Deserialize,
-)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct ChildOperations {
     pub add: bool,
@@ -77,20 +63,7 @@ pub struct ChildOperations {
 }
 
 /// What pressing a block in a container does.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Schema,
-    ::serde::Serialize,
-    ::serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Press {
     #[default]
@@ -98,7 +71,7 @@ pub enum Press {
     Zoom,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BlockTypeDescriptor {
     pub block_type: BlockTypeId,
@@ -112,20 +85,7 @@ pub struct BlockTypeDescriptor {
 
 /// Where a picker lists a template: among every block, among the ones
 /// offered first, or as a template to start from.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Schema,
-    ::serde::Serialize,
-    ::serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum TemplateCategory {
     #[default]
@@ -134,19 +94,7 @@ pub enum TemplateCategory {
     Template,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Schema,
-    ::serde::Serialize,
-    ::serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Edits {
     Type(BlockTypeId),

@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::{Deserialize, Serialize};
 
 pub use crate::types::{
     ImeArea, TabEnd, WindowEdge, WindowLevel, WindowPlacement, WindowReport, WindowRequest,
@@ -29,21 +28,7 @@ impl ImeArea {
     }
 }
 
-#[derive(
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    Debug,
-    Default,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
-#[serde(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct WindowId(u64);
 
@@ -73,8 +58,7 @@ impl WindowId {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize, be_wasm_schema::Schema)]
-#[serde(transparent)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct HostPlacement(pub String);
 

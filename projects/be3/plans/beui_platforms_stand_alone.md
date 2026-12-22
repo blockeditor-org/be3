@@ -15,7 +15,7 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 
 **Already neutral:**
 
-- **The event vocabulary.** `be-lib-ui-types` and `be-lib-ui-keys` (serde only, generated from WIT,
+- **The event vocabulary.** `be-lib-ui-types` and `be-lib-ui-keys` (be-wasm-schema types,
   shared with the app protocol) hold:
   - `Input`, `Key`, `KeyPress`, `Modifiers`;
   - pointer buttons, touch phases, pens, touchpad gestures, the back gesture, scroll deltas;
@@ -63,7 +63,7 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 - **`be-lib-window-system`**, the API crate (made; it holds the data types so far). Its name says what it is (a window system's
   contract, as SDL or GLFW offer one) without naming beui, and is not confusable with
   `be-sdk-beui-platform-api` (the app SDK's beui platform) or with `be-lib-ui-types` (the
-  serde vocabulary it re-exports or absorbs). It holds:
+  vocabulary it re-exports or absorbs). It holds:
   - the event, request and report vocabulary;
   - an `App` trait the platform calls:
     - every event, with its window, its own timestamp, physical coordinates and the scale, and

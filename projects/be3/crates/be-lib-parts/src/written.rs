@@ -6,9 +6,7 @@ use crate::{Part, PartRef};
 
 /// One part of a written form, in pre-order: a part of its next this-many bytes, a node, or a
 /// saved part kept as it is, whose bytes the form leaves out (`be_block::Loads::FirstPart`).
-#[derive(
-    Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum WrittenPart {
     Bytes(u32),
@@ -18,9 +16,7 @@ pub enum WrittenPart {
 
 /// A node holding the next this-many parts, and the blocks it references
 /// itself (not its parts').
-#[derive(
-    Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct WrittenNode {
     pub parts: u32,
@@ -99,16 +95,7 @@ fn take_part<'a>(
 /// (`blocks.create-block`, `blocks.write-content`): the bytes of its new parts and its shape
 /// (`written_shape`). A part it reuses (a dropped file the host stored, say) travels by its ref
 /// alone; an empty shape saves the bytes as one part.
-#[derive(
-    Clone,
-    Debug,
-    Default,
-    Eq,
-    PartialEq,
-    be_wasm_schema::Schema,
-    serde::Serialize,
-    serde::Deserialize,
-)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct WrittenContent {
     pub bytes: Vec<u8>,
