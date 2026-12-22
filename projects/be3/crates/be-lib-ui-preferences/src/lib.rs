@@ -52,20 +52,7 @@ pub mod types {
         pub natural_scroll: Option<bool>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ThemeKind {
         #[default]
@@ -75,20 +62,7 @@ pub mod types {
         EPaper,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Motion {
         #[default]
@@ -96,20 +70,7 @@ pub mod types {
         Instant,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CanvasTouch {
         #[default]
@@ -117,20 +78,7 @@ pub mod types {
         Off,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Preferences {
         pub theme: ThemeKind,

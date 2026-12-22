@@ -1406,12 +1406,6 @@ downloads = {
         "size_bytes": 8573,
         "version": "0.7.12",
     },
-    "enumn-0.1.14": {
-        "name": "enumn",
-        "sha256": "2f9ed6b3789237c8a0c1c505af1c7eb2c560df6186f01b098c3a1064ea532f38",
-        "size_bytes": 8449,
-        "version": "0.1.14",
-    },
     "equivalent-1.0.2": {
         "name": "equivalent",
         "sha256": "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f",

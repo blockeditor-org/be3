@@ -7,9 +7,8 @@ license.workspace = true
 
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
-serde = { workspace = true, features = ["derive"] }
 sha2.workspace = true
-uuid = { workspace = true, features = ["default", "serde"] }
+uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

@@ -1,6 +1,5 @@
 use std::ops::{Add, AddAssign, Div, Mul, MulAssign, Neg, Sub, SubAssign};
 
-use serde::{Deserialize, Serialize};
 
 mod pieces;
 mod region;
@@ -12,9 +11,7 @@ pub use region::Region;
 /// to pixels moves an edge.
 pub const SLACK: f32 = 0.5;
 
-#[derive(
-    Clone, Copy, PartialEq, Default, Debug, Serialize, Deserialize, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, PartialEq, Default, Debug, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Vec2 {
     pub x: f32,
@@ -131,9 +128,7 @@ impl MulAssign<f32> for Vec2 {
     }
 }
 
-#[derive(
-    Clone, Copy, PartialEq, Default, Debug, Serialize, Deserialize, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, PartialEq, Default, Debug, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Pos2 {
     pub x: f32,
@@ -191,7 +186,7 @@ impl Sub for Pos2 {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, PartialEq, Debug, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Rect {
     pub min: Pos2,

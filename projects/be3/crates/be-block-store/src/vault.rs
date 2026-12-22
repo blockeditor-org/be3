@@ -1,6 +1,5 @@
 use be_block_keys::aead;
 use be_wasm_schema::{Decode, Encode};
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -28,7 +27,7 @@ const GROUP_MINIMUM: usize = 4;
 const GROUP_AVERAGE: u16 = 64;
 const GROUP_MAXIMUM: usize = 256;
 
-#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct ContentKey([u8; 32]);
 
 impl ContentKey {

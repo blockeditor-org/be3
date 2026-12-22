@@ -11,8 +11,6 @@
     PartialEq,
     PartialOrd,
     be_wasm_schema::Schema,
-    serde::Serialize,
-    serde::Deserialize,
 )]
 #[schema(unfrozen, closed)]
 pub enum AccessLevel {
