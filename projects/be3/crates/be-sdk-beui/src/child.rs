@@ -589,7 +589,13 @@ impl MenuMirror {
                     );
                     let host = self.editor.host();
                     let (of, picked) = (of.clone(), id.clone());
-                    let mut action = Action::new(id.clone(), label, move || {
+                    // A child's menu shows in the frame of the view placing it, which may offer an
+                    // action of the same name (both have File details).
+                    let named = match &of {
+                        ActionOf::Child(child) => format!("child {}/{id}", child.0),
+                        ActionOf::DockTab(_) => id.clone(),
+                    };
+                    let mut action = Action::new(named, label, move || {
                         host.run_action_of(of.clone(), picked.clone())
                     })
                     .glyph(*glyph)
