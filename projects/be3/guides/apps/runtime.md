@@ -191,9 +191,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   imports anything else but its transport is refused. The rewrite runs there too,
   synchronously, in one pass over the bytes. Each instance of it is a worker its
   spawner's thread posts the compiled `WebAssembly.Module` to (`Code::Compiled`),
-  with the pages of a memory capped at the instance's `memory_limit`, which the
-  worker makes and instantiates it with. A shipped module's memory is its own, so the
-  worker stops the instance once a step leaves it past its limit (`guest.js`'s `checkMemory`).
+  with the limits of its memory. A worker makes the memory a module imports, that one's or a
+  linked app's, capped at the instance's `memory_limit` (`guest.js`'s `capped`). A shipped pure
+  guest defines its own, so the worker stops it once a step leaves it past its limit
+  (`checkMemory`, projects/be3/decisions/a_guest_spawns_modules_it_holds.md).
 - **The root guest.** `projects/be3/crates/be-wasm-root-host`'s `Root` runs a root guest
   (projects/be3/plans/host_as_platform_adapter.md, The root guest) on the calling thread,
   stepping a `be_wasm_host::App` inline rather than on a thread of its own.

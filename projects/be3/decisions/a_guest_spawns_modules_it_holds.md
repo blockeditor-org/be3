@@ -33,6 +33,11 @@ module's, and a module from bytes may be granted what any other is.
   all in the list, so all share one compile of a library. One from bytes that needs a name outside
   it links too, against a compile of its own with that name kept. The web, which never trimmed,
   still does not.
+- **An instance's memory limit is the engine's to hold**, natively and on the web: the host makes
+  the memory a module imports, whose maximum is the limit, so growing past it fails in the guest.
+  One gap: on the web a shipped pure guest (a type module) defines its memory, so its worker checks
+  it as each step ends and stops one past its limit. Such a guest can hold more, up to wasm32's
+  4 GiB, for the rest of the step that grew it.
 
 ## Why
 
@@ -58,6 +63,14 @@ workspace (December 2026):
   tens of megabytes) would be copied into a guest's memory and out again, on the web on the page's
   thread, and `WebAssembly.compile` of bytes gets no code cache, so a second visit would compile
   everything again.
+- **Holding a shipped pure guest to its memory limit within a step on the web.** Nothing in the
+  browser lowers the maximum of a memory a module defines, or tells of its growth. Rewriting the
+  module to import it, as one from bytes is, gives up `compileStreaming` and the compiled code the
+  browser keeps with it, on every start of every type module. Checking the memory in each host call
+  misses the loop that calls none, which is the one that matters. Linking pure guests to import
+  their memory would do, for a parser of the module's import section in every guest's worker, as
+  JavaScript does not say how large a memory a module asks for: not worth it for a guest we ship
+  and trust, which is stopped a step later anyway.
 - **Handing a guest the libraries it links**, compiled as modules are: nobody ships a library of
   their own yet, and each guest would hold and pass on hashes the module already names.
 - **Trimming libraries in the build**: the bytes would no longer hash to the name every module
