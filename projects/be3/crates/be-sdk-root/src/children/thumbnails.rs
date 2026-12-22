@@ -204,7 +204,11 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
             return wake();
         }
         let image = next_image(placer);
-        let answer = crate::stack::reached(|stack| stack.thumbnail(placer, block, image)).await;
+        // A host that draws nothing has no picture to keep, nor to offer.
+        let answer = match with.surface.render {
+            true => crate::stack::reached(|stack| stack.thumbnail(placer, block, image)).await,
+            false => Ok(ThumbnailAnswer::Live),
+        };
         // The host offered a kept one as it answered: the placer holds it until no child of it
         // names it (`pictures`).
         if let Ok(ThumbnailAnswer::Kept(kept)) = &answer {

@@ -18,7 +18,7 @@ pub(super) fn png_of(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
 /// are no PNG, or a picture more than a picture passes along a side (`MAX_PICTURE_SIDE`): a thumbnail is anyone's
 /// who may edit its block to write, so its size is read from its header before anything is
 /// decoded or allocated for it.
-pub(super) fn pixels_of(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+pub(in crate::root) fn pixels_of(png: &[u8]) -> Option<be_wasm_sandbox_host::Pixels> {
     let side = be_wasm_sandbox_host::MAX_PICTURE_SIDE;
     let mut reader = image::ImageReader::with_format(Cursor::new(png), image::ImageFormat::Png);
     let mut limits = image::Limits::default();

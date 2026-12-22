@@ -23,9 +23,10 @@
 //                               sends it; it throws what the host says when it fails, and
 //                               `paint FILE …` answers the painting's bytes, writing no file
 //   await close()              closes its page, and waits until the server saw its connection end
-//   await openPage(query)      opens the host on a new page of the context (after the test
+//   await openPage(query, shows)   opens the host on a new page of the context (after the test
 //                               closed `page`, say), with `query` before `automation` in its
-//                               address, and waits for its workspace
+//                               address, and waits until it shows `shows`: its workspace's file
+//                               tree if not given
 //   await deliverPush(data)    has the context's service worker take a push whose payload is
 //                               data (bytes or text), as a push service would deliver it, and
 //                               resolves once the worker has handled it, with a tab or without
@@ -383,21 +384,22 @@ try {
             return bytes === undefined ? text : Uint8Array.from(bytes);
         };
         // The host takes its window's size from a resize, as web-dev's `drive size` gives it.
-        const ready = async () => {
+        // It is ready once it shows `shows`.
+        const ready = async (shows = 'TreeItem "My files"') => {
             await opened.page.setViewportSize({ ...VIEWPORT, width: VIEWPORT.width - 1 });
             await opened.page.setViewportSize(VIEWPORT);
             await opened.page.waitForFunction(() => globalThis.blockStarted !== undefined, null, {
                 timeout: TIMEOUT * 1000,
             });
             await opened.drive("settle");
-            await opened.drive("wait", 'TreeItem "My files"');
+            await opened.drive("wait", shows);
             await opened.drive("settle");
         };
-        opened.openPage = async (query) => {
+        opened.openPage = async (query, shows) => {
             opened.page = await context.newPage();
             watch(opened.page);
             await opened.page.goto(`${origin}/?${query ? `${query}&` : ""}automation`);
-            await ready();
+            await ready(shows);
         };
         // Closes its page and waits until the server has seen the page's connection end (be-server
         // logs it, naming the account): only then is the account no longer connected, for whom a

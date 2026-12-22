@@ -113,8 +113,10 @@ asks the host to offer a copy of that surface under the id
 (`preview-picture.offered`), keeps naming the picture offered before while a
 new one is offered, so a re-presented preview never shows as waiting, and
 withdraws each picture no child names (`host.withdraw-picture`). The host only
-copies the pixels between instances on the GPU (`Sandbox::offer_surface`, be-host's
-`serve_thumbnails`). be-host-blocks' `child_status` words `ChildPreview::Image`
+copies the pixels between instances on the GPU (`Sandbox::offer_surface`): natively in one
+device; on the web, where each app has a worker and a device of its own, as an `ImageBitmap`
+its worker makes of the surface and the placer's uploads (be-wasm-gpu-shim's `take_picture`
+and `import_image`). What is kept leaves the GPU once, as `Sandbox::read_surface` reads it back. be-host-blocks' `child_status` words `ChildPreview::Image`
 from `offered`, which be-sdk-beui draws. The root's paintings
 put the preview's own painting where the placer drew the image
 (`Children::pictures`, `with_pictures` in be-root). A present lists the screens

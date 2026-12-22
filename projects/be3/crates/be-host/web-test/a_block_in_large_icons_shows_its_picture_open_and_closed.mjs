@@ -1,0 +1,82 @@
+// A block shown as a tile in Large icons shows what its editor draws, which only that app's worker
+// has on its gpu (projects/be3/guides/blocks/host.md, "Thumbnails"): while it is open here a
+// picture of its preview view, handed from its worker to the files' worker, and once closed the
+// thumbnail read back of it once and kept, with no editor drawing it, on a page opened again too.
+
+const TILE = 'ListBoxOption "Canvas"';
+
+export default async function (test) {
+    const { drive } = test;
+    const press = async (target) => {
+        await drive("wait", target);
+        await drive("click", target);
+    };
+    const place = async (target) => {
+        const [x, y, width, height] = (await drive("find", target)).match(/-?\d+(\.\d+)?/g).map(Number);
+        return { x, y, width, height };
+    };
+    // The page's pixels in `clip`, as a person sees them: rows of RGBA.
+    const pixels = async (clip) => {
+        await drive("settle");
+        const png = await test.page.screenshot({ clip, scale: "css" });
+        return test.page.evaluate(async (png) => {
+            const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
+            const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+            const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+            context.drawImage(bitmap, 0, 0);
+            const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+            const seen = [];
+            for (let at = 0; at < data.length; at += 4) seen.push([data[at], data[at + 1], data[at + 2]]);
+            return seen;
+        }, png.toString("base64"));
+    };
+
+    await press("#file-tree.new");
+    await press('MenuItem "New in My files…"');
+    await drive("wait", "#picker.more");
+    await press('MenuItem "Canvas"');
+    await drive("wait", 'TextInput "Name" value="Canvas"');
+    await press('TextInput "Name" value="Canvas"');
+    await drive("key", "Enter");
+    await drive("wait", "#infinite-canvas.canvas");
+    const stage = await place("#infinite-canvas.canvas");
+    const at = (x, y) => [Math.round(stage.x + stage.width * x), Math.round(stage.y + stage.height * y)];
+    await press("#infinite-canvas.dock.tool.Rectangle");
+    await drive("drag", at(0.2, 0.2).join(","), at(0.6, 0.6).join(","));
+    await drive("wait", "GenericContainer #infinite-canvas.entity.");
+
+    // The rectangle's outline, as dark as nothing else in the tile above its name.
+    const shown = async (when) => {
+        await drive("wait", TILE);
+        await test.until(async () => {
+            const { x, y, width } = await place(TILE);
+            const picture = await pixels({ x, y, width, height: 88 });
+            return picture.filter((pixel) => Math.max(...pixel) < 96).length > 50;
+        }, `the tile to show the rectangle ${when}`);
+    };
+    const noneRuns = (when) =>
+        test.until(async () => !(await drive("running")).includes("infinite-canvas"), `no canvas editor to run ${when}`);
+
+    const display = async (name) => {
+        await press("#file-tree.view");
+        await press(`#file-tree.display.${name}`);
+    };
+    await press('TreeItem "My files"');
+    await display("large-icons");
+    await shown("while it is open");
+
+    await press('Tab "Canvas"');
+    await press('Button "Close tab"');
+    await drive("wait", "not", "#infinite-canvas.canvas");
+    // A preview drawn live stays so while it is placed: placed again, it is a thumbnail's.
+    await display("tree");
+    await display("large-icons");
+    await shown("once it is closed");
+    await noneRuns("once it is closed");
+
+    await drive("synced");
+    await test.close();
+    await test.openPage("", TILE);
+    await shown("on a page opened again");
+    await noneRuns("on a page opened again");
+}

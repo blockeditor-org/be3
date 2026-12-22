@@ -1,91 +1,62 @@
 //! The pictures of the previews the root shows (projects/be3/guides/blocks/host.md, "Thumbnails"): the
 //! kept thumbnails the root read of the stack's instance, offered as PNG to the apps that draw
-//! them, the
-//! previews' pictures read back from their surfaces for the root to keep, and the pictures the
-//! root passes between its apps.
+//! them, and the previews' pictures read back from their surfaces for the root to keep. The
+//! pictures the root passes between its apps never leave the GPU, and the sandbox passes them
+//! itself (be-wasm-sandbox-host's `Server::offer_surface`).
 
 mod pictures;
 
-use be_wasm_root_host::Root;
+pub(super) use pictures::pixels_of;
+
+use be_wasm_host_types::PictureSize;
+use be_wasm_root_api::KeptPicture;
+use be_wasm_root_host::{Root, ThumbnailKeep};
+use be_wasm_sandbox_host::Pixels;
 
 /// Answers the root's thumbnail calls: `host.offer-png`, offering a kept thumbnail's picture to
-/// the placer's app, and `host.keep-picture` by
-/// reading the surface back and encoding it for the root to keep. And the
-/// pictures the root offers and withdraws (`host.offer-picture`, `host.withdraw-picture`): the
-/// root says which pictures each app holds, and the host copies their pixels.
+/// the placer's app, and `host.keep-picture`, encoding what was read back of the surface for the
+/// root to keep.
 pub(super) fn serve_thumbnails(root: &mut Root) {
-    use be_wasm_host_types::PictureSize;
-    use be_wasm_root_api::KeptPicture;
-    for offer in root.take_picture_offers() {
-        let offered = root
-            .offer_surface(offer.instance, offer.surface, offer.placer, offer.image)
-            .map(|[width, height]| PictureSize { width, height });
-        root.answer_picture_offer(offer.id, offered);
-    }
-    for (placer, image) in root.take_withdrawn_pictures() {
-        root.withdraw(placer, image);
-        super::painting::forget_pixels(image);
+    for (_, image) in root.take_withdrawn_pictures() {
+        super::painting::forget_picture(image);
     }
     // A block's kept thumbnail the root read, offered to its placer as it stands.
-    for offer_png in root.take_png_offers() {
-        let offered = pictures::pixels_of(&offer_png.png)
+    for asked in root.take_png_offers() {
+        let offered = pixels_of(&asked.png)
             .filter(|(rgba, width, height)| {
-                offer(
-                    root,
-                    offer_png.placer,
-                    offer_png.image,
-                    rgba,
-                    *width,
-                    *height,
-                )
+                root.offer_pixels(asked.placer, asked.image, rgba, *width, *height)
             })
             .map(|(_, width, height)| PictureSize { width, height });
-        root.answer_picture_offer(offer_png.id, offered);
+        if offered.is_some() {
+            super::painting::keep_picture(asked.image, asked.png);
+        }
+        root.answer_picture_offer(asked.id, offered);
     }
     // A picture to keep is offered to its placer at once.
-    for keep in root.take_thumbnail_keeps() {
-        let Some((rgba, width, height)) =
-            root.read_surface(keep.instance, keep.surface, keep.width, keep.height)
-        else {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be read".to_owned()),
-            );
-            continue;
-        };
-        // Encoded first: a picture offered and then not kept would be offered for nothing, and
-        // the root, told it was not kept, would never let go of it.
-        let Some(picture) = pictures::png_of(&rgba, width, height) else {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be encoded".to_owned()),
-            );
-            continue;
-        };
-        if !offer(root, keep.placer, keep.image, &rgba, width, height) {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be offered".to_owned()),
-            );
-            continue;
-        }
-        root.answer_keep(
-            keep.id,
-            Ok(KeptPicture {
-                width,
-                height,
-                picture,
-            }),
-        );
+    for (keep, read) in root.take_thumbnail_keeps() {
+        let picture = keep_picture(root, &keep, read);
+        root.answer_keep(keep.id, picture.map_err(str::to_owned));
     }
 }
 
-/// Offers the app `placer` a block's kept thumbnail, `rgba` of `width` by `height`, as `image`,
-/// keeping its pixels for the paintings that draw it. Answers whether it was offered.
-fn offer(root: &Root, placer: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-    if !root.offer_pixels(placer, image, rgba, width, height) {
-        return false;
+/// Offers the picture `read` back for `keep` to its placer: the PNG for the root to keep.
+fn keep_picture(
+    root: &Root,
+    keep: &ThumbnailKeep,
+    read: Option<Pixels>,
+) -> Result<KeptPicture, &'static str> {
+    let (rgba, width, height) = read.ok_or("the preview's picture could not be read")?;
+    // Encoded first: a picture offered and then not kept would be offered for nothing, and the
+    // root, told it was not kept, would never let go of it.
+    let picture = pictures::png_of(&rgba, width, height)
+        .ok_or("the preview's picture could not be encoded")?;
+    if !root.offer_pixels(keep.placer, keep.image, &rgba, width, height) {
+        return Err("the preview's picture could not be offered");
     }
-    super::painting::keep_pixels(image, rgba, width, height);
-    true
+    super::painting::keep_picture(keep.image, picture.clone());
+    Ok(KeptPicture {
+        width,
+        height,
+        picture,
+    })
 }
