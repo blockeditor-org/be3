@@ -10,8 +10,8 @@ use be_block_content::be_block_model::{
 use be_sdk::{EditorHost, LiveContent, Projected, Waker};
 use beui_text_editor_core::{
     ChangeLog, CursorPosition, Document, DocumentEdit, DocumentRead, Formats, Pos, SeqOp,
-    TextChange, TextIndentation, TextLanguage, TextRun, anchor_in, anchor_index_in, changed,
-    deleted_anchor_index_in, format_change, format_op, formats_in, runs_in,
+    TextChange, TextIndentation, TextLanguage, anchor_in, anchor_index_in, changed,
+    deleted_anchor_index_in, format_change, format_op, formats_in,
 };
 use uuid::Uuid;
 
@@ -430,10 +430,6 @@ macro_rules! read_from_state {
 
             fn deleted_anchor_index(&self, anchor: Pos) -> Option<usize> {
                 deleted_anchor_index_in(&self.state.rich.text, anchor)
-            }
-
-            fn runs(&self) -> Vec<TextRun> {
-                runs_in(&self.state.rich.text)
             }
 
             fn formats(&self) -> Option<Arc<Formats>> {

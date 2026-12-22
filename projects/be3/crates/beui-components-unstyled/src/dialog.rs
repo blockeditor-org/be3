@@ -498,6 +498,9 @@ fn dialog_presentation(
     }
 }
 
+/// The width a screen narrower than shows a dialog as a sheet.
+const SHEET_BELOW: f32 = 400.0;
+
 /// The floor of a dialog window's bound, before its card is measured.
 const OPENED_AT: Vec2 = Vec2::new(360.0, 200.0);
 
@@ -505,7 +508,6 @@ const OPENED_AT: Vec2 = Vec2::new(360.0, 200.0);
 pub fn Dialog(
     open: Prop<bool>,
     kind: DialogKind,
-    sheet_below: f32,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     /// Its layer's level, and where it is a window of its own, the window's: above Normal, it
@@ -526,7 +528,7 @@ pub fn Dialog(
     let viewport = use_viewport_size();
     let narrow_screen = create_memo(move || {
         let width = viewport.get().x;
-        width > 0.0 && width < sheet_below
+        width > 0.0 && width < SHEET_BELOW
     });
     let touched = create_signal(false);
     let opener = create_signal(None::<NodeId>);

@@ -10,13 +10,13 @@ Components are parts, or hand a handle to a face. Beside them unstyled still has
 
 - several named render slots on one component (`NumberInput`, `ColorInput`, `DateTimeField` and
   `DateTimePicker`);
-- 27 imperative `*Api` refs;
+- 26 imperative `*Api` refs;
 - `use_*` hooks (`use_drop_site`, `use_frame_anchor`, `use_overlay_presence`, `use_modal`,
   `use_layer`);
 - state built outside the view.
 
 What still takes a length needs it to say what a press means, or how far off is off: a slider's, a
-colour area's or a wheel's `thumb` and `ring_width`, a toast's `travel`, a dialog's `sheet_below`.
+colour area's or a wheel's `thumb` and `ring_width`.
 
 ## Done means
 

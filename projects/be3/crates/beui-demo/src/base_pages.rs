@@ -16,10 +16,9 @@ use beui::primitives::Span;
 use beui::primitives::Text;
 use beui::primitives::{Grid, List};
 use beui::reactive::Painter;
-use beui::styled::Glide;
-use beui::unstyled::FirstFit;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::Window;
+use beui::unstyled::{self, FirstFit};
 use beui::{
     Align, Align2, Corners, Dismiss, Extent, InsetSides, Justify, Outline, Placement, Track,
 };
@@ -1283,6 +1282,7 @@ fn GlidingPlanets() -> NodeId {
         order.update(change);
         moved.notify();
     };
+    unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <List @test_id="demo.layering.glide" spacing=12.0>
             <List direction=Direction::Horizontal spacing=8.0>
@@ -1301,9 +1301,9 @@ fn GlidingPlanets() -> NodeId {
             </List>
             <List direction=Direction::Horizontal spacing=8.0>
                 <ForEach value={order}>|planet: usize|
-                    <Glide on={moved}>
+                    <unstyled::Glide on={moved}>
                         <Tile label={PLANETS[planet].to_owned()} />
-                    </Glide>
+                    </unstyled::Glide>
                 </ForEach>
             </List>
         </List>

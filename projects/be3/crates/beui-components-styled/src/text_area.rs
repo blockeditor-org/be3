@@ -25,7 +25,6 @@ use beui_components_unstyled::{
 };
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
-use beui_view::types::Color;
 use beui_view::types::PickedFile;
 use beui_view::types::icons::ICON_COPY;
 use beui_view::types::{Align, Direction};
@@ -86,22 +85,16 @@ pub fn TextArea(
     #[prop(default = true)] line_numbers: Prop<bool>,
     #[prop(default = false)] scroll_past_end: bool,
     #[prop(default = true)] find: bool,
-    /// The colours of those who wrote it, to show who wrote what, run by run.
-    #[prop(default = None)]
-    authors: Prop<Option<Vec<(u64, Color)>>>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    marker: Option<RenderFn<TextMarker, NodeId>>,
     on_widget_press: Callback<usize, bool>,
     on_focus_change: Callback<bool>,
     on_content_size: Callback<Vec2>,
     on_image_paste: Callback<PickedFile>,
 ) -> NodeId {
-    let authors = create_memo(move || authors.get());
-    provide_context(TextInk::new(
-        create_memo(move || Some(color.get()).filter(|color| *color != TextColor::Default)),
-        create_memo(move || authors.get().unwrap_or_default()),
-    ));
+    provide_context(TextInk::new(create_memo(move || {
+        Some(color.get()).filter(|color| *color != TextColor::Default)
+    })));
     let surface = NodeRef::new();
     api.fill(TextAreaSurfaceApi(surface));
     let block = block.unwrap_or_else(blank_widget);
@@ -125,7 +118,7 @@ pub fn TextArea(
                             geometry={move || text_area_geometry(size.get(), padding.get())}
                             document={document_geometry()}
                             text={move |row: TextRow| view! {
-                                <DocumentText row marker />
+                                <DocumentText row />
                             }}
                             line={|line: TextLine| view! {
                                 <DocumentLine line />
@@ -144,7 +137,6 @@ pub fn TextArea(
                             remote_cursors
                             drop_caret
                             placeholder
-                            show_runs={move || authors.with(Option::is_some)}
                             scroll={|scroll: TextAreaScroll| view! {
                                 <DocumentScroll scroll />
                             }}

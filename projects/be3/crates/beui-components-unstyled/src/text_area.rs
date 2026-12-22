@@ -1092,7 +1092,7 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
                 cx.state.set_selecting(false);
                 return;
             }
-            Inline::Run(_) | Inline::Marker(_) | Inline::Quote => {}
+            Inline::Marker(_) | Inline::Quote => {}
         }
     }
     let Some(target) = cx.hit(pos) else {
@@ -1401,7 +1401,6 @@ pub fn TextArea(
     #[prop(default = false)] read_only: Prop<bool>,
     #[prop(default = true)] find: bool,
     #[prop(default = None)] prose: Prop<Option<Prose>>,
-    #[prop(default = false)] show_runs: Prop<bool>,
     /// The scroll its text moves in, else one that shows nothing of itself.
     scroll: Option<RenderFn<TextAreaScroll, NodeId>>,
     accessibility: Option<Prop<Node>>,
@@ -1483,10 +1482,6 @@ pub fn TextArea(
         false => size.get(),
     });
     let view_width = create_memo(move || view_size.get().x);
-    create_effect(move || {
-        let shown = show_runs.get();
-        untrack(|| state.set_show_runs(shown));
-    });
 
     let role = match single_line {
         true => Role::TextInput,
