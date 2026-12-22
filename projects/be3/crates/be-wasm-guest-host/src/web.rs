@@ -75,6 +75,8 @@ impl Pictures for Infallible {
 struct Inbox<P> {
     events: VecDeque<Event<P>>,
     woken: bool,
+    /// Whether the interfaces it was granted had work left as of its latest step.
+    busy: bool,
 }
 
 impl<P> Default for Inbox<P> {
@@ -82,6 +84,7 @@ impl<P> Default for Inbox<P> {
         Self {
             events: VecDeque::new(),
             woken: false,
+            busy: false,
         }
     }
 }
@@ -226,6 +229,11 @@ impl<P: Pictures> WebGuest<P> {
             .as_ref()
             .map(|files| files.nest(sandbox))
             .transpose()
+    }
+
+    /// Whether the interfaces the guest was granted had work left as of its latest step.
+    pub fn busy(&self) -> bool {
+        self.inbox.borrow().busy
     }
 
     pub fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> bool {
@@ -520,11 +528,15 @@ fn listen<P: Pictures>(
             ),
         };
         let woken = get(&data, "woken").is_truthy();
-        let quiet = event.quiet(woken);
+        let busy = get(&data, "busy").is_truthy();
         let mut held = inbox.borrow_mut();
+        // What its interfaces had left is done, which may settle it.
+        let settles = std::mem::replace(&mut held.busy, busy) && !busy;
+        let quiet = event.quiet(woken) && !settles;
         held.woken |= woken;
         held.events.push_back(event);
         drop(held);
+        crate::pipe::heard(&get(&data, "crossed"));
         if crate::wakes(quiet, &waiting) {
             wake();
         }

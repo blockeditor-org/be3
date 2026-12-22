@@ -1303,7 +1303,7 @@ impl Server {
     /// each saying who waits on whom, by its instance's name, and its method: work one owes the
     /// other. The instances named `held`, which a driver holds back, count as settled
     /// (`drive hold`), so theirs are left out. Those open between two instances
-    /// (`Grant::Sibling`) are among them, natively only, as `unsettled` counts what waits there.
+    /// (`Grant::Sibling`) are among them.
     pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
         let name = |op| {
             let served: Option<&Served> = self.instances.get(op);

@@ -4,6 +4,12 @@
 //! crate's guest run them (`command`) as an app they spawn and as an app's child, which the app
 //! spawns.
 
+use std::{
+    future::{Future, poll_fn},
+    pin::pin,
+    task::Poll,
+};
+
 use be_wasm_ops::OpError;
 use be_wasm_sandbox_api::sandbox::{
     Config, Grant, GrantName, Module, NamedModule, SandboxGrant, SiblingGrant,
@@ -91,6 +97,10 @@ pub(crate) async fn asked(words: &[u8]) -> Result<String, String> {
     }
     Ok(PASSED.to_owned())
 }
+
+/// How often two instances are asked whether one settled as a call crosses between them, which
+/// each time finds the two workers elsewhere in it.
+const SETTLES: u32 = 20;
 
 /// What the guest reports of a check that held.
 pub const PASSED: &str = "passed";
@@ -510,6 +520,19 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             )
             .await?;
             ran("nap shelf", "slept").await?;
+            // It settles once what it asked of the other is answered and its report sent.
+            for _ in 0..SETTLES {
+                tell(&holder, "cover shelf Emma").await?;
+                let mut reported = pin!(holder.next());
+                let mut settled = pin!(holder.settled());
+                let early = poll_fn(|cx| match reported.as_mut().poll(cx) {
+                    Poll::Ready(_) => Poll::Ready(false),
+                    Poll::Pending => settled.as_mut().poll(cx).map(|_| true),
+                });
+                holds(!early.await, || {
+                    "settled while a call crossed between two instances".to_owned()
+                })?;
+            }
             // The same instance serves another too.
             other
                 .grant(shelf("second", server.op()))
@@ -575,6 +598,21 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             hears(&holder, "failed Denied").await?;
             ran("let-go-of shelf", "let go").await?;
             drop(server);
+            // What was on its way to one that stopped is no work of the other's, whether it
+            // stopped before it answered or after.
+            let doomed = spawn(ENTRY, linked(Vec::new()));
+            grant("doomed", doomed.op()).await.map_err(called)??;
+            tell(&doomed, "serve doomed").await?;
+            ran("cover doomed Emma", "covers Emma").await?;
+            tell(&doomed, "panic").await?;
+            tell(&holder, "cover doomed Emma").await?;
+            holder.settled().await.map_err(called)?;
+            let said = crate::heard(&holder).await?;
+            holds(["covers Emma", "failed Denied"].contains(&&*said), || {
+                format!("of one that stopped, {said:?}")
+            })?;
+            ran("let-go-of doomed", "let go").await?;
+            drop(doomed);
             let server = spawn(ENTRY, linked(Vec::new()));
             grant("shelf", server.op()).await.map_err(called)??;
             tell(&server, "serve shelf").await?;

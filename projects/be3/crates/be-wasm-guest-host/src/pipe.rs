@@ -1,8 +1,9 @@
 //! A pipe between two instances their spawner spawned (`be3:sandbox`'s `Grant::Sibling`): the
 //! frames of the calls one makes of the other cross it from the thread or worker of the one to
 //! that of the other, and their spawner sees none of them. Natively it is two queues the threads
-//! share (`pipe`), whose spawner may ask what is under way on it (`Piped`), and on the web a
-//! message channel between the two workers (`End::over`).
+//! share (`pipe`), and on the web a message channel between the two workers (`End::over`), each of
+//! which says with its steps what it sent and took in (`crossed`): either way their spawner may ask
+//! what is under way on it (`Piped`).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -27,6 +28,8 @@ pub struct End {
     mailbox: Arc<Mailbox>,
     #[cfg(not(target_arch = "wasm32"))]
     known: Arc<Mutex<Known>>,
+    #[cfg(target_arch = "wasm32")]
+    known: std::rc::Rc<Known>,
 }
 
 impl End {
@@ -35,7 +38,7 @@ impl End {
         let waits = {
             let mut mail = self.mailbox.lock();
             mail.step = Some(Arc::clone(&step));
-            mail.arrived()
+            mail.arrived > 0
         };
         if waits {
             step();
@@ -46,7 +49,7 @@ impl End {
     /// this instance's next step takes in, and has done with as that step's `Crossing` goes.
     pub fn take(&self) -> (Vec<Vec<u8>>, bool) {
         let mut mail = self.mailbox.lock();
-        mail.taken |= mail.arrived();
+        mail.taken += std::mem::take(&mut mail.arrived);
         (
             std::mem::take(&mut mail.frames),
             std::mem::take(&mut mail.ended),
@@ -58,10 +61,11 @@ impl End {
 impl Drop for End {
     fn drop(&mut self) {
         self.mailbox.clear(|mail| {
-            mail.gone = true;
-            mail.frames.clear();
-            mail.ended = false;
-            mail.taken = false;
+            *mail = Mail {
+                gone: true,
+                cleared: mail.cleared.take(),
+                ..Mail::default()
+            };
         });
     }
 }
@@ -74,8 +78,9 @@ struct Mailbox(Mutex<Mail>);
 struct Mail {
     frames: Vec<Vec<u8>>,
     ended: bool,
-    /// Whether a step takes something in that has not ended yet.
-    taken: bool,
+    /// How many messages what waits came in, and how many a step takes in that has not ended yet.
+    arrived: u32,
+    taken: u32,
     /// Whether the instance let go of its end.
     gone: bool,
     step: Option<Step>,
@@ -84,13 +89,9 @@ struct Mail {
 }
 
 impl Mail {
-    fn arrived(&self) -> bool {
-        !self.frames.is_empty() || self.ended
-    }
-
     /// Whether something waits for the instance to take it in, or for the step that does to end.
     fn waits(&self) -> bool {
-        self.arrived() || self.taken
+        self.arrived + self.taken > 0
     }
 }
 
@@ -105,6 +106,7 @@ impl Mailbox {
             if mail.gone {
                 return;
             }
+            mail.arrived += 1;
             match passed {
                 Passed::Frames(frames) => mail.frames.extend(frames),
                 Passed::Ended => mail.ended = true,
@@ -162,7 +164,11 @@ impl Crossing {
 impl Drop for Crossing {
     fn drop(&mut self) {
         for end in &self.took {
-            end.mailbox.clear(|mail| mail.taken = false);
+            end.mailbox.clear(|mail| {
+                #[cfg(target_arch = "wasm32")]
+                end.known.took(mail.taken);
+                mail.taken = 0;
+            });
         }
     }
 }
@@ -283,33 +289,210 @@ mod native {
 
 #[cfg(target_arch = "wasm32")]
 mod web {
+    use std::{
+        cell::RefCell,
+        collections::BTreeMap,
+        rc::{Rc, Weak},
+    };
+
     use super::*;
+    use be_wasm_ops::{
+        MethodId,
+        open::{MethodNames, OpenOps},
+    };
     use js_sys::{Array, Uint8Array};
     use wasm_bindgen::{JsCast, JsValue, closure::Closure};
     use web_sys::{MessageEvent, MessagePort};
 
-    /// An end of a pipe as its instance's worker is handed it, which makes it an `End` (`over`).
-    pub type Handed = MessagePort;
+    /// An end of a pipe as its instance's worker is handed it, which makes it an `End` (`over`):
+    /// its port, and what the spawner knows the end by.
+    pub struct Handed {
+        pub port: MessagePort,
+        pub end: u32,
+    }
 
-    /// What the spawner of a pipe's two instances sees of it: nothing, as each worker's port
-    /// answers to no one else.
-    pub struct Piped;
+    /// What a worker said of its end of a pipe as of its latest step (`crossed`).
+    #[derive(Clone, Default, PartialEq)]
+    struct Said {
+        /// How many messages it sent in all, and how many it took in and has done with.
+        sent: u32,
+        taken: u32,
+        /// Whether it is done with the pipe.
+        ended: bool,
+        /// The methods of the awaited calls open on it.
+        awaited: Vec<MethodId>,
+    }
 
-    impl Piped {
-        pub fn waits(&self) -> bool {
-            false
-        }
+    /// What the spawner of a pipe's two instances sees of it: what each end's worker says with
+    /// its steps, the holder's first.
+    pub struct Piped(Rc<RefCell<Seen>>);
 
-        pub fn awaited(&self) -> Vec<String> {
-            Vec::new()
+    struct Seen {
+        ends: [Said; 2],
+        first: u32,
+        /// Wakes the spawner once nothing waits here any more, which may settle the two.
+        cleared: crate::Wake,
+    }
+
+    impl Seen {
+        /// A worker says what it sent with the step that sent it, so while it is unsaid the step
+        /// is still in flight. One done with the pipe takes nothing more in.
+        fn waits(&self) -> bool {
+            let [one, other] = &self.ends;
+            [(one, other), (other, one)]
+                .iter()
+                .any(|(from, to)| !to.ended && from.sent != to.taken)
         }
     }
 
+    impl Drop for Seen {
+        fn drop(&mut self) {
+            SEEN.with_borrow_mut(|seen| {
+                seen.remove(&self.first);
+                seen.remove(&(self.first + 1));
+            });
+        }
+    }
+
+    impl Piped {
+        pub fn waits(&self) -> bool {
+            self.0.borrow().waits()
+        }
+
+        pub fn awaited(&self) -> Vec<String> {
+            let seen = self.0.borrow();
+            if seen.ends.iter().any(|end| end.ended) {
+                return Vec::new();
+            }
+            let names = MethodNames::installed();
+            let [holder, _] = &seen.ends;
+            let methods = holder.awaited.iter();
+            methods.map(|method| names.named(*method)).collect()
+        }
+    }
+
+    thread_local! {
+        /// The pipes between the instances spawned from here, by each of their ends.
+        static SEEN: RefCell<BTreeMap<u32, Weak<RefCell<Seen>>>> = RefCell::default();
+        static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        /// The ends of this worker's instance that have more to say of than they last did.
+        static CHANGED: RefCell<Vec<Rc<Known>>> = RefCell::default();
+    }
+
     /// A pipe between two workers: an end for each.
-    pub fn pipe(_: &crate::Wake) -> Result<(MessagePort, MessagePort, Piped), String> {
+    pub fn pipe(wake: &crate::Wake) -> Result<(Handed, Handed, Piped), String> {
         let channel = web_sys::MessageChannel::new()
             .map_err(|_| "the two instances could not be connected".to_owned())?;
-        Ok((channel.port1(), channel.port2(), Piped))
+        let first = NEXT.replace(NEXT.get() + 2);
+        let seen = Rc::new(RefCell::new(Seen {
+            ends: Default::default(),
+            first,
+            cleared: Arc::clone(wake),
+        }));
+        SEEN.with_borrow_mut(|held| {
+            held.insert(first, Rc::downgrade(&seen));
+            held.insert(first + 1, Rc::downgrade(&seen));
+        });
+        let handed = |port, end| Handed { port, end };
+        Ok((
+            handed(channel.port1(), first),
+            handed(channel.port2(), first + 1),
+            Piped(seen),
+        ))
+    }
+
+    /// What this worker's instance has to say of its ends that changed since, for its spawner to
+    /// hear (`heard`) with the step that changed it: for each its number, its counts, whether it
+    /// ended, and the methods awaited.
+    pub fn crossed() -> Array {
+        CHANGED
+            .take()
+            .iter()
+            .map(|known| {
+                known.queued.set(false);
+                let said = known.said.borrow();
+                let awaited: Array = known
+                    .open
+                    .borrow()
+                    .awaited()
+                    .map(|(_, open)| JsValue::from(open.method))
+                    .collect();
+                [
+                    JsValue::from(known.end),
+                    said.sent.into(),
+                    said.taken.into(),
+                    said.ended.into(),
+                    awaited.into(),
+                ]
+                .iter()
+                .collect::<Array>()
+            })
+            .collect()
+    }
+
+    /// Takes in what a worker spawned from here said of its ends with a step (`crossed`).
+    pub(crate) fn heard(crossed: &JsValue) {
+        let Some(crossed) = crossed.dyn_ref::<Array>() else {
+            return;
+        };
+        for said in crossed.iter() {
+            let said = Array::from(&said);
+            let number = |value: JsValue| value.as_f64().unwrap_or_default() as u32;
+            let end = number(said.get(0));
+            let Some(seen) = SEEN.with_borrow(|seen| seen.get(&end).and_then(Weak::upgrade)) else {
+                continue;
+            };
+            let cleared = {
+                let mut seen = seen.borrow_mut();
+                let waited = seen.waits();
+                let own = (end - seen.first) as usize;
+                seen.ends[own] = Said {
+                    sent: number(said.get(1)),
+                    taken: number(said.get(2)),
+                    ended: said.get(3).is_truthy(),
+                    awaited: Array::from(&said.get(4)).iter().map(number).collect(),
+                };
+                (waited && !seen.waits()).then(|| Arc::clone(&seen.cleared))
+            };
+            if let Some(cleared) = cleared {
+                cleared();
+            }
+        }
+    }
+
+    /// What an end's own worker knows of it.
+    pub(super) struct Known {
+        end: u32,
+        said: RefCell<Said>,
+        open: RefCell<OpenOps>,
+        /// Whether it is among `CHANGED`.
+        queued: std::cell::Cell<bool>,
+    }
+
+    impl Known {
+        fn change(self: &Rc<Self>, change: impl FnOnce(&mut Said)) {
+            change(&mut self.said.borrow_mut());
+            if !self.queued.replace(true) {
+                CHANGED.with_borrow_mut(|changed| changed.push(Rc::clone(self)));
+            }
+        }
+
+        /// The step that took `messages` in ended.
+        pub(super) fn took(self: &Rc<Self>, messages: u32) {
+            if messages > 0 {
+                self.change(|said| said.taken += messages);
+            }
+        }
+
+        /// Notes a message either way.
+        fn passed(&self, passed: &Passed) {
+            if let Passed::Frames(frames) = passed {
+                let mut open = self.open.borrow_mut();
+                for frame in frames {
+                    let _ = open.relayed(frame);
+                }
+            }
+        }
     }
 
     /// A worker's port, closed as its end goes.
@@ -326,13 +509,20 @@ mod web {
     }
 
     impl End {
-        /// The end of a pipe this worker was handed as `port` (`pipe`).
-        pub fn over(port: MessagePort) -> Self {
+        /// The end of a pipe this worker was handed (`pipe`).
+        pub fn over(Handed { port, end }: Handed) -> Self {
             let mailbox = Arc::<Mailbox>::default();
+            let known = Rc::new(Known {
+                end,
+                said: RefCell::default(),
+                open: RefCell::new(OpenOps::new(MethodNames::installed())),
+                queued: std::cell::Cell::new(false),
+            });
             let heard = Closure::<dyn FnMut(MessageEvent)>::new({
                 let mailbox = Arc::clone(&mailbox);
+                let known = Rc::clone(&known);
                 move |event: MessageEvent| {
-                    mailbox.put(match event.data().dyn_into::<Array>() {
+                    let passed = match event.data().dyn_into::<Array>() {
                         Ok(frames) => Passed::Frames(
                             frames
                                 .iter()
@@ -340,7 +530,9 @@ mod web {
                                 .collect(),
                         ),
                         Err(_) => Passed::Ended,
-                    });
+                    };
+                    known.passed(&passed);
+                    mailbox.put(passed);
                 }
             });
             // Setting it starts the port, whose messages have waited until now.
@@ -350,25 +542,34 @@ mod web {
                 _heard: heard,
             };
             Self {
-                post: Box::new(move |passed| {
-                    // One that cannot be posted reaches no one, as over a pipe whose other end
-                    // is gone, which the spawner takes back.
-                    let _ = match passed {
-                        Passed::Frames(frames) => {
-                            let posted: Array = frames
-                                .iter()
-                                .map(|frame| Uint8Array::from(frame.as_slice()))
-                                .collect();
-                            let buffers: Array = posted
-                                .iter()
-                                .map(|frame| frame.unchecked_into::<Uint8Array>().buffer())
-                                .collect();
-                            open.port.post_message_with_transferable(&posted, &buffers)
-                        }
-                        Passed::Ended => open.port.post_message(&JsValue::NULL),
-                    };
+                post: Box::new({
+                    let known = Rc::clone(&known);
+                    move |passed| {
+                        known.passed(&passed);
+                        known.change(|said| {
+                            said.sent += 1;
+                            said.ended |= matches!(passed, Passed::Ended);
+                        });
+                        // One that cannot be posted reaches no one, as over a pipe whose other end
+                        // is gone, which the spawner takes back.
+                        let _ = match passed {
+                            Passed::Frames(frames) => {
+                                let posted: Array = frames
+                                    .iter()
+                                    .map(|frame| Uint8Array::from(frame.as_slice()))
+                                    .collect();
+                                let buffers: Array = posted
+                                    .iter()
+                                    .map(|frame| frame.unchecked_into::<Uint8Array>().buffer())
+                                    .collect();
+                                open.port.post_message_with_transferable(&posted, &buffers)
+                            }
+                            Passed::Ended => open.port.post_message(&JsValue::NULL),
+                        };
+                    }
                 }),
                 mailbox,
+                known,
             }
         }
     }

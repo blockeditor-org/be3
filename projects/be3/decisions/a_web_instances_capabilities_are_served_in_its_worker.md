@@ -43,8 +43,9 @@ the steps of the frames before and after it. A worker loads the shim even when i
 starts with no grant, unless it runs a pure guest, so a grant given later has it to join. Sound given later is a new channel
 to the page's Web Audio, and taken back, that channel closes with its streams. What one instance
 serves another (`Grant::Sibling`) comes with a port to the other's worker, over which the two
-shims pass the frames; the page, or the worker that spawned them, sees none, nor, unlike natively,
-that any are on their way: `settled` does not wait for them there.
+shims pass the frames; the page, or the worker that spawned them, sees none. Each worker says with
+its step's report how many it sent and took in and which calls it waits on, so `settled` and
+`drive` wait for them as natively.
 
 ## One spawn API; a guest's children run wherever its own capabilities are served
 

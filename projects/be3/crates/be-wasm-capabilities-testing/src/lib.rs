@@ -200,7 +200,7 @@ pub async fn reported(instance: &Instance, frame: Vec<u8>) -> Result<String, Str
 }
 
 /// The next report of `instance`, one of this guest.
-async fn heard(instance: &Instance) -> Result<String, String> {
+pub(crate) async fn heard(instance: &Instance) -> Result<String, String> {
     loop {
         let frames = instance
             .next()

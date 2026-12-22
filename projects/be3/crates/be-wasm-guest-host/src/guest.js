@@ -278,11 +278,13 @@ export function runtime(post) {
     function report(kind, step) {
         const extra = extension?.report() ?? {};
         const sent = capabilities ? routed(outbox) : outbox;
+        const busy = capabilities?.busy() ?? false;
+        const crossed = capabilities?.crossed() ?? [];
         const frames = sent.map((frame) => frame.buffer);
         outbox = [];
         const wasWoken = woken;
         woken = false;
-        post({ ...extra.fields, kind, frames, woken: wasWoken, step }, [...frames, ...(extra.transfer ?? [])]);
+        post({ ...extra.fields, kind, frames, busy, crossed, woken: wasWoken, step }, [...frames, ...(extra.transfer ?? [])]);
         if (extra.failure) fail(extra.failure);
     }
 
