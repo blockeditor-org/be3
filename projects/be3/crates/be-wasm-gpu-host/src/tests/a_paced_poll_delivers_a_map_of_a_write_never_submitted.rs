@@ -22,17 +22,15 @@ fn a_paced_poll_delivers_a_map_of_a_write_never_submitted() {
     );
     gpu.gpu_queue_write_buffer_with_copy(queue, GpuBuffer(buffer.0), 0, &[1; 16], None, None)
         .unwrap();
-    gpu.gpu_buffer_map_async(
+    let mapping = gpu.map_async(
         GpuBuffer(buffer.0),
         GpuMapMode::READ,
         None,
-        None,
-        be_wasm_ops::local::Promise::new(3),
-    );
+        None);
     assert_eq!(gpu.outstanding(), 1, "the map is owed until delivered");
-    let settled = gpu.settle(false, &[]);
+    let settled = gpu.poll(false, &[]);
     assert!(
-        settled.iter().any(|settled| settled.ticket == 3),
+        settled.iter().any(|settled| settled.ticket == mapping),
         "the next poll delivers the map"
     );
     assert_eq!(gpu.outstanding(), 0);

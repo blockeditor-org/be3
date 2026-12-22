@@ -3,6 +3,6 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 
 cargo_package()
 
-# A guest that calls wasi:webgpu's ticketed, fallible and option-of-list calls through the
-# generated guest bindings and polls: be-wasm-host's tests run it on V8.
+# A guest that calls the gpu with every shape its WIT uses, through the generated guest
+# bindings: be-wasm-host's tests run it on V8, and its :webgpu-web-test in Chromium.
 pure_guest_crate()

@@ -1,0 +1,72 @@
+package be3:gpu@0.1.0;
+
+/// wasi:webgpu's async funcs, futures and stream, as funcs that return at
+/// once: each answers a ticket, never 0, which a later `poll` settles. It
+/// stands in for them until the component model's async ABI settles
+/// (projects/be3/plans/deferred/wasi_webgpu_async.md), and each func takes
+/// what the one it is named for does.
+interface tickets {
+    use wasi:webgpu/webgpu@0.3.0-rc.2.{
+        create-pipeline-error,
+        gpu,
+        gpu-adapter,
+        gpu-buffer,
+        gpu-compilation-info,
+        gpu-compute-pipeline,
+        gpu-compute-pipeline-descriptor,
+        gpu-device,
+        gpu-device-descriptor,
+        gpu-device-lost-info,
+        gpu-error,
+        gpu-map-mode,
+        gpu-queue,
+        gpu-render-pipeline,
+        gpu-render-pipeline-descriptor,
+        gpu-request-adapter-options,
+        gpu-shader-module,
+        gpu-size64,
+        map-async-error,
+        pop-error-scope-error,
+        request-device-error,
+    };
+
+    type ticket = u32;
+
+    request-adapter: func(this: borrow<gpu>, options: option<gpu-request-adapter-options>) -> ticket;
+    request-device: func(this: borrow<gpu-adapter>, descriptor: option<gpu-device-descriptor>) -> ticket;
+    map-async: func(this: borrow<gpu-buffer>, mode: gpu-map-mode, offset: option<gpu-size64>, size: option<gpu-size64>) -> ticket;
+    create-compute-pipeline-async: func(this: borrow<gpu-device>, descriptor: gpu-compute-pipeline-descriptor) -> ticket;
+    create-render-pipeline-async: func(this: borrow<gpu-device>, descriptor: gpu-render-pipeline-descriptor) -> ticket;
+    lost: func(this: borrow<gpu-device>) -> ticket;
+    pop-error-scope: func(this: borrow<gpu-device>) -> ticket;
+    on-uncaptured-error: func(this: borrow<gpu-device>) -> ticket;
+    on-submitted-work-done: func(this: borrow<gpu-queue>) -> ticket;
+    get-compilation-info: func(this: borrow<gpu-shader-module>) -> ticket;
+
+    /// What a ticket settles with, by the func that answered it.
+    variant answer {
+        adapter(option<gpu-adapter>),
+        device(result<gpu-device, request-device-error>),
+        mapped(result<_, map-async-error>),
+        compute-pipeline(result<gpu-compute-pipeline, create-pipeline-error>),
+        render-pipeline(result<gpu-render-pipeline, create-pipeline-error>),
+        lost(gpu-device-lost-info),
+        popped(result<option<gpu-error>, pop-error-scope-error>),
+        /// The stream's next error, or its end. Its ticket settles once for
+        /// each; every other settles once.
+        uncaptured(option<gpu-error>),
+        work-done,
+        compilation-info(gpu-compilation-info),
+    }
+
+    record settled {
+        ticket: ticket,
+        answer: answer,
+    }
+
+    /// What settled since the last poll, in order. With `wait`, when nothing
+    /// has, it first blocks until submitted work or a pipeline being made
+    /// settles something, where the host can. `dropped` are tickets the guest
+    /// gave up on since the last poll: they settle nothing more.
+    poll: func(wait: bool, dropped: list<ticket>) -> list<settled>;
+}

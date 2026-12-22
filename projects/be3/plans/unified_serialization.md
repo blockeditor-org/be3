@@ -106,8 +106,7 @@ examples.
    the format in place of postcard, with method ids from the lockfile. The stack's types are used
    directly, so the bindgen options `with`, `encodings`, `lenient` and `inline` go from these
    crates' `generate!` calls (be-block-protocol's, be-wasm-sandbox-api's), and with them
-   `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only they use) once
-   be-wasm-gpu-abi's `encodings:` no longer names them:
+   `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only they use):
    - 5a. The server protocol (be-block-protocol's `wit/`, today `schema: true` so the block-type
      protocol takes its types), with projects/be3/decisions/server_protocol_is_unversioned.md rewritten.
    - 5b. `be3:sandbox` (be-wasm-sandbox-api), and be-wasm-sandbox-host on it.
@@ -115,11 +114,9 @@ examples.
      until 5a: `Session`, `Summary`, `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`,
      `ListingEntry`, `LogEntry`, the journal rows and `Unsure`. Depends on: 5a.
 
-   Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (its async calls' ticket
-   lowering, projects/be3/plans/deferred/wasi_webgpu_async.md), by its own tests, and by the tests of its
-   glue, which stay as they are: be-wasm-ops-local-test and be-wasm-ops' `#[cfg(test)]`
-   `generate!` on `test-wit` (`src/lib.rs`). projects/be3/plans/deferred/wasi_webgpu_async.md step 2 then
-   deletes the generator with those two.
+   Done when be-wasm-ops-bindgen has no user left, and it is deleted with what only its tests use
+   (be-wasm-ops' `test-wit`, `wit/shared.wit` and `#[cfg(test)]` `generate!`), and
+   projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md says how guest calls travel then.
 6. **Opening the protocols' enums.** Every converted enum is `#[schema(closed)]` for now, as
    WIT's were; this opens them (a `#[schema(unknown)] Other(UnknownVariant)` case), since hosts,
    apps, type modules and servers ship separately, and handles `Other` wherever one is matched:

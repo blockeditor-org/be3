@@ -13,11 +13,11 @@ Not a step: what any step that moves the pin does. When upstream moves (a new re
 or a release), change the `http_file`'s URL to the new commit and its `sha256` and `size_bytes`
 to the new file's, regenerate, and fix the host and guest; record the version in
 projects/be3/decisions/be3_gpu_is_wasi_webgpu.md. Rust that names the interface's module takes it from
-`be_wasm_gpu_abi::embed::webgpu::MODULE`; what cannot names the version itself, and changes with
+`be_wasm_gpu_host::canonical::webgpu::MODULE`; what cannot names the version itself, and changes with
 it:
 
-- the WIT that imports or uses it: be-wasm-gpu-abi's `wit/world.wit` and `wit/host.wit`;
-- the generator's `local` list in be-wasm-gpu-abi's `src/lib.rs`, until step 1 replaces it;
+- the WIT that imports or uses it: be-wasm-gpu-abi's `wit/world.wit`, `wit/host.wit` and
+  `wit/tickets.wit`, whose funcs follow the async ones they stand in for;
 - the raw apps, which are wat: be-wasm-host's `src/tests/standalone.wat` and
   be-wasm-root-host's `src/tests/painter.wat`.
 
@@ -30,33 +30,7 @@ prints (projects/be3/guides/app_libraries.md, "The gpu", says the same):
 
 ## Steps
 
-### 1. Guests bind with wit-bindgen; hosts answer the canonical ABI
-
-An app's wasi:webgpu calls are the component model's canonical ABI, so an app built against
-wasi:webgpu by anyone's tools is the core module of a component, and runs on our hosts
-unwrapped: natively, its imports are V8 functions (fast-API calls where the flattened signature
-allows); in a browser worker, JS functions in the instance's import object, as the shim's are
-now. No component runtime runs: the hosts lift and lower as the spec says.
-
-Today apps reach wasi:webgpu through be-wasm-ops-bindgen's local generator (be-wasm-gpu-abi's
-`generate!` with `local`), as tickets and one poll; the host behind it stays, and 1a replaces
-how its synchronous calls arrive. The async calls keep the ticket lowering until
-projects/be3/plans/deferred/wasi_webgpu_async.md, set aside until WASI 0.3's async canonical ABI settles.
-
-- **1a. Synchronous calls.** Guests: upstream `wit-bindgen`, at a pinned version, over the
-  pinned webgpu.wit and `be3:gpu/host`. Hosts: lifting and lowering generated from the same
-  WIT, natively and as the shim's JS, following the canonical ABI exactly: parameters flattened
-  up to its limit and passed in memory past it, results past one value through a return
-  pointer, strings UTF-8 as pointer and length, lists, options, results and variants with its
-  discriminants and alignment, records laid out in memory, resources as owned and borrowed
-  handles in a table per resource type with their `[resource-drop]` imports, and returned lists
-  and strings written through the guest's `cabi_realloc`. Per-draw calls (`draw`,
-  `set-vertex-buffer`, `set-pipeline`, `set-bind-group`) stay flat wasm values with no
-  encoding. Done when a guest built by wit-bindgen that passes every shape the WIT uses runs
-  natively and on the web (headless Chromium), and the wat apps import the new names. Touches
-  be-wasm-gpu-abi, be-wasm-gpu-guest, be-wasm-gpu-host, be-wasm-host and the web shim.
-
-### 2. Asynchronous pipelines in the browser
+### 1. Asynchronous pipelines in the browser
 
 Blocked upstream, on wgpu. Natively the host makes `create-*-pipeline-async`'s pipelines on
 threads of the app's own (be-wasm-gpu-host's `webgpu/pipelines.rs`); in a browser the shim
@@ -71,8 +45,8 @@ it once wgpu can do both.
 External textures and `copyExternalImageToTexture` (projects/be3/plans/deferred/app_external_textures.md):
 when they come, they go in `be3:gpu/host`.
 
-Multiview, which WebGPU lacks and an XR guest needs (Space first, then XR apps): it goes in
-`be3:gpu/host`, designed with Space (projects/be3/plans/space_in_a_guest.md, step 1).
+Multiview, which WebGPU lacks and headsets gain from: it goes in `be3:gpu/host`. What it takes is
+in projects/be3/plans/space_in_a_guest.md, step 1.
 
 Wide-gamut and HDR displays: no display the host draws on shows display-p3 or extended range
 yet, so be-wasm-gpu-host's `looks.rs` clips such a canvas to sRGB. When one does, its

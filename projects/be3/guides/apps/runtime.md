@@ -35,7 +35,9 @@ single-threaded (projects/be3/decisions/guests_are_single_threaded.md) and has a
 its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 
 - **Imports.** The gpu and transport imports are generated from
-  `gpu_local_imports!` and `transport_functions!` as V8 fast-API calls,
+  `gpu_imports!` and `transport_functions!` as V8 fast-API calls, but for
+  those whose results may hold lists, which call the guest's `cabi_realloc`
+  as a fast call may not,
   reached from wasm code with no JavaScript between
   (`--wasm-unsafe-fast-api-wrapper`). A fast call may not ask V8 where the
   memory is, so it reads the memory's backing store, which stays where it was

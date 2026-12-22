@@ -1,4 +1,4 @@
-use be_wasm_gpu_abi::embed::host::Host as _;
+use crate::canonical::host::Host as _;
 
 use super::web::*;
 use super::*;
@@ -9,7 +9,7 @@ use super::*;
 fn a_webgpu_canvas_its_device_cannot_make_is_refused() {
     let mut gpu = gpu();
     let device = device(&mut gpu, Vec::new()).unwrap();
-    let context = be_wasm_gpu_abi::embed::host::Host::surface(&mut gpu, 7);
+    let context = crate::canonical::host::Host::surface(&mut gpu, 7);
     gpu.resize(context, 8, 8);
     gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
     gpu.gpu_canvas_context_configure(
@@ -24,7 +24,7 @@ fn a_webgpu_canvas_its_device_cannot_make_is_refused() {
             alpha_mode: None,
         },
     );
-    let caught = pop(&mut gpu, device, 1)
+    let caught = pop(&mut gpu, device)
         .expect("the scope pops")
         .expect("the configuration is refused");
     let message = gpu.gpu_error_message(caught);

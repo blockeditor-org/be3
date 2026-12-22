@@ -1,5 +1,3 @@
-use be_wasm_ops::local::Sender;
-
 use super::web::*;
 use super::*;
 
@@ -16,9 +14,10 @@ fn an_uncaptured_webgpu_error_reaches_the_listener_or_the_log() {
         "with no listener it goes to the app's log: {logged:?}"
     );
 
-    gpu.gpu_device_on_uncaptured_error(device, Sender::new(7));
+    let errors = gpu.on_uncaptured_error(device);
     gpu.gpu_device_create_buffer(device, invalid());
-    let error: GpuError = settled(&mut gpu, 7);
-    assert_eq!(gpu.gpu_error_kind(error), GpuErrorKind::ValidationError);
+    let error: Option<GpuError> = settled(&mut gpu, errors);
+    let error = error.expect("the stream goes on");
+    assert!(matches!(gpu.gpu_error_kind(error), GpuErrorKind::ValidationError));
     assert!(gpu.take_logged().is_empty());
 }

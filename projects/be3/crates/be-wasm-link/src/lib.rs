@@ -51,6 +51,9 @@ const APP_FLAGS: [&str; 4] = [
 const COMMAND_START: &str = "crt1-command.o";
 const ROOT_FLAGS: [&str; 3] = ["--export-all", "--export-table", "--growable-table"];
 const UNUSED_SECTIONS: [&str; 3] = [".rmeta", ".rmeta-link", "__wasm_bindgen_unstable"];
+/// What wit-bindgen's sections start with: the WIT of the world a guest imports, for tools that
+/// wrap a module into a component.
+const COMPONENT_TYPE: &str = "component-type";
 const WHOLE_LIBRARIES: [&str; 2] = ["-lc++", "-lc++abi"];
 const LIBC: [&str; 52] = [
     "__assert_fail",
@@ -605,7 +608,9 @@ fn link_linked(
 }
 
 fn without_unused_sections(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    module::without_custom(bytes, |name| UNUSED_SECTIONS.contains(&name))
+    module::without_custom(bytes, |name| {
+        UNUSED_SECTIONS.contains(&name) || name.starts_with(COMPONENT_TYPE)
+    })
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
