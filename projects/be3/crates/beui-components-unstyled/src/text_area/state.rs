@@ -12,13 +12,13 @@ use beui_text_editor_core::{
 };
 
 use beui_view::reactive::*;
+use beui_view::types::Color;
 use beui_view::types::FontId;
 use beui_view::types::SpanStyle;
 use beui_view::types::{Piece, RichOptions};
 use beui_view::types::{Pos2, Rect, Vec2};
 
-use super::colors::TextAreaColors;
-use super::look::TextAreaGeometry;
+use super::geometry::DocumentGeometry;
 use super::rows::{Prose, RowInputs, RowOptions, build_row, line_range, line_starts};
 
 /// Where a text area is scrolled to, as a place in the text: the line at the top of the view,
@@ -628,8 +628,8 @@ impl TextAreaState {
         prose: Prose,
         placeholder: &str,
         wrap_width: f32,
-        colors: &TextAreaColors,
-        geometry: TextAreaGeometry,
+        color: Color,
+        geometry: DocumentGeometry,
         square: f32,
         mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
     ) -> Option<Vec<ProseLine<L>>> {
@@ -663,9 +663,7 @@ impl TextAreaState {
             let inputs = RowInputs {
                 snapshot: &snapshot,
                 widgets: &[],
-                client_colors: &[],
                 composition: None,
-                colors,
                 options,
                 placeholder: shown,
                 columns: None,
@@ -675,12 +673,12 @@ impl TextAreaState {
             let options = RichOptions {
                 wrap_width: (wrap - quote as f32 * square).max(1.0),
                 padding: options.padding(),
-                style: SpanStyle::new(font, colors.syntax.markdown_plain_text),
+                style: SpanStyle::new(font, color),
                 hang: row.hang,
                 anywhere: false,
             };
             lines.push(ProseLine {
-                layout: lay_out(&row.pieces(Vec2::splat(square)), options)?,
+                layout: lay_out(&row.pieces(Vec2::splat(square), color), options)?,
                 quote,
             });
         }

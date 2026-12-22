@@ -4,7 +4,8 @@ use crate::choice::{keyed, option_key};
 use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::form::Posted;
 use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
-use crate::text_input::{TextInputHandle, TextInputStyle};
+use crate::text_input::TextInputHandle;
+use crate::{TextAreaGeometry, TextRow};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -76,7 +77,8 @@ pub fn Select<T>(
     #[prop(default = String::new())] name: Prop<String>,
     search_placeholder: Prop<String>,
     search_content: RenderFn<TextInputHandle, NodeId>,
-    search_style: TextInputStyle,
+    search_geometry: Prop<TextAreaGeometry>,
+    search_text: RenderFn<TextRow, NodeId>,
     scroll: RenderFn<NodeId, NodeId>,
     list_height: Prop<f32>,
     spacing: f32,
@@ -224,7 +226,8 @@ where
                         keyboard_on_focus=false
                         on_focus_change={move |has_focus: bool| blur(state, has_focus)}
                         placeholder={search_placeholder}
-                        style={search_style}
+                        geometry={search_geometry}
+                        text={search_text}
                         field={search_content}
                         list_height
                         spacing
