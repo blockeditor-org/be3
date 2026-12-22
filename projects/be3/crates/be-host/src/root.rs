@@ -1063,11 +1063,7 @@ impl RootShell {
             // Program windows run only natively.
             #[cfg(target_arch = "wasm32")]
             host_popups: Vec::new(),
-            #[cfg(not(target_arch = "wasm32"))]
             displays: self.surfaces.displays(),
-            // The page is on no display of its own.
-            #[cfg(target_arch = "wasm32")]
-            displays: Vec::new(),
         };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
@@ -1427,6 +1423,14 @@ impl RootShell {
             && let Err(why) = self.core.host_state.set_warm_apps(apps)
         {
             eprintln!("be-host: the apps in use were not saved: {why:?}");
+        }
+        if let Some(asked) = root.take_window_scale() {
+            // A platform that sets up its displays scales those, its programs' windows with them;
+            // several displays it does not set up (headless) keep their own scales.
+            if !crate::display::zoom(asked.scale) && self.surfaces.displays().len() < 2 {
+                context.set_zoom_factor(asked.scale);
+            }
+            context.software_keyboard().set_share(asked.keyboard_share);
         }
         if let Some(kept) = root.take_kept()
             && let Err(why) = self.core.host_state.keep(Kept::Root, kept)

@@ -157,6 +157,16 @@ pub(super) fn apply(config: &DisplayConfig) -> bool {
     })
 }
 
+/// Scales the platform's displays `zoom` times their own scales, if it is the host that does.
+pub(crate) fn zoom(zoom: f32) -> bool {
+    CONTROL.with_borrow(|control| {
+        control
+            .as_ref()
+            .map(|control| control.set_zoom(zoom))
+            .is_some()
+    })
+}
+
 fn screen(monitor: &Monitor) -> Screen {
     Screen {
         id: monitor.id.clone(),
