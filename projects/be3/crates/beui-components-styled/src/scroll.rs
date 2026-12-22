@@ -166,7 +166,7 @@ fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
             <Frame focus={focused} focus_offset=FOCUS_RING_OFFSET>
                 <Frame fade_edges={edges}>
                     <unstyled::ScrollViewport>
-                        <RubberBand>{children}</RubberBand>
+                        <RubberBand scroll>{children}</RubberBand>
                     </unstyled::ScrollViewport>
                 </Frame>
             </Frame>

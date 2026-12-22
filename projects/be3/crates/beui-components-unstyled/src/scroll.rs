@@ -397,6 +397,7 @@ impl Momentum {
 }
 
 const EDGE_GAIN: f32 = 3.0;
+const BACK_SLACK: f32 = 0.5;
 
 /// A browser scroll's content box, as long as what it holds along the scroll and at least
 /// as long as the scroll, clips what is painted past it: a lifted or gliding item's
@@ -574,8 +575,14 @@ impl Motion {
         if momentum.let_go.is_none() {
             return;
         }
-        momentum.pull = pull;
-        if pull != 0.0 {
+        // What is left under half a pixel shows as nothing, so a face's spring need not know when
+        // to end; only on its way in, as a fling starts from nothing past the end it reaches.
+        let back = pull == 0.0 || (pull.abs() < BACK_SLACK && pull.abs() < momentum.pull.abs());
+        momentum.pull = match back {
+            true => 0.0,
+            false => pull,
+        };
+        if !back {
             return;
         }
         momentum.let_go = None;
@@ -1135,20 +1142,14 @@ pub fn ScrollViewport(children: Child) -> NodeId {
 /// What a [`ScrollOverscroll`] tells its face.
 #[derive(Clone, Copy)]
 pub struct OverscrollHandle {
-    /// Whether the scroll is ever pulled: false where the browser scrolls, whose own effect
-    /// shows.
-    pub pulls: bool,
     /// How far past an end the scroll is pulled, in points as the finger moved: negative before
-    /// the start.
+    /// the start, and always 0 where the browser scrolls, whose own effect shows.
     pub pull: Memo<f32>,
     /// The speed the pull was let go at, in points a second, from then until it is back at 0;
     /// `None` while a finger holds it and at rest.
     pub let_go: Memo<Option<f32>>,
-    /// Told the pull as the face brings it back, to 0. Nothing changes while a finger holds it.
+    /// Told the pull as the face brings it back; under half a point on its way in is back. Nothing changes while a finger holds it.
     pub bring_back: Callback<f32>,
-    /// How long the scroll shows of what it holds.
-    pub viewport: Memo<f32>,
-    pub direction: Prop<Direction>,
 }
 
 /// What shows that its [`Scroll`] is pulled past an end, placed in the [`ScrollViewport`] around
@@ -1158,15 +1159,14 @@ pub struct OverscrollHandle {
 /// its ends, as it does without motion.
 #[component]
 pub fn ScrollOverscroll(#[prop(children)] face: Render<OverscrollHandle, NodeId>) -> NodeId {
-    let ScrollRoot {
-        motion,
-        position,
-        direction,
-        browser,
-        pull,
-        ..
-    } = ScrollRoot::of("ScrollOverscroll");
-    motion.with(|motion| motion.overscroll.add());
+    let ScrollRoot { motion, pull, .. } = ScrollRoot::of("ScrollOverscroll");
+    motion.with(|motion| {
+        assert!(
+            !untrack(|| motion.overscroll.any()),
+            "a Scroll takes one ScrollOverscroll: two would both bring its pull back"
+        );
+        motion.overscroll.add();
+    });
     let bring_back = Callback::new(move |pull: f32| {
         if let Some(motion) = motion.try_value() {
             motion.bring_back(pull);
@@ -1183,12 +1183,9 @@ pub fn ScrollOverscroll(#[prop(children)] face: Render<OverscrollHandle, NodeId>
     });
     let watched = motion.with(|motion| motion.momentum.flag());
     face.call(OverscrollHandle {
-        pulls: !browser,
         pull,
         let_go: create_memo(move || watched.get().let_go),
         bring_back,
-        viewport: create_memo(move || position.get().viewport),
-        direction,
     })
 }
 

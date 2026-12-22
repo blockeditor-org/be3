@@ -9,11 +9,6 @@ fn a_scrolls_face_decides_what_overscroll_looks_like_and_how_it_ends() {
     harness.frame(Vec::new());
     let (scroll, overscroll) = (scroll.get(), shown.get().expect("it is placed"));
     let x = harness.rect(scroll).center().x;
-    assert!(overscroll.pulls);
-    assert_eq!(
-        overscroll.viewport.get_untracked(),
-        harness.rect(scroll).height()
-    );
 
     harness.touch(TouchPhase::Start, pos2(x, 20.0));
     harness.touch(TouchPhase::Move, pos2(x, 220.0));
@@ -51,7 +46,14 @@ fn a_scrolls_face_decides_what_overscroll_looks_like_and_how_it_ends() {
         "caught where the face had it, it goes on from there: {caught}"
     );
     harness.touch(TouchPhase::End, pos2(x, 120.0));
-    with_reactive_scope(harness.document_mut(), || overscroll.bring_back.call(0.0));
+    with_reactive_scope(harness.document_mut(), || overscroll.bring_back.call(-0.6));
+    assert_eq!(overscroll.pull.get_untracked(), -0.6);
+    with_reactive_scope(harness.document_mut(), || overscroll.bring_back.call(-0.4));
+    assert_eq!(
+        overscroll.pull.get_untracked(),
+        0.0,
+        "too little to show is back"
+    );
     assert_eq!(overscroll.let_go.get_untracked(), None);
     harness.settle();
     assert_eq!(harness.document().scroll_offset(scroll), 0.0);

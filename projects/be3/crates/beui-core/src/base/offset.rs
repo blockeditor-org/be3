@@ -15,6 +15,8 @@ use beui_types::ScrollPosition;
 #[derive(Clone)]
 struct OffsetAnchor {
     id: NodeId,
+    /// Where it starts in the content, but for the translations of the frames it is in, which
+    /// move what is drawn and not where the reader is.
     start: f32,
 }
 
@@ -198,7 +200,19 @@ impl OffsetNode {
         let Some(start) = self.content_start(out, host, anchor.id) else {
             return 0.0;
         };
-        let drift = start - anchor.start;
+        let mut shift = 0.0;
+        let mut above = doc.arena.parent(anchor.id);
+        for _ in 0..ANCHOR_DEPTH {
+            match above.filter(|above| *above != host) {
+                Some(node) => {
+                    let by = doc.arena.get(node).scroll_anchor_shift();
+                    shift += by.map_or(0.0, |by| self.direction.main(by));
+                    above = doc.arena.parent(node);
+                }
+                None => break,
+            }
+        }
+        let drift = start - shift - anchor.start;
         drift - std::mem::replace(&mut self.applied, drift)
     }
 
@@ -251,26 +265,34 @@ impl OffsetNode {
             return None;
         }
         let mut anchor = self.child?;
+        let mut shift = 0.0;
         for _ in 0..ANCHOR_DEPTH {
-            if doc.is_culled(anchor) || !doc.arena.get(anchor).passes_scroll_anchor() {
+            if doc.is_culled(anchor) {
                 break;
             }
             let element = doc.arena.get(anchor);
+            let Some(by) = element.scroll_anchor_shift() else {
+                break;
+            };
+            let within = shift + self.direction.main(by);
             let next = element.children().into_iter().find(|child| {
                 !element.sticks(*child)
                     && out.get(child).is_some_and(|rect| {
                         self.content_start(out, host, *child).is_some_and(|start| {
-                            start + self.direction.main(rect.size()) > self.offset
+                            start - within + self.direction.main(rect.size()) > self.offset
                         })
                     })
             });
             match next {
-                Some(next) => anchor = next,
+                Some(next) => (anchor, shift) = (next, within),
                 None => break,
             }
         }
         self.content_start(out, host, anchor)
-            .map(|start| OffsetAnchor { id: anchor, start })
+            .map(|start| OffsetAnchor {
+                id: anchor,
+                start: start - shift,
+            })
     }
 }
 

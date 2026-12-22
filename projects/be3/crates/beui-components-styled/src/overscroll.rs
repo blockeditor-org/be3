@@ -1,8 +1,9 @@
 use be_lib_motion::Spring;
 use be_lib_motion::rubber_band::{bounce, rubber_band};
-use beui_components_unstyled::{OverscrollHandle, ScrollOverscroll};
+use beui_components_unstyled::{OverscrollHandle, ScrollHandle, ScrollOverscroll};
 use beui_view::primitives::Frame;
 use beui_view::reactive::*;
+use beui_view::types::ScrollPosition;
 
 /// A scroll let go past its end springs back near critically damped, at the speed it had.
 const SPRING: Spring = Spring {
@@ -12,13 +13,11 @@ const SPRING: Spring = Spring {
 
 /// How far a scroll pulled past an end draws what it holds past it: the pull on a rubber band,
 /// which gives less the further it goes, brought back on a spring once let go.
-pub(crate) fn band(overscroll: OverscrollHandle) -> Memo<f32> {
+pub(crate) fn band(overscroll: OverscrollHandle, position: Memo<ScrollPosition>) -> Memo<f32> {
     let OverscrollHandle {
         pull,
         let_go,
         bring_back,
-        viewport,
-        ..
     } = overscroll;
     let speed = StoredCell::new(0.0_f32);
     let back = create_animation(
@@ -27,7 +26,7 @@ pub(crate) fn band(overscroll: OverscrollHandle) -> Memo<f32> {
             bounce(&mut at, &mut velocity, frame.delta.as_secs_f32(), SPRING);
             speed.set(velocity);
             bring_back.call(at);
-            at != 0.0
+            true
         },
         move || bring_back.call(0.0),
     );
@@ -38,18 +37,20 @@ pub(crate) fn band(overscroll: OverscrollHandle) -> Memo<f32> {
         }
         None => back.stop(),
     });
-    create_memo(move || rubber_band(pull.get(), viewport.get()))
+    create_memo(move || rubber_band(pull.get(), position.get().viewport))
 }
 
 /// What a scroll holds, moved past the end it is pulled past.
 #[component]
-pub(crate) fn RubberBand(children: Child) -> NodeId {
+pub(crate) fn RubberBand(scroll: ScrollHandle, children: Child) -> NodeId {
+    let ScrollHandle {
+        position,
+        direction,
+        ..
+    } = scroll;
     view! {
         <ScrollOverscroll>|overscroll: OverscrollHandle| {
-            if !overscroll.pulls {
-                return children;
-            }
-            let (band, direction) = (band(overscroll), overscroll.direction);
+            let band = band(overscroll, position);
             view! {
                 <Frame translate={move || direction.get().axes(-band.get(), 0.0)}>{children}</Frame>
             }
