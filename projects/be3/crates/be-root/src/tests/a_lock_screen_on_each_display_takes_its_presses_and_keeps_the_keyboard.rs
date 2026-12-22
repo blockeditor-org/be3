@@ -32,12 +32,12 @@ impl Two {
         self.frames()
     }
 
-    /// Shows the session locked, as its host does again once it refused a password.
-    fn lock(&mut self) {
+    /// Shows the session locked, as its host does again once it refused a password, or not yet.
+    fn show_lock(&mut self, locked: bool) {
         self.root.show_lock(LockState {
             generation: 0,
             available: true,
-            locked: true,
+            locked,
             checking: false,
             refused: None,
             user: "Ada Lovelace".to_owned(),
@@ -86,7 +86,14 @@ fn a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard() {
         window,
         plugged: true,
     };
-    two.lock();
+    two.show_lock(false);
+    two.frames();
+    two.heard(true, &chord(Key::L, Modifiers::LOGO));
+    assert!(
+        two.root.take_lock_asked(),
+        "Super+L in the second display's window locks as in the first's"
+    );
+    two.show_lock(true);
     two.frames();
 
     // Each field keeps what was typed in it, so what one hands the host is what reached it.
@@ -98,7 +105,7 @@ fn a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard() {
         Some("main"),
         "a press on the first display's lock screen reaches it"
     );
-    two.lock();
+    two.show_lock(true);
     two.heard(true, &click(SECOND_FIELD));
     // The press, right after the last there, selected what it held.
     assert_eq!(
@@ -108,7 +115,7 @@ fn a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard() {
     );
 
     // The second display goes, with the keyboard in its lock screen.
-    two.lock();
+    two.show_lock(true);
     two.plugged = false;
     two.frames();
     assert_eq!(

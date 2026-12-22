@@ -139,7 +139,8 @@ The platform's side:
                             opens, clicking TARGET first to open it
   dismiss                   cancel the oldest open file or save dialog
   grab FILE...              drag FILEs in from outside, over where the pointer is; move carries them
-  drop [TARGET]             drop the grabbed files; ungrab takes them away again
+  drop [TARGET]             drop the grabbed files; ungrab takes them away again. These too may end
+                            with in WINDOW, for the window they are over
   xr HAND pose X Y Z [YAW PITCH]   a controller, as a layer that shows windows in 3D (space) reads
                             it: HAND (left or right) at X, Y, Z metres, its laser turned YAW
                             degrees left and PITCH up from straight ahead (-Z)
@@ -550,6 +551,16 @@ enum Started {
     Phase(Phase),
 }
 
+/// A window of the program, where it shows more than one, as its last frame drew it.
+#[derive(Clone)]
+struct Window {
+    id: WindowId,
+    /// Its nodes in the accessibility tree, which a target named `in WINDOW` is among.
+    nodes: Rc<be_lib_stable_hash::HashSet<accesskit::NodeId>>,
+    state: WindowState,
+    size: Vec2,
+}
+
 /// One drive session, shared by every tap of a stack.
 ///
 /// While the clock is stopped (`clock stop`), a frame drive asks for (a `pause`, a gesture's
@@ -592,7 +603,7 @@ struct Session {
     frames: FrameTimes,
     other_frames: BTreeMap<String, FrameTimes>,
     shown: Vec<Option<WindowOutput>>,
-    windows: Vec<(WindowId, Rc<be_lib_stable_hash::HashSet<accesskit::NodeId>>)>,
+    windows: Vec<Window>,
     recording: Option<Recording>,
 }
 
@@ -919,8 +930,12 @@ impl Session {
                 .iter()
                 .map(|window| {
                     let tree = output.window_accessibility_tree(window.id, "", window.size);
-                    let nodes = tree.nodes.into_iter().map(|(id, _)| id).collect();
-                    (window.id, Rc::new(nodes))
+                    Window {
+                        id: window.id,
+                        nodes: Rc::new(tree.nodes.into_iter().map(|(id, _)| id).collect()),
+                        state: window.window.clone(),
+                        size: window.size,
+                    }
                 })
                 .collect(),
             false => Vec::new(),
@@ -1646,14 +1661,14 @@ impl Session {
         let gesture = tap;
         let under = self.taps[tap].clone();
         let (arguments, window) = match arguments {
-            [rest @ .., word, window] if word == "in" && kind(command) == Some(Kind::Input) => {
+            [rest @ .., word, window] if word == "in" && takes_window(command) => {
                 let raw: u64 = window.parse().map_err(|_| {
                     format!("{command} takes in WINDOW, a number `windows` lists, not {window}")
                 })?;
                 let found = self
                     .windows
                     .iter()
-                    .find(|(id, _)| id.raw() == raw)
+                    .find(|window| window.id.raw() == raw)
                     .cloned()
                     .ok_or_else(|| format!("no window {raw} is open; `windows` lists them"))?;
                 (rest, Some(found))
@@ -1667,16 +1682,16 @@ impl Session {
                 .ok_or_else(|| format!("{command} needs more arguments\n{USAGE}"))
         };
         let rendered = view.rendered();
-        let within = window.as_ref().map(|(_, nodes)| {
+        let within = window.as_ref().map(|window| {
             rendered
                 .lines()
                 .iter()
-                .filter(|line| nodes.contains(&line.id))
+                .filter(|line| window.nodes.contains(&line.id))
                 .cloned()
                 .collect::<Vec<_>>()
         });
         let lines = within.as_deref().unwrap_or(rendered.lines());
-        let shown_in = window.as_ref().map(|(id, _)| *id);
+        let shown_in = window.as_ref().map(|window| window.id);
         let scale = view.pixels_per_point;
         let above = &frame.above;
         let entered = std::cell::Cell::new(None);
@@ -1782,7 +1797,11 @@ impl Session {
                 frame.context.drive().request_hit(at);
                 Ok(Started::Phase(Phase::Hitting))
             }
-            "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),
+            "state" => Ok(Started::Done(Reply::Text(self.state(
+                tap,
+                window.as_ref(),
+                view,
+            )))),
             "running" => match frame.program.running() {
                 Some(running) => Ok(Started::Done(Reply::Text(
                     running.into_iter().map(|line| line + "\n").collect(),
@@ -2085,17 +2104,17 @@ impl Session {
         }
     }
 
-    fn state(&self, tap: usize, view: &View<'_>) -> String {
+    /// What `state` prints of the window `shown` where it names one, else of the main one.
+    fn state(&self, tap: usize, shown: Option<&Window>, view: &View<'_>) -> String {
         let gestures = &self.gestures[tap];
         let screen = tap == 0;
         let fallback = WindowState::default();
-        let (window, size) = match &self.shown[tap] {
-            Some(shown) => (&shown.window, shown.size),
-            None => (&fallback, view.program),
-        };
-        let size = match screen {
-            true => view.platform,
-            false => size,
+        let (window, size) = match (shown, &self.shown[tap]) {
+            (Some(shown), _) => (&shown.state, shown.size),
+            (None, Some(shown)) if !screen => (&shown.window, shown.size),
+            (None, Some(shown)) => (&shown.window, view.platform),
+            (None, None) if screen => (&fallback, view.platform),
+            (None, None) => (&fallback, view.program),
         };
         let yes = |value: bool| if value { "yes" } else { "no" };
         let mut text = String::new();
@@ -2231,6 +2250,12 @@ impl Session {
 }
 
 /// Files dragged over the main window, whose pointer drive moves.
+/// Whether `command` may end with `in WINDOW`: what goes in through a window (`state`, which reads
+/// what goes in, too).
+fn takes_window(command: &str) -> bool {
+    kind(command) == Some(Kind::Input) || matches!(command, "grab" | "drop" | "ungrab")
+}
+
 fn dragging(drag: FileDrag) -> Incoming {
     Incoming::FileDrag {
         window: WindowId::MAIN,

@@ -1805,6 +1805,11 @@ impl beui::native::Program for RootShell {
         context.set_cursor_icon(cursor);
         context.set_cursor_image(image);
         context.set_pointer_locked(pointer_locked);
+        #[cfg(not(target_arch = "wasm32"))]
+        context.windows().direct(
+            self.surfaces.showing(self.surfaces.hovered()),
+            self.surfaces.showing(self.surfaces.focused()),
+        );
         // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
         if self.fullscreen != fullscreen {
             self.fullscreen = fullscreen;
