@@ -21,12 +21,18 @@ be-block-store = { path = "../be-block-store" }
 be-block-sync = { path = "../be-block-sync" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-host-base = { path = "../be-host-base" }
-be-host-blocks = { path = "../be-host-blocks" }
-# Runs apps' host components headless (projects/be3/guides/apps/runtime.md, "Headless").
-be-host-runtime = { path = "../be-host-runtime" }
+# Runs be-root without a UI to host a block (projects/be3/guides/apps/runtime.md, "Headless").
+be-host-root = { path = "../be-host-root" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-password = { path = "../be-wasm-password" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-root-host = { path = "../be-wasm-root-host" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-host-stack = { path = "../be-host-stack" }
 be-host-staged = { path = "../be-host-staged" }
-be-sdk-api = { path = "../be-sdk-api" }
 be-lib-datetime = { path = "../be-lib-datetime" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
@@ -55,7 +61,7 @@ ureq.workspace = true
 
 [dev-dependencies]
 be-block-fault-relay = { path = "../be-block-fault-relay" }
-be-host-testing = { path = "../be-host-testing" }
+be-host-server = { path = "../be-host-server" }
 be-lib-test-pause = { path = "../be-lib-test-pause" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-bundle = { path = "../be-type-bundle" }

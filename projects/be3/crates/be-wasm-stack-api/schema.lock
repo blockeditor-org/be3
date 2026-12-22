@@ -109,6 +109,7 @@ enum CoreCommand
   47 ConfirmDiscard
   48 CancelDiscard
   49 OpenLink
+  50 HostBlock
 
 enum CoreSecret
   1 Link
@@ -136,6 +137,11 @@ enum DeviceClass
   2 Phone
   3 Tablet
   4 EpaperTablet
+
+struct DeviceSettings
+  1 generation
+  2 display
+  3 input
 
 struct EditorApp
   1 app
@@ -180,19 +186,21 @@ struct HeadlessRole#Host
   1 block
   2 host
 
-struct HeldLayers
-  1 generation
-  2 read
-
-struct HeldRemap
-  1 generation
-  2 read
-  3 run
+struct HostTask
+  1 server
+  2 gateway
+  3 token
+  4 account
+  5 organization
+  6 identity
+  7 block
+  8 block_type
 
 struct HostedBlock
   1 block
   2 name
   3 now
+  4 failed
 
 struct Invitation
   1 organization
@@ -223,10 +231,6 @@ struct InvitationsArea
   2 rows
   3 busy
   4 error
-
-struct LayerSettings
-  1 every_device
-  2 this_device
 
 struct Leaving
   1 block
@@ -410,6 +414,12 @@ struct SessionRow
   3 session_type
   4 current
 
+struct SessionSettings
+  1 displays
+  2 preferences
+  3 displays_off_after
+  4 lock_after
+
 struct SessionsArea
   1 loaded
   2 sessions
@@ -422,19 +432,6 @@ enum SetAside
   2 KeyOutdated
   3 Withheld
   4 Misplaced
-
-enum SettingsKind
-  1 Display
-  2 Input
-
-enum SettingsLayer
-  1 EveryDevice
-  2 ThisDevice
-
-struct SettingsWrite
-  1 layer
-  2 base
-  3 wanted
 
 enum ShareAccess
   1 View
@@ -505,11 +502,17 @@ struct StackBlockNamesArgs
 struct StackBlockTypesArgs
   1 seen
 
+struct StackChangeDisplaysArgs
+  1 change
+
 struct StackCloseEditorArgs
   1 instance
   2 editor
 
 struct StackCoreArgs
+  1 seen
+
+struct StackDeviceSettingsArgs
   1 seen
 
 struct StackDismissNoticeArgs
@@ -541,10 +544,6 @@ struct StackHeadlessArgs
 struct StackHeadlessFailedArgs
   1 key
   2 why
-
-struct StackHeldSettingsArgs
-  1 kind
-  2 seen
 
 struct StackInStepArgs
   1 seen
@@ -594,14 +593,14 @@ struct StackPushKeyArgs
 struct StackRegisterPushArgs
   1 endpoint
 
-struct StackRemapRunArgs
-  1 seen
-
 struct StackSavingArgs
   1 seen
 
 struct StackSetPushAddressArgs
   1 address
+
+struct StackSetThemeArgs
+  1 theme
 
 struct StackShowChildrenArgs
   1 instance
@@ -656,10 +655,6 @@ struct StackThumbnailArgs
 
 struct StackUnregisterPushArgs
   1 address
-
-struct StackWriteSettingsArgs
-  1 kind
-  2 writes
 
 struct StagedApp
   1 name
@@ -741,8 +736,8 @@ interface stack
   24 unregister_push
   25 open_push
   26 retired hold_settings
-  27 held_settings
-  28 write_settings
+  27 retired held_settings
+  28 retired write_settings
   29 block_names
   30 block_types
   31 find_blocks
@@ -765,5 +760,8 @@ interface stack
   48 open_pushed
   49 store_dropped
   50 retired audio_status
-  51 remap_run
+  51 retired remap_run
   52 state
+  53 device_settings
+  54 change_displays
+  55 set_theme

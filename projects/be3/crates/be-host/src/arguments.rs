@@ -9,7 +9,7 @@ pub(crate) struct Arguments {
     pub(crate) drm: bool,
     pub(crate) login_session: Option<LoginSessionSetup>,
     /// The staged app whose entry point runs as the root guest (projects/be3/crates/be-host/src/root.rs):
-    /// be-root (`BE_ROOT`) unless `--root=APP` names another.
+    /// be-root (`be_host_root::BE_ROOT`) unless `--root=APP` names another.
     pub(crate) root: String,
 }
 
@@ -21,7 +21,7 @@ impl Default for Arguments {
             desktop: false,
             drm: false,
             login_session: None,
-            root: BE_ROOT.to_owned(),
+            root: be_host_root::BE_ROOT.to_owned(),
         }
     }
 }
@@ -40,7 +40,6 @@ pub(crate) const APPLY_CHANGES: &str = "--apply-login-session-changes";
 pub(crate) const ROOT: &str = "--root=";
 
 /// The root `--root` runs when it names no other.
-pub(crate) use crate::root::BE_ROOT;
 
 pub(crate) const LINUX: bool = cfg!(target_os = "linux");
 

@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 
 # What the host serves editors of blocks, apart from drawing them: no beui, wgpu or V8, so the
-# block stack's instance builds on it as be-host-runtime does.
+# block stack's instance builds on it.
 [dependencies]
 be-host-grants = { path = "../be-host-grants" }
 be-block = { path = "../be-block" }

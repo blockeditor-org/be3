@@ -28,10 +28,10 @@ use be_wasm_root_api::{
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
-    CoreView, CoreWait, HostedBlock, InvitationRow, InvitationState, MemberRole, MemberRow,
-    NewAccount, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, Refusal,
-    RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview,
-    SyncState, UnsentEdit,
+    CoreView, CoreWait, HostTask, HostedBlock, InvitationRow, InvitationState, MemberRole,
+    MemberRow, NewAccount, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess,
+    SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -92,6 +92,9 @@ pub(crate) struct RootView {
 struct Root {
     /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
     background: Rc<Cell<Option<bool>>>,
+    /// The block its task has the stack host (`host_block`), and what it last said of it.
+    hosts: Rc<Cell<Option<[u8; 16]>>>,
+    task_said: Rc<RefCell<Option<Result<String, String>>>>,
     /// Its accessibility tree as its host holds it, while its host asks for it, so each frame
     /// sends what changed (`frame-done.accessibility`).
     sent_tree: Rc<RefCell<Option<be_sdk_api::SentTree>>>,
@@ -462,6 +465,8 @@ impl Root {
         });
         Self {
             background: Rc::default(),
+            hosts: Rc::default(),
+            task_said: Rc::default(),
             sent_tree: Rc::default(),
             sent_layers: Rc::default(),
             sent_ime: Rc::default(),
@@ -765,7 +770,7 @@ impl Root {
     /// what its host asks of the block stack to whichever instance it reaches, starts that
     /// instance, and, with a UI, the apps in use last time, so each loads and links while the
     /// window opens. Without a UI (`host.background`) it relays only the host's pushes and
-    /// what happened to the app.
+    /// what happened to the app, and does the task its host has for it (`host.task`).
     async fn begin(self) {
         let background = self.in_background().await;
         be_sdk_root::stack::relay_lifecycle();
@@ -828,6 +833,7 @@ impl Root {
         let Ok(Some(config)) = host::stack_start().await else {
             return;
         };
+        let background = self.in_background().await;
         let mut hearing_links = false;
         loop {
             let stack = be_sdk_root::stack::Stack::spawn_staged();
@@ -837,6 +843,10 @@ impl Root {
             {
                 self.toast_failure("The block stack did not start", &why);
                 return;
+            }
+            // Before the root hears what it shows, so each view heard says how the task stands.
+            if background && let Ok(Some(task)) = host::task().await {
+                self.host_block(&stack, &task).await;
             }
             self.reach_instance(stack.clone());
             // The links the host was opened at go to the stack it reaches once it reaches one.
@@ -867,6 +877,52 @@ impl Root {
             }
             self.toast_stopped("The block stack", &why);
         }
+    }
+
+    /// Has `stack` host the block of `task`, a `HostTask` encoded, as its host has the root do
+    /// (`host.task`).
+    async fn host_block(
+        &self,
+        stack: &be_sdk_root::stack::Stack,
+        task: &be_wasm_password::Password,
+    ) {
+        let task: HostTask =
+            be_wasm_ops::wire::decode::<be_wasm_ops::wire::Schema, _>(task.as_bytes())
+                .expect("the root's task is a block to host");
+        let block = task.block;
+        // A stack that stopped says so itself.
+        let _ = stack.ask_core(CoreCommand::HostBlock(task)).await;
+        self.hosts.set(Some(block));
+    }
+
+    /// Says how the block its task has the stack host stands (`host.task-said`), as `shown`
+    /// says it, unless it said so last.
+    fn say_hosting(&self, shown: &CoreView) {
+        let Some(block) = self.hosts.get() else {
+            return;
+        };
+        self.say_task(
+            match shown.hosting.iter().find(|kept| kept.block == block) {
+                // The account is known to hold less than Edit on it.
+                None => {
+                    Err("hosting a block needs Edit on it, which this account lacks".to_owned())
+                }
+                Some(kept) if kept.failed => Err("its host component failed".to_owned()),
+                Some(kept) if kept.now => Ok("hosting".to_owned()),
+                Some(_) => Ok("standing by until no one else hosts it".to_owned()),
+            },
+        );
+    }
+
+    fn say_task(&self, said: Result<String, String>) {
+        if self.task_said.borrow().as_ref() == Some(&said) {
+            return;
+        }
+        *self.task_said.borrow_mut() = Some(said.clone());
+        be_wasm_ops::guest::spawn(async move {
+            // A host that cannot hear it has stopped, which the root hears from its frames.
+            let _ = host::task_said(said).await;
+        });
     }
 
     /// Reaches the block stack through its instance `stack` from now on
@@ -1072,6 +1128,7 @@ impl Root {
                 return;
             }
             seen = shown.generation;
+            self.say_hosting(&shown);
             let view = RootView {
                 stack: shown,
                 ..self.core.borrow().clone()
@@ -2204,10 +2261,10 @@ fn waits_for(view: &RootView) -> Option<Wait> {
 
 /// A frame of a root run without a UI (`Root::in_background`): no layer, and nothing asked of
 /// the window.
-fn background_frame() -> FrameDone {
+fn background_frame(next: Option<Duration>) -> FrameDone {
     FrameDone {
         layers: Some(LayerList::default().encode()),
-        next: None,
+        next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
         owes: Vec::new(),
         windows: vec![be_wasm_root_api::AskedOfWindow::nothing(None)],
         host_input: Vec::new(),
@@ -2259,7 +2316,12 @@ impl frames::exports::Guest for Root {
             let preferences = be_sdk_root::settings::preferences(&request.preferences);
             be_sdk_root::set_preferences(preferences);
             if root.in_background().await {
-                return background_frame();
+                // The host components of the blocks its task has the stack host, which run with
+                // no view.
+                be_sdk_root::headless::frame(time).await;
+                let awaited = root.embedding.borrow().wants().next;
+                let next = [awaited, be_sdk_root::headless::next()];
+                return background_frame(next.into_iter().flatten().min());
             }
             root.own(time, Duration::from_nanos(request.wall_clock))
                 .await

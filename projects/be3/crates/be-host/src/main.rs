@@ -32,8 +32,6 @@ mod web_push;
 /// root with too.
 pub use root::nanos;
 #[cfg(not(target_arch = "wasm32"))]
-pub use root::start::{RootStart, start_root};
-
 use std::{error::Error, path::PathBuf};
 
 use be_host_base::panic_guard;
@@ -319,7 +317,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     let root = page
         .search_params()
         .get("root")
-        .unwrap_or_else(|| root::BE_ROOT.to_owned());
+        .unwrap_or_else(|| be_host_root::BE_ROOT.to_owned());
     // be-host keeps the platform alone, as natively: the root reaches the block stack through
     // the stack's instance it spawns, which opens the dev workspace on the page's own server,
     // signing in through the browser.
@@ -366,7 +364,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|core| {
             // Android has no dev workspace for the stack's instance to open.
             beui_host_window::block_on(root::run(
-                root::BE_ROOT.to_owned(),
+                be_host_root::BE_ROOT.to_owned(),
                 core,
                 None,
                 None,

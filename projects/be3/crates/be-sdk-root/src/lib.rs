@@ -223,8 +223,7 @@ struct Over {
     view: be_sdk_api::ViewId,
 }
 
-/// Files dragged over a window from outside it (`input.drag-files`), as be-host's views hear
-/// them (be-host-runtime's `file_drop`): the view of an app's editor under the pointer that
+/// Files dragged over a window from outside it (`input.drag-files`): the view of an app's editor under the pointer that
 /// takes a drag hears them there, with no files yet, and the files once they are dropped.
 struct FilesOver {
     window: Option<u64>,
@@ -792,8 +791,7 @@ impl Embedding {
         told
     }
 
-    /// Gives the keyboard as the anchored views that ask for it open and close, as be-host does
-    /// (be-host-runtime's `gives_keyboard`): to the child placed in one, once it shows, else to
+    /// Gives the keyboard as the anchored views that ask for it open and close: to the child placed in one, once it shows, else to
     /// the screen of the view it hangs from, which keeps it; once one closes, that screen takes
     /// it back if nothing has it. Answers what the root's own surfaces hear of it.
     fn key_anchored(&mut self) -> Vec<Delivery> {

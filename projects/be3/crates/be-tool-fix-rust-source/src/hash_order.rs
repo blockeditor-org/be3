@@ -1,7 +1,7 @@
 use ra_ap_syntax::ast::{self, AstNode};
 use ra_ap_syntax::{SourceFile, SyntaxNode};
 
-const STABLE_CRATES: [&str; 33] = [
+const STABLE_CRATES: [&str; 32] = [
     "beui-reactive",
     "beui-tree",
     "beui-types",
@@ -30,7 +30,6 @@ const STABLE_CRATES: [&str; 33] = [
     "beui-font-skrifa",
     "beui-demo",
     "beui-runner",
-    "be-host-runtime",
     "be-sdk",
     "be-sdk-beui",
     "be-sdk-api",

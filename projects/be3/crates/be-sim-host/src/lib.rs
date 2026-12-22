@@ -253,9 +253,9 @@ impl SimHost {
         let granted = seams.directory().join("granted");
         std::fs::create_dir_all(&granted)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
-        let root = be_host::start_root(
+        let root = be_host_root::start_root(
             app,
-            be_host::RootStart {
+            be_host_root::RootStart {
                 // A stand-in for the host's device, which takes their work and draws nothing:
                 // what the root and its apps paint is asked of them.
                 display: Some({
@@ -264,6 +264,7 @@ impl SimHost {
                 }),
                 granted,
                 net: Arc::new(seams.net.clone()),
+                audio: None,
                 platform: setup.platform,
                 stack_start: setup.stack_start,
                 warm_apps: Vec::new(),

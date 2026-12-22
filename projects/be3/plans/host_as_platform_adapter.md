@@ -343,15 +343,6 @@ Each step lands on its own.
     be-sdk-root-testing, be-wasm-root-testing, be-wasm-root-host, be-wasm-root-web-testing,
     be-host-tests, be-sim-host, be-root.
 
-35. **`be BLOCK host` on the root's path.** be-host-runtime is a second app runtime, native and
-    outside any root, kept only for `be BLOCK host`, which runs an app's host component headless
-    (projects/be3/guides/apps/runtime.md, Headless); only gem-hunt and the counter example have
-    one. Either `be` runs the root without a UI (step 10's `root::run_background`, over
-    be-wasm-root-host and the sandbox, as be-host does), whose block stack's instance opens the
-    host component as be-root opens any editor, or, if hosted blocks are dropped, `be BLOCK host`
-    goes with them. Done when: be-host-runtime is deleted and nothing runs an app but a root.
-    Depends on step 10. Touches be-tool-cli, be-host-runtime, be-wasm-root-host, be-root.
-
 36. **Host tests on one backend, but the desktop's.** be-host-tests runs a host in process on the
     test host (projects/be3/guides/test_host.md) unless a test asks for `Options::gpu` (13 tests,
     for `shot()` and textures) or `Options::desktop` (20, the compositor and real program

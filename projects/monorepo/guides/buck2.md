@@ -277,7 +277,7 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
   the test library (projects/be3/guides/app_libraries.md, Tests), and run by `be-sdk-test-runner`; they
   compare with only their crate's `snapshots/`, so one crate's paintings leave others cached.
   **Native tests that paint** are `cargo_test(snapshots = True, run_env = ...)` and work the same way.
-  `run_apart = True` (projects/be3/crates/be-host-tests, projects/be3/crates/be-host-stack, projects/be3/crates/be-host-runtime) makes each test file a
+  `run_apart = True` (projects/be3/crates/be-host-tests, projects/be3/crates/be-host-stack) makes each test file a
   `be_test` of its own, so a failing test loses only its own snapshots (projects/be3/guides/testing_a_gui.md)
   and tests that share a process-wide state run side by side as processes of their own:
   `:test-<file>` for src/tests/<file>.rs and `:test-graph-tests-<file>` for
@@ -285,7 +285,7 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
   fails (the launcher's `--one-test`) unless that ran exactly one test, so each such file holds
   one test of its own name, as `./scripts/verify`'s split leaves it. The crate's `:test` is then no
   test of its own under `buck2 test`, which runs its parts instead (buck2's `tests` attribute), so
-  `buck2 test //projects/be3/crates/be-host-runtime:test` runs them side by side rather than every file in one
+  `buck2 test //projects/be3/crates/be-host-stack:test` runs them side by side rather than every file in one
   process, which outlasts buck2 test's time limit. `groups` gathers parts into `:test-<group>`s,
   each running its files in one process, one after another, which `:test` and verify then run in
   place of the parts (projects/be3/crates/be-host-tests' shared starts, projects/be3/guides/testing_a_gui.md).

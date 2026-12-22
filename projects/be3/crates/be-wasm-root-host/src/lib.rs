@@ -331,6 +331,10 @@ struct Core<G> {
     push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>, be_wasm_ops::wire::Schema>>,
     /// How the root answered them (`host.answer-push`), until the host takes them.
     push_answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
+    /// What the program running the root has it do (`host.task`).
+    task: Option<be_wasm_password::Password>,
+    /// What the root said of its task that the host has not taken (`host.task-said`).
+    task_said: Vec<Result<String, String>>,
     /// What the root told the host to do of its pushes (`host.sync-push`), until it takes it.
     push_syncs: Vec<be_wasm_root_api::PushSync>,
     /// The links the host was opened at that the root has not heard yet (`host.opened-links`).
@@ -589,6 +593,8 @@ impl<G: Inline> Core<G> {
             next_push: 0,
             push_asks_watcher: None,
             push_answers: Vec::new(),
+            task: None,
+            task_said: Vec::new(),
             push_syncs: Vec::new(),
             opened_links: Vec::new(),
             links_watcher: None,
@@ -1810,6 +1816,13 @@ impl<G: Inline> Core<G> {
                 true => self.push_asks_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.push_asks)),
             },
+            host::embed::Call::Task { reply } => {
+                reply.send(&mut self.connection, &self.task);
+            }
+            host::embed::Call::TaskSaid { said, reply } => {
+                self.task_said.push(said);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::AnswerPush { id, answer, reply } => {
                 self.push_answers.push((id, answer));
                 reply.send(&mut self.connection, &());

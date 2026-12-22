@@ -56,7 +56,6 @@ mod an_import_links_rows_to_each_other_by_their_old_ids;
 mod arguments_parse_into_commands;
 mod be_hosts_a_block_while_no_other_device_does;
 mod be_reads_a_block_type_from_the_type_module_staged_beside_it;
-mod be_runs_an_apps_host_component_with_no_display;
 mod be_signs_in_with_only_an_injected_authorization_header;
 mod blocks_are_listed_and_found_by_short_id_or_name;
 mod keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes;
@@ -67,8 +66,8 @@ mod terminal;
 mod two_terminal_hosts_take_turns_and_the_second_stands_by;
 
 /// Every editor's manifest in place of the apps discovery found, for the whole process, as a
-/// `be` with every app beside it would find them: the tests run the types in process
-/// (`be_type_bundle`), and a module discovery opens is still read from BE_BUNDLE.
+/// `be` with every app beside it would find them, with the roots BE_BUNDLE stages: the tests run
+/// the types in process (`be_type_bundle`), and a module discovery opens is read from BE_BUNDLE.
 fn manifests() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
@@ -84,6 +83,11 @@ fn manifests() {
             let document = std::fs::read_to_string(&path).expect("the manifest is readable");
             documents.push((path.display().to_string(), document));
         }
+        let (_, staged) = be_host_staged::discovery::bundle().into_parts();
+        documents.extend(staged.into_iter().filter(|(_, document)| {
+            be_sdk_manifest::manifest_from_json(document)
+                .is_ok_and(|manifest| manifest.root || manifest.stack)
+        }));
         let documents: Vec<(&str, &str)> = documents
             .iter()
             .map(|(source, document)| (source.as_str(), document.as_str()))

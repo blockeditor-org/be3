@@ -297,6 +297,13 @@ impl Root {
         self
     }
 
+    /// Has the root do `task` (`host.task`), which the root and whoever encoded it understand:
+    /// nothing unless set. How it stands is `take_task_said`'s.
+    pub fn with_task(mut self, task: Password) -> Self {
+        self.core.task = Some(task);
+        self
+    }
+
     /// The apps the root starts ahead of their first use (`host.warm-apps`): none unless set.
     pub fn with_warm_apps(mut self, apps: Vec<be_wasm_root_api::WarmApp>) -> Self {
         self.core.warm_apps = apps;
@@ -559,6 +566,12 @@ impl Root {
             self.bell.ring();
         }
         id
+    }
+
+    /// What the root said of the task its host has it do (`with_task`) since the last
+    /// call (`host.task-said`), oldest first.
+    pub fn take_task_said(&mut self) -> Vec<Result<String, String>> {
+        std::mem::take(&mut self.core.task_said)
     }
 
     /// How the root answered the host's push asks since the last call (`host.answer-push`), by

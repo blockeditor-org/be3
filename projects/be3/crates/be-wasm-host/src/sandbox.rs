@@ -202,7 +202,7 @@ pub enum Source {
 pub type Open = Arc<dyn Fn(&str) -> Result<Stored, String> + Send + Sync>;
 
 /// A staged app's module, `entry` (its entry point or one of its workers), and where it and its
-/// libraries are read from, as the host's staged-app loading finds them (be-host-runtime's
+/// libraries are read from, as the host's staged-app loading finds them (be-host-root's
 /// `staged_app`).
 #[derive(Clone)]
 pub struct Staged {

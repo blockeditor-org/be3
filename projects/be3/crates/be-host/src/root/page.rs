@@ -223,7 +223,7 @@ impl Surfaces {
     }
 
     /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
-    /// apps it spawns are found (`start::staged_app`), waking the host once it has. It
+    /// apps it spawns are found (`be_host_root::staged_app`), waking the host once it has. It
     /// may grant the instances it spawns what it may natively: the network, timers, the sandbox
     /// for the staged apps' type modules and each app's workers, and a directory of its own each under `granted`
     /// in the origin private file system, apart from be-host's own files. It starts from what
@@ -236,24 +236,24 @@ impl Surfaces {
         kept: Vec<u8>,
         waker: be_lib_window_system::app::Waker,
     ) -> Result<(), String> {
-        let manifest = super::start::root_manifest(app)?;
+        let manifest = be_host_root::root_manifest(app)?;
         let url = manifest.entry_point.clone();
         let loaded = Rc::clone(&self.loaded);
         let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
             let stack_start = stack_start(dev_workspace).await;
-            let root = Root::load(&url, Box::new(super::start::staged_app))
+            let root = Root::load(&url, Box::new(be_host_root::staged_app))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
                 .map(|root| {
-                    root.with_fonts(super::start::root_fonts())
+                    root.with_fonts(be_host_root::root_fonts())
                         .with_paste_shortcut(true)
                         .with_capabilities(be_wasm_root_host::Capabilities {
                             net: true,
                             files: Some(granted),
-                            type_modules: super::start::staged_type_modules(),
-                            workers: super::start::staged_workers(),
+                            type_modules: be_host_root::staged_type_modules(),
+                            workers: be_host_root::staged_workers(),
                         })
                         .with_stack_start(stack_start)
                         .with_kept(kept)

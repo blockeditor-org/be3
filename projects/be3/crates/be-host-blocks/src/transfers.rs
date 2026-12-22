@@ -306,15 +306,6 @@ impl Transfers {
         self.copies.len()
     }
 
-    /// The copy the first copy under way puts in its original's place, once its container's type
-    /// was asked to.
-    pub fn first_copy(&self) -> Option<Uuid> {
-        match self.copies.first()?.stage {
-            CopyStage::Replacing { copy_id, .. } => Some(copy_id),
-            CopyStage::Duplicate => None,
-        }
-    }
-
     /// What it sent to containers' types and waits to hear back.
     pub fn awaited(&self) -> Vec<ChildChanged> {
         let copies = self.copies.iter().filter_map(|copy| match &copy.stage {
@@ -484,10 +475,6 @@ impl Transfers {
         });
     }
 
-    pub fn process_pending_reorders(&mut self, host: &mut impl TransferHost) {
-        self.process_reorders_at(host, be_host_base::host::now());
-    }
-
     fn process_reorders_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         let pending = std::mem::take(&mut self.reorders);
         for mut reorder in pending {
@@ -631,10 +618,6 @@ impl Transfers {
             name: name_of(child, "that block"),
             was_after: None,
         });
-    }
-
-    pub fn process_pending_transfers(&mut self, host: &mut impl TransferHost) {
-        self.process_transfers_at(host, be_host_base::host::now());
     }
 
     /// Runs the transfers under way at `now`, by the frame clock.
@@ -865,10 +848,6 @@ impl Transfers {
             stage: CopyStage::Duplicate,
             stalled_since: None,
         });
-    }
-
-    pub fn process_pending_copies(&mut self, host: &mut impl TransferHost) {
-        self.process_copies_at(host, be_host_base::host::now());
     }
 
     fn process_copies_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {

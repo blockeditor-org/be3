@@ -1083,8 +1083,8 @@ impl Runnable for App {
 }
 
 /// An app with a display, run on a thread of its own: each step reports what it presented, with
-/// the time its gpu calls and submits took. be-host-runtime runs its apps so, and the sandbox the
-/// staged apps a root spawns.
+/// the time its gpu calls and submits took. The sandbox runs the
+/// staged apps a root spawns so.
 pub struct Presenting(pub App);
 
 impl Runnable for Presenting {

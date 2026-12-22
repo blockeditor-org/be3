@@ -75,7 +75,7 @@ const HOST_NAME: &str = "be3 root";
 const APP_MEMORY: u64 = 1 << 30;
 
 /// How many of its layout commits a pick from an editor's frame menu lets it open the palette
-/// for, as be-host-runtime's.
+/// for.
 const MENU_PICK_COMMITS: u32 = 2;
 
 /// What `Embedded::spawn` starts: a staged app's entry point, the editor it opens and the
@@ -904,9 +904,8 @@ impl Embedded {
         now: Duration,
     ) -> Self {
         // Its session starts once the instance did (`hear`): how long the host takes to load and
-        // link its module is not the app's to answer for, as be-host-runtime starts an app's once
-        // its backend is ready.
-        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), false, preferences());
+        // link its module is not the app's to answer for.
+        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), preferences());
         run.screens.clone_from(&screens);
         let hosted = matches!(opened, Opened::Host);
         let open = match opened {
@@ -1750,7 +1749,7 @@ impl Embedded {
         }
         let send = state
             .run
-            .send_for_frame(vec![AppCall::RunAction { screen, id }.into()], Some);
+            .send_for_frame(vec![AppCall::RunAction { screen, id }.into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -1788,7 +1787,7 @@ impl Embedded {
             screen,
             request: request.into(),
         };
-        let send = state.run.send_for_frame(vec![action.into()], Some);
+        let send = state.run.send_for_frame(vec![action.into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -1918,9 +1917,7 @@ impl Embedded {
         }
         let mut batch = InputBatch::new(screen, false);
         batch.dismissed = views;
-        let send = state
-            .run
-            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = state.run.send_for_frame(vec![AppCall::Input(batch).into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -2061,9 +2058,7 @@ impl Embedded {
             time_micros: time.map(|nanos| nanos / 1000),
             over: over.map(|over| over.screen),
         });
-        let send = state
-            .run
-            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = state.run.send_for_frame(vec![AppCall::Input(batch).into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -2221,8 +2216,7 @@ pub(crate) fn wants(
 
 impl State {
     /// Whether `screen` has the keyboard, as the root's router last said: a view it anchored
-    /// has it while the view it hangs from does, as under be-host (be-host-runtime's
-    /// `view_focused`), since the app's one focus may be in either.
+    /// has it while the view it hangs from does, since the app's one focus may be in either.
     fn has_keyboard(&self, screen: ScreenId) -> bool {
         let layout = self.run.layout();
         let mut at = screen;
@@ -2779,8 +2773,7 @@ impl State {
                             Some((be_sdk_api::accesskit::TreeUpdate::from(tree), kept))
                         })
                     {
-                        // A tree AccessKit would reject stops the app, as be-host-runtime stops
-                        // one of its own: the rest of the window's tree is left as it was.
+                        // A tree AccessKit would reject stops the app: the rest of the window's tree is left as it was.
                         let graft = self
                             .described
                             .entry(report.screen)
@@ -2834,14 +2827,8 @@ impl State {
                     }
                 }
                 // The root shows a present once it is taken in, so a kept frame whose view's
-                // new frame it brings goes now (`Run::new`'s `draws_presents`).
-                let release = self.run.shown.presented(
-                    commit
-                        .presented
-                        .as_ref()
-                        .map(|presented| presented.sequence),
-                    0,
-                );
+                // new frame it brings goes now.
+                let release = self.run.shown.presented();
                 if let Some(presented) = commit.presented {
                     self.run.holds.heard_painted(presented.sequence);
                     // What a Running Apps panel lists of a painting: whether it was still
@@ -2990,9 +2977,7 @@ impl State {
                 if state.failure.is_some() {
                     return;
                 }
-                let send = state
-                    .run
-                    .send_for_frame(vec![AppCall::Fonts(fonts).into()], Some);
+                let send = state.run.send_for_frame(vec![AppCall::Fonts(fonts).into()]);
                 state.wire.send(send);
                 state.flush();
             }
@@ -3012,9 +2997,7 @@ impl State {
                 over: None,
             });
         }
-        let send = self
-            .run
-            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = self.run.send_for_frame(vec![AppCall::Input(batch).into()]);
         self.wire.send(send);
         self.flush();
     }
@@ -3174,7 +3157,7 @@ impl State {
         let told = self.run.tell(telling);
         let send = self
             .run
-            .send_for_frame(told.into_iter().map(Into::into).collect(), Some);
+            .send_for_frame(told.into_iter().map(Into::into).collect());
         self.wire.send(send);
         self.tell_types();
     }
@@ -3242,8 +3225,7 @@ impl State {
             return;
         }
         // What the host sent may change what the app draws (a screen asked anew, an answer it
-        // shows), so the root owes the frame that shows it, as be-host-runtime's
-        // `Run::send_for_frame` owes one for what it sends: a host waiting for its root to
+        // shows), so the root owes the frame that shows it: a host waiting for its root to
         // settle waits for that frame, not only for the app to ask for it on its own.
         self.run.pacing.need();
         self.flush();
@@ -3570,8 +3552,7 @@ async fn until_stopped<F: Future>(stop: &Stop, future: F) -> Option<F::Output> {
     .await
 }
 
-/// Whether `placements` only moves the children its view placed before, as be-host-runtime's
-/// `Instances::only_moves` says: the same children, in the same order, modes and layers.
+/// Whether `placements` only moves the children its view placed before: the same children, in the same order, modes and layers.
 fn only_moves(placed: &[ChildPlacements], placements: &ChildPlacements) -> bool {
     let Some(current) = placed
         .iter()
@@ -3947,7 +3928,7 @@ fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, Screen
     let editors: HashSet<EditorInstanceId> =
         run.screens.iter().map(|request| request.instance).collect();
     let kept = run.shown.kept_placements();
-    run.shown.release_kept(0, |screen| {
+    run.shown.release_kept(|screen| {
         kept.iter()
             .any(|placement| placement.screen == screen && editors.contains(&placement.instance))
     });

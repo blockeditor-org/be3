@@ -22,7 +22,7 @@ impl Serving {
     /// in its app.
     pub fn close(&mut self, host: &impl ServingHost, instance: EditorInstanceId) -> bool {
         self.withdraw_all(instance);
-        self.forget_closed(instance);
+        self.gone.insert(instance);
         self.early_shows.remove(&instance);
         host.want_presence(instance, false);
         let Some(mut blocks) = self.blocks.remove(&instance) else {

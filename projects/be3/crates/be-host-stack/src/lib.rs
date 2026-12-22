@@ -1420,13 +1420,6 @@ pub fn hosted() -> std::collections::HashSet<Uuid> {
     with_seen(|seen| seen.hosted.iter().copied().collect()).unwrap_or_default()
 }
 
-/// Who hosts `block`'s session, by the last word the server sent: `None` while this device's
-/// replica is not in it, else no one (`Some(None)`), this device (`Some(Some(true))`) or
-/// another (`Some(Some(false))`).
-pub fn session_host(block: Uuid) -> Option<Option<bool>> {
-    with_seen(|seen| seen.session_hosts.get(&block).copied()).flatten()
-}
-
 /// Whether a host component may start on `block` here: this device's replica is in its session
 /// and no one hosts it, or this device does, by the last word the server sent of who hosts.
 /// Starting one claims the lease (`restart_host`).
@@ -2528,14 +2521,6 @@ pub fn fail_listings(query: Query, error: &str) {
             shared.graph.failed(listing, error.to_owned());
         }
     });
-}
-
-/// Queues `blocks` to be indexed again, read whole (`Search::reread`), and wakes the worker to
-/// do it: a test's stand-in for an index that asks for text it lacks.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn reread_search(blocks: impl IntoIterator<Item = Uuid>) {
-    with_shared_mut(|shared| shared.search.reread(blocks));
-    send(Command::Sync);
 }
 
 #[cfg(not(target_arch = "wasm32"))]

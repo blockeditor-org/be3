@@ -1,0 +1,22 @@
+[package]
+name = "be-host-root"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# How a host starts its root: be-host's window and page, `be BLOCK host` with no UI, and the
+# deterministic test host.
+[dependencies]
+be-host-staged = { path = "../be-host-staged" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-root-host = { path = "../be-wasm-root-host" }
+be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
+beui-font-skrifa = { path = "../beui-font-skrifa" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-wasm-host = { path = "../be-wasm-host" }
+
+[lints]
+workspace = true

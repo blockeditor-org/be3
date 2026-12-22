@@ -326,7 +326,7 @@ filter through each node's ancestors: found once the update is taken, it empties
 The check costs the update's size plus, for each child the update
 gives a new parent, the walk up from that parent, which stops at a node already
 walked this update. A refused update stops that app as a panic does (When an app
-stops, projects/be3/guides/apps/runtime.md): be-host-runtime and be-sdk-root fail it with the
+stops, projects/be3/guides/apps/runtime.md): be-sdk-root fails it with the
 reason, and the rest of the window's tree stays as it was. The root's own tree is
 checked the same way where be-host grafts it, and refusing it stops the root.
 

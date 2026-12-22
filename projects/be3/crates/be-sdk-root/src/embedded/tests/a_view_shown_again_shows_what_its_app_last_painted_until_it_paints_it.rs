@@ -64,7 +64,7 @@ impl Root {
 
     /// The app presents a frame that painted `painted`, as `Heard::Presented` takes it in.
     fn presented(&mut self, painted: &[ScreenPlacement]) {
-        let release = self.run.shown.presented(Some(1), 0);
+        let release = self.run.shown.presented();
         for placement in painted {
             self.painted.insert(placement.screen, *placement);
         }
@@ -85,7 +85,7 @@ impl Root {
 /// no layer at all.
 #[test]
 fn a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it() {
-    let mut run = Run::new(Session::new(HOST_NAME, None), false, Preferences::default());
+    let mut run = Run::new(Session::new(HOST_NAME, None), Preferences::default());
     run.screens = vec![main_request()];
     let mut root = Root {
         run,
