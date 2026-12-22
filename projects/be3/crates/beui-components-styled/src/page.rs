@@ -25,8 +25,7 @@ const SECTION_TITLE: TextStyle = TextStyle::BODY.bold().heading(2);
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
 /// wider than reads well and scrolling as a whole. `actions` are what is done to the whole page,
-/// beside its title. `narrow` is for a page that is one short
-/// form, such as a sign-in. What is inside asks the page's width with `narrower_than`.
+/// beside its title. `narrow` is for a page that is one short form, such as a sign-in. What is inside asks the page's width with `narrower_than`.
 #[component]
 pub fn Page(
     #[prop(default = String::new())] title: Prop<String>,
@@ -101,7 +100,7 @@ pub fn Section(
 }
 
 /// A title over its description, with `actions` beside them, which leaves no
-/// gap in the list around it while it has neither.
+/// gap in the list around it while it has none of them.
 #[component]
 fn Heading(
     style: TextStyle,
@@ -112,11 +111,12 @@ fn Heading(
 ) -> DynamicSegment<ListItem> {
     let title = create_memo(move || title.get());
     let description = create_memo(move || description.get());
+    let acts = !actions.is_empty();
     let actions = Build::new(move || actions).once();
     let titled = create_memo(move || !title.with(String::is_empty));
     let described = create_memo(move || !description.with(String::is_empty));
     view! {
-        <Show value={move || titled.get() || described.get()}>
+        <Show value={move || acts || titled.get() || described.get()}>
             <Frame padding=inset>
                 <List direction=Direction::Horizontal align=Align::Center spacing=ACTION_SPACING>
                     <ListItem grow=1.0>
