@@ -583,7 +583,9 @@ If an editor needs something the host has, add it to the `be3:app` protocol in
 `#[interface]` module, whose rules are be-wasm-interface's crate docs, and its types
 `be_wasm_schema::Schema` types). An app's request goes in the interface that fits (`host`,
 `blocks`, `shell`, `host_services`, `network`); a host request to an app goes in `app`. A new
-interface joins `editor_app`'s `Call`, and ./scripts/verify numbers it in projects/be3/interfaces.lock. When it
+interface joins `editor_app`'s `Call`, and `./projects/be3/scripts/locks` numbers it in projects/be3/interfaces.lock. Run it after
+changing any interface or `Schema` type (`./scripts/verify` does the same): tests check the
+lockfiles against the source. When it
 concerns one instance and nothing answers it, it is a variant of `editor-event`
 (host: `Instances` makes an `Outbound::Event`, `Wire::event` queues it, and
 `Wire::call` flushes the queue as one `editor.hear` before any call that is not an

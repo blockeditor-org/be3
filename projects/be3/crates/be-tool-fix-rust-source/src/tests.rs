@@ -13,6 +13,7 @@ fn formatted(source: &str) -> String {
 }
 
 mod a_component_method_needs_a_component_block;
+mod fix_locks_writes_the_lockfiles_and_nothing_else;
 mod fix_repository_formats_views;
 mod fix_repository_reports_a_core_cfg_outside_the_cores;
 mod fix_repository_reports_a_fixed_extent_outside_beui;
