@@ -4,16 +4,18 @@ use crate::backdrop::Backdrop;
 use crate::border::Separator;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::overscroll::band;
 use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ModalSheetHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle, SheetRoom,
+    ModalSheetHandle, OverscrollHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle,
+    SheetRoom,
 };
-use beui_view::primitives::{Layers, Spacer};
+use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Align;
+use beui_view::types::{Align, Vec2, vec2};
 
 /// Where a sheet stops, as shares of the screen: low, middle and high. A sheet fitted to what
 /// it holds rises at most to the middle stop, and past that what it holds scrolls.
@@ -108,11 +110,11 @@ pub(crate) fn AnchoredSheet(
     }
 }
 
-/// The parts of an `unstyled::Sheet`: its surface, with its grip over what it holds, its bar,
-/// and more surface below it while it is pulled past its end.
+/// The parts of an `unstyled::Sheet`: its surface, with its grip over what it holds, and its bar.
+/// Pulled past its end it gives as a scroll does.
 #[component]
 fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
-    let SheetHandle { scroll, past_end } = sheet;
+    let SheetHandle { scroll, scrolls } = sheet;
     let ScrollHandle {
         position,
         direction,
@@ -123,23 +125,35 @@ fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
     view! {
         <Frame fade_edges={edges}>
             <Layers>
-                <Show value={move || past_end.get() > 0.0}>||
-                    <List spacing=Space::None>
-                        <Spacer grow=1.0 />
-                        <ListItem length={move || Some(past_end.get())}>
-                            <Frame fill=ColorRole::Surface />
-                        </ListItem>
-                    </List>
-                </Show>
                 <unstyled::SheetPanel>
-                    <Frame fill=ColorRole::Surface>
-                        <List spacing=Space::None>
-                            <unstyled::SheetGrip>|grip: SheetGripHandle|
-                                <SheetGripFace focused={grip.focused} />
-                            </unstyled::SheetGrip>
-                            <unstyled::SheetContent>{children}</unstyled::SheetContent>
-                        </List>
-                    </Frame>
+                    <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
+                        let band = band(overscroll);
+                        let given = move |by_the_sheet: bool| move || match by_the_sheet != scrolls.get() {
+                            true => vec2(0.0, -band.get()),
+                            false => Vec2::ZERO,
+                        };
+                        view! {
+                            <Layers>
+                                <Show value={move || !scrolls.get() && band.get() > 0.0}>
+                                    <Frame fill=ColorRole::Surface />
+                                </Show>
+                                <primitives::Frame translate={given(true)}>
+                                    <Frame fill=ColorRole::Surface>
+                                        <List spacing=Space::None>
+                                            <unstyled::SheetGrip>|grip: SheetGripHandle|
+                                                <SheetGripFace focused={grip.focused} />
+                                            </unstyled::SheetGrip>
+                                            <unstyled::SheetContent>
+                                                <primitives::Frame translate={given(false)}>
+                                                    {children}
+                                                </primitives::Frame>
+                                            </unstyled::SheetContent>
+                                        </List>
+                                    </Frame>
+                                </primitives::Frame>
+                            </Layers>
+                        }
+                    }</unstyled::ScrollOverscroll>
                 </unstyled::SheetPanel>
                 <ScrollbarLane direction />
                 <AutoscrollMarker direction />

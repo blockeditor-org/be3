@@ -521,12 +521,15 @@ mod a_scroll_sent_to_its_end_reaches_a_row_that_sizes_itself_from_its_width;
 mod a_scroll_shorter_than_its_view_stretches_what_fills_it;
 mod a_scroll_that_holds_the_focus_lays_out_only_the_rows_near_the_view;
 mod a_scroll_that_shifts_to_keep_its_anchor_reports_once_from_where_it_ends;
+mod a_scroll_thrown_back_in_through_its_end_coasts_on;
 mod a_scroll_with_a_button_atop_its_text_is_scrolled_from_the_button;
 mod a_scroll_with_nothing_to_scroll_is_not_a_tab_stop;
+mod a_scroll_with_nothing_to_show_overscroll_stops_at_its_end;
 mod a_scrollbar_shows_while_its_scroll_moves_and_fades_once_it_stops;
 mod a_scrollbar_sizes_its_thumb_from_the_scroll_beside_it;
 mod a_scrolled_sheets_grip_lowers_it_and_leaves_what_it_holds_where_it_was;
 mod a_scrolls_bar_shows_only_the_offsets_past_where_it_starts;
+mod a_scrolls_face_decides_what_overscroll_looks_like_and_how_it_ends;
 mod a_scrub_released_off_its_face_is_kept_once;
 mod a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll;
 mod a_second_finger_cancels_the_press_the_first_began;
@@ -2271,7 +2274,7 @@ pub(crate) fn sheet_of_rows(rest: f32, sheet: NodeRef, closed: Signal<usize>) ->
                     rest
                     on_close={move || closed.update(|closed| *closed += 1)}
                 >
-                    <List spacing=0.0>
+                    <List @test_id="rows" spacing=0.0>
                         <ForEach value={indices(SHEET_ROWS)}>|_: usize|
                             <Frame height=SHEET_ROW_HEIGHT />
                         </ForEach>
@@ -2280,6 +2283,14 @@ pub(crate) fn sheet_of_rows(rest: f32, sheet: NodeRef, closed: Signal<usize>) ->
             </List>
         }
     })
+}
+
+/// How far past an end what a styled scroll holds is drawn, by the first node in it (`first`).
+pub(crate) fn banded(harness: &Harness, scroll: NodeId) -> f32 {
+    let first = harness.find("first");
+    harness.rect(scroll).top()
+        - harness.rect(first).top()
+        - harness.document().scroll_offset(scroll)
 }
 
 /// How far a sheet is raised: its one scroll's offset, up to its highest stop (the height of
@@ -2758,6 +2769,7 @@ use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::{Modal, Scrim};
+use crate::unstyled::OverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
@@ -3804,4 +3816,39 @@ pub(crate) fn side_by_side(harness: &Harness, first: &str, second: &str) -> bool
     let first = harness.rect(harness.find(first));
     let second = harness.rect(harness.find(second));
     (first.center().y - second.center().y).abs() < 2.0 && first.right() <= second.left() + 1.0
+}
+
+/// A scroll of tall content which, `with` a face, hands what it is told to `shown` and leaves the
+/// pull where it is let go.
+pub(crate) fn pulled_scroll(
+    shown: StoredCell<Option<OverscrollHandle>>,
+    with: bool,
+    scroll: NodeRef,
+) -> Harness {
+    let rows = || {
+        view! {
+            <Frame height=2000.0 />
+        }
+    };
+    Harness::new(build_node(move || {
+        view! {
+            <List spacing=0.0>
+                <ListItem grow=1.0>
+                    <unstyled::Scroll @node_ref=&scroll>|_: crate::unstyled::ScrollHandle|
+                        <unstyled::ScrollViewport>
+                            {match with {
+                                true => view! {
+                                    <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
+                                        shown.set(Some(overscroll));
+                                        rows()
+                                    }</unstyled::ScrollOverscroll>
+                                },
+                                false => rows(),
+                            }}
+                        </unstyled::ScrollViewport>
+                    </unstyled::Scroll>
+                </ListItem>
+            </List>
+        }
+    }))
 }

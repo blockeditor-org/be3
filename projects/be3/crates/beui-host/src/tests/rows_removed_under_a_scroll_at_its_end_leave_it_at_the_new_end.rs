@@ -11,7 +11,8 @@ fn rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <PlainScroll @node_ref=&scroll>
+                    <styled::Scroll @node_ref=&scroll>
+                        <Frame @test_id="first" />
                         <ForEach value={rows}>|index: usize|
                             <LabelledButton
                                 @test_id={format!("row.{index}")}
@@ -19,7 +20,7 @@ fn rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end() {
                                 on_click={|| {}}
                             />
                         </ForEach>
-                    </PlainScroll>
+                    </styled::Scroll>
                 </ListItem>
             </List>
         }
@@ -45,7 +46,7 @@ fn rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end() {
         harness.rect(scroll).bottom().round(),
         "the list ends at the bottom of the view in the frame the rows go"
     );
-    assert_eq!(harness.document().scroll_overscroll(scroll), 0.0);
+    assert_eq!(banded(&harness, scroll), 0.0);
     assert!(
         !harness
             .document()
