@@ -22,8 +22,7 @@ fn a_watch_is_not_answered_again_what_it_was_answered() {
     let answered = answers(&mut store, &[5]);
     assert_eq!(answered.len(), 1);
     let BlockValue::History(latest) =
-        encoding::decode::<encoding::Schema, BlockValue>(&answered[0].1)
-            .expect("an answer decodes")
+        decode::<BlockValue>(&answered[0].1).expect("an answer decodes")
     else {
         panic!("a history watch is answered a history");
     };

@@ -14,7 +14,6 @@ use std::{
 
 use be_lib_ui_types::{PreferenceLayer, Preferences, ThemeKind};
 use be_sdk_api::HostPreferenceSources;
-use be_wasm_ops::wire::Schema;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
 
@@ -42,7 +41,7 @@ pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
         if let Some(kept) = host::kept()
             .await
             .ok()
-            .and_then(|kept| be_wasm_ops::wire::decode::<Schema, _>(&kept))
+            .and_then(|kept| be_wasm_ops::decode(&kept))
         {
             go_by(kept);
             changed();
@@ -104,7 +103,7 @@ pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
 pub fn preferences(sources: &[u8]) -> Preferences {
     let sources = match sources.is_empty() {
         true => HostPreferenceSources::default(),
-        false => be_wasm_ops::wire::decode::<Schema, _>(sources)
+        false => be_wasm_ops::decode(sources)
             .expect("the host hands the root be-sdk-api's preference sources, encoded"),
     };
     sources
@@ -157,7 +156,7 @@ fn go_by(settings: SessionSettings) {
 
 /// Has the host keep `settings` for the root's next start.
 fn keep(settings: &SessionSettings) {
-    let kept = be_wasm_ops::wire::encode::<Schema, _>(settings);
+    let kept = be_wasm_ops::encode(settings);
     be_wasm_ops::guest::spawn(async move {
         let _ = host::keep(kept).await;
     });

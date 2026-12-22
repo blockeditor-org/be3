@@ -13,7 +13,7 @@ impl Tally {
     pub fn delivered(&mut self, frames: &[Vec<u8>]) {
         for frame in frames {
             if let Ok(be_wasm_ops::FrameHead::Start { op, method, .. }) =
-                be_wasm_ops::FrameHead::of_start(frame)
+                be_wasm_ops::FrameHead::of(frame)
             {
                 self.calls.insert(op, method);
             }
@@ -25,10 +25,10 @@ impl Tally {
     pub fn sent(&mut self, frames: &[Vec<u8>]) -> Vec<(Option<be_wasm_ops::MethodId>, usize)> {
         let mut bytes: Vec<(Option<be_wasm_ops::MethodId>, usize)> = Vec::new();
         for frame in frames {
-            let method = match be_wasm_ops::FrameHead::of_start(frame) {
+            let method = match be_wasm_ops::FrameHead::of(frame) {
                 Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
                 Ok(be_wasm_ops::FrameHead::Yield { op }) => self.calls.get(&op).copied(),
-                Ok(be_wasm_ops::FrameHead::Complete { op }) => self.calls.remove(&op),
+                Ok(be_wasm_ops::FrameHead::Complete { op, .. }) => self.calls.remove(&op),
                 _ => None,
             };
             match bytes.iter_mut().find(|(of, _)| *of == method) {

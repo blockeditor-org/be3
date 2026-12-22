@@ -20,12 +20,11 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::wire;
+use be_sdk_api::ops::encode;
 
 use super::{Serving, ServingHost, allowed};
 
 type BodyItem = Result<Vec<u8>, Failure>;
-type BodyEncoding = wire::Schema;
 
 /// What the request's reading posts: its fetch's resource, the epoch it was sent in, and
 /// what arrived.
@@ -45,7 +44,7 @@ struct Fetching {
     flow: Flow,
     /// The head once it arrived, or why none did.
     head: Option<Result<ResponseHead, Failure>>,
-    asked: Option<Reply<Result<ResponseHead, Failure>, be_sdk_api::ops::wire::Schema>>,
+    asked: Option<Reply<Result<ResponseHead, Failure>>>,
     /// The `body` stream, once the app asked for it.
     body: Option<OpId>,
     /// Encoded body items not yet yielded.
@@ -81,8 +80,7 @@ impl Fetching {
             return;
         }
         let item: BodyItem = Err(failure.clone());
-        self.items
-            .push_back(wire::encode::<BodyEncoding, BodyItem>(&item));
+        self.items.push_back(encode::<BodyItem>(&item));
         self.head.get_or_insert(Err(failure));
         self.ended = true;
     }
@@ -271,9 +269,7 @@ impl Serving {
                     headers: headers(head.headers),
                 }));
             }
-            Event::Chunk(chunk) => fetching
-                .items
-                .push_back(wire::encode::<BodyEncoding, BodyItem>(&Ok(chunk))),
+            Event::Chunk(chunk) => fetching.items.push_back(encode::<BodyItem>(&Ok(chunk))),
             Event::Done => fetching.ended = true,
             Event::Failed(error) => fetching.fail(Failure::Failed(error)),
         }

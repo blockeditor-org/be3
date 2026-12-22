@@ -119,7 +119,7 @@ impl Subject {
 fn follow<W: 'static, T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
     waker: crate::Waker,
     watch: &Rc<W>,
-    next: fn(&W) -> Pending<T, be_sdk_api::ops::wire::Schema>,
+    next: fn(&W) -> Pending<T>,
     mut deliver: impl FnMut(T) + 'static,
 ) {
     let watch: Weak<W> = Rc::downgrade(watch);
@@ -284,7 +284,7 @@ impl Link {
         let shown = (self.own.map(|(own, _)| own) != Some(block)).then_some(block);
         spawn(async move {
             while let Some(frame) = frames.recv().await {
-                if let Some(message) = ToEditor::from_frame(&frame) {
+                if let Some(message) = ToEditor::decode(&frame) {
                     host.receive_from_replica(shown, message);
                     host.waker().wake();
                 }
@@ -320,7 +320,7 @@ impl Link {
         if !held.window.get().open() {
             return Some(message);
         }
-        let frame = message.frame();
+        let frame = message.encode();
         let bytes = frame.len();
         let mut window = held.window.get();
         window.take(bytes);

@@ -815,7 +815,7 @@ pub mod frames {
         /// The preferences the platform has, which the person's go over, and
         /// those the host's inspector sets over them: be-sdk-api's
         /// `HostPreferenceSources` as a call carries it
-        /// (`be_wasm_ops::wire::encode` by its `Schema`); none of either for
+        /// (`be_wasm_ops::encode`); none of either for
         /// empty.
         pub preferences: Vec<u8>,
         /// Each window as it is drawn this frame, which the root lays its
