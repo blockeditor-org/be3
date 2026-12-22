@@ -325,7 +325,7 @@ impl PlatformHandle for AndroidPlatform {
         true
     }
 
-    fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
+    fn publish_accessibility(&mut self, _window: WindowId, tree: &mut dyn FnMut() -> TreeUpdate) {
         if let Some(accessibility) = &mut self.accessibility {
             accessibility.update_if_active(|| {
                 let update = tree();

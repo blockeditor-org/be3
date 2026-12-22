@@ -46,7 +46,12 @@ impl PlatformHandle for HostPlatform<'_> {
         true
     }
 
-    fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
+    fn publish_accessibility(
+        &mut self,
+        _window: beui_types::WindowId,
+        _tree: &mut dyn FnMut() -> TreeUpdate,
+    ) {
+    }
 
     /// An app picks a file through its editor (be-sdk's `Host::pick_file`), which the host
     /// stores in the editor's block rather than copy it into the app: beui's picker, which

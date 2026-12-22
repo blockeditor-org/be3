@@ -1,5 +1,4 @@
-use be_lib_geometry::{Rect, pos2, vec2};
-use be_lib_ui_types::{Color32, CursorIcon};
+use crate::{Color32, CursorIcon, Rect, pos2, vec2};
 use beui_core::drawn_cursor;
 
 use super::COLOR;

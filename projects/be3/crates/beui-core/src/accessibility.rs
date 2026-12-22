@@ -146,12 +146,6 @@ pub fn window_tree_update(
         .filter(|(held, _)| *held == window)
         .map(|(_, root)| *root)
         .collect();
-    let in_window = |fragment: &Fragment, id: AccessNodeId| {
-        fragment
-            .windows
-            .iter()
-            .any(|(node, held)| *node == id && *held == window)
-    };
     let mut root = Node::new(Role::Window);
     root.set_label(title);
     root.set_bounds(AccessRect::new(
@@ -170,11 +164,16 @@ pub fn window_tree_update(
     let other_roots = view_roots(fragments);
     let mut nodes = vec![(WINDOW_NODE, root)];
     for fragment in fragments {
+        // What no other window or layer holds is in the main one.
+        let elsewhere = fragment.escaped.iter().map(|(id, _)| (*id, None));
+        let others = fragment.windows.iter().map(|(id, held)| (*id, Some(*held)));
+        let views: HashMap<AccessNodeId, Option<WindowId>> = others.chain(elsewhere).collect();
+        let main = Some(WindowId::MAIN);
         nodes.extend(
             fragment
                 .nodes
                 .iter()
-                .filter(|(id, _)| in_window(fragment, *id))
+                .filter(|(id, _)| views.get(id).copied().unwrap_or(main) == Some(window))
                 .map(|(id, node)| (*id, own_children(node, &other_roots))),
         );
     }

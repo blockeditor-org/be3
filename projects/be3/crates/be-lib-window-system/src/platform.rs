@@ -183,7 +183,9 @@ pub trait PlatformHandle {
 
     fn raise_window(&mut self) {}
 
-    fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
+    /// What changed of `window`'s accessibility tree. The platform's one window's holds the
+    /// whole app; each of several has its own.
+    fn publish_accessibility(&mut self, _window: WindowId, _tree: &mut dyn FnMut() -> TreeUpdate) {}
 
     /// Wakes the app from any thread: the platform runs a frame soon after.
     fn waker(&self) -> Option<Waker> {

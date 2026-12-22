@@ -276,7 +276,11 @@ impl PlatformHandle for WinitPlatform<'_> {
         self.surface.window.focus_window();
     }
 
-    fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
+    fn publish_accessibility(
+        &mut self,
+        _window: be_lib_ui_types::WindowId,
+        tree: &mut dyn FnMut() -> TreeUpdate,
+    ) {
         self.surface.accessibility.update_if_active(tree);
     }
 
