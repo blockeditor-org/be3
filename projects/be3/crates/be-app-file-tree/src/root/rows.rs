@@ -222,7 +222,7 @@ impl Row {
             can_reorder: false,
             orders_children: false,
             can_leave: false,
-            unlink: Err("Loading\u{2026}"),
+            unlink: Err("Loading…"),
             references: 0,
             tree_size: 0,
             deleted: false,
@@ -323,7 +323,7 @@ impl<T: Clone + PartialEq + 'static> Patient<T> {
             found: create_memo(move || {
                 read().map_err(|pending| match pending {
                     Pending::Failed(error) => Some(error),
-                    Pending::Loading => late.get().then(|| "Loading\u{2026}".to_owned()),
+                    Pending::Loading => late.get().then(|| "Loading…".to_owned()),
                 })
             }),
             grace: create_timer(move || {
@@ -1167,7 +1167,7 @@ fn describe(
         can_reorder: !place.trashed && holder.is_some_and(|holder| holder.reorders()),
         orders_children: !place.trashed && own.reorders(),
         can_leave: false,
-        unlink: holder.map_or(Err("Loading\u{2026}"), |holder| holder.unlinks()),
+        unlink: holder.map_or(Err("Loading…"), |holder| holder.unlinks()),
         references: info.references.len(),
         tree_size: info.tree_size,
         deleted: info.deleted,
