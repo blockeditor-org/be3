@@ -1,3 +1,5 @@
+use be_sdk_api::PresentCommit;
+
 use crate::{
     Waker,
     panes::Ran,
@@ -110,13 +112,27 @@ impl Runtime {
                 if surfaces.take_relaid() {
                     be_sdk_api::host::guest::layout(surfaces.layout().clone()).detach();
                 }
-                if let Some((commit, ran)) = laid {
-                    // Two draws asked in one step, or one asked before the last was answered, are
-                    // both answered by this frame: answering one per frame would leave the last
-                    // of a burst unanswered until the host asked for another.
-                    self.laid = Some((commit.serial, ran, wire.draws_asked()));
-                    be_sdk_api::host::guest::laid_out(commit).detach();
-                    self.waker.wake();
+                match laid {
+                    Some((commit, ran)) => {
+                        // Two draws asked in one step, or one asked before the last was answered,
+                        // are both answered by this frame: answering one per frame would leave the
+                        // last of a burst unanswered until the host asked for another.
+                        self.laid = Some((commit.serial, ran, wire.draws_asked()));
+                        be_sdk_api::host::guest::laid_out(commit).detach();
+                        self.waker.wake();
+                    }
+                    // The host took the last screen away after it asked, and both came in one
+                    // step: no frame follows to answer the draw, and a host waits on each it asked.
+                    None => wire.drawn(
+                        PresentCommit {
+                            serial: self.screens.serial(),
+                            repaint_after_micros: None,
+                            animating: false,
+                            presented: None,
+                            input_waiting: false,
+                        },
+                        wire.draws_asked(),
+                    ),
                 }
                 if surfaces.take_owed() {
                     self.asked = true;

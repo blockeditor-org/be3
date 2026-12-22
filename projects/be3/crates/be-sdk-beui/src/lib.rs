@@ -35,7 +35,7 @@ pub mod version_control;
 mod zoom;
 
 pub use beui_frame::phone_layout;
-pub use block_link::{BlockDisplay, BlockLink, label_glyph, watch_block_label};
+pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, Toolbar, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload};

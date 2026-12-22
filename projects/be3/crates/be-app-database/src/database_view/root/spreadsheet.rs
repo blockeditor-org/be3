@@ -3,16 +3,17 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, TextAlign};
 use be_sdk_ui_database::cell_text;
-use be_type_database::database::{DatabaseColor, DatabaseValue};
+use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{DatabaseView, DatabaseViewSort, SortDirection};
 use beui::Overflow;
 use std::collections::HashMap;
+use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
 use crate::database_view::sort::{
-    DisplayRow, ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, column_width, display_rows, next_sort,
+    ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, column_width, display_rows, next_sort,
 };
 use beui::{Align, Direction};
 
@@ -24,9 +25,6 @@ const SWATCH_HEIGHT: Size = Size::Custom(14.0);
 pub fn Spreadsheet(data: Data) -> NodeId {
     let display = display(data);
     let fields = data.fields;
-    let keys = create_memo(move || {
-        display.with(|display| display.iter().map(|row| row.index).collect::<Vec<usize>>())
-    });
     let empty = create_memo(move || fields.with(Vec::is_empty));
     let keyboard = Callback::new(keyboard(data, display));
     view! {
@@ -36,13 +34,7 @@ pub fn Spreadsheet(data: Data) -> NodeId {
                     value={empty}
                     fallback={move || view! {
                         <ListItem grow=1.0>
-                            <Grid
-                                data={data}
-                                header={data}
-                                display={display}
-                                keys={keys}
-                                on_key={keyboard}
-                            />
+                            <Grid data={data} header={data} display={display} on_key={keyboard} />
                         </ListItem>
                     }}
                 >
@@ -59,8 +51,7 @@ pub fn Spreadsheet(data: Data) -> NodeId {
 fn Grid(
     data: Data,
     header: Data,
-    display: Memo<Vec<DisplayRow>>,
-    keys: Memo<Vec<usize>>,
+    display: Memo<Vec<usize>>,
     on_key: Callback<KeyPress, bool>,
 ) -> NodeId {
     let positions = create_memo(move || {
@@ -68,7 +59,7 @@ fn Grid(
             display
                 .iter()
                 .enumerate()
-                .map(|(position, row)| (row.index, position))
+                .map(|(position, row)| (*row, position))
                 .collect::<HashMap<usize, usize>>()
         })
     });
@@ -81,16 +72,11 @@ fn Grid(
                             <List spacing=Space::None>
                                 <HeaderRow data={header} />
                                 <VirtualList
-                                    value={keys}
+                                    value={display}
                                     item_size=ROW_HEIGHT
                                     overscan={ROW_HEIGHT * 2.0}
                                 >|index: ReadSignal<usize>|
-                                    <Row
-                                        data={data}
-                                        display={display}
-                                        positions={positions}
-                                        index={index}
-                                    />
+                                    <Row data={data} positions={positions} index={index} />
                                 </VirtualList>
                             </List>
                         </Interactive>
@@ -193,18 +179,10 @@ fn HeaderCell(
 }
 
 #[component]
-fn Row(
-    data: Data,
-    display: Memo<Vec<DisplayRow>>,
-    positions: Memo<HashMap<usize, usize>>,
-    index: ReadSignal<usize>,
-) -> NodeId {
+fn Row(data: Data, positions: Memo<HashMap<usize, usize>>, index: ReadSignal<usize>) -> NodeId {
     let position =
         create_memo(move || positions.with(|positions| positions.get(&index.get()).copied()));
-    let entry = create_memo(move || {
-        let position = position.get()?;
-        display.with(|display| display.get(position).cloned())
-    });
+    let entry = create_memo(move || data.rows.with(|rows| rows.get(index.get()).cloned()));
     let number = create_memo(move || {
         position
             .get()
@@ -249,7 +227,7 @@ fn Row(
 #[component]
 fn Cell(
     data: Data,
-    entry: Memo<Option<DisplayRow>>,
+    entry: Memo<Option<Rc<DatabaseRow>>>,
     field: Memo<Option<DatabaseField>>,
     row: ReadSignal<usize>,
 ) -> NodeId {
@@ -267,7 +245,7 @@ fn Cell(
         })
     });
     let value =
-        create_memo(move || entry.with(|entry| entry.as_ref().and_then(|entry| entry.row.get(id))));
+        create_memo(move || entry.with(|entry| entry.as_ref().and_then(|entry| entry.get(id))));
     let text = create_memo(move || {
         let (Some(entry), Some(field)) = (entry.get(), field.get()) else {
             return String::new();
@@ -275,8 +253,7 @@ fn Cell(
         if field.field_type == DatabaseFieldType::Boolean {
             return String::new();
         }
-        data.labels
-            .with(|labels| cell_text(&entry.row, &field, labels))
+        data.labels.with(|labels| cell_text(&entry, &field, labels))
     });
     let selected = create_memo(move || {
         data.selected
@@ -393,7 +370,7 @@ fn sorted_direction(
     })
 }
 
-pub fn display(data: Data) -> Memo<Vec<DisplayRow>> {
+pub fn display(data: Data) -> Memo<Vec<usize>> {
     let rows = data.rows;
     let fields = data.fields;
     let labels = data.labels;
@@ -420,7 +397,7 @@ pub fn display(data: Data) -> Memo<Vec<DisplayRow>> {
     })
 }
 
-fn keyboard(data: Data, display: Memo<Vec<DisplayRow>>) -> impl Fn(KeyPress) -> bool + use<> {
+fn keyboard(data: Data, display: Memo<Vec<usize>>) -> impl Fn(KeyPress) -> bool + use<> {
     move |press: KeyPress| {
         if !press.pressed {
             return false;
@@ -446,7 +423,7 @@ fn keyboard(data: Data, display: Memo<Vec<DisplayRow>>) -> impl Fn(KeyPress) -> 
     }
 }
 
-fn move_selection(data: Data, display: Memo<Vec<DisplayRow>>, (dx, dy): (isize, isize)) -> bool {
+fn move_selection(data: Data, display: Memo<Vec<usize>>, (dx, dy): (isize, isize)) -> bool {
     let rows = display.get_untracked();
     let fields = data.fields.get_untracked();
     if rows.is_empty() || fields.is_empty() {
@@ -456,7 +433,7 @@ fn move_selection(data: Data, display: Memo<Vec<DisplayRow>>, (dx, dy): (isize, 
         Some(selection) => {
             let position = rows
                 .iter()
-                .position(|row| row.index == selection.row)
+                .position(|row| *row == selection.row)
                 .unwrap_or(0);
             let column = selection
                 .field
@@ -469,6 +446,6 @@ fn move_selection(data: Data, display: Memo<Vec<DisplayRow>>, (dx, dy): (isize, 
         }
         None => (0, 0),
     };
-    data.select(rows[position].index, Some(fields[column].id));
+    data.select(rows[position], Some(fields[column].id));
     true
 }

@@ -11,6 +11,7 @@ use be_type_database::database_schema::{
     ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
 };
 use beui::Overflow;
+use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::groups::{Group, GroupKey};
@@ -198,8 +199,12 @@ pub fn row_name(data: Data, row: ObjectId) -> String {
     let index = data
         .row_index
         .with_untracked(|indices| indices.get(&row).copied());
-    data.rows
-        .with_untracked(|rows| row_title(index.and_then(|index| rows.get(index)), field))
+    data.rows.with_untracked(|rows| {
+        row_title(
+            index.and_then(|index| rows.get(index)).map(Rc::as_ref),
+            field,
+        )
+    })
 }
 
 pub fn visible_groups(data: Data) -> Memo<Vec<Group>> {
@@ -359,7 +364,7 @@ fn RowLine(data: Data, row: Memo<Option<ObjectId>>, viewport: ReadSignal<Vec2>) 
     });
     let title = create_memo(move || {
         let field = data.title_field.get();
-        entry.with(|entry| row_title(entry.as_ref(), field))
+        entry.with(|entry| row_title(entry.as_deref(), field))
     });
     let marks = create_memo(move || {
         data.fields.with(|fields| {
@@ -450,7 +455,7 @@ fn RowLine(data: Data, row: Memo<Option<ObjectId>>, viewport: ReadSignal<Vec2>) 
 }
 
 #[component]
-fn Marks(data: Data, entry: Memo<Option<DatabaseRow>>, marks: Memo<Vec<Uuid>>) -> NodeId {
+fn Marks(data: Data, entry: Memo<Option<Rc<DatabaseRow>>>, marks: Memo<Vec<Uuid>>) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
             <ForEach value={marks}>|field: Uuid| {

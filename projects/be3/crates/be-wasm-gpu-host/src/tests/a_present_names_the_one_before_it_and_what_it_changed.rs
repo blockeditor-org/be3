@@ -17,7 +17,7 @@ fn a_present_names_the_one_before_it_and_what_it_changed() {
         width: 2,
         height: 16,
     };
-    gpu.present(context, Some(vec![caret]));
+    gpu.present(context, Some(&[caret]));
     let second = gpu.presented_surface(0).unwrap();
     assert_eq!(
         second.previous,
@@ -28,10 +28,22 @@ fn a_present_names_the_one_before_it_and_what_it_changed() {
         second.generation, first.generation,
         "drawn into the other texture"
     );
-    assert_eq!(second.changed.as_deref(), Some(&[caret][..]));
+    let changed = second.changed.as_deref().unwrap();
+    assert!(
+        matches!(
+            changed,
+            [CanvasRect {
+                x: 10,
+                y: 20,
+                width: 2,
+                height: 16
+            }]
+        ),
+        "{changed:?}"
+    );
     let second = second.serial;
 
-    gpu.present(context, Some(vec![caret]));
+    gpu.present(context, Some(&[caret]));
     let third = gpu.presented_surface(0).unwrap();
     assert_eq!(
         third.generation, first.generation,

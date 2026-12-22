@@ -1,4 +1,4 @@
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use crate::canonical::webgpu as web;
 use be_wasm_gpu_convert::Convert;
 
 use super::objects::found;
@@ -343,7 +343,7 @@ impl Gpu {
                 Ok(gpu.begun(encoder, device, |gpu| {
                     let timestamps = descriptor
                         .as_ref()
-                        .and_then(|descriptor| descriptor.timestamp_writes)
+                        .and_then(|descriptor| descriptor.timestamp_writes.as_ref())
                         .map(|writes| {
                             gpu.held(
                                 &gpu.query_sets,

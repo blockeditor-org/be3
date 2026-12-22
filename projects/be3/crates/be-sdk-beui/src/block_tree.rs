@@ -11,10 +11,26 @@ use uuid::Uuid;
 
 use crate::BlockInfo;
 
+/// A block as the walk reads it, so an editor may walk less than its whole info.
+pub trait TreeNode {
+    fn id(&self) -> Uuid;
+    fn deleted(&self) -> bool;
+}
+
+impl TreeNode for BlockInfo {
+    fn id(&self) -> Uuid {
+        self.id
+    }
+
+    fn deleted(&self) -> bool {
+        self.deleted
+    }
+}
+
 /// What is known of a block's children.
-pub enum Listed {
+pub enum Listed<B = BlockInfo> {
     /// Its children, in order.
-    Blocks(Vec<BlockInfo>),
+    Blocks(Vec<B>),
     /// Not yet listed, and nothing to say for it yet.
     Waiting,
     /// Not listed, and why: it failed, or is still loading after a while.
@@ -23,10 +39,10 @@ pub enum Listed {
 
 /// A block's row.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TreeBlock {
+pub struct TreeBlock<B = BlockInfo> {
     /// The blocks from the walk's top down to this one, which keys its row.
     pub path: Vec<Uuid>,
-    pub block: BlockInfo,
+    pub block: B,
     pub depth: usize,
     /// The block it is listed in: the one before it on its path, if any.
     pub container: Option<Uuid>,
@@ -49,8 +65,8 @@ pub enum TreeNote {
 
 /// A row of the tree.
 #[derive(Clone, Debug, PartialEq)]
-pub enum TreeEntry {
-    Block(TreeBlock),
+pub enum TreeEntry<B = BlockInfo> {
+    Block(TreeBlock<B>),
     /// In place of the children of the block at `path`.
     Note {
         path: Vec<Uuid>,
@@ -60,31 +76,31 @@ pub enum TreeEntry {
 }
 
 /// How a tree is walked.
-pub struct BlockTree<'a> {
+pub struct BlockTree<'a, B = BlockInfo> {
     /// The children of a block's row, once whether it unfolds (`expanded`) is known, or None
     /// when they are not listed: an editor that lists only what is open answers None for the
     /// rest.
-    pub children: &'a mut dyn FnMut(&TreeBlock) -> Option<Listed>,
+    pub children: &'a mut dyn FnMut(&TreeBlock<B>) -> Option<Listed<B>>,
     /// Whether a block's row unfolds, asked of every block not on its own path before its
     /// children are (`has_children` is still None).
-    pub open: &'a dyn Fn(&TreeBlock) -> bool,
+    pub open: &'a dyn Fn(&TreeBlock<B>) -> bool,
     /// Whether a block gets a row at all.
-    pub shown: &'a dyn Fn(&BlockInfo) -> bool,
+    pub shown: &'a dyn Fn(&B) -> bool,
     /// A search: every block unfolds, and only those it matches and the blocks above them are
     /// kept. Notes are left out while it searches.
-    pub matches: Option<&'a dyn Fn(&BlockInfo) -> bool>,
+    pub matches: Option<&'a dyn Fn(&B) -> bool>,
 }
 
-impl BlockTree<'_> {
+impl<B: TreeNode> BlockTree<'_, B> {
     /// Walks `blocks`, listed in the block at the end of `under` (if any) at `depth`, onto
     /// `rows`, and answers whether it kept any.
     pub fn walk(
         &mut self,
-        blocks: Vec<BlockInfo>,
+        blocks: Vec<B>,
         under: &[Uuid],
         depth: usize,
         in_deleted: bool,
-        rows: &mut Vec<TreeEntry>,
+        rows: &mut Vec<TreeEntry<B>>,
     ) -> bool {
         let mut kept = false;
         for block in blocks {
@@ -97,11 +113,11 @@ impl BlockTree<'_> {
     /// there are none or they failed.
     pub fn walk_listed(
         &mut self,
-        listed: Listed,
+        listed: Listed<B>,
         under: &[Uuid],
         depth: usize,
         in_deleted: bool,
-        rows: &mut Vec<TreeEntry>,
+        rows: &mut Vec<TreeEntry<B>>,
     ) -> bool {
         let note = match listed {
             Listed::Blocks(blocks) if blocks.iter().any(|block| (self.shown)(block)) => {
@@ -123,18 +139,18 @@ impl BlockTree<'_> {
 
     fn block(
         &mut self,
-        block: BlockInfo,
+        block: B,
         under: &[Uuid],
         depth: usize,
         in_deleted: bool,
-        rows: &mut Vec<TreeEntry>,
+        rows: &mut Vec<TreeEntry<B>>,
     ) -> bool {
         if !(self.shown)(&block) {
             return false;
         }
-        let cycle = under.contains(&block.id);
+        let cycle = under.contains(&block.id());
         let mut path = under.to_vec();
-        path.push(block.id);
+        path.push(block.id());
         let mut row = TreeBlock {
             path,
             container: under.last().copied(),
@@ -157,7 +173,7 @@ impl BlockTree<'_> {
             Some(Listed::Waiting | Listed::Failed(_)) | None => None,
         };
         let at = rows.len();
-        let below = in_deleted || row.block.deleted;
+        let below = in_deleted || row.block.deleted();
         let expanded = row.expanded;
         let path = row.path.clone();
         let matched = self.matches.is_none_or(|matches| matches(&row.block));

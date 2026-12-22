@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
 be-wasm-gpu-convert = { path = "../be-wasm-gpu-convert" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
@@ -18,4 +20,5 @@ workspace = true
 
 [dev-dependencies]
 pollster.workspace = true
+wit-parser = { workspace = true, features = ["std"] }
 wgpu = { workspace = true, features = ["noop", "std", "vulkan", "wgsl"] }

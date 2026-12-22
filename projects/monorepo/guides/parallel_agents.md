@@ -14,6 +14,10 @@ different numbers or rules for a run; where it does, it wins over this guide.
 - **Reviewers**: subagents on the coordinator's VM (the Agent tool), one per branch. They read
   code and run no builds, so they don't count against the builder limit.
 
+Subagents that do build on the coordinator's VM each need a worktree, whose buck2 daemon and
+relay hold 2 to 3 GB until `./scripts/buck kill`: run no more than two beside a verify. Worktrees
+share one stash, so none of them uses `git stash`.
+
 The limit on builders is what the build server can take; agents that don't build can run
 in larger numbers.
 
@@ -83,6 +87,9 @@ and moved on, crossing its report. So:
   general; does it leave the code conceptually simpler; could concepts be unified. A changed
   API has all its callers migrated, with no old forms left beside the new, however much churn
   that takes.
+- It looks for options nobody needs: a setting, switch, flag, mode or prop where picking one
+  behaviour would do. The coordinator has them removed, even ones a plan names. An option that
+  matters can be added later, once something justifies it.
 - Must-fix items go back to the branch's builder, and the fixed branch to the same reviewer
   for a review of the new commits only. Suggestions that don't block go into
   `projects/be3/plans/backlog.md`.

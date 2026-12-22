@@ -1,5 +1,3 @@
-use be_wasm_gpu_abi::embed::webgpu::{Caller, glue};
-
 use super::*;
 
 fn gpu() -> Gpu {
@@ -17,66 +15,6 @@ fn waking() -> (Gpu, std::sync::mpsc::Receiver<()>) {
     (gpu, wakes)
 }
 
-struct Guest {
-    memory: Vec<u8>,
-    gpu: Gpu,
-    refused: Vec<String>,
-    returned: Vec<u8>,
-}
-
-impl Guest {
-    fn new() -> Self {
-        Self {
-            memory: vec![0; 4096],
-            gpu: gpu(),
-            refused: Vec::new(),
-            returned: Vec::new(),
-        }
-    }
-
-    fn place(&mut self, at: u32, bytes: &[u8]) -> (u32, u32) {
-        self.memory[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
-        (at, bytes.len() as u32)
-    }
-}
-
-impl Caller for Guest {
-    type Host = Gpu;
-
-    fn read(&mut self, pointer: u32, length: u32) -> Result<Vec<u8>, String> {
-        let range = pointer as usize..pointer as usize + length as usize;
-        self.memory
-            .get(range)
-            .map(<[u8]>::to_vec)
-            .ok_or_else(|| "a pointer ran past its memory".to_owned())
-    }
-
-    fn write(&mut self, pointer: u32, bytes: &[u8]) -> Result<(), String> {
-        let range = pointer as usize..pointer as usize + bytes.len();
-        self.memory
-            .get_mut(range)
-            .ok_or_else(|| "a pointer ran past its memory".to_owned())?
-            .copy_from_slice(bytes);
-        Ok(())
-    }
-
-    fn host<R>(&mut self, _function: &'static str, call: impl FnOnce(&mut Gpu) -> R) -> Option<R> {
-        Some(call(&mut self.gpu))
-    }
-
-    fn refuse(&mut self, message: String) {
-        self.refused.push(message);
-    }
-
-    fn returned(&mut self) -> &mut Vec<u8> {
-        &mut self.returned
-    }
-
-    fn ticket(&mut self) -> u32 {
-        self.gpu.webgpu_ticket()
-    }
-}
-
 mod a_buffer_range_past_the_end_of_its_buffer_is_reported;
 mod a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands;
 mod a_canvas_answers_its_configuration_with_the_defaults_filled_in;
@@ -88,6 +26,7 @@ mod a_configured_surface_alternates_between_two_textures;
 mod a_configured_surface_keeps_its_texture_until_its_size_changes;
 mod a_copied_texture_keeps_its_pixels_and_is_imported_as_a_picture;
 mod a_device_offers_only_the_features_browser_webgpu_has;
+mod a_device_refused_and_an_answer_never_heard_leave_nothing_held;
 mod a_device_the_gpu_owns_tells_the_app_when_it_is_lost;
 mod a_draw_after_its_device_is_destroyed_raises_nothing;
 mod a_draw_on_an_ended_render_pass_is_raised_in_its_scope;
@@ -99,16 +38,14 @@ mod a_dropped_ticket_settles_nothing_and_only_a_dropped_map_is_still_waited_for;
 mod a_failed_map_leaves_its_buffer_mappable_again;
 mod a_forgotten_map_keeps_its_ticket_from_a_wrapped_count;
 mod a_lost_devices_async_pipeline_is_invalid_not_refused;
-mod a_malformed_descriptor_is_refused;
 mod a_map_cut_short_settles_failed_once_and_never_settles_a_later_one;
-mod a_mapped_range_is_read_raw_and_only_while_mapped;
+mod a_mapped_range_is_read_only_while_mapped;
 mod a_paced_gpu_delivers_what_it_promised_at_the_next_poll;
 mod a_paced_poll_delivers_a_map_of_a_write_never_submitted;
 mod a_pass_that_cannot_begin_raises_once_at_its_encoders_finish;
 mod a_present_names_the_one_before_it_and_what_it_changed;
 mod a_rejected_shader_module_is_kept_and_says_why;
 mod a_render_bundle_that_fails_validation_is_reported_not_panicked;
-mod a_result_longer_than_its_room_waits_to_be_taken;
 mod a_settled_map_wakes_the_app_without_its_polling;
 mod a_surface_configured_alike_keeps_its_textures_however_its_view_formats_are_named;
 mod a_surface_must_be_attached_before_it_is_acquired;
@@ -129,6 +66,7 @@ mod an_object_of_one_webgpu_device_is_refused_on_another;
 mod an_uncaptured_webgpu_error_reaches_the_listener_or_the_log;
 mod an_unknown_pass_handle_is_reported;
 mod destroying_the_apps_device_leaves_the_hosts_device_working;
+mod each_ticket_takes_and_answers_what_its_async_function_does;
 mod every_webgpu_limit_of_the_device_is_forwarded;
 mod only_a_texture_the_app_created_is_destroyed;
 mod only_the_calls_that_record_into_a_pass_go_untimed;
@@ -140,42 +78,64 @@ mod webgpu_maps_and_work_settle_through_the_poll;
 /// wasi:webgpu's side of the host: a device requested as an app would, and what its promises
 /// settle to.
 mod web {
-    pub(super) use be_wasm_gpu_abi::embed::host::Host as _;
-    pub(super) use be_wasm_gpu_abi::embed::webgpu::Host as _;
-    use be_wasm_gpu_abi::embed::webgpu::Host;
-    pub(super) use be_wasm_gpu_abi::webgpu::webgpu::*;
-    use be_wasm_ops::local::{Promise, Settled};
-    use std::sync::atomic::{AtomicU32, Ordering};
+    pub(super) use crate::canonical::host::Host as _;
+    pub(super) use crate::canonical::tickets::{Answer, Host as _, Settled};
+    pub(super) use crate::canonical::webgpu::*;
 
     use super::Gpu;
 
-    static TICKETS: AtomicU32 = AtomicU32::new(5000);
-
-    /// A ticket no other promise of the test holds.
-    pub(super) fn ticket() -> u32 {
-        TICKETS.fetch_add(1, Ordering::Relaxed)
+    /// What one of the calls that answer a ticket settles it with.
+    pub(super) trait Answered: Sized {
+        fn of(answer: Answer) -> Option<Self>;
     }
 
-    pub(super) const TICKET: u32 = 1000;
+    macro_rules! answered {
+        ($($case:ident => $kind:ty;)*) => {$(
+            impl Answered for $kind {
+                fn of(answer: Answer) -> Option<Self> {
+                    match answer {
+                        Answer::$case(value) => Some(value),
+                        _ => None,
+                    }
+                }
+            }
+        )*};
+    }
+
+    answered! {
+        Adapter => Option<GpuAdapter>;
+        Device => Result<GpuDevice, RequestDeviceError>;
+        Mapped => Result<(), MapAsyncError>;
+        ComputePipeline => Result<GpuComputePipeline, CreatePipelineError>;
+        RenderPipeline => Result<GpuRenderPipeline, CreatePipelineError>;
+        Lost => GpuDeviceLostInfo;
+        Popped => Result<Option<GpuError>, PopErrorScopeError>;
+        Uncaptured => Option<GpuError>;
+        CompilationInfo => GpuCompilationInfo;
+    }
+
+    impl Answered for () {
+        fn of(answer: Answer) -> Option<Self> {
+            matches!(answer, Answer::WorkDone).then_some(())
+        }
+    }
 
     /// The value that settled for `ticket` in the next poll.
-    pub(super) fn settled<T: be_wasm_ops::DeserializeOwned>(gpu: &mut Gpu, ticket: u32) -> T {
-        answered(gpu, ticket, true)
+    pub(super) fn settled<T: Answered>(gpu: &mut Gpu, ticket: u32) -> T {
+        answer(&gpu.poll(true, &[]), ticket)
     }
 
     /// The value that settled for `ticket` in a poll that does not wait: what woke the app.
-    pub(super) fn settled_now<T: be_wasm_ops::DeserializeOwned>(gpu: &mut Gpu, ticket: u32) -> T {
-        answered(gpu, ticket, false)
+    pub(super) fn settled_now<T: Answered>(gpu: &mut Gpu, ticket: u32) -> T {
+        answer(&gpu.poll(false, &[]), ticket)
     }
 
-    fn answered<T: be_wasm_ops::DeserializeOwned>(gpu: &mut Gpu, ticket: u32, wait: bool) -> T {
-        let settled: Vec<Settled> = Host::settle(gpu, wait, &[]);
-        let value = settled
-            .into_iter()
+    pub(super) fn answer<T: Answered>(settled: &[Settled], ticket: u32) -> T {
+        settled
+            .iter()
             .find(|settled| settled.ticket == ticket)
-            .and_then(|settled| settled.value)
-            .unwrap_or_else(|| panic!("ticket {ticket} did not settle"));
-        be_wasm_ops::decode(&value).expect("what settled decodes")
+            .and_then(|settled| T::of(settled.answer.clone()))
+            .unwrap_or_else(|| panic!("ticket {ticket} did not settle"))
     }
 
     pub(super) fn device(
@@ -183,20 +143,16 @@ mod web {
         features: Vec<GpuFeatureName>,
     ) -> Result<GpuDevice, RequestDeviceError> {
         let instance = gpu.get_gpu();
-        gpu.gpu_request_adapter(instance, None, Promise::new(TICKET));
-        let adapter: Option<GpuAdapter> = settled(gpu, TICKET);
+        let asked = gpu.request_adapter(instance, None);
+        let adapter: Option<GpuAdapter> = settled(gpu, asked);
         let descriptor = GpuDeviceDescriptor {
             required_features: Some(features),
             required_limits: None,
             default_queue: None,
             label: Some("app".into()),
         };
-        gpu.gpu_adapter_request_device(
-            adapter.expect("the host has an adapter"),
-            Some(descriptor),
-            Promise::new(TICKET + 1),
-        );
-        settled(gpu, TICKET + 1)
+        let asked = gpu.request_device(adapter.expect("the host has an adapter"), Some(descriptor));
+        settled(gpu, asked)
     }
 
     pub(super) fn buffer(usage: GpuBufferUsage) -> GpuBufferDescriptor {
@@ -212,10 +168,9 @@ mod web {
     pub(super) fn pop(
         gpu: &mut Gpu,
         device: GpuDevice,
-        ticket: u32,
     ) -> Result<Option<GpuError>, PopErrorScopeError> {
-        gpu.gpu_device_pop_error_scope(device, Promise::new(ticket));
-        settled(gpu, ticket)
+        let popping = gpu.pop_error_scope(device);
+        settled(gpu, popping)
     }
 
     /// What a validation scope around `act` caught on `device`, as its message.
@@ -226,7 +181,7 @@ mod web {
     ) -> Option<String> {
         gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
         act(gpu);
-        let error = pop(gpu, device, ticket()).expect("the scope pops")?;
+        let error = pop(gpu, device).expect("the scope pops")?;
         Some(gpu.gpu_error_message(error))
     }
 
@@ -260,7 +215,7 @@ mod web {
         (width, height): (u32, u32),
         views: Vec<GpuTextureFormat>,
     ) -> GpuCanvasContext {
-        let context = be_wasm_gpu_abi::embed::host::Host::surface(gpu, surface);
+        let context = crate::canonical::host::Host::surface(gpu, surface);
         gpu.resize(context, width, height);
         configure(gpu, device, context, views);
         context
@@ -373,7 +328,7 @@ mod looking {
     ) -> (Gpu, GpuDevice, GpuCanvasContext) {
         let mut gpu = drawing();
         let device = device(&mut gpu, Vec::new()).unwrap();
-        let context = be_wasm_gpu_abi::embed::host::Host::surface(&mut gpu, 0);
+        let context = crate::canonical::host::Host::surface(&mut gpu, 0);
         gpu.resize(context, 4, 4);
         reconfigure(&mut gpu, device, context, format, configure);
         (gpu, device, context)

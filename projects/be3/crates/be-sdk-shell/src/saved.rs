@@ -118,10 +118,10 @@ impl ViewStateKind for SavedTitles {
 }
 
 impl SavedTitles {
-    pub(crate) fn of(titles: &HashMap<TabId, String>) -> Self {
+    pub(crate) fn of(titles: impl IntoIterator<Item = (TabId, String)>) -> Self {
         let mut saved: Vec<(u64, String)> = titles
-            .iter()
-            .map(|(tab, title)| (tab.value(), title.clone()))
+            .into_iter()
+            .map(|(tab, title)| (tab.value(), title))
             .collect();
         saved.sort();
         Self(saved)

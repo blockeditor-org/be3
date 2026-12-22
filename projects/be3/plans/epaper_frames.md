@@ -51,11 +51,6 @@ a restart keeping view state.
    pointer (the pen is the pointer), on e-paper at least; a mouse still does. Done when: a test in
    beui-platform-drm shows a pen's axis and proximity events leave the drawn pointer where it was.
    Crates: beui-platform-drm.
-2. **The canvas's pen draws by default on an e-paper tablet.** The canvas starts on the Select
-   tool (`Tool::Select` in be-app-infinite-canvas's `state.rs`), so a first pen stroke draws a
-   selection box. On an E-paper tablet's profile a pen draws from the start. Done when: a test
-   with the E-paper tablet's settings strokes with a pen and gets ink. Crates:
-   be-app-infinite-canvas.
 3. **A headless PineNote.** The headless platform reports no keyboard
    (`beui-platform-headless`'s `platform.rs` never calls `reports().keyboard_attached`, which
    beui-platform-drm does), so the on-screen keyboard cannot be tried in `:dev`: the Status bar's
@@ -65,17 +60,7 @@ a restart keeping view state.
    the PineNote's session does without setting the profile by hand. Done when: a host test opens the
    on-screen keyboard from a tapped field and types on it; projects/be3/guides/running/drive.md and
    projects/be3/guides/pinenote.md name the options. Crates: beui-platform-headless, be-host.
-4. **Looks on e-paper.** Each with a painting under the E-paper theme:
-   - No line is drawn between the side pane and the editor pane: the workspace dock's splitter
-     (`dock.splitter.joined:…/workspace`) is there but invisible. Check it under the root first.
-   - The canvas's mode bar (prototyping, vector, raster; `ModeBar` in
-     be-app-infinite-canvas's `mode.rs`) puts its buttons in a `List` with no spacing, so they
-     touch, unlike the tool bar's.
-   - The empty canvas's hint (`Hint` in be-app-infinite-canvas's `overlay.rs`) has no backing,
-     so the dot grid runs through its letters.
-   - The files pane shows its rows' icon colours (`icon_color`, as `TextColor::Custom`, in
-     be-app-file-tree's `icons.rs` and `ui.rs`) under the E-paper theme too: orange My files,
-     pink text, yellow canvas. The E-paper theme shows them as plain text colour.
+4. **Looks on e-paper.** With a painting under the E-paper theme:
    - A scroll's faded edges (`fade_edges` in beui-components-unstyled's `scroll.rs`) fade the
      text editor's first and last visible lines to grey, which reads as ghosting: the E-paper
      theme fades no edges. The text editor's input was also 12 px taller than its pane and ran

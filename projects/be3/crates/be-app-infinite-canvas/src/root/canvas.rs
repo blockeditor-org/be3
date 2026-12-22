@@ -176,7 +176,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
     let interactive = !state.previewing();
     let surface = state.surface();
     super::carry::use_move_site(state, surface);
-    // On while the pen tool waits for a press, not only once its stroke has begun: the window
+    // On while a pen that draws waits for a press, not only once its stroke has begun: the window
     // learns that its pointer's samples are wanted only from the frame after it asks, so a
     // stroke that asked at its press would lose the moves of the press's own frame. Off for
     // any other gesture (a finger that selects while a stylus inks), which drags past the
@@ -186,9 +186,9 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
         let inks = |tool: Tool| matches!(tool, Tool::Pen | Tool::Pixel(PixelTool::Pencil));
         state.gesture.with(|gesture| match gesture {
             Some(Gesture::Pen { .. }) => true,
-            Some(Gesture::Raster { .. }) => state.tool.get() == Tool::Pixel(PixelTool::Pencil),
+            Some(Gesture::Raster { .. }) => state.pen_draws() || inks(state.tool.get()),
             Some(_) => false,
-            None => inks(state.tool.get()),
+            None => state.pen_draws() || inks(state.tool.get()),
         })
     });
     // Move in the palette only while the keyboard could lift a selection (`lift_move`): the
@@ -266,6 +266,7 @@ fn CanvasHint(
         let busy = state.gesture.with(Option::is_some);
         (empty && !busy).then(|| Hint {
             color: beui::reactive::resolve_color(theme.text_muted.get()),
+            backing: beui::reactive::resolve_color(theme.background.get()),
         })
     });
     let visible = create_memo(move || {

@@ -1,0 +1,11 @@
+[package]
+name = "be-wasm-canonical"
+description = "The host's side of the component model's canonical ABI: handles, lifting and lowering"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

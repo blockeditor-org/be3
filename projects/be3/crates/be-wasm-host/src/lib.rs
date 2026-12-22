@@ -15,6 +15,7 @@ mod gpu;
 mod harness;
 mod instance;
 mod interrupt;
+mod owing;
 mod panic;
 pub mod sandbox;
 mod state;
@@ -600,7 +601,10 @@ impl Running {
             error: None,
             fatal: None,
             panicked: None,
-            returned: Vec::new(),
+            handles: Default::default(),
+            owed: None,
+            realloc: None,
+            reallocating: false,
             transport: Default::default(),
             interrupt: Arc::clone(&host.interrupt),
             wake: Arc::clone(wake),
@@ -656,10 +660,14 @@ impl Running {
             pure,
         };
         let first = instance::instantiate_answered(scope, program.first(), &answers)?;
+        let realloc = instance::function(scope, first, engine::REALLOC)
+            .map(|realloc| v8::Global::new(scope, realloc));
+        // as above; the instance's start function, which may run the guest, has returned.
+        // unsafe(memory)
+        unsafe { state.as_ptr().as_mut_unchecked() }.realloc = realloc;
         match program {
             Program::Whole(_) => {
-                // as above; the instance's start function, which may run the guest,
-                // has returned.
+                // as above.
                 // unsafe(memory)
                 let state = unsafe { &mut *state.as_ptr() };
                 if let Memory::None = state.memory

@@ -34,10 +34,13 @@ run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is
 single-threaded (projects/be3/decisions/guests_are_single_threaded.md) and has an isolate of
 its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 
-- **Imports.** The gpu and transport imports are generated from
-  `gpu_local_imports!` and `transport_functions!` as V8 fast-API calls,
+- **Imports.** The gpu imports are the component model's canonical ABI
+  (be-wasm-canonical), generated from be-wasm-gpu-abi's WIT, and the
+  transport's come from `transport_functions!`; both are V8 fast-API calls,
   reached from wasm code with no JavaScript between
-  (`--wasm-unsafe-fast-api-wrapper`). A fast call may not ask V8 where the
+  (`--wasm-unsafe-fast-api-wrapper`). A result that holds a string or a list
+  is written by an ordinary call after it, since that calls the guest's
+  `cabi_realloc` (`owing.rs`). A fast call may not ask V8 where the
   memory is, so it reads the memory's backing store, which stays where it was
   made: be-wasm-host turns on V8's trap handler, under which a wasm32 memory
   is reserved in full with guard regions and only ever grows in place

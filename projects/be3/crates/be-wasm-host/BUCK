@@ -16,7 +16,10 @@ cargo_test(
 
 # The examples: `./scripts/buck run //projects/be3/crates/be-wasm-host:example-<example>`.
 
-cargo_example("gpu-calls")
+cargo_example(
+    "gpu-calls",
+    env = {"GUEST_WEBGPU_WASM": "$(location //projects/be3/crates/be-wasm-guest-webgpu:module)"},
+)
 
 cargo_example("instantiate")
 
@@ -64,7 +67,19 @@ page_test(
     files = {
         "bundle": ":standalone-bundle",
         "index.html": "web/index.html",
-        "standalone.js": "web/standalone.js",
         "standalone.wasm": ":standalone.wasm",
+        "worker.js": "web/standalone.js",
+    },
+)
+
+# be-wasm-guest-webgpu, which the tests above run on V8, in Chromium the same way
+# (web/webgpu.js).
+page_test(
+    name = "webgpu-web-test",
+    files = {
+        "bundle": ":standalone-bundle",
+        "index.html": "web/index.html",
+        "webgpu.wasm": "//projects/be3/crates/be-wasm-guest-webgpu:module",
+        "worker.js": "web/webgpu.js",
     },
 )

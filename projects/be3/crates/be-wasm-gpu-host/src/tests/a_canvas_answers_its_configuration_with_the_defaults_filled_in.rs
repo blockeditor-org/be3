@@ -5,7 +5,7 @@ use super::*;
 fn a_canvas_answers_its_configuration_with_the_defaults_filled_in() {
     let mut gpu = gpu();
     let device = device(&mut gpu, Vec::new()).unwrap();
-    let context = be_wasm_gpu_abi::embed::host::Host::surface(&mut gpu, 0);
+    let context = crate::canonical::host::Host::surface(&mut gpu, 0);
     assert!(gpu.gpu_canvas_context_get_configuration(context).is_none());
     gpu.resize(context, 4, 4);
     gpu.gpu_canvas_context_configure(

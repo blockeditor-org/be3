@@ -182,11 +182,15 @@ like any other, so peers preview it from their replicas, as they do a resize.
 
 ## Input
 
-- Pen: in the pen tool the pen draws and, once a pen has been seen, a finger
-  selects (`tool_for`). The eraser end erases; the barrel button opens the
-  context menu. The surface's `every_sample` is on while the pen tool waits
-  for a press and through a stroke (off for any other gesture), so the host
-  already keeps every sample in the frame a stroke starts in.
+- Pen: a canvas opens on Select with no tool chosen (`CanvasState::chosen`).
+  While none is, a pen draws, with the pencil in the raster profile, and a
+  finger or a mouse selects (`tool_for`); in a canvas that is only read, a pen
+  selects too. A tool the person chose, Select too,
+  is what every press uses, except that in the pen tool a finger selects once a
+  pen has been seen. The eraser end erases; the barrel button opens the context
+  menu. The surface's `every_sample` is on while a pen that draws waits for a
+  press and through a stroke (off for any other gesture), so the host already
+  keeps every sample in the frame a stroke starts in.
 - Touch: the dock's Ignore touch button is the this-device display setting
   `canvas_touch` (projects/be3/decisions/touch_off_toggle_instead_of_palm_rejection.md). A
   long press opens the context menu.
