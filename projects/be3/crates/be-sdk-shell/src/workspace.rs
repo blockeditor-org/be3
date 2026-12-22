@@ -75,7 +75,6 @@ pub struct Workspace {
     editor: Editor,
     tabs: Signal<Tabs>,
     views: Signal<HashMap<TabId, Uuid>>,
-    pub(crate) titles: Signal<HashMap<TabId, String>>,
     simulated: Signal<HashMap<Uuid, AccessLevel>>,
     /// The account's mutes as the host publishes them (`MutesWatch`), none
     /// until the server has said.
@@ -119,7 +118,6 @@ impl Workspace {
         provide_context(beui::dock::DockKeeper::none());
         let tabs = create_signal(Tabs::new());
         let views = create_signal(HashMap::new());
-        let titles = create_signal(HashMap::new());
         let simulated = create_signal(HashMap::new());
         let routes = create_trigger();
         let phone = create_signal(false);
@@ -197,7 +195,6 @@ impl Workspace {
             editor,
             tabs,
             views,
-            titles,
             simulated,
             mutes: {
                 let watched = editor.watch::<MutesWatch>();
@@ -282,8 +279,9 @@ impl Workspace {
         create_effect(move || {
             workspace.save();
         });
+        let titles = KeyedItems::new(move |tab| workspace.tab_title(tab));
         create_effect(move || {
-            workspace.refresh_titles();
+            workspace.save_titles(&titles);
         });
         create_effect(move || {
             workspace.report_focus();
@@ -293,8 +291,11 @@ impl Workspace {
             move || contacts.track(),
             move |_, _| workspace.relist_share(),
         );
+        let artifacts = KeyedItems::new(move |id| {
+            create_memo(move || workspace.info(id).is_some_and(|info| info.is_artifact()))
+        });
         create_effect(move || {
-            workspace.watch_artifacts();
+            workspace.watch_artifacts(&artifacts);
         });
         workspace
     }
@@ -308,13 +309,22 @@ impl Workspace {
     }
 
     pub fn tab_title(&self, tab: TabId) -> Memo<String> {
-        let titles = self.titles;
+        let workspace = *self;
         create_memo(move || {
-            titles.with(|titles| {
-                titles
-                    .get(&tab)
-                    .cloned()
-                    .unwrap_or_else(|| "Untitled".to_owned())
+            if let Some(title) = workspace.program_title(tab) {
+                return title;
+            }
+            let Some(item) = workspace.tab(tab) else {
+                return "Untitled".to_owned();
+            };
+            let types = workspace.types();
+            if let Some(info) = workspace.info(item.id) {
+                return info.label(types.as_ref()).name;
+            }
+            let saved = workspace.state.value();
+            let saved = saved.saved_titles.borrow().get(&tab).cloned();
+            saved.unwrap_or_else(|| {
+                BlockLabel::new(types.as_ref(), item.block_type, None, false).name
             })
         })
     }
@@ -1025,7 +1035,6 @@ impl Workspace {
         let layout = inner.layout.snapshot();
         let tabs = self.tabs.get();
         let views = self.views.get();
-        let titles = self.titles.get();
         let programs: Vec<(TabId, super::program::ProgramRecord)> =
             self.programs.with(|programs| {
                 programs
@@ -1033,44 +1042,32 @@ impl Workspace {
                     .map(|(tab, program)| (*tab, program.record.clone()))
                     .collect()
             });
-        let unreadable = self.unreadable.with(Option::is_some);
-        if !inner.restored.get() || unreadable {
+        if !self.saves() {
             return;
         }
         let layout = saved::save(&layout, inner.next_tab.get(), &tabs, &views, programs);
-        let titles = SavedTitles::of(&titles);
-        untrack(|| {
-            self.editor.view_state().set(Some(layout));
-            self.editor.view_state().set(Some(titles));
-        });
+        untrack(|| self.editor.view_state().set(Some(layout)));
     }
 
-    fn refresh_titles(&self) {
-        let types = self.types();
-        let inner = self.state.value();
-        let saved = inner.saved_titles.borrow();
-        let mut titles: HashMap<TabId, String> = self.tabs.with(|tabs| {
-            tabs.iter()
-                .map(|(tab, item)| {
-                    let name = match self.info(item.id) {
-                        Some(info) => info.label(types.as_ref()).name,
-                        None => saved.get(tab).cloned().unwrap_or_else(|| {
-                            BlockLabel::new(types.as_ref(), item.block_type, None, false).name
-                        }),
-                    };
-                    (*tab, name)
-                })
-                .collect()
-        });
-        let programs: Vec<TabId> = self
-            .programs
-            .with(|programs| programs.keys().copied().collect());
-        for tab in programs {
-            if let Some(title) = self.program_title(tab) {
-                titles.insert(tab, title);
-            }
+    /// Whether what was saved is read, and could be: nothing is written over it before.
+    fn saves(&self) -> bool {
+        let unreadable = self.unreadable.with(Option::is_some);
+        self.state.value().restored.get() && !unreadable
+    }
+
+    /// Apart from the layout, which a block's new name leaves as it is.
+    fn save_titles(&self, titles: &KeyedItems<TabId, Memo<String>>) {
+        let mut tabs: Vec<TabId> = self.tabs.with(|tabs| tabs.keys().copied().collect());
+        self.programs
+            .with(|programs| tabs.extend(programs.keys().copied()));
+        let shown = titles.map(tabs.clone());
+        let titles = tabs
+            .into_iter()
+            .zip(shown.items().iter().map(|title| title.get()));
+        let titles = SavedTitles::of(titles);
+        if self.saves() {
+            untrack(|| self.editor.view_state().set(Some(titles)));
         }
-        self.titles.set(titles);
     }
 
     fn report_focus(&self) {
@@ -1134,13 +1131,17 @@ impl Workspace {
         }
     }
 
-    fn watch_artifacts(&self) {
-        let watched = self.tabs.with(|tabs| {
-            tabs.values()
-                .map(|item| item.id)
-                .filter(|id| self.info(*id).is_some_and(|info| info.is_artifact()))
-                .collect::<Vec<_>>()
-        });
+    fn watch_artifacts(&self, artifacts: &KeyedItems<Uuid, Memo<bool>>) {
+        let blocks: Vec<Uuid> = self
+            .tabs
+            .with(|tabs| tabs.values().map(|item| item.id).collect());
+        let shown = artifacts.map(blocks.clone());
+        let watched: Vec<Uuid> = blocks
+            .into_iter()
+            .zip(shown.items())
+            .filter(|(_, artifact)| artifact.get())
+            .map(|(id, _)| id)
+            .collect();
         self.host().watch_artifacts(watched);
     }
 
