@@ -6,12 +6,15 @@
 //!
 //! The host steps the compositor at its own pace (`RootShell::step_compositor`): the root over it
 //! draws every host frame from the latest pictures, however long an app takes. With the clock
-//! stopped, and in a test's rounds, the compositor's frame is drawn whole before it, so what a
-//! host frame shows does not depend on how fast the machine is.
+//! stopped the compositor's frame is drawn whole before it, so what a host frame shows does not
+//! depend on how fast the machine is. Both step on the host's frame thread, so either holds the
+//! other up while it runs, and one that traps ends be-host.
 //!
-//! As the session locks, the pictures are withdrawn and emptied (`Over::conceal`), which leaves
-//! nothing to show to a root that goes on drawing one it held, and there is none until be-root
-//! shows the lock in all its windows.
+//! A picture is emptied as it is withdrawn, and as the session locks all are (`Over::conceal`):
+//! a root that goes on drawing one it was given draws nothing, and is given no other until
+//! be-root draws its lock screen. What a root copied out of a picture into a texture of its own
+//! is out of the host's reach: the host forgets the surfaces it showed until then, but not what
+//! the root presents next.
 
 use std::{
     cell::RefCell,
@@ -220,23 +223,24 @@ impl Over {
                 self.gpu.as_ref(),
                 &mut self.images,
             );
-            if let (Some((old, new)), Some(root)) = (offered, &self.root) {
+            if let Some((old, new)) = offered {
                 if let Some(old) = old {
-                    root.offer_image(old, None);
+                    withdraw(&old, self.gpu.as_ref(), self.root.as_ref());
                 }
-                root.offer_image(new.0, Some(new.1));
+                if let Some(root) = &self.root {
+                    root.offer_image(new.0, Some(new.1));
+                }
             }
         }
         self.show();
     }
 
     fn retain(&mut self, keeps: impl Fn(WindowId, &[ShownWindow]) -> bool) {
-        let asked_for = &self.asked_for;
-        let root = &self.root;
+        let (asked_for, gpu, root) = (&self.asked_for, self.gpu.as_ref(), self.root.as_ref());
         self.pictures.retain(|window, pictured| {
             let kept = keeps(*window, asked_for);
-            if let (false, Some(image), Some(root)) = (kept, &pictured.image, root) {
-                root.offer_image(image.id, None);
+            if let (false, Some(image)) = (kept, &pictured.image) {
+                withdraw(image, gpu, root);
             }
             kept
         });
@@ -270,27 +274,28 @@ impl Over {
         }
     }
 
-    /// Takes every picture away, leaving nothing of what they held: neither to a root that kept
-    /// an image nor in what the host's window shows of the root.
+    /// Takes every picture away, and what the host's window shows of the root.
     fn conceal(&mut self) {
-        if let Some(gpu) = &self.gpu {
-            let mut encoder = gpu.device.create_command_encoder(&Default::default());
-            for image in self
-                .pictures
-                .values()
-                .filter_map(|held| held.image.as_ref())
-            {
-                for index in 0..image.texture.mip_level_count() {
-                    clear(&mut encoder, &level(&image.texture, index));
-                }
-            }
-            gpu.queue.submit([encoder.finish()]);
-        }
         self.retain(|_, _| false);
         if let Some(root) = &mut self.root {
             root.forget_own_surfaces();
         }
         self.show();
+    }
+}
+
+/// Stops offering `image`, emptied: the root may have imported it, and what it kept of it is all
+/// the host can take back.
+fn withdraw(image: &Image, gpu: Option<&Gpu>, root: Option<&Root>) {
+    if let Some(gpu) = gpu {
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        for index in 0..image.texture.mip_level_count() {
+            clear(&mut encoder, &level(&image.texture, index));
+        }
+        gpu.queue.submit([encoder.finish()]);
+    }
+    if let Some(root) = root {
+        root.offer_image(image.id, None);
     }
 }
 
@@ -325,7 +330,7 @@ fn clear<'a>(
 }
 
 /// An image to stop offering, if any, and one to offer in its place.
-type Offered = (Option<u64>, (u64, wgpu::Texture));
+type Offered = (Option<Image>, (u64, wgpu::Texture));
 
 impl Pictured {
     /// Shows `layers` in the picture, `size` pixels, drawing it again only if they changed.
@@ -349,10 +354,12 @@ impl Pictured {
         if kept && !changed {
             return None;
         }
-        let old = self.image.as_ref().map(|image| image.id);
+        let mut old = None;
         if !kept {
             *images += 1;
-            self.image = Some(Image::new(gpu, *images, size, &self.drawn));
+            old = self
+                .image
+                .replace(Image::new(gpu, *images, size, &self.drawn));
         }
         let image = self.image.as_ref()?;
         image.draw(gpu, pixels_per_point);
@@ -456,6 +463,10 @@ impl RootShell {
     ) -> Option<RootWindow> {
         let mut shown = None;
         for pass in 0..ROOT_PASSES {
+            if let Some(Err(why)) = self.sim.as_ref().map(super::Sim::run_rounds) {
+                self.stopped(&why);
+                return None;
+            }
             let begun = self.root.as_ref()?.drawing();
             if !begun {
                 let request = self.request(context, time, area);

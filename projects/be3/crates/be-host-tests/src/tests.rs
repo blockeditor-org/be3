@@ -77,6 +77,7 @@ mod a_restarted_host_starts_the_apps_it_had_in_use_before_their_first_use;
 mod a_root_opens_a_window_of_its_own_draws_into_it_and_closes_it;
 mod a_root_shows_its_own_surface_with_an_apps_screen_over_it;
 mod a_root_that_describes_a_tree_that_is_not_one_stops_be_host_with_it;
+mod a_root_that_locks_its_session_leaves_nothing_of_it_to_a_root_in_space;
 mod a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu;
 mod a_second_finger_turns_a_pen_stroke_into_a_pinch;
 mod a_server_slow_to_answer_keeps_the_host_busy_until_it_does;
@@ -524,4 +525,16 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["step", "on"]);
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
+}
+
+/// How many colors the left and the right half of the window show.
+fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
+    let (width, _, rgba) = host.shot();
+    let width = width as usize;
+    [0..width / 2, width / 2..width].map(|half| {
+        let rows = rgba.chunks_exact(width * 4);
+        rows.flat_map(|row| row[half.start * 4..half.end * 4].chunks_exact(4))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    })
 }
