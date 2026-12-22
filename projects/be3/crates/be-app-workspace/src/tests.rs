@@ -322,6 +322,7 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
         self.test.step(vec![be_sdk_beui::beui::Input::ScrollEnded]);
         self.settle();
         self.click_text("History");
+        self.settle();
     }
 
     fn open_tabs(&self) -> usize {

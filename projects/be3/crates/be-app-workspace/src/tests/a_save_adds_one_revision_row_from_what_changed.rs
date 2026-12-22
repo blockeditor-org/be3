@@ -56,6 +56,7 @@ fn saved(fixture: &mut Fixture, block: Uuid, head: u8) {
 fn a_save_adds_one_revision_row_from_what_changed() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
+    fixture.show_history();
     let (request, since) = listing(&mut fixture, opened).expect("the file lists its history");
     assert_eq!(since, None, "a first listing asks for the whole history");
     fixture.test.answer(
@@ -68,7 +69,6 @@ fn a_save_adds_one_revision_row_from_what_changed() {
         }),
     );
     fixture.settle();
-    fixture.show_history();
     let kept = row(&fixture, 1).expect("the older revision is listed");
     let before = row(&fixture, 2).expect("the current revision is listed");
 

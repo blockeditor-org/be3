@@ -196,6 +196,18 @@ pub struct BlockHistory {
     pub lost_edits: bool,
 }
 
+/// Follows a block's undo history until dropped (`EditorHost::watch_history`).
+pub struct HistoryWatch {
+    host: EditorHost,
+    block: Uuid,
+}
+
+impl Drop for HistoryWatch {
+    fn drop(&mut self) {
+        self.host.unwatch_history(self.block);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredHead {
     pub commit: [u8; 32],
@@ -648,7 +660,8 @@ pub struct EditorHost {
     artifacts: Rc<RefCell<HashMap<Uuid, ArtifactState>>>,
     watched_artifacts: Rc<RefCell<Vec<Uuid>>>,
     histories: Rc<RefCell<HashMap<Uuid, BlockHistory>>>,
-    watched_history: Rc<RefCell<Vec<Uuid>>>,
+    /// How many `HistoryWatch`es follow each block.
+    watched_history: Rc<RefCell<std::collections::BTreeMap<Uuid, usize>>>,
     heads: Rc<RefCell<HashMap<Uuid, HeadRead>>>,
     watched_heads: Rc<RefCell<Vec<Uuid>>>,
     /// A watch of history, heads, artifacts or version changed since `take_block_subjects`.
@@ -1181,13 +1194,30 @@ impl EditorHost {
         self.artifacts.borrow().get(&block_id).cloned()
     }
 
-    pub fn watch_history(&self, blocks: impl IntoIterator<Item = Uuid>) {
+    /// Follows a block's undo history, for `history` to say, until dropped: its head changes
+    /// with every edit saved.
+    pub fn watch_history(&self, block: Uuid) -> HistoryWatch {
         let mut watched = self.watched_history.borrow_mut();
-        let before = watched.len();
-        watched.extend(blocks);
-        watched.sort();
-        watched.dedup();
-        if watched.len() != before {
+        let count = watched.entry(block).or_default();
+        *count += 1;
+        if *count == 1 {
+            self.subjects_changed.set(true);
+        }
+        HistoryWatch {
+            host: self.clone(),
+            block,
+        }
+    }
+
+    fn unwatch_history(&self, block: Uuid) {
+        let mut watched = self.watched_history.borrow_mut();
+        let Some(count) = watched.get_mut(&block) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            watched.remove(&block);
+            self.histories.borrow_mut().remove(&block);
             self.subjects_changed.set(true);
         }
     }
@@ -1495,7 +1525,7 @@ impl EditorHost {
         subjects.extend(
             self.watched_history
                 .borrow()
-                .iter()
+                .keys()
                 .copied()
                 .map(Subject::History),
         );
