@@ -1,7 +1,7 @@
 //! Space itself, built for the apps' platform alone.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -10,7 +10,7 @@ use std::{
 use be_lib_geometry::{Pos2, Vec2, pos2, vec2};
 use be_lib_layers::{Area, LayerId, LayerList, WindowLayers};
 use be_lib_ui_types::{
-    CursorIcon, Fonts, Preferences,
+    CursorIcon, Fonts,
     input::Timed,
     window::{WindowId, WindowReport, WindowRequest},
 };
@@ -55,6 +55,12 @@ struct State {
     epoch: Instant,
     /// What came in since the last frame, for Space to point its panels with.
     incoming: RefCell<Vec<Incoming>>,
+    /// What files dragged over its window did since the last frame, in order.
+    drags: RefCell<Vec<FileDrag>>,
+    /// The compositor's window that files are over, which was told so.
+    files_over: Cell<Option<WindowId>>,
+    /// Whether files are over its window, on a panel or not.
+    dragging: Cell<bool>,
     /// The compositor's windows, its first always the first.
     windows: RefCell<Vec<Window>>,
     /// What the compositor asked of its windows since the last frame.
@@ -112,6 +118,9 @@ impl Root {
             context: RefCell::default(),
             epoch: Instant::now(),
             incoming: RefCell::default(),
+            drags: RefCell::default(),
+            files_over: Cell::default(),
+            dragging: Cell::default(),
             windows: RefCell::new(vec![Window::new(WindowId::MAIN, vec2(1.0, 1.0))]),
             requests: RefCell::default(),
             reports: RefCell::default(),
@@ -156,13 +165,9 @@ impl Root {
         Ok(())
     }
 
-    /// Follows the person's preferences, which the host encodes unless they are the defaults.
+    /// Follows the person's preferences.
     fn prefer(&self, preferences: &[u8]) {
-        let preferences = match preferences.is_empty() {
-            true => Preferences::default(),
-            false => be_wasm_ops::decode(preferences)
-                .expect("the host hands the root be-sdk-api's preferences, encoded"),
-        };
+        let preferences = be_sdk_root::settings::preferences(preferences);
         if let Some(context) = &*self.0.context.borrow() {
             context.set_preference_layer(PreferenceSource::System, preferences.into());
         }
@@ -317,6 +322,40 @@ impl Root {
             .collect()
     }
 
+    /// Hands the compositor the files dragged over its window as they move over the panels: the
+    /// window they are `over` now hears them, the one they left hears them leave, and files
+    /// dropped on none are let go of.
+    fn carry_files(&self, over: Option<WindowId>) {
+        for drag in self.0.drags.take() {
+            self.0.dragging.set(matches!(drag, FileDrag::Hovered));
+            if let FileDrag::Dropped(files) = drag {
+                self.files_over(over);
+                match self.0.files_over.take() {
+                    Some(window) => drag_files(window, FileDrag::Dropped(files)),
+                    None => spawn(async move {
+                        for file in files {
+                            let _ = host::let_go_dropped(file.id).await;
+                        }
+                    }),
+                }
+            }
+        }
+        self.files_over(over.filter(|_| self.0.dragging.get()));
+    }
+
+    fn files_over(&self, over: Option<WindowId>) {
+        let left = self.0.files_over.replace(over);
+        if left == over {
+            return;
+        }
+        if let Some(left) = left {
+            drag_files(left, FileDrag::Cancelled);
+        }
+        if let Some(over) = over {
+            drag_files(over, FileDrag::Hovered);
+        }
+    }
+
     /// Tells the compositor what became of its windows and what they heard, waiting for nothing.
     fn tell(&self, placed: Vec<PlacedWindow>, delivered: Vec<Delivered>) {
         let reports = self.0.reports.take();
@@ -400,6 +439,7 @@ impl Root {
         let requests = self.0.requests.take();
         let composed = space.compose(&windows, &requests, &view);
         self.tell(self.placed(&space), delivered);
+        self.carry_files(space.mouse.hovered);
         let resized = self.0.surface.borrow().size() != size;
         if resized {
             self.0.surface.borrow_mut().resize(size);
@@ -444,6 +484,13 @@ impl Root {
             locked: false,
         })
     }
+}
+
+fn drag_files(window: WindowId, drag: FileDrag) {
+    let said = compositor::drag_files(raw(window), drag);
+    spawn(async move {
+        let _ = said.await;
+    });
 }
 
 /// Input for one of the compositor's windows, in its pixels.
@@ -499,22 +546,12 @@ impl input::exports::Guest for Root {
         Box::pin(async {})
     }
 
-    /// Files dragged go to the window under the cursor, if any.
+    /// Files dragged go to the window under the cursor, if any, as its next frame finds it
+    /// (`carry_files`).
     fn drag_files(&self, _window: Option<u64>, drag: FileDrag) -> LocalFuture<()> {
-        let over = self.0.space.borrow().mouse.hovered;
-        Box::pin(async move {
-            match (over, drag) {
-                (Some(window), drag) => {
-                    let _ = compositor::drag_files(raw(window), drag).await;
-                }
-                (None, FileDrag::Dropped(files)) => {
-                    for file in files {
-                        let _ = host::let_go_dropped(file.id).await;
-                    }
-                }
-                (None, FileDrag::Hovered | FileDrag::Cancelled) => {}
-            }
-        })
+        self.0.drags.borrow_mut().push(drag);
+        self.0.waker.wake();
+        Box::pin(async {})
     }
 }
 
