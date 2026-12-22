@@ -12,7 +12,7 @@ fn what_waits_on_a_socket_is_bounded() {
     let bytes = 1 << 20;
     let fit = MAX_WAITING_SENDS / (bytes + MESSAGE_WEIGHT);
     let reported = pump.run(async move {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Net],

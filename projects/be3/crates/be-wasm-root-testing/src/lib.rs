@@ -52,10 +52,7 @@ use be_wasm_root_api::{
     AskedOfWindow, FrameDone, FrameRequest, frames, host::guest as host, input, paintings,
     stack_state,
 };
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    sandbox::{Config, Grant, Module},
-};
+use be_wasm_sandbox_api::sandbox::{guest::Instance, Config, Grant, Module};
 
 /// Its own module, by the path its host ships it at.
 pub const ENTRY: &str = "root_testing.wasm";

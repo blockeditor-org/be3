@@ -1,7 +1,7 @@
 //! The files shipped with the root's host, as the root reads them (`host.read-file`): the apps
 //! staged there, by what be-sdk-manifest's `staged` says of where each lies, and the build. The
 //! host knows no app: the root spawns each one's modules by their paths, and hands an app its
-//! workers and the block stack the type modules (`grant.sandbox`).
+//! workers and the block stack the type modules (`Grant::Sandbox`).
 
 use std::{cell::RefCell, collections::HashSet, rc::Rc};
 

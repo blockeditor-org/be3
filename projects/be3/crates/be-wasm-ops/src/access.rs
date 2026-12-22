@@ -1,5 +1,4 @@
-//! What a person may do with a block, shared by every be3 protocol (`be3:shared`'s `access`,
-//! wit/shared.wit, for the protocols still in WIT).
+//! What a person may do with a block, shared by every be3 protocol.
 
 /// What a person may do with a block, each level allowing what the ones below it do.
 #[derive(

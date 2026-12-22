@@ -6,7 +6,7 @@ use super::*;
 fn a_capability_call_under_its_spawners_op_is_answered() {
     let mut pump = Pump::new();
     let answered = pump.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Timers],

@@ -14,7 +14,7 @@ fn a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_cl
     let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
     pump.server.hold_clock(Some(start));
     let instance = pump.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Timers, api::Grant::Files("held".to_owned())],

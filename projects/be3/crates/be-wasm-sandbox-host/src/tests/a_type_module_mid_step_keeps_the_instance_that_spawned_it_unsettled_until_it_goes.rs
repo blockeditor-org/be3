@@ -7,7 +7,7 @@ use super::*;
 fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes() {
     let mut pump = Pump::new();
     let (instance, hanging) = pump.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Sandbox(api::SandboxGrant {

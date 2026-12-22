@@ -13,10 +13,7 @@ use be_wasm_capabilities_api::{
 use be_wasm_capabilities_testing::{ENTRY, checks, reported};
 use be_wasm_host::{Stored, library_file_name};
 use be_wasm_ops::{Incoming, Side};
-use be_wasm_sandbox_api::{
-    embed, guest,
-    sandbox::{Config, Module},
-};
+use be_wasm_sandbox_api::sandbox::{Config, Module, embed, guest};
 
 use super::*;
 
@@ -105,7 +102,7 @@ fn networked() -> Holds {
 
 /// An instance of the capabilities testing guest granted `granted` and room for one of its own
 /// below it (its `below`).
-fn spawner(granted: Option<api::Grant>) -> guest::sandbox::Instance {
+fn spawner(granted: Option<api::Grant>) -> guest::Instance {
     let sandbox = api::Grant::Sandbox(api::SandboxGrant {
         modules: vec![api::NamedModule {
             name: ENTRY.to_owned(),
@@ -114,7 +111,7 @@ fn spawner(granted: Option<api::Grant>) -> guest::sandbox::Instance {
         instances: 1,
         memory: 1 << 30,
     });
-    guest::sandbox::Instance::new(
+    guest::Instance::new(
         capabilities(),
         Config {
             grants: granted.into_iter().chain([sandbox]).collect(),
@@ -317,7 +314,7 @@ fn files_root(test: &str) -> std::path::PathBuf {
 }
 
 /// What the capabilities testing guest reports to each of `commands`, run one at a time.
-async fn reports(instance: &guest::sandbox::Instance, commands: &[&str]) -> Vec<String> {
+async fn reports(instance: &guest::Instance, commands: &[&str]) -> Vec<String> {
     let mut reports = Vec::new();
     for command in commands {
         reports.push(report(instance, be_wasm_capabilities_testing::command(command)).await);
@@ -326,7 +323,7 @@ async fn reports(instance: &guest::sandbox::Instance, commands: &[&str]) -> Vec<
 }
 
 /// What the capabilities testing guest reports to the command `frame`.
-async fn report(instance: &guest::sandbox::Instance, frame: Vec<u8>) -> String {
+async fn report(instance: &guest::Instance, frame: Vec<u8>) -> String {
     reported(instance, frame).await.expect("the guest runs")
 }
 
@@ -352,7 +349,9 @@ impl Pump {
     fn holding(holds: Holds) -> Self {
         let (wake, woken) = mpsc::channel();
         Self {
-            executor: guest::executor(()),
+            executor: be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
+                unreachable!("a sandbox calls its guest nothing")
+            })),
             host: Connection::new(Side::Host),
             server: Server::new(
                 Arc::new(move || {
@@ -419,7 +418,7 @@ impl Pump {
         while let Some(event) = self.host.next_event() {
             match event {
                 Incoming::Started(started) => {
-                    if let Some(call) = embed::sandbox::Call::accept(&mut self.host, started) {
+                    if let Some(call) = embed::Call::accept(&mut self.host, started) {
                         self.answered_in_call |= self.server.call(call, &mut self.host);
                     }
                 }

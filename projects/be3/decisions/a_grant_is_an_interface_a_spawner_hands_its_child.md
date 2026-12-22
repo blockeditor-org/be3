@@ -44,7 +44,7 @@ and every other frame goes to the spawner, which steps it.
   - The spawner revokes a grant from a running instance (`instance.revoke`): what it holds open
     (watches, pending calls, sockets, streams) ends with `denied`, and later calls are refused.
   - A host-served interface drops or changes its state the same way. The session's shell is
-    such a change: `extension-grant.shell`, granted again to the instance as the root's shell
+    such a change: `ExtensionGrant::shell`, granted again to the instance as the root's shell
     editor opens or closes, sets the instance's flag.
   - A grant taken from an instance is taken from every instance below it, which held it only
     through that one.

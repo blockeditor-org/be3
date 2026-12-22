@@ -51,7 +51,7 @@ fn a_granted_app_plays_sound_on_its_hosts_output() {
         ..holds()
     });
     let played = pump.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Audio],
@@ -82,7 +82,7 @@ fn a_granted_app_plays_sound_on_its_hosts_output() {
         ..holds()
     });
     let refused = silent.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Audio],

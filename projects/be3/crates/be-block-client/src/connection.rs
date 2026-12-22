@@ -335,10 +335,6 @@ impl Caller for Connection {
         self.awaited().remove(&op);
         self.peer.forget(op);
     }
-
-    fn request_cancel(&self, op: OpId) {
-        self.peer.request_cancel(op);
-    }
 }
 
 impl Connection {

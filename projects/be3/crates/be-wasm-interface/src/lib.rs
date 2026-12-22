@@ -1,5 +1,4 @@
-//! `#[interface]`: a protocol defined in Rust (projects/be3/plans/unified_serialization.md, Design), taking
-//! over from be-wasm-ops-bindgen for our own protocols.
+//! `#[interface]`: a protocol defined in Rust (projects/be3/plans/unified_serialization.md, Design).
 //!
 //! On a module, it reads the module's traits as the interface's functions: a plain trait's
 //! functions are the interface's, and a `#[resource]` trait is a resource, its
@@ -14,7 +13,7 @@
 //! encoded. Every other item of the module stays as it is, the types the functions take and
 //! give among them, which are `be_wasm_schema::Schema` types.
 //!
-//! It adds to the module what be-wasm-ops-bindgen generates for an import, in its shapes:
+//! It adds to the module:
 //! `guest`, a wasm guest's calls (`guest::f(..) -> Pending<T>`, and a struct per resource);
 //! `embed`, what its host takes them as (`embed::Call`, with `accept`, `accepts`, `refuse` and
 //! `op`, and a handle per resource); `METHODS`, each method's id, name and the kind of op it

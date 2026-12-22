@@ -60,9 +60,8 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    sandbox::{Config, ExtensionGrant, Grant, Module, SandboxGrant},
+use be_wasm_sandbox_api::sandbox::{
+    Config, ExtensionGrant, Grant, Module, SandboxGrant, guest::Instance,
 };
 use presenting::Presenting;
 
@@ -131,7 +130,7 @@ pub enum Kind {
     /// A block's editor shown as itself: in a tab, a window or a child's place.
     Editor,
     /// The session's editor, which runs its shell: an editor's grants, and the shell's watches
-    /// and calls (`extension-grant.shell`).
+    /// and calls (`ExtensionGrant::shell`).
     Shell,
     /// A preview of a block: no sound, and no platform extension.
     Preview,

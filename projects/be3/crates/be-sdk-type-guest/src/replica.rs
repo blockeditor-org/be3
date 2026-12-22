@@ -5338,7 +5338,7 @@ where
                 .projected
                 .unsettled()
                 .iter()
-                .map(C::encode_operation)
+                .map(|operation| C::encode_operation(operation).into())
                 .collect(),
             applied,
             reloads: self.reloads,

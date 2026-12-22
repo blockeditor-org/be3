@@ -1718,7 +1718,7 @@ impl beui::native::Program for RootShell {
             context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
         // Programs own their windows' input while the session's editor shows: while an instance
-        // the root granted holds the shell (`extension-grant.shell`), which it does only while
+        // the root granted holds the shell (`ExtensionGrant::shell`), which it does only while
         // that editor is open, and no longer once the instance stops.
         let owned = self.core.desktop && be_host_grants::platform_grant::shell_held();
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);

@@ -4,7 +4,7 @@ use super::*;
 fn a_socket_that_does_not_open_ends_what_waits_on_it() {
     let mut pump = Pump::holding(networked());
     let reports = pump.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![api::Grant::Net],

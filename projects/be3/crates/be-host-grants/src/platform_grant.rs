@@ -39,7 +39,7 @@ fn with_shells<R>(act: impl FnOnce(&mut HashMap<u64, Shell>) -> R) -> R {
 }
 
 /// Whether an instance of the be-host this thread works for holds the session's shell
-/// (`extension-grant.shell`), while the instance runs.
+/// (`ExtensionGrant::shell`), while the instance runs.
 pub fn shell_held() -> bool {
     let host = be_host_base::shell::current();
     with_shells(|shells| {
@@ -91,7 +91,7 @@ pub fn platform()
 }
 
 /// Makes the interface of `extension` for the instance `instance`, its shell-only part too while
-/// `holds_shell` (`extension-grant.shell`). The root decides which instance is granted what, from
+/// `holds_shell` (`ExtensionGrant::shell`). The root decides which instance is granted what, from
 /// its app's manifest, and the host serves what it is granted: it is the root the host trusts.
 /// None where the be-host `host` offers none of its interfaces, which the instance is granted
 /// nothing of: it runs without them, as an app's calls of an interface its host does not offer

@@ -94,7 +94,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   same or narrower. be-host gives the root its `Holds` (`src/root/start.rs`): every shipped file by
   its path, the network, sound on the device's output, timers, the display, the platform's
   extensions, and directories under `granted` in its data directory. An instance granted the
-  sandbox (`grant.sandbox`) is served a `Server` of its own at its own end, where its capabilities
+  sandbox (`Grant::Sandbox`) is served a `Server` of its own at its own end, where its capabilities
   are (below), made from what it was granted; its instances and their memory come out of its
   spawner's. be-sdk-root grants every app it embeds its workers
   (projects/be3/guides/adding_an_app.md, Workers) and the block stack the type modules. What a

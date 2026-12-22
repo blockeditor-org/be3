@@ -5,14 +5,14 @@ use super::*;
 #[test]
 fn a_network_stream_grants_credit_as_it_is_read() {
     let pipe = pipe();
-    let mut books = client::shelf::books(&pipe.client, 0);
-    let embed::shelf::Call::Books { stream, first: 0 } = pipe.accept_one() else {
-        panic!("the server was not asked for books");
+    let mut books = desk::client::arrivals(&pipe.client);
+    let desk::embed::Call::Arrivals { stream } = pipe.accept_one() else {
+        panic!("the server was not asked for arrivals");
     };
     let mut sent = 0;
     let send_while_writable = |sent: &mut u32| {
         while poll(&mut pipe.server.writable(stream.op())) == std::task::Poll::Ready(Ok(())) {
-            stream.send(&mut pipe.server.lock(), &book(*sent)).unwrap();
+            stream.send(&mut pipe.server.lock(), &title(*sent)).unwrap();
             *sent += 1;
         }
     };
@@ -29,7 +29,7 @@ fn a_network_stream_grants_credit_as_it_is_read() {
     for pages in 0..STREAM_WINDOW / 2 - 1 {
         assert_eq!(
             poll(&mut books.recv()),
-            std::task::Poll::Ready(Some(book(pages)))
+            std::task::Poll::Ready(Some(title(pages)))
         );
     }
     pipe.pump();
@@ -38,7 +38,7 @@ fn a_network_stream_grants_credit_as_it_is_read() {
 
     assert_eq!(
         poll(&mut books.recv()),
-        std::task::Poll::Ready(Some(book(STREAM_WINDOW / 2 - 1)))
+        std::task::Poll::Ready(Some(title(STREAM_WINDOW / 2 - 1)))
     );
     assert!(!woken.0.load(std::sync::atomic::Ordering::SeqCst));
     pipe.pump();
@@ -52,7 +52,7 @@ fn a_network_stream_grants_credit_as_it_is_read() {
     for pages in STREAM_WINDOW / 2..sent {
         assert_eq!(
             poll(&mut books.recv()),
-            std::task::Poll::Ready(Some(book(pages)))
+            std::task::Poll::Ready(Some(title(pages)))
         );
     }
     assert_eq!(poll(&mut books.recv()), std::task::Poll::Ready(None));
@@ -66,4 +66,8 @@ impl std::task::Wake for Woken {
     fn wake(self: std::sync::Arc<Self>) {
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+}
+
+fn title(number: u32) -> String {
+    format!("Book {number}")
 }

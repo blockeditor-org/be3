@@ -337,7 +337,7 @@ root nor the block stack's instance, whichever serves the editor, sees these
 frames. The grant is the instance's, not an editor's: a preview's editor in an
 instance granted the extension makes its calls too. The shell's watches and
 calls are refused to every instance but the shell's: the root grants the
-extension with `extension-grant.shell` to the instance its session's editor
+extension with `ExtensionGrant::shell` to the instance its session's editor
 runs in, and changes it while the instance runs (`instance.grant`). The root
 grants it only where the session's block opens in one of the editors a session
 opens in (be-sdk-root's `session_kind`, `SESSION_EDITORS`), and the host takes
