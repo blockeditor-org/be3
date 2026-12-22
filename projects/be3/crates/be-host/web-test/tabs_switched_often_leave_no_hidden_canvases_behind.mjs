@@ -1,4 +1,4 @@
-// Under a root on the page (`test.root`), a canvas whose layer leaves the root's list stays
+// A canvas whose layer leaves the root's list stays
 // hidden only while its app still holds the surface (`Root::holds_app_surface`), and leaves the
 // page once the app's worker reports letting it go (app.js's `released`). A text shown again
 // comes back on new surfaces, so switching between two texts' tabs again and again would leave

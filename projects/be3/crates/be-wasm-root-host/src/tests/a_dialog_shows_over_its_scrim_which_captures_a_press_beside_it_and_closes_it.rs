@@ -58,7 +58,7 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
         .map(|(_, painting)| painting)
         .expect("the root paints its dialog");
     // The dialog's own surface alone: the host test
-    // `a_root_in_place_of_the_hosts_ui_opens_a_dialog_on_the_hosts_clipboard_and_input_method`
+    // `a_test_root_opens_a_dialog_on_the_hosts_clipboard_and_input_method`
     // paints it composed over its scrim.
     beui_paint_snapshot::assert_painting("a_roots_dialog_on_its_own_surface", painting);
 

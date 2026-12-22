@@ -1,19 +1,17 @@
 // Runs a test of the whole web host (web_host_test in drive.bzl) in Chromium through
 // Playwright:
 //
-//   node web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE [--root=APP] TEST.mjs
+//   node web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE TEST.mjs
 //
 // It starts be-server and Caddy in front of the bundle in a directory of its own, as web-dev.sh
-// does, opens the page in Chromium with `?dev-workspace&automation` under the staged root --root
-// names (be-root, the page's default, unless it names another, `?root=APP`), whose block
-// stack's instance signs in as dev@localhost through the portal (web-sign-in.mjs), waits for the
+// does, opens the page in Chromium with `?dev-workspace&automation`, whose root (be-root) has its
+// block stack's instance sign in as dev@localhost through the portal (web-sign-in.mjs), waits for the
 // workspace, and calls TEST.mjs's default export with a `test` object, which is Dev's account
 // (below) with:
 //
 //   await test.account(name)   another account, `name` (its address is name@localhost), signed
 //                               in on a page of its own browser context, so of its own storage
 //   test.serverLog             the server's log file
-//   test.root                  the staged root the page runs (--root, be3.root by default)
 //   await test.endpoints()      the push endpoints the server holds, [{ account, address }]
 //   await test.until(check, what)   check()'s first truthy answer, asked again until one comes:
 //                               for state nothing announces, such as the server's database
@@ -27,8 +25,7 @@
 //   await close()              closes its page, and waits until the server saw its connection end
 //   await openPage(query)      opens the host on a new page of the context (after the test
 //                               closed `page`, say), with `query` before `automation` in its
-//                               address (by default the root --root names), and waits for its
-//                               workspace
+//                               address, and waits for its workspace
 //   await deliverPush(data)    has the context's service worker take a push whose payload is
 //                               data (bytes or text), as a push service would deliver it, and
 //                               resolves once the worker has handled it, with a tab or without
@@ -76,13 +73,9 @@ const bundle = resolve(option("bundle"));
 const server = resolve(option("server"));
 let caddy = resolve(option("caddy"));
 const caddyfile = resolve(option("caddyfile"));
-// The staged root each account's page runs.
-const root = option("root") ?? "be3.root";
-// What a page's address says of the root: nothing for be-root, which the page runs by default.
-const rootQuery = root === "be3.root" ? undefined : `root=${root}`;
 const script = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
 if (!bundle || !server || !caddy || !caddyfile || !script) {
-    console.error("usage: web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE [--root=APP] TEST.mjs");
+    console.error("usage: web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE TEST.mjs");
     process.exit(2);
 }
 caddy = join(caddy, "caddy");
@@ -389,7 +382,7 @@ try {
             await opened.drive("wait", 'TreeItem "My files"');
             await opened.drive("settle");
         };
-        opened.openPage = async (query = rootQuery) => {
+        opened.openPage = async (query) => {
             opened.page = await context.newPage();
             watch(opened.page);
             await opened.page.goto(`${origin}/?${query ? `${query}&` : ""}automation`);
@@ -440,7 +433,7 @@ try {
         }).trim();
         // The block stack is the root's instance's, which keeps its own accounts: the page signs
         // in there, through the root.
-        await opened.page.goto(`${origin}/?dev-workspace&${rootQuery ? `${rootQuery}&` : ""}automation`);
+        await opened.page.goto(`${origin}/?dev-workspace&automation`);
         await signIn(opened.page, serverLog, invite, TIMEOUT, { name, email });
         await ready();
         return opened;
@@ -450,7 +443,6 @@ try {
     Object.assign(test, {
         account: (name) => account({ name, email: `${name.toLowerCase()}@localhost` }),
         serverLog,
-        root,
         endpoints: async () => {
             const database = new DatabaseSync(join(serverData, "metadata.sqlite"), { readOnly: true });
             try {

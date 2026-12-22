@@ -10,7 +10,7 @@ const ROOT: &str = "be3.root-testing";
 const WIDTH: f32 = 1100.0;
 
 #[test]
-fn a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds() {
+fn a_test_root_shows_the_editor_it_embeds() {
     let mut host = HostTest::root(
         ROOT,
         Options {
@@ -99,6 +99,6 @@ fn a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds() {
     );
     // What the root painted of its own surface: its colour and its line of text, the painting
     // beui made of its document. The triangle's screen is not in it, since its app paints none.
-    host.snapshot("a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds");
+    host.snapshot("a_test_root_shows_the_editor_it_embeds");
     host.close();
 }

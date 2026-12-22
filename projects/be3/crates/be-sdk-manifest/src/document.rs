@@ -55,7 +55,7 @@ pub struct ManifestDocument {
     /// and staged beside the app under `workers/<id>/` (projects/be3/guides/adding_an_app.md, Workers).
     #[serde(default)]
     pub workers: Vec<String>,
-    /// Whether the app is a root guest, which `be-host --root=APP` runs in place of its own UI
+    /// Whether the app is a root guest, which be-host runs (be-root, or another `--root=APP` names)
     /// (`AppManifest::root`).
     #[serde(default)]
     pub root: bool,

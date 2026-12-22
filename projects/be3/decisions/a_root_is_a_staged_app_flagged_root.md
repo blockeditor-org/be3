@@ -1,6 +1,6 @@
 # A root is a staged app flagged `"root": true`
 
-The root guest `be-host --root=APP` runs in place of its own UI
+The root guest be-host runs (be-root, or another `be-host --root=APP` names)
 (projects/be3/plans/host_as_platform_adapter.md, The root guest) is staged as an app is: a
 manifest and an entry point, found by the host's app discovery, whose manifest
 says `"root": true` (`AppManifest::root`). A root declares no editors, block

@@ -23,7 +23,7 @@ const HOST_ACCOUNTS: [&str; 2] = ["accounts.sqlite3", "accounts.sqlite3-wal"];
 /// it; and the instance keeps the account in the directory be-host granted it, be-host keeping
 /// no accounts of its own.
 #[test]
-fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it() {
+fn a_test_root_spawns_the_block_stack_and_adds_an_account_through_it() {
     let mut host = HostTest::root(ROOT, Options::default());
     host.run(&["settle"]);
     // F6: the root spawns the stack's instance, starts it, adds the account through it and

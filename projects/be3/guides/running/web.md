@@ -122,10 +122,9 @@ screens painted, placed where its layers show them (`beui_root_painting::compose
 `busy` there counts, as natively, what waits between the root and its host and an app's step on
 the frames the root sent it (`Root::apps_unsettled`), with what the root's frames say its apps
 owe; a step an app woke itself for (an animation) does not count, so a settle after a press
-answers once its app reacted. `web_host_test` signs in under
-the root its target names (`root`, be-root by default, the page's own default), whose block
-stack's instance signs in through the portal: `//projects/be3/crates/be-host:root-web-host-test` runs be-root,
-and the `root-*-web-host-test` targets run other scripts under it (`test.root`). An account's
+answers once its app reacted. `web_host_test` signs in under be-root, whose block
+stack's instance signs in through the portal: `//projects/be3/crates/be-host:workspace-web-host-test` checks what
+be-root shows, and the other `*-web-host-test` targets run other scripts under it. An account's
 `close()` closes its page and waits until be-server logs that its connection ended ("a connection
 ended", naming the account), as a closed tab does not tell the server at once.
 
@@ -219,7 +218,7 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     of another organization first opens that organization, unless changes are unsaved; the host
     holds it until the organizations, the graph or the unsaved changes change, and drops it
     after 30 s. A worker killed before a loading page says it is ready (30 s) loses a press.
-  - *Tests.* `//projects/be3/crates/be-host:root-push-web-host-test` runs the whole page (`web_host_test`, below):
+  - *Tests.* `//projects/be3/crates/be-host:push-web-host-test` runs the whole page (`web_host_test`, below):
     Ada writes in a chat Dev shared while Dev's tab is closed, be-server pushes it to Dev's
     endpoint, and Dev's worker shows it named, once, or "New message" without a tab or the key;
     signing out forgets the endpoint. `//projects/be3/crates/be-host:push-web-test` runs the real `sw.js` and
@@ -228,7 +227,7 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     `sw.js` would show, moves its clock on, and raises the press and subscription-change events.
 - The host closes its tab when it exits, unless the page is already leaving.
 
-`web_host_test` (projects/be3/buck/program/drive.bzl) tests the whole page: `//projects/be3/crates/be-host:web-host-test`
+`web_host_test` (projects/be3/buck/program/drive.bzl) tests the whole page: `//projects/be3/crates/be-host:workspace-web-host-test`
 serves `:web` through caddy with a fresh be-server behind it, signs dev@localhost in through the
 portal (projects/be3/buck/program/web-sign-in.mjs, which registers it first), sizes the page to 960×600 by
 resizing it (the host takes its window's size from a resize, as `drive size` gives it; the
@@ -238,7 +237,7 @@ workspace, and hands a script in projects/be3/crates/be-host/web-test/ `drive(..
 the page's `automate`, with the Playwright page beside it; `test.account(name)` signs another
 account in, in a browser context of its own. A failure prints the host's tree and the ends of the
 server's and caddy's logs. These are thorough tests: `./scripts/verify` leaves them out, and
-`./scripts/verify --thorough` or `./scripts/test //projects/be3/crates/be-host:web-host-test` runs them
+`./scripts/verify --thorough` or `./scripts/test //projects/be3/crates/be-host:workspace-web-host-test` runs them
 (projects/monorepo/guides/buck2.md, What verify builds).
 
 The harness stands in for the push service, which headless Chromium lacks along with the
@@ -260,7 +259,7 @@ starting size first, so pick reports by size. The workspace clears to the theme'
 the host's canvas clears to transparent over the page's background of the same colour, so to
 tell them apart the test has every colour clear the page makes, WebGL's and WebGPU's render
 passes', clear to an opaque colour of its own and reads only the canvas the backdrop is drawn on
-(`root-grown-web-host-test`).
+(`grown-web-host-test`).
 
 Typing offline then reloading is checked by hand: open a text block, `kill -STOP` the
 instance's be-server (or Playwright's `context.setOffline(true)`), type with

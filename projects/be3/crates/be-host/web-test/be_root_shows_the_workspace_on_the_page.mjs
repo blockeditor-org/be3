@@ -1,6 +1,5 @@
-// be-root in place of be-host's own UI on the web (the page's default, as `--root` natively): the
-// root runs on the page and shows the signed-in workspace, its tree reaches drive as be-host's
-// own UI's does, and the page shows its frame in canvases of its own in #layers over the host's
+// be-root on the web: the root runs on the page and shows the signed-in workspace, its tree
+// reaches drive, and the page shows its frame in canvases of its own in #layers over the host's
 // canvas: the root's own surface, which it draws on the page's device, and the screens of the
 // apps it embeds (the workspace's files among them), which their workers draw. drive's `paint`
 // reads the frame as the root and its apps painted it, placed where its layers show them. Then,
@@ -10,8 +9,7 @@
 // The idle part keeps the program's clock running and waits in real time on purpose, as the
 // shown-again script's does: with the clock stopped, each step a `pause` takes is itself a frame.
 export default async function (test) {
-    // The harness opened it with no `root` (the test's `root` is be-root, the page's default),
-    // and found the workspace's files in the root's tree.
+    // The harness opened the page and found the workspace's files in the root's tree.
     const { drive, page } = test;
 
     // The colour at the middle of each canvas the page shows the root's frame in, by its kind,

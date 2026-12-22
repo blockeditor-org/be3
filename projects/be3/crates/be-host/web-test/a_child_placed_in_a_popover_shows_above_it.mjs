@@ -51,18 +51,12 @@ export default async function (test) {
         const screens = shown("screen");
         const overlays = shown("overlay");
         const above = screens.length > 0 && overlays.length > 0 && Math.max(...screens) > Math.max(...overlays);
-        return { above, screens, overlays, apps: document.querySelectorAll('#apps canvas[data-kind="screen"]').length };
+        return { above, screens, overlays };
     };
     try {
         await test.page.waitForFunction(`(${stacking})().above`, null, { timeout: 30000 });
     } catch {
         const last = await test.page.evaluate(`(${stacking})()`);
         throw new Error(`the child's screen did not stack above the popover: ${JSON.stringify(last)}`);
-    }
-    // The Debug view's own screen, painted before the popover, stays under the host's canvas:
-    // under a root, which shows every screen in #layers, there is none.
-    const held = await test.page.evaluate(`(${stacking})()`);
-    if (test.root === undefined && held.apps === 0) {
-        throw new Error(`no screen stayed in #apps under the host's canvas: ${JSON.stringify(held)}`);
     }
 }

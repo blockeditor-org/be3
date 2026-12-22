@@ -116,7 +116,7 @@ never written. Done when: the bootstrap passes `-M none` to `build` unless the c
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`root-push-web-host-test`** (projects/be3/crates/be-host,
+- **`push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
   page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,

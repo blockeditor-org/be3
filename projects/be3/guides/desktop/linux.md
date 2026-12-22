@@ -82,6 +82,6 @@ them.
 
 ## Files opened in programs
 
-No block opens in a program: the own UI's program sessions (a block's plain file written out,
+No block opens in a program: be-host's former UI's program sessions (a block's plain file written out,
 the program launched on it, its window bound to the view, saves taken back) were deleted, and
 building them again through the root is projects/be3/plans/deferred/blocks_in_programs.md.

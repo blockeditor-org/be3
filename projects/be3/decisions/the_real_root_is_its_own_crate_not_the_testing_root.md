@@ -1,11 +1,16 @@
 # The real root is its own crate, not the testing root
 
-The root be-host runs in place of its own UI, and then by default, is a guest
-crate of its own, `projects/be3/crates/be-root`.
-be-sdk-root-testing stays the fixture be-wasm-root-host's and be-host's tests
-run. What was first built in the testing root to prove each area of `be3:root`
-moves into the real root rather than being copied, and the testing root keeps
-only what its own tests check.
+The root be-host runs is a guest crate of its own, `projects/be3/crates/be-root`,
+not the testing root (be-sdk-root-testing) grown in place. What was first built
+in the testing root to prove each area of `be3:root` moves into the real root
+rather than being copied.
+
+The testing root itself is being retired
+(projects/be3/plans/host_as_platform_adapter.md, step 34): it kept copies of
+areas be-root has (toasts, a dialog, the lock screen, the statistics panel) and
+changed together with be-root in most commits that changed it. be-root is tested
+directly, and the host's contract with any root on the minimal root,
+be-wasm-root-testing.
 
 ## Why
 
@@ -14,9 +19,9 @@ only what its own tests check.
   overflow, a triangle app at a fixed origin, and fixtures such as
   `UNLOCKS_TWICE` that hand over a stray password on purpose. None belongs in
   the product.
-- The real root is worded and laid out as be-host's own UI is today
-  (`src/ui`), so the switch to it changes nothing a person sees; the testing
-  root's paintings are its own and need not follow be-host's.
+- The real root was worded and laid out as be-host's own UI was (`src/ui`,
+  since deleted), so the switch to it changed nothing a person sees; the
+  testing root's paintings are its own and need not follow be-host's.
 - Each keeps one job: a change to the product does not repaint the fixture's
   paintings, and a test of the platform does not wait on the product's UI.
 

@@ -282,7 +282,7 @@ pub struct AppManifest {
     /// (projects/be3/guides/adding_an_app.md, Workers).
     pub workers: Vec<String>,
     /// Whether the app is a root guest (projects/be3/plans/host_as_platform_adapter.md, The root guest),
-    /// which `be-host --root=APP` runs in place of its own UI: a module with no editors, block
+    /// which be-host runs (be-root, or another `--root=APP` names): a module with no editors, block
     /// types or host components of its own, staged as an app is so it spawns the apps it embeds.
     pub root: bool,
     /// Whether the app is the block stack's instance (projects/be3/plans/host_as_platform_adapter.md, The

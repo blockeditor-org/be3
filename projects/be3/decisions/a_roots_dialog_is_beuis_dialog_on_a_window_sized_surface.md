@@ -1,6 +1,6 @@
 # A root's dialog is beui's dialog on a surface the window's size
 
-be-root shows each of its dialogs as be-host's own UI does, beui's `DialogFrame` around a
+be-root shows each of its dialogs as be-host's own UI did, beui's `DialogFrame` around a
 `DialogBody`, on a surface of its own the size of the window, over its other layers: the card
 over beui's scrim, or a sheet in a narrow window, which Escape and a press on the scrim dismiss
 through `DialogFrame`'s `on_dismiss`. Its layer takes every press and the focus.

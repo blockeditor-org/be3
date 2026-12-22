@@ -480,7 +480,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `shows_its_onboarding` runs it with no workspace, filling
   be-host's window, and
   `shows_its_signed_in_block_stack` with the dev workspace
-  too, where it paints the session's view, the workspace app's frame, under the root's menu; the host tests `a_root_in_place_of_the_hosts_ui_*` stage be-sdk-root-testing as
+  too, where it paints the session's view, the workspace app's frame, under the root's menu; the host tests `a_test_root_*` stage be-sdk-root-testing as
   one, and see a press, a key and a touch reach the triangle it embeds, which
   tints its screen by what it heard, and its dialog take drive's input method
   and the window's clipboard and give the focus back to the triangle. Tests also run a root natively in
@@ -927,7 +927,7 @@ another size. A block preview is a picture and is fitted to each place it is
 shown at. In the browser the answer always lands in a later frame, since the
 host cannot block on a worker: the first frame after a page grows shows the
 workspace's old frame, and beyond it the workspace view's backdrop, which be-root fills its own
-surface with under it (`root-grown-web-host-test`).
+surface with under it (`grown-web-host-test`).
 
 Each frame an app draws is two steps of its guest: one lays out and sends
 `laid-out`, the next paints. The calls an app makes without waiting on them

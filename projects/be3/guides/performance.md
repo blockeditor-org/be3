@@ -338,7 +338,7 @@ web host tests depend on be-host and every app. In CPU seconds:
 | | CPU s |
 |---|---|
 | 127 host tests (projects/be3/crates/be-host-tests), 0.8 to 7 each, median 2.5 | 355 |
-| be-host's `:root-push-web-host-test` (two accounts, the whole web host in Chromium), now thorough | 287 |
+| be-host's `:push-web-host-test` (two accounts, the whole web host in Chromium), now thorough | 287 |
 | be-block-client, be-server, beui-host (in-process, many tests) | 51, 38, 43 |
 | beui-tests' `:web-test` and beui-demo's `:web-html-test` | 35, 23 |
 | the largest app tests: infinite-canvas, beui-demo, map, desktop | 32, 26, 22, 17 |

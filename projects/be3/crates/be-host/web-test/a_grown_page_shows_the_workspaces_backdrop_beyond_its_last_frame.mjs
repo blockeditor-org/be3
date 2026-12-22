@@ -1,10 +1,9 @@
 // The first frame after the page grows shows the workspace's backdrop beyond its last frame
-// (projects/be3/guides/apps/runtime.md, Late answers). The host draws its own canvas at the new size in that
-// frame, but the workspace's canvas, drawn by its app's worker, keeps its old frame at its old
-// size until the app's frame of the new size arrives, always a later page frame since the page
-// cannot wait on a worker. Beyond that old frame the host's canvas shows the view's backdrop
-// (`Backdrop` in be-host's app_view.rs, filling the view's laid box), not the host's own clear
-// colour and not a hole onto the page behind it.
+// (projects/be3/guides/apps/runtime.md, Late answers). The root draws its own surface at the new size in
+// that frame, but the workspace's canvas, drawn by its app's worker, keeps its old frame at its
+// old size until the app's frame of the new size arrives, always a later page frame since the
+// page cannot wait on a worker. Beyond that old frame the root's surface shows the view's
+// backdrop, not a clear colour and not a hole onto the page behind it.
 //
 // The workspace clears to the theme's background, and the host's canvas clears to transparent
 // over the page's background of the same colour, so the test tells them apart by having every
@@ -14,8 +13,7 @@
 // one canvas the backdrop is drawn on, so what the others then show does not matter. This assumes
 // the backdrop is drawn, not cleared to: a backdrop drawn as a clear would read magenta too.
 //
-// Under a root on the page (`test.root`, be-host's `:root-grown-web-host-test`), the host's
-// canvas shows only the background, and the root draws its own surface in a canvas of #layers on
+// The host's canvas shows only the background, and the root draws its own surface in a canvas of #layers on
 // the page's gpu shim, which the init script reaches, under its other surfaces and with the
 // workspace's screen above it in #layers too: the test reads the root's own canvas instead, the
 // lowest of its canvases shown, in the first frame it shows at the grown size.
@@ -69,7 +67,7 @@ export default async function (test) {
     await test.openPage();
     const { drive, page } = test;
     // Where the workspace's screen shows, and the canvas whose frame shows beyond it.
-    const where = test.root === undefined ? { screens: "#apps", drawn: "#host" } : { screens: "#layers", drawn: "root" };
+    const where = { screens: "#layers" };
     await drive("settle");
     // Settled, the workspace has drawn its screen: wait for its canvas to show, rather than for
     // a length of time.
@@ -100,12 +98,9 @@ export default async function (test) {
         throw new Error(`the workspace's canvas, at ${JSON.stringify(before)}, leaves no room to grow into`);
     }
 
-    // In the ResizeObserver report of the grown size, the host's canvas holds the first frame of
-    // that size (the resize's animation frame ran before it): read it there, with where the
-    // workspace's canvas is then. A new observer reports its starting size first, so the report
-    // is picked by size. The root's canvas takes the grown size once the root drew a frame of it,
-    // which the page shows from a later frame than the resize's: under a root, each animation
-    // frame looks for the first in which it has.
+    // The root's canvas takes the grown size once the root drew a frame of it, which the page
+    // shows from a later frame than the resize's: each animation frame looks for the first in
+    // which it has, and reads it there, with where the workspace's canvas is then.
     const seen = page.evaluate(
         ({ grown, before, where }) =>
             new Promise((resolve) => {
@@ -133,47 +128,31 @@ export default async function (test) {
                         background: document.body.style.background,
                     });
                 };
-                if (where.drawn === "root") {
-                    // The root's own canvas: the lowest it shows, under its other surfaces.
-                    const look = () => {
-                        const drawn = [...document.querySelectorAll("#layers canvas[data-kind=root]")]
-                            .filter((canvas) => getComputedStyle(canvas).display !== "none")
-                            .sort((a, b) => Number(getComputedStyle(a).zIndex) - Number(getComputedStyle(b).zIndex))[0];
-                        const scale = window.devicePixelRatio;
-                        if (drawn?.width === Math.round(grown.width * scale) && drawn.height === Math.round(grown.height * scale)) {
-                            read(drawn);
-                        } else {
-                            requestAnimationFrame(look);
-                        }
-                    };
-                    requestAnimationFrame(look);
-                    return;
-                }
-                const host = document.getElementById("host");
-                const observer = new ResizeObserver((entries) => {
-                    const entry = entries.find(
-                        (entry) =>
-                            Math.round(entry.contentRect.width) === grown.width &&
-                            Math.round(entry.contentRect.height) === grown.height,
-                    );
-                    if (!entry) return;
-                    observer.disconnect();
-                    read(host);
-                });
-                observer.observe(host);
+                // The root's own canvas: the lowest it shows, under its other surfaces.
+                const look = () => {
+                    const drawn = [...document.querySelectorAll("#layers canvas[data-kind=root]")]
+                        .filter((canvas) => getComputedStyle(canvas).display !== "none")
+                        .sort((a, b) => Number(getComputedStyle(a).zIndex) - Number(getComputedStyle(b).zIndex))[0];
+                    const scale = window.devicePixelRatio;
+                    if (drawn?.width === Math.round(grown.width * scale) && drawn.height === Math.round(grown.height * scale)) {
+                        read(drawn);
+                    } else {
+                        requestAnimationFrame(look);
+                    }
+                };
+                requestAnimationFrame(look);
             }),
         { grown: GROWN, before, where },
     );
-    // The observer is listening once its starting report has come, which the page answers after.
+    // The first look is waiting once a frame has passed.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     await page.setViewportSize(GROWN);
     const first = await seen;
     console.log(`the first frame after the page grew: ${JSON.stringify(first)}`);
 
-    const drawn = where.drawn === "root" ? "root's" : "host's";
     const scale = first.host[0] / GROWN.width;
     if (first.host[0] !== Math.round(GROWN.width * scale) || first.host[1] !== Math.round(GROWN.height * scale)) {
-        throw new Error(`the ${drawn} canvas was not drawn at the grown size in the first frame: ${JSON.stringify(first)}`);
+        throw new Error(`the root's canvas was not drawn at the grown size in the first frame: ${JSON.stringify(first)}`);
     }
     if (!first.workspace || first.workspace.right > before.right || first.workspace.bottom > before.bottom) {
         throw new Error(
@@ -186,9 +165,9 @@ export default async function (test) {
     for (const [where, { pixel }] of Object.entries({ right: first.right, below: first.below })) {
         const what =
             pixel[3] < 255
-                ? `a hole in the ${drawn} canvas`
+                ? `a hole in the root's canvas`
                 : pixel.slice(0, 3).every((value, index) => Math.abs(value - CLEARED[index]) <= 2)
-                  ? `the ${drawn} clear colour`
+                  ? `the root's clear colour`
                   : null;
         const matches = pixel.slice(0, 3).every((value, index) => Math.abs(value - backdrop[index]) <= 2);
         if (what !== null || !matches) {

@@ -27,7 +27,7 @@ fn near(color: [u8; 3], expected: [u8; 3]) -> bool {
 }
 
 #[test]
-fn a_root_in_place_of_the_hosts_ui_opens_a_dialog_on_the_hosts_clipboard_and_input_method() {
+fn a_test_root_opens_a_dialog_on_the_hosts_clipboard_and_input_method() {
     let mut host = HostTest::root(
         ROOT,
         Options {
@@ -57,9 +57,7 @@ fn a_root_in_place_of_the_hosts_ui_opens_a_dialog_on_the_hosts_clipboard_and_inp
         dimmed.iter().zip(own).all(|(dimmed, own)| *dimmed < own) && dimmed != [0; 3],
         "the scrim dims the root's surface beside the dialog, {own:?}: {dimmed:?}"
     );
-    host.snapshot(
-        "a_root_in_place_of_the_hosts_ui_opens_a_dialog_on_the_hosts_clipboard_and_input_method",
-    );
+    host.snapshot("a_test_root_opens_a_dialog_on_the_hosts_clipboard_and_input_method");
 
     // The dialog took the focus for its field: the platform's input method types into it, and
     // its clipboard is the window's.

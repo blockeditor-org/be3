@@ -63,8 +63,8 @@ export default async function (test) {
     await press(test, 'MenuItem "New in My files…"');
     await test.drive("wait", "#picker.more");
     await press(test, "#picker.more");
-    // The root's picker lists the types as options; be-host's own lists them as buttons.
-    const chat = test.root ? 'ListBoxOption "Chat"' : 'Button "Chat"';
+    // The root's picker lists the types as options.
+    const chat = 'ListBoxOption "Chat"';
     await test.drive("wait", chat);
     await press(test, chat);
     await test.drive("wait", 'TextInput "Name" value="Chat"');

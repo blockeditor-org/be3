@@ -161,8 +161,8 @@ has none to offer. Tests use only beui's bundled fonts
 
 An app never learns where its pixels live. It is handed an opaque texture:
 natively a texture in be-host's own device (nothing exported or
-imported), drawn in the host's UI and listed in the window's layer list
+imported), which the host composites where the root's layer list shows it
 (projects/be3/guides/apps/runtime.md, The layer list), in the browser one on the app worker's device, drawn into a canvas
-the page keeps behind the host's canvas, showing through a transparent hole.
+the page places and stacks in `#layers` as the root's layer list says.
 Its wgpu calls reach the device over the `be3:gpu` world
 (projects/be3/guides/app_libraries.md, The gpu).

@@ -3,7 +3,7 @@
 // commits): the page keeps a hidden view's canvas, with what the app's worker last drew into it,
 // and shows that canvas again, rather than a fresh one that stays empty until the app answers.
 //
-// Then, with nothing left to do, the page runs no frames, under a root too
+// Then, with nothing left to do, the page runs no frames
 // (projects/be3/guides/apps/runtime.md, Late answers and idle editors): over an idle spell it asks the browser
 // for no animation frames and the runner runs none but the few the drive commands that measure it
 // take. A page that drew nothing every frame would run hundreds.

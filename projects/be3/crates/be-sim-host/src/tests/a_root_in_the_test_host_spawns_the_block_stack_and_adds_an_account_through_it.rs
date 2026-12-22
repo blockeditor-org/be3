@@ -1,7 +1,7 @@
 use super::*;
 
-/// The test host runs the root in place of be-host's UI as be-host does
-/// (be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`):
+/// The test host runs the root as be-host does
+/// (be-host-tests' `a_test_root_spawns_the_block_stack_and_adds_an_account_through_it`):
 /// the root spawns the block stack's instance with the grants the host lets it give, adds a local
 /// account through it and opens its organization, whose block stack the instance runs; and the
 /// instance keeps the account in the directory the host granted it.

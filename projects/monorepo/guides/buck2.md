@@ -361,7 +361,7 @@ as unused. They are:
 
 - every `web_host_test` (projects/be3/buck/program/drive.bzl): be-host's `root-*-web-host-test` targets, the
   whole web page under be-root with every app in Chromium, drawn on SwiftShader
-  (`:root-push-web-host-test` about 287 CPU seconds). In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
+  (`:push-web-host-test` about 287 CPU seconds). In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
   when every test reran, and depends on be-host and every app (projects/be3/guides/performance.md, Keeping
   verify cheap). The `thorough` part also builds `//projects/be3/crates/be-host:web-dist` (the bundle
   without its editing apps: be-host for wasi, the gpu shim, wasm-bindgen, the page, be-root and

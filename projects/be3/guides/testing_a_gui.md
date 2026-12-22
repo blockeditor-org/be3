@@ -416,7 +416,6 @@ process only for that:
   shape, so a test of previews needs none.
 - `Options::desktop`: the desktop, its compositor and program windows (Wayland, X11).
 - `Options::space`: the VR simulator.
-- `Options::own_ui`: be-host's own UI, until projects/be3/plans/host_as_platform_adapter.md removes it.
 
 A root other than be-root (`HostTest::root(APP, Options::default())`) and a host with no
 account (`signed_out`) run on the test host too. A test that fails on the test host and passes

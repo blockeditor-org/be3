@@ -1,7 +1,7 @@
 //! A test fixture: the root be-host is to run is be-root
 //! (projects/be3/decisions/the_real_root_is_its_own_crate_not_the_testing_root.md).
 //! A root guest built on be-sdk-root, which be-wasm-root-host's tests and the host test
-//! `a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds` run
+//! `a_test_root_shows_the_editor_it_embeds` run
 //! (projects/be3/plans/host_as_platform_adapter.md, The root guest). On its first frame it asks its host
 //! for its fonts, spawns the triangle as a staged app (`APP`) and opens its editor with one
 //! screen (`SCREEN`), painted at `RASTER` pixels per point; each frame it asks the app for a

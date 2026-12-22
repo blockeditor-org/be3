@@ -27,7 +27,7 @@ fn near(color: [u8; 3], expected: [u8; 3]) -> bool {
 }
 
 #[test]
-fn a_root_in_place_of_the_hosts_ui_shows_the_hosts_statistics_in_a_panel() {
+fn a_test_root_shows_the_hosts_statistics_in_a_panel() {
     let mut host = HostTest::root(
         ROOT,
         Options {
