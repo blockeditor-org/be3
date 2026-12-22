@@ -1,9 +1,12 @@
 //! What layout never culls, however far scrolled out of sight: a node an open overlay lies
 //! within, since an overlay shows wherever what holds it was scrolled, and a node on the focused
-//! node's line, which keeps its focus. Each line is walked once a layout pass and kept.
+//! node's line, which keeps its focus. That line stops at a scroll within the focused node: a
+//! scroll that holds the focus still lays out only what of its content is near the view. Each
+//! line is walked once a layout pass and kept.
 
 use beui_types::NodeId;
 
+use crate::base::offset::OffsetNode;
 use crate::node::{ANCESTOR_LIMIT, Arena, NodeMap};
 
 #[derive(Default)]
@@ -19,7 +22,8 @@ struct OverlayLine {
     ancestors: NodeMap<u64>,
 }
 
-/// The focused node's ancestors, and which nodes lie within it, as of a layout pass.
+/// The focused node's ancestors, and which nodes lie within it with no scroll between, as of a
+/// layout pass.
 #[derive(Default)]
 struct FocusLine {
     key: Option<(u64, NodeId)>,
@@ -57,7 +61,7 @@ impl Culling {
     }
 
     /// Whether `id` lies on `focused`'s line in layout pass `pass`: an ancestor of it, or
-    /// within it.
+    /// within it with no scroll between.
     pub(crate) fn holds_focus(
         &mut self,
         arena: &Arena,
@@ -86,6 +90,9 @@ impl Culling {
         let mut within = false;
         for _ in 0..ANCESTOR_LIMIT {
             let Some(node) = current else { break };
+            if !walked.is_empty() && arena.made_as::<OffsetNode>(node).is_some() {
+                break;
+            }
             if let Some(&(stamp, known)) = line.within.get(&node)
                 && stamp == epoch
             {
