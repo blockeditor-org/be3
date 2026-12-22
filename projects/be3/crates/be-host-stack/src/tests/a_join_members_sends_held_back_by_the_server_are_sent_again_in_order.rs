@@ -81,10 +81,10 @@ fn admit(
     })
 }
 
-/// A Join member that tells its host more than the server lets one account send at once
-/// (its burst, here a few, then `HOST_MESSAGES_PER_SECOND`) has its sends held back
-/// (`slow-down`): each is sent again, the same bytes, before any after it, so the host hears
-/// every one, in order, on a channel that never breaks (projects/be3/crates/be-host-stack joining.rs).
+/// A Join member that tells its host more than the server lets one account send at once (its burst,
+/// here a few, then `HOST_MESSAGES_PER_SECOND`) has its sends held back (`ErrorCode::SlowDown`):
+/// each is sent again, the same bytes, before any after it, so the host hears every one, in order,
+/// on a channel that never breaks (projects/be3/crates/be-host-stack joining.rs).
 #[test]
 fn a_join_members_sends_held_back_by_the_server_are_sent_again_in_order() {
     // The handshake and the channel's first message take two of the burst.

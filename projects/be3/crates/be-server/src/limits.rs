@@ -43,7 +43,7 @@ pub const MAX_MENTIONS: usize = 1_024;
 
 /// Live sessions one connection may be joined to at once.
 pub const MAX_SESSIONS_PER_CONNECTION: usize = 1_024;
-/// Entry points one connection may follow at once (`query.tree`'s `follow`): the top-level
+/// Entry points one connection may follow at once (`Query::Tree`'s `follow`): the top-level
 /// blocks and shared blocks whose trees hold what it shows.
 pub const MAX_FOLLOWS_PER_CONNECTION: usize = 4_096;
 /// Streams (watches, session events, change feeds) one connection may have open at once.
@@ -57,16 +57,16 @@ pub const MAX_NAME_BYTES: usize = 200;
 /// summaries split their answers by bytes rather than by count, sending a large one alone.
 pub const MAX_METADATA_BYTES: usize = 64 * 1024;
 pub use be_block_protocol::MAX_REFERENCES;
-/// The bytes of keys, with their wraps, one `query.keys` page holds.
+/// The bytes of keys, with their wraps, one `Query::Keys` page holds.
 pub const KEY_PAGE_BYTES: usize = MAX_FRAME_BYTES / 2;
-/// The bytes of summaries one `query.list` page holds; its ids take half that more.
+/// The bytes of summaries one `Query::List` page holds; its ids take half that more.
 pub const LISTING_PAGE_BYTES: usize = MAX_FRAME_BYTES / 8;
 /// A sealed blob the server keeps for a client: contact cards and their sealed copies, invitation
 /// payloads, pinned escrows.
 pub const MAX_SEALED_BYTES: usize = 64 * 1024;
-/// Accounts named in one `query.signing-keys`: more than a chat shows at once.
+/// Accounts named in one `Query::SigningKeys`: more than a chat shows at once.
 pub const MAX_SIGNING_KEYS_ASKED: usize = 1_024;
-/// Bytes in one published name card (`publish-name`): a name and an email, with room to spare.
+/// Bytes in one published name card (`Op::PublishName`): a name and an email, with room to spare.
 pub const MAX_NAME_CARD_BYTES: usize = 4 * 1024;
 /// Ops one `write` applies in one transaction, which holds the database meanwhile.
 pub const MAX_OPS_PER_WRITE: usize = 256;
@@ -77,10 +77,10 @@ pub const MAX_PAIRING_BYTES: usize = 64 * 1024;
 /// be-sdk-type-guest); a catch-up snapshot carries the operations since the last seal, so this
 /// leaves room for both.
 pub const MAX_RELAY_BYTES: usize = MAX_FRAME_BYTES / 2;
-/// Messages one account sends a session's lease holder on its host channel a second, on
-/// average, across all its connections (`session-send.host`; projects/be3/guides/blocks/hosted.md): a Join
-/// member admitted by a link is no contact of the host, so the server keeps it from flooding
-/// one. The holder's own sends are not limited.
+/// Messages one account sends a session's lease holder on its host channel a second, on average,
+/// across all its connections (`SessionSend::Host`; projects/be3/guides/blocks/hosted.md): a Join
+/// member admitted by a link is no contact of the host, so the server keeps it from flooding one.
+/// The holder's own sends are not limited.
 pub const HOST_MESSAGES_PER_SECOND: f64 = 30.0;
 /// The burst of host-channel messages an account may send at once before
 /// `HOST_MESSAGES_PER_SECOND` holds it back.

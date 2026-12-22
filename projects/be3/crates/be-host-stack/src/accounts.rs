@@ -1,5 +1,5 @@
 use be_block_client::{ClientError, Connection, ask};
-use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, client};
+use be_block_protocol::{Authenticated, ErrorCode, Invitation, LinkKind, Organization, server};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -123,7 +123,7 @@ pub async fn browser_login(
     use std::time::Duration;
     let login = async {
         let begun = be_block_client::call_once(&server_url, |peer| {
-            client::server::device_login(peer, be_block_protocol::DeviceLoginStep::Begin)
+            server::client::device_login(peer, be_block_protocol::DeviceLoginStep::Begin)
         })
         .await
         .map_err(|error| error.to_string())?;
@@ -162,7 +162,7 @@ pub async fn browser_login(
             polled = clock.now();
             let (code, secret) = (begun.code.clone(), begun.secret.clone());
             let answer = be_block_client::call_once(&server_url, move |peer| {
-                client::server::device_login(
+                server::client::device_login(
                     peer,
                     be_block_protocol::DeviceLoginStep::Poll { code, secret },
                 )
@@ -247,7 +247,7 @@ pub fn notices(mailbox: Vec<be_block_protocol::Message>) -> Vec<(u64, String)> {
         .collect()
 }
 
-/// The server's notices in the account's mailbox (`query.mailbox`), by message id, whether or not
+/// The server's notices in the account's mailbox (`Query::Mailbox`), by message id, whether or not
 /// an organization is open.
 pub async fn account_notices(
     server_url: String,
@@ -560,11 +560,11 @@ pub async fn pair(
     cancelled: futures_util::future::BoxFuture<'static, ()>,
 ) -> Result<[u8; 32], AccountError> {
     let connection = authenticated(&server_url, token).await?;
-    let mut paired = client::server::events(&connection);
+    let mut paired = server::client::events(&connection);
     let (pairing, message) = be_block_keys::Pairing::start(&code, account.as_bytes());
     let payload = be_block_keys::PairingMessage::Request { message, device }.encode();
     let ask_again = || {
-        ask(be_block_protocol::client::server::send(
+        ask(be_block_protocol::server::client::send(
             &connection,
             None,
             be_block_protocol::Target::Devices(None),

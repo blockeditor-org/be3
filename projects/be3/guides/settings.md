@@ -67,28 +67,29 @@ rotation of its key.
 
 ## Owner only
 
-A kind with `KindVisibility::Owner` (an app's key for an outside service, such as
-`be-type-boat`'s `BoatSettings`; `be-type-chat`'s `ChatReads`, where each chat was read up to) is readable by the account that made it alone, on any of its devices, administrators and
-the server included (projects/be3/decisions/owner_only_settings_are_never_escrowed.md). Its block is made
-`owner-only`: `RootSetting::owner_only` (which `SettingsLayers` picks from `VISIBILITY`) and
-`ensure_block_kind` pass `owner_only` to `Blocks::create_at`, the app protocol's `create-block`
-carries the flag, and the host passes it to `Peer::create_block`. It is made only in the
-author's own `Settings` or `SettingsProfile` (`be_block::holds_owner_only`, checked by the host
-and the server), or as the account's own block (`be_block::account_block`, at the top of the
-personal organization, where the account keeps its contacts' records: projects/be3/guides/blocks/keys.md,
-"Contacts"), nothing moves into it, block files leave it out, and collecting a detached
-subtree takes it with its parent. The block protocol's
-`create-block` stores it on the block for its whole life (`BlockNode::owner_only`), and the
-block is a scope root of its own whose key is sealed to its author alone (projects/be3/guides/blocks/keys.md,
-Escrow). Everyone else, administrators too, at most knows it exists
-(`BlockGraph::closed_to`, `Visibility::inherited` in `be-server/src/blocks.rs`); only the
-author moves it, and no one is granted it, by a grant (`append-log`) or a contact link. `RootSetting` and `SettingsLayers` make a kind's
-block for an account with no `Settings` yet together with its `Settings`, whose first version
-already lists it, since a block just made can't be read back to edit; `write_all` answers false
-when what it writes to hasn't loaded, rather than dropping the write. Like every kind it syncs to every device unless a
-profile keeps it, and belongs to one organization. Losing the recovery phrase loses it, which
-the Settings list says in a company organization (`ONLY_YOURS` in `root/ui.rs`); an app holding
-a key just asks to connect again.
+A kind with `KindVisibility::Owner` (an app's key for an outside service, such as `be-type-boat`'s
+`BoatSettings`; `be-type-chat`'s `ChatReads`, where each chat was read up to) is readable by the
+account that made it alone, on any of its devices, administrators and the server included
+(projects/be3/decisions/owner_only_settings_are_never_escrowed.md). Its block is made `owner_only`:
+`RootSetting::owner_only` (which `SettingsLayers` picks from `VISIBILITY`) and `ensure_block_kind`
+pass `owner_only` to `Blocks::create_at`, the app protocol's `create_block` carries the flag, and
+the host passes it to `Peer::create_block`. It is made only in the author's own `Settings` or
+`SettingsProfile` (`be_block::holds_owner_only`, checked by the host and the server), or as the
+account's own block (`be_block::account_block`, at the top of the personal organization, where the
+account keeps its contacts' records: projects/be3/guides/blocks/keys.md, "Contacts"), nothing moves
+into it, block files leave it out, and collecting a detached subtree takes it with its parent. The
+block protocol's `Op::CreateBlock` stores it on the block for its whole life
+(`BlockNode::owner_only`), and the block is a scope root of its own whose key is sealed to its
+author alone (projects/be3/guides/blocks/keys.md, Escrow). Everyone else, administrators too, at
+most knows it exists (`BlockGraph::closed_to`, `Visibility::inherited` in
+`be-server/src/blocks.rs`); only the author moves it, and no one is granted it, by a grant
+(`Op::AppendLog`) or a contact link. `RootSetting` and `SettingsLayers` make a kind's block for an
+account with no `Settings` yet together with its `Settings`, whose first version already lists it,
+since a block just made can't be read back to edit; `write_all` answers false when what it writes to
+hasn't loaded, rather than dropping the write. Like every kind it syncs to every device unless a
+profile keeps it, and belongs to one organization. Losing the recovery phrase loses it, which the
+Settings list says in a company organization (`ONLY_YOURS` in `root/ui.rs`); an app holding a key
+just asks to connect again.
 
 A guest's `Settings` (projects/be3/guides/blocks/keys.md, "Share links") is itself owner-only, at the top
 of the organization it is a guest of: be-host makes it owner-only when it makes the settings

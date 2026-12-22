@@ -606,7 +606,7 @@ while it waited, and only after something changed, which costs one scan of the
 nodes), so a folder's order, and whether a collapsed row in a
 file tree or picker has anything to expand (`BlockInfo::references`), are read
 without opening it; `ready(Query::References | Query::Children)` waits for the
-first read. Until then a child is held as the server says (`block-summary.held`,
+first read. Until then a child is held as the server says (`BlockSummary::held`,
 `Graph::holds_in`), and backrefs are the server's listing, except that a block
 whose content is open, or read at its head, counts among another's backrefs by
 what that content says, in the graph's listing as in its query (`Known::current`):
@@ -655,7 +655,7 @@ of, which wait until the stack read their listing).
 - **Readiness.** A query answers only once its listings loaded
   (`be_host_stack::ready`), so an editor never sees a loading folder as empty.
 - **Following trees.** Each node names its entry point (`Node::entry`, the
-  server's `block-summary.entry`), and the graph counts the nodes it holds in
+  server's `BlockSummary::entry`), and the graph counts the nodes it holds in
   each (`Follow::nodes`, kept as nodes are inserted and removed, so following
   costs nothing per change beyond the node changed): the first node in an
   entry's tree follows it from the sequence it was read at, the last one out
@@ -678,7 +678,7 @@ of, which wait until the stack read their listing).
   refused, and reads again the blocks the account may only know exist, which
   name no entry and so are in no tree it follows (`Graph::roots`,
   `known_only`). Each such block the mirror holds is followed by itself
-  (`Graph::known`, `Peer::follow_known`, `topic.known`), and read again as
+  (`Graph::known`, `Peer::follow_known`, `Topic::Known`), and read again as
   the server tells it changed (`Event::KnownChanged`); one it may view now, or
   that is gone, is let go. Reconnecting or falling behind re-lists everything and
   reads every followed tree again from its cursor. The mirror keeps the newest
@@ -691,9 +691,10 @@ of, which wait until the stack read their listing).
 
 ## Metadata
 
-`be_block_content::BlockMetadata` is two maps from key UUID to CBOR: `defined` (chosen
-by someone: `NAME`, `LOCAL_ID`, the artifact source) and `derived` (said by the
-content: `INTRINSIC_NAME`, `THUMBHASH`, `SCHEMA`). Keys are typed constants
+`be_block_content::BlockMetadata` is two maps from key UUID to a value's
+be-wasm-schema bytes (`metadata::encode_value`): `defined` (chosen by someone:
+`NAME`, `LOCAL_ID`, the artifact source) and `derived` (said by the content:
+`INTRINSIC_NAME`, `THUMBHASH`, `SCHEMA`). Keys are typed constants
 (`MetaKey::defined`/`derived`), so a new key, a third party's included, needs
 no format change.
 
@@ -1013,7 +1014,7 @@ instance runs each exporter as a headless editor its root opens
 
 ## Creating, seeding and replacing
 
-- **Creating.** `create-block` carries the first content, written as the first
+- **Creating.** An app's `create_block` carries the first content, written as the first
   commit before any later command for the block; with none the worker writes
   the type's blank content (`Kind::blank`), so a host or app can make a block of
   a type whose format it does not own. Apps pick the new id themselves.

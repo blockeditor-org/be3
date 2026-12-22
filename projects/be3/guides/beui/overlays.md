@@ -320,7 +320,7 @@ hear only media keys (`Key::is_media`).
 
 A root guest's lock screen is a layer of its own over every other, toasts
 hidden, which takes the focus once drawn while the root intercepts none of its
-own keys (be-sdk-root-testing's only its F5 test fixture); the
+own keys; the
 lock and the password check are its host's (`be3:root`'s `host.lock` and
 `host.unlock`; projects/be3/guides/apps/runtime.md, The root guest).
 
@@ -392,11 +392,7 @@ surface the window's size whose document shows the dialog as be-host's own
 does, a `DialogFrame` (beui's card over its scrim, or a sheet in a narrow
 window, which Escape and a press on the scrim dismiss) around a `DialogBody`;
 its layer takes every press and the focus
-(projects/be3/decisions/a_roots_dialog_is_beuis_dialog_on_a_window_sized_surface.md). be-sdk-root-testing's, a fixture of
-a fixed size, lays a scrim layer
-of its own under it, which takes no press itself but `captures` every press
-that misses the dialog for its placer, the root's own layer, which closes the
-dialog. Once drawn the dialog
+(projects/be3/decisions/a_roots_dialog_is_beuis_dialog_on_a_window_sized_surface.md). Once drawn the dialog
 takes the focus (`Embedding::focus`), and closing gives it back to the layer
 that had it, or to none if that layer went meanwhile. With the focus in it,
 Escape is its document's, bubbling from the focus so a popup inside takes it

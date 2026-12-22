@@ -526,7 +526,7 @@ impl Entry {
 
     /// This entry signed again with `secret`, committing to `below` (`Below`): the blocks whose
     /// records on this log's authority it must commit to, as the server answers them
-    /// (`query.below`). Signed by the key that signed it, which for a retirement is the new one.
+    /// (`Query::Below`). Signed by the key that signed it, which for a retirement is the new one.
     pub fn committing(mut self, secret: &RecoverySecret, mut below: Vec<Below>) -> Self {
         use ed25519_dalek::Signer;
         below.sort();

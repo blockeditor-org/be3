@@ -111,7 +111,8 @@ pub enum SessionMessage {
 ///
 /// - `sequence`: the last number given.
 /// - `barrier`: the last barrier's number; nothing based before it applies.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Sequencer {
     pub sequence: u64,
     pub barrier: u64,

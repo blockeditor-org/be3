@@ -72,14 +72,13 @@ PLANS = [
     # as an app, the guests that drive the gpu (one through wasi:webgpu's bindings, one awaiting
     # it across its steps), the guest that asks its spawner, and its worker, the guests that test
     # capabilities and the block stack's crates over them, the block stack's instance, the apps'
-    # workers, beui's demo, the paint review, whose tests paint as an app's do, the root guests
-    # linked as apps are, be-root and the testing root
-    # (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and the pure guests: the
-    # games, every app's type module (be-type-bundle runs them in process on the host), the
-    # remap module and the pure root guest be-wasm-root-host's tests run. A plan of their own,
-    # single-threaded wasm32-wasip1 (projects/be3/decisions/guests_are_single_threaded.md), since
-    # they want a different wgpu from the web bundle's. Their binaries and examples run on the
-    # host, not as guests.
+    # workers, beui's demo, the paint review, whose tests paint as an app's do, be-root, the
+    # root linked as apps are (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and
+    # the pure guests: the games, every app's type module (be-type-bundle runs them in process on
+    # the host), the remap module and the testing root, which the host's own tests run. A plan of
+    # their own, single-threaded wasm32-wasip1
+    # (projects/be3/decisions/guests_are_single_threaded.md), since they want a different wgpu
+    # from the web bundle's. Their binaries and examples run on the host, not as guests.
     #
     # `be_guest` marks a guest: `target_arch = "wasm32"` alone is also the browser's program, so
     # code for one or the other says `be_guest`. A Cargo.toml cannot read it, so a crate's
@@ -105,6 +104,7 @@ PLANS = [
                 "be-host-stack-instance",
                 "be-wasm-guest-webgpu",
                 "be-wasm-guest-paced-gpu",
+                "be-wasm-painter-testing",
                 "be-sdk-worker-echo",
                 {"prefix": "be-worker-"},
                 "be-sdk",
@@ -112,7 +112,6 @@ PLANS = [
                 "beui-demo",
                 "be-tool-paint-review",
                 "be-root",
-                "be-sdk-root-testing",
                 {"prefix": "tabletop-rules-"},
                 {"except": ["be-type-bundle"], "prefix": "be-type-"},
                 "be-lib-remap-module",

@@ -2,6 +2,176 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct AccessEntry
+  1 account
+  2 email
+  3 display_name
+  4 role
+  5 author
+  6 granted
+  7 inherited
+  8 effective
+  9 source
+  10 contact
+  11 waiting
+  12 through_link
+
+struct AccessList
+  1 entries
+  2 company
+  3 set_inside
+  4 host
+  5 offered
+
+struct AccessLogPage
+  1 from
+  2 entries
+
+struct AccountName
+  1 account
+  2 display_name
+
+struct AccountStorage
+  1 held
+  2 pending
+  3 quota
+
+struct Agent
+  1 account
+  2 name
+  3 email
+
+struct Appended
+  1 organization
+  2 block
+  3 previous
+  4 head
+  5 entries
+  6 proof
+  7 consistency
+
+struct Authenticated
+  1 account
+  2 email
+  3 display_name
+  4 token
+  5 client
+
+struct Below
+  1 block
+  2 head
+
+struct BlockMute
+  1 block
+  2 mode
+
+struct BlockSummary
+  1 id
+  2 content_type
+  3 access
+  4 author
+  5 parent
+  6 head
+  7 metadata
+  8 version
+  9 key
+  10 scope
+  11 changed
+  12 entry
+  13 held
+  14 opens_inside
+  15 sets_access
+  16 size
+  17 tree_size
+  18 owner_only
+
+struct BoundAgent
+  1 block
+  2 signed
+
+struct BrowserLogin
+  1 code
+  2 secret
+  3 interval
+  4 expires
+
+enum BrowserLoginState
+  1 Pending
+  2 Approved
+  3 Denied
+  4 Expired
+
+struct ChangeCursor
+  1 changed
+  2 block
+
+struct ChangedPage
+  1 summaries
+  2 removed
+  3 next
+  4 sequence
+
+struct Contents
+  1 blocks
+  2 objects
+  3 journals
+
+struct CreatedAgent
+  1 agent
+  2 token
+
+enum DeviceLoginAnswer
+  1 Begun
+  2 Polled
+
+enum DeviceLoginStep
+  1 Begin
+  2 Poll
+
+struct DeviceLoginStep#Poll
+  1 code
+  2 secret
+
+enum Done
+  1 Nothing
+  2 Block
+  3 Published
+  4 Uploads
+  5 Organization
+  6 Agent
+  7 Token
+  8 Logged
+
+struct Error
+  1 code
+  2 message
+
+enum ErrorCode
+  1 NotAuthenticated
+  2 InvalidCredentials
+  3 EmailAlreadyRegistered
+  4 InvalidRequest
+  5 PermissionDenied
+  6 BlockNotFound
+  7 BlockAlreadyExists
+  8 ObjectNotFound
+  9 ObjectTooLarge
+  10 ParentCycle
+  11 Storage
+  12 OrganizationNotFound
+  13 LoginDisabled
+  14 KeyMissing
+  15 NotAContact
+  16 LinkNotFound
+  17 LastAdministrator
+  18 PolicyUnreadable
+  19 PolicyRefused
+  20 OverQuota
+  21 SlowDown
+  22 MemberNotFound
+  23 CommitAhead
+  24 BelowMoved
+
 struct EscrowKey
   1 id
   2 epoch
@@ -9,3 +179,869 @@ struct EscrowKey
   4 head
   5 maker
   6 signature
+
+enum Event
+  1 TreeAdvanced
+  2 Session
+  3 TopicChanged
+  4 Paired
+  5 Appended
+  6 Redacted
+
+struct Event#Session
+  1 organization
+  2 block
+  3 event
+
+struct Event#TopicChanged
+  1 organization
+  2 topic
+
+struct Event#TreeAdvanced
+  1 organization
+  2 entry
+  3 sequence
+
+struct Greeting
+  1 token
+
+struct Header
+  1 name
+  2 value
+
+struct HeldEntry
+  1 place
+  2 hash
+  3 root
+
+struct HistoryEntry
+  1 commit
+  2 parents
+  3 time
+  4 pinned
+  5 head
+
+struct HistoryPage
+  1 cursor
+  2 whole
+  3 entries
+  4 removed
+  5 head
+
+enum Hold
+  1 Lasting
+  2 UntilCommitted
+
+struct HostChange
+  1 host
+  2 index
+
+struct Invitation
+  1 organization
+  2 escrow
+
+struct InvitationPreview
+  1 organization_name
+  2 card
+  3 state
+
+struct InvitationRow
+  1 id
+  2 inviter
+  3 inviter_name
+  4 state
+  5 accepter
+  6 accepter_name
+  7 key
+  8 created
+  9 expires
+  10 opened
+  11 ended
+
+enum InvitationState
+  1 Waiting
+  2 Opened
+  3 Accepted
+  4 Expired
+  5 Revoked
+
+struct JoinedMember
+  1 client
+  2 account
+
+struct JoinedParticipant
+  1 tag
+  2 may_edit
+
+struct JoinedSession
+  1 client
+  2 state
+  3 journal
+  4 may_edit
+  5 joined_as
+  6 host
+  7 host_as_of
+
+enum JoinerChange
+  1 Joined
+  2 Left
+
+struct Journal
+  1 tag
+  2 base
+  3 entries
+  4 lost
+
+struct JournalBase
+  1 commit
+  2 sequence
+  3 state
+  4 parts
+
+struct JournalEntry
+  1 sequence
+  2 origin
+  3 counter
+  4 base
+  5 floor
+  6 received
+  7 payload
+
+struct JournalSeal
+  1 tag
+  2 run
+  3 base
+
+struct KeyChange
+  1 contact
+  2 sealed
+
+enum KeyKind
+  1 Data
+  2 Scope
+  3 Escrow
+
+struct KeyPage
+  1 keys
+  2 next
+
+struct KeyRow
+  1 id
+  2 block
+  3 kind
+  4 epoch
+
+struct KeySet
+  1 keys
+  2 wrapped
+
+struct KeyWork
+  1 rotations
+  2 escrow_rotation
+  3 unsealed
+  4 unescrowed
+  5 escrows
+  6 unsigned_members
+  7 unsigned_revocations
+
+enum Letter
+  1 Notice
+  2 Accepted
+  3 KeyChange
+  4 Contact
+  5 Removed
+  6 Pinned
+
+struct Letter#Accepted
+  1 link
+  2 card
+
+struct Letter#Pinned
+  1 organization
+  2 sealed
+
+struct Link
+  1 id
+  2 owner
+  3 card
+  4 kind
+  5 organization_name
+  6 head
+
+enum LinkAdmits
+  1 Members
+  2 Anyone
+  3 One
+
+enum LinkKind
+  1 Contact
+  2 Invitation
+
+struct Listed
+  1 sequence
+  2 blocks
+  3 rest
+  4 next
+
+enum Listing
+  1 Children
+  2 Deleted
+  3 Shared
+  4 Backrefs
+  5 References
+  6 OpenSettings
+
+struct LogEntry
+  1 seq
+  2 id
+  3 author
+  4 arrival
+  5 payload_hash
+  6 signature
+  7 payload
+
+struct LogHead
+  1 size
+  2 root
+
+enum LogKind
+  1 Block
+  2 Organization
+
+struct LogPage
+  1 head
+  2 entries
+  3 proof
+  4 consistency
+  5 known_root
+  6 redactions
+  7 redacted
+
+enum LogRecord
+  1 Grant
+  2 Role
+  3 Member
+  4 Ban
+  5 Owner
+
+struct LogRecord#Ban
+  1 block
+  2 account
+  3 signed
+
+struct LogRecord#Grant
+  1 block
+  2 account
+  3 access
+  4 signed
+
+struct LogRecord#Member
+  1 signed
+  2 revocations
+
+struct LogRecord#Owner
+  1 block
+  2 signed
+
+struct LogRecord#Role
+  1 account
+  2 role
+  3 signed
+
+struct LogRedactions
+  1 block
+  2 redactions
+  3 redacted
+
+struct LogRedactionsQuery
+  1 block
+  2 after
+
+struct Logged
+  1 seq
+  2 arrival
+
+struct Member
+  1 account
+  2 email
+  3 display_name
+  4 role
+  5 created_by
+  6 bound_to
+  7 contact
+
+enum MemberKind
+  1 Participant
+  2 Join
+
+enum MembershipChange
+  1 Joined
+  2 Left
+  3 Access
+  4 Claimed
+
+struct MembershipEntry
+  1 index
+  2 after
+  3 client
+  4 change
+
+struct Message
+  1 id
+  2 from
+  3 letter
+  4 created
+
+struct NewCommit
+  1 id
+  2 parents
+  3 held
+  4 time
+  5 pinned
+  6 objects
+  7 log_through
+
+struct NewEntry
+  1 id
+  2 payload
+  3 signature
+
+enum NotifyMode
+  1 All
+  2 Mentions
+  3 Off
+
+struct ObjectChange
+  1 added
+  2 removed
+
+struct ObjectLength
+  1 hash
+  2 length
+
+enum Op
+  1 CreateBlock
+  2 Publish
+  3 Move
+  4 AppendLog
+  5 Append
+  6 Redact
+  7 DeleteAgent
+  8 PutKeys
+  9 HoldObjects
+  10 ReserveUploads
+  11 CreateOrganization
+  12 CreateAgent
+  13 RotateAgentToken
+  14 CreateLink
+  15 AcceptLink
+  16 DeleteLink
+  17 CreateShareLink
+  18 OpenShareLink
+  19 RevokeShareLink
+  20 RemoveContact
+  21 SetRecoveryKey
+  22 StageRecoveryKey
+  23 PublishName
+  24 SetPushEndpoint
+  25 SetMute
+  26 DeleteMessage
+  27 RevokeToken
+
+struct Op#AcceptLink
+  1 link
+  2 card
+  3 contact
+  4 key
+  5 member
+
+struct Op#Append
+  1 block
+  2 entries
+
+struct Op#CreateAgent
+  1 account
+  2 name
+  3 recovery
+  4 signing
+  5 contact
+  6 record
+  7 escrow
+  8 bound_to
+  9 member
+
+struct Op#CreateBlock
+  1 block
+  2 content_type
+  3 parent
+  4 metadata
+  5 references
+  6 key
+  7 owner_only
+  8 root
+  9 placement
+
+struct Op#CreateLink
+  1 link
+  2 card
+  3 kind
+  4 signed
+
+struct Op#CreateOrganization
+  1 id
+  2 name
+  3 root
+  4 pinned
+
+struct Op#CreateShareLink
+  1 link
+  2 block
+  3 sealed
+  4 signed
+
+struct Op#DeleteAgent
+  1 account
+  2 signed
+  3 revocations
+
+struct Op#DeleteLink
+  1 link
+  2 signed
+
+struct Op#HoldObjects
+  1 block
+  2 objects
+  3 hold
+
+struct Op#Move
+  1 block
+  2 parent
+  3 placement
+
+struct Op#OpenShareLink
+  1 link
+  2 signed
+  3 key
+  4 sealed
+
+struct Op#Publish
+  1 block
+  2 expected
+  3 commit
+  4 references
+  5 metadata
+  6 journal
+
+struct Op#Redact
+  1 block
+  2 seq
+
+struct Op#RemoveContact
+  1 account
+  2 revocations
+
+struct Op#RevokeShareLink
+  1 link
+  2 signed
+
+struct Op#SetMute
+  1 block
+  2 mode
+
+struct Op#SetRecoveryKey
+  1 public
+  2 signing
+  3 sealed
+  4 changes
+  5 retirements
+
+struct Organization
+  1 id
+  2 name
+  3 kind
+  4 role
+  5 escrows
+
+enum OrganizationKind
+  1 Company
+  2 Personal
+
+struct OrganizationPath
+  1 organization
+  2 steps
+
+enum OrganizationRole
+  1 Administrator
+  2 Editor
+  3 Guest
+
+struct OwnerOffer
+  1 block
+  2 from
+
+enum Page
+  1 Summaries
+  2 Contents
+  3 Listed
+  4 Tree
+  5 History
+  6 Log
+  7 BlockLog
+  8 LogRedactions
+  9 Access
+  10 Names
+  11 OwnerOffers
+  12 Keys
+  13 KeyWork
+  14 Revocations
+  15 Below
+  16 RecoveryKey
+  17 SigningKeys
+  18 Members
+  19 Organizations
+  20 Invitations
+  21 Storage
+  22 Mailbox
+  23 Link
+  24 Invitation
+  25 ShareLink
+  26 ShareLinks
+  27 DownloadUrls
+  28 ServerInfo
+  29 Mutes
+  30 Session
+
+struct PairingMessage
+  1 from
+  2 payload
+
+struct Participant
+  1 client
+  2 tag
+  3 may_edit
+  4 claimed
+
+struct PlacedReference
+  1 index
+  2 block
+
+enum PublishOutcome
+  1 Published
+  2 Rejected
+
+struct PushEndpoint
+  1 service
+  2 address
+  3 p256dh
+  4 auth
+
+enum PushEndpointChange
+  1 Register
+  2 Forget
+
+enum PushService
+  1 WebPush
+  2 Fcm
+
+enum PutKeys
+  1 Rows
+  2 Rotate
+  3 Escrow
+  4 Reseal
+
+struct PutKeys#Escrow
+  1 escrow
+  2 keys
+
+struct PutKeys#Rotate
+  1 roots
+  2 keys
+
+enum Query
+  1 Blocks
+  2 List
+  3 Tree
+  4 History
+  5 Log
+  6 BlockLog
+  7 LogRedactions
+  8 Access
+  9 Names
+  10 OwnerOffers
+  11 Keys
+  12 KeyWork
+  13 Revocations
+  14 Below
+  15 RecoveryKey
+  16 SigningKeys
+  17 Members
+  18 Organizations
+  19 Invitations
+  20 Storage
+  21 Mailbox
+  22 Link
+  23 Invitation
+  24 DownloadUrls
+  25 ServerInfo
+  26 Mutes
+  27 Session
+  28 ShareLink
+  29 ShareLinks
+
+struct Query#Below
+  1 kind
+  2 log
+  3 entry
+
+struct Query#BlockLog
+  1 block
+  2 from
+  3 limit
+  4 known
+  5 redactions_after
+
+struct Query#Blocks
+  1 blocks
+  2 contents
+  3 held
+
+struct Query#DownloadUrls
+  1 objects
+  2 holder
+
+struct Query#History
+  1 block
+  2 since
+
+struct Query#Keys
+  1 blocks
+  2 after
+
+struct Query#List
+  1 listing
+  2 after
+
+struct Query#Log
+  1 log
+  2 held
+
+struct Query#Revocations
+  1 account
+  2 contact
+
+struct Query#Session
+  1 block
+  2 tag
+
+struct Query#Tree
+  1 entry
+  2 after
+  3 limit
+
+struct RecoveryKey
+  1 public
+  2 sealed
+  3 logs
+  4 organization_logs
+
+struct RecoveryKeyPart
+  1 public
+  2 signing
+  3 sealed
+  4 retirements
+
+struct Redacted
+  1 organization
+  2 block
+  3 seq
+
+struct ReferenceChange
+  1 removed
+  2 added
+
+struct Retirement
+  1 organization
+  2 kind
+  3 log
+  4 entry
+
+struct Revocation
+  1 block
+  2 account
+
+struct SealedKey
+  1 organization
+  2 key
+  3 sender
+  4 sealed
+
+struct ServerAccount
+  1 account
+  2 public
+
+struct ServerDeviceLoginArgs
+  1 step
+
+struct ServerEventsArgs
+
+struct ServerInfo
+  1 server
+  2 push_key
+  3 offers_fcm
+  4 time
+
+struct ServerPingArgs
+
+struct ServerReadArgs
+  1 organization
+  2 query
+  3 follow
+
+struct ServerSendArgs
+  1 organization
+  2 target
+  3 payload
+
+struct ServerUnfollowArgs
+  1 organization
+  2 topic
+
+struct ServerWriteArgs
+  1 organization
+  2 ops
+
+enum SessionEvent
+  1 Membership
+  2 Relayed
+  3 Sequenced
+  4 Sealed
+  5 Hosted
+  6 Host
+  7 Joiner
+
+struct SessionEvent#Hosted
+  1 from
+  2 payload
+  3 received
+
+struct SessionEvent#Relayed
+  1 from
+  2 payload
+  3 received
+
+struct SessionEvent#Sealed
+  1 commit
+  2 through
+  3 run
+
+struct SessionHost
+  1 client
+  2 account
+
+enum SessionSend
+  1 Ordered
+  2 Ephemeral
+  3 Claim
+  4 Host
+
+struct SessionState
+  1 index
+  2 after
+  3 participants
+
+struct ShareLink
+  1 id
+  2 organization
+  3 organization_name
+  4 block
+  5 access
+  6 admits
+  7 sealed
+  8 head
+  9 guest
+
+struct ShareLinkRow
+  1 id
+  2 access
+  3 admits
+  4 maker
+  5 maker_name
+  6 created
+  7 key
+  8 opened_by
+  9 opened_by_name
+
+struct SignedLog
+  1 organization
+  2 kind
+  3 log
+  4 head
+  5 below
+
+struct SigningKey
+  1 account
+  2 key
+  3 name
+
+struct Submission
+  1 origin
+  2 counter
+  3 base
+  4 barrier
+
+enum Target
+  1 Session
+  2 Devices
+  3 Push
+
+struct Target#Push
+  1 block
+  2 mentions
+  3 keys
+
+struct Target#Session
+  1 block
+  2 kind
+
+enum Topic
+  1 Tree
+  2 Known
+  3 Session
+  4 BlockLog
+  5 Keys
+  6 KeyWork
+  7 Roots
+  8 Storage
+  9 Mailbox
+  10 Mutes
+
+struct Unsealed
+  1 key
+  2 account
+
+struct UploadUrl
+  1 url
+  2 headers
+
+enum WrappedBy
+  1 Key
+  2 Account
+
+struct WrappedKey
+  1 key
+  2 wrapped_by
+  3 sender
+  4 sealed
+
+struct WriteError
+  1 index
+  2 error
+
+interface server
+  1 ping
+  2 device_login
+  3 read
+  4 unfollow
+  5 write
+  6 send
+  7 events

@@ -46,7 +46,7 @@ async fn a_rotation_missing_one_blocks_key_is_refused_whole() {
         })
     };
 
-    let written = client::server::write(
+    let written = server::client::write(
         &owner.peer,
         Some(organization),
         vec![renamed(), stored, rotate(partial.clone())],

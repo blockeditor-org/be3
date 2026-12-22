@@ -1,8 +1,9 @@
-//! The root guest be-wasm-root-host's tests run (projects/be3/plans/host_as_platform_adapter.md, The root
-//! guest): it settles one child as the compositor settles its apps. On its first frame it spawns
-//! the echo guest as a staged app (`CHILD`); each frame it asks the child to echo the frame's
-//! time, and races that whole exchange against the frame's deadline. Its layer list shows its own
-//! surface, and over it the child's screen only when the child echoed in time.
+//! The root guest be-wasm-root-host's tests run, and be-host's host tests where one checks what
+//! be-host owes any root (projects/be3/plans/host_as_platform_adapter.md, The root guest): it
+//! settles one child as the compositor settles its apps. On its first frame it spawns the echo
+//! guest as a staged app (`CHILD`); each frame it asks the child to echo the frame's time, and
+//! races that whole exchange against the frame's deadline. Its layer list shows its own surface,
+//! and over it the child's screen only when the child echoed in time.
 //!
 //! It routes the window's input (`input.deliver`) as the compositor will, with be-sdk-root's
 //! `Windows` (a `Router` per window over the layers it drew last), and answers once it has: what
@@ -13,12 +14,17 @@
 //! crosshair while the pointer is over it, the pointer lock while it has the focus, and every
 //! sample while it shows.
 //!
-//! A frame at `PAINTS` instead spawns a child that paints (`PAINTER`), asks it for a frame, and
-//! shows the surface it presented, named only by the instance's handle (its `instance` resource's
-//! op) and the surface's id: the root never sees the pixels, which stay on the host's device.
+//! Told to paint (`PAINTS`), it fills its own surface (with the `paints` feature), spawns a child
+//! that paints (be-wasm-painter-testing) and shows the surface it presented, named only by the
+//! instance's handle (its `instance` resource's op) and the surface's id: the root never sees the
+//! pixels, which stay on the host's device.
 //!
 //! A frame at `WATCHES_WINDOWS` instead watches the host's program windows (`host.windows`), from
 //! the first such frame on, and shows what the watch heard as `WINDOWS_LAYER`.
+//!
+//! Its keys (`KEYS`) have it do what a host test asks of it: open windows of its own beside the
+//! host's, one drawn into a texture its own window shows, ask its host for things, or describe a
+//! tree that is not one. It says what came of its windows as labels in its accessibility tree.
 
 use std::{
     cell::{Cell, RefCell},
@@ -30,12 +36,21 @@ use std::{
 
 use be_lib_geometry::{Pos2, Rect, pos2, vec2};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, LayerList, Surface, WindowLayers};
-use be_lib_ui_types::input::{self as ui_input, Input, Timed};
-use be_sdk_root::Windows;
+use be_lib_ui_types::{
+    CursorIcon, Key, KeyChord, Modifiers, WindowId,
+    clipboard::formats,
+    input::{self as ui_input, Input, Timed},
+};
+use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+#[cfg(feature = "paints")]
+use be_sdk_root::OwnSurface;
+use be_sdk_root::{Delivery, OpenedWindows, Windows};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
+use be_wasm_password::Password;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, frames, host::guest as host, input, paintings, stack_state,
+    AskedOfWindow, FrameDone, FrameRequest, frames, host::guest as host, input, paintings,
+    stack_state,
 };
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
@@ -66,22 +81,17 @@ const HANG: &[u8] = b"hang";
 /// a watch of the host's program windows (`host.windows`) that lasts the root's life.
 pub const WATCHES_WINDOWS: u64 = u64::MAX - 4;
 
-/// A frame at this time spawns `PAINTER` rather than settling the echo guest, and shows the
-/// surface it presents (`PAINTED_SURFACE`) as `PAINTER_LAYER`.
-pub const PAINTS: u64 = u64::MAX - 2;
+/// Fills the root's own surface with `ROOT_COLOR` and asks the painter for a frame, spawning it
+/// first if need be: the next frame waits for it, and shows the surface it presented as
+/// `PAINTER_LAYER` from then on, in its offscreen window too. With Shift, shows it no longer.
+pub const PAINTS: Key = Key::F8;
 
-/// The staged app a `PAINTS` frame spawns, which paints a surface the first time it is stepped
-/// and presents it: the tests' loader stages one under this id.
-pub const PAINTER: &str = "be3.painter";
-
-/// The painter's entry point, as its loader names it.
-pub const PAINTER_ENTRY: &str = "painter.wasm";
-
-/// The painter's surface, which it presents.
-pub const PAINTED_SURFACE: u32 = 7;
-
-/// The painter's surface, as a `PAINTS` frame shows it.
+/// The painter's surface, as the root shows it, at `PAINTER_ORIGIN` in each window.
 pub const PAINTER_LAYER: LayerId = LayerId(2);
+pub const PAINTER_ORIGIN: (f32, f32) = (30.0, 20.0);
+
+/// What `PAINTS` fills the root's own surface with.
+pub const ROOT_COLOR: [u8; 4] = [130, 40, 90, 255];
 
 /// The root's own surface, which every frame shows.
 pub const ROOT_LAYER: LayerId = LayerId(0);
@@ -101,6 +111,72 @@ pub const TIMED_LAYER: LayerId = LayerId(4);
 /// answered it (x), and how many windows its last answer held (y).
 pub const WINDOWS_LAYER: LayerId = LayerId(5);
 
+/// Opens its second window where the pointer is, or closes it while it is open: `SECOND_WINDOW`,
+/// `SECOND_SIZE` points filled with `SECOND_COLOR`, which asks for `SECOND_CURSOR` and says where
+/// each press in it landed (`SECOND_PRESSED`). With Shift, its offscreen window instead.
+pub const OPENS_WINDOW: Key = Key::F11;
+
+/// Opens a window by the id of its host's own (`WindowId::MAIN`), which its host refuses.
+pub const OPENS_MAIN_WINDOW: Key = Key::F1;
+
+/// Asks its host for what its clipboard holds as plain text (`host.paste`).
+pub const PASTES: Key = Key::F2;
+
+/// Has its host keep its statistics (`host.watch-statistics`), or stop once it does.
+pub const WATCHES_STATISTICS: Key = Key::F3;
+
+/// Shares `SHARED_TEXT` with its host's share sheet (`host.share`), if its host has one.
+pub const SHARES: Key = Key::F4;
+
+/// What `SHARES` shares, as plain text.
+pub const SHARED_TEXT: &str = "shared by the root";
+
+/// Hands its host `STRAY_PASSWORD` twice (`host.unlock`), whether the session is locked or not.
+pub const UNLOCKS_TWICE: Key = Key::F5;
+
+/// Describes its window in a tree that is not one: a node its window lists as a child twice.
+pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
+
+/// The keys it takes ahead of its layers, wherever the focus is.
+const KEYS: [(Key, Modifiers); 10] = [
+    (OPENS_WINDOW, Modifiers::NONE),
+    (OPENS_WINDOW, Modifiers::SHIFT),
+    (OPENS_MAIN_WINDOW, Modifiers::NONE),
+    (PASTES, Modifiers::NONE),
+    (PAINTS, Modifiers::NONE),
+    (PAINTS, Modifiers::SHIFT),
+    (WATCHES_STATISTICS, Modifiers::NONE),
+    (SHARES, Modifiers::NONE),
+    (UNLOCKS_TWICE, Modifiers::NONE),
+    (DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
+];
+
+/// The password `UNLOCKS_TWICE` hands over.
+pub const STRAY_PASSWORD: &str = "stray";
+
+/// Its second window.
+pub const SECOND_WINDOW: u64 = 7;
+pub const SECOND_LAYER: LayerId = LayerId(6);
+pub const SECOND_SIZE: (u32, u32) = (160, 100);
+pub const SECOND_COLOR: [u8; 4] = [40, 160, 90, 255];
+pub const SECOND_CURSOR: CursorIcon = CursorIcon::Crosshair;
+
+/// What it says of a press in its second window, before the point it landed at as `X,Y`, in that
+/// window's points.
+pub const SECOND_PRESSED: &str = "second-pressed:";
+
+/// Its offscreen window, filled with `OFFSCREEN_COLOR`, whose texture `OFFSCREEN_SHOWN` shows in
+/// its own window at `OFFSCREEN_ORIGIN`.
+pub const OFFSCREEN_WINDOW: u64 = 9;
+pub const OFFSCREEN_LAYER: LayerId = LayerId(7);
+pub const OFFSCREEN_SHOWN: LayerId = LayerId(8);
+pub const OFFSCREEN_SIZE: (u32, u32) = (320, 200);
+pub const OFFSCREEN_ORIGIN: (f32, f32) = (480.0, 300.0);
+pub const OFFSCREEN_COLOR: [u8; 4] = [220, 130, 30, 255];
+
+/// What it says of a window its host closed, or would not open, before the window's id.
+pub const WINDOW_CLOSED: &str = "window-closed:";
+
 /// The cursor a frame asks for while the pointer is over the child's screen, by its CSS name.
 pub const CHILD_CURSOR: &str = "crosshair";
 
@@ -118,6 +194,13 @@ const ROUTED: &[u8] = b"routed:";
 struct Frames {
     child: Rc<RefCell<Option<Rc<Instance>>>>,
     painter: Rc<RefCell<Option<Rc<Instance>>>>,
+    /// Whether its next frame asks the painter for one (`PAINTS`).
+    asks_painter: Rc<Cell<bool>>,
+    /// The painter's handle, while the root shows its surface.
+    shows_painter: Rc<Cell<Option<u64>>>,
+    /// The root's own surface, drawn once it is told to paint.
+    #[cfg(feature = "paints")]
+    own: Rc<OwnSurface>,
     spinning: Rc<Cell<bool>>,
     /// Whether the root wakes itself once more after the step it is in (`WAKES_ONCE`).
     waking: Rc<Cell<bool>>,
@@ -135,21 +218,45 @@ struct Frames {
     /// What its watch of the host's program windows heard, once a `WATCHES_WINDOWS` frame
     /// started it: how many answers, and how many windows the last held.
     windows_heard: Rc<Cell<Option<(u64, usize)>>>,
+    /// The windows it opened beside its host's.
+    opened: Rc<RefCell<OpenedWindows>>,
+    /// What it says, each a label in its tree, in order.
+    said: Rc<RefCell<Vec<String>>>,
+    /// How many of them its host was last shown in its tree, while the host asks for it.
+    described: Rc<Cell<Option<usize>>>,
+    /// Whether its next frame describes a tree that is not one (`DESCRIBES_AN_INVALID_TREE`).
+    invalid_tree: Rc<Cell<bool>>,
+    /// Whether it has its host keep its statistics.
+    watches_statistics: Rc<Cell<bool>>,
 }
 
 impl Default for Frames {
     fn default() -> Self {
+        let mut windows = Windows::new(ROOT_LAYER);
+        windows.intercept(
+            KEYS.map(|(key, modifiers)| KeyChord::new(key, modifiers))
+                .to_vec(),
+        );
         Self {
             child: Rc::default(),
             painter: Rc::default(),
+            asks_painter: Rc::default(),
+            shows_painter: Rc::default(),
+            #[cfg(feature = "paints")]
+            own: Rc::new(OwnSurface::new(0, SIZE)),
             spinning: Rc::default(),
             waking: Rc::default(),
-            windows: Rc::new(RefCell::new(Windows::new(ROOT_LAYER))),
+            windows: Rc::new(RefCell::new(windows)),
             heard: Rc::default(),
             routed: Rc::default(),
             timed: Rc::default(),
             shows_child: Rc::default(),
             windows_heard: Rc::default(),
+            opened: Rc::default(),
+            said: Rc::default(),
+            described: Rc::default(),
+            invalid_tree: Rc::default(),
+            watches_statistics: Rc::default(),
         }
     }
 }
@@ -179,6 +286,10 @@ impl Frames {
 
 impl frames::exports::Guest for Frames {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
+        let closed = self.opened.borrow_mut().heard(&request);
+        for window in closed.expect("the root's host tells it of its windows") {
+            self.say(format!("{WINDOW_CLOSED}{}", window.raw()));
+        }
         if request.time == SPINS {
             self.spinning.set(true);
             return Box::pin(std::future::pending());
@@ -187,24 +298,19 @@ impl frames::exports::Guest for Frames {
             let heard = self.watch_windows();
             let mut list = layers(false);
             list.windows[0].layers.push(windows_layer(heard));
-            let drawn = self.drew(list);
+            let drawn = self.drew(&request, list);
             return Box::pin(async move { drawn });
         }
         if request.time == WAKES_ONCE {
             self.waking.set(true);
-            let drawn = self.drew(layers(false));
+            let drawn = self.drew(&request, layers(false));
             return Box::pin(async move { drawn });
         }
         let frames = self.clone();
-        if request.time == PAINTS {
+        if frames.asks_painter.take() {
             return Box::pin(async move {
-                let deadline = pin!(host::deadline());
-                let painted = pin!(frames.paint());
-                let painter = match first(painted, deadline).await {
-                    First::Left(painter) => painter,
-                    First::Right(_) => None,
-                };
-                frames.drew(painted_layers(painter))
+                frames.shows_painter.set(frames.paint().await);
+                frames.drew(&request, layers(false))
             });
         }
         Box::pin(async move {
@@ -219,7 +325,7 @@ impl frames::exports::Guest for Frames {
             if let Some(timed) = frames.timed.get() {
                 list.windows[0].layers.push(timed_layer(timed));
             }
-            frames.drew(list)
+            frames.drew(&request, list)
         })
     }
 }
@@ -249,7 +355,7 @@ impl input::exports::Guest for Frames {
         Box::pin(async {})
     }
 
-    /// It describes no tree, so no node of its is acted on.
+    /// The labels its tree holds take no action.
     fn act(&self, _window: Option<u64>, _request: Vec<u8>) -> LocalFuture<()> {
         Box::pin(async {})
     }
@@ -300,12 +406,121 @@ impl Frames {
         (0, 0)
     }
 
-    /// Routes `events` by the layers drawn last for `window`, and answers the frames that send
-    /// the child what is for it.
+    /// Says `marker`, a label of its tree from its next frame on.
+    fn say(&self, marker: String) {
+        self.said.borrow_mut().push(marker);
+        self.waking.set(true);
+    }
+
+    /// Does what the key `key` has it do (`KEYS`).
+    fn pressed(&self, key: Key, modifiers: Modifiers) {
+        let size = |(width, height): (u32, u32)| vec2(width as f32, height as f32);
+        let mut opened = self.opened.borrow_mut();
+        let second = WindowId::from_raw(SECOND_WINDOW);
+        let offscreen = WindowId::from_raw(OFFSCREEN_WINDOW);
+        // What it asks of its host its tests see on the host's side: it needs no answer.
+        match key {
+            OPENS_WINDOW if modifiers.shift => match opened.is_open(offscreen) {
+                true => opened.close(offscreen),
+                false => opened.open_offscreen(offscreen, size(OFFSCREEN_SIZE)),
+            },
+            OPENS_WINDOW => match opened.is_open(second) {
+                true => opened.close(second),
+                false => opened.open(second, size(SECOND_SIZE)),
+            },
+            OPENS_MAIN_WINDOW => opened.open(WindowId::MAIN, size(SECOND_SIZE)),
+            DESCRIBES_AN_INVALID_TREE => self.invalid_tree.set(true),
+            PASTES => be_wasm_ops::guest::spawn(async {
+                let _ = host::paste(vec![formats::TEXT.to_owned()]).await;
+            }),
+            WATCHES_STATISTICS => {
+                let watches = !self
+                    .watches_statistics
+                    .replace(!self.watches_statistics.get());
+                be_wasm_ops::guest::spawn(async move {
+                    let _ = host::watch_statistics(watches).await;
+                });
+            }
+            SHARES => be_wasm_ops::guest::spawn(async {
+                if host::share_sheet().await.unwrap_or(false) {
+                    let text = be_lib_ui_types::ClipItem::text(SHARED_TEXT);
+                    let _ = host::share(vec![be_wasm_ops::encode(&text)]).await;
+                }
+            }),
+            PAINTS if modifiers.shift => self.shows_painter.set(None),
+            PAINTS => {
+                #[cfg(feature = "paints")]
+                self.own
+                    .fill(ROOT_COLOR.map(|channel| f64::from(channel) / 255.0))
+                    .expect("the host draws the root's surface");
+                self.asks_painter.set(true);
+            }
+            UNLOCKS_TWICE => {
+                for _ in 0..2 {
+                    be_wasm_ops::guest::spawn(async {
+                        let _ = host::unlock(Password::from(STRAY_PASSWORD.to_owned())).await;
+                    });
+                }
+            }
+            _ => {}
+        }
+        self.waking.set(true);
+    }
+
+    /// Takes in what landed on its own layers: its keys, and a press in its second window.
+    fn heard_own(&self, delivery: &Delivery) {
+        match &delivery.input {
+            Input::Key(stroke) if delivery.target == ROOT_LAYER && stroke.pressed => {
+                if let Some(key) = stroke.key {
+                    self.pressed(key, delivery.modifiers);
+                }
+            }
+            Input::PointerButton {
+                pos, pressed: true, ..
+            } if delivery.target == SECOND_LAYER => {
+                self.say(format!(
+                    "{SECOND_PRESSED}{},{}",
+                    pos.x.round(),
+                    pos.y.round()
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    /// Its tree, as a frame hands it to its host: while its host asks for it (`describe`), whole
+    /// whenever it said more or its host just began asking, and otherwise none.
+    fn tree(&self, describe: bool) -> Option<Vec<u8>> {
+        if self.invalid_tree.take() {
+            let button = (NodeId(2), Node::new(Role::Button));
+            return Some(tree(vec![NodeId(2), NodeId(2)], vec![button]));
+        }
+        let said = self.said.borrow();
+        let describes = describe.then_some(said.len());
+        if self.described.replace(describes) == describes {
+            return None;
+        }
+        describes?;
+        let labels: Vec<_> = said
+            .iter()
+            .zip(2..)
+            .map(|(marker, id)| {
+                let mut label = Node::new(Role::Label);
+                label.set_label(marker.clone());
+                (NodeId(id), label)
+            })
+            .collect();
+        Some(tree(labels.iter().map(|(id, _)| *id).collect(), labels))
+    }
+
+    /// Routes `events` by the layers drawn last for `window`, takes in what is for itself, and
+    /// answers the frames that send the child what is for it.
     fn route(&self, window: Option<u64>, events: Vec<Timed>) -> Vec<Vec<u8>> {
-        self.windows
-            .borrow_mut()
-            .route(window, events)
+        let delivered = self.windows.borrow_mut().route(window, events);
+        for delivery in &delivered {
+            self.heard_own(delivery);
+        }
+        delivered
             .into_iter()
             .filter(|delivery| delivery.target == CHILD_LAYER)
             .map(|delivery| {
@@ -319,34 +534,61 @@ impl Frames {
             .collect()
     }
 
-    /// Keeps `list` as the layers drawn last, and answers it.
-    fn drew(&self, list: LayerList) -> FrameDone {
+    /// Keeps `list`, with the windows it opened, as the layers drawn last, and answers it.
+    fn drew(&self, request: &FrameRequest, mut list: LayerList) -> FrameDone {
+        let mut opened = self.opened.borrow_mut();
+        let painted = self.shows_painter.get().map(painter_layer);
+        list.windows[0].layers.extend(painted.clone());
+        if let Some(size) = opened.size(WindowId::from_raw(OFFSCREEN_WINDOW)) {
+            list.windows[0].layers.push(offscreen_shown(size));
+            list.windows.push(WindowLayers {
+                window: Some(WindowId::from_raw(OFFSCREEN_WINDOW)),
+                layers: std::iter::once(filled(OFFSCREEN_LAYER, OFFSCREEN_SIZE, OFFSCREEN_COLOR))
+                    .chain(painted)
+                    .collect(),
+            });
+        }
+        let second = opened.is_open(WindowId::from_raw(SECOND_WINDOW));
+        if second {
+            list.windows.push(WindowLayers {
+                window: Some(WindowId::from_raw(SECOND_WINDOW)),
+                layers: vec![filled(SECOND_LAYER, SECOND_SIZE, SECOND_COLOR)],
+            });
+        }
         let layers = list.encode();
         let mut windows = self.windows.borrow_mut();
-        // The child hears nothing of a window that went: the root draws one window always.
+        // Its child is drawn in its host's window alone, so it hears nothing of one that went.
         let _lost = windows.drew(list);
         let _released = windows.lock(|layer| layer.id == CHILD_LAYER);
         let over_child = windows
             .hovered(None)
             .is_some_and(|layer| layer.id == CHILD_LAYER);
-        // Its host draws every frame it is asked for in its tests, so it asks for none.
+        let mut asked = vec![AskedOfWindow {
+            every_sample: self.shows_child.get(),
+            cursor: match over_child {
+                true => CHILD_CURSOR,
+                false => "default",
+            }
+            .to_owned(),
+            pointer_locked: windows.locked(None).is_some(),
+            accessibility: self.tree(request.describe),
+            ..AskedOfWindow::nothing(None)
+        }];
+        if second {
+            asked.push(AskedOfWindow {
+                cursor: SECOND_CURSOR.name().to_owned(),
+                ..AskedOfWindow::nothing(Some(SECOND_WINDOW))
+            });
+        }
+        // It draws nothing over time, so it asks for no frame but by waking.
         FrameDone {
             layers: Some(layers),
             next: None,
             owes: Vec::new(),
-            windows: vec![be_wasm_root_api::AskedOfWindow {
-                every_sample: self.shows_child.get(),
-                cursor: match over_child {
-                    true => CHILD_CURSOR,
-                    false => "default",
-                }
-                .to_owned(),
-                pointer_locked: windows.locked(None).is_some(),
-                ..be_wasm_root_api::AskedOfWindow::nothing(None)
-            }],
+            windows: asked,
             host_input: Vec::new(),
             apps_in_use: None,
-            window_requests: Vec::new(),
+            window_requests: opened.take_requests(),
             locked: false,
         }
     }
@@ -401,12 +643,12 @@ impl Frames {
         let painter = Rc::clone(self.painter.borrow_mut().get_or_insert_with(|| {
             Rc::new(Instance::new(
                 Source::App(StagedModule {
-                    app: PAINTER.to_owned(),
-                    module: PAINTER_ENTRY.to_owned(),
+                    app: be_wasm_painter_testing::APP_ID.to_owned(),
+                    module: be_wasm_painter_testing::ENTRY.to_owned(),
                 }),
                 Config {
                     name: "painter".to_owned(),
-                    memory_limit: 16 << 20,
+                    memory_limit: 64 << 20,
                     grants: Vec::new(),
                     between_passes: false,
                 },
@@ -415,7 +657,10 @@ impl Frames {
         painter.send(vec![vec![0]]).await.ok()?;
         match painter.next().await {
             Ok(Ok(_)) => Some(painter.op()),
-            _ => None,
+            stopped => {
+                eprintln!("the painter stopped: {stopped:?}");
+                None
+            }
         }
     }
 }
@@ -455,6 +700,49 @@ fn layer(id: LayerId, surface: Surface, size: (u32, u32)) -> Layer {
         shown: true,
         input: LayerInput::default(),
     }
+}
+
+/// A layer of `size` points filled with `color`, which takes the presses on it.
+fn filled(id: LayerId, size: (u32, u32), color: [u8; 4]) -> Layer {
+    Layer {
+        fill: Some(color),
+        ..layer(id, Surface::Fill, size)
+    }
+}
+
+/// The layer of its own window showing its offscreen window, shown at `size`: the texture its
+/// host draws it into, in pixels at its pixels per point, at `OFFSCREEN_ORIGIN`.
+fn offscreen_shown(size: be_wasm_root_api::WindowSize) -> Layer {
+    let pixels = |points: f32| (points * size.pixels_per_point).ceil().max(1.0) as u32;
+    let mut shown = layer(
+        OFFSCREEN_SHOWN,
+        Surface::Offscreen(OFFSCREEN_WINDOW),
+        (pixels(size.width), pixels(size.height)),
+    );
+    let scale = 1.0 / size.pixels_per_point;
+    shown.transform = Affine::from_axes(
+        vec2(scale, 0.0),
+        vec2(0.0, scale),
+        pos2(OFFSCREEN_ORIGIN.0, OFFSCREEN_ORIGIN.1),
+    );
+    shown
+}
+
+/// A window whose node lists `children`, and `nodes` under it, encoded as
+/// `frame-done.accessibility` is.
+fn tree(children: Vec<NodeId>, nodes: Vec<(NodeId, Node)>) -> Vec<u8> {
+    let mut window = Node::new(Role::Window);
+    window.set_children(children);
+    let description = be_sdk_api::Description {
+        tree: Some(TreeUpdate {
+            nodes: std::iter::once((NodeId(1), window)).chain(nodes).collect(),
+            tree: Some(Tree::new(NodeId(1))),
+            tree_id: TreeId::ROOT,
+            focus: NodeId(1),
+        }),
+        kept: Vec::new(),
+    };
+    be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(description))
 }
 
 fn layers(echoed: bool) -> LayerList {
@@ -515,21 +803,19 @@ fn timed_layer(time: u64) -> Layer {
     marker
 }
 
-/// The root's own surface, and over it the painter's surface, by the painter's handle, once it
-/// painted.
-fn painted_layers(painter: Option<u64>) -> LayerList {
-    let mut list = layers(false);
-    if let Some(instance) = painter {
-        list.windows[0].layers.push(layer(
-            PAINTER_LAYER,
-            Surface::Screen {
-                instance,
-                surface: PAINTED_SURFACE,
-            },
-            (4, 4),
-        ));
-    }
-    list
+/// The painter's surface, by the handle of the instance that presented it.
+fn painter_layer(instance: u64) -> Layer {
+    let surface = Surface::Screen {
+        instance,
+        surface: be_wasm_painter_testing::SURFACE,
+    };
+    let mut painted = layer(PAINTER_LAYER, surface, be_wasm_painter_testing::SIZE);
+    painted.transform = Affine::from_axes(
+        vec2(1.0, 0.0),
+        vec2(0.0, 1.0),
+        pos2(PAINTER_ORIGIN.0, PAINTER_ORIGIN.1),
+    );
+    painted
 }
 
 pub struct Settling {

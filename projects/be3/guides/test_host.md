@@ -142,6 +142,10 @@ any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
   their clients in ordered maps, so what a client is sent follows from what happened. Devices
   connect through `Server::connect`, a pipe each, which `Server::offline` cuts and refuses while
   away; its `stall`, `hold_new` and `cut` act on those pipes as on a process's relays.
+- **Drawing.** Under `Seams::gpu` (`Options::gpu`) the window is drawn offscreen on lavapipe, and
+  the root and its apps draw on that device as they do on a window's; otherwise they draw on a noop
+  device. Either way each guest's gpu is paced, so when a pipeline or a map is ready changes neither
+  the rounds nor the pixels.
 - **Paintings.** be-host composes a window's painting from the display lists the root's surfaces and
   its apps' screens painted (beui-root-painting's `decode` and `compose`), not from pixels: with no
   GPU the layers paint, and a texture paints as its shape.

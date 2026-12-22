@@ -14,7 +14,7 @@ fn held(harness: &Harness, key: Uuid, account: Uuid) -> Option<(String, Vec<u8>)
         .unwrap()
 }
 
-/// An account seals again a key sealed to it (`put-keys.reseal`) as from the sender the row
+/// An account seals again a key sealed to it (`PutKeys::Reseal`) as from the sender the row
 /// names (a contact's key stays the contact's) or as from itself, never as from a third
 /// account, and its own row never as a contact's; a row the server no longer holds is skipped,
 /// not refused, and nothing is made of it.

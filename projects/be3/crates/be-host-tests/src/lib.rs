@@ -71,11 +71,10 @@ pub struct HostTest {
 pub struct Options {
     /// The desktop (`--desktop`) rather than the Files pane.
     pub desktop: bool,
-    /// A GPU renderer (lavapipe), whose device the root and its apps draw on, in a be-host
-    /// process of its own: for a test that reads the window's pixels ([`HostTest::shot`]) or
-    /// what a texture holds (a kept thumbnail, a program window's picture), or loses the device.
-    /// A preview's texture paints without it, in process, as the same shape. It costs a test
-    /// about a tenth more CPU.
+    /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
+    /// reads the window's pixels ([`HostTest::shot`]) or what a texture holds (a kept thumbnail,
+    /// a program window's picture), or loses the device. A preview's texture paints without it,
+    /// as the same shape. It costs a test about a tenth more CPU.
     pub gpu: bool,
 }
 
@@ -85,8 +84,8 @@ struct Device {
     account: Account,
 }
 
-/// The be-host a test drives: in a process of its own over drive's socket, or in process
-/// (`in_process`), which a test reaches the same way.
+/// The be-host a test drives: in process (`in_process`), or, as the desktop, in a process of its
+/// own over drive's socket, which a test reaches the same way.
 enum Host {
     Process(Driven),
     InProcess(in_process::InProcess),
@@ -120,6 +119,15 @@ impl Host {
                 Err("a host in a process of its own reads its system's memory".to_owned())
             }
             Self::InProcess(host) => host.press_memory(pressed),
+        }
+    }
+
+    fn give_share_sheet(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => {
+                Err("a host in a process of its own has its platform's share sheet".to_owned())
+            }
+            Self::InProcess(host) => host.give_share_sheet(),
         }
     }
 
@@ -170,44 +178,24 @@ impl Host {
 impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
-        // What needs no GPU or desktop runs in process, the same every run.
-        if !(options.desktop || options.gpu) {
-            return Self::in_process();
+        match options.desktop {
+            true => Self::desktop(options.gpu, "Pane \"Desktop\""),
+            false => Self::in_process(options.gpu),
         }
-        let ready = match options.desktop {
-            true => "Pane \"Desktop\"",
-            false => FILES,
-        };
-        let mut start = Self::program(options.gpu);
-        start.arguments = std::iter::once("--dev-workspace")
-            .chain(options.desktop.then_some("--desktop"))
-            .map(str::to_owned)
-            .collect();
-        Self::begin(start, ready, None)
     }
 
     /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
     /// in process, as [`HostTest::start`] does by default.
     pub fn signed_out() -> Self {
-        Self::root_in_process(in_process::ROOT)
+        Self::root(in_process::ROOT, Options::default())
     }
 
     /// Starts the host with the staged app `app`'s entry point as the root guest in place of
-    /// be-root (`--root=APP`), with no workspace: in process, unless `options` asks for a GPU
-    /// (lavapipe), which a test that reads what the root's apps draw on the window's device
-    /// with [`HostTest::shot`] needs.
+    /// be-root (`--root=APP`), with no workspace, in process.
     pub fn root(app: &str, options: Options) -> Self {
-        if !options.gpu {
-            return Self::root_in_process(app);
-        }
-        let mut start = Self::program(true);
-        start.arguments = vec![format!("--root={app}")];
-        Self::begin(start, ROOT_SHOWN, None)
-    }
-
-    fn root_in_process(app: &str) -> Self {
+        assert!(!options.desktop, "the desktop runs under be-root alone");
         let started = Instant::now();
-        let host = in_process::InProcess::root(app)
+        let host = in_process::InProcess::root(app, options.gpu)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, None)
     }
@@ -292,6 +280,21 @@ impl HostTest {
         }
     }
 
+    /// Closes the host and starts it again as [`HostTest::restart`] does, its window now with a
+    /// share sheet, as a phone's or a browser's has: a host run in process only.
+    pub fn restart_with_share_sheet(&mut self) {
+        self.steps.push("# with a share sheet".to_owned());
+        let given = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .give_share_sheet();
+        if let Err(error) = given {
+            self.fail(&format!("the host was given no share sheet: {error}"));
+        }
+        self.restart();
+    }
+
     /// Takes this device's network to the server away: its connections drop and it cannot
     /// connect, as a laptop that lost its Wi-Fi. It returns once the device knows
     /// (`drive offline`). What it does meanwhile waits in its outbox.
@@ -360,33 +363,28 @@ impl HostTest {
         Self::with_host(Host::InProcess(host), started, ready, false, Some(device))
     }
 
-    fn program(render: bool) -> be_tool_drive::Start {
-        be_tool_drive::Start {
+    /// Starts be-host as the desktop with the dev workspace open and waits for `ready`: in a
+    /// process of its own, since it is a Wayland compositor, which other programs connect to.
+    fn desktop(gpu: bool, ready: &str) -> Self {
+        let started = Instant::now();
+        let host = Driven::start(be_tool_drive::Start {
             program: std::env::var("BE_HOST")
                 .expect("BE_HOST names the host to test; run these through ./scripts/buck test //projects/be3/crates/be-host-tests:test"),
+            arguments: vec!["--dev-workspace".to_owned(), "--desktop".to_owned()],
             size: SIZE.to_owned(),
             libraries: std::env::var("HOST_LIBRARIES").ok(),
-            render,
+            render: gpu,
             ..be_tool_drive::Start::default()
-        }
-    }
-
-    fn begin(start: be_tool_drive::Start, ready: &str, device: Option<Device>) -> Self {
-        let started = Instant::now();
-        let desktop = start
-            .arguments
-            .iter()
-            .any(|argument| argument == "--desktop");
-        let host = Driven::start(start)
-            .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
-        Self::with_host(Host::Process(host), started, ready, desktop, device)
+        })
+        .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
+        Self::with_host(Host::Process(host), started, ready, true, None)
     }
 
     /// Starts be-host's root path in process with the dev workspace open, in place of a process
     /// of its own (`in_process`).
-    fn in_process() -> Self {
+    fn in_process(gpu: bool) -> Self {
         let started = Instant::now();
-        let host = in_process::InProcess::start()
+        let host = in_process::InProcess::start(gpu)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         Self::with_host(Host::InProcess(host), started, FILES, false, None)
     }
@@ -619,7 +617,7 @@ impl HostTest {
 
     /// What the window shows, as the GPU drew it (`drive shot`): its width and height in
     /// pixels and its RGBA, row by row. Only a host drawing through lavapipe has one
-    /// ([`Options::gpu`], [`HostTest::root`], [`HostTest::signed_out`]).
+    /// ([`Options::gpu`]).
     pub fn shot(&mut self) -> (u32, u32, Vec<u8>) {
         let words = ["shot"];
         self.steps.push(line(&words));

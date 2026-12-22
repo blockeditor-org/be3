@@ -524,7 +524,7 @@ pub fn forget(database: &Connection, organization: Uuid, block: Uuid) -> Result<
     Ok(())
 }
 
-/// One append as its followers are told it (`event.appended`).
+/// One append as its followers are told it (`Event::Appended`).
 #[derive(Clone, Debug)]
 pub struct Told {
     pub previous: u64,

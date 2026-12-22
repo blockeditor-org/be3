@@ -130,7 +130,7 @@ async fn an_http_answer_leaves_what_would_overflow_it_for_the_next_post() {
     let mut reads: Vec<_> = large
         .iter()
         .map(|_| {
-            client::server::read(
+            server::client::read(
                 &posted.peer,
                 Some(organization),
                 Query::Blocks {

@@ -42,8 +42,9 @@ impl Renderer for OffscreenSurface {
 
     fn lose_device(&mut self) -> bool {
         self.gpu.device.destroy();
-        // Its lost callback marks it stale (`Lost::watch`) once the device is polled.
-        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+        // Its lost callback marks it stale (`Lost::watch`), and is run by the poll that finds the
+        // device's last submission done: a poll that does not wait may find it still drawing.
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         true
     }
 

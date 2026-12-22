@@ -11,7 +11,7 @@ const ADDRESS: &str = "https://fcm.googleapis.com/fcm/send/device";
 /// ignores).
 #[test]
 fn a_root_run_without_a_ui_registers_the_distributors_endpoint_again_once_its_stack_connects() {
-    let mut running = in_host_as("be3.root", Setup::default(), true, Some(Vec::new()));
+    let mut running = in_host_as(Setup::default(), true, Some(Vec::new()));
     let account = running.account.expect("it started signed in");
     running.host.drive(&["settle"]);
     running.seams.server().offline(true);

@@ -131,23 +131,23 @@ pub(crate) struct InProcess {
 
 impl InProcess {
     /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
-    /// server's address does, in a world of its own.
-    pub(crate) fn start() -> Result<Self, String> {
+    /// server's address does, in a world of its own, drawn when `gpu`.
+    pub(crate) fn start(gpu: bool) -> Result<Self, String> {
         let world = World::new()?;
         let workspace = be_wasm_root_api::DevWorkspace {
             server: None,
             token: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, ROOT, Some(workspace))
+        Self::open(world, net, None, ROOT, Some(workspace), gpu)
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
-    /// root the staged app `app` (`--root=APP`).
-    pub(crate) fn root(app: &str) -> Result<Self, String> {
+    /// root the staged app `app` (`--root=APP`), drawn when `gpu`.
+    pub(crate) fn root(app: &str, gpu: bool) -> Result<Self, String> {
         let world = World::new()?;
         let net = world.seams.net().clone();
-        Self::open(world, net, None, app, None)
+        Self::open(world, net, None, app, None, gpu)
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
@@ -161,7 +161,7 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), ROOT, Some(workspace))
+        Self::open(world, net, Some(link), ROOT, Some(workspace), false)
     }
 
     fn open(
@@ -170,6 +170,7 @@ impl InProcess {
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
         workspace: Option<be_wasm_root_api::DevWorkspace>,
+        gpu: bool,
     ) -> Result<Self, String> {
         let data_dir = world.directory();
         let opening = Opening {
@@ -179,6 +180,8 @@ impl InProcess {
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
             app: app.to_owned(),
             workspace,
+            gpu,
+            share_sheet: false,
             others: Arc::clone(&world.hosts),
         };
         let worker = Worker::start(opening)?;
@@ -246,6 +249,11 @@ impl InProcess {
         self.done(Job::PressMemory(pressed))
     }
 
+    /// Gives its window a share sheet from its next start on: the root asks for one as it starts.
+    pub(crate) fn give_share_sheet(&mut self) -> Result<(), String> {
+        self.done(Job::GiveShareSheet)
+    }
+
     /// Asks it to close, and fails unless it does.
     pub(crate) fn close(self) -> Result<(), String> {
         self.done(Job::Close(self.frames))
@@ -301,6 +309,10 @@ struct Opening {
     app: String,
     /// The dev workspace it opens; none for no account.
     workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// Whether its window is drawn (`Options::gpu`).
+    gpu: bool,
+    /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
+    share_sheet: bool,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
@@ -322,6 +334,8 @@ impl Opening {
             wall: be_sim_host::WALL,
             window: beui::vec2(WINDOW.0, WINDOW.1),
             screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
+            share_sheet: self.share_sheet,
+            gpu: self.gpu,
             dev_workspace: self.workspace.clone(),
         })?;
         // While a command runs on it, every other host runs the frames it wants beside it.
@@ -341,6 +355,8 @@ enum Job {
     Restart(usize),
     /// Takes the system to be short of memory, or not (`be_host::testing::press_memory`).
     PressMemory(bool),
+    /// Opens with a share sheet from its next start on.
+    GiveShareSheet,
     Close(usize),
     Exits(usize),
 }
@@ -412,7 +428,7 @@ impl Drop for Worker {
 }
 
 fn run(
-    opening: Opening,
+    mut opening: Opening,
     jobs: mpsc::Receiver<Job>,
     answers: mpsc::Sender<Answer>,
     started: mpsc::Sender<Result<(), String>>,
@@ -444,6 +460,10 @@ fn run(
             }
             Job::PressMemory(pressed) => {
                 be_host::testing::press_memory(Some(pressed));
+                Answer::Done(Ok(()))
+            }
+            Job::GiveShareSheet => {
+                opening.share_sheet = true;
                 Answer::Done(Ok(()))
             }
             Job::Restart(frames) => Answer::Done(match host.take() {

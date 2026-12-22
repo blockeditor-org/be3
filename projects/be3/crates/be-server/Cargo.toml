@@ -12,6 +12,7 @@ axum.workspace = true
 be-block = { path = "../be-block" }
 be-block-search-index = { path = "../be-block-search-index" }
 be-block-content = { path = "../be-block-content" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-commit = { path = "../be-block-commit" }
 be-block-graph = { path = "../be-block-graph" }
 be-block-keys = { path = "../be-block-keys" }

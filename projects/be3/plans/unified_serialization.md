@@ -4,7 +4,7 @@ Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
 `be_block_model` documents as CBOR keyed by name, registers as serde in CBOR, bincode
-(tabletop), postcard (be-server's rows, many of the refs database's, ops frames), and the WIT
+(tabletop), postcard (ops frames, worker messages), and the WIT
 protocols that are left (the server protocol, `be3:sandbox`) over postcard through
 be-wasm-ops-bindgen, whose `with` maps records onto hand-written Rust types whose field order
 must match by hand. This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
@@ -45,9 +45,7 @@ marker, with every rule an older build relies on already in place.
   docs say.
 - **Saved data.** Signed bytes keep their own encodings
   (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md); an imported log entry
-  (`ExportedEntry::sealed`) stays postcard, since its hash is what its importer signs. A moved
-  type inside a row still on serde travels as its bytes (be-block-client's refs.rs
-  `schema_bytes`); a refs row is its version byte then be-wasm-schema's bytes (`schema_row`).
+  (`ExportedEntry::sealed`) stays postcard, since its hash is what its importer signs.
 - **JSON-edited types** (decided): JSON stays for files people edit and tools' output. A type both
   saved and edited as JSON gets a JSON text encoding of its descriptor from `Schema` (field names
   from the descriptor, variants by name, unknown fields kept), not a second derive. Until that is
@@ -64,13 +62,9 @@ marker, with every rule an older build relies on already in place.
 
 Every type a step moves loses its `usize` fields (each made `u32` or `u64`, or written as one
 with `#[schema(with = u32)]` where the code indexes with it), and each hand-written serde impl it
-meets (`Hash`, `BlockRef`, `Marks`, `Sequence`, `BlockMetadata`, ...) gets a descriptor and
+meets (`Marks`, `Sequence`, ...) gets a descriptor and
 examples.
 
-1. **Saved data outside documents.** Commits, manifests, metadata and be-server's rows move from
-   serde (CBOR, postcard) onto `Schema`, as the refs database's other tables already have. Done
-   when none of them is written through serde. Touches be-block-commit, be-block-store,
-   be-block-content, be-server.
 2. **Documents and registers.** `be_block_model`'s stored form and registers onto
    be-wasm-schema's encoding. More than a move:
    - **Block references** as `Reference`, so `references` finds them in data a newer build
@@ -102,18 +96,12 @@ examples.
    independent of Rust and a descriptor of each interface recorded for other languages. Done
    when each is built and tested in be-wasm-interface-test. Worlds are not this step
    (projects/be3/plans/a_smaller_app_protocol.md step 5).
-5. **The last protocols moved** from WIT and be-wasm-ops-bindgen to `#[interface]`, carried in
-   the format in place of postcard, with method ids from the lockfile. The stack's types are used
-   directly, so the bindgen options `with`, `encodings`, `lenient` and `inline` go from these
-   crates' `generate!` calls (be-block-protocol's, be-wasm-sandbox-api's), and with them
-   `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only they use) once
-   be-wasm-gpu-abi's `encodings:` no longer names them:
-   - 5a. The server protocol (be-block-protocol's `wit/`, today `schema: true` so the block-type
-     protocol takes its types), with projects/be3/decisions/server_protocol_is_unversioned.md rewritten.
+5. **The last protocols moved** from WIT and be-wasm-ops-bindgen to `#[interface]`, carried in the
+   format in place of postcard, with method ids from the lockfile. The stack's types are used
+   directly, so the bindgen options `with` and `encodings` go from be-wasm-sandbox-api's `generate!`
+   call, and with them `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only
+   they use) once be-wasm-gpu-abi's `encodings:` no longer names them:
    - 5b. `be3:sandbox` (be-wasm-sandbox-api), and be-wasm-sandbox-host on it.
-   - 5c. The refs database's tables whose values are server protocol types, which stay on serde
-     until 5a: `Session`, `Summary`, `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`,
-     `ListingEntry`, `LogEntry`, the journal rows and `Unsure`. Depends on: 5a.
 
    Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (its async calls' ticket
    lowering, projects/be3/plans/deferred/wasi_webgpu_async.md), by its own tests, and by the tests of its

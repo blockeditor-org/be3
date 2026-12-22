@@ -30,8 +30,10 @@ only by adding to it:
   `be_lib_sqlite_schema::ensure` adds them to an existing database on open.
   Never drop, rename or retype a column, or change how a value in one is
   written.
-- **CBOR values** (commits, manifests, metadata, registers). Add fields with
-  `#[serde(default)]` and add enum variants; never rename or remove one.
+- **`Schema` types** (commits, manifests, metadata, the refs database's rows). Mark them
+  `#[schema(frozen)]`; what they may change then is be-wasm-schema's to say and check.
+- **Registers.** Add fields with `#[serde(default)]` and add enum variants; never rename or
+  remove one.
 - **Documents.** A renamed field keeps its stored name (`#[model(rename)]`,
   `#[model(alias)]`, `#[model(from_old(...))]`), and a reshape bumps the root's
   `#[model(format = N, migrate = path)]` (projects/be3/guides/blocks/content_types.md, "The

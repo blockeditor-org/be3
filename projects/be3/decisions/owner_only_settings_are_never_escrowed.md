@@ -1,7 +1,7 @@
 # Owner-only settings are never escrowed
 
 A settings kind may be readable by its owner alone (`KindVisibility::Owner`).
-Its block is made `owner-only`, a flag the server stores on the block for its
+Its block is made `owner_only`, a flag the server stores on the block for its
 whole life: the block is its own scope root, its key is sealed only to the
 author's identity, never wrapped under the scope above and never sealed to the
 organization's escrow key, and the server lets no one else open, move or share

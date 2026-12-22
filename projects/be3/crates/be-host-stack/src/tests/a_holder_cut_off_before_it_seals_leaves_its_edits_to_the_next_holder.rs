@@ -11,18 +11,20 @@ fn a_holder_cut_off_before_it_seals_leaves_its_edits_to_the_next_holder() {
     flush_and_send();
 
     let mut submits = harness.relay().count(|method, args| {
-        method == be_block_protocol::__args::SERVER_SEND
-            && be_wasm_ops::decode::<be_block_protocol::__args::ServerSendArgs>(args).is_some_and(
-                |sent| {
-                    matches!(
-                        sent.target,
-                        be_block_protocol::Target::Session {
-                            kind: be_block_protocol::SessionSend::Ordered(_),
-                            ..
-                        }
-                    )
-                },
-            )
+        method == be_block_protocol::server::__args::SERVER_SEND
+            && be_wasm_ops::wire::decode::<
+                be_wasm_ops::wire::Schema,
+                be_block_protocol::server::__args::ServerSendArgs,
+            >(args)
+            .is_some_and(|sent| {
+                matches!(
+                    sent.target,
+                    be_block_protocol::Target::Session {
+                        kind: be_block_protocol::SessionSend::Ordered(_),
+                        ..
+                    }
+                )
+            })
     });
     add(block, 3);
     wait_for_count(block, 7);
