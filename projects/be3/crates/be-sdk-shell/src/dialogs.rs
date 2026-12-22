@@ -465,7 +465,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                             <ForEach
                                 value={move || suggestions.with(|suggestions| suggestions.iter().map(|person| person.id).collect::<Vec<_>>())}
                                 fallback={|| view! {
-                                    <Text style=TextStyle::CAPTION>"No matching contacts."</Text>
+                                    <EmptyState title="No matching contacts." />
                                 }}
                             >|id: Uuid| {
                                 let person = create_memo(move || {
@@ -685,10 +685,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                     </List>
                 </Show>
                 <Show value={loading}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Progress width=INLINE_PROGRESS_WIDTH />
-                        <Text style=TextStyle::CAPTION>"Loading members…"</Text>
-                    </List>
+                    <LoadingState label="Loading the members" @test_id="share.loading" />
                 </Show>
                 <Show value={company}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>

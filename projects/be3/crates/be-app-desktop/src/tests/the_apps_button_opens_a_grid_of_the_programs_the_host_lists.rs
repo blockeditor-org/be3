@@ -1,5 +1,15 @@
 use super::*;
 
+fn loading(fixture: &Fixture) -> bool {
+    fixture
+        .test
+        .document()
+        .accessibility_view()
+        .expect("an accessibility tree")
+        .nodes()
+        .any(|node| node.label() == Some("Loading programs"))
+}
+
 #[test]
 fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
     let mut fixture = Fixture::new();
@@ -21,8 +31,9 @@ fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
         fixture.test.wants_keyboard(),
         "the open panel asks the host for the keyboard"
     );
+    fixture.test.pause(std::time::Duration::from_millis(400));
     assert!(
-        fixture.says("Loading programs"),
+        loading(&fixture),
         "the panel says the programs are coming until the host lists them"
     );
     assert!(!fixture.says("No programs found."));
@@ -37,7 +48,7 @@ fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
         fixture.says("No programs found."),
         "a host that lists no programs is said to"
     );
-    assert!(!fixture.says("Loading programs"));
+    assert!(!loading(&fixture));
     fixture.test.snapshot("the_apps_panel_with_no_programs");
     assert!(
         fixture.says("Needs this workspace's settings block"),

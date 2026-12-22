@@ -1,12 +1,12 @@
 use crate::actions::{
     Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
 };
+use crate::anchored::popup_area;
 use crate::layer_stack::Overlay;
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
 use beui_view::types::Placement;
-use beui_view::types::Rect;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
@@ -333,7 +333,6 @@ pub(crate) struct Level {
     /// A page's title and its back row's test id.
     title: Option<(Memo<String>, Prop<String>)>,
     parent: MenuParent,
-    pub(crate) bounds: Prop<Option<Rect>>,
     pub(crate) on_select: Callback<MenuThen>,
     /// Filled with the list.
     pub(crate) list: NodeRef,
@@ -351,7 +350,6 @@ impl Level {
             focus_first: false,
             title: None,
             parent: MenuParent::default(),
-            bounds: Prop::Static(None),
             on_select,
             list: NodeRef::new(),
         }
@@ -382,7 +380,6 @@ struct State {
     /// The face of a submenu beside its row, once `MenuItems` is given one.
     sub: StoredCell<Option<BuildFn<NodeId>>>,
     glyphs: Memo<bool>,
-    bounds: Memo<Option<Rect>>,
     on_select: Callback<MenuThen>,
     intent: Stored<RefCell<Intent>>,
     typeahead: Stored<RefCell<Typeahead>>,
@@ -422,7 +419,6 @@ pub fn MenuPanel(
         focus_first,
         title,
         parent,
-        bounds,
         on_select,
         list,
     } = use_context::<Level>().expect("a `MenuPanel` is placed in a `Menu`");
@@ -480,7 +476,6 @@ pub fn MenuPanel(
                         && (item.glyph.with(Option::is_some) || item.checked.with(Option::is_some))
                 })
         }),
-        bounds: create_memo(move || bounds.get()),
         on_select,
         intent: store(RefCell::default()),
         typeahead: store(RefCell::default()),
@@ -558,7 +553,6 @@ fn MenuPage(state: State, index: usize, face: BuildFn<NodeId>) -> NodeId {
         focus_first: true,
         title: Some((item.spoken(), title_test_id)),
         parent: leave,
-        bounds: state.bounds.into_prop(),
         on_select: state.on_select,
         list: state.page_content,
     };
@@ -899,7 +893,6 @@ fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) ->
                         open.set(false);
                         set_focus(state, Focus::Row(index));
                     }))),
-                    bounds: state.bounds.into_prop(),
                     on_select: state.on_select,
                     list: content_ref,
                 };
@@ -907,7 +900,7 @@ fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) ->
                     <Overlay
                         anchor=button
                         placement=Placement::RIGHT_START
-                        bounds={state.bounds}
+                        bounds={popup_area()}
                         open={open}
                         on_dismiss={move |_: Dismiss| open.set(false)}
                         content={move || view! {

@@ -308,7 +308,7 @@ fn RenameBody(
                 <Scroll bleed={Bleed::DIALOG.top(false)}>
                     <List spacing=TILE_SPACING>
                         <Show value={empty}>
-                            <Text style=TextStyle::CAPTION>"No icons match."</Text>
+                            <EmptyState title="No icons match." />
                         </Show>
                         <VirtualList value={rows} item_size={row_size}>|row: ReadSignal<Vec<Tile>>|
                             <List direction=Direction::Horizontal spacing=TILE_SPACING>

@@ -9,7 +9,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, PointerPress, Rect};
+use beui_view::types::{Direction, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -45,10 +45,7 @@ pub fn DockBarSurface(
 }
 
 #[component]
-pub fn DockBarGrip(
-    control: Option<DockBarControl>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
-) -> NodeId {
+pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
     let Some(control) = control.or_else(use_dock_bar) else {
         return view! {
             <Frame />
@@ -118,7 +115,6 @@ pub fn DockBarGrip(
                     variant=ButtonVariant::Ghost
                     size=ButtonSize::Toolbar
                     open
-                    bounds
                     click_opens=false
                     secondary_opens=true
                     on_click={move || {

@@ -11,7 +11,7 @@ use beui_view::reactive::*;
 use beui_view::reactive::{NodeId, OverlayAnchor};
 
 use crate::tokens::{Size, Space};
-use beui_view::types::{Placement, Rect};
+use beui_view::types::Placement;
 
 pub const PANEL_PADDING: Space = Space::Lg;
 pub const PANEL_MAX_WIDTH: Size = Size::Popover;
@@ -27,7 +27,6 @@ pub fn Popover(
     #[prop(default = PANEL_MAX_WIDTH)] max_width: Prop<Size>,
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     leading: Option<Child>,
     #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
@@ -38,7 +37,7 @@ pub fn Popover(
                 <unstyled::PopoverTrigger glyph icon_only>|handle: PopupTriggerHandle|
                     <PopupButtonFace handle variant size leading />
                 </unstyled::PopoverTrigger>
-                <unstyled::PopoverPopup placement bounds>|popup: PopupHandle|
+                <unstyled::PopoverPopup placement>|popup: PopupHandle|
                     <PopupFace popup max_width={max_width}>||
                         <unstyled::PopoverPanel>{content.call(popup)}</unstyled::PopoverPanel>
                     </PopupFace>

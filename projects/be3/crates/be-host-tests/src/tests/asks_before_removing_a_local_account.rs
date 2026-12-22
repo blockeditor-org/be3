@@ -24,6 +24,6 @@ fn asks_before_removing_a_local_account() {
     ask_to_remove_dev(&mut host);
     host.click("#host.remove-account.remove");
     host.gone("#account.open.Dev");
-    assert!(host.shown("No accounts yet."));
+    assert!(host.shown("No accounts yet"));
     host.close();
 }

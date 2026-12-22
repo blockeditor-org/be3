@@ -393,11 +393,7 @@ fn Field(label: Prop<String>, value: Memo<String>, named: String) -> NodeId {
     view! {
         <List spacing=FIELD_SPACING>
             <Text style=TextStyle::CAPTION>{label}</Text>
-            <Text
-                style=TextStyle::PARAGRAPH
-                color=TextColor::Default
-                @test_id={format!("file-tree.inspect.{named}")}
-            >
+            <Text color=TextColor::Default @test_id={format!("file-tree.inspect.{named}")}>
                 {value}
             </Text>
         </List>

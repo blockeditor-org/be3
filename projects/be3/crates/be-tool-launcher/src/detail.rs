@@ -131,14 +131,7 @@ fn PullRequestView(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
                         <Notes model={model} pull_request={pull_request} timeline={timeline} />
                         <Separator />
                         <Show value={loading}>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <Progress width=Size::Sm label="Loading the conversation" />
-                                <Text style=TextStyle::CAPTION>"Loading the conversation"</Text>
-                            </List>
+                            <LoadingState label="Loading the conversation" />
                         </Show>
                         <Show value={move || !error.with(String::is_empty)}>
                             <Text color=TextColor::Danger>{error}</Text>

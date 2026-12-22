@@ -78,7 +78,7 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
                             </ForEach>
                         }}
                     >
-                        <Text style=TextStyle::CAPTION>"No events"</Text>
+                        <EmptyState title="No events" />
                     </Show>
                 </List>
                 <Button

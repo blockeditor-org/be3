@@ -20,13 +20,13 @@ use beui_components_unstyled::{
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
+use beui_view::types::Pos2;
 use beui_view::types::TextAlign;
 use beui_view::types::Track;
 use beui_view::types::icons::{
     ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
 };
 use beui_view::types::{Align, Align2, Direction};
-use beui_view::types::{Pos2, Rect};
 
 const PADDING_HORIZONTAL: Space = Space::Lg;
 const PADDING_VERTICAL: Space = Space::Sm;
@@ -45,28 +45,18 @@ const TILE_SPACING: Space = Space::Xs;
 const TREE_INDENT: Space = Space::Lg;
 const TREE_CHEVRON: Size = Size::Xs;
 
-/// Where a menu lies: one given `bounds` opened from a bar beside them, which it keeps clear of.
-pub(crate) fn menu_placement(bounds: &Prop<Option<Rect>>) -> Placement {
-    match bounds {
-        Prop::Static(None) => Placement::Menu,
-        _ => Placement::BELOW_START,
-    }
-}
-
 #[component]
 pub fn ContextMenu(
     children: NodeId,
     items: Children<MenuItem>,
     #[prop(default = 0.0)] child_grow: Prop<f32>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
 ) -> NodeId {
-    let placement = menu_placement(&bounds);
     view! {
         <unstyled::ContextMenu items disabled={disabled}>||
             <List spacing=Space::None>
                 <ListItem grow={child_grow}>{children}</ListItem>
-                <unstyled::MenuPopup placement bounds>|popup: PopupHandle|
+                <unstyled::MenuPopup>|popup: PopupHandle|
                     <MenuFace popup />
                 </unstyled::MenuPopup>
             </List>

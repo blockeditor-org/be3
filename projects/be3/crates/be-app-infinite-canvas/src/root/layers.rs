@@ -47,7 +47,7 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
                         value={reorder.order}
                         handle={reorder.rows}
                         fallback={|| view! {
-                            <Text style=TextStyle::CAPTION>"Nothing on the canvas yet."</Text>
+                            <EmptyState title="Nothing on the canvas yet." />
                         }}
                     >|id: Uuid|
                         <LayerRow state reorder id />

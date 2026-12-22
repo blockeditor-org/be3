@@ -682,7 +682,7 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                             value={groups}
                             key={|group: &TypeGroup| group.title.clone()}
                             fallback={|| view! {
-                                <Text style=TextStyle::CAPTION>"No block types match."</Text>
+                                <EmptyState title="No block types match." />
                             }}
                         >|group: ReadSignal<TypeGroup>|
                             <TypeGroupView act group />
@@ -813,7 +813,7 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 act
             />
             <Show value={move || keys.with(Vec::is_empty)}>
-                <Text style=TextStyle::CAPTION>{empty_text}</Text>
+                <EmptyState title={empty_text} />
             </Show>
             <ListItem grow=1.0>
                 <Tree

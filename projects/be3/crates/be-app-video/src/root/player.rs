@@ -38,7 +38,9 @@ pub(crate) fn Player(state: VideoState) -> NodeId {
                         </Frame>
                     }}
                 >
-                    <Text style=TextStyle::CAPTION>"No clip at the playhead"</Text>
+                    <ListItem grow=1.0>
+                        <EmptyState title="No clip at the playhead" />
+                    </ListItem>
                 </Show>
             </List>
         </Frame>

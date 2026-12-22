@@ -53,7 +53,7 @@ fn HomeView(editor: Editor) -> NodeId {
                 <ForEach
                     value={landing}
                     fallback={|| view! {
-                        <SettingsRow label="None" compact=true />
+                        <EmptyState title="No landing page" />
                     }}
                 >|block: Uuid|
                     <Placed editor={editor} block={block} place=Place::Landing />
@@ -67,7 +67,7 @@ fn HomeView(editor: Editor) -> NodeId {
                 <ForEach
                     value={pinned}
                     fallback={|| view! {
-                        <SettingsRow label="Nothing is pinned" compact=true />
+                        <EmptyState title="Nothing is pinned" />
                     }}
                 >|block: Uuid|
                     <Placed editor={editor} block={block} place=Place::Pinned />
@@ -81,7 +81,7 @@ fn HomeView(editor: Editor) -> NodeId {
                 <ForEach
                     value={templates}
                     fallback={|| view! {
-                        <SettingsRow label="No templates" compact=true />
+                        <EmptyState title="No templates" />
                     }}
                 >|block: Uuid|
                     <Placed editor={editor} block={block} place=Place::Template />

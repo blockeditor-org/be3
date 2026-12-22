@@ -11,7 +11,6 @@ use be_sdk_beui::{DisplaysWatch, HostWindowId};
 use be_sdk_shell::Workspace;
 use std::collections::HashMap;
 
-use super::bar::bar_bounds;
 use super::picker::PickButton;
 
 const CHIP_SPACING: Space = Space::Xs;
@@ -425,7 +424,6 @@ fn WindowChip(
     let unpick_id = format!("{prefix}.unpick");
     view! {
         <ContextMenu
-            bounds={bar_bounds()}
             items={view! {
                 {match waiting {
                     true => view! {

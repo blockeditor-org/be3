@@ -65,7 +65,6 @@ fn ClipInspector(state: VideoState, clip: ReadSignal<VideoClip>) -> NodeId {
     let seconds_color = TextColor::Muted;
     let start_color = TextColor::Muted;
     let parent_color = TextColor::Muted;
-    let bare_color = TextColor::Muted;
 
     view! {
         <List spacing=Space::Md>
@@ -124,7 +123,7 @@ fn ClipInspector(state: VideoState, clip: ReadSignal<VideoClip>) -> NodeId {
                 value={move || clip.with(|clip| clip.effects.clone())}
                 key={|effect: &VideoEffect| effect.id}
                 fallback={move || view! {
-                    <Text style=TextStyle::CAPTION color={bare_color}>"No effects yet."</Text>
+                    <EmptyState title="No effects yet." />
                 }}
             >|effect: ReadSignal<VideoEffect>|
                 <EffectRow effect />

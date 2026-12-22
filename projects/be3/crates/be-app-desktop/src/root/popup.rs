@@ -5,7 +5,7 @@ use be_sdk_beui::beui::styled::popover::{PANEL_MAX_WIDTH, PANEL_PADDING};
 use be_sdk_beui::beui::styled::*;
 use beui::{Direction, Placement};
 
-use super::bar::{bar_bounds, bar_direction};
+use super::bar::bar_direction;
 
 #[component]
 pub(crate) fn BarPopup(
@@ -18,12 +18,11 @@ pub(crate) fn BarPopup(
     #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let direction = bar_direction();
-    let bounds = bar_bounds();
+    let area = use_context::<PopupArea>();
     let max_length = create_memo(move || {
         let inset = 2.0 * (PANEL_PADDING.px() + Border::DEFAULT.width.px());
-        bounds
-            .get()
-            .map(|bounds| Size::Custom((bounds.height() - inset).max(0.0)))
+        area.and_then(|PopupArea(area)| area.get())
+            .map(|area| Size::Custom((area.height() - inset).max(0.0)))
     });
     view! {
         <Popover
@@ -37,7 +36,6 @@ pub(crate) fn BarPopup(
                 Direction::Horizontal => Placement::BELOW_START,
                 Direction::Vertical => Placement::RIGHT_START,
             }}
-            bounds
             leading
         >|handle: PopupHandle|
             <Scroll max_length bleed=Bleed::POPOVER>{content.call(handle)}</Scroll>

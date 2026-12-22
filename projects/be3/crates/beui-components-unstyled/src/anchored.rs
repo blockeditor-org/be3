@@ -71,6 +71,16 @@ pub enum SheetWhen {
     Never,
 }
 
+/// Where the popups opened inside go, in window coordinates, for a part of the window that must
+/// stay in sight: a desktop's bar keeps them on its own display and clear of itself. Provide it as
+/// a context; anywhere else they have the whole window.
+#[derive(Clone, Copy)]
+pub struct PopupArea(pub Memo<Option<Rect>>);
+
+pub(crate) fn popup_area() -> Prop<Option<Rect>> {
+    use_context::<PopupArea>().map_or(Prop::Static(None), |PopupArea(area)| area.into_prop())
+}
+
 /// What every popup is: a dropdown placed by `placement` beside `anchor` (or at the point `at`,
 /// pinned to the anchor's node) when a mouse or pen opened it, the sheet its face builds when a
 /// finger did (`touched_by_finger`), unless `sheet` says otherwise. A dismiss writes `open`
@@ -85,7 +95,6 @@ pub fn Anchored(
     anchor: Prop<OverlayAnchor>,
     #[prop(default = None)] at: Prop<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = false)] beak: Prop<bool>,
     open: Binding<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
@@ -126,7 +135,7 @@ pub fn Anchored(
             @node_ref=&overlay
             anchor={anchor}
             placement
-            bounds
+            bounds={popup_area()}
             policy
             contains_focus
             trigger

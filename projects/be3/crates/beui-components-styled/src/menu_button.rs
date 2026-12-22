@@ -1,7 +1,7 @@
 use beui_view::types::icons::Glyph;
 
 use crate::button::{ButtonFace, ButtonSize, ButtonVariant};
-use crate::context_menu::{MenuFace, menu_placement};
+use crate::context_menu::MenuFace;
 use crate::list::List;
 use crate::tokens::Space;
 use beui_components_unstyled as unstyled;
@@ -9,7 +9,6 @@ use beui_components_unstyled::{MenuItem, PopupHandle, PopupTriggerHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Image;
-use beui_view::types::Rect;
 use beui_view::types::ScrollGesture;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
 
@@ -28,7 +27,6 @@ pub fn MenuButton(
     #[prop(default = false)] secondary_opens: Prop<bool>,
     #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     leading: Option<Child>,
     items: Children<MenuItem>,
     on_click: Callback<()>,
@@ -38,7 +36,6 @@ pub fn MenuButton(
 ) -> NodeId {
     let image = create_memo(move || image.get());
     let arrow = create_memo(move || arrow.get());
-    let placement = menu_placement(&bounds);
     view! {
         <unstyled::Menu items open>||
             <List spacing=Space::None>
@@ -65,7 +62,7 @@ pub fn MenuButton(
                         leading
                     />
                 </unstyled::MenuTrigger>
-                <unstyled::MenuPopup placement bounds>|popup: PopupHandle|
+                <unstyled::MenuPopup>|popup: PopupHandle|
                     <MenuFace popup />
                 </unstyled::MenuPopup>
             </List>

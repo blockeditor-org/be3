@@ -8,7 +8,7 @@ use beui_components_unstyled::{TOOLTIP_DELAY, TooltipHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
-use beui_view::types::{Placement, Pos2, Rect};
+use beui_view::types::{Placement, Pos2};
 use std::time::Duration;
 
 const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
@@ -26,7 +26,6 @@ pub fn Tooltip(
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = TOOLTIP_PLACEMENT)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     children: Child,
 ) -> NodeId {
     view! {
@@ -37,7 +36,6 @@ pub fn Tooltip(
             open
             at
             placement
-            bounds
             content={move |handle: TooltipHandle| view! {
                 <TooltipBubble handle />
             }}

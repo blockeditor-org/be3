@@ -10,6 +10,7 @@ use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
 use beui_components_styled::button::ButtonVariant;
+use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::list_row::ListRow;
 use beui_components_styled::menu_button::MenuButton;
 use beui_components_styled::sheet::ModalSheet;
@@ -245,7 +246,7 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                 <Frame padding=SHEET_PADDING>
                     <List spacing=CARD_SPACING>
                         <Show value={none}>
-                            <Text style=TextStyle::CAPTION>"Nothing else is open."</Text>
+                            <EmptyState title="Nothing else is open." />
                         </Show>
                         <Grid
                             columns={vec![Track::Fraction(1.0), Track::Fraction(1.0)]}

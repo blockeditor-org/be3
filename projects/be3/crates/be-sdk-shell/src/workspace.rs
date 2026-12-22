@@ -35,8 +35,6 @@ use super::tab::TabItem;
 pub const SHELL_BARS: u64 = 1 << 42;
 const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
-const PANEL_PADDING: Space = Space::Lg;
-const PANEL_SPACING: Space = Space::Sm;
 
 type Tabs = HashMap<TabId, TabItem>;
 
@@ -1580,21 +1578,19 @@ pub fn PanelWindow(workspace: Workspace, panel: HostPanel) -> DockNode {
 
 #[component]
 pub fn PanelStatus(state: ReadSignal<ChildState>, loading: String) -> NodeId {
-    let message = create_memo(move || {
-        state.with(|state| match &state.error {
-            Some(error) => error.clone(),
-            None => loading.clone(),
-        })
-    });
+    let error = create_memo(move || state.with(|state| state.error.clone()));
+    let loading = create_signal(loading);
     view! {
         <Layers>
             <Show value={move || state.with(|state| !state.available || state.error.is_some())}>
-                <Frame padding=PANEL_PADDING>
-                    <List spacing=PANEL_SPACING>
-                        <Text style=TextStyle::CAPTION>{message}</Text>
-                        <Spacer />
-                    </List>
-                </Frame>
+                <Show
+                    value={error}
+                    fallback={move || view! {
+                        <LoadingState label={loading} />
+                    }}
+                >|error: ReadSignal<String>|
+                    <EmptyState title={error} />
+                </Show>
             </Show>
         </Layers>
     }
