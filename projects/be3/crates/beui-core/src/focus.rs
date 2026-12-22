@@ -407,6 +407,14 @@ impl Document {
         if let Some(start) = layers[layers.keyboard()].content {
             self.collect_tab_stops(start, &mut order, &blocked);
         }
+        // Tab stays in the window that has the keyboard, and with nothing focused starts there.
+        if layers.keyboard() == 0 {
+            order.retain(|stop| match stop {
+                TabStop::Node(id) | TabStop::Yielded(id) | TabStop::Unbuilt(id, _) => {
+                    self.in_key_window(*id)
+                }
+            });
+        }
         let hands_on = self.tab_hands_on && layers.keyboard() == 0;
         let past = match step >= 0 {
             true => beui_types::window::TabEnd::Last,
