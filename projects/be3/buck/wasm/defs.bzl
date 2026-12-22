@@ -120,7 +120,8 @@ def role_link_flags(role):
 # A module wasm-bindgen binds after it (every role but a guest's) hands JavaScript
 # its closures' functions, which nothing in it calls and only wasm-bindgen exports:
 # wasm-opt would empty them, so it skips the pass that does, and wasm-bindgen drops
-# what is unused.
+# what is unused. be-wasm-release-testing's page starts such a module in every
+# build, since only a release build has the rest.
 def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
     shared = ctx.attrs.library[DefaultInfo].sub_targets["shared"][DefaultInfo].default_outputs[0]
     name = (ctx.attrs.module or ctx.attrs.name) + ".wasm"
@@ -277,7 +278,7 @@ def web_library(role, rustc_flags = [], **kwargs):
 
 # What every program in the browser serves beside its module: be-host's shims
 # for WASI and threads, which the module's JavaScript imports.
-_WEB_SHIMS = [
+WEB_SHIMS = [
     "//projects/be3/crates/be-host:wasi.js",
     "//projects/be3/crates/be-host:threads.js",
     "//projects/be3/crates/be-host:thread.js",
@@ -345,7 +346,7 @@ def web_program(name, role, module, files = [], serve = None, entry = None, **kw
     program(
         name = name,
         bindgen = [":{}-module".format(name)],
-        files = files + _WEB_SHIMS,
+        files = files + WEB_SHIMS,
         manifests = [],
         modules = [],
         wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
