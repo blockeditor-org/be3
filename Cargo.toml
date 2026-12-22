@@ -30,7 +30,6 @@ async-lock = "3"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false }
 base64 = "0.22"
-bincode = "1"
 bip39 = { version = "2", default-features = false }
 bytemuck = "1"
 bytes = "1"

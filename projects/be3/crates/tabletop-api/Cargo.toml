@@ -6,11 +6,10 @@ license.workspace = true
 
 [dependencies]
 be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
-bincode.workspace = true
+be-wasm-schema = { path = "../be-wasm-schema" }
 rand = { workspace = true, features = ["alloc"] }
 rand_chacha.workspace = true
-serde = { workspace = true, features = ["derive"] }
-uuid = { workspace = true, features = ["serde"] }
+uuid.workspace = true
 wit-bindgen = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

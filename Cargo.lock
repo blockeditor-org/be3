@@ -4823,15 +4823,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bincode"
-version = "1.3.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1f45e9417d87227c7a56d22e471c6206462cba514c7590c09aff4cf6d1ddcad"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "bindgen"
 version = "0.72.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11580,10 +11571,9 @@ name = "tabletop-api"
 version = "0.1.0"
 dependencies = [
  "be-wasm-canonical-bindgen",
- "bincode",
+ "be-wasm-schema",
  "rand 0.9.4",
  "rand_chacha 0.9.0",
- "serde",
  "uuid",
  "wit-bindgen 0.64.1",
 ]
@@ -11595,7 +11585,7 @@ dependencies = [
  "be-wasm-canonical",
  "be-wasm-canonical-bindgen",
  "be-wasm-pure-wasi",
- "bincode",
+ "be-wasm-schema",
  "tabletop-api",
  "uuid",
  "wasmi",
@@ -11623,7 +11613,7 @@ dependencies = [
 name = "tabletop-rules-chess"
 version = "0.1.0"
 dependencies = [
- "bincode",
+ "be-wasm-schema",
  "tabletop-api",
  "tabletop-host",
  "tabletop-pieces",
@@ -11644,7 +11634,7 @@ dependencies = [
 name = "tabletop-rules-connect-four"
 version = "0.1.0"
 dependencies = [
- "bincode",
+ "be-wasm-schema",
  "tabletop-api",
  "tabletop-host",
  "uuid",
@@ -11663,7 +11653,7 @@ dependencies = [
 name = "tabletop-rules-tic-tac-toe"
 version = "0.1.0"
 dependencies = [
- "bincode",
+ "be-wasm-schema",
  "tabletop-api",
  "tabletop-host",
  "uuid",

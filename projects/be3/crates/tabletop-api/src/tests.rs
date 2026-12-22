@@ -10,6 +10,6 @@ mod turn_offers_moves_only_to_the_player_whose_turn_it_is;
 fn taken(actor: Uuid, choice: u32) -> GameAction {
     GameAction {
         actor,
-        action: bincode::serialize(&choice).expect("a choice is always encodable"),
+        action: be_wasm_schema::encode(&choice).expect("a choice is always encodable"),
     }
 }
