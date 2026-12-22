@@ -141,6 +141,8 @@ members = [
     "projects/be3/crates/be-server-portal-ui",
     "projects/be3/crates/be-sim",
     "projects/be3/crates/be-sim-host",
+    "projects/be3/crates/be-space",
+    "projects/be3/crates/be-space-testing",
     "projects/be3/crates/be-tool-bench",
     "projects/be3/crates/be-tool-browser-rasterizer",
     "projects/be3/crates/be-tool-build-helper",

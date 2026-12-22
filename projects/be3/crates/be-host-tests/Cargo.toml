@@ -35,6 +35,8 @@ beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 # The root some tests run and the app it spawns, for what they draw and where.
 be-wasm-painter-testing = { path = "../be-wasm-painter-testing" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
+be-space = { path = "../be-space" }
+be-space-testing = { path = "../be-space-testing" }
 
 [lints]
 workspace = true

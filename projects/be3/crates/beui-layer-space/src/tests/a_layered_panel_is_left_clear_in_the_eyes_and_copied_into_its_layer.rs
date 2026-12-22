@@ -66,6 +66,7 @@ fn a_layered_panel_is_left_clear_in_the_eyes_and_copied_into_its_layer() {
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     space.draw(
         &mut encoder,
+        &[],
         &[ViewTarget {
             view: 0,
             texture: &eye_view,

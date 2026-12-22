@@ -87,6 +87,9 @@ pub struct Options {
     /// An e-paper tablet of the PineNote's size with no keyboard, as `BEUI_HEADLESS_EPAPER` makes
     /// it (projects/be3/guides/running/drive.md): with [`Options::desktop`], as the PineNote runs.
     pub epaper: bool,
+    /// The root that shows the root's windows in the host's, as be-space does under
+    /// `BEUI_LAYERS=space`, by its module; not with [`Options::desktop`].
+    pub space: Option<&'static str>,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
@@ -130,6 +133,13 @@ impl Host {
                 Err("a host in a process of its own reads its system's memory".to_owned())
             }
             Self::InProcess(host) => host.press_memory(pressed),
+        }
+    }
+
+    fn lock(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own locks on super+l".to_owned()),
+            Self::InProcess(host) => host.lock(),
         }
     }
 
@@ -184,7 +194,7 @@ impl HostTest {
     pub fn start(options: Options) -> Self {
         match options.desktop {
             true => Self::desktop(options, "Pane \"Desktop\""),
-            false => Self::in_process(options.gpu),
+            false => Self::in_process(&options),
         }
     }
 
@@ -199,7 +209,7 @@ impl HostTest {
     pub fn root(app: &str, options: Options) -> Self {
         assert!(!options.desktop, "the desktop runs under be-root alone");
         let started = Instant::now();
-        let host = in_process::InProcess::root(app, options.gpu)
+        let host = in_process::InProcess::root(app, &options)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, None)
     }
@@ -281,6 +291,16 @@ impl HostTest {
             .press_memory(pressed);
         if let Err(error) = pressed {
             self.fail(&format!("the host's memory could not be pressed: {error}"));
+        }
+    }
+
+    /// Locks the session, as idling in a login session does, before the host's next frame: a host
+    /// run in process only.
+    pub fn lock(&mut self) {
+        self.steps.push("# locked".to_owned());
+        let locked = self.host.as_mut().expect("the host is still open").lock();
+        if let Err(error) = locked {
+            self.fail(&format!("the host was not locked: {error}"));
         }
     }
 
@@ -397,9 +417,9 @@ impl HostTest {
 
     /// Starts be-host's root path in process with the dev workspace open, in place of a process
     /// of its own (`in_process`).
-    fn in_process(gpu: bool) -> Self {
+    fn in_process(options: &Options) -> Self {
         let started = Instant::now();
-        let host = in_process::InProcess::start(gpu)
+        let host = in_process::InProcess::start(options)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         Self::with_host(Host::InProcess(host), started, FILES, false, None)
     }
