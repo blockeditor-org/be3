@@ -491,7 +491,7 @@ impl<A: Program + 'static> Stepped<A> {
                 setup,
             )
             .expect("a program starts on a renderer that loaded");
-        runner.context().stop_clock();
+        runner.context().clock().stop();
         Self {
             program: PhantomData,
             runner,
@@ -548,9 +548,7 @@ impl<A: Program + 'static> Stepped<A> {
     pub fn clock_moved_by_drive_alone(&mut self) {
         self.frames_move_clock = false;
         // Run again (`drive clock run`), it moves a frame's interval each frame.
-        self.runner
-            .context()
-            .step_running_clock(Some(FRAME_INTERVAL));
+        self.runner.context().clock().run_in_steps(FRAME_INTERVAL);
         self.drive(&["clock", "stop"]);
     }
 
@@ -709,7 +707,7 @@ impl<A: Program + 'static> Stepped<A> {
         self.painted = true;
         self.framed_wakes = self.wakes.count();
         if self.frames_move_clock {
-            self.runner.context().advance_clock(FRAME_INTERVAL);
+            self.runner.context().clock().advance(FRAME_INTERVAL);
         }
         let platform: &mut dyn PlatformHandle = match &mut self.window {
             Window::Simulated(simulation) => simulation,
@@ -930,7 +928,7 @@ impl Gui for Stepped<Showing> {
     }
 
     fn advance(&mut self, by: Duration) {
-        self.runner.context().advance_clock(by);
+        self.runner.context().clock().advance(by);
     }
 
     /// As `drive pause`: a frame at a time, each only once the program has nothing to

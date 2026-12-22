@@ -7,7 +7,7 @@ fn buffer_width(harness: &mut Harness, id: WindowId) -> f64 {
 }
 
 fn monotonic(harness: &mut Harness) -> Duration {
-    let now = harness.context().now();
+    let now = harness.context().clock().now();
     harness
         .compositor()
         .server()

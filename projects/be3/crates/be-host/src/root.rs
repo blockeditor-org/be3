@@ -126,7 +126,7 @@ pub(crate) fn headless(
     use beui_host::native::testing::Stepped;
     let context = beui::native::Context::new(beui_host::native::SkrifaFonts::default());
     if let Some(origin) = clock {
-        context.set_clock(origin);
+        context.clock().set(origin);
     }
     let window = be_lib_window_system::window::WindowSize { size, scale: 1.0 };
     match renderer {
@@ -971,7 +971,7 @@ impl RootShell {
         let simulated = self.sim.is_some();
         #[cfg(target_arch = "wasm32")]
         let simulated = false;
-        self.clock_held = (context.clock_stopped() || simulated).then(|| context.now());
+        self.clock_held = (context.clock().stopped() || simulated).then(|| context.clock().now());
         self.held = context.drive().held();
         root.hold_clock(self.clock_held);
         // Their wall clock, which commits are stamped with, is the host's while a test pins it.
@@ -1010,7 +1010,7 @@ impl RootShell {
         let deadline = origin
             + self
                 .clock
-                .deadline(self.pass, context.clock_stopped(), since(Instant::now()));
+                .deadline(self.pass, context.clock().stopped(), since(Instant::now()));
         show_notices(root, &mut self.notices);
         show_statistics(root, &mut self.memory);
         show_memory_pressure(root);
@@ -1054,7 +1054,7 @@ impl RootShell {
             // `drive present late`).
             held: context.drive().held(),
             presents_late: context.drive().presents_late(),
-            clock_stopped: context.clock_stopped(),
+            clock_stopped: context.clock().stopped(),
             // The popups of the program windows it placed, which it shows over every window.
             #[cfg(not(target_arch = "wasm32"))]
             host_popups: self.surfaces.host_popups(),
@@ -1277,7 +1277,7 @@ impl RootShell {
         // What the root's router delivered to the program windows it placed, which each hears
         // as its view would have caught it.
         if self.core.desktop {
-            let clock = self.time_origin.unwrap_or_else(|| context.now());
+            let clock = self.time_origin.unwrap_or_else(|| context.clock().now());
             for delivered in &done.host_input {
                 let events = match be_lib_ui_types::input::decode(&delivered.events) {
                     Ok(events) => events,
@@ -1289,9 +1289,10 @@ impl RootShell {
                 let input = events
                     .into_iter()
                     .map(|timed| {
-                        let at = timed
-                            .time
-                            .map_or_else(|| context.now(), |at| clock + Duration::from_nanos(at));
+                        let at = timed.time.map_or_else(
+                            || context.clock().now(),
+                            |at| clock + Duration::from_nanos(at),
+                        );
                         (timed.input, at)
                     })
                     .collect();
@@ -1383,7 +1384,7 @@ impl RootShell {
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
         #[cfg(not(target_arch = "wasm32"))]
-        self.platform.serve_idle(root, context.now());
+        self.platform.serve_idle(root, context.clock().now());
         thumbnails::serve_thumbnails(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
@@ -1470,7 +1471,7 @@ impl RootShell {
             Ok(ime) => ime.map(|area| area.translated(window.ime_origin)),
             Err(why) => return self.stopped(&why),
         };
-        context.set_ime_area(ime);
+        context.text_input().set_ime_area(ime);
         let list = match LayerList::decode(&window.layers) {
             Ok(list) => list,
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
@@ -1647,7 +1648,7 @@ impl beui::native::Program for RootShell {
 
     fn update(&mut self, context: &beui::native::Context, rect: beui::Rect) {
         // The frame clock's time, which stands still while drive's clock is stopped.
-        let now = context.now();
+        let now = context.clock().now();
         let origin = *self.time_origin.get_or_insert(now);
         let time = now.saturating_duration_since(origin);
         // The host's frame begins: its clock, which the screen lock and the displays' question
@@ -1733,9 +1734,9 @@ impl beui::native::Program for RootShell {
             Some(window) => Host::cursor(window),
             None => (cursor, None),
         };
-        context.set_cursor_icon(cursor);
-        context.set_cursor_image(image);
-        context.set_pointer_locked(pointer_locked);
+        context.cursor().set_icon(cursor);
+        context.cursor().set_image(image);
+        context.cursor().set_locked(pointer_locked);
         #[cfg(not(target_arch = "wasm32"))]
         context.windows().direct(
             self.surfaces.showing(self.surfaces.hovered()),
@@ -1744,18 +1745,18 @@ impl beui::native::Program for RootShell {
         // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
         if self.fullscreen != fullscreen {
             self.fullscreen = fullscreen;
-            context.set_fullscreen(fullscreen);
+            context.windows().set_fullscreen(fullscreen);
         }
         if every_sample {
-            context.want_every_sample(WindowId::MAIN);
+            context.windows().want_every_sample(WindowId::MAIN);
         }
         for window in &self.every_sample_in {
-            context.want_every_sample(*window);
+            context.windows().want_every_sample(*window);
         }
         // What a page's browser reads its paste event as, which reaches the root as input that it
         // routes to the focus when it arrives. A native window delivers no paste of its own: the
         // root reads its pastes itself (`host.paste`).
-        context.accept_pastes(&self.pastes);
+        context.requests().accept_pastes(&self.pastes);
         // The core closes the window once the session it was asked to end has ended (its
         // programs' windows closed first, `close_requested`). Its frames come as the root's do,
         // and as what it waits on wakes it (`host::wake`): the repaints it asks for are not the
@@ -1765,10 +1766,10 @@ impl beui::native::Program for RootShell {
         crate::frame::open_file_dialogs(context, output.file_picks);
         // The window brought forward, as a program window asking for the focus brings it.
         if output.raise {
-            context.raise_window();
+            context.windows().raise();
         }
         if self.stopped.borrow().is_some() || output.close {
-            context.close_window();
+            context.windows().close();
             return;
         }
         match self.next {

@@ -14,7 +14,11 @@ fn a_preferences_file_that_does_not_parse_is_left_as_it_is() {
             &context,
             Rect::from_min_max(beui::Pos2::ZERO, beui::Pos2::ZERO),
         );
-        context.preference_layer(PreferenceSource::Program).motion
+        context
+            .preferences()
+            .layers()
+            .layer(PreferenceSource::Program)
+            .motion
     };
 
     assert_eq!(shown(), Some(Motion::Instant));

@@ -40,7 +40,7 @@ fn every_sample_drags_at_the_time_it_happened() {
     harness.frame(vec![pen(PenPhase::Down(PointerButton::Primary), 100.0)]);
     drags.set(Vec::new());
 
-    let before = harness.context().now();
+    let before = harness.context().clock().now();
     let early = before + Duration::from_millis(3);
     let later = before + Duration::from_millis(9);
     for incoming in [
@@ -52,7 +52,7 @@ fn every_sample_drags_at_the_time_it_happened() {
         harness.runner().push(incoming);
     }
     harness.frame(Vec::new());
-    let now = harness.context().now();
+    let now = harness.context().clock().now();
     let seen: Vec<(f32, Instant, Option<Pos2>)> = drags
         .get_untracked()
         .iter()

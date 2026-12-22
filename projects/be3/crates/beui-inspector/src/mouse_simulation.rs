@@ -682,7 +682,7 @@ pub fn simulate(ctx: &Context, enabled: bool) {
         .is_none()
         && enabled
     {
-        let mut simulation = MouseSimulation::new(ctx.now());
+        let mut simulation = MouseSimulation::new(ctx.clock().now());
         simulation.enable(true);
         ctx.simulation().set_input(Box::new(simulation));
     }

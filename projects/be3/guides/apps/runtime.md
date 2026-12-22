@@ -431,8 +431,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   each layer is shown by its painting alone. An app told not to render still
   presents each frame it painted, with no damage, so its host knows what each
   screen shows and which still load; what the
-  frame asks of the window is beui's window requests (`set_ime_area`,
-  `set_cursor_icon`, `set_pointer_locked`, `want_every_sample`), set after the
+  frame asks of the window is beui's window requests (through
+  `ctx.text_input()`, `ctx.cursor()` and `ctx.windows()`), set after the
   document it shows the frame in, whose own the root's replace. The host keeps
   no list of chords the root intercepts: the root takes every key before beui
   sees it and gives its own `Router` its chords (`Router::intercept`). It hands

@@ -16,7 +16,7 @@ fn a_cancelled_laser_lets_go_of_what_it_pressed() {
         pos: Pos2::new(10.0, 10.0),
         force: None,
     };
-    let now = Context::new(SkrifaFonts::default()).now();
+    let now = Context::new(SkrifaFonts::default()).clock().now();
     let inputs = [(landed, now), (Input::PointersCancelled, now)];
     let forwarded = catch.caught(inputs, WindowId::MAIN, SIZE);
     route(&press, &held, &forwarded, &heard, true);

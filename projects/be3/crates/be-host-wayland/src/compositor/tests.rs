@@ -420,8 +420,8 @@ impl Harness {
     }
 
     fn frame_at(&mut self, at: std::time::Instant) {
-        let next = self.context().now() + beui_host::native::testing::FRAME_INTERVAL;
-        self.context().advance_clock(at - next);
+        let next = self.context().clock().now() + beui_host::native::testing::FRAME_INTERVAL;
+        self.context().clock().advance(at - next);
         self.frame(Vec::new());
     }
 

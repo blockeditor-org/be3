@@ -37,7 +37,9 @@ impl<A: Program> Program for SavedPreferences<A> {
         if !std::mem::replace(&mut self.loaded, true) {
             match load(&self.path) {
                 Ok(loaded) => {
-                    context.set_preference_layer(PreferenceSource::Program, loaded.value);
+                    context
+                        .preferences()
+                        .set_layer(PreferenceSource::Program, loaded.value);
                     self.saved = Some(loaded);
                 }
                 Err(error) => eprintln!(
@@ -47,7 +49,10 @@ impl<A: Program> Program for SavedPreferences<A> {
             }
         }
         self.program.update(context, rect);
-        let chosen = context.preference_layer(PreferenceSource::Program);
+        let chosen = context
+            .preferences()
+            .layers()
+            .layer(PreferenceSource::Program);
         if let Some(saved) = &mut self.saved
             && saved.value != chosen
         {

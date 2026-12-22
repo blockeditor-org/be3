@@ -102,7 +102,7 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   thread the newest wins, and once it drops, futures queue until another is
   installed. An app's platform installs be-sdk's executor over it instead.
 - `close_requested` may refuse a close (to ask about unsaved work, then call
-  `Context::close_window`).
+  `Windows::close`).
 - `exiting` runs once, while the GPU device and displays still exist; the
   program is dropped right after. Anything kept in a `thread_local!` has to be
   taken out here: the main thread's thread-locals are dropped after `main`
@@ -143,7 +143,7 @@ the platform to the program; the program's output and its calls on the
 platform go down. The hooks, in frame order (each documented on the trait):
 
 - `pace` blocks for a paced display (a headset) and gives the frame's time;
-  `now` may change the time (`Context::stop_clock` and `advance_clock` stop and
+  `now` may change the time (`Context::clock`'s `stop` and `advance` stop and
   step the clock everyone then reads).
 - `input` sees everything that arrived for the frame, bottom first, and may
   rewrite, drop or add entries, name each pointer event's window, and push

@@ -19,7 +19,8 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     };
     harness
         .context()
-        .set_preference_layer(PreferenceSource::Program, program);
+        .preferences()
+        .set_layer(PreferenceSource::Program, program);
     let captions = |output: &crate::native::FrameOutput, theme: Theme| {
         output
             .main().shapes()
@@ -44,7 +45,9 @@ fn the_inspectors_theme_overrides_the_programs_until_it_is_cleared() {
     assert_eq!(
         harness
             .context()
-            .preference_layer(PreferenceSource::Program),
+            .preferences()
+            .layers()
+            .layer(PreferenceSource::Program),
         program,
         "the override is not the program's own preference"
     );

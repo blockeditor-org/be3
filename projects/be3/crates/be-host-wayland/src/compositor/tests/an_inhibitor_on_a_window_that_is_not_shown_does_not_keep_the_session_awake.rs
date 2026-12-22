@@ -21,7 +21,7 @@ fn an_inhibitor_on_a_window_that_is_not_shown_does_not_keep_the_session_awake() 
     );
 
     let before = harness.compositor().idle_since();
-    harness.context().advance_clock(LONG);
+    harness.context().clock().advance(LONG);
     harness.frame(Vec::new());
     assert_eq!(harness.compositor().idle_since(), before);
 }

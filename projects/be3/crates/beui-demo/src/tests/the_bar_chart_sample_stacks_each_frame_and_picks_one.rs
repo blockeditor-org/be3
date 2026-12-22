@@ -58,7 +58,7 @@ fn the_bar_chart_sample_stacks_each_frame_and_picks_one() {
             "a_bar_pointed_at_is_banded_apart_from_the_one_picked_epaper",
         ),
     ] {
-        test.context().set_preference_layer(
+        test.context().preferences().set_layer(
             beui::PreferenceSource::Program,
             beui::PreferenceLayer {
                 theme: Some(theme),

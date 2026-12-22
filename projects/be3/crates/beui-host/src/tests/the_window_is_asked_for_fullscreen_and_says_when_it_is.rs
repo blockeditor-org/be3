@@ -23,9 +23,9 @@ struct Asking {
 impl Program for Asking {
     fn update(&mut self, context: &Context, _rect: Rect) {
         if let Some(fullscreen) = self.asks.update(Option::take) {
-            context.set_fullscreen(fullscreen);
+            context.windows().set_fullscreen(fullscreen);
         }
-        self.seen.set(context.fullscreen());
+        self.seen.set(context.windows().fullscreen());
     }
 }
 

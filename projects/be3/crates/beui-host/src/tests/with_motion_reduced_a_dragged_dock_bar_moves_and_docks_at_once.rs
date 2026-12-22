@@ -11,7 +11,7 @@ fn with_motion_reduced_a_dragged_dock_bar_moves_and_docks_at_once() {
         false,
     );
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    harness.context().set_preference_layer(
+    harness.context().preferences().set_layer(
         PreferenceSource::System,
         PreferenceLayer {
             motion: Some(Motion::Instant),

@@ -54,12 +54,12 @@ impl Bench {
                 Setup::new(Waker::new(|| {})),
             )
             .expect("a screen without a gpu always starts");
-        runner.context().stop_clock();
+        runner.context().clock().stop();
         Self { runner }
     }
 
     fn frame(&mut self, inputs: Vec<Input>) -> Duration {
-        self.runner.context().advance_clock(FRAME_INTERVAL);
+        self.runner.context().clock().advance(FRAME_INTERVAL);
         for input in inputs {
             self.runner.push(Incoming::points(input));
         }

@@ -376,7 +376,7 @@ fn resting_move(
         force: None,
         pen: None,
         predicted: None,
-        time: ctx.now(),
+        time: ctx.clock().now(),
         source: 0,
         rested: true,
     };

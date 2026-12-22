@@ -777,7 +777,7 @@ impl Document {
                 true => self.windows.asked.push(window),
                 false => {
                     if !self.windows.closed_by_host.contains(&window) {
-                        ctx.request_window(WindowRequest::Close(window));
+                        ctx.windows().request(WindowRequest::Close(window));
                     }
                 }
             }
@@ -788,7 +788,7 @@ impl Document {
                 .into_iter()
                 .partition(|request| asked.contains(&request.window()));
         for request in earlier {
-            ctx.request_window(request);
+            ctx.windows().request(request);
         }
         self.windows.requests = later;
         self.windows
@@ -809,7 +809,7 @@ impl Document {
             // A window that fits its content asks for the size it measured, once it has.
             let size = self.fitted_window_size(*window).unwrap_or(size);
             if !self.windows.asked.contains(window) {
-                ctx.request_window(WindowRequest::Open {
+                ctx.windows().request(WindowRequest::Open {
                     window: *window,
                     placement: placement.clone(),
                     size,
@@ -839,7 +839,7 @@ impl Document {
                     }
                 }
                 self.windows.wanted.insert(*window, size);
-                ctx.request_window(WindowRequest::Open {
+                ctx.windows().request(WindowRequest::Open {
                     window: *window,
                     placement,
                     size,
@@ -850,7 +850,7 @@ impl Document {
             }
             let wanted = self.windows.wanted.insert(*window, size);
             if wanted != Some(size) && ctx.windows().size(*window) != Some(size) {
-                ctx.request_window(WindowRequest::Resize {
+                ctx.windows().request(WindowRequest::Resize {
                     window: *window,
                     size,
                 });
@@ -858,7 +858,7 @@ impl Document {
         }
         for request in std::mem::take(&mut self.windows.requests) {
             if self.windows.asked.contains(&request.window()) {
-                ctx.request_window(request);
+                ctx.windows().request(request);
             }
         }
     }
@@ -900,7 +900,7 @@ impl Document {
                     (spec.title.clone(), spec.notice.clone())
                 });
             let appearance = self.windows.appearances.get(&window);
-            ctx.show_window(
+            ctx.windows().show(
                 window,
                 rect.size(),
                 &painting,

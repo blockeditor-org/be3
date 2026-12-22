@@ -20,7 +20,6 @@ pub struct InputState {
     pub pointer_events: Vec<PointerEvent>,
     pub pointer: Pointer,
     pub modifiers: Modifiers,
-    pub long_press_delay: Duration,
     pub window: beui_types::WindowId,
     /// The fingers down, each in the window it touched: a gesture is only ever the fingers of
     /// one window.
@@ -41,7 +40,6 @@ impl Default for InputState {
             pointer_events: Vec::new(),
             pointer: Pointer::default(),
             modifiers: Modifiers::default(),
-            long_press_delay: LONG_PRESS_DELAY,
             window: beui_types::WindowId::MAIN,
             touches: Vec::new(),
             touched: Vec::new(),

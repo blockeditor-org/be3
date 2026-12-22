@@ -824,6 +824,7 @@ impl TextNode {
         let blinking = doc.motion().animates() && self.carets.iter().any(|caret| caret.blink);
         let elapsed = painter
             .ctx()
+            .clock()
             .now()
             .saturating_duration_since(self.since.get());
         let shown = match blinking && elapsed < CARET_BLINKS_FOR {

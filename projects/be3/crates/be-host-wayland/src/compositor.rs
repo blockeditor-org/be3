@@ -370,7 +370,7 @@ impl Compositor {
     }
 
     fn receive(&mut self, context: &Context) {
-        self.server.state.activation.tick(context.now());
+        self.server.state.activation.tick(context.clock().now());
         self.server.dispatch();
         self.sync_clipboard(context);
         self.watch_pings(context);
@@ -451,7 +451,7 @@ impl Compositor {
     }
 
     fn watch_pings(&mut self, context: &Context) {
-        let now = context.now();
+        let now = context.clock().now();
         if let Some(due) = self.server.state.check_pings(now) {
             context.request_repaint_after(due.saturating_duration_since(now));
         }
@@ -1138,7 +1138,7 @@ impl Compositor {
             .server
             .state
             .presentation
-            .take_shown(context.now(), |id| {
+            .take_shown(context.clock().now(), |id| {
                 places
                     .iter()
                     .find(|(held, _)| *held == id)
@@ -1154,7 +1154,7 @@ impl Compositor {
                 self.server.state.release_fifo(id);
             }
         }
-        let now = context.now();
+        let now = context.clock().now();
         let presentation = &self.server.state.presentation;
         let interval = presentation.refresh();
         let until = presentation.monotonic(now) + interval;
@@ -1216,7 +1216,7 @@ impl Compositor {
     }
 
     fn watch_idle(&mut self, context: &Context) {
-        let now = context.now();
+        let now = context.clock().now();
         let inhibited = !self.locked
             && self
                 .server
@@ -1237,7 +1237,7 @@ impl Compositor {
     }
 
     pub fn after(&mut self, context: &Context) {
-        let now = context.now();
+        let now = context.clock().now();
         self.focus(now);
         self.input(now);
         if self.owned() {

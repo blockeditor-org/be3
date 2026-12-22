@@ -190,7 +190,7 @@ mod bench {
         }
 
         fn frame(&mut self, inputs: Vec<Input>) -> Timed {
-            self.runner.context().advance_clock(FRAME_INTERVAL);
+            self.runner.context().clock().advance(FRAME_INTERVAL);
             for input in inputs {
                 self.runner.push(Incoming::points(input));
             }
@@ -373,7 +373,7 @@ mod bench {
     pub fn main() {
         let filter = std::env::args().nth(1);
         let context = beui_host::native::context();
-        context.stop_clock();
+        context.clock().stop();
         let started = Instant::now();
         let gpu = std::env::var_os("GPU").map(|_| {
             pollster::block_on(OffscreenSurface::new(

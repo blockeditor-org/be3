@@ -6,8 +6,7 @@ settles who owns a finger).
 
 **A hold is arbitration.** A finger claim says whether a finger held still on it is its
 (`FingerClaim::hold`, `.held()`; `after_hold()` is `none().held()`, and `FingerMoves::AfterHold`
-is gone). Both cores time the hold on the frame clock (`LONG_PRESS_DELAY`, the native
-`long_press_delay`). When it passes, the innermost owner of the press whose claim holds where the
+is gone). Both cores time the hold on the frame clock (`LONG_PRESS_DELAY`). When it passes, the innermost owner of the press whose claim holds where the
 finger landed keeps it: the press is its alone, the others hear a cancel, nothing the press
 deferred to its release (a press outside) happens, and it hears `PointerStage::Held` with the
 primary button, after which every movement of the finger is its and the HTML core keeps the

@@ -37,7 +37,9 @@ struct Mover(Rc<Cell<bool>>);
 impl Program for Mover {
     fn update(&mut self, context: &Context, _rect: Rect) {
         if self.0.take() {
-            context.request_window(WindowRequest::BeginMove(WindowId::MAIN));
+            context
+                .windows()
+                .request(WindowRequest::BeginMove(WindowId::MAIN));
         }
     }
 }
