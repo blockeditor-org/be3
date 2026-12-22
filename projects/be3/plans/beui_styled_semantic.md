@@ -32,12 +32,9 @@ radius, border, translate, rotate, opacity):
 
 **Geometry and states in public props:**
 - `SearchList`'s `list_height: f32`, `Sheet`'s `stops: Vec<f32>`;
-- `bounds: Rect` on `Popover`, `Tooltip`, `Select` and `ContextMenu`, and `Popover`'s `at: Pos2`;
+- `Popover`'s `at: Pos2`;
 - exported pixel consts (`DIALOG_WIDTH`, `PICKER_WIDTH`, `SHEET_STOPS`, ...);
-- `ColorRole::AccentHover`, `DangerFillActive`, `ScrollThumbHover`;
 - Button's `capture_presses` and `press_focus`.
-
-`TextStyle::PARAGRAPH` means muted text.
 
 ## Done means
 
@@ -50,12 +47,12 @@ radius, border, translate, rotate, opacity):
     value, switch; a role such as destructive; `on_click`), absorbing `SettingsLink` (a
     whole-row button with a chevron and a modified mark) if that fits the code;
   - grouped action rows as a `Section` with a grouped look, replacing the 16 hand-built
-    bordered `Frame`s;
-  - `EmptyState` (title, message, action, a loading form).
+    bordered `Frame`s.
 - One `Button` with a `role` (primary, normal, destructive, cancel, matching `ActionRole`) and an
   optional `menu` or `popover`, replacing `ButtonVariant`, `ButtonSize`, `MenuButton`,
-  `SplitButton` and the button half of `Popover`. Its look follows its role, not where it is
-  placed. Density comes from `provide_density`.
+  `SplitButton` and the button half of `Popover`. Its look follows its role, and the place it is
+  in: in a bar, a row or a menu a button is quiet by itself, with no prop for it, and anywhere
+  else a button that is `Ghost` today is the ordinary one. Density comes from `provide_density`.
 - One `Toolbar` of actions, replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
 - `Tabs`, `SegmentedControl` and `RadioGroup` stay components of their own, on shared parts
@@ -73,14 +70,8 @@ radius, border, translate, rotate, opacity):
   - interaction state is never a prop (Button's `capture_presses` and `press_focus`).
 
   Props whose number is the honest value stay as they are.
-- Spacing names a relationship: related, group, section. Every `Space`-taking public prop takes
-  it.
-- `ColorRole` is intent only, plus `Custom` for content colours. The state shades are private, and
-  be-tool-fix-rust-source's `styled_api.rs`, which rejects primitives in styled's API,
-  rejects them too.
-- be-app-map's `SELECTION_COLOR` uses `Accent`; `TextStyle::PARAGRAPH` is renamed for what it is.
-- `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md` describe the API of
-  intent.
+- Spacing keeps its sizes: `Page`, `Section` and `Form` decide the spacing that matters, and the
+  rest is an app's own layout.
 
 ## Steps
 
@@ -99,17 +90,15 @@ radius, border, translate, rotate, opacity):
    and the toolbar; every app moves. `Tabs`, `SegmentedControl` and
    `RadioGroup` stay, rebuilt on the shared parts of projects/be3/plans/beui_unstyled_parts.md step 5.
    Depends on: step 6; projects/be3/plans/beui_unstyled_parts.md step 5 (`Select` and `Choice` as parts).
-8. **Semantic sizes, anchors and detents.** Dialog sizes, detents, anchoring to a node, at the
-   pointer or at a canvas point; relationship spacing and intent-only colour roles, with the
-   state shades added to `styled_api.rs`; be-app-map's `SELECTION_COLOR` and
-   `TextStyle::PARAGRAPH` with them.
-9. **`EmptyState`,** and moving be-app-settings onto the settings components left. Depends on:
-   step 5.
-10. **Guides.** `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md`
-    describe the API of intent. Depends on: steps 5 to 9.
+8. **Semantic sizes, anchors and detents.** Dialogs are small, medium or large (two sizes, if
+   apps use only two), sheets take detents, and popups anchor to a node, at the pointer or at a
+   canvas point. The exported pixel consts go.
+9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
+
+Order: 6 and the dialog sizes and detents of 8; 7; projects/be3/plans/beui_collections.md steps 1 to 3;
+5; the rest. Each step updates the guides for what it changes.
 
 ## Kept
 
 - `Frame` and `List` stay in styled for layout `Page`, `Section`, `Form` and `ItemList` do not
-  cover. Lists keep their props (projects/be3/decisions/beui_list_props_over_row_column_aliases.md), with
-  relationship spacing once step 8 lands.
+  cover. Lists keep their props (projects/be3/decisions/beui_list_props_over_row_column_aliases.md).
