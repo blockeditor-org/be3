@@ -64,7 +64,7 @@ fn the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab() {
 
 fn holds_tab(harness: &Harness) -> bool {
     let document = harness.document();
-    let Some(focused) = document.focused_node() else {
+    let Some(focused) = document.input().focused() else {
         return false;
     };
     let mut next = Some(harness.find("dock.tab.2"));

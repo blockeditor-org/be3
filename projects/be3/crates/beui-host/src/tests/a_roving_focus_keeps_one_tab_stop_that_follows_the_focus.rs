@@ -140,7 +140,7 @@ fn a_roving_focus_keeps_one_tab_stop_that_follows_the_focus() {
     );
     let holds = |harness: &mut Harness, id: &str| {
         let node = harness.document().find_test_id(id);
-        node.is_some() && harness.document().focused_node() == node
+        node.is_some() && harness.document().input().focused() == node
     };
     assert!(
         holds(&mut harness, "sent.3"),

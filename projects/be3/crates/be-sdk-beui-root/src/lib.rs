@@ -643,10 +643,10 @@ impl BeuiSurface {
     }
 
     /// Makes Tab hand on at the ends of the document rather than wrap
-    /// (`Document::set_tab_hands_on`), for a surface shown beside the root's others and its
+    /// (`DocumentInput::set_tab_hands_on`), for a surface shown beside the root's others and its
     /// apps' that does not keep the keyboard while open, as a dialog does.
     pub fn hand_tab_on(&mut self) {
-        self.showing().document.set_tab_hands_on(true);
+        self.showing().document.input().set_tab_hands_on(true);
     }
 
     /// The end of its document Tab went past in a frame since this was last asked, as that

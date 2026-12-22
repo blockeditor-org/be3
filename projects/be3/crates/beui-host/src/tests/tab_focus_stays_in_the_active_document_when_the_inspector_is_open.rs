@@ -21,16 +21,19 @@ fn tab_focus_stays_in_the_active_document_when_the_inspector_is_open() {
     harness.key(Key::Tab, Modifiers::NONE);
 
     assert_eq!((first_focused.get(), second_focused.get()), (true, false));
-    assert_eq!(harness.inspector().document.focused_node(), None);
+    assert_eq!(harness.inspector().document.input().focused(), None);
 
     harness.show_inspector_tab(crate::inspector::InspectorTab::AccessKit);
     harness.click(harness.row_center(0));
-    let inspector_focus = harness.inspector().document.focused_node();
+    let inspector_focus = harness.inspector().document.input().focused();
     assert!(inspector_focus.is_some());
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
 
     harness.key(Key::Tab, Modifiers::NONE);
 
-    assert_eq!(harness.document().focused_node(), None);
-    assert_ne!(harness.inspector().document.focused_node(), inspector_focus);
+    assert_eq!(harness.document().input().focused(), None);
+    assert_ne!(
+        harness.inspector().document.input().focused(),
+        inspector_focus
+    );
 }

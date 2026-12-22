@@ -46,7 +46,7 @@ fn touch_overscroll_bands_without_hovering_a_row() {
         "its offset stays at the start"
     );
     assert!(!hovered.get_untracked());
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
 
     harness.touch(TouchPhase::End, end);
     assert!(

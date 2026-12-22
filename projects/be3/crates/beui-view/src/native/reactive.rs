@@ -42,7 +42,7 @@ pub(crate) fn use_viewport_size() -> ReadSignal<Vec2> {
 }
 
 pub(crate) fn use_fullscreen() -> ReadSignal<bool> {
-    with_document(|document| document.watch_fullscreen())
+    with_document(|document| document.windows().watch_fullscreen())
 }
 
 pub(crate) fn touched_by_finger() -> bool {
@@ -128,7 +128,9 @@ fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -
     let handler: Rc<beui_types::keys::KeyHandler> = Rc::new(handler);
     let window = crate::window::use_window().map(|window| window.id);
     with_document(|document| {
-        document.listen_keys(at, phase, reveal, Rc::downgrade(&handler), window)
+        document
+            .keys
+            .listen(at, phase, reveal, Rc::downgrade(&handler), window)
     });
     on_cleanup(move || drop(handler));
 }
@@ -179,7 +181,8 @@ pub(crate) fn arrow_focus(row: NodeRef, direction: Prop<Direction>) {
                 };
                 let stops = document.tab_stops_within(row);
                 let Some(at) = document
-                    .focused_node()
+                    .input()
+                    .focused()
                     .and_then(|focused| stops.iter().position(|stop| *stop == focused))
                 else {
                     return false;
@@ -208,8 +211,8 @@ pub(crate) fn held_modifiers() -> ReadSignal<beui_types::Modifiers> {
 }
 
 pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
-    let tap: Rc<beui_core::document::FingerTap> = Rc::new(tap);
-    with_document(|document| document.register_finger_tap(Rc::downgrade(&tap)));
+    let tap: Rc<beui_core::document_input::FingerTap> = Rc::new(tap);
+    with_document(|document| document.input().register_finger_tap(Rc::downgrade(&tap)));
     on_cleanup(move || drop(tap));
 }
 

@@ -33,7 +33,7 @@ fn a_finger_press_that_moves_the_focus_keeps_it_when_the_finger_lifts() {
     harness.touch(TouchPhase::Start, at);
     harness.touch(TouchPhase::End, at);
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(field.get()),
         "the focus a press handed on is not taken back when the finger lifts"
     );

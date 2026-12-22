@@ -33,7 +33,7 @@ fn a_radio_group_hands_the_keyboard_on_when_its_focused_option_is_removed() {
     harness.key(Key::Tab, Modifiers::NONE);
     let holds = |harness: &Harness, id: &str| {
         let node = harness.document().find_test_id(id);
-        node.is_some() && harness.document().focused_node() == node
+        node.is_some() && harness.document().input().focused() == node
     };
     assert!(
         holds(&harness, "radio.1"),

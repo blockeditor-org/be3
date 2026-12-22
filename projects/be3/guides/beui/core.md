@@ -419,14 +419,16 @@ each a crate-private field of `Document`:
   node (down to a scroll within it), walked once a layout pass, which layout
   never culls.
 
-`Document`'s public methods (`copy`, `pick_file`, `find_test_id`,
-`focused_node`, ...) stay the one way in; put new state of such a concern in
-its struct, not on `Document`.
+`Document`'s public methods (`copy`, `pick_file`, `find_test_id`, ...) stay
+the one way in; put new state of such a concern in its struct, not on
+`Document`.
 
 Views read a document's input on `Document::input()` (focus, keyboard, touch,
-modifiers, intercepted keys), follow its preferences as they change on
-`Document::preference_state()`, and read its frames' measurements on
-`Document::performance()`; a platform answers the program's clipboard, share
+finger taps, modifiers, intercepted keys) and what its host does with its
+windows on `Document::windows()` (whether it opens or places them, fullscreen,
+work areas), listen for keys on `Document::keys`, follow its preferences as
+they change on `Document::preference_state()`, and read its frames'
+measurements on `Document::performance()`; a platform answers the program's clipboard, share
 sheet and file dialogs on `Context::requests()`.
 
 What is `Document`'s own is split by file into child modules of `document`,
