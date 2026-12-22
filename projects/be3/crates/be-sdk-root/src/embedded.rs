@@ -1829,7 +1829,7 @@ impl Embedded {
         if !state.presenting.stop(editor) {
             return;
         }
-        state.keep_said(editor, |said| said.presents = false);
+        state.keep_said(editor, false, |said| said.presents = false);
         drop(state);
         tell_editor(self.instance, editor, &EditorEvent::StopPresenting);
     }
@@ -2132,6 +2132,32 @@ fn with_editors_screens(
     all.extend(screens);
     all.sort_by_key(|screen| screen.screen.0);
     all
+}
+
+/// What an editor that says other than it did of itself has its root do again (`resaid`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Resaid {
+    /// Settle where its children are, as the size it wants changed.
+    placing: bool,
+    /// Draw the cursor over it again, which says whether it takes what is dragged.
+    restyled: bool,
+}
+
+/// Has `said`, what an editor says of itself, be what `change` makes of it. None where the
+/// stack's instance has nothing to hear: it hears each change, and what an editor that `opened`
+/// anew says though its root held the same, as the stack may hold something else, said by the
+/// opening before.
+pub(crate) fn resaid(
+    said: &mut EditorState,
+    opened: bool,
+    change: impl FnOnce(&mut EditorState),
+) -> Option<Resaid> {
+    let before = said.clone();
+    change(said);
+    (opened || *said != before).then(|| Resaid {
+        placing: said.intrinsic != before.intrinsic,
+        restyled: said.accepts_drag != before.accepts_drag,
+    })
 }
 
 /// What an app in `session` wants at the frame clock's `now`, `drawing` when it was granted a
@@ -2946,11 +2972,6 @@ impl State {
             // The stack opened it again as another kind, which forgot what it said there too.
             if opened {
                 self.presenting.forget(instance);
-                if self.editors.remove(&instance).is_some() {
-                    self.placing = true;
-                    self.restyled = true;
-                    self.wake();
-                }
                 let views = self.view_states.keys().copied();
                 let earlier: Vec<_> = views.filter(|view| view.instance == instance).collect();
                 for view in earlier {
@@ -2959,7 +2980,9 @@ impl State {
                 }
             }
             let presents = self.presenting.hear(instance, state.presents);
-            self.keep_said(instance, |said| *said = EditorState { presents, ..state });
+            self.keep_said(instance, opened, |said| {
+                *said = EditorState { presents, ..state };
+            });
         }
         for ViewReport {
             instance,
@@ -2980,19 +3003,21 @@ impl State {
         }
     }
 
-    /// Has the editor `editor` say of itself what `change` makes of what it last said: its root
-    /// owes a frame for what it reads of that, and the stack's instance hears the rest
-    /// (`stack.report-editor`).
-    fn keep_said(&mut self, editor: EditorInstanceId, change: impl FnOnce(&mut EditorState)) {
+    /// Has the editor `editor` say of itself what `change` makes of what it last said, `opened`
+    /// anew or not: its root owes a frame for what it reads of that, and the stack's instance
+    /// hears the rest (`stack.report-editor`).
+    fn keep_said(
+        &mut self,
+        editor: EditorInstanceId,
+        opened: bool,
+        change: impl FnOnce(&mut EditorState),
+    ) {
         let said = self.editors.entry(editor).or_default();
-        let before = said.clone();
-        change(said);
-        if *said == before {
+        let Some(changed) = resaid(said, opened, change) else {
             return;
-        }
-        self.placing |= said.intrinsic != before.intrinsic;
-        // The cursor over it says whether it takes what is dragged at once.
-        self.restyled |= said.accepts_drag != before.accepts_drag;
+        };
+        self.placing |= changed.placing;
+        self.restyled |= changed.restyled;
         let said = be_wasm_ops::encode(said);
         let told =
             crate::stack::reached(|stack| stack.report_editor(self.instance.op(), editor.0, said));
