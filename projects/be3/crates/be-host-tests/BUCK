@@ -188,6 +188,7 @@ APPS = {
     "on_a_phone_renaming_a_canvas_opens_a_sheet": ["infinite-canvas"],
     "on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet": ["text"],
     "on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops": ["text"],
+    "on_e_paper_a_line_parts_the_files_from_the_editors": ["desktop", "settings"],
     "opens_a_block_its_files_open": ["infinite-canvas"],
     "opens_a_joined_blocks_details_from_its_tab": ["example-beui-gallery"],
     "opens_a_picker_as_a_sheet_on_a_phone": ["infinite-canvas", "checklist"],
