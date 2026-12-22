@@ -12,7 +12,7 @@ fn a_change_names_what_it_keeps() {
         "signing in to https://be.example"
     );
     assert_eq!(
-        AccountWrite::SetSetting("active_account".into(), remote.id.to_string()).what(),
+        AccountWrite::SetSetting("active_account".into(), Vec::new()).what(),
         "switching accounts"
     );
     assert_eq!(

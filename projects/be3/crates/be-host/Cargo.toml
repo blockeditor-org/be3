@@ -39,7 +39,6 @@ config_changes = "orientation|keyboardHidden|screenSize|screenLayout"
 exported = true
 
 [dependencies]
-be-wasm-schema-json = { path = "../be-wasm-schema-json" }
 be-lib-net = { path = "../be-lib-net" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-host-settings = { path = "../be-host-settings" }

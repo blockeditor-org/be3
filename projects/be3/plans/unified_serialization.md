@@ -3,7 +3,7 @@
 Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
-postcard (ops frames, worker messages, presence, view states) and, for tabletop's saves, bincode.
+postcard (ops frames, worker messages, peer messages, view states) and, for tabletop's saves, bincode.
 This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
 crate docs describe it (with be-wasm-schema-derive, be-wasm-schema-lock and be-wasm-interface).
 

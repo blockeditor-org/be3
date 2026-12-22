@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-ui-preferences = { path = "../be-lib-ui-preferences" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }

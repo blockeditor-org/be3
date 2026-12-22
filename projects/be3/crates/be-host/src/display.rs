@@ -1,9 +1,7 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use be_block::DisplaySettings;
-use be_block::display_settings::DisplayMode;
 use be_block_content::SettingsLayer;
 
 use crate::local_settings::{Landing, LayerWrite, LocalSettings};
@@ -54,16 +52,10 @@ pub(crate) fn prompt(now: Duration) -> Prompt {
 }
 
 pub(crate) fn boot(store: &HostStateStore) {
-    let tried = match store.tried_display_modes() {
-        Ok(Some(text)) => be_wasm_schema_json::from_text::<BTreeMap<String, DisplayMode>>(&text)
-            .map(|tried| tried.value.into_iter().collect())
-            .unwrap_or_default(),
-        Ok(None) => Default::default(),
-        Err(error) => {
-            eprintln!("be-host: the display modes tried here were not read: {error}");
-            Default::default()
-        }
-    };
+    let tried = store.tried_display_modes().unwrap_or_else(|error| {
+        eprintln!("be-host: the display modes tried here were not read: {error}");
+        Default::default()
+    });
     GUARD.with(|guard| guard.borrow_mut().remember(tried));
 }
 
@@ -92,14 +84,8 @@ fn settle(
         (changes, guard.applied().clone(), guard.tried().clone())
     });
     apply(&applied);
-    let tried: BTreeMap<String, DisplayMode> = tried.into_iter().collect();
-    match be_wasm_schema_json::to_text(&tried) {
-        Ok(text) => {
-            if let Err(error) = store.set_tried_display_modes(&text) {
-                eprintln!("be-host: the display modes tried here were not saved: {error}");
-            }
-        }
-        Err(error) => eprintln!("be-host: the display modes tried here were not saved: {error}"),
+    if let Err(error) = store.set_tried_display_modes(&tried) {
+        eprintln!("be-host: the display modes tried here were not saved: {error}");
     }
     written(landing, &changes)
 }
