@@ -48,7 +48,7 @@ a restart keeping view state.
      theme fades no edges. The text editor's input was also 12 px taller than its pane and ran
      under the formatting bar: check it under the root.
 
-Steps 5 to 13 are what the method above found over every gesture listed, on a release build
+The steps from 5 on are what the method above found over every gesture listed, on a release build
 headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's second recording. What
 met its targets: ink and eraser (every sample inked in the frame that delivers it), pinching and
 panning a canvas, scrolling by finger, typing, pasting, the editors' menus, Quick settings,
@@ -68,35 +68,32 @@ closing the keyboard, and a text's scroll position across a restart.
    over 14132 px for More blocks. Done when: a host test opens each of them by touch with no
    keyboard attached and sees no on-screen keyboard until the field is tapped. Crates:
    beui-keyboard, be-root, be-app-desktop, be-app-file-tree, be-app-workspace.
-7. **An opening editor draws once.** Making a text or a canvas draws 13 heavy updates in about 2.5
-   s, importing an image up to 20, and showing a chat again 6: an empty pane, "This block is
-   loading…" (be-sdk-shell), "the block's editor is opening" (be-host-blocks), an empty pane again,
-   the header's buttons in two or three pieces, then the editor's own bars. A new session does the
-   same for its side pane (13 heavy updates). Done when: opening a new and an existing block of each
-   kind draws nothing between the last state and the editor's first frame with its header whole.
-   Crates: be-sdk-shell, be-host-blocks, be-app-workspace, be-root.
-8. **Hidden editors are kept.** The side pane's editors (Files, Settings) and a chat are opened
-   again at every switch to their tab, through step 7's whole chain (4 to 6 heavy updates each
-   time), while a text's and a canvas's are kept and draw once. Crates: be-app-workspace,
-   be-sdk-shell.
-9. **A loaded editor's tab stays its block's.** Once a text, a canvas or an image has loaded, its
-   tab takes the program editors' icon and loses its close button, and tapping its row in Files no
-   longer brings the tab forward. A chat's tab keeps both, and its row works. Crates:
-   be-app-workspace, beui-dock, be-sdk-shell.
-10. **Renaming ends once.** Enter in a renamed row draws 4 or 5 heavy updates: the typed name, the
-    row out of its field, the keyboard closing, the name again with its new weight, then the tab
-    (`twice` and `short-lived` within 122 ms). Crates: be-app-file-tree, be-app-workspace.
-11. **A wheel's step and a raised window settle once.** Each wheel turn over a text redraws the
-    pane heavily two or three times (about 122000 px each, 66 to 106 ms apart): the panel should
-    take a wheel's scroll as it takes a finger's, fast until it ends. Raising a window from its
-    chip draws the window, then the window behind and the chips, then the keyboard. Crates:
-    beui-platform-drm (`epaper.rs`), be-tool-drive (`epaper.rs`), be-app-desktop.
-12. **A hovering pen draws nothing.** With a drawing tool picked, the canvas draws the tool's badge
+7. **An opening editor draws once, and a hidden one is kept.** Making a text or a canvas draws 13
+   heavy updates in about 2.5 s, importing an image up to 20, and showing a chat again 6: an empty
+   pane, "This block is loading…" (be-sdk-shell), "the block's editor is opening"
+   (be-host-blocks), an empty pane again, the header's buttons in two or three pieces, then the
+   editor's own bars. A new session does the same for its side pane (13 heavy updates), whose
+   editors (Files, Settings), like a chat, are opened again at every switch to their tab, while a
+   text's and a canvas's are kept. Done when: opening a new and an existing block of each kind
+   draws nothing between the last state and the editor's first frame with its header whole, and a
+   switch to a tab shown before draws one heavy update. Crates: be-sdk-shell, be-host-blocks,
+   be-app-workspace, be-root.
+8. **Renaming ends once.** Enter in a renamed row draws 4 or 5 heavy updates: the typed name, the
+   row out of its field, the keyboard closing, the name again with its new weight, then the tab
+   (`twice` and `short-lived` within 122 ms). Done when: `drive epaper` reports neither for a row
+   renamed with the on-screen keyboard. Crates: be-app-file-tree, be-app-workspace.
+9. **A wheel's scroll settles once.** Each wheel turn over a text redraws the pane heavily two or
+   three times (about 122000 px each, 66 to 106 ms apart): the panel should take a wheel's scroll
+   as it takes a finger's, fast until it ends. Done when: a test of the panel's pacing sees a run
+   of wheel turns drawn fast and settled once after the last, and `drive epaper` agrees. Crates:
+   beui-platform-drm (`epaper.rs`, `runner.rs`), be-tool-drive (`epaper.rs`).
+10. **Raising a window draws once.** Raising a window from its chip draws the window, then the
+    window behind and the chips, then the keyboard. Done when: `drive epaper` reports one heavy
+    update of each area it changes. Crates: be-app-desktop.
+11. **A hovering pen draws nothing.** With a drawing tool picked, the canvas draws the tool's badge
     beside the hovering pen, a heavy update for every sample (about 800 px each), and leaves it on
-    the page when the pen lifts. With Select it draws nothing. Crates: be-app-infinite-canvas.
-13. **A session fills the screen and comes back as it was.** A new session opens as a floating
-    window of 776 × 640 points on the 936 × 1248 screen, and a restart shows a session's first tab
-    rather than the one shown before. Crates: be-app-desktop, be-app-workspace, beui-dock-state.
+    the page when the pen lifts. With Select it draws nothing. Done when: a canvas test hovers a
+    pen with each tool and paints no badge. Crates: be-app-infinite-canvas.
 
 Only a device can tell how these look and how long they last: the panel's waveform times and
 ghosting, whether its own slower refresh merges two updates recorded here apart, frame times on
