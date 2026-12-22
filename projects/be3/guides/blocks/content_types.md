@@ -270,7 +270,9 @@ reads what another wrote:
   register reads as, which a debug build checks.
 - **Unknown data is kept** on its object (`Object::kept`) and written back, so
   an older build never drops what a newer one wrote. An undecodable register
-  reads as its default, keeps its bytes until set, and locks its object.
+  reads as its default, keeps its bytes until set, and locks its object, the
+  same whether a document was loaded with it or an edit set it.
+- **A grid** takes at most 64 MiB of cells; an edit that makes a larger one is refused.
 - **`#[schema(critical)]`** fields: an older build that does not know a critical
   field set away from its default locks that object (`Document::is_locked`) but
   can still move or remove it whole.

@@ -167,9 +167,9 @@ fn sound(value: &Value, shape: &Shape) -> bool {
             sound_items(items.iter(), *form, *wire)
         }
         (Value::Rich(rich), Shape::Rich) => sound_rich(rich),
+        (Value::Grid(cells), Shape::Grid) => cells.takes(cells.bounds()),
         (Value::Count(_), Shape::Count)
         | (Value::Text(_), Shape::Text)
-        | (Value::Grid(_), Shape::Grid)
         | (Value::List(_), Shape::List(_)) => true,
         _ => false,
     }
@@ -192,7 +192,8 @@ pub(crate) fn kept_fits(kept: &Kept, depth: usize) -> bool {
 }
 
 /// Whether `objects`, an insert's, the first of them a `kind` put `depth` below the root, are
-/// such as saving expects: every value sound, none nested too deep, and each inside the first.
+/// such as saving expects: every value sound, none nested too deep, each inside the first, and
+/// what they keep for a newer build what loading them would keep.
 pub(crate) fn sound_objects(
     kind: fn() -> Kind,
     objects: &[(ObjectId, Object)],
@@ -210,19 +211,33 @@ pub(crate) fn sound_objects(
             return false;
         }
         let kind = kind();
+        let blank = (kind.blank)();
         for id in ids {
             let Some(object) = by_id.get(&id) else {
                 return false;
             };
             met += 1;
-            let one_field = |field: &KeptField| {
+            let as_loaded = |(id, field): (&u32, &KeptField)| {
                 let mut reader = Reader::new(&field.bytes);
-                reader.raw_field().is_ok_and(|(key, ..)| key.id == 1) && reader.is_empty()
+                let Ok((key, wire, contents)) = reader.raw_field() else {
+                    return false;
+                };
+                let known = kind.properties.iter().position(|held| held.id == *id);
+                key.id == 1
+                    && reader.is_empty()
+                    && match known {
+                        Some(index) => {
+                            field.locks
+                                && object.fields.get(index) == blank.get(index)
+                                && !reads(wire, contents, &kind.properties[index].shape)
+                        }
+                        None => field.locks == key.critical && !kind.retired.contains(id),
+                    }
             };
             if met > objects.len()
                 || object.fields.len() > kind.properties.len()
                 || object.kept.fields.contains_key(&0)
-                || !object.kept.fields.values().all(one_field)
+                || !object.kept.fields.iter().all(as_loaded)
                 || !kept_fits(&object.kept, depth)
             {
                 return false;
@@ -240,6 +255,33 @@ pub(crate) fn sound_objects(
         }
     }
     met == objects.len()
+}
+
+/// Holds `object`'s field `index` as loading what is saved of it would when it is a register whose
+/// type does not read what it was set to: blank, with what it was set to kept, which locks the
+/// object.
+pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
+    let (Some(Value::Register(bytes)), Some(property)) =
+        (object.fields.get(index), kind.properties.get(index))
+    else {
+        return;
+    };
+    let Shape::Register { accepts } = property.shape else {
+        return;
+    };
+    if accepts(bytes) {
+        return;
+    }
+    let key = Key::flagged(1, property.critical, false);
+    if let Some((_, wire, contents)) = held(bytes)
+        && let Ok(bytes) = hold(key, wire, contents)
+    {
+        object
+            .kept
+            .fields
+            .insert(property.id, KeptField { bytes, locks: true });
+        object.fields[index] = (kind.blank)().swap_remove(index);
+    }
 }
 
 /// The field `bytes` holds, as the field `key` names.
@@ -533,6 +575,39 @@ fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
     Some(out)
 }
 
+/// The value of a field of `shape`, but for a list of objects, or none when this build cannot
+/// read it.
+fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Option<Value> {
+    Some(match shape {
+        Shape::Register { accepts } => {
+            let bytes = hold(Key::new(1), wire, contents).ok()?;
+            accepts(&bytes).then_some(Value::Register(bytes))?
+        }
+        Shape::Count => Value::Count(alone(wire, contents)?),
+        Shape::Text => {
+            (wire == Wire::Bytes).then(|| Value::Text(Sequence::from_items(contents.to_vec())))?
+        }
+        Shape::Rich => Value::Rich(alone(wire, contents)?),
+        Shape::Grid => Value::Grid(alone(wire, contents)?),
+        Shape::Series { form, wire: item } => Value::Series(Sequence::from_items(load_series(
+            wire, contents, *form, *item,
+        )?)),
+        Shape::Map => Value::Map(entries(wire, contents, |entry| {
+            fields::<2>(entry).map(|[key, value]| (key, value))
+        })?),
+        Shape::Latest => Value::Latest(entries(wire, contents, load_stamped)?),
+        Shape::List(_) => return None,
+    })
+}
+
+/// Whether this build reads a stored field of `shape`.
+fn reads(wire: Wire, contents: &[u8], shape: &Shape) -> bool {
+    match shape {
+        Shape::List(_) => messages(wire, contents).is_some(),
+        _ => plain(wire, contents, shape).is_some(),
+    }
+}
+
 impl Loading {
     fn object(
         &mut self,
@@ -601,29 +676,8 @@ impl Loading {
         place: Place,
         depth: usize,
     ) -> Result<Option<Value>, Malformed> {
-        let plain = || -> Option<Value> {
-            Some(match shape {
-                Shape::Register { accepts } => {
-                    let bytes = hold(Key::new(1), wire, contents).ok()?;
-                    accepts(&bytes).then_some(Value::Register(bytes))?
-                }
-                Shape::Count => Value::Count(alone(wire, contents)?),
-                Shape::Text => (wire == Wire::Bytes)
-                    .then(|| Value::Text(Sequence::from_items(contents.to_vec())))?,
-                Shape::Rich => Value::Rich(alone(wire, contents)?),
-                Shape::Grid => Value::Grid(alone(wire, contents)?),
-                Shape::Series { form, wire: item } => Value::Series(Sequence::from_items(
-                    load_series(wire, contents, *form, *item)?,
-                )),
-                Shape::Map => Value::Map(entries(wire, contents, |entry| {
-                    fields::<2>(entry).map(|[key, value]| (key, value))
-                })?),
-                Shape::Latest => Value::Latest(entries(wire, contents, load_stamped)?),
-                Shape::List(_) => return None,
-            })
-        };
         let Shape::List(child) = shape else {
-            let value = plain();
+            let value = plain(wire, contents, shape);
             return match value.as_ref().is_none_or(|value| sound(value, shape)) {
                 true => Ok(value),
                 false => Err(Malformed),
