@@ -712,6 +712,11 @@ pub enum Io {
         head: Option<CommitId>,
         unreachable: bool,
     },
+    /// A load found `commit` gone for good (`Replicas::gone`), sent before the load is answered.
+    Gone {
+        replica: ReplicaId,
+        commit: CommitId,
+    },
     /// A load of the commit `retried` names for the replica's block read after all: the block
     /// starts its count afresh.
     Retried {
@@ -1784,6 +1789,10 @@ pub struct Replicas<H: Host> {
     /// bound relies on an opening loading the head first, so a block misses one commit at a
     /// time.
     retried: HashMap<Uuid, (CommitId, u32)>,
+    /// The commit a block's last load found gone for good, though no opening may read it: a
+    /// journal that rests on it, or names it, is opened without its entries on the head
+    /// (`openable`), and no blank is written over the block for it (`take_status`).
+    gone: HashMap<Uuid, CommitId>,
     /// Submissions refused for a missing key, submitted again once keys arrive (`unlock`).
     refused: Vec<Refused>,
     /// How many of the order's entries the replicas dropped as heard already
@@ -1920,6 +1929,7 @@ impl<H: Host> Replicas<H> {
             locked: HashSet::new(),
             not_yet: HashMap::new(),
             retried: HashMap::new(),
+            gone: HashMap::new(),
             refused: Vec::new(),
             dropped: 0,
             held_relays: Vec::new(),
@@ -3136,6 +3146,13 @@ impl<H: Host> Replicas<H> {
         let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
         let tag = self.modules.tag(module);
+        let (journal, journal_kept, head, sealed_head) = openable(
+            peer,
+            block,
+            tag,
+            self.gone.get(&block).copied(),
+            (journal, journal_kept, head, sealed_head),
+        );
         let mut session = session;
         if session.index == 0 {
             for participant in &mut session.participants {
@@ -3245,7 +3262,7 @@ impl<H: Host> Replicas<H> {
                 .collect(),
             head,
             session: session.clone(),
-            journal: journal.and_then(|journal| replayable(journal, tag, head)),
+            journal,
             journal_kept,
             commits_kept: kept.0,
             refused_commits: kept.1,
@@ -3637,7 +3654,7 @@ impl<H: Host> Replicas<H> {
         client: ClientId,
         session: SessionState,
         server_head: Option<CommitId>,
-        (journal, journal_kept, head, sealed_head): Loads,
+        loads: Loads,
         commits_kept: Kept,
         parked: Vec<Parked>,
     ) -> bool {
@@ -3646,8 +3663,11 @@ impl<H: Host> Replicas<H> {
         };
         open.client = client;
         open.session = session.clone();
-        open.heard_through = journal_through(journal.as_ref());
         let tag = self.modules.tag(open.module);
+        let gone = self.gone.get(&open.block).copied();
+        let (journal, journal_kept, head, sealed_head) =
+            openable(peer, open.block, tag, gone, loads);
+        open.heard_through = journal_through(journal.as_ref());
         // After `mirror` made this device's journal the join's: they go on from it there too.
         let (ordered, lost) = open.hear_parked(
             (peer, shared),
@@ -3689,7 +3709,7 @@ impl<H: Host> Replicas<H> {
             kept_submissions: open.kept_submissions(),
             head,
             session,
-            journal: journal.and_then(|journal| replayable(journal, tag, head)),
+            journal,
             journal_kept,
             commits_kept: commits_kept.0,
             refused_commits: commits_kept.1,
@@ -4095,6 +4115,7 @@ impl<H: Host> Replicas<H> {
     pub fn close(&mut self, block: Uuid) {
         self.not_yet.remove(&block);
         self.retried.remove(&block);
+        self.gone.remove(&block);
         if let Some(opening) = self.opening.get_mut(&block) {
             opening.closing = true;
             return;
@@ -6052,6 +6073,11 @@ impl<H: Host> Replicas<H> {
                     self.read_not_yet(peer, Some(block), Moved::Known);
                 }
             }
+            Io::Gone { replica, commit } => {
+                if let Some(block) = self.open.get(&replica).map(|open| open.block) {
+                    self.gone.insert(block, commit);
+                }
+            }
             Io::Retried { replica, commit } => {
                 if let Some(block) = self.open.get(&replica).map(|open| open.block)
                     && self
@@ -6775,7 +6801,7 @@ impl<H: Host> Replicas<H> {
                 session: open.session.clone(),
                 // A module restarted offline replays this device's journal, nothing lost.
                 journal: journal
-                    .and_then(|journal| replayable(journal, tag, head))
+                    .map(|journal| replayable(journal, tag, head))
                     .map(|journal| be_block_protocol::Journal {
                         lost: false,
                         ..journal
@@ -6907,7 +6933,16 @@ impl<H: Host> Replicas<H> {
         if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
             open.leaving = false;
         }
-        if became_unreadable {
+        // A commit gone for good says nothing of the content's format: the block is no more reset
+        // for it than for a lost connection. It opens again on its head while that is another
+        // commit, and stays unreadable otherwise.
+        let gone = self.gone.get(&block).copied();
+        if became_unreadable && gone.is_some() {
+            if opens_past(peer, block, gone).is_some() {
+                self.reopen(block);
+                return true;
+            }
+        } else if became_unreadable {
             let owned = H::owned(shared, block);
             if let Some(kind) = types::kind_of(content_type)
                 && owned
@@ -7130,6 +7165,7 @@ impl<H: Host> Replicas<H> {
         if !open.reopen {
             self.not_yet.remove(&open.block);
             self.retried.remove(&open.block);
+            self.gone.remove(&open.block);
             // Let go of, so it holds the peer no longer.
             self.seal_fetches.remove(&open.block);
             self.seals_held.remove(&open.block);
@@ -7612,6 +7648,10 @@ impl<H: Host> Replicas<H> {
                                 unreachable: false,
                             });
                             true
+                        }
+                        Err(ClientError::MissingObject(_)) => {
+                            let _ = io.send(Io::Gone { replica, commit });
+                            false
                         }
                         _ => false,
                     };
@@ -8839,34 +8879,102 @@ fn rejoin_held(open: &Open) -> bool {
         && !open.status.owes_seal
 }
 
+/// The head `block` opens on without the commit `gone`, which is nowhere to be found: none when
+/// it is the head itself.
+fn opens_past<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    gone: Option<CommitId>,
+) -> Option<CommitId> {
+    known_head_of(peer, block).filter(|head| Some(*head) != gone)
+}
+
+/// Whether a replica cannot open on `journal` without `commit`: its base, or one a reload in it
+/// names.
+fn needs(journal: &be_block_protocol::Journal, commit: CommitId) -> bool {
+    use be_sdk_type_guest::wire::{Entry, Submitted};
+    journal.base.commit == Some(commit)
+        || journal.entries.iter().any(|entry| {
+            matches!(
+                Submitted::decode(&entry.payload),
+                Some(Submitted { entry: Entry::Reload { commit: named, .. }, .. }) if named == commit
+            )
+        })
+}
+
+/// What `loads` opens a replica on once a load of `block` found the commit `gone` gone for good:
+/// a journal that needs it is opened without its entries on the head, as one of another build
+/// is, and the replica tells the edits they made are lost. As they are otherwise.
+fn openable<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    tag: be_sdk_type_api::SessionTag,
+    gone: Option<CommitId>,
+    loads: Loads,
+) -> Loads {
+    let (journal, kept, head, sealed_head) = loads;
+    match (journal, gone) {
+        (Some(journal), Some(commit)) if needs(&journal, commit) => {
+            let head = opens_past(peer, block, gone).or(head);
+            (Some(emptied(journal, tag, head, true)), false, head, None)
+        }
+        (journal, _) => {
+            let head = match gone.is_some() && head == gone {
+                true => opens_past(peer, block, gone).or(head),
+                false => head,
+            };
+            let journal = journal.map(|journal| replayable(journal, tag, head));
+            (journal, kept, head, sealed_head)
+        }
+    }
+}
+
 /// An opened journal as a replica of this module takes it: as it is when the module wrote it;
-/// otherwise with none of its entries, which this build cannot read, on `head` at the order's
-/// last number, as this build's (lost when it dropped any), so the replica follows the order on
-/// from there (and its holder starts the journal over, `Journal::lost`).
+/// otherwise with none of its entries, which this build cannot read (`emptied`).
 fn replayable(
     journal: be_block_protocol::Journal,
     tag: be_sdk_type_api::SessionTag,
     head: Option<CommitId>,
-) -> Option<be_block_protocol::Journal> {
+) -> be_block_protocol::Journal {
     if journal.tag.as_bytes() == &tag.0 {
-        return Some(journal);
+        return journal;
     }
+    let lost = journal.lost || !journal.entries.is_empty();
+    emptied(journal, tag, head, lost)
+}
+
+/// `journal` with none of its entries, on `head` at the order's last number, as the build
+/// `tag`'s, so the replica follows the order on from there, in its run (and its holder starts
+/// the journal over when it is `lost`, `Journal::lost`).
+fn emptied(
+    journal: be_block_protocol::Journal,
+    tag: be_sdk_type_api::SessionTag,
+    head: Option<CommitId>,
+    lost: bool,
+) -> be_block_protocol::Journal {
     let last = journal
         .entries
         .last()
         .map_or(journal.base.sequence, |entry| entry.sequence);
-    let lost = journal.lost || !journal.entries.is_empty();
-    Some(be_block_protocol::Journal {
+    // How often it started over stays, and whose edits it holds: the session state is what the
+    // head's content starts without.
+    let state = be_sdk_type_guest::wire::BaseState::decode(&journal.base.state).unwrap_or_default();
+    let state = be_sdk_type_guest::wire::BaseState {
+        content: Vec::new(),
+        part: None,
+        ..state
+    };
+    be_block_protocol::Journal {
         tag: be_lib_parts::Hash::from_bytes(tag.0),
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: last,
-            state: Vec::new(),
+            state: state.encode(),
             parts: Vec::new(),
         },
         entries: Vec::new(),
         lost,
-    })
+    }
 }
 
 /// Notes what `opening` tells a replica (`Replicas::openings`).

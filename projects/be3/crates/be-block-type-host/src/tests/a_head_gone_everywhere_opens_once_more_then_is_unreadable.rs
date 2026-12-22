@@ -3,7 +3,8 @@ use super::*;
 /// A replica whose load meets a head's objects gone opens again, in case the head moved on (a
 /// head another device replaced, which the server dropped); if what it loads then, once the join
 /// answered, is that same commit missing again, it is gone for good and the replica is
-/// unreadable, rather than opening again and again or waiting for ever.
+/// unreadable, rather than opening again and again or waiting for ever. No blank is written over
+/// it, though this device owns the block.
 #[test]
 fn a_head_gone_everywhere_opens_once_more_then_is_unreadable() {
     with_test_types(|peer, shared, mut replicas| async move {
@@ -43,6 +44,11 @@ fn a_head_gone_everywhere_opens_once_more_then_is_unreadable() {
             openings(&replicas),
             2,
             "it opened once more for the missing head, and no more"
+        );
+        assert_eq!(
+            peer.remote_head(block).await.expect("the server answers"),
+            Some(head),
+            "a blank was written over the block"
         );
     });
 }

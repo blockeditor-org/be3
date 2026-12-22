@@ -34,6 +34,7 @@ mod a_join_answered_after_its_replica_went_keeps_the_session_for_the_one_opening
 mod a_join_answered_after_this_device_numbered_offline_joins_once_its_seal_is_sent;
 mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the_seal;
 mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
+mod a_journal_on_a_commit_gone_everywhere_opens_on_the_head;
 mod a_key_searched_for_in_vain_is_searched_for_again_after_reconnecting;
 mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
 mod a_made_up_session_whose_rejoin_failed_takes_only_its_own_order;
@@ -149,6 +150,12 @@ impl Host for Quiet {
     }
 
     fn wake() {}
+
+    /// A block nobody shared is this device's, which may write a blank over one that will not
+    /// open.
+    fn owned(_: &Arc<Mutex<Self>>, _: Uuid) -> bool {
+        true
+    }
 
     fn record(shared: &Arc<Mutex<Self>>, error: ClientError) {
         eprintln!("{error}");
