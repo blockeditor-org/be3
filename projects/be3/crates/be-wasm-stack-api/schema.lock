@@ -323,6 +323,14 @@ struct PreviewPicture
   2 image
   3 offered
 
+struct PreviewedHead
+  1 block
+  2 head
+
+struct PreviewedHeads
+  1 generation
+  2 heads
+
 struct ProfileRow
   1 id
   2 name
@@ -602,6 +610,9 @@ struct StackOpenPushedArgs
   1 organization
   2 block
 
+struct StackPreviewedHeadsArgs
+  1 seen
+
 struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
@@ -699,7 +710,7 @@ struct StoredThumbnail
   1 picture
   2 current
   3 app
-  4 source
+  4 retired source
 
 enum SyncState
   1 Saved
@@ -708,10 +719,10 @@ enum SyncState
   4 Offline
   5 Failed
 
-enum ThumbnailRead
-  1 retired Live
-  2 None
-  3 Kept
+struct ThumbnailRead
+  1 head
+  2 source
+  3 kept
 
 struct UnlockArea
   1 account
@@ -790,3 +801,4 @@ interface stack
   54 change_displays
   55 set_theme
   56 report_editor
+  57 previewed_heads
