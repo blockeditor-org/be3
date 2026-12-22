@@ -180,8 +180,9 @@ thread_local! {
 }
 
 /// Polls the device on a task of the worker's own while the app waits on a map or finished work,
-/// or a picture is read back (`Shim::poll_pending`), which under WebGL settles only as it is polled: else an app that awaits
-/// its last frame's work before it answers a draw would wait until something else stepped it.
+/// or a picture is read back (`Shim::poll_pending`), which under WebGL settles only as it is
+/// polled: else an app that awaits its last frame's work before it answers a draw would wait until
+/// something else stepped it.
 /// A timer, because WebGL2 says nothing when work finishes (its fences are only ever queried),
 /// and only while something is pending: none runs once nothing is, and under WebGPU, whose
 /// browser settles them itself, a poll finds nothing to do.
@@ -256,34 +257,38 @@ pub fn import_pixels(image: u64, rgba: &[u8], width: u32, height: u32) {
     );
 }
 
-/// A picture of what the app's surface `surface` shows now, for another worker's app to import:
-/// none if it shows nothing.
+/// A picture of what the app's surface `surface` last presented, for another worker's app to
+/// import: none if it presented nothing, or no picture could be taken of it.
 #[wasm_bindgen]
 pub fn take_picture(surface: u32) -> Option<web_sys::ImageBitmap> {
     with(
         |shim| {
-            let (texture, _) = shim.gpu.surface(surface)?;
-            let picture = shim.screens.picture(texture);
-            picture.map_err(|error| shim.fail(Err(error))).ok()
+            let shown = shim.gpu.presented_surface(surface)?;
+            let picture = shim.screens.picture(&shown.texture);
+            let warn = |error: &String| {
+                web_sys::console::warn_1(&format!("no picture of an app: {error}").into());
+            };
+            picture.inspect_err(warn).ok()
         },
         None,
     )
 }
 
-/// Reads the `width` by `height` pixels at the top left of the app's surface `surface` back from
-/// the GPU, to be kept, and posts them to `port`: `[rgba, width, height]`, or null if it could not.
+/// Reads the `width` by `height` pixels at the top left of what the app's surface `surface` last
+/// presented back from the GPU, to be kept, and posts them to `port`: `[rgba, width, height]`, or
+/// null if it could not.
 #[wasm_bindgen]
 pub fn read_picture(surface: u32, width: u32, height: u32, port: web_sys::MessagePort) {
     let reading = with(
         |shim| {
-            let (texture, _) = shim.gpu.surface(surface)?;
+            let shown = shim.gpu.presented_surface(surface)?;
             shim.reading.set(shim.reading.get() + 1);
             let reading = std::rc::Rc::clone(&shim.reading);
             let port = port.clone();
             be_wasm_gpu_host::read_picture(
                 shim.gpu.device(),
                 shim.gpu.queue(),
-                texture,
+                &shown.texture,
                 (width, height),
                 move |read| {
                     reading.set(reading.get() - 1);
