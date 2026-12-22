@@ -1,5 +1,3 @@
-#[cfg(target_os = "android")]
-use beui::canvas::Portal;
 use beui::icons::Glyph;
 #[cfg(target_os = "android")]
 use beui::icons::ICON_ARROW_LEFT;
@@ -49,62 +47,73 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
         })
     });
     let back = move || model.deselect();
-    let sidebar = view! {
-        <Sidebar model={model} />
-    };
     let theme = use_theme();
     let page = theme.background;
     view! {
         <List spacing=Space::None>
-            <Show
-                value={listing}
-                fallback={move || view! {
+            <KeepAlive>
+                <Show
+                    value={listing}
+                    fallback={move || view! {
+                        <ListItem grow=1.0>
+                            <BackSlide
+                                on_back={back}
+                                shade=ColorRole::ScrimSoft
+                                behind={move || view! {
+                                    <KeptSidebar model />
+                                }}
+                            >
+                                <Frame fill={ColorRole::custom(page)}>
+                                    <List spacing=Space::None>
+                                        <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_ARROW_LEFT
+                                                label="Back to the pull requests"
+                                                on_click={back}
+                                            />
+                                        </Frame>
+                                        <ForEach value={opened}>|number: u64| {
+                                            let pull_request = create_memo(move || {
+                                                model.opened.with(|opened| {
+                                                    opened
+                                                        .iter()
+                                                        .find(|pull_request| pull_request.number == number)
+                                                        .cloned()
+                                                        .unwrap_or_else(|| placeholder(number))
+                                                })
+                                            });
+                                            view! {
+                                                <ListItem grow=1.0>
+                                                    <Detail model={model} pull_request />
+                                                </ListItem>
+                                            }
+                                        }</ForEach>
+                                    </List>
+                                </Frame>
+                            </BackSlide>
+                        </ListItem>
+                    }}
+                >
                     <ListItem grow=1.0>
-                        <BackSlide
-                            on_back={back}
-                            shade=ColorRole::ScrimSoft
-                            behind={move || view! {
-                                <Portal node={Some(sidebar)} />
-                            }}
-                        >
-                            <Frame fill={ColorRole::custom(page)}>
-                                <List spacing=Space::None>
-                                    <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_ARROW_LEFT
-                                            label="Back to the pull requests"
-                                            on_click={back}
-                                        />
-                                    </Frame>
-                                    <ForEach value={opened}>|number: u64| {
-                                        let pull_request = create_memo(move || {
-                                            model.opened.with(|opened| {
-                                                opened
-                                                    .iter()
-                                                    .find(|pull_request| pull_request.number == number)
-                                                    .cloned()
-                                                    .unwrap_or_else(|| placeholder(number))
-                                            })
-                                        });
-                                        view! {
-                                            <ListItem grow=1.0>
-                                                <Detail model={model} pull_request />
-                                            </ListItem>
-                                        }
-                                    }</ForEach>
-                                </List>
-                            </Frame>
-                        </BackSlide>
+                        <KeptSidebar model />
                     </ListItem>
-                }}
-            >
-                <ListItem grow=1.0>
-                    <Portal node={Some(sidebar)} />
-                </ListItem>
-            </Show>
+                </Show>
+            </KeepAlive>
             <ImageViewer model={model} />
         </List>
+    }
+}
+
+/// The list of pull requests, one and the same as the page shown and as the page behind an open
+/// one, so it keeps its scroll and its filter.
+#[cfg(target_os = "android")]
+#[component]
+fn KeptSidebar(model: Model) -> NodeId {
+    view! {
+        <Kept>
+            <Sidebar model={model} />
+        </Kept>
     }
 }
 

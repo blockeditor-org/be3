@@ -1,5 +1,6 @@
 use be_lib_window_system::window::WindowSize;
 use beui::reactive::*;
+use beui::styled::Action;
 use beui::{Vec2, native::Context};
 use beui_host::native::SkrifaFonts;
 use beui_host::native::testing::{Gui, Showing, Stepped};
@@ -13,16 +14,13 @@ fn the_image_viewer_keeps_its_close_button_on_a_narrow_screen() {
     let document = build(|| {
         let position =
             create_memo(|| "Image 3 of 12 · the arrow keys move between them".to_owned());
-        let first = create_memo(|| false);
-        let last = create_memo(|| false);
+        let step = |label: &'static str| Action::new(label, label, || {}).detached();
         view! {
             <beui::styled::Root>
                 <ViewerBar
                     position
-                    first
-                    last
-                    on_previous={|| {}}
-                    on_next={|| {}}
+                    previous={step("Previous image")}
+                    next={step("Next image")}
                     on_browse={|| {}}
                     on_close={|| {}}
                 />

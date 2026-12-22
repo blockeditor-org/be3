@@ -27,3 +27,10 @@ key Escape
 wait 'value="Asked off"'
 wait 'value="Focused second"'
 wait 'focused #focus.second'
+# A press inside what leaves the focus alone leaves it, but for one on something typed into.
+click '#focus.tool'
+wait 'value="Focused second"'
+click '#focus.field'
+wait 'value="Focused field"'
+click '#focus.tool'
+wait 'value="Focused field"'
