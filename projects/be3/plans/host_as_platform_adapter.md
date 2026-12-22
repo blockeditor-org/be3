@@ -300,7 +300,9 @@ Each step lands on its own.
     `stack.assign_size` go: what the stack's instance needs of it (a menu pick noted, its own part
     in presenting, a checkout's local ids in a drag) it is told as a fact of its own. An editor
     then hears its content and its surface as two streams, and nothing relies on the order between
-    them. Done when: a headless editor's calls of the surface are refused, and an app shows what a
+    them. One place does today: accepting an artifact's settings applies the draft the dialog last
+    said over its grant, though the commit comes through the root (`StackEditors::tell_shell`), so
+    the answer that accepts them should carry them. Done when: a headless editor's calls of the surface are refused, and an app shows what a
     child it spawned draws, with input reaching the child, each with a test. Touches
     be-wasm-sandbox-api, be-wasm-sandbox-host, be-lib-layers, be-sdk-root, be-sdk-app-host and
     be-sdk.
