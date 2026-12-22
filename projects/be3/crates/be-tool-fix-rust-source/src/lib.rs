@@ -48,7 +48,7 @@ pub fn fix_repository(root: &Path, check: bool) -> Result<(), Box<dyn Error>> {
     be_tool_fix_rust::fix_repository(root, check, &Be3Rules)
 }
 
-/// Rewrites `root`'s `projects/be3/interfaces.lock` from every `#[interface]` in the Rust files
+/// Rewrites `root`'s `projects/be3/interfaces.lock` from every `#[interface]` in be3's crates
 /// under it (be-wasm-schema-lock), alone: a package's fix sees its own crate, and this one every
 /// crate's Rust files. With `check`, fails if it is not what they make it.
 pub fn fix_interfaces(root: &Path, check: bool) -> Result<(), Box<dyn Error>> {
@@ -59,6 +59,22 @@ pub fn fix_interfaces(root: &Path, check: bool) -> Result<(), Box<dyn Error>> {
         },
         false => schema_locks::write_interfaces(root),
     }
+}
+
+/// Rewrites every be3 crate's `schema.lock` and `projects/be3/interfaces.lock` under `root`,
+/// alone. With `check`, fails if one is not what the source makes it.
+pub fn fix_locks(root: &Path, check: bool) -> Result<(), Box<dyn Error>> {
+    let crates = root.join(schema_locks::CRATES);
+    if check {
+        let mut stale = schema_locks::stale(&crates)?;
+        stale.extend(schema_locks::interfaces_stale(root)?);
+        return match stale.is_empty() {
+            true => Ok(()),
+            false => Err(format!("Rust source fixes required:\n{}", stale.join("\n")).into()),
+        };
+    }
+    schema_locks::write(&crates)?;
+    schema_locks::write_interfaces(root)
 }
 
 #[cfg(test)]
