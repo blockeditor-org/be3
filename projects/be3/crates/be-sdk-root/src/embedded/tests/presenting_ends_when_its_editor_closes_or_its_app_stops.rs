@@ -23,6 +23,15 @@ fn presenting_ends_when_its_editor_closes_or_its_app_stops() {
     assert_eq!(presenting.last(), Some(DECK));
     assert!(!presenting.hear(OTHER, false));
 
+    assert!(presenting.hear(OTHER, true));
+    presenting.stop(OTHER);
+    presenting.forget(OTHER);
+    assert!(
+        presenting.hear(OTHER, true),
+        "one opened anew was never stopped"
+    );
+    assert!(!presenting.hear(OTHER, false));
+
     presenting.close(DECK);
     assert!(
         !presenting.any(),
