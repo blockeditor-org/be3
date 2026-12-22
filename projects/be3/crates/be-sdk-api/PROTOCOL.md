@@ -81,8 +81,8 @@ Input is one of them: batches for one screen that the app has not taken yet
 merge, whatever the app draws with: a pointer's (the mouse's, a finger's, the pen's) move
 takes the place of the last one it made since anything but a move came, unless the
 screen's window requests ask for every sample; a scroll straight after one in the same unit
-adds to it, a zoom straight after a zoom multiplies it, and modifiers said again unchanged
-are left out; everything else is kept, all in order. A watch answered
+adds to it, a zoom straight after a zoom multiplies it, and modifiers straight after the same
+ones are left out; everything else is kept, all in order. A watch answered
 with a list of events has a merge rule that keeps it bounded: show requests keep
 each request once, at its latest place.
 
