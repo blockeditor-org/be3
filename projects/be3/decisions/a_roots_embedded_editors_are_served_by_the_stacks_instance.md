@@ -30,8 +30,8 @@ the instance).
   instance's, whatever the interface, so a call added to the app protocol needs no change to the
   root.
 - The instance opens the editor, so the opening is the stack's own: the instance id, the role,
-  the translated block ids, `editable`. Events it has for the editor (`SetEditable`, `Hosting`,
-  the focus) reach it on the same relayed ops.
+  the translated block ids, `editable`. What holds of the editor (`editor-context`: whether it may
+  be edited, whether this device hosts its block, the focus) reaches it on the same relayed ops.
 
 ## Rejected
 

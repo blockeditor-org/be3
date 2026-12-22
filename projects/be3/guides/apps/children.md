@@ -191,7 +191,7 @@ no dock. A creation child is opened the same way, in the template's editor:
 the placer's `commit-child` reaches the host through the root, which makes the
 block once the editor is open, and the child's status says how far it got. An
 artifact's settings open in the editor that exports its source, at its
-settings view, whose edits (`ArtifactEdited`) the root relays too; their commit
+settings view, whose edits (`editor-state.artifact-draft`) the root relays too; their commit
 applies the draft to the artifact. A placer commits a dialog in the layout
 that removes it, so a commit still reaches the editor of a child let go of in
 the same settle.

@@ -78,9 +78,11 @@ One named `*-watch` with a `constructor()` and `next` and nothing else is a
 latest-value watch, which `#[interface]` implements `be_wasm_ops::Watched` for, so
 an editor follows any of them with `editor.watch::<W>()`.
 Input is one of them: batches for one screen that the app has not taken yet
-merge by the rules beui queues a frame's input by: each pointer's moves fold into
-its latest unless the screen's window requests ask for every sample, scrolls and
-zooms fold into the last of a run, and everything else is kept in order. A watch answered
+merge, whatever the app draws with: a pointer's (the mouse's, a finger's, the pen's) move
+takes the place of the last one it made since anything but a move came, unless the
+screen's window requests ask for every sample; a scroll straight after one in the same unit
+adds to it, a zoom straight after a zoom multiplies it, and modifiers said again unchanged
+are left out; everything else is kept, all in order. A watch answered
 with a list of events has a merge rule that keeps it bounded: show requests keep
 each request once, at its latest place.
 
@@ -986,7 +988,12 @@ name, by committing the child.
 What is so, rather than what happened, travels as a value and never as a message
 that replaces the one before it. An instance says what it is now as one
 `editor-state`, with a `view-state` for each of its views, in a layout commit
-(`layout-commit.editors` and `views`), each only when it differs from what it last sent;
+(`layout-commit.editors` and `views`), each only when it differs from what it last sent.
+The first `editor-report` of an editor since it opened is always sent, even when all of it
+is as the default, with `opened` set: the host then forgets what it heard of an earlier
+opening of the same instance (one closed and opened again between View and Join) and of its
+views, and takes a view that has said nothing since as its default. An app that sends only
+differences, without that first one, leaves the host with the old state;
 an app of no screens answers a `draw` with such a commit too. The host relays
 an editor's to whoever placed it as it is, in that child's status. The other way, the
 host says what holds of an editor (whether it may be edited, is presented, shows
