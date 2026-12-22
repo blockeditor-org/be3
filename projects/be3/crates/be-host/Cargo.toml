@@ -56,6 +56,7 @@ be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-wasm-gpu-host = { path = "../be-wasm-gpu-host" }
 # What the root holds, which it grants the instances it spawns (src/root/start.rs).
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 # The fonts the host bundles, which it tells its root.

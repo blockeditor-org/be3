@@ -69,6 +69,17 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasi": {
+            "binaries": {},
+            "deps": [
+                "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
+                "//third-party/rust:wgpu-30.0.2",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "wasi-guest": {
             "binaries": {},
             "deps": [

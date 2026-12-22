@@ -52,7 +52,7 @@ use wasi::Wasi;
 
 use be_wasm_dylink::LIBRARY_IMPORTS;
 pub use be_wasm_dylink::library_file_name;
-pub use be_wasm_gpu_host::{Imports, copy_texture};
+pub use be_wasm_gpu_host::Imports;
 pub use cache::{cache_code_in, persist};
 pub use clock::Clock;
 pub use display::Display;

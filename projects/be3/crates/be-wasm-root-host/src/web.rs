@@ -170,49 +170,15 @@ fn ring(id: u64) {
 }
 
 impl Root {
-    /// Offers no picture: the page's sandbox draws each app in a worker of its own and hands no
-    /// surface to another yet, so a preview under a root on the web shows as waiting.
-    pub fn offer_surface(
-        &self,
-        _from: u64,
-        _surface: u32,
-        _to: u64,
-        _image: u64,
-    ) -> Option<[u32; 2]> {
-        None
+    /// Offers the instance with the op `to` a picture from pixels, as the image `image`
+    /// (be-wasm-sandbox-host's `Server::offer_pixels`): a block's kept thumbnail.
+    pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
+        self.shared
+            .core
+            .borrow()
+            .sandbox
+            .offer_pixels(to, image, rgba, width, height)
     }
-
-    /// Whether pictures pass between instances here, so a preview may be drawn from a kept
-    /// thumbnail: not on the web yet (`offer_surface`, projects/be3/plans/file_tree_thumbnails.md).
-    pub fn passes_pictures(&self) -> bool {
-        false
-    }
-
-    /// Offers no picture from pixels either (`offer_surface`).
-    pub fn offer_pixels(
-        &self,
-        _to: u64,
-        _image: u64,
-        _rgba: &[u8],
-        _width: u32,
-        _height: u32,
-    ) -> bool {
-        false
-    }
-
-    /// Reads no surface back: the page's sandbox keeps each app's pixels in its worker.
-    pub fn read_surface(
-        &self,
-        _from: u64,
-        _surface: u32,
-        _width: u32,
-        _height: u32,
-    ) -> Option<(Vec<u8>, u32, u32)> {
-        None
-    }
-
-    /// Withdraws nothing, since nothing was offered (`offer_surface`).
-    pub fn withdraw(&self, _to: u64, _image: u64) {}
 
     /// Fetches the root guest from `path` among the files shipped with the host, compiles it with
     /// `WebAssembly.compile` and starts it on the page, holding `holds`, as natively
@@ -658,9 +624,9 @@ impl Root {
         self.shared.core.borrow_mut().take_png_offers()
     }
 
-    /// The pictures the root asked to keep since the last call (`host.keep-picture`), each
-    /// answered by its id with `answer_keep`.
-    pub fn take_thumbnail_keeps(&self) -> Vec<crate::ThumbnailKeep> {
+    /// The pictures the root asked to keep (`host.keep-picture`) that were read back since the last
+    /// call, each with its pixels, or none if they could not be, answered by its id with `answer_keep`.
+    pub fn take_thumbnail_keeps(&self) -> Vec<(crate::ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
         self.shared.core.borrow_mut().take_thumbnail_keeps()
     }
 
@@ -677,13 +643,7 @@ impl Root {
         self.shared.core.borrow_mut().take_withdrawn_pictures()
     }
 
-    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
-    /// answered by its id with `answer_picture_offer`.
-    pub fn take_picture_offers(&self) -> Vec<crate::PictureOffer> {
-        self.shared.core.borrow_mut().take_picture_offers()
-    }
-
-    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
+    /// Answers the root's `host.offer-png` of `id` with the picture's size, or none.
     pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_host_types::PictureSize>) {
         if self
             .shared

@@ -560,9 +560,9 @@ impl Root {
         self.core.take_png_offers()
     }
 
-    /// The pictures the root asked to keep since the last call (`host.keep-picture`), each
-    /// answered by its id with `answer_keep`.
-    pub fn take_thumbnail_keeps(&mut self) -> Vec<crate::ThumbnailKeep> {
+    /// The pictures the root asked to keep (`host.keep-picture`) that were read back since the last
+    /// call, each with its pixels, or none if they could not be, answered by its id with `answer_keep`.
+    pub fn take_thumbnail_keeps(&mut self) -> Vec<(crate::ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
         self.core.take_thumbnail_keeps()
     }
 
@@ -580,13 +580,7 @@ impl Root {
         self.core.take_withdrawn_pictures()
     }
 
-    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
-    /// answered by its id with `answer_picture_offer`.
-    pub fn take_picture_offers(&mut self) -> Vec<crate::PictureOffer> {
-        self.core.take_picture_offers()
-    }
-
-    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
+    /// Answers the root's `host.offer-png` of `id` with the picture's size, or none.
     pub fn answer_picture_offer(
         &mut self,
         id: u64,
@@ -908,43 +902,12 @@ impl Root {
         self.core.sandbox.surface(instance, surface)
     }
 
-    /// Offers the instance the root spawned with the op `to` a copy of what the surface `surface`
-    /// of its instance `from` shows now, as the image `image` (be-wasm-sandbox-host's
-    /// `Sandbox::offer_surface`): the picture of a preview the host tells its placer of. Answers
-    /// its size in pixels, or None when there was nothing to copy.
-    pub fn offer_surface(&self, from: u64, surface: u32, to: u64, image: u64) -> Option<[u32; 2]> {
-        self.core.sandbox.offer_surface(from, surface, to, image)
-    }
-
-    /// Whether pictures pass between instances here, so a preview may be drawn from a kept
-    /// thumbnail: always natively.
-    pub fn passes_pictures(&self) -> bool {
-        true
-    }
-
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`
     /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`): a block's kept thumbnail.
     pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
         self.core
             .sandbox
             .offer_pixels(to, image, rgba, width, height)
-    }
-
-    /// What the surface `surface` of the instance with the op `from` shows, read back as RGBA
-    /// (`Sandbox::read_surface`): a picture to keep as a thumbnail.
-    pub fn read_surface(
-        &self,
-        from: u64,
-        surface: u32,
-        width: u32,
-        height: u32,
-    ) -> Option<(Vec<u8>, u32, u32)> {
-        self.core.sandbox.read_surface(from, surface, width, height)
-    }
-
-    /// Withdraws the image `image` offered to the instance with the op `to`.
-    pub fn withdraw(&self, to: u64, image: u64) {
-        self.core.sandbox.withdraw(to, image);
     }
 
     /// Keeps what each surface an app the root spawned let go of showed while `keeps` holds it

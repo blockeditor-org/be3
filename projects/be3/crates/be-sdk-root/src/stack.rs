@@ -815,10 +815,6 @@ impl Stack {
     ) -> Answer<ThumbnailAnswer> {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
         Box::pin(async move {
-            // Where no picture passes between instances (the web), every preview is drawn live.
-            if !crate::children::passes_pictures() {
-                return Ok(ThumbnailAnswer::Live);
-            }
             let kept = match read.await? {
                 be_wasm_stack_api::ThumbnailRead::Live => return Ok(ThumbnailAnswer::Live),
                 be_wasm_stack_api::ThumbnailRead::None(source) => {
@@ -1005,7 +1001,7 @@ pub struct KeptThumbnail {
 /// How a block placed as a preview is shown (`Stack::thumbnail`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ThumbnailAnswer {
-    /// It is open on this device, or no picture passes between instances, so its preview is
+    /// It is open on this device, or the host draws nothing, so its preview is
     /// drawn live by its editor.
     Live,
     /// It has no thumbnail this account may read: the content its head holds now (a thumbnail's
