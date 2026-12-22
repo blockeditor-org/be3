@@ -176,11 +176,11 @@ does: what it says of its views goes to the docks and to the status of a child
 whose frame it draws (`shown-child.frame`), an ask for its details goes to the
 docks or its placer, a command it runs of what it placed
 (`shell-message.run-action`, of a child or of a docked child's tab) runs in the
-editor whose menu names it, and `leave-frame` gives the frame back. A block an
-editor drags (`drag-block`) is carried by the router of the window its press is
-in (be-lib-input-router's `start_drag`) over the views under the pointer that
-take a drag, each told by the root (`surface-event.drag`) with the id it knows
-the block by, which differs within a checkout (`stack.known-as`),
+editor whose menu names it, and `leave-frame` gives the frame back. What an
+editor drags out of itself (`shell-message.drag`) is carried by the router of the
+window its press is in (be-lib-input-router's `start_drag`) over the views under
+the pointer that take a drag, each told by the root (`surface-event.drag`) with the
+ids it knows the blocks dragged by, which differ within a checkout (`stack.known-as`),
 dropped on release and put down by Escape.
 
 A picker, a rename form or an Export dialog an editor places is a dialog the

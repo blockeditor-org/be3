@@ -486,6 +486,11 @@ pub(crate) fn direct_editor_entity_size(intrinsic: Vec2, scale: f32) -> CanvasPo
     CanvasPoint::new(width.max(MIN_SIZE), height.max(MIN_SIZE))
 }
 
+/// The size of a card for a block just added, before it is fitted to what the block shows.
+pub(crate) fn new_card_size() -> CanvasPoint {
+    direct_editor_entity_size(Vec2::new(180.0, 100.0), 1.0)
+}
+
 pub(crate) fn direct_editor_to_preview(
     entity: &CanvasEntity,
     block_id: uuid::Uuid,

@@ -3,8 +3,8 @@ use crate::{HostTest, Options, Player, server};
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
 mod a_block_added_from_the_files_is_named_in_its_row;
 mod a_block_added_to_my_files_from_a_slow_server_stays_in_it;
-mod a_block_dragged_from_the_files_onto_a_canvas_lands_on_it;
 mod a_block_dragged_onto_a_folder_in_the_files_moves_into_it;
+mod a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
 mod a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside;
 mod a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones;
@@ -330,6 +330,13 @@ fn start_adding_folder_to_my_files(host: &mut HostTest) {
     host.wait("TextInput \"Name\" value=\"Folder\" focused");
 }
 
+/// Moves the clock past what was dragged gliding to where it lands.
+fn glide(host: &mut HostTest) {
+    host.run(&["pause", "200"]);
+    host.run(&["settle"]);
+    assert_eq!(host.count("#root.carried"), 0, "nothing is carried");
+}
+
 /// Drags the files' row `from` onto the row `to`, in steps, as a person drags a block onto a
 /// folder to move it there.
 fn drag_row(host: &mut HostTest, from: &str, to: &str) {
@@ -343,6 +350,26 @@ fn drag_row(host: &mut HostTest, from: &str, to: &str) {
         host.run(&["move", &format!("{x},{y}")]);
     }
     host.run(&["up"]);
+    glide(host);
+}
+
+/// Holds the files' row `from`, dragged over the canvas `across` of its width, which shows the card
+/// dropping it there would add.
+fn carry_over_canvas(host: &mut HostTest, from: &str, across: f32) {
+    let canvas = host.place("#infinite-canvas.canvas");
+    let row = host.place(from);
+    let start = (row.0 + row.2 / 2.0, row.1 + row.3 / 2.0);
+    let to = (canvas.0 + canvas.2 * across, canvas.1 + canvas.3 / 2.0);
+    host.run(&["down", &format!("{},{}", start.0, start.1)]);
+    host.run(&["move", &format!("{},{}", start.0 + 12.0, start.1)]);
+    for step in 1..=4 {
+        let share = step as f32 / 4.0;
+        let x = start.0 + (to.0 - start.0) * share;
+        let y = start.1 + (to.1 - start.1) * share;
+        host.run(&["move", &format!("{x},{y}")]);
+    }
+    host.wait("#infinite-canvas.arriving");
+    host.wait("#root.carried");
 }
 
 /// A PNG of one red pixel.

@@ -2915,17 +2915,24 @@ pub mod shell_types {
     }
 
     /// Something dragged over the editor, where, and whether it was dropped
-    /// there. What is dragged is a clip like a paste's, richest first:
-    /// `be3/blocks` for blocks from the host, `be3/files` for files from
-    /// outside it, whose data comes only with the drop.
+    /// there. What is dragged is a clip like a paste's, richest first: what the
+    /// editor it comes from gave (`drag-start.items`), or `be3/files` for files
+    /// from outside the host, whose data comes only with the drop.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct DragOver {
         pub view: crate::ViewId,
         pub pos: be_lib_geometry::Pos2,
         pub items: Vec<ClipItem>,
+        /// What the drop does, as the keys held pick. The editor that takes it
+        /// does all of it: it asks the host to move a block out of where it is,
+        /// and the editor it comes from removes nothing, so a move lands whole
+        /// even when that editor is gone.
         pub action: DropAction,
         pub dropped: bool,
+        /// Whether the editor started the drag itself, which needs no clip to
+        /// know what it is: `items` is empty. It answers the drop all the same.
+        pub own: bool,
     }
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
@@ -3150,24 +3157,33 @@ pub mod shell_types {
         pub tab: crate::DockTabPath,
     }
 
-    /// The editor starts dragging a block out of itself.
+    /// Which pointer a drag begins with.
     #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
+        Clone, Copy, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
     )]
+    #[schema(unfrozen, closed)]
+    pub enum DragPointer {
+        Mouse,
+        Pen,
+        Touch(crate::TouchId),
+    }
+
+    /// The editor starts dragging something out of itself: from here its host
+    /// carries it, over any editor, until `pointer` lifts. The press ends
+    /// cancelled in the editor, which hears the drag over its own views
+    /// (`drag-over.own`) and how it ended (`surface-event.drag-ended`).
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct DragStart {
-        pub block_id: BlockId,
-        pub block_type: BlockTypeId,
+        /// The view `pointer` pressed.
+        pub view: crate::ViewId,
+        pub pointer: DragPointer,
+        /// What another editor hears is dragged, as a clip, richest first.
+        pub items: Vec<ClipItem>,
+        /// What the host names it as while it carries it.
+        pub label: String,
+        /// Where it is in the view, which it goes back to when nothing takes it.
+        pub rect: be_lib_geometry::Rect,
     }
 
     /// The editor stopped drawing a view, closed or failed.
@@ -3214,7 +3230,14 @@ pub mod shell_types {
         Copy(CopiedItems),
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
-        DragBlock(DragStart),
+        /// The editor began to drag something out of itself, held by a pointer
+        /// pressing one of its views, or takes it back: what it dragged is gone.
+        /// The host answers each it began with `surface-event.drag-ended`.
+        Drag(Option<DragStart>),
+        /// Where the editor put what was just dropped on it (`drag-over.dropped`),
+        /// in the view it was dropped on; none when it did not take it. Every
+        /// drop is answered.
+        Dropped(Option<be_lib_geometry::Rect>),
         /// The editor asks to leave the frame it is shown in.
         LeaveFrame,
         ViewStopped(ViewEnd),
@@ -3278,9 +3301,12 @@ pub mod shell_types {
         ChildDetails(crate::ChildId),
         /// The user focused a child the editor placed.
         ChildFocused(crate::ChildId),
-        /// A block or files are dragged over the editor, or dropped on it; none
-        /// when what was dragged over it left without being dropped.
+        /// Something is dragged over the editor, or dropped on it; none when what
+        /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
+        /// What the editor dragged out of itself (`shell-message.drag`) is carried
+        /// no more, whether or not an editor took it.
+        DragEnded,
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.

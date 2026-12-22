@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::root::MapRoot;
 
+mod a_block_dragged_over_the_map_shows_its_marker_and_becomes_a_point_there;
 mod a_map_on_a_phone_on_its_side_shows_its_inspector_beside_it;
 mod a_map_on_a_phone_shows_its_inspector_below_it;
 mod a_new_map_shows_the_whole_world;

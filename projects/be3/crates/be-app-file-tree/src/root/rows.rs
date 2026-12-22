@@ -14,22 +14,24 @@ use be_sdk_beui::be_block::{HomeContent, SettingsContent, my_files};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
 use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
+use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
     ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::Thumbhash;
+use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
-    AccessLevel, AccountRole, BlockInfo, BlockList, BlockParent, BlockQuery, BlockSize, BlockSizes,
-    Blocks, ChildOperations, Editor, Press, RoleWatch, label_glyph,
+    AccessLevel, AccountRole, Arrival, BlockInfo, BlockList, BlockParent, BlockQuery, BlockSize,
+    BlockSizes, Blocks, ChildOperations, Editor, Press, RoleWatch, label_glyph,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Sort};
+use super::ui::Carried;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
 #[schema(unfrozen, closed)]
@@ -579,9 +581,12 @@ impl Tree {
         let folded = create_signal(Folded::default());
         let entered = create_signal(None::<RowKey>);
         let under_pointer = create_signal(false);
-        let drag = editor.drag();
         // Whether a row could be under a pointer, which it must not move from.
-        let pointed = create_memo(move || under_pointer.get() || drag.with(Option::is_some));
+        let pointed = create_memo(move || {
+            under_pointer.get()
+                || !carrying::<Carried>().is_empty()
+                || !carrying::<Arrival>().is_empty()
+        });
         editor.view_state::<Opened>().keep(
             move |opened| {
                 if let Some(opened) = opened {

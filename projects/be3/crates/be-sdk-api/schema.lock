@@ -853,10 +853,21 @@ struct DragOver
   3 items
   4 action
   5 dropped
+  6 own
+
+enum DragPointer
+  1 Mouse
+  2 Pen
+  3 Touch
 
 struct DragStart
-  1 block_id
-  2 block_type
+  1 retired block_id
+  2 retired block_type
+  3 view
+  4 pointer
+  5 items
+  6 label
+  7 rect
 
 enum DropAction
   1 Move
@@ -2199,7 +2210,7 @@ enum ShellMessage
   3 retired ChildMenuPick
   4 Copy
   5 Paste
-  6 DragBlock
+  6 retired DragBlock
   7 retired DragAccepted
   8 retired IntrinsicSize
   9 LeaveFrame
