@@ -52,15 +52,16 @@ pub fn run() -> ExitCode {
         "install-buck2" => buck2::install_command(rest),
         _ => Err(USAGE.to_owned()),
     };
-    match result {
-        Ok(code) => code,
-        Err(message) => {
-            if !message.is_empty() {
-                eprintln!("{message}");
-            }
-            ExitCode::FAILURE
+    let code = result.unwrap_or_else(|message| {
+        if !message.is_empty() {
+            eprintln!("{message}");
         }
+        ExitCode::FAILURE
+    });
+    if matches!(command.as_str(), "buck" | "test") && code != ExitCode::SUCCESS {
+        lock::explain_failure();
     }
+    code
 }
 
 pub fn repository() -> &'static Path {
