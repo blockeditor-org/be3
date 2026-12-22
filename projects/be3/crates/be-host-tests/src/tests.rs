@@ -428,8 +428,8 @@ fn open_beui_demo(host: &mut HostTest) {
 }
 
 const MORE: &str = "#dock.editors.menu";
-const KEEP_HOSTING: &str = "#dock.editors.menu.editor.keep-hosting";
-const DETAILS: &str = "#dock.editors.menu.editor.details";
+const KEEP_HOSTING: &str = "#dock.editors.menu.child.editor.keep-hosting";
+const DETAILS: &str = "#dock.editors.menu.child.editor.details";
 
 /// Waits until the open counter's More menu offers Keep hosting (`hosting`), which it does only
 /// while this device hosts the counter, or until it shows the menu without it.

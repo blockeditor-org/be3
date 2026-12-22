@@ -1,4 +1,3 @@
-use be_sdk_api::MenuCheck;
 use be_sdk_beui::beui::styled::Root;
 use beui::Vec2;
 use beui::icons::ICON_WAND_SPARKLES;
@@ -86,14 +85,11 @@ fn the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked() 
         "the editor's own item runs"
     );
 
-    assert_eq!(
-        test.menu_entry("tidy.neat").check,
-        MenuCheck::Checkbox(false)
-    );
+    assert_eq!(test.menu_entry("tidy.neat").checked, Some(false));
     test.pick_menu("tidy.neat");
     assert_eq!(
-        test.menu_entry("tidy.neat").check,
-        MenuCheck::Checkbox(true),
+        test.menu_entry("tidy.neat").checked,
+        Some(true),
         "a command in a submenu runs, and its tick reaches the host"
     );
 

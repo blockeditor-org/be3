@@ -504,7 +504,7 @@ fn joined_dock() -> be_sdk_api::DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
-            menu: Vec::new(),
+            view: Default::default(),
         }],
         dialogs: Vec::new(),
         bars: Vec::new(),
