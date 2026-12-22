@@ -426,8 +426,8 @@ impl Session {
     }
 
     /// Whether no display shows the program: the screens are off, none is plugged in, or another
-    /// terminal has them. It runs on, once a second, so that the session can lock, and what it last drew is drawn before a
-    /// display shows it again.
+    /// terminal has them. It runs on, once a second, so that the session can lock, and what it
+    /// last drew is drawn before a display shows it again.
     fn unseen(&self) -> bool {
         self.blanked || !self.active || self.outputs.borrow().desktops().next().is_none()
     }

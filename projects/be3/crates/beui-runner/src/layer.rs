@@ -93,11 +93,12 @@ pub trait Layer {
         None
     }
 
-    fn wants_capture(&self) -> bool {
+    /// Whether it wants what `window`, one the platform shows, was last drawn (`captured`).
+    fn wants_capture(&self, _window: WindowId) -> bool {
         false
     }
 
-    fn captured(&mut self, _capture: Option<Capture>) {}
+    fn captured(&mut self, _window: WindowId, _capture: Option<Capture>) {}
 
     /// Asks, once, that the renderer lose its device as a lost device is (a driver's
     /// `lose-gpu`), before the frame recovers from what is lost; `device_lost` says whether it
@@ -441,12 +442,12 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         self.borrow().keyboard_attached()
     }
 
-    fn wants_capture(&self) -> bool {
-        self.borrow().wants_capture()
+    fn wants_capture(&self, window: WindowId) -> bool {
+        self.borrow().wants_capture(window)
     }
 
-    fn captured(&mut self, capture: Option<Capture>) {
-        self.borrow_mut().captured(capture);
+    fn captured(&mut self, window: WindowId, capture: Option<Capture>) {
+        self.borrow_mut().captured(window, capture);
     }
 
     fn take_device_loss(&mut self) -> bool {
