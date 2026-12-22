@@ -135,20 +135,16 @@ impl DrawsCanvases for Drawer<'_> {
 }
 
 /// What the block stack's instance the root spawns starts with (`host.stack-start`), as natively
-/// (`RootShell::stack_start`): the apps the page staged, the build, the time zone and the dev
-/// workspace (`?dev-workspace`).
-async fn stack_start(
+/// (`RootShell::stack_start`): the device, the time zone and the dev workspace (`?dev-workspace`).
+fn stack_start(
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 ) -> be_wasm_root_api::StackStart {
-    let (build, apps) = be_host_staged::staged_for_instance().await;
     let class = crate::device_class();
     be_wasm_root_api::StackStart {
         dev_workspace,
         device: class,
         desktop: false,
-        device_name: be_host_staged::device_class::device_name(class).to_owned(),
-        apps,
-        build,
+        device_name: crate::device_name(class).to_owned(),
         utc_offset: be_host_base::platform::utc_offset(),
     }
 }
@@ -222,38 +218,27 @@ impl Surfaces {
         (document, surfaces)
     }
 
-    /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
-    /// apps it spawns are found (`start::staged_app`), waking the host once it has. It
-    /// may grant the instances it spawns what it may natively: the network, timers, the sandbox
-    /// for the staged apps' type modules and each app's workers, and a directory of its own each under `granted`
-    /// in the origin private file system, apart from be-host's own files.
+    /// Starts loading the root whose module is `root` among the page's files, waking the host once
+    /// it has. It holds what it does natively (`start::root_holds`), its instances' directories
+    /// under `granted` in the origin private file system, apart from be-host's own files.
     pub(super) fn load(
         &mut self,
-        app: &str,
+        root: String,
         granted: std::path::PathBuf,
         dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
         waker: be_lib_window_system::app::Waker,
-    ) -> Result<(), String> {
-        let manifest = super::start::root_manifest(app)?;
-        let url = manifest.entry_point.clone();
+    ) {
         let loaded = Rc::clone(&self.loaded);
         let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
-            let stack_start = stack_start(dev_workspace).await;
-            let root = Root::load(&url, Box::new(super::start::staged_app))
+            let root = Root::load(&root, super::start::root_holds(granted))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
                 .map(|root| {
                     root.with_fonts(super::start::root_fonts())
                         .with_paste_shortcut(true)
-                        .with_capabilities(be_wasm_root_host::Capabilities {
-                            net: true,
-                            files: Some(granted),
-                            type_modules: super::start::staged_type_modules(),
-                            workers: super::start::staged_workers(),
-                        })
-                        .with_stack_start(stack_start)
+                        .with_stack_start(stack_start(dev_workspace))
                 });
             if let Ok(root) = &root {
                 let waker = waker.clone();
@@ -265,7 +250,6 @@ impl Surfaces {
             *loaded.borrow_mut() = Some(root);
             waker.wake();
         });
-        Ok(())
     }
 
     /// The root once it loaded, or why it did not, the first time it is asked after.

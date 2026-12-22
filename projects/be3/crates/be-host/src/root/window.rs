@@ -982,6 +982,9 @@ fn around(rect: beui::Rect) -> beui::native::Region {
     rect.expand(1.0).into()
 }
 
+/// Why nothing the root and its apps would draw on has a device.
+const NO_RENDERER: &str = "the window has no GPU renderer";
+
 /// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
 /// found as be-host finds every app's, draw on, waking the host whenever it has something to
 /// step for. A window with no GPU renderer (`BEUI_RENDERER=none`) has no device to give: the root
@@ -992,34 +995,35 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// answers with, which `connect` connects once the window's setup has it, and until then they
 /// load, link and wait for it once they reach the gpu.
 ///
-/// The root started is the host's `root`th (`RootShell::roots_started`), which names the
-/// instances it spawns to the grants it is given. It may grant them the network, timers on the
-/// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
-/// such as the block stack's instance's own (projects/be3/plans/host_as_platform_adapter.md, The block stack),
-/// which the root spawns to start as `stack_start` says, if given, and starts the apps
-/// `warm_apps` ahead of their first use. Under `sim` the network is
-/// the test's and the root runs in its rounds (`Root::paced`).
+/// It holds the network, timers on the frame clock, sound, and directories under `granted`, one per
+/// name, such as the block stack's instance's own (projects/be3/plans/host_as_platform_adapter.md, The block stack),
+/// which it spawns to start as `stack_start` says, if given, and starts the apps `warm_apps`
+/// ahead of their first use. Under `sim` the network is the test's and the root runs in its
+/// rounds (`Root::paced`).
 pub(super) fn start(
-    app: &str,
-    root: u64,
+    root: &str,
     granted: std::path::PathBuf,
     stack_start: Option<be_wasm_root_api::StackStart>,
-    warm_apps: Vec<be_wasm_root_api::WarmApp>,
+    warm_apps: Vec<String>,
     sim: Option<&super::Sim>,
     background: bool,
-) -> Result<(Root, Option<be_wasm_host::Display>), String> {
+) -> Result<(Root, be_wasm_host::Display), String> {
     // A window with a GPU renderer has a device, as one under `sim` does (`connect`); the
     // renderer is chosen before the window opens (`BEUI_RENDERER`).
     let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
-    let display = (renders || sim.is_some()).then(be_wasm_host::Display::pending);
+    let display = match renders || sim.is_some() {
+        true => be_wasm_host::Display::pending(),
+        false => be_wasm_host::Display::none(NO_RENDERER.to_owned()),
+    };
     let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
     let mut started = super::start::start_root(
-        app,
+        root,
         super::start::RootStart {
             display: display.clone(),
             granted,
             net: Arc::new(net),
-            platform: Some(platform(root)),
+            // The root decides which instance is granted which, and the host serves it.
+            platform: Arc::new(be_host_grants::platform_grant::platform()),
             stack_start,
             warm_apps,
         },
@@ -1039,32 +1043,20 @@ pub(super) fn start(
 /// wakes to the window's.
 pub(super) fn connect(
     root: &mut Root,
-    display: Option<&be_wasm_host::Display>,
+    display: &be_wasm_host::Display,
     setup: &be_lib_window_system::app::Setup,
     simulated: bool,
 ) {
-    if let Some(display) = display {
-        match setup.get::<beui_renderer_wgpu::present::GpuSetup>() {
-            Some(gpu) => display.connect(gpu.device.clone(), gpu.queue.clone()),
-            None if simulated => {
-                let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-                display.connect(device, queue);
-            }
-            None => display.fail("the window has no GPU renderer".to_owned()),
+    match setup.get::<beui_renderer_wgpu::present::GpuSetup>() {
+        Some(gpu) => display.connect(gpu.device.clone(), gpu.queue.clone()),
+        None if simulated => {
+            let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+            display.connect(device, queue);
         }
+        None => display.fail(NO_RENDERER.to_owned()),
     }
     let waker = setup.waker.clone();
     root.on_wake(move || waker.wake());
-}
-
-/// The platform's published interfaces, which the root grants an app whose manifest names their
-/// extension as it spawns it, served as granted: the root decides, and the host serves
-/// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). Each instance by
-/// the host's `root`th root, whose handles start afresh, and its handle there.
-fn platform(root: u64) -> be_wasm_root_host::Platform {
-    Arc::new(move |extension: &str, instance: u64, shell: bool| {
-        be_host_grants::platform_grant::grant(extension, root, instance, shell)
-    })
 }
 
 /// What a layer of the root's frame shows: what the root or an app presented, or a program

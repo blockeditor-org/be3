@@ -8,8 +8,8 @@ pub(crate) struct Arguments {
     pub(crate) desktop: bool,
     pub(crate) drm: bool,
     pub(crate) login_session: Option<LoginSessionSetup>,
-    /// The staged app whose entry point runs as the root guest (projects/be3/crates/be-host/src/root.rs):
-    /// be-root (`BE_ROOT`) unless `--root=APP` names another.
+    /// The module that runs as the root guest (projects/be3/crates/be-host/src/root.rs), by its path among
+    /// the files shipped with the host: be-root (`BE_ROOT`) unless `--root=MODULE` names another.
     pub(crate) root: String,
 }
 
@@ -82,11 +82,11 @@ pub(crate) fn parse(
             }
             "--desktop" => parsed.desktop = true,
             other if other.starts_with(ROOT) => {
-                let app = &other[ROOT.len()..];
-                if app.is_empty() {
-                    return Err(format!("{ROOT}APP needs the id of a staged app"));
+                let module = &other[ROOT.len()..];
+                if module.is_empty() {
+                    return Err(format!("{ROOT}MODULE needs a module shipped with be-host"));
                 }
-                parsed.root = app.to_owned();
+                parsed.root = module.to_owned();
             }
             _ => return Err(format!("unknown argument {argument}")),
         }

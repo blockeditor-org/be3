@@ -5,23 +5,23 @@ use super::*;
 /// instance lets the module go, the module goes and the instance settles.
 #[test]
 fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes() {
-    let mut pump = Pump::granting(Capabilities {
-        type_modules: echo_types(),
-        ..Capabilities::default()
-    });
+    let mut pump = Pump::new();
     let (instance, hanging) = pump.run(async {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
-                grants: vec![api::Grant::Sandbox(api::SandboxGrant::TypeModules)],
+                grants: vec![api::Grant::Sandbox(api::SandboxGrant {
+                    modules: vec![api::NamedModule {
+                        name: "types".to_owned(),
+                        module: Module::Named(checks::PURE.to_owned()),
+                    }],
+                    instances: 1,
+                    memory: 16 << 20,
+                })],
                 ..app_config()
             },
         );
-        let reports = reports(
-            &instance,
-            &[&format!("hang {}", be_wasm_guest_echo::APP_ID)],
-        )
-        .await;
+        let reports = reports(&instance, &["hang types"]).await;
         (instance, reports)
     });
     assert_eq!(hanging, ["hanging"]);

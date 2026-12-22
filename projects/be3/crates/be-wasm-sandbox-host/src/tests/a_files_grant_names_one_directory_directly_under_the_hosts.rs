@@ -3,17 +3,16 @@ use super::*;
 #[test]
 fn a_files_grant_names_one_directory_directly_under_the_hosts() {
     let root = files_root("names");
-    let mut pump = Pump::granting(Capabilities {
-        net: None,
+    let mut pump = Pump::holding(Holds {
         files: Some(root.join("granted")),
-        ..Capabilities::default()
+        ..holds()
     });
     let names = ["..", ".", "a/b", "", "/data", "C:", "a\\b"];
     let started = pump.run(async move {
         let mut started = Vec::new();
         for name in names {
             let instance = guest::sandbox::Instance::new(
-                capabilities_app(),
+                capabilities(),
                 Config {
                     grants: vec![api::Grant::Files(name.to_owned())],
                     ..app_config()

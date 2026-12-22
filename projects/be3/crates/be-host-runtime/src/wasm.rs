@@ -1,10 +1,8 @@
 use std::sync::{Arc, atomic::AtomicBool};
 
-use be_host_staged::discovery;
-
 use be_sdk_manifest::AppManifest;
 use be_wasm_guest_host::thread::Threaded;
-use be_wasm_host::{Host, PresentedTexture, Presenting, sandbox::Staged};
+use be_wasm_host::{Host, PresentedTexture, Presenting};
 
 use super::{surface::SurfaceFrame, wire::Wire};
 
@@ -36,26 +34,19 @@ pub(super) fn wire(app: &AppManifest) -> Wire {
     Wire::granting(app.extensions.clone()).offering(super::published::offered)
 }
 
-/// A staged module, which tells be-wasm-host what the staged apps that run import before its first
-/// read (`discovery::staged_module`). A headless runtime runs only host components, so it reads
-/// only the apps that have one: `be` stages the others' manifests alone, and a deployed `be` would
-/// download each module it read.
-fn staged(module: String) -> Staged {
-    discovery::staged_module(module, |manifest| {
-        !super::runtime::headless() || !manifest.hosts.is_empty()
-    })
-}
-
 fn start(
     app: &AppManifest,
     module: &str,
     host: Host,
 ) -> Result<(Channel, Arc<AtomicBool>), String> {
-    let staged = staged(module.to_owned());
+    let module = module.to_owned();
     let waiting = Arc::<AtomicBool>::default();
     let channel = host.spawn(
         format!("app {}", app.identity.id),
-        move |host| staged.load(host).map(Presenting),
+        move |host| {
+            host.load_from(&module, be_host_shipped::open)
+                .map(Presenting)
+        },
         Arc::new(be_host_base::host::wake),
         Arc::clone(&waiting),
     )?;

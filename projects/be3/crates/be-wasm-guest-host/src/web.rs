@@ -10,21 +10,22 @@ use std::{
 use wasm_bindgen::{JsCast, prelude::*};
 
 mod audio;
+pub use audio::Sound;
 
 use crate::{Channel, Event, Presented, Produced, Received, StepTime, Wake};
 
 const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
 
-/// What a staged app's worker answers at its end beside its frames (`be3:capabilities`), with
+/// What a worker answers at its instance's end beside its frames (`be3:capabilities`), with
 /// the capabilities shim that `guest.js` loads for it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Grants {
     /// The browser's WebSockets and `fetch`, from its worker.
     pub net: bool,
     /// Sleeping on the clock WASI reads to it as its monotonic one.
     pub timers: bool,
-    /// Sound, played by the page over Web Audio (`audio`).
-    pub audio: bool,
+    /// Sound, played by the page over Web Audio (`audio`), and how this side reaches it.
+    pub audio: Option<Sound>,
     /// Where the page holds that clock as it starts, in milliseconds, while its frame clock is
     /// stopped: the worker then reads it there until told otherwise (a `clock` message).
     pub held_clock: Option<f64>,
@@ -35,6 +36,29 @@ pub struct Grants {
     /// The sandbox, as be-wasm-sandbox-host hands it on (its `web::granted_sandbox`), which the
     /// shim serves with the rest.
     pub sandbox: Option<JsValue>,
+}
+
+/// The module a worker runs.
+pub enum Code<'a> {
+    /// The one at this URL, which the worker fetches and compiles, so the browser keeps its
+    /// compiled code beside what it fetched.
+    Url(&'a str),
+    /// One compiled already (be-wasm-sandbox-host's `compile`), and the memory the worker makes it
+    /// if it imports one: its pages, initial and maximum.
+    Compiled {
+        module: &'a js_sys::WebAssembly::Module,
+        memory: Option<(u64, u64)>,
+    },
+}
+
+/// How a worker runs its module.
+pub enum Runs<'a> {
+    /// As a pure guest (projects/be3/guides/app_libraries.md, Pure guests), which the worker
+    /// instantiates as it is, its randomness drawn from this seed.
+    Pure([u8; 32]),
+    /// Linked by the script at the URL `extension`, such as be-host's `app.js`, with its
+    /// capability calls answered as `grants` says.
+    Linked { extension: &'a str, grants: Grants },
 }
 
 pub trait Pictures: Presented + Sized + 'static {
@@ -73,45 +97,65 @@ pub struct WebGuest<P> {
 }
 
 impl<P: Pictures> WebGuest<P> {
-    /// Starts the app at `url` in a worker of its own, instantiated by the script `extension`,
-    /// such as be-host's `./app.js`; both are resolved against the page, wherever the app lies.
+    /// Starts `code` in a worker of its own, its memory holding at most `memory_limit` bytes.
     pub fn start(
-        url: &str,
-        extension: &str,
-        grants: Option<Grants>,
+        code: Code<'_>,
+        runs: Runs<'_>,
+        memory_limit: usize,
         wake: Wake,
         waiting: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let message = message("start");
-        set(&message, "url", &absolute(url).into());
-        set(&message, "extension", &absolute(extension).into());
+        set(&message, "limit", &(memory_limit as f64).into());
+        match code {
+            Code::Url(url) => set(&message, "url", &absolute(url).into()),
+            Code::Compiled { module, memory } => {
+                set(&message, "module", module);
+                if let Some((initial, maximum)) = memory {
+                    let pages = js_sys::Object::new();
+                    set(&pages, "initial", &(initial as f64).into());
+                    set(&pages, "maximum", &(maximum as f64).into());
+                    set(&message, "memory", &pages);
+                }
+            }
+        }
         let mut files = None;
         let mut audio = None;
         let transfer = js_sys::Array::new();
-        if let Some(grants) = grants {
-            let granted = js_sys::Object::new();
-            set(&granted, "net", &grants.net.into());
-            set(&granted, "timers", &grants.timers.into());
-            if grants.audio {
-                let channel = web_sys::MessageChannel::new()
-                    .map_err(|_| "the guest's sound could not be connected".to_owned())?;
-                audio = Some(audio::Served::new(&channel.port1()));
-                set(&granted, "audio", &channel.port2());
-                transfer.push(&channel.port2());
+        match runs {
+            Runs::Pure(seed) => {
+                set(
+                    &message,
+                    "seed",
+                    &js_sys::Uint8Array::from(&seed[..]).into(),
+                );
             }
-            if let Some(held) = grants.held_clock {
-                set(&granted, "heldClock", &held.into());
+            Runs::Linked { extension, grants } => {
+                let extension = absolute(extension);
+                set(&message, "extension", &extension.as_str().into());
+                let granted = js_sys::Object::new();
+                set(&granted, "net", &grants.net.into());
+                set(&granted, "timers", &grants.timers.into());
+                if let Some(sound) = &grants.audio {
+                    let (served, port) = serve_sound(sound)?;
+                    audio = Some(served);
+                    set(&granted, "audio", &port);
+                    transfer.push(&port);
+                }
+                if let Some(held) = grants.held_clock {
+                    set(&granted, "heldClock", &held.into());
+                }
+                if let Some(sandbox) = &grants.sandbox {
+                    set(&granted, "sandbox", sandbox);
+                }
+                if let Some(directory) = &grants.files {
+                    let (joined, port) = Files::join(&extension, directory)?;
+                    set(&granted, "files", &port);
+                    transfer.push(&port);
+                    files = Some(joined);
+                }
+                set(&message, "grants", &granted.into());
             }
-            if let Some(sandbox) = &grants.sandbox {
-                set(&granted, "sandbox", sandbox);
-            }
-            if let Some(directory) = &grants.files {
-                let (joined, port) = Files::join(extension, directory)?;
-                set(&granted, "files", &port);
-                transfer.push(&port);
-                files = Some(joined);
-            }
-            set(&message, "grants", &granted.into());
         }
         // One that could not start leaves its files worker as it drops `files`.
         let mut started = Self::starting(&message, &transfer, Arc::clone(&wake), waiting)?;
@@ -129,53 +173,6 @@ impl<P: Pictures> WebGuest<P> {
         }
         started.audio = audio;
         Ok(started)
-    }
-
-    /// Starts the pure guest (projects/be3/guides/app_libraries.md, Pure guests) at `url`, such as a type
-    /// module, in a worker of its own, which instantiates it itself and draws its randomness from
-    /// `seed`.
-    pub fn start_pure(
-        url: &str,
-        seed: [u8; 32],
-        wake: Wake,
-        waiting: Arc<AtomicBool>,
-    ) -> Result<Self, String> {
-        let message = message("start");
-        set(&message, "url", &absolute(url).into());
-        set(
-            &message,
-            "seed",
-            &js_sys::Uint8Array::from(&seed[..]).into(),
-        );
-        Self::starting(&message, &js_sys::Array::new(), wake, waiting)
-    }
-
-    /// Starts a pure guest (projects/be3/guides/app_libraries.md, Pure guests) of `module`, which the page
-    /// compiled, in a worker of its own: the worker instantiates it as it is, answering only its
-    /// transport, its WASI with its randomness from `seed` and, if it imports one, a memory it
-    /// makes of `memory`'s pages, initial and maximum, so it needs no extension and fetches
-    /// nothing.
-    pub fn start_module(
-        module: &js_sys::WebAssembly::Module,
-        memory: Option<(u64, u64)>,
-        seed: [u8; 32],
-        wake: Wake,
-        waiting: Arc<AtomicBool>,
-    ) -> Result<Self, String> {
-        let message = message("start");
-        set(&message, "module", module);
-        set(
-            &message,
-            "seed",
-            &js_sys::Uint8Array::from(&seed[..]).into(),
-        );
-        if let Some((initial, maximum)) = memory {
-            let pages = js_sys::Object::new();
-            set(&pages, "initial", &(initial as f64).into());
-            set(&pages, "maximum", &(maximum as f64).into());
-            set(&message, "memory", &pages);
-        }
-        Self::starting(&message, &js_sys::Array::new(), wake, waiting)
     }
 
     fn starting(
@@ -202,15 +199,17 @@ impl<P: Pictures> WebGuest<P> {
     /// Gives the guest sound while it runs, or takes it back: the worker's end of a new channel
     /// to the page's Web Audio (`audio`) to hand it, or None as the page's end of the old one
     /// closes, with every stream it played.
-    pub fn regrant_audio(&mut self, given: bool) -> Result<Option<web_sys::MessagePort>, String> {
+    pub fn regrant_audio(
+        &mut self,
+        sound: Option<&Sound>,
+    ) -> Result<Option<web_sys::MessagePort>, String> {
         self.audio = None;
-        if !given {
+        let Some(sound) = sound else {
             return Ok(None);
-        }
-        let channel = web_sys::MessageChannel::new()
-            .map_err(|_| "the guest's sound could not be connected".to_owned())?;
-        self.audio = Some(audio::Served::new(&channel.port1()));
-        Ok(Some(channel.port2()))
+        };
+        let (served, port) = serve_sound(sound)?;
+        self.audio = Some(served);
+        Ok(Some(port))
     }
 
     pub fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> bool {
@@ -229,6 +228,14 @@ impl<P> Drop for WebGuest<P> {
         let _ = self.worker.post_message(&message("shutdown"));
         self.worker.terminate();
     }
+}
+
+/// What answers a worker's sound over `sound`, and the worker's end of its channel.
+fn serve_sound(sound: &Sound) -> Result<(audio::Served, web_sys::MessagePort), String> {
+    let channel = web_sys::MessageChannel::new()
+        .map_err(|_| "the guest's sound could not be connected".to_owned())?;
+    let served = audio::Served::new(sound, &channel.port1());
+    Ok((served, channel.port2()))
 }
 
 /// What a guest whose files worker failed hears, with why.
@@ -263,7 +270,7 @@ impl Files {
     /// `bindFiles`) through it, so this side needs to know nothing of its shape.
     fn join(extension: &str, directory: &str) -> Result<(Self, web_sys::MessagePort), String> {
         let refused = |_| "the guest's files worker could not be started".to_owned();
-        let url = web_sys::Url::new_with_base("./files.js", &absolute(extension))
+        let url = web_sys::Url::new_with_base("./files.js", extension)
             .map_err(|_| "the guest's files worker could not be addressed".to_owned())?
             .href();
         let key = (url, directory.to_owned());

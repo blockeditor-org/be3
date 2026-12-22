@@ -1529,18 +1529,18 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
         utc_offset,
     } = config;
     be_host_base::platform::set_utc_offset(utc_offset);
-    let tags = apps.iter().filter_map(|app| {
-        let tag = app.type_module_tag?;
-        let manifest = be_sdk_manifest::manifest_from_json(&app.manifest).ok()?;
-        Some((manifest.identity.id, tag))
-    });
-    crate::types::hand_tags(tags.collect::<Vec<_>>());
-    be_host_staged::discovery::adopt(be_host_staged::discovery::Read::new(
-        build,
+    if let Some(build) = build {
+        let _ = be_lib_build_id::install_metadata(&build);
+    }
+    be_host_staged::adopt(
         apps.into_iter()
-            .map(|app| (app.name, app.manifest))
+            .map(|app| be_sdk_manifest::staged::StagedApp {
+                id: app.id,
+                manifest: app.manifest,
+                type_module_tag: app.type_module_tag,
+            })
             .collect(),
-    ));
+    );
     crate::stop();
     dev_workspace
 }

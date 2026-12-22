@@ -107,6 +107,28 @@ pub fn library_file_name(identity: &str) -> String {
     format!("{LIBRARY_FILE_PREFIX}{identity}.wasm")
 }
 
+/// The file beside the libraries that lists every name the modules shipped with them import, one
+/// to a line (projects/be3/crates/be-tool-package's stage writes it): what the libraries keep among
+/// their function and global exports natively (be-wasm-host's `engine::trimmed`), so that every
+/// module shipped shares one compile of each. Without it a library keeps what each module that
+/// links it imports, and modules importing differently each compile it again.
+pub const LIBRARY_IMPORTS: &str = "library-imports.txt";
+
+/// The names the module `bytes` imports.
+pub fn imported_names(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let invalid =
+        |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
+    for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+        if let wasmparser::Payload::ImportSection(reader) = payload.map_err(invalid)? {
+            return reader
+                .into_imports()
+                .map(|import| import.map(|import| import.name.to_owned()).map_err(invalid))
+                .collect();
+        }
+    }
+    Ok(Vec::new())
+}
+
 pub fn check_library(bytes: &[u8], identity: &str) -> Result<(), String> {
     let digest = self::identity(bytes);
     if digest == identity {
@@ -332,32 +354,47 @@ impl Plan {
     }
 }
 
-/// The memory a pure guest's module defines, in pages, which `importing_memory` imports instead.
+/// The memory a module imports, in pages, once `importing_memory` made it import the one it
+/// defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DefinedMemory {
+pub struct ImportedMemory {
     pub initial: u64,
     pub maximum: Option<u64>,
 }
 
-/// A pure guest's module with the memory it defines imported instead, as `env.memory` of the same
+/// A module with the memory it defines imported instead, as `env.memory` of the same
 /// type, so that it compiles once and each instance of it is given a memory capped at its own
 /// limit (be-wasm-host's and be-wasm-sandbox-host's sandboxes). A module that defines no
-/// memory is unchanged. Answers the module and the memory it defined, in pages.
-pub fn importing_memory(bytes: &[u8]) -> Result<(Vec<u8>, Option<DefinedMemory>), String> {
+/// memory is unchanged. Answers the module and the memory it imports, if any.
+pub fn importing_memory(bytes: &[u8]) -> Result<(Vec<u8>, Option<ImportedMemory>), String> {
     use wasm_encoder::Encode;
     use wasmparser::{Parser, Payload};
     let invalid =
         |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
-    let mut defined = None;
+    let (mut defined, mut imported) = (None, None);
     for payload in Parser::new(0).parse_all(bytes) {
-        if let Payload::MemorySection(reader) = payload.map_err(invalid)? {
-            for memory in reader {
-                defined = Some(memory.map_err(invalid)?);
+        match payload.map_err(invalid)? {
+            Payload::MemorySection(reader) => {
+                for memory in reader {
+                    defined = Some(memory.map_err(invalid)?);
+                }
             }
+            Payload::ImportSection(reader) => {
+                for import in reader.into_imports() {
+                    if let wasmparser::TypeRef::Memory(memory) = import.map_err(invalid)?.ty {
+                        imported = Some(memory);
+                    }
+                }
+            }
+            _ => {}
         }
     }
+    let pages = |memory: wasmparser::MemoryType| ImportedMemory {
+        initial: memory.initial,
+        maximum: memory.maximum,
+    };
     let Some(memory) = defined else {
-        return Ok((bytes.to_vec(), None));
+        return Ok((bytes.to_vec(), imported.map(pages)));
     };
     let mut import = Vec::new();
     ENV.encode(&mut import);
@@ -419,11 +456,11 @@ pub fn importing_memory(bytes: &[u8]) -> Result<(Vec<u8>, Option<DefinedMemory>)
             data: &data,
         });
     }
-    let defined = DefinedMemory {
+    let imported = ImportedMemory {
         initial: memory.initial,
         maximum: memory.maximum,
     };
-    Ok((module.finish(), Some(defined)))
+    Ok((module.finish(), Some(imported)))
 }
 
 const IMPORT_SECTION: u8 = 2;

@@ -15,9 +15,6 @@ pub const CLOCK_READ: &[u8] = b"the clock reads after 2020";
 /// `RandomState`, whose keys a pure guest's host draws from its seed.
 pub const HASH: &[u8] = b"hash";
 
-/// The id the staged app build (:app) has in its manifest.
-pub const APP_ID: &str = "be3.echo";
-
 pub const PANIC_MESSAGE: &str = "the echo guest was asked to panic";
 
 const GROWTH: usize = 1 << 30;

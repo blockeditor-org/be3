@@ -21,7 +21,7 @@ use be_sdk_type_api::SessionTag;
 use be_wasm_guest_host::{Channel, Event, Produced, Received, StepTime, Wake};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Source as SandboxSource, TypeModule},
+    sandbox::{Config, Module},
 };
 use futures_util::future::{Either, FutureExt, Shared};
 
@@ -55,15 +55,14 @@ pub fn sandboxed(name: impl Into<String>, app: String, tag: Result<SessionTag, S
         start: Box::new(move |wake, _waiting: Arc<AtomicBool>| {
             let tag = tag.clone()?;
             let instance = Rc::new(Instance::new(
-                SandboxSource::TypeModule(TypeModule {
-                    app: app.clone(),
-                    seed: seed(),
-                }),
+                // The root hands the stack each app's type module by the app's id.
+                Module::Named(app.clone()),
                 Config {
                     name: name.clone(),
                     memory_limit: MEMORY_LIMIT,
                     grants: Vec::new(),
                     between_passes: false,
+                    pure: Some(seed()),
                 },
             ));
             let (stopping, stopped) = tokio::sync::oneshot::channel();

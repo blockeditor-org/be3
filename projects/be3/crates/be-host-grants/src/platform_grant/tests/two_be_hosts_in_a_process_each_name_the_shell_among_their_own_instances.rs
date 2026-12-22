@@ -9,15 +9,14 @@ fn opens_the_shell_s(ends: &mut Ends) -> bool {
     ends.completed().is_empty()
 }
 
-/// Two be-hosts in one process (`be_host_base::shell`), each on its own thread, whose roots count
-/// alike: each names the instance of the same root and handle its shell, and neither takes the
-/// other's away, as each be-host's instances are its own; taking one's back leaves the other's.
+/// Two be-hosts in one process (`be_host_base::shell`), each on its own thread, each with a shell
+/// among its own instances: taking one's back leaves the other's, and each says only whether its
+/// own holds one (`shell_held`).
 #[test]
 fn two_be_hosts_in_a_process_each_name_the_shell_among_their_own_instances() {
     if !cfg!(target_os = "linux") {
         return;
     }
-    let root = fresh_root();
     let named = Arc::new(Barrier::new(2));
     let checked = Arc::new(Barrier::new(2));
     let cleared = Arc::new(Barrier::new(2));
@@ -29,17 +28,18 @@ fn two_be_hosts_in_a_process_each_name_the_shell_among_their_own_instances() {
         );
         std::thread::spawn(move || {
             naming_the_shell();
-            let mut shell = Ends::granted_as("be3:desktop", root, 1);
-            grant_shell(root, 1, true);
+            let instance = fresh_instance();
+            let mut shell = Ends::granted_as("be3:desktop", instance);
+            grant_shell(instance, true);
             // Both named theirs before either looks.
             named.wait();
             let holds = opens_the_shell_s(&mut shell);
             checked.wait();
             if clears {
-                grant_shell(root, 1, false);
+                grant_shell(instance, false);
             }
             cleared.wait();
-            (holds, opens_the_shell_s(&mut shell))
+            (holds, opens_the_shell_s(&mut shell) && shell_held())
         })
     };
     let (clearing, keeping) = (host(true), host(false));
@@ -48,7 +48,7 @@ fn two_be_hosts_in_a_process_each_name_the_shell_among_their_own_instances() {
     assert_eq!(
         (clearing.0, keeping.0),
         (true, true),
-        "each holds the shell it named, though the other named the same root and handle"
+        "each holds the shell it named, though the other named one too"
     );
     assert_eq!(
         (clearing.1, keeping.1),

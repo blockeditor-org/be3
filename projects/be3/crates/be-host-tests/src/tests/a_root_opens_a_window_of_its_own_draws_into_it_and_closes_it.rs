@@ -4,7 +4,7 @@ use super::*;
 
 /// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
 /// as an app.
-const ROOT: &str = "be3.root-testing";
+const ROOT: &str = be_wasm_root_testing::ENTRY;
 
 /// Whether the host's window shows anything of the root's second window: a pixel of
 /// `SECOND_COLOR`, which nothing else draws.

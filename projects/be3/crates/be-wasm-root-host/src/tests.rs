@@ -1,10 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
 use be_lib_layers::{LayerId, LayerList, Surface};
-use be_wasm_host::{Host, Stored, library_file_name, sandbox::Staged};
+use be_wasm_host::{Stored, library_file_name};
 use be_wasm_root_testing::{
     CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
 };
+use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 
 use super::*;
 
@@ -38,36 +39,36 @@ const ECHO_ENTRY: &str = be_wasm_root_testing::CHILD_ENTRY;
 /// The app the root spawns once told to paint.
 const PAINTER_APP: &[u8] = include_bytes!(env!("PAINTER_APP_WASM"));
 
-/// Finds the staged modules: the echo app's entry point, with the base library staged as
-/// be-tool-package stages them (the library named by its identity), and the painter's, which
-/// links no library.
-fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
-    if (app_id, module)
-        == (
-            be_wasm_painter_testing::APP_ID,
-            be_wasm_painter_testing::ENTRY,
-        )
-    {
-        return Ok(Staged::new(
-            module.to_owned(),
-            Arc::new(|name| match name {
-                be_wasm_painter_testing::ENTRY => Ok(Stored::Bytes(PAINTER_APP.to_vec())),
-                _ => Err(format!("{name} is not staged")),
-            }),
-        ));
+/// Reads the files the tests' host ships: the echo app, the painter, and the base library, named by
+/// its identity, as be-tool-package stages them.
+fn shipped(path: &str) -> Result<Stored, String> {
+    let bytes = match path {
+        ECHO_ENTRY => ECHO_APP,
+        be_wasm_painter_testing::ENTRY => PAINTER_APP,
+        _ if path == library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY)) => BASE_LIBRARY,
+        _ => return Err(format!("no file is shipped as {path}")),
+    };
+    Ok(Stored::Bytes(bytes.to_vec()))
+}
+
+/// What the tests' host gives its root: the modules it ships, on `display`, with what else a root
+/// grants the apps and the block stack it spawns. A test's host has no sound output and offers
+/// no platform extension.
+fn holds(display: be_wasm_host::Display) -> Holds {
+    let host = Host {
+        shipped: Arc::new(shipped),
+        platform: Arc::new(|_, _, _| None),
+    };
+    Holds {
+        modules: Modules::Shipped,
+        instances: 1 << 12,
+        memory: 1 << 44,
+        audio: Some(Arc::new(be_wasm_host::capabilities::NoOutput)),
+        timers: Some(be_wasm_host::Clock::default()),
+        display: Some(display),
+        extensions: Extensions::All,
+        ..Holds::nothing(host)
     }
-    if (app_id, module) != (be_wasm_guest_echo::APP_ID, ECHO_ENTRY) {
-        return Err(format!("{app_id} stages no module named {module:?}"));
-    }
-    let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
-    Ok(Staged::new(
-        ECHO_ENTRY.to_owned(),
-        Arc::new(move |name| match name {
-            ECHO_ENTRY => Ok(Stored::Bytes(ECHO_APP.to_vec())),
-            _ if name == library => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
-            _ => Err(format!("{name} is not staged")),
-        }),
-    ))
 }
 
 /// The rounds the tests' roots run in (be-sim), their steps all at once: each test's root and its
@@ -87,25 +88,14 @@ fn root() -> Root {
 /// The test root, started on this thread, it and its children drawing on a stand-in for the host's
 /// device, which takes their work and draws nothing: its children on threads of their own.
 fn root_unpaced() -> Root {
-    assert_eq!(
-        be_wasm_root_testing::CHILD,
-        be_wasm_guest_echo::APP_ID,
-        "the root spawns the echo app"
-    );
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-    let app = Host::pure()
+    let app = be_wasm_host::Host::pure()
         .and_then(|host| {
             host.with_display(device.clone(), queue.clone())
                 .load_bytes(ROOT)
         })
         .expect("the root loads");
-    Root::start(
-        app,
-        Box::new(staged),
-        Some(be_wasm_host::Display::ready(device, queue)),
-        be_wasm_host::Clock::default(),
-    )
-    .expect("the root starts")
+    Root::start(app, holds(be_wasm_host::Display::ready(device, queue))).expect("the root starts")
 }
 
 /// The host's one window the tests' roots draw in: the fixtures' size, a pixel to a point.

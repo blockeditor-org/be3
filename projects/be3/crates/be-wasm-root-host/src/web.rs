@@ -21,12 +21,12 @@ use be_wasm_host_types::Notice;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
 };
-use be_wasm_sandbox_host::{Loader, Server};
+use be_wasm_sandbox_host::{Holds, Server};
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
 
-use crate::{Core, Inline, Password, Progress};
+use crate::{Core, FileReply, Inline, Password, Progress};
 
 /// What hears a drawn frame, or why the root drew none.
 type Drawn = Box<dyn FnOnce(Result<FrameDone, String>)>;
@@ -208,68 +208,49 @@ impl Root {
     /// Withdraws nothing, since nothing was offered (`offer_surface`).
     pub fn withdraw(&self, _to: u64, _image: u64) {}
 
-    /// Fetches the root guest from `url`, compiles it with `WebAssembly.compile` and starts it on
-    /// the page. The staged apps it spawns by id are found by `apps`. A root that imports more
-    /// than a pure guest (the app libraries, be3:gpu: the real root) is linked as an app is
-    /// (`link_root`), through the app.js beside it, and draws its own surfaces on a device of
-    /// the page's own, which canvases show (`show_surface`, `paint`): one at a time on a page,
-    /// since the gpu shim that serves it is one per page, so another is refused until it is
-    /// dropped. A pure root that imports anything else (a malformed one) is linked too, and fails
-    /// with what app.js says of it.
-    pub async fn load(url: &str, apps: Loader) -> Result<Self, String> {
-        let window = web_sys::window().ok_or("the root runs only on a page")?;
-        let fetched = JsFuture::from(window.fetch_with_str(url))
-            .await
-            .map_err(|error| format!("{url} could not be fetched: {}", describe(&error)))?;
-        let response: web_sys::Response = fetched.unchecked_into();
-        if !response.ok() {
-            return Err(format!("{url} could not be fetched: {}", response.status()));
-        }
-        let bytes = response
-            .array_buffer()
-            .map_err(|error| format!("{url} could not be read: {}", describe(&error)))?;
-        let bytes = JsFuture::from(bytes)
-            .await
-            .map_err(|error| format!("{url} could not be read: {}", describe(&error)))?;
+    /// Fetches the root guest from `path` among the files shipped with the host, compiles it with
+    /// `WebAssembly.compile` and starts it on the page, holding `holds`, as natively
+    /// (`native::Root::start`). A root that imports more than a pure guest (the app libraries,
+    /// be3:gpu: the real root) is linked as an app is (`link_root`), through the app.js beside
+    /// it, and draws its own surfaces on a device of the page's own, which canvases show
+    /// (`show_surface`, `paint`): one at a time on a page, since the gpu shim that serves it is
+    /// one per page, so another is refused until it is dropped. A pure root that imports
+    /// anything else (a malformed one) is linked too, and fails with what app.js says of it.
+    pub async fn load(path: &str, holds: Holds) -> Result<Self, String> {
+        let url = absolute(&holds.host.shipped.url(path))?;
+        let bytes = fetched(&url).await?;
         let module: WebAssembly::Module = JsFuture::from(WebAssembly::compile(&bytes))
             .await
             .map_err(|error| format!("{url} is not a valid module: {}", describe(&error)))?
             .unchecked_into();
         if !pure(&module) {
-            let app_js = web_sys::Url::new_with_base("app.js", &absolute(url)?)
+            let app_js = web_sys::Url::new_with_base("app.js", &url)
                 .map_err(|error| format!("{url} names no app.js: {}", describe(&error)))?
                 .href();
-            // Its staged apps draw, as the real root's children do.
-            let display = true;
-            return Self::begin(apps, display, |wake| {
-                PageGuest::link(&module, &bytes, &app_js, wake)
+            return Self::begin(holds, |id, wake| {
+                PageGuest::link(id, &module, &bytes, &app_js, wake)
             })
             .await;
         }
-        Self::start(&module, apps).await
+        Self::start(&module, holds).await
     }
 
     /// Starts an instance of `module`, the root guest, a pure guest, on the page.
-    pub async fn start(module: &WebAssembly::Module, apps: Loader) -> Result<Self, String> {
-        Self::begin(apps, false, |wake| PageGuest::start(module, wake)).await
+    pub async fn start(module: &WebAssembly::Module, holds: Holds) -> Result<Self, String> {
+        Self::begin(holds, |id, wake| PageGuest::start(id, module, wake)).await
     }
 
-    /// Starts the root `guest` starts, waking it with the wake it is handed; the staged apps it
-    /// spawns draw if `display` (`Server::with_display`).
+    /// Starts the root `guest` starts, handed the number that names it on the page (`ROOTS`) and
+    /// its wake.
     async fn begin<Started: std::future::Future<Output = Result<PageGuest, String>>>(
-        apps: Loader,
-        display: bool,
-        guest: impl FnOnce(Wake) -> Started,
+        holds: Holds,
+        guest: impl FnOnce(u64, Wake) -> Started,
     ) -> Result<Self, String> {
         let id = NEXT.with(|next| next.replace(next.get() + 1));
         let wake: Wake = Arc::new(move || ring(id));
-        let guest = guest(Arc::clone(&wake)).await?;
-        let sandbox = Server::new(wake, apps);
-        let sandbox = match display {
-            true => sandbox.with_display(),
-            false => sandbox,
-        };
-        let core = Core::new(guest, sandbox, display)?;
+        let guest = guest(id, Arc::clone(&wake)).await?;
+        let draws = holds.display.is_some();
+        let core = Core::new(guest, Server::new(wake, holds), draws)?;
         let after = web_sys::MessageChannel::new().map_err(|error| {
             format!(
                 "the root's page has no MessageChannel: {}",
@@ -397,17 +378,6 @@ impl Root {
     /// none unless set.
     pub fn with_fonts(self, fonts: Vec<u8>) -> Self {
         self.shared.core.borrow_mut().fonts = fonts;
-        self
-    }
-
-    /// Lets the root grant the instances it spawns `capabilities`, as natively
-    /// (`native::Root::with_capabilities`).
-    pub fn with_capabilities(self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
-        self.shared
-            .core
-            .borrow_mut()
-            .sandbox
-            .set_capabilities(capabilities);
         self
     }
 
@@ -602,20 +572,6 @@ impl Root {
         }
     }
 
-    /// The reads of an app's staged data the root asked for since the last call
-    /// (`host.read-data`), oldest first, which the host answers (`answer_data_read`).
-    pub fn take_data_reads(&self) -> Vec<crate::DataRead> {
-        self.shared.core.borrow_mut().take_data_reads()
-    }
-
-    /// Answers the read of staged data `id` with `read`. If the root waits on it, it is stepped
-    /// for it.
-    pub fn answer_data_read(&self, id: u64, read: Result<Vec<u8>, String>) {
-        if self.shared.core.borrow_mut().answer_data_read(id, read) {
-            ring(self.shared.id);
-        }
-    }
-
     /// The reads of files dropped on the window the root asked for since the last call
     /// (`host.read-dropped`), oldest first, which the host answers (`answer_dropped_read`).
     pub fn take_dropped_reads(&self) -> Vec<crate::DroppedRead> {
@@ -733,7 +689,7 @@ impl Root {
         }
     }
 
-    /// The staged app the root's sandbox instance `instance` runs, while it runs.
+    /// The name the root gave its sandbox's instance `instance`, while it runs.
     pub fn app_of(&self, instance: u64) -> Option<String> {
         self.shared.core.borrow().app_of(instance)
     }
@@ -1134,6 +1090,8 @@ fn wasi_calls(transport: &Rc<Transport>) -> Vec<(&'static str, Closure<WasiCall>
 /// whose only imports are its transport and a pure guest's WASI, which this answers as
 /// be-wasm-guest-host's worker runtime (src/guest.js) answers them in a worker.
 struct PageGuest {
+    /// The root's number on the page (`ROOTS`).
+    id: u64,
     exports: Object,
     transport: Rc<Transport>,
     /// The gpu shim's module a linked root draws through, on the page's device.
@@ -1149,6 +1107,7 @@ const NO_MESSAGE: i64 = -1;
 impl PageGuest {
     /// A linked root (`link_root`), with the app.js at `app_js` linking it.
     async fn link(
+        id: u64,
         module: &WebAssembly::Module,
         bytes: &JsValue,
         app_js: &str,
@@ -1167,7 +1126,7 @@ impl PageGuest {
         if LINKED.replace(true) {
             return Err("a linked root already runs on this page".to_owned());
         }
-        let linked = Self::linked(module, bytes, app_js, wake, seed).await;
+        let linked = Self::linked(id, module, bytes, app_js, wake, seed).await;
         if linked.is_err() {
             LINKED.set(false);
         }
@@ -1176,6 +1135,7 @@ impl PageGuest {
 
     /// `link`, once the page has no other linked root.
     async fn linked(
+        id: u64,
         module: &WebAssembly::Module,
         bytes: &JsValue,
         app_js: &str,
@@ -1214,6 +1174,7 @@ impl PageGuest {
         held.push(Box::new(bind));
         held.push(Box::new(woken));
         let mut guest = Self {
+            id,
             exports: linked.get(0).unchecked_into(),
             transport,
             shim: Some(linked.get(1)),
@@ -1317,7 +1278,7 @@ impl PageGuest {
     }
 
     /// A pure root, instantiated as it is, answered a pure guest's WASI.
-    async fn start(module: &WebAssembly::Module, wake: Wake) -> Result<Self, String> {
+    async fn start(id: u64, module: &WebAssembly::Module, wake: Wake) -> Result<Self, String> {
         let (transport, host, mut held) = Self::transport(wake, None);
         let wasi = Object::new();
         let calls = wasi_calls(&transport);
@@ -1339,6 +1300,7 @@ impl PageGuest {
         *transport.memory.borrow_mut() = Some(memory);
         held.push(Box::new(calls));
         let mut guest = Self {
+            id,
             exports,
             transport,
             shim: None,
@@ -1417,6 +1379,20 @@ impl Inline for PageGuest {
     fn take_wake(&mut self) -> bool {
         self.transport.woken.replace(false)
     }
+
+    fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply) {
+        let url = core.sandbox.host().shipped.url(path);
+        let id = core.guest.id;
+        wasm_bindgen_futures::spawn_local(async move {
+            let read = fetched(&url)
+                .await
+                .map(|bytes| Uint8Array::new(&bytes).to_vec());
+            if let Some(shared) = root(id) {
+                reply.send(&mut shared.core.borrow_mut().connection, &read);
+                ring(id);
+            }
+        });
+    }
 }
 
 fn describe(error: &JsValue) -> String {
@@ -1438,6 +1414,24 @@ fn pure(module: &WebAssembly::Module) -> bool {
             Some("be3_host") | Some(be_wasm_pure_wasi::MODULE)
         )
     })
+}
+
+/// What `url` holds, as an ArrayBuffer.
+async fn fetched(url: &str) -> Result<JsValue, String> {
+    let window = web_sys::window().ok_or("the root runs only on a page")?;
+    let fetched = JsFuture::from(window.fetch_with_str(url))
+        .await
+        .map_err(|error| format!("{url} could not be fetched: {}", describe(&error)))?;
+    let response: web_sys::Response = fetched.unchecked_into();
+    if !response.ok() {
+        return Err(format!("{url} could not be fetched: {}", response.status()));
+    }
+    let bytes = response
+        .array_buffer()
+        .map_err(|error| format!("{url} could not be read: {}", describe(&error)))?;
+    JsFuture::from(bytes)
+        .await
+        .map_err(|error| format!("{url} could not be read: {}", describe(&error)))
 }
 
 /// `url` made absolute against the page's base address, as `fetch` resolves it.

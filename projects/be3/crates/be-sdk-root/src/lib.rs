@@ -72,6 +72,7 @@ mod opened;
 pub use opened::OpenedWindows;
 mod own;
 pub mod stack;
+pub mod staged;
 mod windows;
 
 pub use children::{

@@ -1,7 +1,7 @@
 //! The root guest be-wasm-root-host's tests run, and be-host's host tests where one checks what
 //! be-host owes any root (projects/be3/plans/host_as_platform_adapter.md, The root guest): it
 //! settles one child as the compositor settles its apps. On its first frame it spawns the echo
-//! guest as a staged app (`CHILD`); each frame it asks the child to echo the frame's time, and
+//! guest (`CHILD_ENTRY`); each frame it asks the child to echo the frame's time, and
 //! races that whole exchange against the frame's deadline. Its layer list shows its own surface,
 //! and over it the child's screen only when the child echoed in time.
 //!
@@ -54,13 +54,13 @@ use be_wasm_root_api::{
 };
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Source, StagedModule},
+    sandbox::{Config, Grant, Module},
 };
 
-/// The staged app it spawns: the echo guest's (be_wasm_guest_echo::APP_ID).
-pub const CHILD: &str = "be3.echo";
+/// Its own module, by the path its host ships it at.
+pub const ENTRY: &str = "root_testing.wasm";
 
-/// The child's entry point, as its manifest names it.
+/// The module it spawns, the echo guest's, by the path its host ships it at.
 pub const CHILD_ENTRY: &str = "echo.wasm";
 
 /// A frame at this time first asks the child to hang (be_wasm_guest_echo::HANG), so the child
@@ -266,10 +266,7 @@ impl Frames {
         let mut child = self.child.borrow_mut();
         let child = child.get_or_insert_with(|| {
             Rc::new(Instance::new(
-                Source::App(StagedModule {
-                    app: CHILD.to_owned(),
-                    module: CHILD_ENTRY.to_owned(),
-                }),
+                Module::Named(CHILD_ENTRY.to_owned()),
                 Config {
                     name: "settled child".to_owned(),
                     // An app links its libraries into one memory, which the base
@@ -277,6 +274,7 @@ impl Frames {
                     memory_limit: 1 << 30,
                     grants: Vec::new(),
                     between_passes: false,
+                    pure: None,
                 },
             ))
         });
@@ -642,15 +640,13 @@ impl Frames {
     async fn paint(&self) -> Option<u64> {
         let painter = Rc::clone(self.painter.borrow_mut().get_or_insert_with(|| {
             Rc::new(Instance::new(
-                Source::App(StagedModule {
-                    app: be_wasm_painter_testing::APP_ID.to_owned(),
-                    module: be_wasm_painter_testing::ENTRY.to_owned(),
-                }),
+                Module::Named(be_wasm_painter_testing::ENTRY.to_owned()),
                 Config {
                     name: "painter".to_owned(),
                     memory_limit: 64 << 20,
-                    grants: Vec::new(),
+                    grants: vec![Grant::Display],
                     between_passes: false,
+                    pure: None,
                 },
             ))
         }));

@@ -61,8 +61,8 @@ pub struct Setup {
     /// What the server draws its ids and secrets from.
     pub seed: u64,
     /// The platform's published interfaces the root grants an app whose manifest names them,
-    /// as be-host grants them (be-host-blocks' `platform_grant`); none unless set.
-    pub platform: Option<be_wasm_root_host::Platform>,
+    /// as be-host grants them (be-host-grants' `platform_grant`); none unless set.
+    pub platform: be_wasm_sandbox_host::Platform,
     /// What the block stack's instance the root spawns starts with (`host.stack-start`), as
     /// be-host says it; none unless set.
     pub stack_start: Option<be_wasm_root_api::StackStart>,
@@ -76,7 +76,7 @@ impl Default for Setup {
             holds: Vec::new(),
             within_frame: false,
             seed: 1,
-            platform: None,
+            platform: Arc::new(|_, _, _| None),
             stack_start: None,
         }
     }
@@ -260,7 +260,7 @@ impl Drop for Directory {
 }
 
 impl SimHost {
-    /// Starts the staged app `app` as the root, as be-host's `--root=APP` does.
+    /// Starts the module `app` as the root, as be-host's `--root=MODULE` does.
     pub fn root(app: &str, setup: Setup) -> Result<Self, String> {
         let seams = Seams::new(&setup)?;
         let granted = seams.directory().join("granted");
@@ -271,10 +271,10 @@ impl SimHost {
             be_host::RootStart {
                 // A stand-in for the host's device, which takes their work and draws nothing:
                 // what the root and its apps paint is asked of them.
-                display: Some({
+                display: {
                     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
                     be_wasm_host::Display::ready(device, queue)
-                }),
+                },
                 granted,
                 net: Arc::new(seams.net.clone()),
                 platform: setup.platform,

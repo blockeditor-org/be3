@@ -90,7 +90,7 @@ from the app's own worker (be-wasm-sandbox-host's `web`) from `workers/<app id>/
 
 ## A root on the page
 
-The page runs be-root (`be3.root`), as be-host does natively (be-host's `src/root.rs`); every
+The page runs be-root, as be-host does natively (be-host's `src/root.rs`); every
 bundle stages it, as `:web` and `:web-dist` do (CI's, whose editing apps ship beside it).
 The root runs on the page, linked through app.js on a WASI of
 its own, and draws its own surfaces on the page's gpu shim, one linked root a page

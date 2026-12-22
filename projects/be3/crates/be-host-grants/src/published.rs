@@ -7,9 +7,16 @@ use be_sdk_api::{
     ops::{MethodId, Started},
 };
 use be_sdk_app_host::published::interface_of;
-use be_sdk_manifest::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
+
+/// The extension whose interfaces a host publishes.
+const DESKTOP_EXTENSION: &str = "be3:desktop";
+
+/// The extension `interface` belongs to: its package.
+pub(crate) fn extension_of(interface: &str) -> Option<&str> {
+    Some(interface.split_once('/')?.0)
+}
 
 pub const MAX_CALLS: usize = 64;
 
@@ -32,21 +39,20 @@ pub fn run_as_desktop(desktop: bool) {
     };
 }
 
-/// Whether the be-host this thread works for runs as a desktop.
-fn desktop() -> bool {
-    DESKTOP
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains(&be_host_base::shell::current())
+/// Whether the be-host this thread works for offers a be3:desktop interface (`offered_by`).
+pub fn offered(interface: &str) -> bool {
+    offered_by(be_host_base::shell::current(), interface)
 }
 
-/// Whether this host offers a be3:desktop interface (`Wire::offering`): which it offers depends
-/// on the platform and on whether it runs as a desktop.
-pub fn offered(interface: &str) -> bool {
-    if extension_of(interface) != Some("be3:desktop") {
-        return false;
-    }
-    offers(interface, Platform::current(), desktop())
+/// Whether the be-host `host` offers a be3:desktop interface (`Wire::offering`): which it offers
+/// depends on the platform and on whether it runs as a desktop.
+pub(crate) fn offered_by(host: u64, interface: &str) -> bool {
+    let desktop = DESKTOP
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&host);
+    extension_of(interface) == Some(DESKTOP_EXTENSION)
+        && offers(interface, Platform::current(), desktop)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,7 +132,9 @@ impl Watched {
             .iter()
             .filter(|queued| queued.method == started.method)
             .count();
-        if queued >= MAX_CALLS || interface_of(&started).and_then(extension_of).is_none() {
+        if queued >= MAX_CALLS
+            || interface_of(&started).and_then(extension_of) != Some(DESKTOP_EXTENSION)
+        {
             return false;
         }
         self.calls.push(started);

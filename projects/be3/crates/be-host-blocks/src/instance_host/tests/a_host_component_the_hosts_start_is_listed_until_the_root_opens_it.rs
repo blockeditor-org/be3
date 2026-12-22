@@ -21,8 +21,6 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     });
     let block = EditorBlock {
         id: Uuid::from_u128(1),

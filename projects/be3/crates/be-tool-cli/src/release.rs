@@ -1,6 +1,6 @@
 //! Where `be` finds its apps (projects/be3/guides/apps/runtime.md, "Headless"): their manifests, the type
 //! modules it reads blocks through, and the apps whose host components it runs. It finds them
-//! as be-host does, through `be_host_staged::discovery`: a build that was not deployed reads the
+//! as be-host does, through `be_host_staged`: a build that was not deployed reads the
 //! apps staged beside it (`//projects/be3/crates/be-tool-cli:dev`, or `BE_BUNDLE`); a deployed `be` ships
 //! alone, so it reads them from its release, the web bundle a deploy publishes at
 //! `data/BUILD/web/` on the mirror, a file at a time and only as discovery reads it. No app's
@@ -22,7 +22,7 @@ use be_lib_sha256::sha256;
 /// The file a release lists its apps' hashes in, beside them.
 pub const HASHES: &str = "app-hashes.json";
 
-/// Serves the apps to `be_host_staged::discovery` from the release `be`'s `build-info.json`
+/// Serves the apps to `be_host_staged` from the release `be`'s `build-info.json`
 /// names, cached under `cache`; a build that was not deployed reads the apps staged beside it,
 /// as be-host does. Called before the apps are first discovered; later calls change nothing.
 /// Downloads nothing itself: discovery reads the release only when a command first needs an
@@ -32,7 +32,7 @@ pub fn serve(cache: &Path) -> Result<(), String> {
     match metadata.apps.clone() {
         Some(apps) => {
             let release = Release::new(apps, cache.join("apps"), download);
-            be_host_staged::discovery::use_assets(move |path| release.read(path));
+            be_host_shipped::use_assets(move |path| release.read(path));
         }
         // Only a deploy names a default server, and a deploy names the apps unless it skipped
         // the web bundle they are published in.
@@ -42,7 +42,7 @@ pub fn serve(cache: &Path) -> Result<(), String> {
                  so its {} names none and it reads no block type and runs no host component",
                 be_lib_build_id::FILE
             );
-            be_host_staged::discovery::use_assets(move |_| Err(refused.clone()));
+            be_host_shipped::use_assets(move |_| Err(refused.clone()));
         }
         None => {}
     }

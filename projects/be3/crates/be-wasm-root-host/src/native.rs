@@ -8,14 +8,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_host::{App, PresentedTexture};
+use be_wasm_host::{App, Display, PresentedTexture};
 use be_wasm_host_types::Notice;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
 };
-use be_wasm_sandbox_host::{Loader, Server};
+use be_wasm_sandbox_host::{Holds, Server};
 
-use crate::{Core, Inline, Password, Progress};
+use crate::{Core, FileReply, Inline, Password, Progress};
 
 /// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
 /// frame's bound does not depend on how fast the machine runs it.
@@ -51,6 +51,11 @@ impl Inline for App {
 
     fn take_wake(&mut self) -> bool {
         App::take_wake(self)
+    }
+
+    fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply) {
+        let read = (core.sandbox.host().shipped)(path).and_then(be_wasm_host::Stored::into_bytes);
+        reply.send(&mut core.connection, &read);
     }
 }
 
@@ -100,33 +105,24 @@ impl Bell {
 }
 
 impl Root {
-    /// Starts `app`, the root guest, loaded on the calling thread, whose staged apps it spawns
-    /// by id are found by `apps` and draw on the host's device, its `display`, which may be
-    /// connected only once the host's window exists: what they spawn meanwhile loads and links,
-    /// and waits for it once it reaches the gpu (`Display::pending`). A root that draws
-    /// surfaces of its own is loaded on a host given that device too (`Host::with_display`).
-    /// With no display, as under a host that draws nothing (`BEUI_RENDERER=none`), the apps it
-    /// spawns are told they have no device, as the root is, and draw nothing: what they and the
-    /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`). `clock` is
-    /// the one `app` was loaded on (`Host::with_clock`), which the instances it grants timers
-    /// share: its own sleeps and monotonic clock follow the host's frame clock as theirs do
-    /// (`hold_clock`, `pin_wall_clock`).
-    pub fn start(
-        mut app: App,
-        apps: Loader,
-        display: Option<be_wasm_host::Display>,
-        clock: be_wasm_host::Clock,
-    ) -> Result<Self, String> {
+    /// Starts `app`, the root guest, loaded on the calling thread, which holds `holds`: what it
+    /// may grant the instances it spawns (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
+    /// They draw on the host's device, its `display`, which may be connected only once the
+    /// host's window exists: what they spawn meanwhile loads and links, and waits for it once it
+    /// reaches the gpu (`Display::pending`). A root that draws surfaces of its own is loaded on
+    /// a host given that device too (`Host::with_display`). With one that has no device
+    /// (`Display::none`), as under a host that draws nothing (`BEUI_RENDERER=none`), the root and the apps it spawns are told they
+    /// have no device, and draw nothing: what they paint is still asked of them
+    /// (`ask_paintings`, `Embedded::paintings`). Its `timers` are the clock `app` was loaded on
+    /// (`Host::with_clock`): its own sleeps and monotonic clock follow the host's frame clock as
+    /// those of the instances it grants timers do (`hold_clock`, `pin_wall_clock`).
+    pub fn start(mut app: App, holds: Holds) -> Result<Self, String> {
         let bell = Arc::new(Bell::default());
         let ringer = Arc::clone(&bell);
         app.on_wake(move || ringer.ring());
         let ringer = Arc::clone(&bell);
-        let draws = display.is_some();
-        let sandbox = Server::new(Arc::new(move || ringer.ring()), apps).with_clock(clock);
-        let sandbox = match display {
-            Some(display) => sandbox.with_display(display),
-            None => sandbox,
-        };
+        let draws = holds.display.as_ref().is_some_and(Display::draws);
+        let sandbox = Server::new(Arc::new(move || ringer.ring()), holds);
         app.start()?;
         Ok(Self {
             core: Core::new(app, sandbox, draws)?,
@@ -228,13 +224,6 @@ impl Root {
             .copied()
     }
 
-    /// Lets the root grant the instances it spawns `capabilities` (the block stack's instance its
-    /// directory, the network and the sandbox for its type modules): nothing unless set.
-    pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
-        self.core.sandbox.set_capabilities(capabilities);
-        self
-    }
-
     /// Runs the root under `sim` (projects/be3/guides/test_host.md, The root under rounds): the
     /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
     /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
@@ -291,7 +280,7 @@ impl Root {
     }
 
     /// The apps the root starts ahead of their first use (`host.warm-apps`): none unless set.
-    pub fn with_warm_apps(mut self, apps: Vec<be_wasm_root_api::WarmApp>) -> Self {
+    pub fn with_warm_apps(mut self, apps: Vec<String>) -> Self {
         self.core.warm_apps = apps;
         self
     }
@@ -492,20 +481,6 @@ impl Root {
         }
     }
 
-    /// The reads of an app's staged data the root asked for since the last call
-    /// (`host.read-data`), oldest first, which the host answers (`answer_data_read`).
-    pub fn take_data_reads(&mut self) -> Vec<crate::DataRead> {
-        self.core.take_data_reads()
-    }
-
-    /// Answers the read of staged data `id` with `read`. If the root waits on it, it is stepped
-    /// for it.
-    pub fn answer_data_read(&mut self, id: u64, read: Result<Vec<u8>, String>) {
-        if self.core.answer_data_read(id, read) {
-            self.bell.ring();
-        }
-    }
-
     /// The reads of files dropped on the window the root asked for since the last call
     /// (`host.read-dropped`), oldest first, which the host answers off its frame thread
     /// (`answer_dropped_read`).
@@ -633,12 +608,12 @@ impl Root {
         }
     }
 
-    /// The staged app the root's sandbox instance `instance` runs, while it runs.
+    /// The name the root gave its sandbox's instance `instance`, while it runs.
     pub fn app_of(&self, instance: u64) -> Option<String> {
         self.core.app_of(instance)
     }
 
-    /// The staged apps the root's instances run: what `drive hold` may name.
+    /// The names of the root's instances: what `drive hold` may name.
     pub fn apps(&self) -> Vec<String> {
         self.core.apps()
     }

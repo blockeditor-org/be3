@@ -19,8 +19,6 @@ fn a_forwarded_app_shows_dialogs_and_history_only_with_a_shell() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     };
     let raised = Raised::default();
     let mut forwarded = crate::forwarded::Forwarded::with_host(

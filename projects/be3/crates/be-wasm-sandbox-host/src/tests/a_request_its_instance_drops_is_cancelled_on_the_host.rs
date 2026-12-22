@@ -6,17 +6,14 @@ use super::*;
 /// start to the host rather than its spawner.
 #[test]
 fn a_request_its_instance_drops_is_cancelled_on_the_host() {
-    let mut pump = Pump::granting(Capabilities {
-        net: Some(Arc::new(Loopback)),
-        ..Capabilities::default()
-    });
+    let mut pump = Pump::holding(networked());
     let held = format!("https://{SILENT}.example.com/held");
     let at_once = format!("https://{SILENT}.example.com/at-once");
     let reported = pump.run({
         let (held, at_once) = (held.clone(), at_once.clone());
         async move {
             let instance = guest::sandbox::Instance::new(
-                capabilities_app(),
+                capabilities(),
                 Config {
                     grants: vec![api::Grant::Net],
                     ..app_config()

@@ -21,7 +21,7 @@ pub use crate::root::RootShell;
 
 /// What a test runs be-host's root path with.
 pub struct Seams {
-    /// The staged app the root is, as `--root=APP` names it.
+    /// The module the root is, as `--root=MODULE` names it.
     pub app: String,
     /// be-host's data directory, which it makes if it is not there.
     pub data_dir: PathBuf,

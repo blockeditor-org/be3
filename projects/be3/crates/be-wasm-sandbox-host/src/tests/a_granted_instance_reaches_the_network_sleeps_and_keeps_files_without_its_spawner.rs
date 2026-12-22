@@ -3,14 +3,13 @@ use super::*;
 #[test]
 fn a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner() {
     let root = files_root("granted");
-    let mut pump = Pump::granting(Capabilities {
-        net: Some(Arc::new(Loopback)),
+    let mut pump = Pump::holding(Holds {
         files: Some(root.clone()),
-        ..Capabilities::default()
+        ..networked()
     });
     let reports = pump.run(async {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
                 grants: vec![
                     api::Grant::Net,

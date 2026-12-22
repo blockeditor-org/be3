@@ -6,16 +6,16 @@ use super::*;
 #[test]
 fn a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_clock() {
     let root = files_root("held-clock");
-    let mut pump = Pump::granting(Capabilities {
+    let mut pump = Pump::holding(Holds {
         files: Some(root.clone()),
-        ..Capabilities::default()
+        ..holds()
     });
     // An instant on the monotonic clock, read from nothing that moves.
     let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
     pump.server.hold_clock(Some(start));
     let instance = pump.run(async {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
                 grants: vec![api::Grant::Timers, api::Grant::Files("held".to_owned())],
                 ..app_config()

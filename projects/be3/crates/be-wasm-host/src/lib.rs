@@ -50,6 +50,7 @@ use state::{Device, Memory};
 use wake::Wake;
 use wasi::Wasi;
 
+use be_wasm_dylink::LIBRARY_IMPORTS;
 pub use be_wasm_dylink::library_file_name;
 pub use be_wasm_gpu_host::{Imports, copy_texture};
 pub use cache::{cache_code_in, persist};
@@ -245,9 +246,41 @@ impl Host {
         entry: &str,
         read: impl Fn(&str) -> Result<Stored, String>,
     ) -> Result<App, String> {
-        App::new(self, Code::Bytes(read(entry)?.into_bytes()?), &|identity| {
-            read(&library_file_name(identity))?.into_bytes()
-        })
+        self.load_beside(Code::Bytes(read(entry)?.into_bytes()?), &read)
+    }
+
+    /// Loads a module compiled already, reading the libraries it names by their file names
+    /// (`library_file_name`), as `load_from` reads them.
+    pub(crate) fn load_compiled(
+        &self,
+        module: Module,
+        read: impl Fn(&str) -> Result<Stored, String>,
+    ) -> Result<App, String> {
+        self.load_beside(Code::Compiled(module), &read)
+    }
+
+    fn load_beside(
+        &self,
+        code: Code,
+        read: &dyn Fn(&str) -> Result<Stored, String>,
+    ) -> Result<App, String> {
+        App::new(
+            self,
+            code,
+            &Beside {
+                library: &|identity| read(&library_file_name(identity))?.into_bytes(),
+                // Files shipped with none keep what this module imports alone.
+                imported: &|| {
+                    read(LIBRARY_IMPORTS)
+                        .and_then(Stored::into_bytes)
+                        .unwrap_or_default()
+                },
+            },
+        )
+    }
+
+    pub(crate) fn is_pure(&self) -> bool {
+        self.flavor == Flavor::Pure
     }
 
     pub fn load_bytes(&self, bytes: &[u8]) -> Result<App, String> {
@@ -263,7 +296,14 @@ impl Host {
         bytes: &[u8],
         library: impl Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<App, String> {
-        App::new(self, Code::Bytes(bytes.to_vec()), &library)
+        App::new(
+            self,
+            Code::Bytes(bytes.to_vec()),
+            &Beside {
+                library: &library,
+                imported: &Vec::new,
+            },
+        )
     }
 
     /// The program `app` is, with each library it is linked against compiled once for every
@@ -272,7 +312,7 @@ impl Host {
         &self,
         scope: &mut v8::PinScope<'_, '_>,
         app: Module,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        beside: &Beside<'_>,
     ) -> Result<(Program, Vec<String>), String> {
         let identities = dylink::libraries(&app.shape)?;
         if identities.is_empty() {
@@ -282,11 +322,15 @@ impl Host {
         // shape alone, and read again only to be trimmed for a set of exports no load needed yet.
         let mut sources = Vec::with_capacity(identities.len());
         for identity in &identities {
-            sources.push(self.source(identity, library)?);
+            sources.push(self.source(identity, beside.library)?);
         }
-        // Each library keeps the exports a module above it imports (engine::trimmed): every staged
-        // app's (keep_exports), so that the apps share one compile of it, and this one's.
-        let mut kept: HashSet<String> = staged_imports();
+        // Each library keeps the exports a module above it imports (engine::trimmed): every module
+        // shipped beside it (LIBRARY_IMPORTS), so that they share one compile of it, and this one.
+        let imported = (beside.imported)();
+        let mut kept: HashSet<String> = String::from_utf8_lossy(&imported)
+            .lines()
+            .map(str::to_owned)
+            .collect();
         kept.extend(app.shape.imports.iter().map(|import| import.name.clone()));
         let mut trimmed = Vec::with_capacity(identities.len());
         for index in (0..identities.len()).rev() {
@@ -315,7 +359,7 @@ impl Host {
                 true => Ok(Vec::new()),
                 false => match sources[index].1.take() {
                     Some(bytes) => Ok(bytes),
-                    None => read_library(&identities[index], library),
+                    None => read_library(&identities[index], beside.library),
                 }
                 .and_then(|bytes| engine::trimmed(&bytes, |name| kept.contains(name))),
             };
@@ -374,49 +418,12 @@ impl Host {
     }
 }
 
-static STAGED: Mutex<Option<Arc<HashSet<String>>>> = Mutex::new(None);
-
-/// Every name the staged apps import, which the libraries they link keep among their exports (and
-/// no other function or global; engine::trimmed). Without it, a library keeps what each app that
-/// loads it imports, and apps importing differently each compile it again.
-pub fn keep_exports(names: impl IntoIterator<Item = String>) {
-    *STAGED.lock().unwrap_or_else(|held| held.into_inner()) =
-        Some(Arc::new(names.into_iter().collect()));
-}
-
-fn staged_imports() -> HashSet<String> {
-    STAGED
-        .lock()
-        .unwrap_or_else(|held| held.into_inner())
-        .as_ref()
-        .map(|staged| staged.as_ref().clone())
-        .unwrap_or_default()
-}
-
-/// The names a module imports, read from no more of it than holds its imports.
-pub fn imported_names(stored: Stored) -> Result<Vec<String>, String> {
-    let bytes = match stored {
-        Stored::Bytes(bytes) => bytes,
-        Stored::File(path) => {
-            use std::io::Read;
-            let mut file = std::fs::File::open(&path)
-                .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
-            let mut bytes = Vec::new();
-            loop {
-                let read = (&mut file)
-                    .take(1 << 20)
-                    .read_to_end(&mut bytes)
-                    .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
-                if let Some(names) = engine::imports_in(&bytes) {
-                    return Ok(names);
-                }
-                if read == 0 {
-                    break bytes;
-                }
-            }
-        }
-    };
-    engine::imports_in(&bytes).ok_or_else(|| "the module's imports could not be read".to_owned())
+/// What a module links that is not in it.
+pub(crate) struct Beside<'a> {
+    /// Reads a library by its identity.
+    pub(crate) library: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    /// Reads `LIBRARY_IMPORTS`, for a module that links any: empty where there is none.
+    pub(crate) imported: &'a dyn Fn() -> Vec<u8>,
 }
 
 /// A module's bytes as V8 takes them. The tests write their guests as text.
@@ -500,7 +507,7 @@ impl Running {
     pub(crate) fn new(
         host: &Host,
         code: Code,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        beside: &Beside<'_>,
         wake: &Arc<Wake>,
         setup: Setup,
     ) -> Result<Self, String> {
@@ -519,7 +526,7 @@ impl Running {
             let local = v8::Local::new(scope, &context);
             let scope = &mut v8::ContextScope::new(scope, local);
             v8::tc_scope!(let caught, scope);
-            let made = Self::make(caught, host, &isolate, code, library, wake, setup);
+            let made = Self::make(caught, host, &isolate, code, beside, wake, setup);
             made.map_err(|error| match caught.has_caught() {
                 true => format!("{error}: {}", crate::engine::thrown!(caught)),
                 false => error,
@@ -546,7 +553,7 @@ impl Running {
         host: &Host,
         isolate: &v8::SharedIsolate,
         code: Code,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        beside: &Beside<'_>,
         wake: &Arc<Wake>,
         setup: Setup,
     ) -> Result<(NonNull<State>, v8::Global<v8::Object>), String> {
@@ -561,7 +568,7 @@ impl Running {
             }
             Code::Compiled(module) => module,
         };
-        let (program, identities) = host.program(scope, app, library)?;
+        let (program, identities) = host.program(scope, app, beside)?;
         single_threaded(&program)?;
         let cap = host.memory_limit.map(engine::pages);
         let declared = match program.first().shape.memory_import() {
@@ -794,11 +801,7 @@ pub struct App {
 }
 
 impl App {
-    fn new(
-        host: &Host,
-        code: Code,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    ) -> Result<Self, String> {
+    fn new(host: &Host, code: Code, beside: &Beside<'_>) -> Result<Self, String> {
         let wake: Arc<Wake> = Arc::default();
         let setup = Setup {
             wasi: match host.flavor {
@@ -812,7 +815,7 @@ impl App {
             },
             initialize: true,
         };
-        let running = Running::new(host, code, library, &wake, setup)?;
+        let running = Running::new(host, code, beside, &wake, setup)?;
         for name in [Call::Start, Call::Step, Call::Shutdown].map(Call::export) {
             if !running.exports(name) {
                 return Err(format!("the app has no usable {name} export"));

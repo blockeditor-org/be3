@@ -4,22 +4,14 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
-# The apps a host stages, as the host finds them: their manifests, modules, workers and data,
-# and what the block stack's instance is handed of them as it starts. be-host links this without
-# the block stack (be-host-stack), which links it too and settles what the manifests say
-# (be-host-stack's `apps`).
+# The staged apps, as the block stack and whatever else runs their editors or reads their block
+# types finds them. The block stack settles what the manifests say (be-host-stack's `apps`).
 [dependencies]
-be-host-base = { path = "../be-host-base" }
-be-lib-build-id = { path = "../be-lib-build-id" }
-be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
-be-wasm-root-api = { path = "../be-wasm-root-api" }
-futures-util = { workspace = true, features = ["default"] }
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-be-wasm-host = { path = "../be-wasm-host" }
+be-host-shipped = { path = "../be-host-shipped" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 
 [lints]
 workspace = true

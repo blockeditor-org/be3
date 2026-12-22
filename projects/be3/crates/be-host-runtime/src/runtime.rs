@@ -1032,20 +1032,7 @@ impl Runtime {
 /// the device is told there is none (projects/be3/guides/apps/runtime.md, "Headless"; `Headless`), and no
 /// audio output, so an app that plays is told there is none.
 pub fn install_headless() {
-    HEADLESS.with(|headless| headless.set(true));
     install_with(Availability(Ok(())));
-}
-
-thread_local! {
-    /// Whether this thread's runtime was installed headless, as its runtime's state is the
-    /// thread's (`HOST`).
-    static HEADLESS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether the runtime was installed headless (`install_headless`), where it runs only host
-/// components, so only the apps that have one are ever staged to run.
-pub(super) fn headless() -> bool {
-    HEADLESS.with(std::cell::Cell::get)
 }
 
 fn install_with(availability: Availability) {

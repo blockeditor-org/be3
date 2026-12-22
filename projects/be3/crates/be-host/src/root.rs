@@ -1,5 +1,5 @@
-//! be-host's root guest (natively be-root, or `--root=APP`;
-//! projects/be3/plans/host_as_platform_adapter.md, The root guest): the staged app `APP`'s entry point runs as the
+//! be-host's root guest (be-root, or the module `--root=MODULE` names;
+//! projects/be3/plans/host_as_platform_adapter.md, The root guest): it runs as the
 //! root (be-wasm-root-host's `Root`) on the window's device, loaded and linked against the app
 //! libraries as an app is (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), with the fonts be-host
 //! bundles (`be3:root`'s `host.fonts`). Each host frame hands it the
@@ -236,16 +236,16 @@ impl Sim {
     }
 }
 
-/// The root a host runs when it names no other: be-root, by its manifest's id
-/// (projects/be3/crates/be-root/manifest.json).
-pub(crate) const BE_ROOT: &str = "be3.root";
+/// The root a host runs when it names no other: be-root, by its module among the files shipped
+/// with the host (projects/be3/crates/be-root/BUCK).
+pub const BE_ROOT: &str = "be_root.wasm";
 
 /// The directory under be-host's data directory that holds the directories the root grants the
 /// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
 /// the web it is a directory of the origin private file system beside be-host's own files.
 const GRANTED_FILES: &str = "granted";
 
-/// Runs `app`'s entry point as the root in a window opened with `options`, until the window
+/// Runs the module `app` as the root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error. The stack's instance the root spawns opens
 /// `dev_workspace`, and `opened_link`, the link the host was opened at.
 pub(crate) async fn run(
@@ -271,6 +271,7 @@ pub(crate) async fn run(
 /// be-host's root path: the program its window runs (`run`), and a test steps in process
 /// (`crate::testing`).
 pub struct RootShell {
+    /// The root's module, by its path among the files shipped with the host.
     app: String,
     /// What runs it under `sim`, in a test.
     #[cfg(not(target_arch = "wasm32"))]
@@ -299,9 +300,9 @@ pub struct RootShell {
     input: Vec<Taken>,
     root: Option<Root>,
     /// The device the root and its apps draw on, which the window's setup connects once it has
-    /// it (`window::connect`); none for a window with no renderer.
+    /// it (`window::connect`).
     #[cfg(not(target_arch = "wasm32"))]
-    display: Option<be_wasm_host::Display>,
+    display: be_wasm_host::Display,
     /// Where the frame clock's time the root is asked for starts.
     time_origin: Option<Instant>,
     /// Where the real time the frame deadlines are kept in starts.
@@ -348,9 +349,6 @@ pub struct RootShell {
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
-    /// The reads of staged data the root asked for its stack's instance's editors, once read,
-    /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
-    data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
     /// The files dropped on the window or picked for an editor, by the id the root names each
     /// by, until it lets it go (`host.let-go-dropped`): where it is, or what it holds where the
     /// platform handed that over (a browser, a picker).
@@ -557,7 +555,7 @@ impl RootShell {
             input: Vec::new(),
             root: None,
             #[cfg(not(target_arch = "wasm32"))]
-            display: None,
+            display: Default::default(),
             time_origin: None,
             origin: None,
             next: None,
@@ -576,7 +574,6 @@ impl RootShell {
             hit: None,
             roots_started: 0,
             file_dialogs: Default::default(),
-            data_read: Default::default(),
             dropped: std::collections::HashMap::new(),
             last_dropped: 0,
             dropped_read: Default::default(),
@@ -645,36 +642,6 @@ impl RootShell {
             |filter, deliver| be_host_base::host::pick_file(filter, deliver),
             |file, deliver| be_host_base::host::save_file(file, deliver),
         );
-    }
-
-    /// Reads each app's staged data the root asked for (`host.read-data`), as be-host's own
-    /// editors' are read (`discovery::read_data`), and answers the root that asked those read.
-    fn relay_data_reads(&mut self) {
-        let Some(root) = self.root.as_mut() else {
-            return;
-        };
-        let started = self.roots_started;
-        let read = std::mem::take(
-            &mut *self
-                .data_read
-                .lock()
-                .unwrap_or_else(|held| held.into_inner()),
-        );
-        for (asked_of, id, read) in read {
-            if asked_of == started {
-                root.answer_data_read(id, read);
-            }
-        }
-        for ask in root.take_data_reads() {
-            let data_read = std::sync::Arc::clone(&self.data_read);
-            be_host_staged::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
-                data_read
-                    .lock()
-                    .unwrap_or_else(|held| held.into_inner())
-                    .push((started, ask.id, read));
-                be_host_base::host::wake();
-            });
-        }
     }
 
     /// Reads the ranges of dropped files the root asked for (`host.read-dropped`) off the frame's
@@ -765,15 +732,14 @@ impl RootShell {
         }
     }
 
-    /// Starts the root, the `roots_started`th the host started, on a display its window's setup
+    /// Starts the root on a display its window's setup
     /// connects (`connect_root`).
     #[cfg(not(target_arch = "wasm32"))]
     fn start_root(&mut self) {
         match window::start(
             &self.app,
-            self.roots_started + 1,
             self.core.data_dir.join(GRANTED_FILES),
-            self.stack_start(),
+            Some(self.stack_start()),
             self.warm_apps(),
             self.sim.as_ref(),
             self.background,
@@ -796,7 +762,7 @@ impl RootShell {
         // The root's offscreen windows are drawn on the window's device too.
         self.surfaces.use_gpu(setup);
         if let Some(root) = &mut self.root {
-            window::connect(root, self.display.as_ref(), setup, simulated);
+            window::connect(root, &self.display, setup, simulated);
         }
     }
 
@@ -873,43 +839,25 @@ impl RootShell {
     }
 
     /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
-    /// apps staged beside the executable, the build, the time zone and the dev workspace.
+    /// device, the time zone and the dev workspace.
     #[cfg(not(target_arch = "wasm32"))]
-    fn stack_start(&self) -> Option<be_wasm_root_api::StackStart> {
-        let (build, apps) = be_host_staged::staged_for_instance();
-        Some(be_wasm_root_api::StackStart {
+    fn stack_start(&self) -> be_wasm_root_api::StackStart {
+        let device = crate::device_class();
+        be_wasm_root_api::StackStart {
             dev_workspace: self.dev_workspace.clone(),
-            device: crate::device_class(),
+            device,
             desktop: self.core.desktop,
-            device_name: be_host_staged::device_class::device_name(crate::device_class())
-                .to_owned(),
-            apps,
-            build,
+            device_name: crate::device_name(device).to_owned(),
             utc_offset: self.utc_offset(),
-        })
+        }
     }
 
     /// The apps the root starts ahead of their first use (`host.warm-apps`): those it said were
     /// in use when it last ran (`frame-done.apps-in-use`), which a restored workspace most
-    /// likely opens again, that are still staged.
+    /// likely opens again.
     #[cfg(not(target_arch = "wasm32"))]
-    fn warm_apps(&self) -> Vec<be_wasm_root_api::WarmApp> {
-        let Ok(apps) = self.core.host_state.warm_apps() else {
-            return Vec::new();
-        };
-        let manifests = be_host_staged::discovery::manifests();
-        apps.iter()
-            .filter_map(|app| {
-                manifests
-                    .iter()
-                    .find(|manifest| manifest.identity.id == *app)
-            })
-            .map(|manifest| be_wasm_root_api::WarmApp {
-                app: manifest.identity.id.clone(),
-                module: manifest.entry_point.clone(),
-                extensions: manifest.extensions.clone(),
-            })
-            .collect()
+    fn warm_apps(&self) -> Vec<String> {
+        self.core.host_state.warm_apps().unwrap_or_default()
     }
 
     /// The time zone's offset from UTC in seconds, which the root and the stack's instance are
@@ -1671,14 +1619,12 @@ impl beui::native::Program for RootShell {
             self.connect_root(setup);
         }
         #[cfg(target_arch = "wasm32")]
-        if let Err(why) = self.surfaces.load(
-            &self.app,
+        self.surfaces.load(
+            self.app.clone(),
             self.core.data_dir.join(GRANTED_FILES),
             self.dev_workspace.clone(),
             setup.waker.clone(),
-        ) {
-            self.stopped(&format!("it did not start: {why}"));
-        }
+        );
     }
 
     fn renderer_replaced(&mut self, setup: &be_lib_window_system::app::Setup) {
@@ -1742,7 +1688,6 @@ impl beui::native::Program for RootShell {
         // What the root's editors called and watch on the published interfaces, before the
         // platform's parts take it in the core's frame.
         self.relay_file_dialogs();
-        self.relay_data_reads();
         self.relay_dropped_reads();
         self.relay_push_device();
         self.core.frame();
@@ -1777,7 +1722,6 @@ impl beui::native::Program for RootShell {
         // that one is owed: a settle would answer before the dialog opened, and a dropped file's
         // reads would wait a chunk at a time for whatever frame came next.
         self.relay_file_dialogs();
-        self.relay_data_reads();
         self.relay_dropped_reads();
         self.document.show(context, rect);
         if self.core.desktop {

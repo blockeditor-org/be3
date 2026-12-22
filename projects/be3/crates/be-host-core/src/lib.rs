@@ -361,9 +361,8 @@ impl StackState {
 
     /// The session this device shows of the organization open, made with the account's files
     /// and a device profile of `class` first where they are not yet: none until the settings
-    /// at the root are read, each named `name`, as the host names the device
-    /// (be-host-staged's `device_class::device_name`). A profile it set up is kept for the host to show
-    /// (`set_up_profile`).
+    /// at the root are read, each named `name`, as the host names the device.
+    /// A profile it set up is kept for the host to show (`set_up_profile`).
     pub fn ensure_session(&mut self, class: be_block::DeviceClass, name: &str) -> Option<Uuid> {
         let settings = self.ensure_settings();
         self.root_settings.ensure_my_files();

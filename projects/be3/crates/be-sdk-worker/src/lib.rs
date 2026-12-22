@@ -24,7 +24,7 @@ use std::{
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     ops::{OpError, guest},
-    sandbox::{Config, Source, StagedModule},
+    sandbox::{Config, Module},
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -120,16 +120,14 @@ impl Running {
         }
         let running = Rc::new(Self {
             instance: Instance::new(
-                // The sandbox an app is granted finds its own workers, so no app id names them.
-                Source::App(StagedModule {
-                    app: String::new(),
-                    module: module.to_owned(),
-                }),
+                // Its root hands an app its own workers, by the names its manifest gives them.
+                Module::Named(module.to_owned()),
                 Config {
                     name: format!("worker {module}"),
                     memory_limit: MEMORY_LIMIT,
                     grants: Vec::new(),
                     between_passes: false,
+                    pure: None,
                 },
             ),
             waiting: RefCell::default(),

@@ -5,7 +5,7 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 cargo_package()
 
 # The root guest be-wasm-root-host's tests run: each frame it settles one
-# child, the echo guest as a staged app, or spawns a child that paints and
+# child, the echo guest, or spawns a child that paints and
 # shows its surface by handle. Only the modules, with the `module` feature,
 # export its entry points.
 pure_guest_crate(
@@ -26,7 +26,7 @@ pure_guest_module(
 )
 
 # The root staged as an app, with no editors, data or block types, for a host
-# test that runs it with `be-host --root=be3.root-testing`
+# test that runs it with `be-host --root=root_testing.wasm`
 # (projects/be3/crates/be-host-tests/BUCK).
 export_file(
     name = "manifest",

@@ -1,0 +1,398 @@
+//! What a sandbox does for whoever holds it, whichever guest that is: one set of checks, each run
+//! by the guest that holds the sandbox. be-wasm-sandbox-host's tests and
+//! be-wasm-root-web-testing's page run them as the root, in a task of their own, and have this
+//! crate's guest run them (`command`) as an app they spawn and as an app's child, which the app
+//! spawns.
+
+use be_wasm_ops::OpError;
+use be_wasm_sandbox_api::{
+    guest::sandbox::{Instance, compile},
+    sandbox::{Config, Grant, Module, NamedModule, SandboxGrant},
+};
+
+use crate::{ENTRY, reported};
+
+/// The echo guest linked against the base library, among the modules a holder holds.
+pub const ECHO: &str = "echo.wasm";
+
+/// The echo guest as a pure guest, among the modules a holder holds.
+pub const PURE: &str = "echo-pure.wasm";
+
+/// How many instances a holder may have (`SandboxGrant::instances`).
+pub const INSTANCES: u32 = 4;
+
+/// The most memory they may hold together.
+pub const MEMORY: u64 = 4 * LINKED;
+
+/// A module linked against its libraries is given this much, as an app is.
+const LINKED: u64 = 1 << 30;
+
+const PURE_MEMORY: u64 = 16 << 20;
+
+/// What the checks are run with.
+#[derive(Clone)]
+pub struct Given {
+    /// Where a GET is answered 200.
+    pub url: String,
+    /// Where a WebSocket opens and hears nothing until it sends.
+    pub socket: String,
+    /// The bytes of `PURE`, which compile.
+    pub module: Vec<u8>,
+}
+
+/// Every check, by its name.
+pub const CHECKS: &[&str] = &[
+    "compiles a module and talks to it",
+    "spawns a module it holds by its name",
+    "runs a module it holds as a pure guest",
+    "spawns no module it does not hold",
+    "hears why an instance stopped",
+    "has as many instances as it may",
+    "gives its instances the memory it may",
+    "hands on less than it holds",
+    "hands on what an instance is granted alone",
+    "takes back what it granted an instance and those below it",
+];
+
+/// The command frame that has the guest run the check `name`, a holder `below` instances down
+/// from it (`config`).
+pub fn command(name: &str, below: u32, given: &Given) -> Vec<u8> {
+    let words = format!("{below}\n{name}\n{}\n{}\n", given.url, given.socket);
+    [crate::RUN, crate::CHECK, words.as_bytes(), &given.module].concat()
+}
+
+/// Runs what `command` asked, `words` being what follows `CHECK`.
+pub(crate) async fn asked(words: &[u8]) -> Result<String, String> {
+    let mut parts = words.splitn(5, |byte| *byte == b'\n');
+    let mut word = || {
+        let word = parts.next().ok_or("the check's command is cut short")?;
+        Ok::<_, String>(String::from_utf8_lossy(word).into_owned())
+    };
+    let below: u32 = word()?.parse().map_err(|_| "not a number")?;
+    let (name, url, socket) = (word()?, word()?, word()?);
+    let module = parts.next().ok_or("the check's command holds no module")?;
+    let given = Given {
+        url,
+        socket,
+        module: module.to_vec(),
+    };
+    match below.checked_sub(1) {
+        None => run(&name, given).await?,
+        Some(below) => {
+            let child = Instance::new(Module::Named(ENTRY.to_owned()), config(below));
+            let report = reported(&child, command(&name, below, &given)).await?;
+            if report != PASSED {
+                return Err(report);
+            }
+        }
+    }
+    Ok(PASSED.to_owned())
+}
+
+/// What the guest reports of a check that held.
+pub const PASSED: &str = "passed";
+
+/// How this guest is spawned to run the checks, or, `below` more than 0, to spawn a guest that
+/// does so that many instances down: with what they need to be held, and for each instance
+/// between room for it.
+pub fn config(below: u32) -> Config {
+    linked(vec![
+        Grant::Net,
+        Grant::Timers,
+        Grant::Files("checks".to_owned()),
+        Grant::Sandbox(SandboxGrant {
+            modules: [ECHO, PURE, ENTRY].map(held).into(),
+            instances: INSTANCES + below,
+            memory: MEMORY + u64::from(below) * LINKED,
+        }),
+    ])
+}
+
+/// The module this guest holds as `name`, handed on by the same name.
+fn held(name: &str) -> NamedModule {
+    NamedModule {
+        name: name.to_owned(),
+        module: Module::Named(name.to_owned()),
+    }
+}
+
+fn linked(grants: Vec<Grant>) -> Config {
+    Config {
+        name: "checked".to_owned(),
+        memory_limit: LINKED,
+        grants,
+        between_passes: false,
+        pure: None,
+    }
+}
+
+/// A pure guest's.
+pub fn pure() -> Config {
+    Config {
+        memory_limit: PURE_MEMORY,
+        pure: Some([0; 32]),
+        ..linked(Vec::new())
+    }
+}
+
+fn spawn(name: &str, config: Config) -> Instance {
+    Instance::new(Module::Named(name.to_owned()), config)
+}
+
+fn called(error: OpError) -> String {
+    format!("{error:?}")
+}
+
+fn holds(holds: bool, why: impl FnOnce() -> String) -> Result<(), String> {
+    if holds { Ok(()) } else { Err(why()) }
+}
+
+/// That `outcome` is a refusal that says `why`.
+fn refused<T: std::fmt::Debug>(outcome: Result<T, String>, why: &str) -> Result<(), String> {
+    holds(matches!(&outcome, Err(said) if said.contains(why)), || {
+        format!("not refused for {why:?}, but {outcome:?}")
+    })
+}
+
+/// Sends `instance`, an echo guest, `hello` and waits for it back.
+pub(crate) async fn echoes(instance: &Instance) -> Result<(), String> {
+    instance
+        .send(vec![b"hello".to_vec()])
+        .await
+        .map_err(called)?;
+    loop {
+        let frames = instance.next().await.map_err(called)??;
+        if frames.iter().any(|frame| frame == b"hello") {
+            return Ok(());
+        }
+    }
+}
+
+/// Why `instance` stops.
+async fn stops(instance: &Instance) -> Result<String, String> {
+    loop {
+        if let Err(why) = instance.next().await.map_err(called)? {
+            return Ok(why);
+        }
+    }
+}
+
+async fn started(instance: &Instance) -> Result<Result<(), String>, String> {
+    instance.started().await.map_err(called)
+}
+
+/// Runs the check `name` in the guest that holds the sandbox, or says how it does not hold.
+pub async fn run(name: &str, given: Given) -> Result<(), String> {
+    match name {
+        "compiles a module and talks to it" => {
+            let module = compile(given.module).await.map_err(called)??;
+            echoes(&Instance::new(Module::Compiled(module), pure())).await?;
+            let unknown = Instance::new(Module::Compiled([0; 32]), pure());
+            refused(started(&unknown).await?, "compiled no module")?;
+            let compiled = compile(b"no module".to_vec()).await.map_err(called)?;
+            holds(compiled.is_err(), || {
+                "what is no module compiled".to_owned()
+            })
+        }
+        "spawns a module it holds by its name" => {
+            let instance = spawn(ECHO, linked(Vec::new()));
+            echoes(&instance).await?;
+            started(&instance).await??;
+            instance.settled().await.map_err(called)
+        }
+        "runs a module it holds as a pure guest" => {
+            echoes(&spawn(PURE, pure())).await?;
+            // Linked against a library and given a clock, which no pure guest is.
+            let more = started(&spawn(ECHO, pure())).await?;
+            holds(more.is_err(), || "a linked module ran as one".to_owned())?;
+            let granted = Config {
+                grants: vec![Grant::Timers],
+                ..pure()
+            };
+            refused(started(&spawn(PURE, granted)).await?, "pure guest")
+        }
+        "spawns no module it does not hold" => {
+            for name in ["nowhere.wasm", "../echo.wasm", "/echo.wasm", ""] {
+                let instance = spawn(name, linked(Vec::new()));
+                let started = started(&instance).await?;
+                holds(started.is_err(), || format!("{name:?} started"))?;
+                // It says why from then on, and takes what it is sent without a word.
+                instance.send(vec![Vec::new()]).await.map_err(called)?;
+                holds(stops(&instance).await? == started.unwrap_err(), || {
+                    format!("{name:?} says otherwise from its next")
+                })?;
+            }
+            Ok(())
+        }
+        "hears why an instance stopped" => {
+            let instance = spawn(PURE, pure());
+            instance
+                .send(vec![b"panic".to_vec()])
+                .await
+                .map_err(called)?;
+            refused(Err::<(), _>(stops(&instance).await?), "asked to panic")
+        }
+        "has as many instances as it may" => {
+            let mut instances = Vec::new();
+            for _ in 0..INSTANCES {
+                let instance = spawn(PURE, pure());
+                started(&instance).await??;
+                instances.push(instance);
+            }
+            refused(started(&spawn(PURE, pure())).await?, "instances")?;
+            refused(
+                compile(given.module.clone()).await.map_err(called)?,
+                "instances",
+            )?;
+            // One stopped in the middle of a step it would never end makes room.
+            let hung = instances.pop().ok_or("no instances")?;
+            hung.send(vec![b"hang".to_vec()]).await.map_err(called)?;
+            drop(hung);
+            started(&spawn(PURE, pure())).await??;
+            compile(given.module).await.map_err(called)??;
+            Ok(())
+        }
+        "gives its instances the memory it may" => {
+            let of = |memory_limit| {
+                let config = Config {
+                    memory_limit,
+                    ..pure()
+                };
+                spawn(PURE, config)
+            };
+            refused(started(&of(MEMORY + 1)).await?, "memory")?;
+            // A guest that would outgrow its own part stops.
+            let growing = of(PURE_MEMORY);
+            growing.send(vec![b"grow".to_vec()]).await.map_err(called)?;
+            stops(&growing).await?;
+            // What stopped holds none of it.
+            let most = of(MEMORY - LINKED);
+            started(&most).await??;
+            refused(started(&of(LINKED + 1)).await?, "memory")?;
+            started(&of(LINKED)).await?
+        }
+        "hands on less than it holds" => {
+            let grant = |instances, memory| {
+                let modules = vec![NamedModule {
+                    name: "handed".to_owned(),
+                    module: Module::Named(PURE.to_owned()),
+                }];
+                spawn(
+                    ENTRY,
+                    linked(vec![Grant::Sandbox(SandboxGrant {
+                        modules,
+                        instances,
+                        memory,
+                    })]),
+                )
+            };
+            // It takes one of the instances and its own memory itself.
+            refused(started(&grant(INSTANCES, PURE_MEMORY)).await?, "instances")?;
+            refused(started(&grant(1, MEMORY)).await?, "memory")?;
+            let nowhere = SandboxGrant {
+                modules: vec![held("../echo.wasm")],
+                instances: 1,
+                memory: PURE_MEMORY,
+            };
+            let nowhere = spawn(ENTRY, linked(vec![Grant::Sandbox(nowhere)]));
+            holds(started(&nowhere).await?.is_err(), || {
+                "it handed on a module it does not hold".to_owned()
+            })?;
+
+            let instance = grant(1, PURE_MEMORY);
+            let ran = async |command: &str| reported(&instance, crate::command(command)).await;
+            let answer = ran("pure handed").await?;
+            holds(answer == "echoed hello", || answer)?;
+            // Not by the name its spawner holds it by, nor another its spawner holds.
+            for name in [PURE, ECHO] {
+                refused(
+                    Err::<(), _>(ran(&format!("pure {name}")).await?),
+                    "handed no",
+                )?;
+            }
+            let answer = ran("granting timers").await?;
+            refused(Err::<(), _>(answer), "to grant")?;
+            let answer = ran("hang handed").await?;
+            holds(answer == "hanging", || answer)?;
+            refused(Err::<(), _>(ran("pure handed").await?), "instances")
+        }
+        "hands on what an instance is granted alone" => {
+            let instance = spawn(
+                ENTRY,
+                linked(vec![Grant::Timers, Grant::Files("kept".to_owned())]),
+            );
+            let ran = async |command: &str| reported(&instance, crate::command(command)).await;
+            for (command, wanted) in [
+                ("sleep 5", "slept"),
+                ("file notes kept", "wrote kept"),
+                (&format!("fetch {}", given.url), "failed Denied"),
+            ] {
+                let answer = ran(command).await?;
+                holds(answer.starts_with(wanted), || {
+                    format!("{command:?} answered {answer:?}")
+                })?;
+            }
+            let other = spawn(ENTRY, linked(vec![Grant::Net]));
+            let ran = async |command: &str| reported(&other, crate::command(command)).await;
+            let answer = ran(&format!("fetch {}", given.url)).await?;
+            holds(answer.starts_with("fetched 200"), || answer)?;
+            let answer = ran("sleep 5").await?;
+            holds(answer == "failed Denied", || answer)?;
+            let answer = ran("file notes kept").await?;
+            holds(answer.starts_with("failed"), || answer)
+        }
+        "takes back what it granted an instance and those below it" => {
+            let sandbox = SandboxGrant {
+                modules: vec![held(ENTRY)],
+                instances: 1,
+                memory: LINKED,
+            };
+            let instance = spawn(ENTRY, linked(vec![Grant::Sandbox(sandbox)]));
+            let ran = async |command: &str| reported(&instance, crate::command(command)).await;
+            let fetch = format!("fetch {}", given.url);
+            let below = format!("below {fetch}");
+            let answer = ran(&fetch).await?;
+            holds(answer == "failed Denied", || answer)?;
+            instance.grant(Grant::Net).await.map_err(called)??;
+            for command in [&fetch, &below] {
+                let answer = ran(command).await?;
+                holds(answer.starts_with("fetched 200"), || {
+                    format!("granted the network, {command:?} answered {answer:?}")
+                })?;
+            }
+            // Both wait on a socket as the network is taken back.
+            let answer = ran(&format!("below hold {}", given.socket)).await?;
+            holds(answer == "holding", || answer)?;
+            let listens = crate::command("below hear");
+            instance.send(vec![listens]).await.map_err(called)?;
+            instance.revoke(Grant::Net).await.map_err(called)??;
+            let ended = crate::heard(&instance).await?;
+            refused(Err::<(), _>(ended), "Denied")?;
+            for command in [&fetch, &below] {
+                let answer = ran(command).await?;
+                holds(answer == "failed Denied", || {
+                    format!("with the network taken back, {command:?} answered {answer:?}")
+                })?;
+            }
+            // The clock, its files and its device it has as it starts, or never.
+            let timers = instance.grant(Grant::Timers).await.map_err(called)?;
+            refused(timers, "as an instance starts")?;
+            let timers = instance.revoke(Grant::Timers).await.map_err(called)?;
+            refused(timers, "as an instance starts")?;
+            // Its sandbox taken back stops what it spawned, and what that had is its spawner's.
+            let others: Vec<Instance> = (0..INSTANCES - 2).map(|_| spawn(PURE, pure())).collect();
+            for other in &others {
+                started(other).await??;
+            }
+            refused(started(&spawn(PURE, pure())).await?, "instances")?;
+            let sandbox = Grant::Sandbox(SandboxGrant {
+                modules: Vec::new(),
+                instances: 0,
+                memory: 0,
+            });
+            instance.revoke(sandbox).await.map_err(called)??;
+            started(&spawn(PURE, pure())).await?
+        }
+        _ => Err(format!("no check is named {name:?}")),
+    }
+}
