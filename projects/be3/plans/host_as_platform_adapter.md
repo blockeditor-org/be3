@@ -275,11 +275,6 @@ Each step lands on its own.
    projects/be3/guides/testing_a_gui.md.
 
 
-39. **be-host links no app manifest.** be-sdk-manifest is still among the crates be-host-base,
-    be-host-grants, be-host-services, be-host-desktop and be-host build, through be-sdk-api and
-    be-sdk-app-host, which take their descriptors from it. Once be-sdk-api no longer brings it,
-    add be-sdk-manifest to `HOST_PLATFORM_DENY` (projects/be3/buck/layers.bzl).
-
 41. **A grant served by a sibling.** The design is
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md (The editor as a
     grant). `be3:sandbox` grants an instance an interface that another instance of the same
