@@ -44,8 +44,8 @@ pub trait Instance: std::any::Any {
     }
 
     /// Opens on an artifact block (`opening-kind.artifact`), made from `data`, its settings as
-    /// stored.
-    fn connect_artifact(&mut self, _artifact: Artifact, _data: &[u8]) {}
+    /// stored: to keep it made, or as the dialog of its `settings`, which makes nothing.
+    fn connect_artifact(&mut self, _artifact: Artifact, _data: &[u8], _settings: bool) {}
 
     /// Opens as the Export dialog of another block (`opening-kind.export`), which the instance
     /// draws and closes with a dialog answer once the export is done or cancelled.

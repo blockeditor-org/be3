@@ -66,7 +66,7 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
         "the file saved is the image block's own file form"
     );
 
-    let open = || {
+    let open = |open: fn(Artifacts, Vec<u8>) -> BeuiTest<CanvasRoot>| {
         let artifacts = Artifacts::new(
             EditorHost::default(),
             Artifact {
@@ -76,14 +76,14 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
                 exporter: "png".to_owned(),
             },
         );
-        let mut opened = BeuiTest::<CanvasRoot>::keeping(artifacts, artifact.settings.clone());
+        let mut opened = open(artifacts, artifact.settings.clone());
         hold_canvas(&editor, &mut opened, canvas);
         opened.store().add_block(image.clone());
         opened.hold(Some(image.id), first.clone());
         opened.run();
         opened
     };
-    let (mut keeping, showing) = (open(), open());
+    let (mut keeping, mut showing) = (open(BeuiTest::keeping), open(BeuiTest::settings));
     let mut recoloured = card.clone();
     recoloured.style.fill_color = CanvasColor::Rgba {
         red: 200,
@@ -102,9 +102,9 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
 
     // Its settings dialog, open meanwhile, makes nothing: it would write what its own copy of
     // the settings makes over what the editor keeping the image made.
-    let mut showing = showing.show_settings();
     showing.edit::<CanvasContent>(Some(canvas), &edit);
     showing.run();
+    showing.show_settings();
     assert!(
         showing
             .seeded()

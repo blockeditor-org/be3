@@ -966,9 +966,6 @@ impl Embedded {
         .await
     }
 
-    /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
-    /// still waits for its paintings hears none: they would come only with its next frame
-    /// while the clock is stopped (`Deferred`).
     /// Marks it idle, kept running with no editor open in it until the root stops it
     /// (`children::stop_idle_apps`): asked for no screens, it wants no frame and owes the root
     /// nothing, whatever it lays out or places meanwhile.
@@ -976,6 +973,15 @@ impl Embedded {
         self.state.borrow_mut().idle = idle;
     }
 
+    /// Whether an editor of it has yet to answer its close, or to open: the grant it is served by
+    /// is still held.
+    pub(crate) fn serves_any(&self) -> bool {
+        !self.state.borrow().served.is_empty()
+    }
+
+    /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
+    /// still waits for its paintings hears none: they would come only with its next frame
+    /// while the clock is stopped (`Deferred`).
     pub(crate) fn let_go(&self) {
         let mut state = self.state.borrow_mut();
         state.let_go = true;

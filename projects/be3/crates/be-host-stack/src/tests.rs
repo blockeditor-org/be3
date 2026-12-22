@@ -123,6 +123,7 @@ mod a_local_account_finds_the_text_it_wrote;
 mod a_local_accounts_stack_saves_with_no_server;
 mod a_long_text_is_found_by_every_part_after_an_edit_reads_one;
 mod a_member_is_admitted_hears_its_host_and_goes_when_revoked;
+mod a_member_that_asks_faster_than_its_host_reads_is_dropped;
 mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
 mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
@@ -1923,4 +1924,88 @@ fn settles_at(harness: &Harness, block: Uuid, expected: i64) {
     wait_until("opened the counter again", live);
     flush_and_send();
     assert_eq!(count_of(block), Some(expected), "opened again");
+}
+
+/// A player let in to Join a block this device hosts, admitted on its host channel, on which it
+/// said "move north".
+struct HostedPlayer {
+    player: Member,
+    block: Uuid,
+    member: be_block_protocol::ClientId,
+    channel: be_block_keys::noise::Channel,
+    events: tokio::sync::broadcast::Receiver<be_block_client::Event>,
+}
+
+impl HostedPlayer {
+    fn admit(harness: &Harness, personal: Uuid) -> Self {
+        let player = Member::join(harness, personal, "player@example.com", "Player");
+        let block = Uuid::new_v4();
+        create(
+            block,
+            CounterContent::CONTENT_TYPE,
+            be_block_graph::BlockParent::Root,
+            be_block_content::BlockMetadata::named("World"),
+            None,
+            false,
+        );
+        flush();
+        open(block, CounterContent::CONTENT_TYPE);
+        set_access(
+            block,
+            player.account(),
+            be_block_graph::Access::Join,
+            |_| {},
+        );
+        flush_and_send();
+        assert_eq!(status().error, None);
+        // Its host component starts once the replica is in the session, and claims the lease.
+        wait_until("joined the world's session", |shared| {
+            shared.session_hosts.contains_key(&block)
+        });
+        restart_host(block);
+        wait_until("hosts the world", |shared| shared.hosted.contains(&block));
+
+        let peer = &player.peer;
+        let mut events = peer.connection().subscribe();
+        let organization = peer.organization();
+        let (channel, member) = player.runtime.block_on(async {
+            peer.refresh_contacts().await.expect("the contacts read");
+            let joined = peer
+                .connection()
+                .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
+                .await
+                .expect("the player joins");
+            let host = joined.host.expect("this device hosts");
+            let (joining, first) = peer
+                .join_host(block, host.account)
+                .await
+                .expect("the player checks the host");
+            peer.connection()
+                .send_host(block, None, first)
+                .await
+                .expect("the first message goes");
+            let answer = loop {
+                if let be_block_client::Event::Hosted {
+                    block: of, payload, ..
+                } = events.recv().await.expect("the events go on")
+                    && of == block
+                {
+                    break payload;
+                }
+            };
+            let mut channel = joining.finish(&answer).expect("the host answers");
+            peer.connection()
+                .send_host(block, None, channel.seal(b"move north"))
+                .await
+                .expect("the first channel message goes");
+            (channel, joined.client)
+        });
+        Self {
+            player,
+            block,
+            member,
+            channel,
+            events,
+        }
+    }
 }

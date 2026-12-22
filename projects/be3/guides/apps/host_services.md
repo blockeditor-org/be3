@@ -346,7 +346,7 @@ it as granted; an instance that stops being it has what it held of them ended.
 The watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
 contacts, role, link base, storage, mutes) are no grant's: whichever process
 serves the editor answers them, and reads what the editors it serves for a root
-watch and call of them (`forwarded::ServedWatching`). They are published only
+watch and call of them (`served_app::ServedWatching`). They are published only
 through `watches::publish_stack`, and `publish` refuses them. The device's push
 state (`PushDeviceWatch`) is the host's: the handler its platform installs
 (`push_device::install`) keeps it, and under a root the host tells it to the

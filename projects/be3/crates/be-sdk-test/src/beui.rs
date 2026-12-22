@@ -199,8 +199,10 @@ enum Kind {
     Frame(Uuid),
     Preview(Uuid),
     Creation,
-    /// An artifact it keeps made (`BeuiTest::keeping`), given no screen until its settings show.
+    /// An artifact it keeps made (`BeuiTest::keeping`), given no screen.
     Artifact,
+    /// The dialog of an artifact's settings (`BeuiTest::settings`).
+    Settings,
     Picker,
     Rename(Uuid),
     /// The Export dialog of a block (`BeuiTest::export`).
@@ -360,16 +362,20 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// Opens the root as what keeps the artifact `artifacts` names made with the settings
-    /// `data`: never given a screen, it runs on each step as the stack runs it, until
-    /// `show_settings`.
+    /// `data`: never given a screen, it runs on each step as the stack runs it.
     pub fn keeping(artifacts: Artifacts, data: Vec<u8>) -> Self {
         Self::open(Kind::Artifact, Adopted::Artifacts(artifacts), data)
     }
 
-    /// Shows the artifact's settings, as the settings dialog's editor does.
-    pub fn show_settings(mut self) -> Self {
+    /// Opens the root as the dialog of the settings `data` of the artifact `artifacts` names. It
+    /// has no screen until `show_settings`: which of its opening and its screens comes first
+    /// varies.
+    pub fn settings(artifacts: Artifacts, data: Vec<u8>) -> Self {
+        Self::open(Kind::Settings, Adopted::Artifacts(artifacts), data)
+    }
+
+    pub fn show_settings(&mut self) {
         self.show();
-        self
     }
 
     fn open(kind: Kind, adopted: Adopted, data: Vec<u8>) -> Self {
@@ -462,13 +468,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 block_id: block.into_bytes(),
                 sheet: false,
             }),
-            Kind::Artifact => {
+            Kind::Artifact | Kind::Settings => {
                 let (block, source, exporter) = artifact.clone().unwrap_or_default();
                 OpeningKind::Artifact(OpenArtifact {
                     block_id: block.into_bytes(),
                     block_type: block_type.into_bytes(),
                     source: source.into_bytes(),
                     exporter,
+                    settings: matches!(kind, Kind::Settings),
                 })
             }
             Kind::Export => {
@@ -625,7 +632,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         test.hear();
         match kind {
             // A headless editor is given no screen.
-            Kind::Host(_) | Kind::Artifact => test.run(),
+            Kind::Host(_) | Kind::Artifact | Kind::Settings => test.run(),
             _ => test.show(),
         }
         test
@@ -704,7 +711,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Kind::Frame(block) | Kind::Preview(block) | Kind::Join(block) | Kind::Host(block) => {
                 Some(block)
             }
-            Kind::Creation | Kind::Artifact | Kind::Picker | Kind::Rename(_) | Kind::Export => None,
+            Kind::Creation
+            | Kind::Artifact
+            | Kind::Settings
+            | Kind::Picker
+            | Kind::Rename(_)
+            | Kind::Export => None,
         }
     }
 
@@ -1106,7 +1118,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Closes the editor, as its host does once nothing shows it: the app says what it has left to
     /// say of it first, which the test then has heard.
     pub fn close(mut self) -> Self {
-        self.wire.close(INSTANCE);
+        self.wire.close(self.instance);
         while !self.closed {
             let frames = self.outbound();
             assert!(!frames.is_empty(), "the app never closes the editor");
@@ -2156,7 +2168,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     fn view(&self) -> View {
         match self.kind {
             Kind::Preview(_) => View::PREVIEW,
-            Kind::Artifact => View::ARTIFACT_SETTINGS,
+            Kind::Artifact | Kind::Settings => View::ARTIFACT_SETTINGS,
             Kind::Frame(_)
             | Kind::Creation
             | Kind::Picker

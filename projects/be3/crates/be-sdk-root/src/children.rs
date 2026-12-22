@@ -867,10 +867,19 @@ fn embed_app(app: &Embedded, embedding: &mut Embedding) {
     });
 }
 
-/// Lets go of the apps that held no editor for `IDLE_TIMEOUT`, or at once while the host's
-/// system is short of memory (`set_memory_pressure`), or that stopped holding none,
-/// which stop once nothing else holds them. Answers when on the frame clock the next idle one
-/// is due to go.
+/// When an app that held no editor since `idle_since` goes: one that `serves` an editor yet, closed
+/// but still to say its last, is given as long as ever to, however short of memory the host is.
+fn goes_at(now: Duration, idle_since: Duration, serves: bool) -> Duration {
+    match PRESSED.get() && !serves {
+        true => now,
+        false => idle_since + IDLE_TIMEOUT,
+    }
+}
+
+/// Lets go of the apps that held no editor for `IDLE_TIMEOUT`, or once they answered the closes of
+/// those they held while the host's system is short of memory (`set_memory_pressure`), or that
+/// stopped holding none, which stop once nothing else holds them. Answers when on the frame clock
+/// the next idle one is due to go.
 fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
     let now = crate::now();
     let mut due: Option<Duration> = None;
@@ -888,10 +897,7 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
                 pooled.app.set_idle(true);
             }
             let idle_since = *pooled.idle_since.get_or_insert(now);
-            let goes = match PRESSED.get() {
-                true => now,
-                false => idle_since + IDLE_TIMEOUT,
-            };
+            let goes = goes_at(now, idle_since, pooled.app.serves_any());
             let keep = goes > now && pooled.app.failure().is_none();
             match keep {
                 true => due = Some(due.map_or(goes, |due| due.min(goes))),

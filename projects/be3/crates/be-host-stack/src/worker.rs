@@ -2306,8 +2306,8 @@ impl Session<'_> {
 
     fn retry_at(&self) -> Option<Duration> {
         // A drain also measures the server's clock again while this device's is too far ahead.
-        let waits = self.peer.pending().operations > 0
-            || self.peer.clock_ahead_of_server().is_some();
+        let waits =
+            self.peer.pending().operations > 0 || self.peer.clock_ahead_of_server().is_some();
         (self.line.is_up() && !self.tasks.0.syncing() && waits)
             .then(|| self.drained_at + OUTBOX_RETRY)
     }

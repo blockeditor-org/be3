@@ -12,6 +12,8 @@ use uuid::Uuid;
 pub mod accounts;
 pub mod app_graph;
 pub mod apps;
+#[cfg(any(be_guest, test))]
+mod asks;
 mod changes;
 pub mod conflicts;
 pub mod device_push;
