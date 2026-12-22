@@ -67,6 +67,7 @@ impl Power {
             log_out: idle && self.logged_in,
             session: self.logged_in,
             ending: self.ending.map(|ending| ending.end),
+            too_late: self.ending.is_some_and(|ending| ending.called.is_some()),
         }
     }
 

@@ -106,7 +106,7 @@ GNOME, KDE or sway.
 
 The desktop app binds volume, mute, mic mute, brightness and media transport keys (`BINDINGS` in
 `root/media.rs`) as intercepting actions, so they work while a program has the keyboard and over
-the lock. Each sends a `MediaRequest`; level keys show a `LevelToast` on every display,
+the lock. Each sends a `MediaRequest`; level keys show the level display (`root/osd.rs`) on every display,
 with the levels from `MediaWatch`.
 
 be-host-services' `src/media.rs` starts its backends once an app watches levels or asks for
