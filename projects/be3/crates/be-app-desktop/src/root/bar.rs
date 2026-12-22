@@ -229,12 +229,17 @@ pub(crate) fn UnreadableBarsDialog(editor: Editor) -> NodeId {
 pub(crate) struct BarArea(pub(crate) Memo<Rect>);
 
 /// Where what opens from the bar goes: the larger side of the windows' area across the bar, clear
-/// of all of it. A docked bar leaves the whole area on one side.
+/// of all of it. A docked bar leaves the whole area on one side. None for a bar in a real window of
+/// its own, whose place is in that window's coordinates rather than the area's.
 pub(crate) fn bar_bounds() -> Memo<Option<Rect>> {
     let bar = use_dock_bar();
     let area = use_context::<BarArea>();
+    let opens = opens_windows();
     create_memo(move || {
         let (bar, BarArea(area)) = (bar?, area?);
+        if bar.placement().is_window() && opens.get() {
+            return None;
+        }
         let area = area.get();
         let surface = bar
             .surface()
