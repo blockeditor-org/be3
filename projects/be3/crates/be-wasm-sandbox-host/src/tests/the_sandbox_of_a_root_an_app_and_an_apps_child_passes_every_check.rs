@@ -26,7 +26,7 @@ fn the_sandbox_of_a_root_an_app_and_an_apps_child_passes_every_check() {
         Pump::holding(holds).run(async move {
             let holder = below
                 .checked_sub(1)
-                .map(|below| guest::sandbox::Instance::new(capabilities(), checks::config(below)));
+                .map(|below| guest::Instance::new(capabilities(), checks::config(below)));
             for name in CHECKS {
                 let checked = match &holder {
                     None => checks::run(name, given.clone()).await,

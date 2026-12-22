@@ -13,7 +13,7 @@ fn what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_nex
     let hearing = Rc::clone(&heard);
     pump.executor.enter(|| {
         be_wasm_ops::guest::spawn(async move {
-            let instance = guest::sandbox::Instance::new(
+            let instance = guest::Instance::new(
                 echo_app(),
                 Config {
                     between_passes: true,

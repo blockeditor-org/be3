@@ -12,7 +12,7 @@ fn a_request_its_instance_drops_is_cancelled_on_the_host() {
     let reported = pump.run({
         let (held, at_once) = (held.clone(), at_once.clone());
         async move {
-            let instance = guest::sandbox::Instance::new(
+            let instance = guest::Instance::new(
                 capabilities(),
                 Config {
                     grants: vec![api::Grant::Net],

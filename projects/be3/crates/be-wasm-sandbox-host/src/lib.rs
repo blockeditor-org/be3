@@ -20,7 +20,7 @@ use be_wasm_host::{
 };
 
 use be_wasm_ops::{Connection, OpError, OpId, Outcome};
-use be_wasm_sandbox_api::{embed::sandbox::Call, sandbox as api};
+use be_wasm_sandbox_api::sandbox::{self as api, embed::Call};
 
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -88,9 +88,9 @@ pub struct Holds {
     /// The modules it may name, beside those it compiles.
     pub modules: Modules,
     /// How many instances it may have at once, those they spawn included, with the compiles under
-    /// way (`sandbox-grant.instances`).
+    /// way (`SandboxGrant::instances`).
     pub instances: u32,
-    /// The most bytes their memories may hold together (`sandbox-grant.memory`).
+    /// The most bytes their memories may hold together (`SandboxGrant::memory`).
     pub memory: u64,
     pub net: Option<Net>,
     pub audio: Option<Audio>,
@@ -200,7 +200,7 @@ impl Holds {
 
 /// Makes the interface of an extension for an instance, by the extension's name, a number that
 /// names the instance alone in this process, and whether it holds the shell-only part too
-/// (`extension-grant.shell`): none where the host offers nothing of it, which the instance then
+/// (`ExtensionGrant::shell`): none where the host offers nothing of it, which the instance then
 /// runs without, its calls of it refused as not offered. Asked again for an instance that holds
 /// it, it changes only whether the instance holds the shell, and the interface it holds goes on.
 #[cfg(not(target_arch = "wasm32"))]
@@ -256,7 +256,7 @@ struct Served {
 
 impl Served {
     /// How many instances and how many bytes of memory it takes of its spawner's, its own and
-    /// what it may have (`sandbox-grant`), while it runs.
+    /// what it may have (`SandboxGrant`), while it runs.
     fn takes(&self) -> (u32, u64) {
         match self.instance {
             Ok(_) => takes(self.memory, &self.holds),
@@ -1326,7 +1326,7 @@ fn hand_on(holds: &Holds) -> Holds {
     holds.clone()
 }
 
-/// The sandbox an instance is granted (`grant.sandbox`), of what it holds, answered at the
+/// The sandbox an instance is granted (`Grant::Sandbox`), of what it holds, answered at the
 /// instance's own end as its capabilities are: on its thread natively, in its worker on the web
 /// (be-wasm-capabilities-shim).
 pub fn granted_interface(holds: &Holds) -> be_wasm_capabilities_host::MakeInterface {
@@ -1338,7 +1338,7 @@ pub fn granted_interface(holds: &Holds) -> be_wasm_capabilities_host::MakeInterf
     })
 }
 
-/// The sandbox served an instance at its own end (`grant.sandbox`), as its capabilities are.
+/// The sandbox served an instance at its own end (`Grant::Sandbox`), as its capabilities are.
 struct Granted {
     server: Server,
 }

@@ -67,7 +67,7 @@ fn reports_in_rounds(
         let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
         pump.server.hold_clock(Some(start));
         let (instance, heard) = pump.run(async {
-            let instance = guest::sandbox::Instance::new(
+            let instance = guest::Instance::new(
                 capabilities(),
                 Config {
                     grants: vec![api::Grant::Net, api::Grant::Timers],

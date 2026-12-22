@@ -203,7 +203,6 @@ members = [
     "projects/be3/crates/be-wasm-interface-test",
     "projects/be3/crates/be-wasm-link",
     "projects/be3/crates/be-wasm-ops",
-    "projects/be3/crates/be-wasm-ops-bindgen",
     "projects/be3/crates/be-wasm-painter-testing",
     "projects/be3/crates/be-wasm-panic",
     "projects/be3/crates/be-wasm-password",

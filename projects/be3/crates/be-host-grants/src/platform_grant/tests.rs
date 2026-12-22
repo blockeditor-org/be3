@@ -24,7 +24,7 @@ fn naming_the_shell() {
 }
 
 /// Grants the instance `instance` the desktop again, holding the shell or not
-/// (`extension-grant.shell`), as its spawner does while it runs.
+/// (`ExtensionGrant::shell`), as its spawner does while it runs.
 fn grant_shell(instance: u64, holds: bool) {
     platform()("be3:desktop", instance, holds).expect("offered on this host");
 }

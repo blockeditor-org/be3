@@ -4,10 +4,7 @@ Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
 `be_block_model` documents as CBOR keyed by name, registers as serde in CBOR, bincode
-(tabletop), postcard (ops frames, worker messages), and the WIT
-protocols that are left (the server protocol, `be3:sandbox`) over postcard through
-be-wasm-ops-bindgen, whose `with` maps records onto hand-written Rust types whose field order
-must match by hand. This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
+(tabletop), postcard (ops frames, worker messages). This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
 crate docs describe it (with be-wasm-schema-derive, be-wasm-schema-lock and be-wasm-interface).
 
 Nothing is frozen and nothing will be when this lands (projects/be3/guides/frozen_formats.md): builds still
@@ -39,7 +36,7 @@ marker, with every rule an older build relies on already in place.
   - names independent of Rust, derived from identifiers by fixed rules, for the generated
     description;
   - shared ids in one place (`be_wasm_ops::ids`).
-- **Secrets.** What the bindgen did stays: a `#[secret]` argument is zeroed once decoded,
+- **Secrets.** A `#[secret]` argument is zeroed once decoded,
   including what `Unknown` and `Kept` copy of it and the input a borrowed decode read it from,
   and the frames and answers (`ZeroedBytes`) a secret travels in are zeroed as be-wasm-interface's
   docs say.
@@ -96,16 +93,6 @@ examples.
    independent of Rust and a descriptor of each interface recorded for other languages. Done
    when each is built and tested in be-wasm-interface-test. Worlds are not this step
    (projects/be3/plans/a_smaller_app_protocol.md step 5).
-5. **The last protocols moved** from WIT and be-wasm-ops-bindgen to `#[interface]`, carried in the
-   format in place of postcard, with method ids from the lockfile. The stack's types are used
-   directly, so the bindgen options `with` and `encodings` go from be-wasm-sandbox-api's `generate!`
-   call, and with them `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only
-   they use):
-   - 5b. `be3:sandbox` (be-wasm-sandbox-api), and be-wasm-sandbox-host on it.
-
-   Done when be-wasm-ops-bindgen has no user left, and it is deleted with what only its tests use
-   (be-wasm-ops' `test-wit`, `wit/shared.wit` and `#[cfg(test)]` `generate!`), and
-   projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md says how guest calls travel then.
 6. **Opening the protocols' enums.** Every converted enum is `#[schema(closed)]` for now, as
    WIT's were; this opens them (a `#[schema(unknown)] Other(UnknownVariant)` case), since hosts,
    apps, type modules and servers ship separately, and handles `Other` wherever one is matched:
@@ -121,7 +108,7 @@ examples.
    (`Reach::Host` removed) and 16 (be-host's own UI deleted), so fewer hosts match them.
 7. **The rest.** bincode (tabletop) and the remaining postcard, ops frames among them, with
    projects/be3/decisions/app_libraries_are_coarse.md rewritten (be-wasm-schema in place of postcard and
-   serde in the base library). Depends on: step 5.
+   serde in the base library).
 8. **Transport.** Encode straight into a guest's memory (sized by `encoded_len`), decode
    borrowed in the guest, and forward payloads unopened at hops that only relay; measure first
    which of these matter. The host never decodes in place from memory a guest can write while

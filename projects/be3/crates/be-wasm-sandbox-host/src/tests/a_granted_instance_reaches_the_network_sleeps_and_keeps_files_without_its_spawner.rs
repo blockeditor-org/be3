@@ -8,7 +8,7 @@ fn a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spa
         ..networked()
     });
     let reports = pump.run(async {
-        let instance = guest::sandbox::Instance::new(
+        let instance = guest::Instance::new(
             capabilities(),
             Config {
                 grants: vec![

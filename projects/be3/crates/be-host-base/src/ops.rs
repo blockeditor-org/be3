@@ -15,7 +15,7 @@ pub fn interfaces() -> Vec<&'static [be_wasm_ops::Method]> {
         be_wasm_capabilities_api::audio::METHODS,
         be_wasm_capabilities_api::net::METHODS,
         be_wasm_capabilities_api::timers::METHODS,
-        be_wasm_sandbox_api::embed::METHODS,
+        be_wasm_sandbox_api::sandbox::METHODS,
     ]);
     interfaces
 }

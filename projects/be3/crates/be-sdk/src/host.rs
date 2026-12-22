@@ -73,7 +73,7 @@ impl HostContent {
             bytes: self.bytes,
             length: self.length,
             session: self.session,
-            unsettled: self.unsettled,
+            unsettled: self.unsettled.into_iter().map(Into::into).collect(),
             applied: self.applied,
             reloads: 0,
         }

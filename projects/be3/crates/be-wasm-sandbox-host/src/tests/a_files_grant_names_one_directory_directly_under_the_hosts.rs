@@ -11,7 +11,7 @@ fn a_files_grant_names_one_directory_directly_under_the_hosts() {
     let started = pump.run(async move {
         let mut started = Vec::new();
         for name in names {
-            let instance = guest::sandbox::Instance::new(
+            let instance = guest::Instance::new(
                 capabilities(),
                 Config {
                     grants: vec![api::Grant::Files(name.to_owned())],

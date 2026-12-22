@@ -1368,8 +1368,8 @@ impl<G: Inline> Core<G> {
         while let Some(event) = self.connection.next_event() {
             match event {
                 Incoming::Started(started) => {
-                    if be_wasm_sandbox_api::embed::sandbox::Call::accepts(&started) {
-                        if let Some(call) = be_wasm_sandbox_api::embed::sandbox::Call::accept(
+                    if be_wasm_sandbox_api::sandbox::embed::Call::accepts(&started) {
+                        if let Some(call) = be_wasm_sandbox_api::sandbox::embed::Call::accept(
                             &mut self.connection,
                             started,
                         ) {

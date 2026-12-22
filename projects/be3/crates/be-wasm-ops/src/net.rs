@@ -33,8 +33,6 @@ pub trait Caller: Send + Sync + 'static {
     fn cancel(&self, op: OpId);
 
     fn forget(&self, op: OpId);
-
-    fn request_cancel(&self, op: OpId);
 }
 
 impl<C: Caller + ?Sized> Caller for Arc<C> {
@@ -56,10 +54,6 @@ impl<C: Caller + ?Sized> Caller for Arc<C> {
 
     fn forget(&self, op: OpId) {
         (**self).forget(op);
-    }
-
-    fn request_cancel(&self, op: OpId) {
-        (**self).request_cancel(op);
     }
 }
 
@@ -96,15 +90,6 @@ pub fn stream<T, S: Decode<T>, A: Serialize>(
         taken: 0,
         taken_bytes: 0,
         item: PhantomData,
-    }
-}
-
-pub fn open<A: Serialize>(caller: Arc<dyn Caller>, method: Method, args: &A) -> Resource {
-    let op = caller.start(None, method, encode(args));
-    Resource {
-        op,
-        caller,
-        ended: None,
     }
 }
 
@@ -251,71 +236,6 @@ impl<T, S: Decode<T>> Future for Next<'_, T, S> {
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         self.stream.poll_recv(context)
-    }
-}
-
-pub struct Resource {
-    op: OpId,
-    caller: Arc<dyn Caller>,
-    ended: Option<Result<(), OpError>>,
-}
-
-impl fmt::Debug for Resource {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "Resource({})", self.op)
-    }
-}
-
-impl Resource {
-    pub fn op(&self) -> OpId {
-        self.op
-    }
-
-    pub fn caller(&self) -> Arc<dyn Caller> {
-        Arc::clone(&self.caller)
-    }
-
-    pub fn closed(&mut self) -> Closed<'_> {
-        Closed { resource: self }
-    }
-
-    pub async fn close(mut self) -> Result<(), OpError> {
-        if self.ended.is_none() {
-            self.caller.request_cancel(self.op);
-        }
-        self.closed().await
-    }
-}
-
-impl Drop for Resource {
-    fn drop(&mut self) {
-        if self.ended.is_none() {
-            self.caller.cancel(self.op);
-        }
-    }
-}
-
-pub struct Closed<'a> {
-    resource: &'a mut Resource,
-}
-
-impl Future for Closed<'_> {
-    type Output = Result<(), OpError>;
-
-    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let resource = &mut *self.resource;
-        loop {
-            if let Some(ended) = resource.ended {
-                return Poll::Ready(ended);
-            }
-            match resource.caller.poll_op(resource.op, context) {
-                Poll::Pending => return Poll::Pending,
-                Poll::Ready(Arrival::Item(_)) => continue,
-                Poll::Ready(Arrival::Done(outcome)) => {
-                    resource.ended = Some(outcome.decode_as::<Plain, ()>());
-                }
-            }
-        }
     }
 }
 
@@ -546,14 +466,6 @@ impl Caller for Peer {
         if state.calls.remove(&op).is_some() && state.connection.is_pending(op) {
             state.forgotten.insert(op);
         }
-    }
-
-    fn request_cancel(&self, op: OpId) {
-        let mut state = self.state();
-        if state.calls.contains_key(&op) {
-            state.connection.cancel(op);
-        }
-        state.flush(&self.0.sink);
     }
 }
 

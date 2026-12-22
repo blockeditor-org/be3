@@ -3,7 +3,7 @@
 A guest spawns a module, never an app: be-host knows one module, the root it runs (be-root,
 a file shipped with it), and the libraries that one links.
 `be3:sandbox`'s `module` is one the guest compiled from bytes, or one it was given by a name: a file
-shipped with the host, for the root, or what its spawner handed it (`sandbox-grant.modules`), for
+shipped with the host, for the root, or what its spawner handed it (`SandboxGrant::modules`), for
 any other. Whether an instance is a pure guest is its config's to say (`config.pure`), not its
 module's, and a module from bytes may be granted what any other is.
 

@@ -15,14 +15,10 @@ fn kind(methods: &[Method], name: &str) -> OpKind {
 /// awaited.
 #[test]
 fn the_watches_an_instance_and_its_spawner_keep_are_standing() {
-    let sandbox = be_wasm_sandbox_api::embed::METHODS;
-    assert_eq!(kind(sandbox, "#[constructor]instance"), OpKind::Standing);
-    assert_eq!(kind(sandbox, "#[method]instance.next"), OpKind::Standing);
-    for awaited in [
-        "#compile",
-        "#[method]instance.send",
-        "#[method]instance.started",
-    ] {
+    let sandbox = be_wasm_sandbox_api::sandbox::METHODS;
+    assert_eq!(kind(sandbox, "#instance.new"), OpKind::Standing);
+    assert_eq!(kind(sandbox, "#instance.next"), OpKind::Standing);
+    for awaited in ["#compile", "#instance.send", "#instance.started"] {
         assert_eq!(kind(sandbox, awaited), OpKind::Awaited, "{awaited}");
     }
     let net = be_wasm_capabilities_api::net::METHODS;

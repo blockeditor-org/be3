@@ -111,11 +111,7 @@ pub struct Snapshot {
     pub length: u64,
     #[serde(with = "serde_bytes")]
     pub session: Vec<u8>,
-    #[serde(
-        serialize_with = "be_wasm_ops::wire::serialize::<be_wasm_ops::wire::List<be_wasm_ops::wire::Bytes>, _, _>",
-        deserialize_with = "be_wasm_ops::wire::deserialize::<be_wasm_ops::wire::List<be_wasm_ops::wire::Bytes>, _, _>"
-    )]
-    pub unsettled: Vec<Vec<u8>>,
+    pub unsettled: Vec<serde_bytes::ByteBuf>,
     pub applied: u64,
     /// How many reloads the replica took before this: an editor says once it was shown a new
     /// count (`FromEditor::Shown`).
