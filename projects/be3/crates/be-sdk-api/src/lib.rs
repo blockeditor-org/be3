@@ -4337,7 +4337,9 @@ pub mod app {
         /// its `laid-out` commit, paints it, and answers with what it presented.
         /// `wall-micros` is the host's wall clock at `now-micros`, in
         /// microseconds since the Unix epoch: the app's wall clock, so a host
-        /// that pins its own (a test) pins every app's too.
+        /// that pins its own (a test) pins every app's too. A draw that finds no
+        /// screens left (the host took them away after asking) is answered all
+        /// the same, with nothing `presented` and no `laid-out`.
         async fn draw(now_micros: u64, wall_micros: u64, seen: bool) -> PresentCommit;
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();
