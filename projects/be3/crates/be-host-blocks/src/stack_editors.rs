@@ -3,12 +3,7 @@
 //! ask with what the instance reaches of a host (`InstanceHost`), each editor over the grant the
 //! root gave its app (`be3:sandbox`'s `served`).
 
-use std::{
-    cell::RefCell,
-    collections::BTreeMap,
-    rc::Rc,
-    sync::Arc,
-};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
@@ -22,8 +17,8 @@ use uuid::Uuid;
 
 use crate::child_status::{OpenedEditor as Opened, Placed, PlacingView};
 use crate::dialogs::Dialog;
-use crate::served_app::ServedApp;
 use crate::instance_host::{InstanceHost, Raised, RaisedTargets};
+use crate::served_app::ServedApp;
 use crate::serving::{EditorBlock, InstanceRole};
 
 /// The editors the stack's instance serves (be-host-stack's `instance::Editors`).
@@ -345,11 +340,7 @@ impl StackEditors {
         );
         for ((instance, editor, view), statuses) in worded {
             if let Some(app) = self.served.get_mut(&instance) {
-                app.show_children(
-                    EditorInstanceId(editor),
-                    be_sdk_api::ViewId(view),
-                    statuses,
-                );
+                app.show_children(EditorInstanceId(editor), be_sdk_api::ViewId(view), statuses);
             }
         }
     }
@@ -752,11 +743,9 @@ impl be_host_stack::instance::Editors for StackEditors {
             serving.set_shell(opened);
         }
         match opening {
-            Opening::Block(block) => serving.open(
-                opened,
-                InstanceRole::Editor(editor, block),
-                client,
-            ),
+            Opening::Block(block) => {
+                serving.open(opened, InstanceRole::Editor(editor, block), client)
+            }
             Opening::Creation(target) => {
                 let role = InstanceRole::Creation(target.editor, Arc::clone(&target.template));
                 self.creations.insert(

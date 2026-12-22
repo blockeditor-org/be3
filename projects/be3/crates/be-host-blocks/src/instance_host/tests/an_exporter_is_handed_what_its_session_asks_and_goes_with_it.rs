@@ -59,7 +59,9 @@ fn artifact() -> Uuid {
 /// An exporter's app: each time its editor is asked to make its artifact again it counts in
 /// `remade`, and answers that it did.
 fn exporter_app(remade: Rc<Cell<usize>>) -> Executor {
-    let app = Executor::new(Box::new(|_, _| panic!("the stack asks its editors nothing")));
+    let app = Executor::new(Box::new(|_, _| {
+        panic!("the stack asks its editors nothing")
+    }));
     app.enter(|| {
         spawn(async move {
             let held = Held::new("editor".to_owned());
@@ -69,9 +71,8 @@ fn exporter_app(remade: Rc<Cell<usize>>) -> Executor {
                 for event in events {
                     if let EditorEvent::RegenerateArtifact(settings) = event {
                         remade.set(remade.get() + 1);
-                        let done = with_parent(editor, || {
-                            shell::artifact_regenerated(settings, Ok(()))
-                        });
+                        let done =
+                            with_parent(editor, || shell::artifact_regenerated(settings, Ok(())));
                         let _ = done.await;
                     }
                 }
@@ -161,7 +162,10 @@ impl Instance {
             let answered = !frames.is_empty();
             let mut sent = Vec::new();
             self.app
-                .step(frames.into_iter().flat_map(|(_, frames)| frames).collect(), &mut sent)
+                .step(
+                    frames.into_iter().flat_map(|(_, frames)| frames).collect(),
+                    &mut sent,
+                )
                 .expect("the host's frames decode");
             if !answered && sent.is_empty() {
                 return self.remade.take();

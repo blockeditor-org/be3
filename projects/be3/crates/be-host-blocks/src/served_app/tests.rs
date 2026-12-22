@@ -214,7 +214,9 @@ impl Editor {
             instance: EditorInstanceId(0),
             services,
             served,
-            app: Executor::new(Box::new(|_, _| panic!("the stack asks its editors nothing"))),
+            app: Executor::new(Box::new(|_, _| {
+                panic!("the stack asks its editors nothing")
+            })),
             holds: BTreeMap::new(),
             replicas: BTreeMap::new(),
         };
@@ -270,7 +272,10 @@ impl Editor {
             let answered = !frames.is_empty();
             let mut sent = Vec::new();
             self.app
-                .step(frames.into_iter().flat_map(|(_, frames)| frames).collect(), &mut sent)
+                .step(
+                    frames.into_iter().flat_map(|(_, frames)| frames).collect(),
+                    &mut sent,
+                )
                 .expect("the host's frames decode");
             if !answered && sent.is_empty() {
                 return;

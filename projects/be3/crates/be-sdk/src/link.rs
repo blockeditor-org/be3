@@ -401,7 +401,9 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
 }
 
 fn act(instance: Option<EditorInstanceId>, block: Uuid, command: BlockCommand) {
-    under(instance, || blocks::act(block.into_bytes(), command).detach());
+    under(instance, || {
+        blocks::act(block.into_bytes(), command).detach()
+    });
 }
 
 fn under<R>(instance: Option<EditorInstanceId>, run: impl FnOnce() -> R) -> R {

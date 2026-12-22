@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use be_sdk_manifest::AppManifest;
 
-use crate::served_app::ServedApp;
 use crate::hosting::{HostRunner, Opening};
+use crate::served_app::ServedApp;
 use crate::serving::{EditorBlock, FileSaver, InstanceRole, ServedEvent, ServingHost};
 
 /// What the editors of a `StackEditors` raised (`ServingHost::emit`), by editor, until its next

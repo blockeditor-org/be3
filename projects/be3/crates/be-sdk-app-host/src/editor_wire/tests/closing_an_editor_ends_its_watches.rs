@@ -25,7 +25,11 @@ fn closing_an_editor_ends_its_watches() {
         }
         _ => panic!("the host never heard the watch open"),
     };
-    assert_eq!(holding.wire.waiting(), [watch], "the guest waits on the watch");
+    assert_eq!(
+        holding.wire.waiting(),
+        [watch],
+        "the guest waits on the watch"
+    );
     holding.heard.clear();
 
     let held = holding.held.take();
@@ -39,7 +43,10 @@ fn closing_an_editor_ends_its_watches() {
             .any(|heard| matches!(heard, EditorHeard::Ended(op) if *op == watch)),
         "the host hears the editor's watch end with it"
     );
-    assert!(holding.wire.waiting().is_empty(), "nothing waits on it any more");
+    assert!(
+        holding.wire.waiting().is_empty(),
+        "nothing waits on it any more"
+    );
     assert_eq!(
         *ended.borrow(),
         Some(Err(OpError::Canceled)),

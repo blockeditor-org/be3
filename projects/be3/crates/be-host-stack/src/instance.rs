@@ -800,13 +800,19 @@ impl Stack {
                     }
                     None => self.0.asks.borrow_mut().push(Ask::Find(text, answer)),
                 },
-                Ask::EditorOf(shown, after, answer) => match editors.editor_of(&shown, after, shell) {
-                    Some(editor) => {
-                        let _ = answer.send(editor);
-                        answered = true;
+                Ask::EditorOf(shown, after, answer) => {
+                    match editors.editor_of(&shown, after, shell) {
+                        Some(editor) => {
+                            let _ = answer.send(editor);
+                            answered = true;
+                        }
+                        None => self
+                            .0
+                            .asks
+                            .borrow_mut()
+                            .push(Ask::EditorOf(shown, after, answer)),
                     }
-                    None => self.0.asks.borrow_mut().push(Ask::EditorOf(shown, after, answer)),
-                },
+                }
                 Ask::Open(instance, shown, grant, client, answer) => {
                     match editors.open_editor(instance, &shown, &grant, client, shell) {
                         Some(opened) => {
@@ -992,7 +998,12 @@ impl stack::Guest for Stack {
         self.0.headless.get(seen, Rc::clone(&self.0))
     }
 
-    fn open_headless(&self, instance: u64, key: u64, grant: String) -> LocalFuture<Result<OpenedEditor, String>> {
+    fn open_headless(
+        &self,
+        instance: u64,
+        key: u64,
+        grant: String,
+    ) -> LocalFuture<Result<OpenedEditor, String>> {
         let opened = self.client().and_then(|client| {
             self.0
                 .editors
@@ -1156,13 +1167,20 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn editor_of(&self, shown: Shown, after: Option<PlacedAfter>) -> LocalFuture<Result<EditorApp, String>> {
+    fn editor_of(
+        &self,
+        shown: Shown,
+        after: Option<PlacedAfter>,
+    ) -> LocalFuture<Result<EditorApp, String>> {
         let shell = self.shell();
         if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown, after, shell) {
             return Box::pin(async move { editor });
         }
         let (answer, answered) = oneshot::channel();
-        self.0.asks.borrow_mut().push(Ask::EditorOf(shown, after, answer));
+        self.0
+            .asks
+            .borrow_mut()
+            .push(Ask::EditorOf(shown, after, answer));
         let served = Rc::clone(&self.0);
         Box::pin(async move {
             let editor = answered.await;
