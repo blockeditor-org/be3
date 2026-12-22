@@ -3810,6 +3810,7 @@ dependencies = [
  "be-sim",
  "be-wasm-canonical",
  "be-wasm-capabilities-host",
+ "be-wasm-capabilities-testing",
  "be-wasm-dylink",
  "be-wasm-gpu-host",
  "be-wasm-guest-echo",
@@ -3977,7 +3978,6 @@ name = "be-wasm-root-web-testing"
 version = "0.1.0"
 dependencies = [
  "be-lib-layers",
- "be-wasm-canonical",
  "be-wasm-capabilities-testing",
  "be-wasm-guest-host",
  "be-wasm-ops",
