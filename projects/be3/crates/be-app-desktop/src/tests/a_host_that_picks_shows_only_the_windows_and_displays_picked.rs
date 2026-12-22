@@ -1,16 +1,7 @@
 use be_sdk_beui::beui::PointerButton;
-use be_sdk_beui::{PickableWindow, PickableWindowsWatch, PicksWindowsWatch};
+use be_sdk_beui::{PickableWindowsWatch, PicksWindowsWatch};
 
 use super::*;
-
-fn pickable(id: u64, kind: WindowKind, title: &str) -> PickableWindow {
-    PickableWindow {
-        id,
-        kind,
-        title: title.to_owned(),
-        program_id: String::new(),
-    }
-}
 
 #[test]
 fn a_host_that_picks_shows_only_the_windows_and_displays_picked() {

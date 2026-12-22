@@ -12,11 +12,11 @@ use be_sdk_beui::{
     EndingAnswer, EpaperWatch, HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId,
     IncomingNotification, KeyboardLayout, KeyboardLayouts, KeyboardLayoutsWatch, MediaLevel,
     MediaLevels, MediaRequest, MediaWatch, MenuAsk, NotificationInbox, NotificationRequest,
-    NotificationSignal, NotificationsWatch, OwnedEditor, Picture, PlayerCommand, PowerAction,
-    PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch, ScreenInput,
-    ScreenInputState, ScreenInputWatch, ScreenRegion, ScreenRegionState, ScreenSide, ScreenWall,
-    ScreenWallState, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus,
-    WifiWatch, WindowKind, WindowOrigin, WindowsWatch,
+    NotificationSignal, NotificationsWatch, OwnedEditor, PickableWindow, Picture, PlayerCommand,
+    PowerAction, PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch,
+    ScreenInput, ScreenInputState, ScreenInputWatch, ScreenRegion, ScreenRegionState, ScreenSide,
+    ScreenWall, ScreenWallState, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity,
+    WifiStatus, WifiWatch, WindowKind, WindowOrigin, WindowsWatch,
 };
 use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
@@ -159,6 +159,7 @@ mod the_layout_indicator_shows_the_active_layout_and_switches_from_its_menu_or_s
 mod the_layout_notice_shows_above_the_desktops_windows;
 mod the_level_stays_up_while_keys_keep_coming_and_fades_rather_than_vanishing;
 mod the_media_keys_ask_the_host_even_from_a_program_with_the_keyboard;
+mod the_pickers_rows_are_walked_by_keyboard_and_say_what_they_show;
 mod the_power_row_asks_before_ending_the_session;
 mod the_power_row_locks_the_screen_without_asking;
 mod the_power_row_offers_only_what_the_host_allows;
@@ -1275,5 +1276,14 @@ fn foot_region(id: u32) -> ScreenRegionState {
         touch: None,
         lifts: 0,
         lifted: None,
+    }
+}
+
+fn pickable(id: u64, kind: WindowKind, title: &str) -> PickableWindow {
+    PickableWindow {
+        id,
+        kind,
+        title: title.to_owned(),
+        program_id: String::new(),
     }
 }
