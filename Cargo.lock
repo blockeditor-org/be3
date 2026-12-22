@@ -3105,12 +3105,15 @@ dependencies = [
  "be-type-terminal",
  "be-type-text",
  "be-type-workspace",
+ "ed25519-dalek 2.2.0",
  "futures-util",
  "portable-pty",
  "serde_json",
  "tokio",
+ "tokio-rustls",
  "ureq",
  "uuid",
+ "x509-cert 0.2.5",
 ]
 
 [[package]]
