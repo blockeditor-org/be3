@@ -11,13 +11,13 @@ fn a_wake_from_the_host_counts_as_activity() {
         .client
         .idle_notification(TIMEOUT.as_millis() as u32, false);
     harness.settle();
-    harness.context().advance_clock(TIMEOUT);
+    harness.context().clock().advance(TIMEOUT);
     harness.frame(Vec::new());
     assert_eq!(harness.client.received.idle, vec![true]);
 
     harness.compositor().used();
     harness.frame(Vec::new());
-    let woken = harness.context().now();
+    let woken = harness.context().clock().now();
     assert_eq!(
         harness.compositor().idle_since(),
         Some(woken),

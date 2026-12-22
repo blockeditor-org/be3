@@ -54,7 +54,7 @@ impl<P: Clone + PartialEq + 'static> Sheet<P> {
             props,
             size,
             pixels_per_point,
-            self.context.preference_layers(),
+            self.context.preferences().layers(),
         );
         if self.drawn.as_ref() == Some(&drawn) {
             return false;

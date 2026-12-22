@@ -486,7 +486,7 @@ Across windows:
 - Key listeners at `KeyAt::Window` and actions belong to the hosted window they are registered in
   (`Document::host_window_of`), so two app views each keep their own Escape and shortcuts.
 - Damage, scroll copies and raster scale are per window; every window is laid out at the
-  context's scale (`Context::window_painter`).
+  context's scale.
 - Pointer input carries its window. A press held across into another window keeps dragging, its
   `PointerPress` naming the window under the pointer. Forwarding catchers (app regions, Wayland
   windows) get it in their own coordinates once the host has reported both windows' `Moved`.

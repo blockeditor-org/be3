@@ -42,10 +42,10 @@ pub(crate) fn begin(context: &beui::native::Context) {
         deliver(save);
     }
     let mut frame = Frame {
-        now: Some(context.now()),
+        now: Some(context.clock().now()),
         wall: Some(beui::reactive::wall_clock()),
         seen: context.pacing().seen(),
-        clock_stopped: context.clock_stopped(),
+        clock_stopped: context.clock().stopped(),
         presents_late: context.drive().presents_late(),
         held: context.drive().held(),
         ..Frame::default()
@@ -65,7 +65,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
 pub(crate) fn preference_sources(
     context: &beui::native::Context,
 ) -> be_sdk_api::HostPreferenceSources {
-    let layers = context.preference_layers();
+    let layers = context.preferences().layers();
     be_sdk_api::HostPreferenceSources {
         system: layers.layer(beui::PreferenceSource::System),
         developer: layers.layer(beui::PreferenceSource::Developer),

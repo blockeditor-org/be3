@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use super::*;
 use crate::reactive::*;
 use crate::styled::*;
@@ -20,7 +18,6 @@ fn a_context_menu_opened_by_a_finger_is_built_only_while_it_is_open_or_leaving()
         }]
     });
     let mut harness = Harness::new(document);
-    harness.context().set_long_press_delay(Duration::ZERO);
     harness.frame(Vec::new());
     let built = |harness: &Harness| {
         harness
@@ -31,6 +28,7 @@ fn a_context_menu_opened_by_a_finger_is_built_only_while_it_is_open_or_leaving()
     let held = |harness: &mut Harness| {
         let pos = harness.center(region.get());
         harness.touch(TouchPhase::Start, pos);
+        harness.advance(crate::input::LONG_PRESS_DELAY);
         harness.frame(Vec::new());
         harness.touch(TouchPhase::End, pos);
         harness.settle();

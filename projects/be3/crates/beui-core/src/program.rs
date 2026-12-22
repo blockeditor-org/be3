@@ -38,7 +38,7 @@ pub trait Program: std::any::Any {
     /// whether the platform or a layer (drive's) made it: positions and pixel scrolls in the
     /// window's physical pixels, at `scale` physical pixels per point, the document's unit. It is the intake's queue, so a run of moves is merged to
     /// its last within a frame unless the window asks for every sample
-    /// (`Context::want_every_sample`). What it takes no document hears, though the intake still
+    /// (`Windows::want_every_sample`). What it takes no document hears, though the intake still
     /// follows the pointer, its buttons and the modifiers through it. A program that routes its windows'
     /// input itself (be-host's root) takes all of it: IME composition, touches and pens as the
     /// platform reported them, and every window's. A pointer on the on-screen keyboard is never

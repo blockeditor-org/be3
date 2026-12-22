@@ -31,7 +31,7 @@ One be-host runs on a data directory at a time: it holds an advisory lock on `in
 (`src/instance.rs`), which the OS drops when it exits or crashes, and listens on localhost for a
 second be-host, whose port and token it writes to `instance`. A second be-host on the same data
 hands over to it (the running one opens the dev workspace if `--dev-workspace` asked and raises its
-window, beui's `Context::raise_window`) and exits; a second `--desktop` or login session refuses
+window, beui's `Windows::raise`) and exits; a second `--desktop` or login session refuses
 with an error instead. To run two, give each its own `XDG_DATA_HOME`, as `drive` and the host
 tests do.
 

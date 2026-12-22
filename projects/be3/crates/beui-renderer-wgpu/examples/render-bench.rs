@@ -261,7 +261,7 @@ impl Bench {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-        context.stop_clock();
+        context.clock().stop();
         Self {
             gpu,
             context,

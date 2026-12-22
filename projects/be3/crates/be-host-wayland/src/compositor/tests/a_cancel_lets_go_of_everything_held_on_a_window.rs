@@ -34,7 +34,7 @@ fn lets_go(locks: bool) {
     let button = PointerButton::Primary;
     let mut catch = beui::Catch::default();
     let mut hear = |harness: &mut Harness, inputs: Vec<Input>| {
-        let now = harness.context().now();
+        let now = harness.context().clock().now();
         let inputs = inputs.into_iter().map(|input| (input, now));
         let caught = catch.caught(inputs, beui::WindowId::MAIN, place.size());
         windows.deliver(id, caught, None);

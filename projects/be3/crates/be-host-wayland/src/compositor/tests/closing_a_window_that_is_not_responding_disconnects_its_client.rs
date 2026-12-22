@@ -19,7 +19,7 @@ fn closing_a_window_that_is_not_responding_disconnects_its_client() {
         "and pinged, in case it is frozen"
     );
 
-    harness.context().advance_clock(PING_TIMEOUT);
+    harness.context().clock().advance(PING_TIMEOUT);
     harness.settle();
     assert!(!harness.responding(id));
 

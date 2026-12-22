@@ -20,7 +20,9 @@ fn the_chrome_follows_the_theme() {
             theme,
             ..Preferences::default()
         };
-        context.set_preference_layer(PreferenceSource::System, preferences.into());
+        context
+            .preferences()
+            .set_layer(PreferenceSource::System, preferences.into());
         assert_scene(&mut space, now, &windows, name);
     }
 }

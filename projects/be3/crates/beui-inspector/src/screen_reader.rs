@@ -133,7 +133,7 @@ impl ScreenReader {
             self.stop();
             return;
         }
-        self.now = ctx.now();
+        self.now = ctx.clock().now();
         let (items, focus) = collect(target);
         self.items = items;
         if !self.active {

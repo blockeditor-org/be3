@@ -19,7 +19,7 @@ struct Rejecting;
 
 impl Program for Rejecting {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        context.set_ime_area(Some(ImeArea {
+        context.text_input().set_ime_area(Some(ImeArea {
             rect: Rect::from_min_max(pos2(10.0, 10.0), pos2(30.0, 20.0)),
             cursor: Rect::from_min_max(pos2(12.0, 10.0), pos2(13.0, 20.0)),
             text: None,

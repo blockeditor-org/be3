@@ -48,7 +48,7 @@ mod bench {
     impl Bench {
         fn new(gpu: bool) -> Self {
             let context: Context = beui_host::native::context();
-            context.stop_clock();
+            context.clock().stop();
             let space = Rc::new(RefCell::new(Space::new()));
             let mut runner = Runner::new(
                 context,
@@ -92,7 +92,7 @@ mod bench {
         }
 
         fn frame(&mut self, inputs: Vec<Input>) -> Timed {
-            self.runner.context().advance_clock(FRAME_INTERVAL);
+            self.runner.context().clock().advance(FRAME_INTERVAL);
             for input in inputs {
                 self.runner.push(Incoming::from(input));
             }

@@ -616,7 +616,7 @@ impl Platform {
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::DeleteDeviceData => {
                 self.deletes_data = true;
-                context.close_window();
+                context.windows().close();
             }
             #[cfg(target_arch = "wasm32")]
             HostCommand::DeleteDeviceData => be_host_base::notices::refuse(
@@ -625,12 +625,12 @@ impl Platform {
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Exit => std::process::exit(1),
             #[cfg(target_arch = "wasm32")]
-            HostCommand::Exit => context.close_window(),
+            HostCommand::Exit => context.windows().close(),
             HostCommand::Close => {
                 // The root asked the person about the changes not saved yet: closing asks the
                 // login session's power still, but not again about them.
                 if self.close_requested() {
-                    context.close_window();
+                    context.windows().close();
                 }
             }
             HostCommand::OpenInspector => self.inspector_requested = Some(true),

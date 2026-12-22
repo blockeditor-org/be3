@@ -11,9 +11,9 @@ fn a_shown_window_that_inhibits_idle_keeps_the_session_awake() {
     let inhibitor = harness.client.inhibit(&window.surface);
     harness.settle();
 
-    harness.context().advance_clock(LONG);
+    harness.context().clock().advance(LONG);
     harness.frame(Vec::new());
-    let awake = harness.context().now();
+    let awake = harness.context().clock().now();
     assert_eq!(
         harness.compositor().idle_since(),
         Some(awake),
@@ -22,8 +22,8 @@ fn a_shown_window_that_inhibits_idle_keeps_the_session_awake() {
 
     harness.compositor().set_locked(true);
     harness.frame(Vec::new());
-    let locked = harness.context().now();
-    harness.context().advance_clock(LONG);
+    let locked = harness.context().clock().now();
+    harness.context().clock().advance(LONG);
     harness.frame(Vec::new());
     assert_eq!(
         harness.compositor().idle_since(),
@@ -36,7 +36,7 @@ fn a_shown_window_that_inhibits_idle_keeps_the_session_awake() {
     inhibitor.destroy();
     harness.settle();
     let ended = harness.compositor().idle_since();
-    harness.context().advance_clock(LONG);
+    harness.context().clock().advance(LONG);
     harness.frame(Vec::new());
     assert_eq!(
         harness.compositor().idle_since(),

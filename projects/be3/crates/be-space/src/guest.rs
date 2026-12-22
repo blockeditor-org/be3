@@ -169,7 +169,9 @@ impl Root {
     fn prefer(&self, preferences: &[u8]) {
         let preferences = be_sdk_root::settings::preferences(preferences);
         if let Some(context) = &*self.0.context.borrow() {
-            context.set_preference_layer(PreferenceSource::System, preferences.into());
+            context
+                .preferences()
+                .set_layer(PreferenceSource::System, preferences.into());
         }
     }
 

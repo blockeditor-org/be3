@@ -15,9 +15,9 @@ struct Asking {
 impl Program for Asking {
     fn update(&mut self, context: &Context, _rect: Rect) {
         if !std::mem::replace(&mut self.asked, true) {
-            context.set_fullscreen(true);
+            context.windows().set_fullscreen(true);
         }
-        self.seen.set(context.fullscreen());
+        self.seen.set(context.windows().fullscreen());
     }
 }
 

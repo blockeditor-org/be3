@@ -515,7 +515,7 @@ impl RootShell {
             return;
         };
         let input = std::mem::take(&mut over.input);
-        let origin = self.time_origin.unwrap_or_else(|| context.now());
+        let origin = self.time_origin.unwrap_or_else(|| context.clock().now());
         let clocks = self.clock_held;
         let Some(root) = &mut over.root else {
             return;

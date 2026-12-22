@@ -22,7 +22,7 @@ fn a_window_a_host_composites_itself_hears_its_input_and_lets_go_of_the_keyboard
     harness.settle();
 
     // A press in it, which gave it the keyboard, then a key.
-    let now = harness.context().now();
+    let now = harness.context().clock().now();
     let mut catch = beui::Catch::default();
     let pressed = catch.caught(
         [
