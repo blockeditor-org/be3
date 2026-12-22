@@ -44,11 +44,13 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         accessibility_hidden,
         takes_insets,
         on_insets,
+        surface,
         children,
     } = props;
     let frame = with_document(|document| {
         let frame = document.create_frame();
         document.set_frame_child(frame, children);
+        document.set_frame_surface(frame, surface);
         frame
     });
     bind(frame, width, Document::set_frame_width);

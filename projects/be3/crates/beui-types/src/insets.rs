@@ -77,8 +77,8 @@ fn kept(sides: Sides, keep: InsetSides) -> Sides {
 pub struct FrameInsets {
     pub padding: Sides,
     pub takes: InsetSides,
-    /// Whether it is a surface, which passes on nothing from outside it: one with a fill, an
-    /// outline, a radius or faded edges.
+    /// Whether it is a surface, which passes on nothing from outside it: one given a fill, an
+    /// outline, a radius or faded edges, though it may show none now.
     pub surface: bool,
 }
 

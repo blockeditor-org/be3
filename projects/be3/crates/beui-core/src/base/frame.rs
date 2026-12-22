@@ -21,12 +21,6 @@ pub struct FrameStyle {
     pub outline: Option<Outline>,
 }
 
-impl FrameStyle {
-    fn is_surface(&self) -> bool {
-        !self.fill.is_clear() || self.radius != Corners::ZERO || self.outline.is_some()
-    }
-}
-
 impl Default for FrameStyle {
     fn default() -> Self {
         Self {
@@ -53,6 +47,8 @@ pub struct FrameNode {
     pub collapsed: bool,
     /// Left out of the accessibility tree, with all it holds.
     pub accessibility_hidden: bool,
+    /// Whether it passes on no insets from outside it (`FrameInsets::surface`).
+    pub(crate) surface: bool,
     /// The sides it takes the insets it is offered on.
     pub(crate) takes_insets: InsetSides,
     /// What it takes of them, as last worked out (`document/insets.rs`).
@@ -88,12 +84,8 @@ impl FrameNode {
         FrameInsets {
             padding: self.padding(grid),
             takes: self.takes_insets,
-            surface: self.is_surface(),
+            surface: self.surface,
         }
-    }
-
-    fn is_surface(&self) -> bool {
-        self.style.is_surface() || self.fade_edges != Sides::ZERO
     }
 
     pub(crate) fn moved(&self, grid: PixelGrid) -> Vec2 {
@@ -218,6 +210,7 @@ impl Default for FrameNode {
             fade_edges: Sides::ZERO,
             collapsed: false,
             accessibility_hidden: false,
+            surface: false,
             takes_insets: InsetSides::NONE,
             insets_taken: Sides::ZERO,
             mask: None,
@@ -631,7 +624,7 @@ impl Document {
 
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
         if self.arena.get_as::<FrameNode>(frame).style != style {
-            self.repaint_frame(frame, |frame| frame.style = style);
+            self.arena.paint_mut_as::<FrameNode>(frame).style = style;
         }
     }
 
@@ -688,25 +681,21 @@ impl Document {
 
     pub fn set_frame_fade_edges(&mut self, frame: NodeOf<FrameNode>, edges: Sides) {
         if self.arena.get_as::<FrameNode>(frame).fade_edges != edges {
-            self.repaint_frame(frame, |frame| frame.fade_edges = edges);
+            self.arena.paint_mut_as::<FrameNode>(frame).fade_edges = edges;
         }
     }
 
     pub fn set_frame_color(&mut self, frame: NodeOf<FrameNode>, color: impl Into<Color>) {
         let color = color.into();
         if self.arena.get_as::<FrameNode>(frame).style.fill != color {
-            self.repaint_frame(frame, |frame| frame.style.fill = color);
+            self.arena.paint_mut_as::<FrameNode>(frame).style.fill = color;
         }
     }
 
-    /// Changes what only paints, but for whether the frame is a surface, which passes on no
-    /// insets (`FrameInsets::surface`).
-    fn repaint_frame(&mut self, frame: NodeOf<FrameNode>, change: impl FnOnce(&mut FrameNode)) {
-        let node = self.arena.paint_mut_as::<FrameNode>(frame);
-        let surface = node.is_surface();
-        change(node);
-        if node.is_surface() != surface {
-            self.forget_insets();
+    /// Says that `frame` is a surface, which passes on no insets from outside it.
+    pub fn set_frame_surface(&mut self, frame: NodeOf<FrameNode>, surface: bool) {
+        if self.arena.get_as::<FrameNode>(frame).surface != surface {
+            self.arena.get_mut_as::<FrameNode>(frame).surface = surface;
         }
     }
 }

@@ -385,8 +385,9 @@ fn InsetsFixture() -> NodeId {
         } = taken.get();
         format!("Taken {left} {top} {right} {bottom}")
     });
-    let refs = [(); 7].map(|()| NodeRef::new());
-    let [card, first, middle, half, nested, cell, last] = refs;
+    let filled_report = create_memo(move || format!("Filled {}", filled.get()));
+    let refs = [(); 8].map(|()| NodeRef::new());
+    let [card, first, middle, half, nested, row, cell, last] = refs;
     view! {
         <List direction={Direction::Horizontal} align={Align::Start} spacing=12.0>
             <Frame
@@ -417,12 +418,20 @@ fn InsetsFixture() -> NodeId {
                         height=20.0
                         fill={BLUE}
                     />
+                    <Frame padding={Sides::all(5.0)}>
+                        <Frame
+                            @node_ref=&nested
+                            takes_insets={InsetSides::ALL}
+                            height=20.0
+                            fill={BLUE}
+                        />
+                    </Frame>
                     <Frame
                         padding={Sides::all(5.0)}
                         fill={move || if filled.get() { Color::from(GREEN) } else { Color::TRANSPARENT }}
                     >
                         <Frame
-                            @node_ref=&nested
+                            @node_ref=&row
                             takes_insets={InsetSides::ALL}
                             height=20.0
                             fill={BLUE}
@@ -452,9 +461,11 @@ fn InsetsFixture() -> NodeId {
                 <InsetReport name="Middle" card=card frame=middle />
                 <InsetReport name="Half" card=card frame=half />
                 <InsetReport name="Nested" card=card frame=nested />
+                <InsetReport name="Row" card=card frame=row />
                 <InsetReport name="Cell" card=card frame=cell />
                 <InsetReport name="Last" card=card frame=last />
                 <Text color={INK}>{taken_report}</Text>
+                <Text color={INK}>{filled_report}</Text>
                 <Button
                     id="insets.wide"
                     label="Wide"

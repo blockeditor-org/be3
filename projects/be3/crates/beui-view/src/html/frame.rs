@@ -66,6 +66,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         accessibility_hidden,
         takes_insets,
         on_insets,
+        surface,
         children,
     } = props;
     let reaches = !matches!(takes_insets, Prop::Static(InsetSides::NONE));
@@ -111,6 +112,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         let role = Role::Frame {
             padding: padding.get(),
             takes: takes_insets.get(),
+            surface,
         };
         set_insets(frame, role);
     });
