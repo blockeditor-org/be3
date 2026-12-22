@@ -474,11 +474,7 @@ impl EditorCore {
         Some(
             held.iter()
                 .filter(|peer| peer.kind == P::ID)
-                .filter_map(|peer| {
-                    serde_json::from_slice(&peer.value)
-                        .ok()
-                        .map(|value| (peer.client, value))
-                })
+                .filter_map(|peer| P::decoded(&peer.value).map(|value| (peer.client, value)))
                 .collect(),
         )
     }
@@ -499,7 +495,7 @@ impl EditorCore {
     }
 
     pub fn show<P: PresenceKind>(&self, value: Option<&P>) {
-        let value = value.and_then(|value| serde_json::to_vec(value).ok());
+        let value = value.map(P::encoded);
         self.0.host.show_presence(None, P::ID, value);
     }
 

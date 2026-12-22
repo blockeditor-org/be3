@@ -96,13 +96,14 @@ pub struct EditorDocument {
     #[serde(default)]
     pub templates: InOrder<TemplateDocument>,
     /// Whether an embedded instance runs live or shows a preview until focused.
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub interaction: InteractionMode,
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub capabilities: EditorCapabilities,
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub resize: ResizeMode,
     /// The screens the host may give an instance: `Main`, `Preview`, `ArtifactSettings`.
+    #[serde(with = "be_wasm_schema_json::within")]
     pub views: Vec<ParentView>,
     /// For a shell editor: the requests it takes from editors inside it. The host hands a
     /// request to the nearest enclosing editor that accepts it, and its own requests to the
@@ -138,12 +139,12 @@ pub struct BlockTypeDocument {
     #[serde(default)]
     pub color: Option<[u8; 3]>,
     /// Which structural edits from the file tree the type takes (`Root::child_edit`).
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub children: ChildOperations,
     /// What a press on a block does: open it in its editor, or `Zoom` for a container with no
     /// editor of its own (a folder, a workspace): the file tree zooms into it, and opening it
     /// anywhere else (quick open, a card) reveals it in the files rather than a tab.
-    #[serde(default)]
+    #[serde(default, with = "be_wasm_schema_json::within")]
     pub press: Press,
     /// The app's type module. Every type of an app names the same one, which the host runs
     /// once per app.

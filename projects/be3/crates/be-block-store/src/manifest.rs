@@ -209,7 +209,7 @@ impl Part<'_> {
 }
 
 /// What one part of a saved `Part` tree was saved as, in the tree's pre-order (`Part::saved_as`).
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum SavedPart {
     /// `Part::Bytes` of this hash (`Hash::of` its bytes).

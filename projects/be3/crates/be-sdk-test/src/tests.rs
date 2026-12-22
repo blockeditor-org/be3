@@ -243,7 +243,7 @@ fn standalone(
     (test, held, layout)
 }
 
-fn kept_dock<A: BeuiRoot + AppEditor>(test: &BeuiTest<A>, display: Uuid) -> (String, String) {
+fn kept_dock<A: BeuiRoot + AppEditor>(test: &BeuiTest<A>, display: Uuid) -> (String, Vec<u8>) {
     let root = test.content::<DisplaySettingsContent>(Some(display)).root();
     root.docks
         .iter()

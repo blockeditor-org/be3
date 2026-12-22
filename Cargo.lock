@@ -1068,8 +1068,6 @@ dependencies = [
  "beui-paint-raster",
  "beui-text-editor-core",
  "image",
- "serde",
- "serde_json",
  "uuid",
 ]
 
@@ -1153,7 +1151,6 @@ dependencies = [
  "be-sdk-test",
  "be-type-terminal",
  "beui",
- "serde_json",
  "uuid",
 ]
 
@@ -1169,11 +1166,11 @@ dependencies = [
  "be-sdk-text",
  "be-type-image",
  "be-type-text",
+ "be-wasm-schema",
  "beui",
  "beui-text-editor-core",
  "memchr",
  "serde",
- "serde_json",
  "uuid",
 ]
 
@@ -1604,6 +1601,7 @@ dependencies = [
  "be-wasm-root-api",
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
+ "be-wasm-schema-json",
  "be-wasm-stack-api",
  "be-wasm-threads",
  "beui",
@@ -1958,6 +1956,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-sandbox-host",
  "be-wasm-schema",
+ "be-wasm-schema-json",
  "be-wasm-stack-api",
  "futures-util",
  "imbl",
@@ -2306,7 +2305,6 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-schema",
  "memchr",
- "serde",
 ]
 
 [[package]]
@@ -2488,7 +2486,6 @@ dependencies = [
  "beui-lucide",
  "beui-paint-format",
  "serde",
- "serde_bytes",
  "serde_json",
  "uuid",
  "wgpu",
@@ -2541,6 +2538,7 @@ dependencies = [
  "be-sdk-beui-platform-api",
  "be-sdk-ui",
  "be-type-presentation",
+ "be-wasm-schema",
  "beui",
  "serde",
  "serde_json",
@@ -2651,6 +2649,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
  "be-wasm-schema",
+ "be-wasm-schema-json",
  "serde",
  "serde_json",
  "uuid",
@@ -2747,9 +2746,9 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-sdk",
+ "be-wasm-schema",
  "beui",
  "beui-text-editor-core",
- "serde",
  "uuid",
 ]
 
@@ -3496,7 +3495,6 @@ dependencies = [
  "be-type-database",
  "be-wasm-schema",
  "pollster",
- "serde",
  "uuid",
 ]
 
@@ -4029,6 +4027,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-wasm-schema-json"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-schema",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "be-wasm-schema-lock"
 version = "0.1.0"
 dependencies = [
@@ -4335,6 +4343,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-window-dummy",
  "be-lib-window-system",
+ "be-wasm-schema-json",
  "be-wasm-threads",
  "beui",
  "beui-core",
@@ -4347,7 +4356,6 @@ dependencies = [
  "beui-renderer-wgpu",
  "beui-runner",
  "pollster",
- "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -4707,8 +4715,8 @@ dependencies = [
  "be-lib-graphemes",
  "be-lib-sequence",
  "be-lib-ui-types",
+ "be-wasm-schema",
  "memchr",
- "serde",
  "similar",
  "tree-sitter",
  "tree-sitter-md",

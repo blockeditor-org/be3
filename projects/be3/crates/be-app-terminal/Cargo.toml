@@ -17,7 +17,6 @@ uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }
-serde_json.workspace = true
 
 [lints]
 workspace = true

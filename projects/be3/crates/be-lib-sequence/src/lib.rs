@@ -6,7 +6,6 @@ use std::{
 };
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, Schema, Shape, Value, Wire, Writer};
-use serde::{Deserialize, Serialize};
 
 /// The client that owns the content a session loaded; edits cannot allocate positions under it,
 /// and the server numbers real clients from 1. The text editor's end anchor is `Pos { client:
@@ -31,9 +30,7 @@ impl fmt::Display for Malformed {
 
 impl std::error::Error for Malformed {}
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Pos {
     pub client: u64,

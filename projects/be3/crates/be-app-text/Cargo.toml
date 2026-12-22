@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
@@ -23,7 +24,6 @@ uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }
-serde_json.workspace = true
 
 [lints]
 workspace = true

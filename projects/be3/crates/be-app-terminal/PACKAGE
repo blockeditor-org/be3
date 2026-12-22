@@ -28,7 +28,6 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
-                "//third-party/rust:serde_json-1.0.150",
             ],
             "test_features": [],
         },

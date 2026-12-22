@@ -252,7 +252,7 @@ impl Host {
             machine: self.options.machine.clone(),
             user: self.options.user.clone(),
         };
-        let presence = serde_json::to_vec(&shown).unwrap_or_default();
+        let presence = shown.encoded();
         // Shown from the opening on, so whoever hears this session's presence in full
         // (`Session::heard`) knows at once whether it is a host.
         let opened = Hosted::open(peer, block, sources, vec![(TerminalHost::ID, presence)]).await;
