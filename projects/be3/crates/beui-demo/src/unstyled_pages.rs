@@ -1769,6 +1769,7 @@ fn FolderTree() -> NodeId {
                 <ListItem grow=1.0>
                     <unstyled::Scroll @node_ref={&viewport} style={ScrollStyle::new(RUBBER)}>
                         <unstyled::Tree
+                            parts=SETTLE
                             api=tree
                             keys
                             item

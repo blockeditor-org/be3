@@ -19,7 +19,6 @@ use beui_components_unstyled::{
 use beui_view::primitives::{KeepAlive, Kept};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Pos2;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_ELLIPSIS,
@@ -79,7 +78,8 @@ pub struct TreeRowFace<K> {
 /// without opening it. It owns its `Scroll` (`padding` goes inside) and follows
 /// `selected`; given `ancestors`, it marks the chevron above a hidden
 /// selection and floats a button that reports `on_reveal`, then scrolls the
-/// row into view once the caller has expanded its ancestors.
+/// row into view once the caller has expanded its ancestors. A row that what is carried
+/// would drop into is outlined.
 #[component]
 pub fn Tree<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::TreeApi<K>>,
@@ -92,10 +92,10 @@ pub fn Tree<K>(
     #[prop(default = Bleed::NONE)] bleed: Bleed,
     row_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
-    outline: Option<Func<K, Option<ColorRole>>>,
     menu: Option<Func<K, Option<ItemMenu>>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
-    #[prop(default = false)] reorder: bool,
+    drag: Option<unstyled::RowDrag<K>>,
+    #[prop(default = Vec::new())] drops: Vec<unstyled::RowDrops<K>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
@@ -103,9 +103,6 @@ pub fn Tree<K>(
     on_expand: Callback<(K, bool)>,
     on_reveal: Callback<K>,
     on_hover_change: Callback<(K, bool)>,
-    on_drag_start: Callback<K>,
-    on_drag_move: Callback<(K, Pos2)>,
-    on_drop: Callback<(K, Pos2)>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -117,7 +114,6 @@ where
 {
     let content = content.expect("tree requires a `content` builder");
     let row_test_id = row_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
-    let outline = outline.unwrap_or_else(|| Func::new(|_| None));
     let viewport = NodeRef::new();
     let ancestors = ancestors.unwrap_or_else(|| Func::new(|_| Vec::new()));
     let pastes = pastes.unwrap_or_else(|| Func::new(|_| Vec::new()));
@@ -135,7 +131,9 @@ where
                             ancestors
                             spacing
                             editing
-                            reorder={reorder.then(|| Movement::Settle.spring())}
+                            parts={Movement::Settle.spring()}
+                            drag
+                            drops={drops.clone()}
                             pastes
                             on_paste={on_paste}
                             menu={menu.map(|menu| unstyled::ItemMenus::new(menu_style(), menu))}
@@ -143,9 +141,6 @@ where
                             on_open={on_open}
                             on_expand={on_expand}
                             on_hover_change={on_hover_change}
-                            on_drag_start={on_drag_start}
-                            on_drag_move={on_drag_move}
-                            on_drop={on_drop}
                             on_edit={on_edit}
                             on_rename={on_rename}
                             on_cancel_edit={on_cancel_edit}
@@ -155,7 +150,6 @@ where
                                 <TreeRowChrome
                                     handle
                                     named
-                                    outline={outline}
                                     leading={RowLeading(leading)}
                                     content={content}
                                 />
@@ -209,7 +203,6 @@ struct RowLeading<K: 'static>(Option<RenderFn<TreeRowFace<K>, Children<ListItem>
 fn TreeRowChrome<K>(
     handle: TreeRowHandle<K>,
     named: String,
-    outline: Func<K, Option<ColorRole>>,
     leading: RowLeading<K>,
     content: RenderFn<TreeRowFace<K>, NodeId>,
 ) -> NodeId
@@ -221,6 +214,7 @@ where
         item,
         selected,
         marked,
+        landing,
         focused,
         hovered,
         active,
@@ -235,14 +229,10 @@ where
     let sized = create_memo(move || metrics(density.get()));
     let height = create_memo(move || Size::Custom(sized.get().row));
     let fill = create_memo(move || background(selected.get(), hovered.get(), active.get()));
-    let highlight = create_memo({
-        let key = key.clone();
-        move || outline.call(key.clone())
-    });
     let border = create_memo(move || {
-        highlight
+        landing
             .get()
-            .map(|color| Border::new(color).width(OUTLINE_WIDTH))
+            .then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
     });
     let face = move || TreeRowFace {
         key: key.clone(),
