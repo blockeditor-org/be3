@@ -330,8 +330,8 @@ Each round writes `target/verify-manifest.txt`, `verify.log` and `verify-events.
 fix round's and the again round's with `-fix` and `-again` in their names. A run's
 `--part` for each part asked for: `lint`, every target whose kind ends in `_fix` in the root and
 toolchains cells (each package's `source_fix`, and a project's `combined_fix`es, such as be3's
-`//projects/be3:interfaces`, which rewrites projects/be3/interfaces.lock from every be3 crate, since
-a package's own `:fix` sees only its crate); `tests`, the `[run]` of every `_be_test` that makes no
+`//projects/be3:locks`, which rewrites projects/be3/interfaces.lock and every be3 crate's
+`schema.lock` from them all, since a package's own `:fix` sees only its crate); `tests`, the `[run]` of every `_be_test` that makes no
 snapshots and each language's check pass; `snapshot-tests`, those that make snapshots, with each
 one's `[again]`; `thorough`, the thorough tests (below), which the other two leave out;
 `reports`, every `verify_report` (projects/monorepo/buck/dev/verify.bzl), which be-tool-verify runs

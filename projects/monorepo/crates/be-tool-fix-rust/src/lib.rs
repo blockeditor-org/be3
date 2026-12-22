@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 pub use unsafe_tags::{UnsafeSite, unsafe_sites};
 
-/// What a project adds to the fixes: rules of its own over each Rust file, a formatter, and
-/// files it writes from the Rust files. Each defaults to nothing.
+/// What a project adds to the fixes: rules of its own over each Rust file, and a formatter.
+/// Each defaults to nothing.
 pub trait Rules: Sync {
     /// The problems in one file, `relative` being its path from the root, each a line.
     fn violations(&self, _tree: &SourceFile, _source: &str, _relative: &str) -> Vec<String> {
@@ -22,16 +22,6 @@ pub trait Rules: Sync {
     /// `source` formatted, or as it is.
     fn format(&self, source: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
         Ok(source.to_vec())
-    }
-
-    /// The files under `root` it would write that are not what the Rust files make them.
-    fn stale(&self, _root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
-        Ok(Vec::new())
-    }
-
-    /// Writes those files.
-    fn write(&self, _root: &Path) -> Result<(), Box<dyn Error>> {
-        Ok(())
     }
 }
 
@@ -44,7 +34,6 @@ impl Rules for NoRules {}
 /// and `rules`. With `check`, fails if anything needs fixing rather than fixing it.
 pub fn fix_repository(root: &Path, check: bool, rules: &dyn Rules) -> Result<(), Box<dyn Error>> {
     let mut violations = find_violations(root, rules)?;
-    violations.extend(rules.stale(root)?);
     violations.sort_unstable();
     violations.dedup();
 
@@ -58,7 +47,6 @@ pub fn fix_repository(root: &Path, check: bool, rules: &dyn Rules) -> Result<(),
     rename_module_files(root)?;
     fix_test_layout(root)?;
     format_repository(root, rules)?;
-    rules.write(root)?;
 
     let remaining = find_violations(root, rules)?;
     if !remaining.is_empty() {

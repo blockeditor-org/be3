@@ -5,7 +5,7 @@ load("@root//projects/monorepo/buck:project.bzl", "project")
 # projects/monorepo/buck/project.bzl describes.
 project(
     depends_on = ["monorepo"],
-    # Each crate's schema.lock, which its fixer rewrites from its Schema types, and the records
+    # Each crate's schema.lock, which projects/be3:locks rewrites from its Schema types, and the records
     # its frozen types' tests check (be-wasm-schema-lock).
     rust_crate_files = ["schema.lock", "schema.frozen"],
     rust_fixer = "root//projects/be3:fix-rust",
