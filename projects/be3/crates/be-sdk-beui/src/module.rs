@@ -2,6 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::drags::Drags;
 use be_sdk::{EditorHost, EditorInstanceId, ViewPlacement, ViewRef};
 use be_sdk_beui_platform_api::{Report, View, Views};
 use beui::WindowId;
@@ -44,6 +45,13 @@ struct Registry {
 }
 
 impl Registry {
+    /// The view shown in `window`, with its editor's host.
+    fn view_in(&self, window: WindowId) -> Option<(ViewRef, EditorHost)> {
+        let windows = self.windows.borrow();
+        let (view, _) = windows.iter().find(|(_, shown)| **shown == window)?;
+        Some((*view, self.shown(view.instance)?.host()))
+    }
+
     fn shown(&self, instance: EditorInstanceId) -> Option<Rc<dyn Shown>> {
         self.shown.borrow().get(&instance).cloned()
     }
@@ -90,6 +98,7 @@ impl Module {
         let program = ModuleProgram {
             module: Rc::clone(self),
             views: None,
+            drags: None,
             requested: OwnedSignal::new(Vec::new()),
         };
         if let Err(error) =
@@ -129,6 +138,7 @@ impl Module {
 struct ModuleProgram {
     module: Rc<Module>,
     views: Option<Views>,
+    drags: Option<Drags>,
     requested: OwnedSignal<Vec<View>>,
 }
 
@@ -183,6 +193,21 @@ impl beui::native::Program for ModuleProgram {
             document
         });
         beui::native::with_reactive_scope(document, || {});
+        let drags = self.drags.get_or_insert_with(|| {
+            let registry = Rc::clone(&module.registry);
+            Drags::of(document, views.clone(), move |window| registry.view_in(window))
+        });
+        let mut hosts: Vec<(EditorInstanceId, EditorHost)> = Vec::new();
+        for (instance, shown) in module.registry.shown.borrow().iter() {
+            hosts.push((*instance, shown.host()));
+        }
+        for (instance, host) in &hosts {
+            let modifiers = context.input(|input| input.modifiers);
+            drags.hear(document, *instance, host, modifiers, |view| {
+                let ratio = shown_views.iter().find(|shown| shown.id == view)?.ratio;
+                Some((module.window(view)?, ratio))
+            });
+        }
         let mut fitted = Vec::new();
         for view in shown_views.iter().filter(|view| view.fit) {
             if let (Some(shown), Some(window)) =
@@ -201,6 +226,7 @@ impl beui::native::Program for ModuleProgram {
             }
         }
         document.show(context, rect);
+        drags.tell(document, &hosts);
         // What a window is to fit can change while the frame runs (a child's status arrives in
         // `before`, an effect then sets the intrinsic size): the window takes the new fit only
         // when `fit_window_to` next runs, so ask for the frame that does, or the window, and

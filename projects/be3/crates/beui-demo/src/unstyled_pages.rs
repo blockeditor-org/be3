@@ -1840,6 +1840,7 @@ fn FolderTree() -> NodeId {
                 <ListItem grow=1.0>
                     <PlainScroll @node_ref={&viewport}>
                         <unstyled::Tree
+                            parts=SETTLE
                             api=tree
                             keys
                             item

@@ -20,7 +20,7 @@ use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Pos2, Rect, Thumbhash, Vec2, pos2};
-use be_sdk_beui::{BlockFilter, ChildState, Drag, Editor, FileDrop, InteractionMode, ResizeMode};
+use be_sdk_beui::{Arrival, BlockFilter, ChildState, Editor, InteractionMode, ResizeMode};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
 use be_sdk_database::DatabaseBlockPickRequest;
@@ -3112,7 +3112,7 @@ impl CanvasState {
         if blocks.is_empty() {
             return;
         }
-        let size = direct_editor_entity_size(Vec2::new(180.0, 100.0), 1.0);
+        let size = new_card_size();
         let entities: Vec<CanvasEntity> = blocks
             .into_iter()
             .map(|(block_id, center)| CanvasEntity {
@@ -3429,18 +3429,6 @@ impl CanvasState {
                 state.place_pasted(paste.entities, &rasters);
             });
         });
-        let state = self;
-        let drag = self.editor.drag();
-        create_effect(move || {
-            let drag = drag.get();
-            untrack(|| state.take_drag(drag));
-        });
-        let state = self;
-        let files = self.editor.files();
-        create_effect(move || {
-            let drop = files.get();
-            untrack(|| state.take_files(drop));
-        });
         if self.preview {
             return;
         }
@@ -3534,34 +3522,37 @@ impl CanvasState {
         }
     }
 
-    fn take_drag(&self, drag: Option<Drag>) {
-        let Some(drag) = drag else {
-            return;
+    /// Whether what is dragged in from elsewhere can go on the canvas.
+    pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
+        let own = |blocks: Vec<ClipBlock>| blocks.iter().any(|block| block.id == self.block_id());
+        self.focused_editor.get_untracked().is_none()
+            && (arrival.files().is_some() || arrival.blocks().is_some_and(|blocks| !own(blocks)))
+    }
+
+    /// Puts what was dragged in from elsewhere on the canvas about `center`.
+    pub(crate) fn take_arrival(&self, arrival: &Arrival, center: CanvasPoint) {
+        let cascaded = move |index: usize| {
+            let offset = IMPORT_CASCADE_OFFSET * index as f32;
+            CanvasPoint::new(center.x + offset, center.y + offset)
         };
-        if drag.block_id == self.block_id() || self.focused_editor.get_untracked().is_some() {
-            return;
-        }
-        // Not taken where no camera says where it would land.
-        let Some(center) = self.world_at(drag.position) else {
-            return;
-        };
-        self.editor.accept_drag(true);
-        if !drag.dropped {
-            return;
-        }
+        // Each file becomes a block of the type that takes it, which the host's types decide
+        // (an image, a sound, a PDF), reusing the part the host stored it as.
+        let files = arrival.files().unwrap_or_default();
+        let created = files.iter().enumerate();
+        self.add_direct_editors(
+            created
+                .map(|(index, file)| (self.editor.create_child_of_file(file), cascaded(index)))
+                .collect(),
+        );
         let here = BlockParent::Block(self.block_id());
-        match drag.action {
-            DropAction::Move => {
-                self.editor.blocks().set_parent(drag.block_id, here);
-                self.add_direct_editor(drag.block_id, center);
-            }
-            DropAction::Reference => self.add_direct_editor(drag.block_id, center),
-            DropAction::Copy => {
+        let blocks = arrival.blocks().unwrap_or_default();
+        if arrival.action() == DropAction::Copy {
+            for (index, block) in blocks.iter().enumerate() {
                 let state = *self;
-                let asked = self.editor.host().copy_blocks(drag.block_id, here);
+                let asked = self.editor.host().copy_blocks(block.id, here);
                 self.editor.then(asked, move |copied| match copied {
                     Ok(Some((copy, _))) if state.is_alive() => {
-                        state.add_direct_editor(copy, center);
+                        state.add_direct_editor(copy, cascaded(index));
                     }
                     Err(failure) => state
                         .editor
@@ -3570,36 +3561,19 @@ impl CanvasState {
                     Ok(_) => {}
                 });
             }
-        }
-    }
-
-    fn take_files(&self, drop: Option<FileDrop>) {
-        if self.focused_editor.get_untracked().is_some() {
             return;
         }
-        // Files land where they are dropped, which the drop says itself: where they were last
-        // dragged over may be elsewhere, as a drag can end without moving over the canvas.
-        let Some(drop) = drop.filter(|drop| drop.dropped) else {
-            return;
-        };
-        let Some(base) = self.world_at(drop.position) else {
-            return;
-        };
-        // Each file becomes a block of the type that takes it, which the host's types decide
-        // (an image, a sound, a PDF), reusing the part the host stored it as.
-        let blocks = drop
-            .files
-            .iter()
-            .enumerate()
-            .map(|(index, file)| {
-                let offset = IMPORT_CASCADE_OFFSET * index as f32;
-                (
-                    self.editor.create_child_of_file(file),
-                    CanvasPoint::new(base.x + offset, base.y + offset),
-                )
-            })
-            .collect();
-        self.add_direct_editors(blocks);
+        if arrival.action() == DropAction::Move {
+            for block in &blocks {
+                self.editor.blocks().set_parent(block.id, here);
+            }
+        }
+        let placed = blocks.iter().enumerate();
+        self.add_direct_editors(
+            placed
+                .map(|(index, block)| (block.id, cascaded(index)))
+                .collect(),
+        );
     }
 
     pub(crate) fn take_paste(&self, pasted: ClipItem) {

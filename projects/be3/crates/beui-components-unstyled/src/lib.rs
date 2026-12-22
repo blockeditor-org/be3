@@ -52,6 +52,7 @@ pub mod progress;
 pub(crate) mod registered;
 pub mod reorder;
 pub mod roving;
+pub mod row_drops;
 pub mod scroll;
 pub mod scrollbar;
 pub mod search_list;
@@ -170,6 +171,7 @@ pub use roving::{
     CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
     Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
 };
+pub use row_drops::{RowDrag, RowDrop, RowDrops};
 pub use scroll::{
     OverscrollHandle, Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollOverscroll,
     ScrollViewport,
@@ -197,7 +199,7 @@ pub use text_area::{
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle, TextInputStyle};
 pub use text_menu::TextContextMenu;
-pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
+pub use tile_grid::{TileGrid, TileGridApi, TileHandle, TileItem};
 pub use time_list::{
     TimeList, TimeListApi, TimeListHandle, TimeOption, TimeOptionHandle, grid_columns,
 };
@@ -209,7 +211,7 @@ pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use toolbar::Toolbar;
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{
-    Tree, TreeApi, TreeDragOver, TreeDrop, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea,
+    Tree, TreeApi, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea,
     TreeRowEdit, TreeRowEditor, TreeRowHandle, TreeRowMenuButton, TreeRowTarget, TreeToggle,
     TreeToggleHandle,
 };
