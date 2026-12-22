@@ -7,7 +7,8 @@
 use std::collections::HashMap;
 
 use be_block_commit::{COMMIT_CLOCK_SLACK, Commit, CommitId};
-use be_block_store::{ObjectStore, Part};
+use be_block_store::ObjectStore;
+use be_lib_parts::Part;
 use uuid::Uuid;
 
 use super::{Peer, scope_of};

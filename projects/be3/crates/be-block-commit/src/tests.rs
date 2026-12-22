@@ -77,7 +77,7 @@ fn sealed_by(
     let text = format!("the order through {sequence}, {offline:?}");
     let manifest = store
         .vault()
-        .write(KEY, CONTENT, be_block_store::Part::from(text.as_bytes()))
+        .write(KEY, CONTENT, be_lib_parts::Part::from(text.as_bytes()))
         .unwrap();
     let mut commit =
         Commit::new(manifest, AUTHOR, 1_000).with_sealed_through(Some(SealedThrough {

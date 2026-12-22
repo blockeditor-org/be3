@@ -13,6 +13,7 @@ store = ["be-block-store/vault"]
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
 serde = { workspace = true, features = ["derive"] }
 similar.workspace = true
 uuid = { workspace = true, features = ["default", "serde", "v4"] }

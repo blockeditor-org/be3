@@ -318,7 +318,7 @@ fn measure<R: Model>(name: &str, root: &R, edit: impl Fn(&Document<R>, usize) ->
     );
 
     let root = document.to_parts();
-    let mut parts: Vec<(be_block_store::Hash, usize)> = root
+    let mut parts: Vec<(be_lib_parts::Hash, usize)> = root
         .all()
         .iter()
         .map(|part| (part.hash(), part.bytes().len()))

@@ -5,7 +5,8 @@
 use std::collections::HashSet;
 
 use be_block_protocol::{ErrorCode, MAX_OBJECT_BYTES, MAX_OBJECT_URLS, ObjectLength};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use futures_util::StreamExt;
 use uuid::Uuid;
 

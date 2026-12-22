@@ -11,7 +11,8 @@
 
 use be_block_keys::{SigningPublic, merkle};
 use be_block_protocol::{ClientId, LogHead, LogPage};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::Peer;

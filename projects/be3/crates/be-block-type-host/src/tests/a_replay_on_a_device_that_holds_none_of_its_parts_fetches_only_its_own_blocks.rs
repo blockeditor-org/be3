@@ -35,7 +35,7 @@ fn a_replay_on_a_device_that_holds_none_of_its_parts_fetches_only_its_own_blocks
             .refresh_keys(Some(vec![read_block]))
             .await
             .expect("the keys are read");
-        let held = |part: be_block_store::PartRef| {
+        let held = |part: be_lib_parts::PartRef| {
             phone
                 .commits()
                 .vault()

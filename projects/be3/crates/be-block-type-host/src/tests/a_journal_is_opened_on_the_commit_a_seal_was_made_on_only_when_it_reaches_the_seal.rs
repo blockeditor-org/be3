@@ -4,7 +4,7 @@ use be_block_client::{Sealed, Write};
 use be_block_commit::SealedThrough;
 use be_block_protocol::JournalBase;
 use be_block_session::{OpId, Submission};
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 
 fn tag() -> Hash {
     Hash::from_bytes([1; 32])

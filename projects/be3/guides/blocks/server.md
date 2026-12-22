@@ -5,7 +5,9 @@ the server are in projects/be3/guides/blocks/keys.md.
 
 ## Storage crates
 
-- **be-block-store**: content-addressed, encrypted objects. `Hash` is the
+- **be-lib-parts**: what names stored content wherever it goes, protocols included: `Hash`,
+  `PartRef`, the `Part`s content hands to be saved and the written form they cross in.
+- **be-block-store**: content-addressed, encrypted objects. An object's `Hash` is the
   SHA-256 of the *ciphertext*, so the server verifies what it holds without
   reading it. `chunker::split` is content-defined, so an edit in the middle of a
   large file re-uploads one chunk; `chunker::Splitter` cuts the same chunks from

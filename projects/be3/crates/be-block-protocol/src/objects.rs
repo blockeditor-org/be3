@@ -1,6 +1,6 @@
 //! The content-addressed objects of the organization this connection opened.
 
-use be_block_store::Hash;
+use be_lib_parts::Hash;
 use be_wasm_schema::Schema;
 
 /// An object to upload: its SHA-256 and its length in bytes, or none when the caller does not hold

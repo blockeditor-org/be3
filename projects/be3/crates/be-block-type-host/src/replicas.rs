@@ -120,7 +120,7 @@ fn made_up(clients: &[ClientId]) -> SessionState {
             .iter()
             .map(|client| Participant {
                 client: *client,
-                tag: be_block_store::Hash::from_bytes([0; 32]),
+                tag: be_lib_parts::Hash::from_bytes([0; 32]),
                 may_edit: true,
                 claimed: None,
             })
@@ -348,7 +348,7 @@ struct Publishing {
     kept: Mutex<Option<CommitId>>,
     /// What the content was saved as in the commit it wrote or found unchanged, for the
     /// replica's answer (`Publication::saved`).
-    saved: Mutex<Vec<be_block_store::SavedPart>>,
+    saved: Mutex<Vec<be_lib_parts::SavedPart>>,
 }
 
 impl Publishing {
@@ -357,7 +357,7 @@ impl Publishing {
         &self,
         peer: &Peer<S>,
         commit: CommitId,
-        part: &be_block_store::Part<'_>,
+        part: &be_lib_parts::Part<'_>,
     ) {
         if let Ok(Some(outline)) = peer.outline_of(commit)
             && let Some(saved) = part.saved_as(&outline)
@@ -366,7 +366,7 @@ impl Publishing {
         }
     }
 
-    fn saved(&self) -> Vec<be_block_store::SavedPart> {
+    fn saved(&self) -> Vec<be_lib_parts::SavedPart> {
         std::mem::take(&mut *self.saved.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -445,8 +445,8 @@ pub enum Answered {
     Wrote(Reply<()>),
     /// A `part-writer.finish`.
     PutPart(
-        Reply<Result<be_block_store::PartRef, String>>,
-        Result<be_block_store::PartRef, String>,
+        Reply<Result<be_lib_parts::PartRef, String>>,
+        Result<be_lib_parts::PartRef, String>,
     ),
     Append(
         Reply<Result<be_sdk_type_api::host::Appended, be_sdk_type_api::host::NotAppended>>,
@@ -526,7 +526,7 @@ struct EarlyOpening {
 /// A part writer's call, in the order the module made them.
 pub(crate) enum Feed {
     Write(Vec<u8>, Reply<()>),
-    Finish(Reply<Result<be_block_store::PartRef, String>>),
+    Finish(Reply<Result<be_lib_parts::PartRef, String>>),
 }
 
 /// Where a task answers a replica's calls (`Io::Answer`), as `Replicas::answer_later` does.
@@ -627,7 +627,7 @@ pub(crate) async fn write_part<S: be_block_store::ObjectStore>(
 pub struct DroppedChunk {
     pub bytes: Vec<u8>,
     pub last: bool,
-    pub answer: Box<dyn FnOnce(Result<Option<be_block_store::PartRef>, String>) + Send>,
+    pub answer: Box<dyn FnOnce(Result<Option<be_lib_parts::PartRef>, String>) + Send>,
 }
 
 /// Writes a file dropped on an editor of `block` into a part of it from `chunks`, sealed a
@@ -775,12 +775,12 @@ pub struct Merged {
     pub content: be_sdk_type_api::Written,
     pub conflicts: usize,
     /// The parts the type read to merge, in the order it asked.
-    pub read: Vec<be_block_store::PartRef>,
+    pub read: Vec<be_lib_parts::PartRef>,
 }
 
 impl Merged {
-    pub fn parts(&self) -> be_block_store::Part<'_> {
-        be_block_store::written_parts(&self.content.bytes, &self.content.parts)
+    pub fn parts(&self) -> be_lib_parts::Part<'_> {
+        be_lib_parts::written_parts(&self.content.bytes, &self.content.parts)
     }
 }
 
@@ -789,7 +789,7 @@ impl Merged {
 pub struct Searched {
     pub documents: Vec<be_block_content::SearchDocument>,
     /// The parts the type read, in the order it asked.
-    pub read: Vec<be_block_store::PartRef>,
+    pub read: Vec<be_lib_parts::PartRef>,
 }
 
 /// How many entries of a block's signed log one `Replicas::search_log` reads.
@@ -1292,7 +1292,7 @@ impl Open {
     fn hear<H: Host>(
         &mut self,
         (peer, shared): Ctx<'_, H>,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
         sealed: be_block_protocol::JournalEntry,
     ) {
         let sequence = sealed.sequence;
@@ -1308,7 +1308,7 @@ impl Open {
     fn hear_parked<H: Host>(
         &mut self,
         ctx: Ctx<'_, H>,
-        tag: be_block_store::Hash,
+        tag: be_lib_parts::Hash,
         parked: Vec<Parked>,
     ) -> (Vec<be_block_protocol::JournalEntry>, bool) {
         let mut ordered = Vec::new();
@@ -2528,9 +2528,9 @@ impl<H: Host> Replicas<H> {
     }
 
     /// The session tag of the module that holds `content_type`, as joining names it.
-    fn tag_of(&self, content_type: Uuid) -> Option<be_block_store::Hash> {
+    fn tag_of(&self, content_type: Uuid) -> Option<be_lib_parts::Hash> {
         let module = self.modules.module_of(content_type)?;
-        Some(be_block_store::Hash::from_bytes(self.modules.tag(module).0))
+        Some(be_lib_parts::Hash::from_bytes(self.modules.tag(module).0))
     }
 
     /// Whether a module on this device has the type, whether or not it runs.
@@ -3125,7 +3125,7 @@ impl<H: Host> Replicas<H> {
         let mut session = session;
         if session.index == 0 {
             for participant in &mut session.participants {
-                participant.tag = be_block_store::Hash::from_bytes(tag.0);
+                participant.tag = be_lib_parts::Hash::from_bytes(tag.0);
             }
         }
         let kept = kept_commits(peer, block);
@@ -3636,7 +3636,7 @@ impl<H: Host> Replicas<H> {
         // After `mirror` made this device's journal the join's: they go on from it there too.
         let (ordered, lost) = open.hear_parked(
             (peer, shared),
-            be_block_store::Hash::from_bytes(tag.0),
+            be_lib_parts::Hash::from_bytes(tag.0),
             parked,
         );
         open.epoch += 1;
@@ -3767,7 +3767,7 @@ impl<H: Host> Replicas<H> {
         open.made_up = true;
         // The server's order, which its made-up session does not take.
         open.parked.clear();
-        let tag = be_block_store::Hash::from_bytes(self.modules.tag(open.module).0);
+        let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(open.module).0);
         let mut session = session_of(open.client);
         for participant in &mut session.participants {
             participant.tag = tag;
@@ -4833,7 +4833,7 @@ impl<H: Host> Replicas<H> {
             }
         };
         let keys: Option<HashSet<String>> = keys.map(|keys| keys.into_iter().collect());
-        let indexed: HashSet<be_block_store::PartRef> = indexed.iter().copied().collect();
+        let indexed: HashSet<be_lib_parts::PartRef> = indexed.iter().copied().collect();
         let mut seen = HashSet::new();
         let mut kept = Vec::with_capacity(documents.len());
         for mut document in documents {
@@ -5290,8 +5290,8 @@ impl<H: Host> Replicas<H> {
         &mut self,
         ctx: Ctx<'_, H>,
         name: &str,
-        part: be_block_store::PartRef,
-    ) -> Result<(Uuid, be_block_store::WrittenContent), String> {
+        part: be_lib_parts::PartRef,
+    ) -> Result<(Uuid, be_lib_parts::WrittenContent), String> {
         let read = |length: u64| async move {
             ctx.0
                 .read_part(part, 0, length)
@@ -5335,7 +5335,7 @@ impl<H: Host> Replicas<H> {
             .apply(ctx, content_type, None, 0, change)
             .await?
             .ok_or_else(|| format!("{name} has no block form."))?;
-        Ok((content_type, be_block_store::WrittenContent::whole(content)))
+        Ok((content_type, be_lib_parts::WrittenContent::whole(content)))
     }
 
     pub async fn apply(
@@ -5686,7 +5686,7 @@ impl<H: Host> Replicas<H> {
                 let Some(tag) = tag else {
                     return;
                 };
-                let tag = be_block_store::Hash::from_bytes(tag.0);
+                let tag = be_lib_parts::Hash::from_bytes(tag.0);
                 let (sequence, origin, base) = (entry.sequence, entry.origin, entry.base);
                 // Heard only once it opens: one that waits for its key is told again once the key
                 // arrives (`unsealing`), and counted heard already it would be passed over then,
@@ -6370,7 +6370,7 @@ impl<H: Host> Replicas<H> {
         open.early.clear();
         open.parked.clear();
         let block = open.block;
-        let tag = be_block_store::Hash::from_bytes(self.modules.tag(open.module).0);
+        let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(open.module).0);
         let peer = Arc::clone(peer);
         let io = self.io.clone();
         H::spawn(async move {
@@ -6527,7 +6527,7 @@ impl<H: Host> Replicas<H> {
                         let tag = self.modules.tag(open.module);
                         open.hear_parked(
                             (peer, shared),
-                            be_block_store::Hash::from_bytes(tag.0),
+                            be_lib_parts::Hash::from_bytes(tag.0),
                             parked,
                         )
                     }
@@ -7142,7 +7142,7 @@ impl<H: Host> Replicas<H> {
         else {
             return;
         };
-        let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
+        let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(module).0);
         let arrivals = peer.arrivals();
         let online = !made_up && peer.is_attached();
         if online
@@ -7451,7 +7451,7 @@ impl<H: Host> Replicas<H> {
                 parts,
             } => {
                 self.acknowledge(module, reply);
-                let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
+                let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(module).0);
                 // A base must never name a part without its objects: the server would let them
                 // go. Not rebased, the journal stays where it was until the next seal.
                 let parts = match journal_parts(peer, &parts) {
@@ -7688,7 +7688,7 @@ impl<H: Host> Replicas<H> {
                 // A base must never name a part without its objects: the server would let them go.
                 let listed = journal_parts(peer, &parts);
                 let parts = listed.as_ref().map_or_else(|_| Vec::new(), Clone::clone);
-                let tag = be_block_store::Hash::from_bytes(self.modules.tag(module).0);
+                let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(module).0);
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
@@ -7734,10 +7734,10 @@ impl<H: Host> Replicas<H> {
                 let io = self.io.clone();
                 H::spawn(async move {
                     let sealed = io.clone();
-                    let part = be_block_store::written_parts(&content.bytes, &content.parts);
+                    let part = be_lib_parts::written_parts(&content.bytes, &content.parts);
                     let mut write = Write::encoded(
                         content_type,
-                        be_block_store::written_parts(&content.bytes, &content.parts),
+                        be_lib_parts::written_parts(&content.bytes, &content.parts),
                         expected,
                     )
                     .described(content.references, content.derived)
@@ -7881,7 +7881,7 @@ impl<H: Host> Replicas<H> {
                             Ok(true) => {
                                 let write = Write::encoded(
                                     content_type,
-                                    be_block_store::written_parts(&content.bytes, &content.parts),
+                                    be_lib_parts::written_parts(&content.bytes, &content.parts),
                                     parent,
                                 )
                                 .described(content.references, content.derived)
@@ -8112,7 +8112,7 @@ fn joining<S: be_block_store::ObjectStore + 'static>(
     peer: &Arc<Peer<S>>,
     block: Uuid,
     content_type: Uuid,
-    tag: Option<be_block_store::Hash>,
+    tag: Option<be_lib_parts::Hash>,
 ) -> Pending<Joined> {
     let peer = Arc::clone(peer);
     Box::pin(async move {
@@ -8163,7 +8163,7 @@ async fn commit<H: Host>(
     peer: &Peer<H::Store>,
     block: Uuid,
     write: Write<'_>,
-    part: &be_block_store::Part<'_>,
+    part: &be_lib_parts::Part<'_>,
     local: bool,
     publishing: &Publishing,
     sealed: impl FnOnce(),
@@ -8463,7 +8463,7 @@ fn mirror_afresh<S: be_block_store::ObjectStore>(
 async fn started_from_mirror<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
-    tag: be_block_store::Hash,
+    tag: be_lib_parts::Hash,
     client: ClientId,
     session: &SessionState,
     head: Option<CommitId>,
@@ -8756,7 +8756,7 @@ fn replayable(
         .map_or(journal.base.sequence, |entry| entry.sequence);
     let lost = journal.lost || !journal.entries.is_empty();
     Some(be_block_protocol::Journal {
-        tag: be_block_store::Hash::from_bytes(tag.0),
+        tag: be_lib_parts::Hash::from_bytes(tag.0),
         base: be_block_protocol::JournalBase {
             commit: head,
             sequence: last,
@@ -8795,11 +8795,11 @@ fn history_place(history: &HashMap<u64, (u64, Uuid, bool)>, seq: u64) -> bool {
 fn journal_parts<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     parts: &[be_sdk_type_api::PartRef],
-) -> Result<Vec<be_block_store::Hash>, ClientError> {
-    let parts: Vec<be_block_store::PartRef> = parts
+) -> Result<Vec<be_lib_parts::Hash>, ClientError> {
+    let parts: Vec<be_lib_parts::PartRef> = parts
         .iter()
         .cloned()
-        .map(be_block_store::PartRef::from)
+        .map(be_lib_parts::PartRef::from)
         .collect();
     peer.part_objects(&parts)
 }

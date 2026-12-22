@@ -89,7 +89,7 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         text: &str,
         mentions: Vec<Uuid>,
-        keys: Vec<be_block_store::Hash>,
+        keys: Vec<be_lib_parts::Hash>,
     ) -> Result<(), ClientError> {
         let notification = Notification {
             organization: self.organization,

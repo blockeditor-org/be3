@@ -298,7 +298,7 @@ pub struct Pasted {
 pub struct StoredFile {
     pub name: String,
     pub size: u64,
-    pub stored: be_block_store::PartRef,
+    pub stored: be_lib_parts::PartRef,
 }
 
 impl StoredFile {
@@ -705,7 +705,7 @@ pub struct EditorHost {
 pub struct SeededContent {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub content: be_block_store::WrittenContent,
+    pub content: be_lib_parts::WrittenContent,
     pub replace: bool,
 }
 
@@ -1845,7 +1845,7 @@ impl EditorHost {
         &self,
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
     ) {
         self.seed_written(block, content_type, content, true);
     }
@@ -1863,7 +1863,7 @@ impl EditorHost {
         &self,
         block: Uuid,
         content_type: Uuid,
-        content: be_block_store::WrittenContent,
+        content: be_lib_parts::WrittenContent,
         replace: bool,
     ) {
         self.seeded.borrow_mut().push(SeededContent {

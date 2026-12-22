@@ -645,7 +645,7 @@ fn part(wire: Wire, contents: &[u8]) -> Vec<u8> {
 fn names(wire: Wire, parts: &[&[u8]]) -> Vec<u8> {
     let mut names = vec![wire as u8];
     for part in parts {
-        names.extend_from_slice(be_block_store::Hash::of(part).as_bytes());
+        names.extend_from_slice(be_lib_parts::Hash::of(part).as_bytes());
     }
     names
 }

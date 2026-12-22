@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_parts::{ChunkRef, PartRef};
 
 #[test]
 fn tampered_bytes_fail_to_open() {

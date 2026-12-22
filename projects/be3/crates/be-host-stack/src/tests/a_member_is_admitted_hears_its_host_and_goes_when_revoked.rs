@@ -53,11 +53,7 @@ fn a_member_is_admitted_hears_its_host_and_goes_when_revoked() {
         peer.refresh_contacts().await.expect("the contacts read");
         let joined = peer
             .connection()
-            .join(
-                organization,
-                block,
-                be_block_store::Hash::from_bytes([3; 32]),
-            )
+            .join(organization, block, be_lib_parts::Hash::from_bytes([3; 32]))
             .await
             .expect("the player joins");
         let host = joined.host.expect("this device hosts");

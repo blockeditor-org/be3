@@ -28,7 +28,7 @@ async fn a_block_whose_journal_does_not_open_leaves_the_others_read() {
     let offline = harness.offline(&owner, &refs, &store);
     let locked = notes[0].0;
     let journal = Journal {
-        tag: be_block_store::Hash::of(b"the text's module"),
+        tag: be_lib_parts::Hash::of(b"the text's module"),
         base: JournalBase {
             commit: offline.held_head(locked),
             sequence: 0,

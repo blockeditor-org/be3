@@ -800,7 +800,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         &owner.connection(),
         Some(owner.organization()),
         be_block_protocol::Op::ReserveUploads(vec![be_block_protocol::ObjectLength {
-            hash: be_block_store::Hash::of(scene::PENDING_UPLOAD),
+            hash: be_lib_parts::Hash::of(scene::PENDING_UPLOAD),
             length: Some(scene::PENDING_UPLOAD.len() as u64),
         }]),
     ))

@@ -7,7 +7,8 @@
 use be_block_content::Signer;
 use be_block_keys::merkle::{self, TreeHash};
 use be_block_protocol::{ErrorCode, LogEntry, LogHead, LogPage, Logged, NewEntry, Op as Call};
-use be_block_store::{Hash, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use uuid::Uuid;
 
 use super::{Drained, Peer};

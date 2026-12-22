@@ -7,7 +7,7 @@ use be_block_commit::CommitId;
 use crate::search::Searching;
 
 fn commit(n: u8) -> CommitId {
-    CommitId::from_hash(be_block_store::Hash::from_bytes([n; 32]))
+    CommitId::from_hash(be_lib_parts::Hash::from_bytes([n; 32]))
 }
 
 #[test]
