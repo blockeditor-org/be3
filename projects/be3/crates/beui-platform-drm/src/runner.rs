@@ -101,7 +101,6 @@ pub struct Session {
     focused: Option<WindowId>,
     /// Whether the program's last frame has something to draw.
     unpresented: bool,
-    forced_scale: Option<f32>,
     pacer: Pacer,
     clock: Clock<Monotonic>,
     sampled: Option<Instant>,
@@ -272,13 +271,6 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
     Ok(finished?)
 }
 
-fn scale() -> Option<f32> {
-    std::env::var("BEUI_SCALE")
-        .ok()
-        .and_then(|scale| scale.parse::<f32>().ok())
-        .filter(|scale| scale.is_finite() && *scale > 0.0)
-}
-
 impl Session {
     /// Starts `app` on the displays `hardware` has plugged in, drawn with `gpu`, which `lost`
     /// says the loss of, from the pictures of its windows `pictures` holds.
@@ -353,7 +345,6 @@ impl Session {
             gate: WakeGate::default(),
             focused: None,
             unpresented: false,
-            forced_scale: scale(),
             pacer: Pacer::default(),
             clock: Clock::new(),
             sampled: None,
@@ -501,7 +492,7 @@ impl Session {
                 }
                 let wanted = self.display_config.mode(output.id());
                 let rotation = self.display_config.rotation(output.id());
-                let scale = self.display_config.scale(output.id()).or(self.forced_scale);
+                let scale = self.display_config.scale(output.id());
                 changed |= output.configure(wanted, rotation, scale);
             }
         }
@@ -737,7 +728,6 @@ impl Session {
                 plugged,
                 &taken,
                 &self.display_config,
-                self.forced_scale,
                 self.built,
             ) {
                 Ok(mut output) => {
