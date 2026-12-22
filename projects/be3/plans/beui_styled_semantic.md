@@ -40,7 +40,7 @@ radius, border, translate, rotate, opacity):
   - for the list-row role, `ItemList` and `Item` (label, detail, glyph, an accessory: check,
     value; `on_activate`), replacing `ListRow`. A selectable `ItemList` is a `Collection` in its
     `CollectionList` arrangement (projects/be3/plans/beui_collections.md): one selection model, with the
-    styled list as its face;
+    styled list as its face. An `Item` outside one stands alone and acts as a button;
   - for the action-row role, one `ActionRow` (label, detail, glyph, an accessory: chevron,
     value, switch; a role such as destructive; `on_click`), absorbing `SettingsLink` (a
     whole-row button with a chevron and a modified mark) if that fits the code;
@@ -69,8 +69,9 @@ radius, border, translate, rotate, opacity):
 
 ## Steps
 
-5. **Rows by role.** `ItemList` and `Item` on `CollectionList`, and the action row with its
-   accessories and grouped `Section`s. Move every app; delete `ListRow`, `SettingsLink` (if
+5. **Rows by role.** `ItemList` and `Item` on `CollectionList`, `Item` alone for the rows that act as
+   buttons, and the action row with its
+   accessories and grouped `Section`s. Move every app; delete `ListRow` (styled's and unstyled's), `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
    projects/be3/plans/beui_collections.md step 3.
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
