@@ -10,13 +10,14 @@ fn turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <PlainScroll @node_ref=&scroll>
+                    <styled::Scroll @node_ref=&scroll>
+                        <Frame @test_id="first" />
                         <ForEach value={indices(40)}>|_: usize|
                             <Frame padding={Sides::symmetric(0.0, 20.0)}>
                                 <Frame />
                             </Frame>
                         </ForEach>
-                    </PlainScroll>
+                    </styled::Scroll>
                 </ListItem>
             </List>
         }
@@ -40,7 +41,7 @@ fn turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end() {
     harness.touch(TouchPhase::Start, pos2(x, top + 20.0));
     harness.touch(TouchPhase::Move, pos2(x, top + 220.0));
 
-    assert_eq!(harness.document().scroll_overscroll(scroll), 0.0);
+    assert_eq!(banded(&harness, scroll), 0.0);
     assert_eq!(harness.document().scroll_offset(scroll), 0.0);
 
     harness.touch(TouchPhase::Move, pos2(x, top + 180.0));

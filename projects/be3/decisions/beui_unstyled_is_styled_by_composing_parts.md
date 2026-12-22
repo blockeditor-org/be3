@@ -36,8 +36,19 @@ disabled) from the handle the part gives its children.
   on the handle, and the caller draws it.
 - Motion is split: where something should be is behaviour (unstyled exposes presence, a target,
   whether a finger holds it, whether it is settling); how it gets there is style (the face, or a
-  transition component it wraps the part in, picks the curve or spring). A scroll's overscroll is
-  the exception: its spring is one motion with the fling and the rubber band, so it is behaviour.
+  transition component it wraps the part in, picks the curve or spring). What a gesture leaves
+  past its end is handed over: the behaviour keeps the value while a finger holds it, then gives
+  the face the speed it was let go at, and the face brings the value back and says where it is, so
+  that a finger can catch it halfway. A scroll's overscroll is that (`ScrollOverscroll`): the
+  offset never leaves its range, how far it was pulled past an end is the face's to draw, in paint
+  alone, as a rubber band, a stretch, a glow or a fade, and thrown back in hard enough to pass the
+  end the scroll flings on itself and hands nothing over.
+- Two motions of a scroll stay out of a style's reach. Where the browser scrolls (a scroll without
+  stops on the HTML core) the overscroll is the browser's own. And a scroll settles on a snap stop
+  on a spring of its own, as that moves the offset itself, which layout, anchoring, keys and
+  presses act on halfway. For a style to choose that one too, `Scroll` would take the settle as a
+  function from the distance left, the speed and the time passed to the next two, called by its own
+  animation, rather than hand the offset over.
 - A composite (a `Select` with a search field, a scroll and a popup) composes other components'
   parts in the styled layer, so no component takes another's look.
 - Behaviour defaults stay, because they are what someone uses unstyled for instead of writing

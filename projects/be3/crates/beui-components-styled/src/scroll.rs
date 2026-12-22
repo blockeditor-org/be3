@@ -3,6 +3,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::card;
 use crate::dialog;
 use crate::list::List;
+use crate::overscroll::RubberBand;
 use crate::popover::PANEL_PADDING;
 use crate::scrollbar::Scrollbar;
 use crate::text::{Icon, Text};
@@ -153,8 +154,9 @@ pub fn Scroll(
     }
 }
 
-/// The parts of an `unstyled::Scroll` around what it scrolls: its viewport, fading toward an
-/// edge with more past it, its focus ring, its bar over its far edge and its autoscroll marker.
+/// The parts of an `unstyled::Scroll` around what it scrolls: its viewport, on a rubber band past
+/// its ends and fading toward an edge with more past it, its focus ring, its bar over its far
+/// edge and its autoscroll marker.
 #[component]
 pub(crate) fn ScrollFace(
     scroll: ScrollHandle,
@@ -171,7 +173,9 @@ pub(crate) fn ScrollFace(
         <Layers>
             <Frame focus={focused} focus_offset=FOCUS_RING_OFFSET>
                 <Frame fade_edges={edges}>
-                    <unstyled::ScrollViewport>{children}</unstyled::ScrollViewport>
+                    <unstyled::ScrollViewport>
+                        <RubberBand>{children}</RubberBand>
+                    </unstyled::ScrollViewport>
                 </Frame>
             </Frame>
             {bar.then(|| view! {

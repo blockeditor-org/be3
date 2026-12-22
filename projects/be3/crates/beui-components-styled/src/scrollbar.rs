@@ -4,6 +4,7 @@ use beui_view::types::Color;
 
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
+use be_lib_motion::rubber_band::rubber_band;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ScrollbarHandle;
 use beui_view::reactive::Draw;
@@ -43,6 +44,7 @@ fn ScrollbarTrack(handle: ScrollbarHandle) -> NodeId {
     let ScrollbarHandle {
         position,
         direction,
+        pull,
         hovered,
         dragging,
         engaged,
@@ -64,9 +66,14 @@ fn ScrollbarTrack(handle: ScrollbarHandle) -> NodeId {
         true => 0.0,
         false => 1.0,
     });
+    let band = create_memo(move || rubber_band(pull.get(), position.get().viewport));
     let draw = Prop::dynamic(move || {
-        let color = color.get();
+        let (color, direction) = (color.get(), direction.get());
+        let (band, viewport) = (band.get(), position.get().viewport);
         Rc::new(move |painter: &Painter, thumb: Rect| {
+            let thumb = painter
+                .pixel_grid()
+                .snap_rect(squished(thumb, direction, band, viewport));
             painter.rect_filled(thumb, Size::Track.px() / 2.0, painter.resolve_color(color));
         }) as Draw
     });
@@ -79,6 +86,19 @@ fn ScrollbarTrack(handle: ScrollbarHandle) -> NodeId {
                 </Frame>
             </Frame>
         </Frame>
+    }
+}
+
+/// The thumb of a scroll drawn `band` past an end: squished against that end by as much.
+fn squished(thumb: Rect, direction: Direction, band: f32, viewport: f32) -> Rect {
+    if band == 0.0 || viewport <= 0.0 {
+        return thumb;
+    }
+    let length = direction.main(thumb.size());
+    let lost = direction.axes(length * band.abs() / (viewport + band.abs()), 0.0);
+    match band > 0.0 {
+        true => Rect::from_min_max(thumb.min + lost, thumb.max),
+        false => Rect::from_min_max(thumb.min, thumb.max - lost),
     }
 }
 
