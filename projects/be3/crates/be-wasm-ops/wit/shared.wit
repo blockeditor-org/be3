@@ -25,14 +25,6 @@ interface ids {
 
     /// A commit of a block's history: the hash of its content.
     type commit-id = hash;
-
-    /// A surface the host gives an app to draw a screen into, numbered by
-    /// the host.
-    type surface-id = u32;
-
-    /// A picture the host shares with every app's gpu, such as a preview
-    /// another app painted, numbered by the host.
-    type image-id = u64;
 }
 
 /// What a person may do with a block.

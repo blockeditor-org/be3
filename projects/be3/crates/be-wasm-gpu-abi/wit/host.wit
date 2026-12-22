@@ -6,7 +6,11 @@ package be3:gpu@0.1.0;
 interface host {
     use wasi:webgpu/webgpu@0.3.0-rc.2.{gpu-canvas-context, gpu-texture};
 
+    /// A surface the host gives an app to draw a screen into, numbered by
+    /// the host.
     type surface-id = u32;
+    /// A picture the host shares with every app's gpu, such as a preview
+    /// another app painted, numbered by the host.
     type image-id = u64;
 
     /// The context of a surface the host shows the app, by the id the host
