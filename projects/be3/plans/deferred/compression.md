@@ -1,6 +1,6 @@
 # Compression
 
-Depends on: projects/be3/plans/unified_serialization.md, steps 1 and 2 (saved data in the new format), for the
+Depends on: projects/be3/plans/unified_serialization.md, step 2 (saved data in the new format), for the
 stored half; the connection half depends on none.
 
 Set aside until the user picks it up.

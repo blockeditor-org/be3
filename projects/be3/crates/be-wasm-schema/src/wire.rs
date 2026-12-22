@@ -159,6 +159,18 @@ impl Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Reference(pub [u8; 16]);
 
+impl From<uuid::Uuid> for Reference {
+    fn from(id: uuid::Uuid) -> Self {
+        Reference(id.into_bytes())
+    }
+}
+
+impl From<Reference> for uuid::Uuid {
+    fn from(reference: Reference) -> Self {
+        uuid::Uuid::from_bytes(reference.0)
+    }
+}
+
 /// A message's fields, and how many levels may still nest below it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Nested<'de> {

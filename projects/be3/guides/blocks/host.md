@@ -691,9 +691,10 @@ of, which wait until the stack read their listing).
 
 ## Metadata
 
-`be_block_content::BlockMetadata` is two maps from key UUID to CBOR: `defined` (chosen
-by someone: `NAME`, `LOCAL_ID`, the artifact source) and `derived` (said by the
-content: `INTRINSIC_NAME`, `THUMBHASH`, `SCHEMA`). Keys are typed constants
+`be_block_content::BlockMetadata` is two maps from key UUID to a value's
+be-wasm-schema bytes (`metadata::encode_value`): `defined` (chosen by someone:
+`NAME`, `LOCAL_ID`, the artifact source) and `derived` (said by the content:
+`INTRINSIC_NAME`, `THUMBHASH`, `SCHEMA`). Keys are typed constants
 (`MetaKey::defined`/`derived`), so a new key, a third party's included, needs
 no format change.
 

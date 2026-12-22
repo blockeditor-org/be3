@@ -1225,6 +1225,7 @@ dependencies = [
  "be-block-store",
  "be-lib-ui-preferences",
  "be-sdk-manifest",
+ "be-wasm-schema",
  "postcard",
  "serde",
  "uuid",
@@ -1405,6 +1406,7 @@ dependencies = [
  "be-lib-cbor",
  "be-lib-sequence",
  "be-tool-bench",
+ "be-wasm-schema",
  "ciborium",
  "postcard",
  "serde",
@@ -1444,6 +1446,7 @@ dependencies = [
  "be-block-content",
  "be-block-model",
  "be-block-store",
+ "be-wasm-schema",
  "serde",
  "uuid",
 ]
@@ -1480,9 +1483,7 @@ name = "be-block-store"
 version = "0.1.0"
 dependencies = [
  "be-block-keys",
- "be-lib-cbor",
  "be-wasm-schema",
- "ciborium",
  "libc",
  "rand 0.9.4",
  "serde",
@@ -1566,7 +1567,7 @@ dependencies = [
  "be-block-content",
  "be-block-repository",
  "be-block-store",
- "serde",
+ "be-wasm-schema",
  "uuid",
 ]
 
@@ -1963,6 +1964,7 @@ dependencies = [
  "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-sandbox-host",
+ "be-wasm-schema",
  "be-wasm-stack-api",
  "futures-util",
  "imbl",
@@ -2906,6 +2908,7 @@ dependencies = [
  "be-server-portal",
  "be-sim",
  "be-wasm-ops",
+ "be-wasm-schema",
  "bytes",
  "futures-util",
  "hkdf 0.12.4",

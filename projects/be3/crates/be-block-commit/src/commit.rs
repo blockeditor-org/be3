@@ -1,6 +1,7 @@
 use std::fmt;
 
 use be_block_store::{Hash, Manifest};
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,7 +15,7 @@ use uuid::Uuid;
     PartialEq,
     PartialOrd,
     Serialize,
-    be_wasm_schema::Schema,
+    Schema,
 )]
 #[schema(unfrozen)]
 pub struct CommitId(Hash);
@@ -45,7 +46,8 @@ impl fmt::Display for CommitId {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
 pub struct ChangeId(Uuid);
 
 impl ChangeId {
@@ -84,7 +86,8 @@ impl fmt::Debug for ChangeId {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum CommitKind {
     Autosave,
     Bookmark(String),
@@ -99,7 +102,8 @@ impl CommitKind {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Commit {
     pub parents: Vec<CommitId>,
     pub manifest: Manifest,
@@ -107,35 +111,32 @@ pub struct Commit {
     pub time: i64,
     pub kind: CommitKind,
     pub references: Vec<Uuid>,
-    #[serde(with = "be_block_store::bytes")]
     pub metadata: Vec<u8>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<ChangeId>,
     /// For a seal of a live session's lease holder: the last sequence number of the session's
     /// order it holds. What the order numbered past it while the commit was on its way replays
     /// on top of it (projects/be3/guides/blocks/client.md, The journal).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sealed_through: Option<SealedThrough>,
     /// The head of the block's signed log its maker's device had verified as it made the
     /// commit, signed with the author's key, which a device reading the commit compares with
     /// its own (projects/be3/guides/blocks/keys.md, "Forks"). Sealed with the commit, so the server can
     /// neither change nor drop it, and signed, so no other member can make one up.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log_through: Option<LogThrough>,
 }
 
 /// A head of a block's signed log (`Commit::log_through`): its size and Merkle root, and the
 /// author's signature over them (`RecoverySecret::sign_log_head`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct LogThrough {
     pub size: u64,
     pub root: [u8; 32],
-    #[serde(with = "be_block_store::bytes")]
     pub signature: Vec<u8>,
 }
 
 /// Where in its session a seal stands (`Commit::sealed_through`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct SealedThrough {
     pub sequence: u64,
     /// Sealed from this device's own order, numbered offline, not the server's: its sequence
