@@ -18,13 +18,12 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   the graph, history, heads, artifact states, version control and who may
   view the editor's block, named;
 - `shell` (`shell`, with its shapes in `shell_types`): what an editor tells
-  the shell around it, its menus, children, audio and creations.
-  Everything one way is a `shell-message` in a `tell`, sent once a pass in
-  the order the editor made the messages, then the ones the frame works out
-  from its state (menus, the card, ...) in a fixed order; what the editor
-  tells inside the pass's block calls follows in a second `tell`. Where only
-  the latest counts (the focus, whether a drag is taken, a paste asked), a
-  message replaces one of its kind not yet sent;
+  the shell around it: its children, audio and creations, and what it asks the
+  shell to do. Everything one way is a `shell-message` in a `tell`, sent once a
+  pass in the order the editor made the messages; what the editor tells inside
+  the pass's block calls follows in a second `tell`. What is so of the editor
+  now is no message but its `editor-state` or a view's `view-state`, in the
+  layout commit;
 - `host-services` (`host_services`): what an editor asks of the host and
   waits for, files, revisions, access and staged data;
 - `network` (`network`): the app's only network, its fetches and the links
@@ -58,7 +57,7 @@ out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
 It exports `app`: `resource editor`, one open editor instance,
 whose methods are what the host says to that instance and whose drop closes it:
-what happens around the editor, one way (`editor-event`: menu picks, drags,
+what happens around the editor, one way (`editor-event`: drags,
 dismissals, dialogs), is a list in one `hear`, and the
 methods besides it (creating, regenerating, replacing, rendering) are the
 calls that answer;
@@ -582,26 +581,28 @@ child open while its placer places it or, once the child declares a dock, still
 declares the tab it was placed in (for the root, from the declaration it hears
 while it hosts it, `dock-hold.hosted`, and after it stops, `placing`, until it
 places the child in the tab's body again or lets go, `released`), requesting its frame at its last size without drawing it; a tab closes
-when its owner stops declaring it. Every view has its own menu: an instance
-says a view's as its `view-state.menu`, and a pick from it, wherever it was shown,
-arrives as its `menu-pick` of that view. The host gives the root each
-spliced tab's menu as that `dock-tab`'s `menu` (a declaring instance leaves it
-empty), whatever level the tab's owner is at; the root shows it on the tab's
-bar and sends a pick as `dock-message.pick` with the tab's path, which the
-host hands the owner as a `menu-pick` of the tab's view, so the owner knows
+when its owner stops declaring it. Every view offers its own commands and its
+own menu of them: an instance says a view's as its `view-state` (`actions`, and
+`menu`, a tree that names them), and whatever shows one runs it with
+`app.run-action`, naming the view and the action. The host gives the root the
+state of each spliced tab's view as that `dock-tab`'s `view` (a declaring
+instance leaves it empty), whatever level the tab's owner is at; the root shows
+its menu on the tab's bar. A root running one of a tab's and a placer running
+one of its child's say so the same way, `shell-message.run-action`, naming the
+tab or the child; the host finds the view and calls its app, so the owner knows
 which tab asked (and presents what the command opens, such as its command
 palette, over that tab's body, not in its frame).
-A `menu-pick` carries `anchor`, in host coordinates, what the menu belongs to:
-the tab that shows the view, or the rect a parent placed the editor at when
-it has no tab; a dialog the command opens points at it, and `none` (nothing
-of it visible, as in a fullscreen tab) opens it at the top centre of the
-frame. The root fills it in as `dock-child-pick.anchor` and a placer as
-`child-menu-pick`'s `anchor`, each from its own placement of what it showed
-(`child-placement.anchor`: the tab a child fills, or the child's own rect),
-and the host passes it on unchanged; a pick the host routes to a child that
-took the frame over carries `none`, so that child points at its own rect.
-The same rect reaches a view as `frame-spec.anchor`, in the view's points, so
-a dialog opened from a shortcut or the palette points at the tab too.
+`run-action` carries `anchor`, in host coordinates, what the menu it was picked
+from belongs to: the tab that shows the view, or the rect a parent placed the
+editor at when it has no tab; a dialog the command opens points at it, and
+`none` (nothing of it visible, as in a fullscreen tab, or not picked from a
+menu) opens it at the top centre of the frame. The placer fills it in from its
+own placement of what it showed (`child-placement.anchor`: the tab a child
+fills, or the child's own rect), and the host passes it on unchanged; one the
+host routes to a child that took the frame over carries `none`, so that child
+points at its own rect. The same rect reaches a view as `frame-spec.anchor`, in
+the view's points, so a dialog opened from a shortcut or the palette points at
+the tab too.
 A docked child whose dock the host spliced (its frame is not shown) asking
 for its details (`details`) reaches its placer as a `child-details`, as if
 from its frame's bar.

@@ -1,4 +1,3 @@
-use be_sdk_api::MenuCheck;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_beui::beui::styled::Root;
 use beui::Vec2;
@@ -42,10 +41,7 @@ fn keep_hosting_is_in_the_frame_menu_while_this_device_hosts_the_block() {
     test.set_hosting(HostingHere::Yes);
     assert!(offered(&test), "offered once this device hosts it");
     assert!(in_palette(&test), "and in the palette");
-    assert_eq!(
-        test.menu_entry("editor.keep-hosting").check,
-        MenuCheck::Checkbox(false)
-    );
+    assert_eq!(test.menu_entry("editor.keep-hosting").checked, Some(false));
     test.pick_menu("editor.keep-hosting");
     assert!(
         test.take_block_commands()
@@ -55,8 +51,8 @@ fn keep_hosting_is_in_the_frame_menu_while_this_device_hosts_the_block() {
 
     test.set_hosting(HostingHere::Kept);
     assert_eq!(
-        test.menu_entry("editor.keep-hosting").check,
-        MenuCheck::Checkbox(true),
+        test.menu_entry("editor.keep-hosting").checked,
+        Some(true),
         "ticked while kept"
     );
     test.pick_menu("editor.keep-hosting");

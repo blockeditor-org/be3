@@ -2,6 +2,7 @@ use beui::pos2;
 use beui::styled::Root;
 
 use super::*;
+use be_sdk_beui::ActionOf;
 
 struct PickRoot;
 
@@ -35,10 +36,10 @@ fn a_pick_from_a_childs_menu_points_at_the_child_in_the_host() {
         .expect("a child placed in a frame has an anchor");
 
     test.host()
-        .pick_child_menu(placement.child, "rename".to_owned());
+        .run_action_of(ActionOf::Child(placement.child), "rename".to_owned());
     test.run();
 
-    let picks = test.take_child_menu_picks();
+    let picks = test.take_child_runs();
     assert_eq!(picks.len(), 1);
     assert_eq!(
         picks[0].anchor,

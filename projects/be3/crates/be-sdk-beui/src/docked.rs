@@ -5,7 +5,10 @@ use std::rc::{Rc, Weak};
 
 use be_sdk::{EditorHost, Pushed, ViewId, ViewRef};
 use be_sdk_api as api;
-use be_sdk_api::{ChildId, DockTabPath};
+use be_sdk_api::{
+    ChildId, DockTabPath, ViewState,
+    shell_types::{ActionOf, DockedTab},
+};
 use beui::NodeId;
 use beui::dock::SplitSize;
 use beui::dock::{
@@ -23,7 +26,7 @@ use beui::styled::WindowHandle;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::child::{ChildDockTab, MenuMirror, MenuPicks};
+use crate::child::{ChildDockTab, MenuMirror};
 use crate::{Editor, Subregion};
 
 mod saved;
@@ -162,11 +165,11 @@ impl DockedTabs {
         let menued = Rc::downgrade(&link);
         create_effect_on(
             move || {
-                frame.with(|frame| crate::beui_frame::menu_entries(frame));
+                frame.with(|frame| crate::beui_frame::published_menu(frame));
                 sizes.track();
                 menus.with(|menus| {
                     for (_, items) in menus.values() {
-                        items.with(|items| crate::beui_frame::menu_entries(items));
+                        items.with(|items| crate::beui_frame::published_menu(items));
                     }
                 });
             },
@@ -205,7 +208,7 @@ impl DockedTabs {
             if mine {
                 if let Some(link) = held.upgrade() {
                     for view in link.menued.take() {
-                        link.host.set_menu(view, Vec::new());
+                        link.host.set_menu(view, ViewState::default());
                     }
                 }
                 tabs.link.borrow_mut().take();
@@ -404,7 +407,7 @@ impl ProtocolLink {
                 nodes.push(MenuNode::Separator);
             }
             nodes.extend(frame.iter().cloned());
-            crate::beui_frame::menu_entries(&nodes)
+            crate::beui_frame::published_menu(&nodes)
         };
         let empty = |pane: &DockSpecPane| {
             pane.keep
@@ -437,7 +440,7 @@ impl ProtocolLink {
         }
         for gone in self.menued.replace(views.clone()) {
             if !views.contains(&gone) {
-                self.host.set_menu(gone, Vec::new());
+                self.host.set_menu(gone, ViewState::default());
             }
         }
         self.host.declare_dock(self.view, Some(declared));
@@ -1030,22 +1033,18 @@ fn tab_menu(
     path: Option<DockTabPath>,
 ) -> Memo<Vec<MenuNode>> {
     let nodes = create_signal(Vec::<MenuNode>::new());
-    let picks = path.clone().map(MenuPicks::DockTab);
-    let mirror = RefCell::new(MenuMirror::picking(
-        editor,
-        picks.unwrap_or(MenuPicks::Child),
-    ));
+    let mirror = RefCell::new(MenuMirror::new(editor));
     let shown = child.zip(path);
     create_effect(move || {
         pushed.track();
         let Some((child, path)) = shown.clone() else {
             return;
         };
-        let entries = untrack(|| host.child_dock(child))
-            .and_then(|declaration| declaration.tab(&path).map(|tab| tab.menu.clone()))
-            .and_then(|menu| api::MenuEntry::nest(menu).ok())
+        let view = untrack(|| host.child_dock(child))
+            .and_then(|declaration| declaration.tab(&path).map(|tab| tab.view.clone()))
             .unwrap_or_default();
-        let updated = mirror.borrow_mut().update(Some(child), &entries);
+        let of = ActionOf::DockTab(DockedTab { child, tab: path });
+        let updated = mirror.borrow_mut().update(Some(of), &view);
         if let Some(updated) = updated {
             untrack(|| nodes.set(updated));
         }
@@ -1294,7 +1293,7 @@ pub(crate) fn declaration_to_api(
                     closable: tab.closable,
                     back_closes: tab.back_closes,
                     unread: tab.unread,
-                    menu: Vec::new(),
+                    view: ViewState::default(),
                 })
             })
             .collect(),

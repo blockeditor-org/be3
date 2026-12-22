@@ -39,8 +39,10 @@ use be_sdk_api::TimedInput;
 use be_sdk_api::Vec2 as ViewVec2;
 use be_sdk_api::ViewId;
 use be_sdk_api::ViewPlacement;
+use be_sdk_api::ViewRef;
 use be_sdk_api::ViewReport;
 use be_sdk_api::ViewSize;
+use be_sdk_api::ViewState;
 use be_sdk_api::ViewportMetrics;
 use be_sdk_api::WindowRequests;
 use be_sdk_api::accessibility::Color;
@@ -304,13 +306,13 @@ struct State {
     /// What its docks said since the root last read it (`Embedded::take_docks`), in order,
     /// each applied once the children of the commit it came in are.
     docks: Vec<DockMessage>,
-    /// What its editors told the shell around them that the root acts on (their menus, asks for
-    /// their details, picks from their children's menus, and asks to leave the frame), in order,
-    /// until taken (`Embedded::take_told`).
+    /// What its editors told the shell around them that the root acts on (asks for their details,
+    /// commands of what they placed, and asks to leave the frame), in order, until taken
+    /// (`Embedded::take_told`).
     told: Vec<(EditorInstanceId, ShellMessage)>,
-    /// The actions each screen last described (`frame-report.actions`), which the root's
-    /// command palette lists.
-    actions: HashMap<ScreenId, Vec<be_sdk_api::DescribedAction>>,
+    /// What its editors last said of their views (`layout-commit.views`): the actions the
+    /// root's palette lists, and the menus their placers show.
+    view_states: HashMap<ViewRef, ViewState>,
     /// The palette an editor of it asked the root to open (`shell-message.open-palette`),
     /// until the root takes it.
     palette_asked: Option<(EditorInstanceId, be_sdk_api::PaletteMode)>,
@@ -331,8 +333,8 @@ struct State {
     drag: Option<DragStart>,
     /// What each of its open editors last said of itself (`layout-commit.editors`).
     editors: HashMap<EditorInstanceId, EditorState>,
-    /// What its editors said of their views since its root last took it (`take_views_said`).
-    views_said: Vec<ViewReport>,
+    /// The views its editors said something of since its root last took it (`take_views_said`).
+    views_said: Vec<ViewRef>,
     /// Whether which of its editors take the block dragged over them changed since the root last
     /// asked it for a frame: the cursor over them changes, which the root owes a frame for.
     restyled: bool,
@@ -565,7 +567,7 @@ impl Embedded {
             placing: false,
             docks: Vec::new(),
             told: Vec::new(),
-            actions: HashMap::default(),
+            view_states: HashMap::default(),
             palette_asked: None,
             keyboard: HashSet::default(),
             this: Weak::new(),
@@ -713,6 +715,7 @@ impl Embedded {
             state.presenting.close(editor);
             state.views.remove(&editor);
             state.editors.remove(&editor);
+            state.view_states.retain(|view, _| view.instance != editor);
             state.menu_picked.remove(&editor);
             state.kinds.remove(&editor);
         }
@@ -954,10 +957,24 @@ impl Embedded {
         }
     }
 
-    /// What its editors said of their views (`layout-commit.views`) since the last call, in
-    /// order.
-    pub(crate) fn take_views_said(&self) -> Vec<ViewReport> {
-        std::mem::take(&mut self.state.borrow_mut().views_said)
+    /// The views its editors said something of since the last call, with what they say now.
+    pub(crate) fn take_views_said(&self) -> Vec<(ViewRef, ViewState)> {
+        let mut state = self.state.borrow_mut();
+        let changed = std::mem::take(&mut state.views_said);
+        changed
+            .into_iter()
+            .map(|view| {
+                (
+                    view,
+                    state.view_states.get(&view).cloned().unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    /// What its editor last said of its view `view`, if anything.
+    pub(crate) fn view_state(&self, view: ViewRef) -> Option<ViewState> {
+        self.state.borrow().view_states.get(&view).cloned()
     }
 
     /// The view a block dragged over the point `local` of its surface `surface` (in the
@@ -1618,6 +1635,15 @@ impl Embedded {
             .map(|placement| placement.screen)
     }
 
+    /// The view its screen `screen` shows, as it painted it last.
+    pub fn view_of(&self, screen: ScreenId) -> Option<be_sdk_api::ViewId> {
+        let state = self.state.borrow();
+        let mut painted = state.painted.values();
+        painted
+            .find(|placement| placement.screen == screen)
+            .map(|placement| placement.view)
+    }
+
     /// The editor and screen the layer `layer` shows, as it painted it last.
     pub fn screen_at(&self, layer: LayerId) -> Option<(EditorInstanceId, ScreenId)> {
         let state = self.state.borrow();
@@ -1628,66 +1654,64 @@ impl Embedded {
             .map(|placement| (placement.instance, placement.screen))
     }
 
-    /// The actions every screen of its editor `editor` its layout has last described, those of
-    /// `first` first, each with the screen that runs it: an id listed once. A screen painted
-    /// nothing counts too, as be-host's `offers_actions` keeps a main view's: an editor whose
-    /// content a joined dock's tab shows may never paint its main view, which describes its
+    /// The actions its editor `editor` offers in its views, those of `first` first, each with
+    /// the view that runs it: an id listed once. A view given no screen counts too: an editor
+    /// whose content a joined dock's tab shows may never paint its main view, which offers its
     /// frame's actions (File details).
     pub fn actions_of(
         &self,
         editor: EditorInstanceId,
-        first: Option<ScreenId>,
-    ) -> Vec<(ScreenId, be_sdk_api::DescribedAction)> {
+        first: Option<be_sdk_api::ViewId>,
+    ) -> Vec<(ViewRef, be_sdk_api::Action)> {
         let state = self.state.borrow();
-        // A failed app runs nothing its screens described.
+        // A failed app runs nothing its views offered.
         if state.failure.is_some() {
             return Vec::new();
         }
-        let mut screens: Vec<ScreenId> = state
-            .actions
-            .keys()
-            .copied()
-            .filter(|screen| {
-                state
-                    .run
-                    .placement(*screen)
-                    .is_some_and(|placement| placement.instance == editor)
-            })
+        let mut views: Vec<(&ViewRef, &ViewState)> = state
+            .view_states
+            .iter()
+            .filter(|(view, _)| view.instance == editor)
             .collect();
-        screens.sort_by_key(|screen| (Some(*screen) != first, screen.0));
+        views.sort_by_key(|(view, _)| (Some(view.view) != first, view.view));
         let mut listed = HashSet::default();
-        screens
+        views
             .into_iter()
-            .flat_map(|screen| {
-                state.actions[&screen]
-                    .iter()
-                    .map(move |action| (screen, action.clone()))
-            })
+            .flat_map(|(view, said)| said.actions.iter().map(|action| (*view, action.clone())))
             .filter(|(_, action)| listed.insert(action.id.clone()))
             .collect()
     }
 
-    /// Runs the action `id` of the view shown on `screen` (`app.run-action`), as be-host runs
-    /// one its palette lists: only while the screen still describes it (be-host's
-    /// `action_screen`), so a row chosen after its view went or dropped it runs nothing.
-    pub fn run_action(&self, screen: ScreenId, id: String) {
+    /// Runs the action `id` of its view `view` (`app.run-action`), picked from a menu at
+    /// `anchor` if from one: only while the view still offers it, so a row chosen after its view
+    /// went or dropped it runs nothing.
+    pub fn run_action(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
         let mut state = self.state.borrow_mut();
         if state.failure.is_some() || !state.run.session.running() {
             return;
         }
-        let describes = state.run.placement(screen).is_some()
-            && state
-                .actions
-                .get(&screen)
-                .is_some_and(|actions| actions.iter().any(|action| action.id == id));
-        if !describes {
+        let offers = state
+            .view_states
+            .get(&view)
+            .is_some_and(|said| said.actions.iter().any(|action| action.id == id));
+        if !offers {
             return;
         }
         let send = state
             .run
-            .send_for_frame(vec![AppCall::RunAction { screen, id }.into()]);
+            .send_for_frame(vec![AppCall::RunAction { view, id, anchor }.into()]);
         state.wire.send(send);
         state.flush();
+    }
+
+    /// Runs one the person picked from its view's menu, which lets the editor open the palette
+    /// for its next few layout commits.
+    pub(crate) fn pick_menu(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
+        self.state
+            .borrow_mut()
+            .menu_picked
+            .insert(view.instance, MENU_PICK_COMMITS);
+        self.run_action(view, id, anchor);
     }
 
     /// Of the tree its screen showing on `surface` described (`grafted`), the screen and an
@@ -1806,15 +1830,6 @@ impl Embedded {
             true => state.bars.insert(screen),
             false => state.bars.remove(&screen),
         };
-    }
-
-    /// The person picked from a frame menu of its editor `editor` (`editor.menu-pick`), which
-    /// lets it open the palette for its next few layout commits.
-    pub(crate) fn note_menu_pick(&self, editor: EditorInstanceId) {
-        self.state
-            .borrow_mut()
-            .menu_picked
-            .insert(editor, MENU_PICK_COMMITS);
     }
 
     /// The palette one of its editors asked the root to open, once.
@@ -1981,7 +1996,7 @@ impl Embedded {
 
 /// Tells the editor `editor` the stack's instance opened in the app whose handle is `instance` what
 /// the root saw that the app protocol says as an event (`stack.tell-editor`): the keyboard went
-/// into a child it placed, a child asked for its details, a pick from one of its menus, or a
+/// into a child it placed, a child asked for its details, or a
 /// block dragged over its view. Its host sends it with its next step.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: &EditorEvent) {
     let told = crate::stack::reached(|stack| {
@@ -2571,7 +2586,6 @@ impl State {
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
-                self.actions.retain(|screen, _| laid_out(screen));
                 self.described.retain(|screen, _| laid_out(screen));
                 self.used.retain(|screen, _| laid_out(screen));
                 self.anchored.retain(|screen, _| laid_out(screen));
@@ -2682,9 +2696,6 @@ impl State {
                         None => self.work_areas.remove(&report.screen).is_some(),
                     };
                     rekept |= kept;
-                    if let Some(actions) = &report.actions {
-                        self.actions.insert(report.screen, actions.clone());
-                    }
                     if let Some((tree, kept)) =
                         report.description.as_ref().and_then(|description| {
                             let tree = description.tree.clone()?;
@@ -2936,8 +2947,21 @@ impl State {
             let presents = self.presenting.hear(instance, state.presents);
             self.keep_said(instance, |said| *said = EditorState { presents, ..state });
         }
-        if !views.is_empty() {
-            self.views_said.extend(views);
+        for ViewReport {
+            instance,
+            view,
+            state,
+        } in views
+        {
+            if self.presenting.closed(instance) {
+                continue;
+            }
+            let view = ViewRef { instance, view };
+            match state == ViewState::default() {
+                true => self.view_states.remove(&view),
+                false => self.view_states.insert(view, state),
+            };
+            self.views_said.push(view);
             self.wake();
         }
     }
@@ -2977,7 +3001,7 @@ impl State {
                 // What the root acts on across its apps: kept for its next settle, which it is
                 // owed (`Embedded::take_told`).
                 ShellMessage::Details
-                | ShellMessage::ChildMenuPick(_)
+                | ShellMessage::RunAction(_)
                 | ShellMessage::CommitChild(_)
                 | ShellMessage::DismissChild(_)
                 | ShellMessage::CloseChild(_)

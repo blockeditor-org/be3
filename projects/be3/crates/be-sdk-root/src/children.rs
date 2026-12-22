@@ -76,9 +76,9 @@ use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, ParentView,
     Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2, ViewFrame,
-    ViewId, ViewPlacement, ViewReport, ViewState, ViewportMetrics,
-    app::{EditorEvent, MenuChoice},
-    shell_types::{ChildMenuChoice, ShellMessage},
+    ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    app::EditorEvent,
+    shell_types::{ActionOf, ActionRun, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_host_types::ViewSize;
@@ -752,9 +752,6 @@ struct Pool {
     /// The editors the settle under way followed, in order: each is asked for its screens
     /// once every level was.
     settled: Vec<Rc<Editor>>,
-    /// What each editor says of its views, by view, as it last said
-    /// (`shell-message.menu`): what a child's status shows of the editor drawing its frame.
-    views: HashMap<(EditorInstanceId, ViewId), ViewState>,
 }
 
 /// How long an app the root runs keeps running once no editor is open in it, so an editor
@@ -1217,14 +1214,12 @@ impl Child {
             return Vec::new();
         }
         let owner = chrome_owner(&self.editor);
-        let Some((_, editor)) = owner.hosted() else {
+        let Some((app, instance)) = owner.hosted() else {
             return Vec::new();
         };
-        POOL.with_borrow(|pool| {
-            pool.views
-                .get(&(editor, menu_view(&owner)))
-                .map_or_else(Vec::new, be_wasm_ops::encode)
-        })
+        let view = menu_view(&owner);
+        app.view_state(ViewRef { instance, view })
+            .map_or_else(Vec::new, |state| be_wasm_ops::encode(&state.of_menu()))
     }
 
     /// Whether its placer hears it is active, as be-host's status says: it takes the input
@@ -1990,7 +1985,7 @@ impl Children {
 
     /// Hears what every app shown said of its docks, once what each placed is in (`settle`),
     /// and hands the stack's instance what the docks have for each editor (`stack.dock`), with the
-    /// picks from a joined dock's tab menus and the asks for docked children's details, each
+    /// asks for docked children's details, each
     /// for the editor it names (`stack.tell-editor`).
     fn hear_docks(&self, parent: &Embedded, docks: &mut Docks) {
         let apps = self.every_app(parent);
@@ -2015,13 +2010,7 @@ impl Children {
                     let _ = told.await;
                 });
             }
-            // A pick from a joined dock's tab menu goes to the editor whose menu it is, and an
-            // ask for a docked child's details to its placer.
-            for (owner, view, id, anchor) in docks.take_picks(&key) {
-                let pick = MenuChoice { view, id, anchor };
-                app.note_menu_pick(owner);
-                tell_editor(app.instance(), owner, &EditorEvent::MenuPick(pick));
-            }
+            // An ask for a docked child's details goes to its placer.
             for (placer, child) in docks.take_details(&key) {
                 tell_editor(app.instance(), placer, &EditorEvent::ChildDetails(child));
             }
@@ -2048,23 +2037,15 @@ impl Children {
     /// the shell around them (`Embedded::take_views_said`, `take_told`): a view's menu goes to
     /// the docks, which show it on a joined dock's tab, and its state to the statuses of the
     /// children whose frame its editor draws; an ask for its details goes to the docks hosting its dock, else to its placer as its child's
-    /// (`child-details`); a pick from a child's menu goes to the editor drawing that child's
-    /// frame (`menu-pick`); and an ask to leave the frame it takes gives the frame back to its
+    /// (`child-details`); a command it runs of what it placed goes to the editor
+    /// whose menu names it (`app.run-action`); and an ask to leave the frame it takes gives the frame back to its
     /// placer, as Escape there does. The root draws no details of its own: an editor that asks
     /// with no placer hears nothing.
     fn hear_told(&mut self, parent: &Embedded, docks: &mut Docks) {
+        let apps = self.every_app(parent);
         for app in self.telling_apps(parent) {
-            for ViewReport {
-                instance,
-                view,
-                state,
-            } in app.take_views_said()
-            {
-                docks.set_menu(instance, view, state.menu.clone());
-                POOL.with_borrow_mut(|pool| match state == ViewState::default() {
-                    true => pool.views.remove(&(instance, view)),
-                    false => pool.views.insert((instance, view), state),
-                });
+            for (view, state) in app.take_views_said() {
+                docks.set_view(view.instance, view.view, &state);
             }
             for (editor, message) in app.take_told() {
                 match message {
@@ -2075,9 +2056,7 @@ impl Children {
                             tell_editor(instance, placer, &EditorEvent::ChildDetails(child));
                         }
                     }
-                    ShellMessage::ChildMenuPick(choice) => {
-                        self.pick_child_menu(editor, &choice);
-                    }
+                    ShellMessage::RunAction(run) => self.run_action_of(&apps, editor, run, docks),
                     ShellMessage::LeaveFrame => self.leave_frame(editor),
                     // One heard since this settle began goes at its end.
                     ShellMessage::CommitChild(creation) => self.commits.push((editor, creation)),
@@ -2290,31 +2269,47 @@ impl Children {
             .find_map(|child| child.editor.nested.borrow().placer_of(editor))
     }
 
-    /// Hands a pick from the menu of `placer`'s child `choice.child` to the editor drawing that
-    /// child's frame (`chrome_owner`), as be-host's `pick_frame_menu` does: the anchor only
-    /// when that is the child's own editor. Whether some level held the child.
-    fn pick_child_menu(&self, placer: EditorInstanceId, choice: &ChildMenuChoice) -> bool {
-        let place = self
-            .shown
-            .iter()
-            .find(|child| child.placer == placer && child.child == choice.child);
-        if let Some(place) = place {
-            let owner = chrome_owner(&place.editor);
-            if let Some((app, editor)) = owner.hosted() {
-                let anchor = choice.anchor.filter(|_| Rc::ptr_eq(&owner, &place.editor));
-                let pick = MenuChoice {
-                    view: menu_view(&owner),
-                    id: choice.id.clone(),
-                    anchor,
+    /// Runs a command of what the editor `placer` placed, which it shows the menu of: of the
+    /// editor drawing its child's frame (`chrome_owner`), with the anchor only when that is the
+    /// child's own editor, or of the editor whose view a tab of its dock is.
+    fn run_action_of(
+        &self,
+        apps: &[Embedded],
+        placer: EditorInstanceId,
+        ActionRun { of, id, anchor }: ActionRun,
+        docks: &Docks,
+    ) {
+        match of {
+            ActionOf::Child(child) => {
+                let Some(placed) = self.editor_of(placer, child) else {
+                    return;
                 };
-                app.note_menu_pick(editor);
-                tell_editor(app.instance(), editor, &EditorEvent::MenuPick(pick));
+                let owner = chrome_owner(&placed);
+                if let Some((app, instance)) = owner.hosted() {
+                    let view = menu_view(&owner);
+                    let anchor = anchor.filter(|_| Rc::ptr_eq(&owner, &placed));
+                    app.pick_menu(ViewRef { instance, view }, id, anchor);
+                }
             }
-            return true;
+            ActionOf::DockTab(tab) => {
+                let Some((key, view)) = docks.tab_view(placer, tab) else {
+                    return;
+                };
+                if let Some(app) = apps.iter().find(|app| app_key(app.instance()) == key) {
+                    app.pick_menu(view, id, anchor);
+                }
+            }
         }
-        self.shown
-            .iter()
-            .any(|child| child.editor.nested.borrow().pick_child_menu(placer, choice))
+    }
+
+    /// The editor `placer` placed as `child`, any number of levels deep.
+    fn editor_of(&self, placer: EditorInstanceId, child: ChildId) -> Option<Rc<Editor>> {
+        self.shown.iter().find_map(
+            |shown| match (shown.placer, shown.child) == (placer, child) {
+                true => Some(Rc::clone(&shown.editor)),
+                false => shown.editor.nested.borrow().editor_of(placer, child),
+            },
+        )
     }
 
     /// Gives back the frame the editor `editor` takes over wherever it does, as Escape in its
@@ -3984,7 +3979,7 @@ pub struct Escaping {
     /// window's surface clipped to it: over every window, as be-host's own UI drew a window's
     /// popups over everything.
     pub popups: Vec<Layer>,
-    /// The editors that present (`shell-message.present`), with the children each places: over
+    /// The editors that present (`editor-state.presents`), with the children each places: over
     /// everything of the session's, filling the window, taking every press.
     pub presented: Vec<Layer>,
 }
@@ -4173,7 +4168,6 @@ fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Dock
         }
         app.close_editor(opened);
         release_app(&app);
-        POOL.with_borrow_mut(|pool| pool.views.retain(|(held, _), _| *held != opened));
     }
     editor.tabs.borrow_mut().clear();
     editor.nested.borrow_mut().release_in(embedding, docks);

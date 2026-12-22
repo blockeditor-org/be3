@@ -9,12 +9,10 @@ use std::collections::BTreeMap;
 use be_sdk_api::{
     ChildId, DockBarPlacement, DockChild, DockChildRequest, DockClosedTab, DockDeclaration,
     DockDeclaredChild, DockHold, DockHosted, DockHostedView, DockMessage, DockPlacedBar,
-    DockRequest, DockTabPath, DockTree, DockUpdate, EditorInstanceId, MAX_DOCK_NESTING, MenuItem,
-    ViewId, dock_prefix,
+    DockRequest, DockTabPath, DockTree, DockUpdate, EditorInstanceId, MAX_DOCK_NESTING, ViewId,
+    ViewRef, ViewState, dock_prefix, shell_types::DockedTab,
 };
 use uuid::Uuid;
-
-pub type Pick = (EditorInstanceId, ViewId, String, Option<be_sdk_api::Rect>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DockedChild {
@@ -81,8 +79,8 @@ pub struct Docks {
     shown_bars: HashSet<(EditorInstanceId, u64)>,
     outbox: Vec<(EditorInstanceId, DockUpdate)>,
     details: Vec<(EditorInstanceId, ChildId)>,
-    menus: HashMap<(EditorInstanceId, ViewId), Vec<MenuItem>>,
-    picks: Vec<Pick>,
+    /// The menu of each view, with the actions it names (`ViewState::of_menu`).
+    menus: HashMap<(EditorInstanceId, ViewId), ViewState>,
     changed: HashSet<String>,
 }
 
@@ -104,7 +102,6 @@ impl Docks {
 
     pub fn forget(&mut self, instance: EditorInstanceId) {
         self.menus.retain(|(held, _), _| *held != instance);
-        self.picks.retain(|(held, _, _, _)| *held != instance);
         self.blocks.retain(|_, held| *held != instance);
         self.children.remove(&instance);
         self.offscreen.remove(&instance);
@@ -237,17 +234,6 @@ impl Docks {
                         );
                     }
                 }
-                DockMessage::Pick(pick) => {
-                    if self.owns(app, pick.child.instance)
-                        && let Some((owner, tab)) = self.owner(pick.child, pick.tab)
-                    {
-                        if let Some(app) = self.apps.get(&owner) {
-                            self.changed.insert(app.clone());
-                        }
-                        self.picks
-                            .push((owner, ViewId(tab.tab), pick.id, pick.anchor));
-                    }
-                }
             }
         }
     }
@@ -313,31 +299,33 @@ impl Docks {
         taken
     }
 
-    pub fn set_menu(&mut self, instance: EditorInstanceId, view: ViewId, items: Vec<MenuItem>) {
+    /// What the editor `instance` says of its view `view`, whose menu a joined dock's tab shows.
+    pub fn set_view(&mut self, instance: EditorInstanceId, view: ViewId, state: &ViewState) {
         let key = (instance, view);
-        if self
-            .menus
-            .get(&key)
-            .map_or(items.is_empty(), |held| *held == items)
-        {
+        let menu = state.of_menu();
+        let held = self.menus.get(&key);
+        if held.map_or(menu.menu.is_empty(), |held| *held == menu) {
             return;
         }
-        match items.is_empty() {
+        match menu.menu.is_empty() {
             true => self.menus.remove(&key),
-            false => self.menus.insert(key, items),
+            false => self.menus.insert(key, menu),
         };
         if self.declared.contains_key(&instance) {
             self.refresh();
         }
     }
 
-    pub fn take_picks(&mut self, app: &str) -> Vec<Pick> {
-        let apps = &self.apps;
-        let (taken, kept) = std::mem::take(&mut self.picks)
-            .into_iter()
-            .partition(|(to, _, _, _)| apps.get(to).is_some_and(|held| held == app));
-        self.picks = kept;
-        taken
+    /// The view shown as the tab `tab` of the dock of `placer`'s child, and the app of its editor.
+    pub fn tab_view(&self, placer: EditorInstanceId, tab: DockedTab) -> Option<(&str, ViewRef)> {
+        let child = DockChild {
+            instance: placer,
+            child: tab.child,
+        };
+        let (instance, tab) = self.owner(child, tab.tab)?;
+        let app = self.apps.get(&instance)?;
+        let view = ViewId(tab.tab);
+        Some((app, ViewRef { instance, view }))
     }
 
     /// The apps whose instances have dock updates to take since the last call.
@@ -595,7 +583,7 @@ impl Docks {
         let mut declaration = self.declared.get(&instance)?.clone();
         for tab in &mut declaration.tabs {
             if tab.tab.via.is_empty() {
-                tab.menu = self
+                tab.view = self
                     .menus
                     .get(&(instance, ViewId(tab.tab.tab)))
                     .cloned()

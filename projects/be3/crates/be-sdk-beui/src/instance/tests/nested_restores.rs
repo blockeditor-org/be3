@@ -51,7 +51,7 @@ pub(super) fn dock_tab(tab: DockTabPath, key: &str) -> DockTab {
         closable: false,
         back_closes: true,
         unread: 0,
-        menu: Vec::new(),
+        view: Default::default(),
     }
 }
 

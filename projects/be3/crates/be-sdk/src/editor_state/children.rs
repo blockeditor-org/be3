@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use be_sdk_api::{
     BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorCapabilities,
-    EditorState, InteractionMode, MenuAsk, MenuEntry, Picture, ResizeMode,
+    EditorState, InteractionMode, MenuAsk, Picture, ResizeMode, ViewState,
 };
 
 use crate::EditorHost;
@@ -20,7 +20,8 @@ pub struct ChildState {
     pub resize: ResizeMode,
     pub error: Option<String>,
     pub child: Option<ChildId>,
-    pub menu: Vec<MenuEntry>,
+    /// The view whose chrome is drawn in its placer's frame: its menu, and the actions it names.
+    pub frame: ViewState,
     pub creation: Option<CreationProgress>,
     pub preview: ChildPreview,
     /// How a child shown as a dialog asked to be closed, once it did.
@@ -55,7 +56,7 @@ impl ChildState {
             resize: status.resize,
             error: status.error,
             child,
-            menu: MenuEntry::nest(status.frame.menu).unwrap_or_default(),
+            frame: status.frame,
             creation: status.creation,
             preview: status.preview,
             answer: status.answer,

@@ -1282,7 +1282,7 @@ pub mod types {
         pub sheet: bool,
         /// For a host panel the root draws, whether it is done with: a pick from the host's
         /// menu, or Escape in it, which the host tells its placer as the dialog's answer
-        /// (`child-status.dialog`), as be-host tells it of its own panel.
+        /// (`child-status.answer`), as be-host tells it of its own panel.
         pub done: bool,
     }
 
@@ -1395,8 +1395,8 @@ pub mod types {
         /// not taken back), the state of the view whose chrome is drawn there,
         /// that of the innermost child taking it in turn (the app protocol's
         /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops'
-        /// encoding); empty for none. A pick from its menu the placer says
-        /// (`shell-message.child-menu-pick`) reaches that editor.
+        /// encoding); empty for none. A command of it the placer runs
+        /// (`shell-message.run-action`) runs in that view.
         pub frame: Vec<u8>,
     }
 
@@ -1755,8 +1755,7 @@ pub mod stack {
         /// root saw that the app protocol says as an `editor-event` (be-sdk-api's
         /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
         /// updates): the keyboard went into a child it placed (`child-focused`),
-        /// a child asked for its details (`child-details`), the person picked
-        /// from a menu of its that a dock or a placer showed (`menu-pick`), a
+        /// a child asked for its details (`child-details`), a
         /// block is dragged over one of its views (`drag`), its placer asked it
         /// to close (`dismiss`), or the person ended the full screen it asked
         /// for (`stop-presenting`). The stack sends it as

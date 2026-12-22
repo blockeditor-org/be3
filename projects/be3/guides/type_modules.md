@@ -814,7 +814,7 @@ already told an editor that same snapshot (its block's session joined once its c
 sent) does not tell it again: the replica keeps the hash of the snapshot each editor holds,
 until operations change what it shows, and carries it across the reopen, even when the
 editor is attached editable where it was read-only: editability is not in the snapshot, and
-the host tells an app editor that itself (`SetEditable`, projects/be3/guides/blocks/apps.md). A `Resend` is always
+the host tells an app editor that itself (`EditorContext::editable`, projects/be3/guides/blocks/apps.md). A `Resend` is always
 answered. A reload other than a replacement may give what an editor's edits
 name new identities (a restart does): each snapshot carries how many the
 replica took (`Snapshot::reloads`), the mirror answers a new count with

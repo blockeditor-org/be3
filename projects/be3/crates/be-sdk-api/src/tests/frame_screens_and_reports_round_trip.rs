@@ -91,33 +91,6 @@ fn frame_screens_and_reports_round_trip() {
                 kept: Vec::new(),
                 tree: Some((&checklist_tree()).into()),
             }),
-            actions: Some(vec![
-                DescribedAction {
-                    id: "checklist.clear".to_owned(),
-                    label: "Clear completed".to_owned(),
-                    glyph: Some("trash-2".to_owned()),
-                    shortcut: Some(KeyChord::new(
-                        Key::K,
-                        Modifiers {
-                            ctrl: true,
-                            shift: true,
-                            ..Modifiers::default()
-                        },
-                    )),
-                    enabled: false,
-                    checked: None,
-                    live: true,
-                },
-                DescribedAction {
-                    id: "checklist.hide-done".to_owned(),
-                    label: "Hide completed".to_owned(),
-                    glyph: None,
-                    shortcut: None,
-                    enabled: true,
-                    checked: Some(true),
-                    live: false,
-                },
-            ]),
             anchored: None,
             work_area: None,
             laid_view: Some(crate::ViewFrame {

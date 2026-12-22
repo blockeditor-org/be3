@@ -401,8 +401,6 @@ impl DockDeclaration {
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
-            collection(tab.menu.len())?;
-            crate::MenuEntry::nest(tab.menu.clone())?;
         }
         let declared: HashSet<&DockTabPath> = self.tabs.iter().map(|tab| &tab.tab).collect();
         let keys: HashSet<&str> = self.tabs.iter().map(|tab| tab.key.as_str()).collect();
@@ -658,10 +656,6 @@ impl DockMessage {
                 DockHold::Placing | DockHold::Released => Ok(()),
             },
             Self::Close(close) => close.tab.validate(),
-            Self::Pick(pick) => {
-                pick.tab.validate()?;
-                string(&pick.id)
-            }
         }
     }
 }

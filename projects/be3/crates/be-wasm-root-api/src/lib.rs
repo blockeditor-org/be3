@@ -1022,7 +1022,7 @@ pub mod frames {
         /// surface holds the lock.
         pub pointer_locked: bool,
         /// Whether the window fills the screen: while an editor the
-        /// root shows presents (`shell-message.present`).
+        /// root shows presents (`editor-state.presents`).
         pub fullscreen: bool,
         /// The root's accessibility tree for the window, while the
         /// host asks for it (`frame-request.describe`): be-sdk-api's

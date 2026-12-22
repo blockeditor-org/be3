@@ -12,7 +12,6 @@ use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::app::DialogRequest;
 use be_sdk_api::app::EditorEvent;
-use be_sdk_api::app::MenuChoice;
 use be_sdk_api::app::exports::Guest;
 use be_sdk_api::app::exports::GuestEditor;
 use be_sdk_api::debug::debug::guest as debug;
@@ -273,8 +272,14 @@ impl Guest for Exports {
         Box::pin(std::future::ready(()))
     }
 
-    fn run_action(&self, screen: ScreenId, id: String) -> LocalFuture<()> {
-        self.0.act(move |screens| screens.run_action(screen, &id));
+    fn run_action(
+        &self,
+        view: be_sdk_api::ViewRef,
+        id: String,
+        anchor: Option<be_sdk_api::Rect>,
+    ) -> LocalFuture<()> {
+        self.0
+            .act(move |screens| screens.run_action(view, id, anchor));
         Box::pin(std::future::ready(()))
     }
 
@@ -324,9 +329,6 @@ impl OpenEditor {
         let wire = &self.wire;
         let instance = self.instance;
         match event {
-            EditorEvent::MenuPick(MenuChoice { view, id, anchor }) => {
-                wire.heard(instance, move |session| session.pick_menu(view, id, anchor));
-            }
             EditorEvent::Dismiss => wire.heard(instance, |session| session.dismiss()),
             EditorEvent::StopPresenting => {
                 wire.heard(instance, |session| session.stop_presenting());

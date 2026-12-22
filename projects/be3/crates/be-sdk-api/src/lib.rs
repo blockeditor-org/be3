@@ -5,7 +5,6 @@ use std::fmt;
 /// What the host and an app share.
 pub mod types {
     pub use super::accessibility::Color;
-    pub use super::accessibility::DescribedAction;
     pub use super::accessibility::Description;
     pub use super::blocks::HostingHere;
     pub use super::shell_types::ArtifactDescription;
@@ -71,71 +70,62 @@ pub mod types {
         Title,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen, closed)]
-    pub enum MenuCheck {
-        #[default]
-        None,
-        Checkbox(bool),
-        Radio(bool),
-    }
-
-    /// `glyph` is an icon's name as the icon library names it (Lucide's),
-    /// empty for none.
+    /// A command an editor offers in one of its views: what its menus name, the
+    /// host's command palette and a driver list and a screen reader offers,
+    /// and `app.run-action` runs.
     #[derive(
         Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
     )]
     #[schema(unfrozen)]
-    pub struct MenuCommand {
+    pub struct Action {
         pub id: String,
         pub label: String,
+        /// Its icon's name as the icon library names it (Lucide's), empty for
+        /// none.
         pub glyph: String,
-        pub enabled: bool,
-        pub check: MenuCheck,
         pub shortcut: Option<KeyChord>,
+        pub enabled: bool,
+        /// Whether it is ticked, for one that is switched on and off.
+        pub checked: Option<bool>,
+        /// Whether it answers where the focus is now; the host's palette
+        /// lists only these, a driver all of them.
+        pub live: bool,
+    }
+
+    /// Where a menu names an action.
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct MenuAction {
+        /// One of the view's `actions`.
+        pub id: String,
+        /// What the menu calls it, where that is not the action's own label.
+        pub label: Option<String>,
+        /// Whether it is one of several of which one is ticked.
+        pub radio: bool,
+        /// Where it also shows outside the menu.
         pub pin: MenuPin,
     }
 
-    /// A submenu's own fields, `glyph` named as `menu-command`'s; its entries
-    /// follow it.
+    /// A menu within a menu, `glyph` named as an `action`'s.
     #[derive(
         Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
     )]
     #[schema(unfrozen)]
-    pub struct MenuHeading {
+    pub struct MenuSubmenu {
         pub id: String,
         pub label: String,
         pub glyph: String,
+        pub entries: Vec<MenuEntry>,
     }
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
-    pub enum MenuItemKind {
-        Command(MenuCommand),
-        Submenu(MenuHeading),
+    pub enum MenuEntry {
+        Action(MenuAction),
+        Submenu(MenuSubmenu),
         Separator,
-    }
-
-    /// One entry of a menu flattened in order: the entries of a submenu
-    /// follow it one level deeper.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct MenuItem {
-        pub depth: u32,
-        pub kind: MenuItemKind,
     }
 
     /// An editor an app's manifest declares.
@@ -994,11 +984,6 @@ pub mod types {
         pub claims: Vec<PressClaim>,
         /// Only while the host asks the app to `describe`.
         pub description: Option<Description>,
-        /// The actions the view offers (`described-action`), sent whenever
-        /// the list or a field of it changed, whether or not the host asks
-        /// the app to describe; `none` when they did not change since the
-        /// view's last report.
-        pub actions: Option<Vec<DescribedAction>>,
         /// Set on the report of a screen the app opened for a view it
         /// anchored: how that view hangs, which every report of it repeats.
         /// The view closes when the app's layout no longer lists its
@@ -1303,12 +1288,15 @@ pub mod types {
     )]
     #[schema(unfrozen)]
     pub struct ViewState {
-        /// Its menu. That of the view that holds the editor's content is its
-        /// frame's (a placer reads it in `child-status.frame`); a dock view's is
-        /// its tab's, which the host gives the root as that tab's
-        /// `dock-tab.menu`. A pick from any of them arrives as the editor's
-        /// `menu-pick` of that view.
-        pub menu: Vec<MenuItem>,
+        /// The commands it offers: every one it registered, its menu's included,
+        /// whether or not the host asks the app to `describe`. In what a placer
+        /// reads (`child-status.frame`, `dock-tab.view`), only its menu's.
+        pub actions: Vec<Action>,
+        /// Its menu, whose entries name its `actions`. That of the view that
+        /// holds the editor's content is its frame's (a placer reads it in
+        /// `child-status.frame`); a dock view's is its tab's, which the host
+        /// gives the root as that tab's `dock-tab.view`.
+        pub menu: Vec<MenuEntry>,
     }
 
     /// The state of one view (`layout-commit.views`).
@@ -1709,11 +1697,11 @@ pub mod types {
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
-        /// The menu of the tab's view (`view-state.menu`), which the
+        /// The menu of the tab's view, with the actions it names, which the
         /// root shows on the tab's bar. The host fills it in as it splices a
-        /// declaration; a declaring instance leaves it empty. A pick reaches
-        /// the owner as its `menu-pick` of that view.
-        pub menu: Vec<MenuItem>,
+        /// declaration; a declaring instance leaves it empty. The root runs one
+        /// with `shell-message.run-action`.
+        pub view: ViewState,
     }
 
     /// A dialog of the dock, which the root presents as it presents its own,
@@ -2149,25 +2137,12 @@ pub mod types {
         pub tab: DockTabPath,
     }
 
-    /// The user picked command `id` of the menu `tab` carries; `tab` is in
-    /// the child's paths, and the host hands the pick to its owner, with
-    /// `anchor`, the tab's rect in host coordinates (`none` while it is not
-    /// shown, as in a fullscreen tab), as its `menu-pick` anchor.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DockChildPick {
-        pub child: DockChild,
-        pub tab: DockTabPath,
-        pub id: String,
-        pub anchor: Option<be_lib_geometry::Rect>,
-    }
-
     /// What an app's docks say, in a frame. A docked view (one whose
     /// screen request is `docked`) declares its dock, replacing the last
     /// declaration, `none` withdrawing it, and asks of the root. The root
     /// hosts each docked child's spliced declaration: it says what it does
     /// with the child's tab (`dock-hold`); and it passes on the user closing
-    /// a tab or picking from a tab's menu.
+    /// a tab.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
     pub enum DockMessage {
@@ -2175,7 +2150,6 @@ pub mod types {
         Request(DockViewRequest),
         Host(DockChildHosted),
         Close(DockChildClose),
-        Pick(DockChildPick),
     }
 }
 
@@ -3022,24 +2996,6 @@ pub mod accessibility {
         pub focus: NodeId,
     }
 
-    /// An action a screen offers outside its tree, such as a menu command:
-    /// what the host lists in its command palette, a driver lists and a
-    /// screen reader offers, and runs with `app.run-action`.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DescribedAction {
-        pub id: String,
-        pub label: String,
-        /// The icon's name, as the icon library names it.
-        pub glyph: Option<String>,
-        pub shortcut: Option<KeyChord>,
-        pub enabled: bool,
-        pub checked: Option<bool>,
-        /// Whether it answers where the focus is now; the host's palette
-        /// lists only these, a driver all of them.
-        pub live: bool,
-    }
-
     /// What a screen describes to assistive technology.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
@@ -3359,15 +3315,34 @@ pub mod shell_types {
         pub editors: Vec<EditorDescriptor>,
     }
 
-    /// The editor picked a command of a child's menu. `anchor`, in host
-    /// coordinates, is what the menu belongs to (the child's tab, or the
-    /// child), which the host passes on as the child's `menu-pick` anchor.
+    /// The user ran a command of what the editor placed, from a menu it shows
+    /// for it: the host runs it (`app.run-action`) in the view whose menu that
+    /// is, with `anchor`.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
-    pub struct ChildMenuChoice {
-        pub child: crate::ChildId,
+    pub struct ActionRun {
+        pub of: ActionOf,
         pub id: String,
         pub anchor: Option<be_lib_geometry::Rect>,
+    }
+
+    /// Whose command runs.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum ActionOf {
+        /// A child's, of the view whose state the placer reads as its
+        /// `child-status.frame`.
+        Child(crate::ChildId),
+        /// A tab's of a docked child's dock (`dock-tab.view`).
+        DockTab(DockedTab),
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct DockedTab {
+        pub child: crate::ChildId,
+        /// In the child's paths.
+        pub tab: crate::DockTabPath,
     }
 
     /// The editor copied: representations of the same content, richest
@@ -3426,7 +3401,7 @@ pub mod shell_types {
         /// The editor asks to show the details of what it shows, as the
         /// details action of the bar the host draws above its frame.
         Details,
-        ChildMenuPick(ChildMenuChoice),
+        RunAction(ActionRun),
         Copy(ClipOffer),
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
@@ -4277,19 +4252,6 @@ pub mod app {
     pub use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
 
-    /// The user picked command `id` of the menu of the editor's view `view`
-    /// (`view-state.menu`), wherever the menu was shown. `anchor`, in host
-    /// coordinates, is what the menu belongs to: the tab that shows the view,
-    /// or the rect a parent placed the editor at when it has no tab; `none`
-    /// when nothing of it is visible. A dialog the command opens points at it.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct MenuChoice {
-        pub view: crate::ViewId,
-        pub id: String,
-        pub anchor: Option<be_lib_geometry::Rect>,
-    }
-
     /// What the instance that draws the window does for a block it shows:
     /// shows its sharing dialog, shows its Export dialog (placing a
     /// `child-content.export`), or closes it (the editor showing the block
@@ -4314,7 +4276,6 @@ pub mod app {
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
     pub enum EditorEvent {
-        MenuPick(MenuChoice),
         /// The user asked for the details of a child the editor placed, from
         /// the child's bar.
         ChildDetails(crate::ChildId),
@@ -4365,9 +4326,19 @@ pub mod app {
     pub trait App {
         /// Whether the host wants screens described to assistive technology.
         async fn describe(on: bool);
-        /// Runs an action a screen described. The host follows it with a `draw`, so
-        /// the app need not call `frame-needed` for it.
-        async fn run_action(screen: crate::ScreenId, id: String);
+        /// Runs the action `id` of the view `view` (`view-state.actions`), from
+        /// whatever listed it: a menu shown anywhere, the command palette, a
+        /// driver. `anchor`, in host coordinates, is what the menu it was picked
+        /// from belongs to: the tab that shows the view, or the rect a parent
+        /// placed the editor at when it has no tab; `none` when nothing of it is
+        /// visible, or it was not run from a menu. A dialog the command opens
+        /// points at it. The host follows it with a `draw`, so the app need not
+        /// call `frame-needed` for it.
+        async fn run_action(
+            view: crate::ViewRef,
+            id: String,
+            anchor: Option<be_lib_geometry::Rect>,
+        );
         /// Runs an action assistive technology asks of a node a screen described.
         /// The host follows it with a `draw`, so the app need not call
         /// `frame-needed` for it.
@@ -5129,8 +5100,7 @@ pub mod dock {
 
     /// For a docked view of the instance: what the root shows of its own
     /// tabs (`none` until the root hosts it, and again once it lets go) and
-    /// the user closing one of them. A pick from a tab's menu arrives as the
-    /// editor's `menu-pick` of the tab's view. For the root, of each docked child it
+    /// the user closing one of them. For the root, of each docked child it
     /// placed: the child's latest declaration with its descendants' spliced
     /// in (`none` once it withdrew it or closed), and what the child or a
     /// descendant asks of the dock.
@@ -6506,7 +6476,6 @@ pub mod editor_app {
     }
 }
 
-pub use accessibility::DescribedAction;
 pub use app::ShellDialog;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
@@ -6532,6 +6501,7 @@ pub use shell_types::{
     EditorDescriptor, ExporterDescriptor, FitArea, OfferedClipItem, PreviewImage, Stopped,
     TemplateDescriptor, ViewChange,
 };
+pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorState, Failure, Focus,
@@ -6548,15 +6518,12 @@ pub use types::{
 };
 pub use types::{
     DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
-    DockBarWindow, DockChild, DockChildClose, DockChildHosted, DockChildPick, DockCompact,
-    DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
+    DockBarWindow, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
+    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
     DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout,
     DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace,
     DockPlacedBar, DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree,
     DockViewRequest, DockWindow,
-};
-pub use types::{
-    MenuCheck, MenuCommand, MenuHeading, MenuItem, MenuItemKind, MenuPin, PaletteMode,
 };
 pub use types::{
     ViewRef, WindowEdge, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest,
@@ -6750,82 +6717,29 @@ impl TopBar {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MenuEntry {
-    Command(MenuCommand),
-    Submenu(MenuSubmenu),
-    Separator,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MenuSubmenu {
-    pub id: String,
-    pub label: String,
-    pub glyph: String,
-    pub entries: Vec<MenuEntry>,
-}
-
 impl MenuEntry {
-    pub fn command(entries: &[MenuEntry], id: &str) -> Option<MenuCommand> {
+    /// The entry of `entries` naming the action `id`, at any depth.
+    pub fn action<'a>(entries: &'a [MenuEntry], id: &str) -> Option<&'a MenuAction> {
         entries.iter().find_map(|entry| match entry {
-            MenuEntry::Command(command) => (command.id == id).then(|| command.clone()),
-            MenuEntry::Submenu(submenu) => MenuEntry::command(&submenu.entries, id),
+            MenuEntry::Action(action) => (action.id == id).then_some(action),
+            MenuEntry::Submenu(submenu) => MenuEntry::action(&submenu.entries, id),
             MenuEntry::Separator => None,
         })
     }
+}
 
-    pub fn flatten(entries: &[MenuEntry]) -> Vec<MenuItem> {
-        nesting::flatten(
-            entries,
-            |entry| match entry {
-                MenuEntry::Submenu(submenu) => &submenu.entries,
-                MenuEntry::Command(_) | MenuEntry::Separator => &[],
-            },
-            |entry, depth| MenuItem {
-                depth,
-                kind: match entry {
-                    MenuEntry::Command(command) => MenuItemKind::Command(command.clone()),
-                    MenuEntry::Separator => MenuItemKind::Separator,
-                    MenuEntry::Submenu(submenu) => MenuItemKind::Submenu(MenuHeading {
-                        id: submenu.id.clone(),
-                        label: submenu.label.clone(),
-                        glyph: submenu.glyph.clone(),
-                    }),
-                },
-            },
-        )
-    }
-
-    pub fn nest(items: Vec<MenuItem>) -> Result<Vec<MenuEntry>, DecodeError> {
-        for item in &items {
-            let opens = matches!(item.kind, MenuItemKind::Submenu(_)) as usize;
-            if item.depth as usize + opens > MAX_MENU_DEPTH {
-                return Err(DecodeError::LimitExceeded("menu depth"));
-            }
+impl ViewState {
+    /// Its menu, with the actions that names: what a placer reads of it.
+    pub fn of_menu(&self) -> ViewState {
+        ViewState {
+            actions: self
+                .actions
+                .iter()
+                .filter(|action| MenuEntry::action(&self.menu, &action.id).is_some())
+                .cloned()
+                .collect(),
+            menu: self.menu.clone(),
         }
-        nesting::nest(
-            items,
-            |item| item.depth,
-            |item, entries| match item.kind {
-                MenuItemKind::Command(command) if entries.is_empty() => {
-                    strings([&command.id, &command.label, &command.glyph])?;
-                    Ok(MenuEntry::Command(command))
-                }
-                MenuItemKind::Separator if entries.is_empty() => Ok(MenuEntry::Separator),
-                MenuItemKind::Submenu(heading) => {
-                    strings([&heading.id, &heading.label, &heading.glyph])?;
-                    Ok(MenuEntry::Submenu(MenuSubmenu {
-                        id: heading.id,
-                        label: heading.label,
-                        glyph: heading.glyph,
-                        entries,
-                    }))
-                }
-                MenuItemKind::Command(_) | MenuItemKind::Separator => {
-                    Err(DecodeError::MalformedPayload)
-                }
-            },
-        )
     }
 }
 
@@ -7450,13 +7364,6 @@ fn paste_pieces(item: ClipItem, limit: usize) -> Vec<Input> {
         .map(Input::PastePiece)
         .chain([Input::Paste(last)])
         .collect()
-}
-
-fn strings<'a>(values: impl IntoIterator<Item = &'a String>) -> Result<(), DecodeError> {
-    for value in values {
-        string(value)?;
-    }
-    Ok(())
 }
 
 fn written(content: &be_lib_parts::WrittenContent) -> Result<(), DecodeError> {

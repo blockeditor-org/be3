@@ -1,7 +1,7 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorContext, EditorInstanceId,
-    HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind, Pos2,
+    HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind, Pos2, Rect,
     ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2,
     ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
 };
@@ -518,13 +518,10 @@ impl Screens {
         }
     }
 
-    pub(crate) fn run_action(&mut self, screen: ScreenId, id: &str) {
-        let Some((instance, region)) = self.screen(screen) else {
-            return;
-        };
-        if let Some(session) = self.sessions.get_mut(&instance) {
-            session.run_action(region, id);
-            self.mark(instance);
+    pub(crate) fn run_action(&mut self, view: ViewRef, id: String, anchor: Option<Rect>) {
+        if let Some(session) = self.sessions.get_mut(&view.instance) {
+            session.run_action(view.view, id, anchor);
+            self.mark(view.instance);
         }
     }
 

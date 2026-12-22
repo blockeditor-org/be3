@@ -20,8 +20,12 @@ fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
     let framed = [
         Outbound::Event(EditorInstanceId(1), EditorEvent::Dismiss),
         Outbound::App(AppCall::RunAction {
-            screen: ScreenId(1),
+            view: be_sdk_api::ViewRef {
+                instance: EditorInstanceId(1),
+                view: be_sdk_api::ViewId::MAIN,
+            },
             id: "editor.undo".into(),
+            anchor: None,
         }),
         Outbound::App(AppCall::NodeAction {
             screen: ScreenId(1),

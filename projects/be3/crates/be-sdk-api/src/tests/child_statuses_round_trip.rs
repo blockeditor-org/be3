@@ -15,13 +15,17 @@ fn child_statuses_round_trip() {
                 ..EditorState::default()
             },
             frame: ViewState {
-                menu: MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
+                actions: vec![Action {
                     id: "editor.rename".into(),
                     label: "Rename".into(),
                     glyph: "edit".into(),
                     enabled: true,
-                    ..MenuCommand::default()
-                })]),
+                    ..Action::default()
+                }],
+                menu: vec![MenuEntry::Action(MenuAction {
+                    id: "editor.rename".into(),
+                    ..MenuAction::default()
+                })],
             },
             active: false,
             interaction: InteractionMode::Live,

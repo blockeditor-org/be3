@@ -1,8 +1,9 @@
 use super::*;
+use be_sdk_api::shell_types::{ActionOf, DockedTab, ShellMessage};
 use be_sdk_api::{
     ChildContent, ChildId, DockDeclaration, DockDeclaredChild, DockDialog, DockItem, DockItemKind,
-    DockMessage, DockPane, DockTab, DockTabPath, DockTree, DockUpdate, MenuCheck, MenuCommand,
-    MenuEntry, MenuPin, Vec2, dock_prefix,
+    DockPane, DockTab, DockTabPath, DockTree, DockUpdate, MenuAction, MenuEntry, Vec2, ViewState,
+    dock_prefix,
 };
 use beui::reactive::untrack;
 use beui::styled::menu_action;
@@ -11,20 +12,22 @@ const NESTED: Uuid = Uuid::from_u128(0x77);
 const NESTED_CHILD: ChildId = ChildId(40);
 
 fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
-    let entries: Vec<MenuEntry> = menu
-        .iter()
-        .map(|id| {
-            MenuEntry::Command(MenuCommand {
-                id: (*id).to_owned(),
-                label: (*id).to_owned(),
-                glyph: String::new(),
-                enabled: true,
-                check: MenuCheck::None,
-                shortcut: None,
-                pin: MenuPin::None,
-            })
+    let named = |id: &&str| {
+        MenuEntry::Action(MenuAction {
+            id: (*id).to_owned(),
+            ..MenuAction::default()
         })
-        .collect();
+    };
+    let action = |id: &&str| be_sdk_api::Action {
+        id: (*id).to_owned(),
+        label: (*id).to_owned(),
+        enabled: true,
+        ..Default::default()
+    };
+    let view = ViewState {
+        actions: menu.iter().map(action).collect(),
+        menu: menu.iter().map(named).collect(),
+    };
     DockDeclaration {
         tree: DockTree {
             items: vec![
@@ -58,7 +61,7 @@ fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
-            menu: MenuEntry::flatten(&entries),
+            view,
         }],
         dialogs: Vec::new(),
         bars: Vec::new(),
@@ -115,18 +118,26 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
     );
     let action = menu_action(&menu.get_untracked(), "deep.act")
         .expect("the tab two levels down carries its owner's menu");
-    dock_messages(&mut session);
+    session.host().take_told();
     untrack(|| action.run());
-    let picks: Vec<_> = dock_messages(&mut session)
+    let runs: Vec<_> = session
+        .host()
+        .take_told()
         .into_iter()
         .filter_map(|message| match message {
-            DockMessage::Pick(pick) => Some((pick.child.child, pick.tab, pick.id)),
+            ShellMessage::RunAction(run) => Some((run.of, run.id)),
             _ => None,
         })
         .collect();
     assert_eq!(
-        picks,
-        [(child, deep_tab.clone(), "deep.act".to_owned())],
+        runs,
+        [(
+            ActionOf::DockTab(DockedTab {
+                child,
+                tab: deep_tab.clone()
+            }),
+            "deep.act".to_owned()
+        )],
         "a pick goes to the tab's owner through the child"
     );
 

@@ -52,7 +52,7 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
                 closable: true,
                 back_closes: true,
                 unread: 0,
-                menu: Vec::new(),
+                view: Default::default(),
             })
             .collect(),
         dialogs: Vec::new(),
@@ -202,7 +202,6 @@ mod a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it;
 mod a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own;
 mod a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back;
 mod a_nested_dock_reaches_the_root_spliced_into_its_placers;
-mod a_pick_from_a_tabs_menu_reaches_the_owner_two_levels_down;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_placed;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_unplaced;
 mod a_request_reaches_the_root_through_each_placer;
@@ -213,6 +212,7 @@ mod a_restore_whose_root_starts_joining_is_not_left_waiting;
 mod a_root_that_answers_a_declaration_by_placing_lets_the_child_go_once_unplaced;
 mod a_spliced_childs_ask_for_details_reaches_its_placer;
 mod a_tab_the_root_closes_is_closed_at_its_owner;
+mod a_tab_two_levels_down_is_its_owners_view;
 mod messages_about_another_apps_instances_are_ignored;
 mod the_root_places_a_descendants_dialog_and_empty_pane_bodies;
 mod the_root_places_only_visible_tabs_of_its_docked_descendants;

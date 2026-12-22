@@ -41,7 +41,7 @@ fn barred() -> DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
-            menu: Vec::new(),
+            view: Default::default(),
         }],
         dialogs: Vec::new(),
         bars: vec![DockBar {

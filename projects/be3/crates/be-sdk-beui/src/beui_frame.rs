@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_api::blocks::HostingHere;
-use be_sdk_api::{MenuCheck, MenuCommand, MenuEntry, MenuPin, MenuSubmenu};
+use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
 use beui::icons::{
     ICON_DOWNLOAD, ICON_INFO, ICON_PENCIL_LINE, ICON_RADIO_TOWER, ICON_REDO_2, ICON_SHARE_2,
@@ -214,7 +214,20 @@ pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str) {
     }
 }
 
-pub(crate) fn menu_entries(nodes: &[MenuNode]) -> Vec<MenuEntry> {
+/// The menu `nodes` make, with the actions it names, for the host.
+pub(crate) fn published_menu(nodes: &[MenuNode]) -> ViewState {
+    let mut actions = Vec::new();
+    let menu = menu_entries(nodes, &mut actions);
+    ViewState { actions, menu }
+}
+
+fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Vec<MenuEntry> {
+    let glyph_name = |glyph: Option<beui::icons::Glyph>| {
+        glyph
+            .and_then(|glyph| glyph.name())
+            .unwrap_or_default()
+            .to_owned()
+    };
     nodes
         .iter()
         .filter(|node| match node {
@@ -222,37 +235,35 @@ pub(crate) fn menu_entries(nodes: &[MenuNode]) -> Vec<MenuEntry> {
             _ => true,
         })
         .map(|node| match node {
-            MenuNode::Action { action, label } => MenuEntry::Command(MenuCommand {
-                id: action.id().to_owned(),
-                label: label.clone().unwrap_or_else(|| action.label().get()),
-                glyph: action
-                    .glyph()
-                    .and_then(|glyph| glyph.name())
-                    .unwrap_or_default()
-                    .to_owned(),
-                enabled: action.enabled().get(),
-                check: match (action.checked(), action.is_radio()) {
-                    (None, _) => MenuCheck::None,
-                    (Some(checked), false) => MenuCheck::Checkbox(checked.get()),
-                    (Some(checked), true) => MenuCheck::Radio(checked.get()),
-                },
-                shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
-                pin: match action.pinned() {
-                    None => MenuPin::None,
-                    Some(Pin::Icon) => MenuPin::Icon,
-                    Some(Pin::Label) => MenuPin::Label,
-                    Some(Pin::Title) => MenuPin::Title,
-                },
-            }),
+            MenuNode::Action { action, label } => {
+                if !actions.iter().any(|listed| listed.id == action.id()) {
+                    actions.push(be_sdk_api::Action {
+                        id: action.id().to_owned(),
+                        label: action.label().get(),
+                        glyph: glyph_name(action.glyph()),
+                        shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
+                        enabled: action.enabled().get(),
+                        checked: action.checked().map(|checked| checked.get()),
+                        live: false,
+                    });
+                }
+                MenuEntry::Action(MenuAction {
+                    id: action.id().to_owned(),
+                    label: label.clone(),
+                    radio: action.is_radio(),
+                    pin: match action.pinned() {
+                        None => MenuPin::None,
+                        Some(Pin::Icon) => MenuPin::Icon,
+                        Some(Pin::Label) => MenuPin::Label,
+                        Some(Pin::Title) => MenuPin::Title,
+                    },
+                })
+            }
             MenuNode::Submenu(submenu) => MenuEntry::Submenu(MenuSubmenu {
                 id: submenu.id.clone(),
                 label: submenu.label.clone(),
-                glyph: submenu
-                    .glyph
-                    .and_then(|glyph| glyph.name())
-                    .unwrap_or_default()
-                    .to_owned(),
-                entries: menu_entries(&submenu.items),
+                glyph: glyph_name(submenu.glyph),
+                entries: menu_entries(&submenu.items, actions),
             }),
             MenuNode::Separator => MenuEntry::Separator,
         })
@@ -650,10 +661,10 @@ pub(crate) fn FrameMenu(
     let host = editor.host();
     create_effect(move || {
         let menu = menu.get();
-        let entries = menu_entries(&menu);
+        let said = published_menu(&menu);
         *published.borrow_mut() = menu.clone();
         untrack(|| listed.set(menu));
-        host.set_menu(be_sdk::ViewId::MAIN, entries);
+        host.set_menu(be_sdk::ViewId::MAIN, said);
     });
     view! {
         <List spacing=Space::None />

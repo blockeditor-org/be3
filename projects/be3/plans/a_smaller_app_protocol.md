@@ -44,34 +44,6 @@ its own calls.
 
 Done when no method or per-editor resource of the protocol takes an `EditorInstanceId`.
 
-### 2. State is state, events are events
-
-Much of the protocol sends state as messages:
-
-- Editor to host: `ShellMessage`'s `Menu`, `IntrinsicSize`, `DragAccepted`, `Focused`,
-  `HandlesDismiss`, `ShowCard`, `Present`, `ArtifactDescribed` and `ArtifactFailed` each replace
-  the last one sent.
-- Host to placer: `ChildStatus` (26 fields) mostly hands those same values back up (`menu`,
-  `intrinsic`, `card`, `picked`, `dialog`, `error`, `fullscreen`, `menu_asked`, ...).
-- Host to editor: `EditorEvent`'s `SetEditable`, `PresentingChanged`, `Presence`, `FocusChanged`,
-  `Resized` and `Hosting` are state.
-
-Change:
-
-- An editor publishes one `EditorState` record per instance (with a per-view part where a value
-  belongs to a view) in its layout commit, whole or as the fields that changed.
-- A placer reads a child's status as that same record plus what only the host knows
-  (`available`, `active`, `raised` and the like): one type, not a message type and a status type
-  that mirror each other.
-- The host gives the editor one `EditorContext` value (editable, presenting, presence, focus,
-  hosting), watched as a whole.
-- What remains of `ShellMessage` and `EditorEvent` are events that happen once: copy, paste, a
-  drag starting, a pick, a close, a failure to report, a dismissal.
-
-Done when no message variant of either direction exists only to replace the value its last
-instance carried. Large enough to split: the editor's side (`EditorState`, `ChildStatus`) and
-the host's side (`EditorContext`) can land apart.
-
 ### 3. Two flow shapes
 
 All 38 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
@@ -95,22 +67,6 @@ Change:
   and change rarely.
 
 Done when the protocol defines no `…Watch` resource and no export that answers nothing.
-
-### 4. One vocabulary for actions
-
-`MenuCommand` and `DescribedAction` are the same thing (id, label, glyph, shortcut, enabled,
-checked); menus have two shapes, a tree (`MenuEntry`, `MenuSubmenu`) and a flat list with
-depths (`MenuItem`); and an action is invoked five ways (`MenuChoice`, `ChildMenuPick`,
-`run_action`, `node_action`, menu asks).
-
-Change: a view publishes its actions (`Action`: id, label, icon, shortcut, enabled, checked).
-A menu is one tree shape that names action ids, with separators and headings; where a menu shows
-an action outside itself (`MenuPin`) is part of the menu, not of the action. The menu, the command
-palette, shortcuts and assistive technology all invoke an action with one call naming the view
-and the id. Assistive technology's own node actions (focus, scroll, set value) stay as they are:
-they act on a node of the description, not on a command.
-
-Done when one type describes a command and one call runs it.
 
 ### 5. A core every app gets, and grants for the rest
 
@@ -165,9 +121,7 @@ duplicates around them:
 - Closing has about seven forms (`BlockCommand::CloseEditor`, `ShellDialog::Close`,
   `ShellMessage::CloseDialog`, `CloseChild`, `LeaveFrame`, `ViewStopped`, dropping the
   `Editor`): closing is the placer dropping the child, or the editor asking its placer to drop
-  it with one message; a dialog answers through the child's state (step 2).
-
-Depends on: step 2.
+  it with one message; a dialog answers through the child's status (`child-status.answer`).
 
 Done when each dialog and each way of closing has exactly one form in the protocol.
 

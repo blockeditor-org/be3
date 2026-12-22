@@ -1,8 +1,7 @@
 use super::*;
-use be_sdk_beui::MenuCheck;
 
 fn snaps(editor: &BeuiTest<CanvasRoot>) -> bool {
-    editor.menu_entry("canvas.snap").check == MenuCheck::Checkbox(true)
+    editor.menu_entry("canvas.snap").checked == Some(true)
 }
 
 fn corner(editor: &BeuiTest<CanvasRoot>) -> CanvasPoint {
