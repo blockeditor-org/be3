@@ -58,7 +58,7 @@ function answer(wanted, memory, shim, answering) {
 // `files` is a port to it, which sends the channel to bind (wasi.js's
 // bindFiles). `bytes` are the app's own where the worker fetched it, and `handed`
 // describes the memory it imports where it was handed one compiled already.
-export async function link({ bytes, memory: handed = null, module: app, guest, imports, initialize, wake, wasi: own, files }, display) {
+export async function link({ bytes, memory: handed = null, module: app, guest, imports, initialize, capped = (memory) => new WebAssembly.Memory(memory), wake, wasi: own, files }, display) {
     const answering = own ?? wasi;
     if (files) {
         if (own) throw new Error("a guest on a page is granted no files");
@@ -84,7 +84,7 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
             "the app imports a shared memory, and a guest is single-threaded (projects/be3/decisions/guests_are_single_threaded.md)",
         );
     }
-    let memory = imported === null ? null : new WebAssembly.Memory(imported);
+    let memory = imported === null ? null : capped(imported);
     const current = () => memory;
     const bindMemory = () => {
         guest.memory = memory;

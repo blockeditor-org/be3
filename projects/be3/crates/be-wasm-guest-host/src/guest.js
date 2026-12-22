@@ -158,8 +158,15 @@ export function runtime(post) {
     // The most bytes its memory may hold.
     let limit = Infinity;
 
-    // A module the browser compiled from its URL has the memory it defines or its libraries ask
-    // for, whose maximum is not its spawner's limit, so one past that is stopped as its step ends.
+    // The memory a module asks for, held to that limit: the browser refuses to grow it further.
+    function capped({ initial, maximum }) {
+        const cap = Math.floor(limit / 65536);
+        if (initial > cap) throw new Error(`the guest's memory starts at ${initial} pages, past its limit of ${cap}`);
+        return new WebAssembly.Memory({ initial, maximum: Math.min(maximum ?? cap, cap, 65536) });
+    }
+
+    // One that defines its memory instead, as a pure guest compiled from its URL does, is stopped
+    // as the step it outgrew that limit in ends.
     function checkMemory() {
         const held = guest.memory.buffer.byteLength;
         if (held > limit) throw new Error(`the guest's memory grew to ${held} bytes, past its limit of ${limit}`);
@@ -324,6 +331,7 @@ export function runtime(post) {
     // none it is a pure guest, instantiated as it is, its randomness drawn from `data.seed`, 32
     // bytes, or the zero seed.
     async function start(data) {
+        limit = data.limit;
         await grant(data);
         const loading = data.extension ? import(data.extension) : null;
         let fetched = null;
@@ -345,10 +353,9 @@ export function runtime(post) {
             // An app granted files has its WASI's file calls answered by a files.js worker
             // of its own, which this port reaches (be-host's app.js).
             const files = data.grants?.files ?? null;
-            extension = await (await loading).boot({ bytes: fetched, memory: data.memory ?? null, module, guest, imports, initialize, wake, files });
+            extension = await (await loading).boot({ bytes: fetched, memory: data.memory ?? null, module, guest, imports, initialize, capped, wake, files });
         } else {
-            // One compiled already imports its memory, capped at its spawner's limit.
-            const memory = data.memory ? new WebAssembly.Memory(data.memory) : undefined;
+            const memory = data.memory ? capped(data.memory) : undefined;
             const wasi = pureWasi(guest, data.seed);
             const answer = (wanted) => {
                 if (wanted.kind === "memory") return memory;
@@ -365,7 +372,6 @@ export function runtime(post) {
         // idle worker allocates nothing, so V8 would not collect them for the worker's life.
         fetched?.transfer(0);
         run("start");
-        limit = data.limit;
         checkMemory();
         for (const changed of regrants) regrant(changed);
         regrants = [];

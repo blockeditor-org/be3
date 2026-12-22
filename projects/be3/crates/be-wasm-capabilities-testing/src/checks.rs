@@ -52,7 +52,7 @@ pub const CHECKS: &[&str] = &[
     "hands on less than it holds",
     "hands on what an instance is granted alone",
     "takes back what it granted an instance and those below it",
-    "stops an instance that outgrows its memory in a step of its own",
+    "gives an instance no memory past its limit within a step",
     "shares files with an instance and those below it",
 ];
 
@@ -395,16 +395,21 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             instance.revoke(sandbox).await.map_err(called)??;
             started(&spawn(PURE, pure())).await?
         }
-        "stops an instance that outgrows its memory in a step of its own" => {
+        "gives an instance no memory past its limit within a step" => {
             let config = Config {
                 memory_limit: LINKED / 8,
                 ..linked(vec![Grant::Timers])
             };
             let growing = spawn(ENTRY, config);
             started(&growing).await??;
-            let grow = crate::command(&format!("grow {}", LINKED / 8));
-            let grew = reported(&growing, grow).await;
-            holds(grew.is_err(), || format!("it runs on: {grew:?}"))
+            for (bytes, wanted) in [(LINKED / 8, "found no room"), (1 << 20, "grew")] {
+                let grow = crate::command(&format!("grow {bytes}"));
+                let grew = reported(&growing, grow).await?;
+                holds(grew == wanted, || {
+                    format!("asked for {bytes} bytes: {grew}")
+                })?;
+            }
+            Ok(())
         }
         "shares files with an instance and those below it" => {
             let sandbox = SandboxGrant {

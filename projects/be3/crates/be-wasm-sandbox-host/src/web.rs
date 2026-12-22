@@ -178,29 +178,13 @@ fn describe(error: &JsValue) -> String {
         .unwrap_or_else(|| "the browser refused it".to_owned())
 }
 
-/// The pages of the memory an instance of `memory` gets, initial and maximum, capped at
-/// `limit` bytes, or why the module needs more than that from the start.
-fn capped(memory: ImportedMemory, limit: usize) -> Result<(u64, u64), String> {
-    let cap = limit as u64 / u64::from(be_wasm_dylink::PAGE_SIZE);
-    if memory.initial > cap {
-        return Err(format!(
-            "the guest's memory starts at {} pages, past its limit of {cap}",
-            memory.initial
-        ));
-    }
-    Ok((
-        memory.initial,
-        memory.maximum.map_or(cap, |maximum| maximum.min(cap)),
-    ))
-}
-
 /// How an instance runs.
 pub struct Config {
     /// Its name, which says which instance could not start.
     pub name: String,
-    /// The most bytes its memory may hold. One compiled from bytes gets a memory that grows no
-    /// further; any other stops as the step it outgrew this in ends (be-wasm-guest-host's
-    /// `guest.js`).
+    /// The most bytes its memory may hold, which grows no further. A shipped pure guest's, which
+    /// its module defines, does, and it stops as the step it outgrew this in ends
+    /// (be-wasm-guest-host's `guest.js`).
     pub memory_limit: usize,
     /// Whether it draws, on a device of its worker's own into the canvases the page hands it
     /// (`Instance::show`). A pure guest never does.
@@ -578,8 +562,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 module: &compiled.module,
                 memory: compiled
                     .memory
-                    .map(|memory| capped(memory, memory_limit))
-                    .transpose()?,
+                    .map(|memory| (memory.initial, memory.maximum)),
             }
         }
     };

@@ -433,7 +433,14 @@ async fn run(command: &str) -> Result<String, String> {
             timers::sleep_until(monotonic() + 1)
                 .await
                 .map_err(|error| format!("{error:?}"))?;
-            std::mem::forget(std::hint::black_box(vec![1u8; bytes]));
+            let mut room = Vec::<u8>::new();
+            if std::hint::black_box(&mut room)
+                .try_reserve_exact(bytes)
+                .is_err()
+            {
+                return Ok("found no room".to_owned());
+            }
+            std::mem::forget(room);
             Ok("grew".to_owned())
         }
         ["read", name] => {
