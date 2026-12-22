@@ -180,7 +180,7 @@ impl CanvasState {
 
     fn tool_for(&self, press: PointerPress) -> Tool {
         match self.tool.get_untracked() {
-            Tool::Pen if press.touch && self.pen_seen() => Tool::Select,
+            Tool::Pen if press.touch && self.has_pen() => Tool::Select,
             tool => tool,
         }
     }

@@ -51,11 +51,6 @@ a restart keeping view state.
    pointer (the pen is the pointer), on e-paper at least; a mouse still does. Done when: a test in
    beui-platform-drm shows a pen's axis and proximity events leave the drawn pointer where it was.
    Crates: beui-platform-drm.
-2. **The canvas's pen draws by default on an e-paper tablet.** The canvas starts on the Select
-   tool (`Tool::Select` in be-app-infinite-canvas's `state.rs`), so a first pen stroke draws a
-   selection box. On an E-paper tablet's profile a pen draws from the start. Done when: a test
-   with the E-paper tablet's settings strokes with a pen and gets ink. Crates:
-   be-app-infinite-canvas.
 3. **A headless PineNote.** The headless platform reports no keyboard
    (`beui-platform-headless`'s `platform.rs` never calls `reports().keyboard_attached`, which
    beui-platform-drm does), so the on-screen keyboard cannot be tried in `:dev`: the Status bar's

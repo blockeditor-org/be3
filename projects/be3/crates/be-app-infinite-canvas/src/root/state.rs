@@ -19,7 +19,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::beui::{Pos2, Rect, Thumbhash, Vec2, pos2};
+use be_sdk_beui::beui::{Pos2, Rect, ThemeKind, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{BlockFilter, ChildState, Drag, Editor, FileDrop, InteractionMode, ResizeMode};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -598,6 +598,8 @@ pub(crate) struct CanvasState {
     snap_choices: Signal<HashMap<CanvasProfile, bool>>,
     pub(crate) snaps: Memo<bool>,
     pub(crate) profile: Signal<CanvasProfile>,
+    /// Whether the theme is the one for e-paper, as an E-paper tablet's settings make it.
+    epaper: Memo<bool>,
     pub(crate) raster: RasterTools,
     styles: Signal<HashMap<CanvasProfile, CanvasStyle>>,
     pub(crate) selection: Signal<HashSet<Uuid>>,
@@ -620,7 +622,6 @@ impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
         let content = editor.block_content::<CanvasContent>();
         let entities = Entities::new(content);
-        let tool = create_signal(Tool::Select);
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
         create_effect(move || {
@@ -631,6 +632,14 @@ impl CanvasState {
                 read_profile.set(true);
                 profile.set(stored);
             }
+        });
+        // On e-paper, which is written on, a pen draws from the start.
+        let preferences = use_preferences();
+        let epaper = create_memo(move || preferences.get().theme == ThemeKind::EPaper);
+        let tool = create_linked_signal(move || match (epaper.get(), profile.get()) {
+            (false, _) => Tool::Select,
+            (true, CanvasProfile::Raster) => Tool::Pixel(PixelTool::Pencil),
+            (true, _) => Tool::Pen,
         });
         let styles = create_signal(HashMap::new());
         let snap_choices = create_signal(HashMap::new());
@@ -774,6 +783,7 @@ impl CanvasState {
             snap_choices,
             snaps,
             profile,
+            epaper,
             raster: RasterTools::new(),
             styles,
             selection,
@@ -1812,8 +1822,9 @@ impl CanvasState {
         self.cells.value().pen_seen.set(true);
     }
 
-    pub(crate) fn pen_seen(&self) -> bool {
-        self.cells.value().pen_seen.get()
+    /// Whether a pen is at hand, so a finger in the pen tool is not one that draws.
+    pub(crate) fn has_pen(&self) -> bool {
+        self.epaper.get_untracked() || self.cells.value().pen_seen.get()
     }
 
     pub(crate) fn note_retap(&self, retap: Option<(Uuid, Pos2)>) {
