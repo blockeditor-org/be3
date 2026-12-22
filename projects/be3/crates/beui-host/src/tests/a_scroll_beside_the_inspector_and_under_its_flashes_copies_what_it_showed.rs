@@ -2,7 +2,6 @@ use super::*;
 use crate::geometry::vec2;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[component]
 fn ShadedBands(count: usize) -> DynamicSegment<ListItem> {
@@ -25,9 +24,9 @@ fn a_scroll_beside_the_inspector_and_under_its_flashes_copies_what_it_showed() {
         let document = build_node(move || {
             view! {
                 <Frame height=400.0>
-                    <Scroll @test_id="scroll" style={plain_scroll()}>
+                    <PlainScroll @test_id="scroll">
                         <ShadedBands count=40 />
-                    </Scroll>
+                    </PlainScroll>
                 </Frame>
             }
         });

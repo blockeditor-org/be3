@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 const ESTIMATE: f32 = 20.0;
 const LOG_HEIGHT: f32 = 200.0;
@@ -19,10 +18,10 @@ fn a_following_virtual_list_of_uneven_rows_settles_while_its_scroll_comes_into_v
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&page style={plain_scroll()}>
+                    <PlainScroll @node_ref=&page>
                         <Frame height=280.0 />
                         <Frame height=LOG_HEIGHT>
-                            <Scroll @node_ref=&log follow_end=true style={plain_scroll()}>
+                            <PlainScroll @node_ref=&log follow_end=true>
                                 <Frame padding={Sides::symmetric(0.0, 8.0)}>
                                     <VirtualList
                                         @node_ref=&list
@@ -37,10 +36,10 @@ fn a_following_virtual_list_of_uneven_rows_settles_while_its_scroll_comes_into_v
                                         }
                                     }</VirtualList>
                                 </Frame>
-                            </Scroll>
+                            </PlainScroll>
                         </Frame>
                         <Frame height=600.0 />
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

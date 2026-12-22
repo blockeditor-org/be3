@@ -2,7 +2,7 @@ use super::*;
 use crate::FontId;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{PanZoomApi, PanZoomView, Scroll};
+use crate::unstyled::{PanZoomApi, PanZoomView};
 
 #[test]
 fn a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling() {
@@ -10,7 +10,7 @@ fn a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll style={plain_scroll()}>
+                    <PlainScroll>
                         <Frame height=200.0>
                             <PanZoomStage />
                         </Frame>
@@ -19,7 +19,7 @@ fn a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling() {
                                 {format!("Row {index}")}
                             </Text>
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

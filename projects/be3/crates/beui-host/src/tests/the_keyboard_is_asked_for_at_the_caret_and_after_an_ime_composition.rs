@@ -18,7 +18,6 @@ fn the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition() {
                 padding=AREA_PADDING
                 state={state}
                 single_line=true
-                scroll={plain_scroll()}
             />
         }
     });

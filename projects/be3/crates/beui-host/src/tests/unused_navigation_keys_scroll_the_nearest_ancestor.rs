@@ -2,7 +2,6 @@ use super::*;
 use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn unused_navigation_keys_scroll_the_nearest_ancestor() {
@@ -10,7 +9,7 @@ fn unused_navigation_keys_scroll_the_nearest_ancestor() {
     let (scroll, tabs, slider) = (NodeRef::new(), NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
         view! {
-            <Scroll @node_ref=&scroll style={plain_scroll()}>
+            <PlainScroll @node_ref=&scroll>
                 <Tabs
                     @node_ref=&tabs
                     options={view! {
@@ -23,7 +22,7 @@ fn unused_navigation_keys_scroll_the_nearest_ancestor() {
                 <ForEach value={indices(20)}>|_: usize|
                     <Text color=Color32::WHITE>"Content"</Text>
                 </ForEach>
-            </Scroll>
+            </PlainScroll>
         }
     });
     let (scroll, tabs, slider) = (scroll.get(), tabs.get(), slider.get());

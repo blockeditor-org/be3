@@ -168,16 +168,17 @@ pub use roving::{
     CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
     Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
 };
-pub use scroll::{
-    SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, Scroll, ScrollApi, ScrollHandle, ScrollStyle,
-};
+pub use scroll::{Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollViewport};
 pub use scrollbar::{
-    Scrollbar, ScrollbarHandle, ScrollbarThumb, thumb_length, thumb_rect, thumb_start,
+    SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, ScrollThumb, Scrollbar, ScrollbarHandle,
 };
 pub use search_list::{SearchList, SearchListApi, SearchRowHandle};
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use selectable::{COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection};
-pub use sheet::{ModalSheet, Sheet, SheetGripHandle};
+pub use sheet::{
+    ModalSheet, ModalSheetBody, ModalSheetHandle, Sheet, SheetContent, SheetGrip, SheetGripHandle,
+    SheetHandle, SheetPanel,
+};
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use split_button::SplitButton;
 pub use stack::Stack;
@@ -186,14 +187,20 @@ pub use text_area::{
     BlockGeometry, ChipGeometry, Completer, Completion, CompletionMenu, CompletionRowHandle,
     Cursors, LeafSpan, Margin, MarkerColumn, MarkerKind, PlainLine, Prose, ProseLine, QuoteBar,
     RemoteTextCursor, RowTable, ScrollAnchor, SyntaxColors, TableFill, TableLines, TextArea,
-    TextAreaApi, TextAreaColors, TextAreaGeometry, TextAreaLayout, TextAreaLook, TextAreaState,
-    TextLeaf, TextLine, TextMarker, TextWidget, WidgetGeometry, emoji_completer, search_emoji,
+    TextAreaApi, TextAreaColors, TextAreaGeometry, TextAreaLayout, TextAreaLook, TextAreaScroll,
+    TextAreaState, TextLeaf, TextLine, TextMarker, TextWidget, WidgetGeometry, emoji_completer,
+    search_emoji,
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle, TextInputStyle};
 pub use text_menu::TextContextMenu;
 pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
-pub use time_list::{TimeList, TimeListApi, TimeOptionHandle, grid_columns};
-pub use toast::{TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, Toasts};
+pub use time_list::{
+    TimeList, TimeListApi, TimeListHandle, TimeOption, TimeOptionHandle, grid_columns,
+};
+pub use toast::{
+    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, ToastItem, ToastLog, Toasts,
+    ToastsHandle,
+};
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{

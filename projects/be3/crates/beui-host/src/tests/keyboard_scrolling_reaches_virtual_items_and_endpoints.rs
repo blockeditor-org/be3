@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 
 #[test]
 fn keyboard_scrolling_reaches_virtual_items_and_endpoints() {
@@ -11,7 +10,7 @@ fn keyboard_scrolling_reaches_virtual_items_and_endpoints() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <VirtualList
                             value={indices(VIRTUAL_ITEM_COUNT)}
                             item_size=VIRTUAL_ITEM_HEIGHT
@@ -20,7 +19,7 @@ fn keyboard_scrolling_reaches_virtual_items_and_endpoints() {
                                 <Frame />
                             </Frame>
                         </VirtualList>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

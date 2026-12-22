@@ -1,7 +1,6 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Scroll;
 use beui::Sides;
 
 #[test]
@@ -14,10 +13,9 @@ fn resizing_rows_preserves_the_scroll_anchor() {
         let rows = rows.clone();
         move || {
             view! {
-                <Scroll
+                <PlainScroll
                     @node_ref=&scroll
                     on_change={move |position| reported.set(Some(position))}
-                    style={plain_scroll()}
                 >
                     <ForEach value={indices(rows.len())}>|index: usize|
                         <Frame
@@ -27,7 +25,7 @@ fn resizing_rows_preserves_the_scroll_anchor() {
                             <Frame />
                         </Frame>
                     </ForEach>
-                </Scroll>
+                </PlainScroll>
             }
         }
     });

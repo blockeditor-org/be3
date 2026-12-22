@@ -1,20 +1,22 @@
 use super::*;
 use beui::Align;
+use beui::Color;
+use beui::Justify;
 use beui::Rect;
 use beui::accesskit::Role;
 use beui::drag;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
     AnchoredSheetHandle, AnchoredStyle, ButtonHandle, ChoiceKind, ChoiceOptionHandle,
-    DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollStyle,
-    ScrollbarHandle, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
+    DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle,
+    SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
     DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, MenuStyle,
-    NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SlideCurves, TreeRevealHandle,
-    TreeRowHandle, TreeToggleHandle, emoji_completer,
+    ModalSheetHandle, NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle,
+    SlideCurves, TreeRevealHandle, TreeRowHandle, TreeToggleHandle, emoji_completer,
 };
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -35,13 +37,13 @@ const SCROLL_LINES: usize = 40;
 const BAR_WIDTH: f32 = 6.0;
 /// The unstyled layer has no curves of its own, so this page gives its motions
 /// theirs: `styled::Movement`'s.
-const RUBBER: be_lib_motion::Spring = beui::styled::Movement::Rubber.spring();
 const SETTLE: be_lib_motion::Spring = beui::styled::Movement::Settle.spring();
 const SLIDE_CURVES: SlideCurves = SlideCurves {
     enter: SETTLE,
     leave: SETTLE,
     settle: SETTLE,
 };
+const SHEET_SCRIM: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 120);
 const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const SWATCH_SIZE: Size = Size::Lg;
 const TREE_HEIGHT: Size = Size::Custom(180.0);
@@ -344,7 +346,6 @@ fn UnderlinedInput() -> NodeId {
                     prose: Prop::Static(None),
                     geometry: Prop::Static(text_area_geometry()),
                     menu: None,
-                    scroll: ScrollStyle::new(RUBBER),
                 }}
                 on_submit={move |value: String| submitted.set(format!("Searched for {value}"))}
             >|handle: TextInputHandle|
@@ -386,7 +387,6 @@ fn ProseInput() -> NodeId {
                     })),
                     geometry: Prop::Static(text_area_geometry()),
                     menu: None,
-                    scroll: ScrollStyle::new(RUBBER),
                 }}
             />
         </Frame>
@@ -717,7 +717,7 @@ pub(crate) fn PopupsPage() -> NodeId {
             </Sample>
             <Sample
                 title="Sheet"
-                code={vec![PullUpSheet::SOURCE, SheetGrip::SOURCE, PillFace::SOURCE]}
+                code={vec![PullUpSheet::SOURCE, SheetNote::SOURCE, GripLine::SOURCE, PillFace::SOURCE]}
             >
                 <PullUpSheet />
             </Sample>
@@ -1377,11 +1377,22 @@ pub(crate) fn ScrollingPage() -> NodeId {
         <ScrollPage>
             <Sample
                 title="Scroll with your own scrollbar"
-                code={vec![ThinScroll::SOURCE, thin_scrollbar::SOURCE, ThinThumb::SOURCE]}
+                code={vec![ThinScroll::SOURCE, ThinThumb::SOURCE]}
             >
                 <ThinScroll />
             </Sample>
         </ScrollPage>
+    }
+}
+
+/// A scroll that shows nothing of itself.
+#[sample]
+#[component]
+pub(crate) fn PlainScroll(#[prop(default = 0.0)] offset: Prop<f32>, children: Child) -> NodeId {
+    view! {
+        <unstyled::Scroll offset>|_: ScrollHandle|
+            <unstyled::ScrollViewport>{children}</unstyled::ScrollViewport>
+        </unstyled::Scroll>
     }
 }
 
@@ -1392,16 +1403,31 @@ fn ThinScroll() -> NodeId {
         <Frame border={Border::new(ColorRole::Border).width(Stroke::Hairline)} radius=Radius::Lg>
             <List spacing=Space::None>
                 <ListItem length=SCROLL_HEIGHT>
-                    <unstyled::Scroll style={thin_scrollbar()}>
-                        <Frame padding=Space::Lg>
-                            <List spacing=Space::Sm>
-                                <ForEach
-                                    value={(1..=SCROLL_LINES).collect::<Vec<usize>>()}
-                                >|line: usize|
-                                    <Text>{format!("Line {line}")}</Text>
-                                </ForEach>
+                    <unstyled::Scroll>|_: ScrollHandle|
+                        <Layers>
+                            <unstyled::ScrollViewport>
+                                <Frame padding=Space::Lg>
+                                    <List spacing=Space::Sm>
+                                        <ForEach
+                                            value={(1..=SCROLL_LINES).collect::<Vec<usize>>()}
+                                        >|line: usize|
+                                            <Text>{format!("Line {line}")}</Text>
+                                        </ForEach>
+                                    </List>
+                                </Frame>
+                            </unstyled::ScrollViewport>
+                            <List
+                                direction=Direction::Horizontal
+                                justify=Justify::End
+                                spacing=Space::None
+                            >
+                                <ListItem length=BAR_WIDTH>
+                                    <unstyled::Scrollbar>|bar: ScrollbarHandle|
+                                        <ThinThumb bar />
+                                    </unstyled::Scrollbar>
+                                </ListItem>
                             </List>
-                        </Frame>
+                        </Layers>
                     </unstyled::Scroll>
                 </ListItem>
             </List>
@@ -1410,40 +1436,10 @@ fn ThinScroll() -> NodeId {
 }
 
 #[sample]
-fn thin_scrollbar() -> ScrollStyle {
-    ScrollStyle::new(RUBBER).bar(
-        BAR_WIDTH,
-        RenderFn::new(|handle: ScrollHandle| {
-            let ScrollHandle {
-                position,
-                direction,
-                scroll_to,
-                visibility,
-                on_engage,
-                on_wheel,
-            } = handle;
-            view! {
-                <unstyled::Scrollbar
-                    position
-                    direction
-                    shown={create_memo(move || visibility.get() > 0.0)}
-                    on_scroll_to={move |offset: f32| scroll_to.call(offset)}
-                    on_engage={move |engaged: bool| on_engage.call(engaged)}
-                    on_wheel
-                >|bar: ScrollbarHandle|
-                    <ThinThumb bar visibility />
-                </unstyled::Scrollbar>
-            }
-        }),
-    )
-}
-
-#[sample]
 #[component]
-fn ThinThumb(bar: ScrollbarHandle, visibility: ReadSignal<f32>) -> NodeId {
+fn ThinThumb(bar: ScrollbarHandle) -> NodeId {
     let ScrollbarHandle {
-        position,
-        direction,
+        visibility,
         hovered,
         dragging,
         ..
@@ -1456,8 +1452,14 @@ fn ThinThumb(bar: ScrollbarHandle, visibility: ReadSignal<f32>) -> NodeId {
         };
         color.scale_alpha(visibility.get())
     });
+    let draw = Prop::dynamic(move || {
+        let color = color.get();
+        Rc::new(move |painter: &Painter, thumb: Rect| {
+            painter.rect_filled(thumb, thumb.width() / 2.0, painter.resolve_color(color));
+        }) as Draw
+    });
     view! {
-        <unstyled::ScrollbarThumb position direction color radius=3.0 />
+        <unstyled::ScrollThumb draw />
     }
 }
 
@@ -1639,7 +1641,6 @@ fn underlined_style() -> TextInputStyle {
         prose: Prop::Static(None),
         geometry: Prop::Static(text_area_geometry()),
         menu: None,
-        scroll: ScrollStyle::new(RUBBER),
     }
 }
 
@@ -1767,7 +1768,7 @@ fn FolderTree() -> NodeId {
         <Frame width=PANEL_WIDTH height=TREE_HEIGHT>
             <List spacing=Space::None>
                 <ListItem grow=1.0>
-                    <unstyled::Scroll @node_ref={&viewport} style={ScrollStyle::new(RUBBER)}>
+                    <PlainScroll @node_ref={&viewport}>
                         <unstyled::Tree
                             api=tree
                             keys
@@ -1784,7 +1785,7 @@ fn FolderTree() -> NodeId {
                         >|handle: TreeRowHandle<usize>|
                             <FolderRow handle />
                         </unstyled::Tree>
-                    </unstyled::Scroll>
+                    </PlainScroll>
                 </ListItem>
                 <unstyled::TreeReveal
                     tree
@@ -1939,7 +1940,6 @@ fn PlainNote() -> NodeId {
                     colors={move || beui::styled::text_area_colors(&theme.get())}
                     look={beui::styled::text_area_look()}
                     font_size=14.0
-                    scroll={ScrollStyle::new(RUBBER)}
                     padding={beui::Sides::symmetric(12.0, 8.0)}
                     completer={emoji_completer()}
                     completion_menu={CompletionMenu::new(
@@ -1981,7 +1981,6 @@ fn CompletionRow(handle: CompletionRowHandle) -> NodeId {
 #[component]
 fn PullUpSheet() -> NodeId {
     let open = create_signal(false);
-    let ink = TextColor::Default;
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <unstyled::Button on_click={move || open.set(true)}>|handle: ButtonHandle|
@@ -1992,32 +1991,46 @@ fn PullUpSheet() -> NodeId {
                 fit=true
                 rest=0.9
                 stops={vec![0.9]}
-                style={thin_scrollbar()}
-                scrim={Color32::from_rgba_unmultiplied(0, 0, 0, 120)}
-                grip={move |_: SheetGripHandle| view! {
-                    <SheetGrip />
-                }}
-                panel={move |content: NodeId| view! {
-                    <Frame fill=ColorRole::Surface radius=Radius::Lg>{content}</Frame>
-                }}
                 on_close={move || open.set(false)}
-            >
-                <Frame padding=PAGE_PADDING>
-                    <List spacing=SECTION_SPACING>
-                        <Text color={ink}>
-                            "Swipe the sheet down, tap above, or press Escape to close."
-                        </Text>
-                        <List direction=Direction::Horizontal spacing=Space::None>
-                            <unstyled::Button
-                                on_click={move || open.set(false)}
-                            >|handle: ButtonHandle|
-                                <PillFace handle label="Done" />
-                            </unstyled::Button>
-                        </List>
-                    </List>
-                </Frame>
-            </unstyled::ModalSheet>
+            >|handle: ModalSheetHandle| {
+                let presence = handle.presence;
+                view! {
+                    <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
+                        <unstyled::ModalSheetBody>|_: SheetHandle|
+                            <unstyled::SheetPanel>
+                                <Frame fill=ColorRole::Surface radius=Radius::Lg>
+                                    <List spacing=Space::None>
+                                        <unstyled::SheetGrip>|_: SheetGripHandle|
+                                            <GripLine />
+                                        </unstyled::SheetGrip>
+                                        <unstyled::SheetContent>
+                                            <SheetNote on_done={move || open.set(false)} />
+                                        </unstyled::SheetContent>
+                                    </List>
+                                </Frame>
+                            </unstyled::SheetPanel>
+                        </unstyled::ModalSheetBody>
+                    </Backdrop>
+                }
+            }</unstyled::ModalSheet>
         </List>
+    }
+}
+
+#[sample]
+#[component]
+fn SheetNote(on_done: Callback<()>) -> NodeId {
+    view! {
+        <Frame padding=PAGE_PADDING>
+            <List spacing=SECTION_SPACING>
+                <Text>"Swipe the sheet down, tap above, or press Escape to close."</Text>
+                <List direction=Direction::Horizontal spacing=Space::None>
+                    <unstyled::Button on_click={on_done}>|handle: ButtonHandle|
+                        <PillFace handle label="Done" />
+                    </unstyled::Button>
+                </List>
+            </List>
+        </Frame>
     }
 }
 
@@ -2067,7 +2080,7 @@ fn FolderPages() -> NodeId {
 
 #[sample]
 #[component]
-fn SheetGrip() -> NodeId {
+fn GripLine() -> NodeId {
     view! {
         <Frame height={Size::Md} align=Align::Center>
             <Frame

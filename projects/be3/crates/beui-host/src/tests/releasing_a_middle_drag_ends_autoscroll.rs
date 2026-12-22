@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{Scroll, ScrollApi};
+use crate::unstyled::ScrollApi;
 
 #[test]
 fn releasing_a_middle_drag_ends_autoscroll() {
@@ -11,11 +11,11 @@ fn releasing_a_middle_drag_ends_autoscroll() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|
                             <LabelledButton label={format!("Row {index}")} />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }

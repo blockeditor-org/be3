@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{Scroll, ScrollApi};
+use crate::unstyled::ScrollApi;
 
 #[test]
 fn pointing_inside_the_autoscroll_dead_zone_leaves_the_scroll_still() {
@@ -11,11 +11,11 @@ fn pointing_inside_the_autoscroll_dead_zone_leaves_the_scroll_still() {
         view! {
             <List spacing=0.0>
                 <ListItem grow=1.0>
-                    <Scroll @node_ref=&scroll style={plain_scroll()}>
+                    <PlainScroll @node_ref=&scroll>
                         <ForEach value={indices(100)}>|index: usize|
                             <LabelledButton label={format!("Row {index}")} />
                         </ForEach>
-                    </Scroll>
+                    </PlainScroll>
                 </ListItem>
             </List>
         }
