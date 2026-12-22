@@ -14,6 +14,7 @@ pub use be_wasm_ops as ops;
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
+    use be_lib_ui_types::{DisplayConfig, InputConfig};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
@@ -273,9 +274,11 @@ pub mod host {
     pub enum HostCommand {
         /// Start the host again after it failed.
         Restart,
-        /// Delete what the host itself keeps on this device and start again,
-        /// after it failed: the root asks the person first.
-        DeleteHostState,
+        /// Quit, deleting everything kept on this device, the host's own and what the root's
+        /// instances keep in the files it grants them, after it failed: the root asks the
+        /// person first. A host whose root's instances keep theirs in a browser's storage
+        /// (`kept_in_browser`) cannot, so its root does not offer it.
+        DeleteDeviceData,
         /// Quit, after it failed.
         Exit,
         /// Close the host now: the root asked the person first about the
@@ -612,21 +615,19 @@ pub mod host {
         /// the browser blocked it offers in a notice of its own, and why it could not open one
         /// it says in a notice. It answers at once.
         async fn open_page(url: String);
-        /// Sets up the platform's displays as `config` says, be-lib-ui-types' `DisplayConfig` in
-        /// its encoding (`DisplayConfig::encode`), and keeps it on the device, which has them so
+        /// Sets up the platform's displays as `config` says, and keeps it on the device, which has them so
         /// before the root next runs. One that changes what a display shows or is used for the
         /// person is asked to keep (`displays`), and is kept on the device once they do. Answers
         /// whether the platform sets up displays.
-        async fn configure_displays(config: Vec<u8>) -> bool;
+        async fn configure_displays(config: DisplayConfig) -> bool;
         /// The changes the host made to the displays' setup itself since this was last answered
         /// (one the person did not keep put back, a mode this device showed kept), oldest first,
         /// once there are some: the setup the root configured last changed so.
         #[standing]
         async fn display_changes() -> Vec<DisplayChange>;
-        /// Reads the platform's input devices as `config` says, be-lib-ui-types' `InputConfig`
-        /// in its encoding (`InputConfig::encode`), and keeps it on the device, which reads them
+        /// Reads the platform's input devices as `config` says, and keeps it on the device, which reads them
         /// so before the root next runs. Answers whether the platform takes any of it.
-        async fn configure_input(config: Vec<u8>) -> bool;
+        async fn configure_input(config: InputConfig) -> bool;
         /// Answered once nobody has used the session, and nothing it shows kept it awake (a
         /// video playing), for `after` seconds, counted from this call at the earliest. Never
         /// where the platform cannot tell.

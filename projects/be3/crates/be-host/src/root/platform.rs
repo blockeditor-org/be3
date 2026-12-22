@@ -8,7 +8,7 @@
 //! suspend, Quick settings' Lock), and the root (`host.lock-session`, at Super+L and once idle), which
 //! takes every key.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::nanos;
 use be_host_base::notices;
@@ -35,13 +35,14 @@ pub(super) struct Shown {
 }
 
 impl Shown {
-    /// After the root's frame at `time` (its frame clock's), which drew its lock screen if
+    /// After the root's frame at `now`, `time` on its clock, which drew its lock screen if
     /// `locked` (`frame-done.locked`): does what it asked of the lock and the displays, then
     /// shows it both as they stand, which its next frame hears.
     pub(super) fn serve(
         &mut self,
         core: &mut Platform,
         root: &mut Root,
+        now: Instant,
         time: Duration,
         locked: bool,
     ) {
@@ -59,8 +60,8 @@ impl Shown {
             let state = &core.host_state;
             root.configure_input(|config| crate::input::configure(state, config));
             root.configure_displays(|config| crate::display::configure(state, config));
-            if let Some(idle) = Host::idle_for() {
-                self.need(root.show_idle(host_now, idle));
+            if let Some(used) = Host::idle_since() {
+                self.need(root.show_idle(now, used));
             }
             if root.take_displays_off() {
                 Host::turn_displays_off();

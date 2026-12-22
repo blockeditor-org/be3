@@ -1599,6 +1599,7 @@ dependencies = [
  "be-wasm-root-api",
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
+ "be-wasm-schema",
  "be-wasm-threads",
  "beui",
  "beui-font-skrifa",
@@ -3781,6 +3782,7 @@ dependencies = [
 name = "be-wasm-host-types"
 version = "0.1.0"
 dependencies = [
+ "be-lib-ui-types",
  "be-wasm-ops",
  "be-wasm-schema",
 ]
@@ -3874,6 +3876,7 @@ version = "0.1.0"
 name = "be-wasm-root-api"
 version = "0.1.0"
 dependencies = [
+ "be-lib-ui-types",
  "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",
@@ -4020,6 +4023,7 @@ dependencies = [
 name = "be-wasm-stack-api"
 version = "0.1.0"
 dependencies = [
+ "be-lib-ui-types",
  "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-password",

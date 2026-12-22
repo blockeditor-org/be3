@@ -34,9 +34,6 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     let pointer_events = ctx.input(|input| input.pointer_events.clone());
     let frame = pointer::Frame::new(ctx, rects);
     let taps = run_in(document, |doc| {
-        if events.iter().any(is_activity) {
-            doc.note_input();
-        }
         pointer::begin(doc, &frame);
         taps(doc, &events)
     });
@@ -540,26 +537,6 @@ fn from_program(doc: &mut Document, input: KeyInput) {
     };
     let event = event_for(input, &route);
     let _ = answer(outer(doc, &route, KeyPhase::Capture), event);
-}
-
-/// What counts as the person using the program, for the idle timer and the lock screen. A
-/// `PointerRested` is left out on purpose: the host sends it for a pointer that did not move,
-/// to a view that appeared under it, so it is not the person doing anything.
-fn is_activity(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Key { .. }
-            | Event::PointerButton { .. }
-            | Event::PointerMotion(_)
-            | Event::PointerMoved(_)
-            | Event::Scroll { .. }
-            | Event::Text(_)
-            | Event::Paste(_)
-            | Event::Touch { .. }
-            | Event::Pen { .. }
-            | Event::Zoom(_)
-            | Event::Touchpad(_)
-    )
 }
 
 fn cycle_step(modifiers: Modifiers) -> isize {

@@ -618,6 +618,8 @@ impl Root {
         self.waker.wake();
         be_wasm_ops::guest::spawn(async move {
             if let Err(why) = be_sdk_root::settings::cycle_theme().await {
+                // The theme before it, drawn again.
+                guest.waker.wake();
                 guest.toast_failure(NOT_SAVED, &why);
             }
         });
@@ -2580,8 +2582,8 @@ impl frames::exports::Guest for Root {
                 .borrow()
                 .as_ref()
                 .and_then(|accounts| accounts.surface.next());
-            // The apps it runs that held no editor for a while stop, as be-host's runtime
-            // stopped its own, and it wakes for the next.
+            // The apps it runs that held no editor for a while stop, and it
+            // wakes for the next.
             let idle = be_sdk_root::stop_idle_apps(&mut embedding);
             let next = wants
                 .next

@@ -43,11 +43,11 @@ fn a_change_to_the_displays_is_written_to_the_layers_it_is_kept_in() {
         display.used = DisplayUse::Off;
     });
     let change = DisplayChange {
-        from: from.encode(),
-        to: to.encode(),
+        from,
+        to,
         fallen_back: vec![LAPTOP.to_owned()],
     };
-    change_displays(&mut held, &change).expect("the change is read");
+    change_displays(&mut held, &change);
 
     let blocks = blocks.0.borrow();
     let (everywhere, here) = (&blocks[&everywhere], &blocks[&here]);

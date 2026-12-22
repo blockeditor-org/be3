@@ -8,7 +8,7 @@ fn a_mode_kept_here_is_not_asked_about_on_the_next_start() {
 
     let mut restarted = Guard::default();
     restarted.remember(guard.tried().clone());
-    restarted.take(saved(Some(small())));
+    restarted.boot(guard.applied().clone());
     restarted.set_screens(vec![gaming_monitor()]);
     assert!(!restarted.asking());
 

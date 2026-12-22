@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use be_lib_ui_types::KeyboardConfig;
 use be_lib_window_system::app::Waker;
 use beui::native::Context;
-use beui::native::Document;
 use beui::reactive::*;
 use beui::{
     CursorIcon, Event, Forwarded, ForwardedInput, ImeEvent, NodeId, PointerButton, PointerId,
@@ -68,7 +67,6 @@ pub struct Compositor {
     fullscreen: Option<(WindowId, Pos2)>,
     raise: Option<WindowId>,
     relist: bool,
-    input_frames: u64,
     forced: bool,
     listed: u64,
     locked: bool,
@@ -111,7 +109,6 @@ impl Compositor {
             fullscreen: None,
             raise: None,
             relist: false,
-            input_frames: 0,
             forced: false,
             listed: 0,
             locked: false,
@@ -157,8 +154,9 @@ impl Compositor {
         self.locked
     }
 
-    pub fn woke(&mut self) {
-        self.server.state.idle.woke();
+    /// The person used the session, or its displays woke, as the frame about to be shown says.
+    pub fn used(&mut self) {
+        self.server.state.idle.used();
     }
 
     /// Since when no one has used the session and no program shown has kept it awake.
@@ -1156,6 +1154,7 @@ impl Compositor {
     pub fn before(&mut self, context: &Context, rect: Rect) {
         self.show_painted(context);
         self.receive(context);
+        self.watch_idle(context);
         // A window a host composites itself from now on, which drew before it was: its picture,
         // which it would otherwise have only once it draws again.
         let unpictured: Vec<_> = (self.server.state.windows().into_iter())
@@ -1203,10 +1202,8 @@ impl Compositor {
         self.listed = self.windows.revision();
     }
 
-    fn watch_idle(&mut self, context: &Context, document: &mut Document) {
+    fn watch_idle(&mut self, context: &Context) {
         let now = context.now();
-        let active = document.input().frames() != self.input_frames;
-        self.input_frames = document.input().frames();
         let inhibited = !self.locked
             && self
                 .server
@@ -1214,7 +1211,7 @@ impl Compositor {
                 .inhibiting_windows()
                 .into_iter()
                 .any(|id| self.shown(id));
-        if let Some(due) = self.server.state.idle.tick(now, active, inhibited) {
+        if let Some(due) = self.server.state.idle.tick(now, inhibited) {
             context.request_repaint_after(due.saturating_duration_since(now));
         }
     }
@@ -1226,9 +1223,8 @@ impl Compositor {
         })
     }
 
-    pub fn after(&mut self, context: &Context, document: &mut Document) {
+    pub fn after(&mut self, context: &Context) {
         let now = context.now();
-        self.watch_idle(context, document);
         self.focus(now);
         self.input(now);
         if self.owned() {

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use be_block_content::Root;
 use be_block_content::layered::{Layered, union};
 use be_block_content::setting::Setting;
+use be_lib_ui_preferences::DEFAULT_IDLE_MINUTES;
 pub use be_lib_ui_preferences::{
     CanvasTouch, DisplayMode, DisplayUse, Motion, PreferenceLayer, Rotation, ThemeKind,
 };
@@ -18,7 +19,9 @@ pub enum ScreenOff {
 }
 
 impl ScreenOff {
-    pub const DEFAULT: Self = Self::After { minutes: 10 };
+    pub const DEFAULT: Self = Self::After {
+        minutes: DEFAULT_IDLE_MINUTES,
+    };
 
     pub fn after(self) -> Option<Duration> {
         match self {

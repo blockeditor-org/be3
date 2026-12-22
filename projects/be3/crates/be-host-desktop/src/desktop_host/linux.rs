@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::{DesktopHost, DesktopSettings};
 use crate::known_window::KnownWindow;
@@ -29,8 +29,6 @@ struct Running {
     /// The displays are off, and since when nobody had used the session as they were turned off:
     /// they turn on once it was used since.
     off: Option<Option<Instant>>,
-    /// The frame clock's time of the last frame.
-    now: Option<Instant>,
 }
 
 #[derive(Clone, Default)]
@@ -157,7 +155,6 @@ impl DesktopHost for Linux {
                 displays,
                 screenshots,
                 off: None,
-                now: None,
             });
         });
     }
@@ -177,6 +174,10 @@ impl DesktopHost for Linux {
 
     fn running() -> bool {
         with(|_| ()).is_some()
+    }
+
+    fn used() {
+        with(|running| running.compositor.used());
     }
 
     fn before(context: &Context, rect: Rect, _document: &mut Document) {
@@ -202,7 +203,7 @@ impl DesktopHost for Linux {
                 .as_ref()
                 .is_some_and(beui_platform_drm::DisplayControl::take_woken)
             {
-                running.compositor.woke();
+                running.compositor.used();
             }
             if let Some(flips) = &running.flips {
                 for flip in flips.take() {
@@ -227,21 +228,18 @@ impl DesktopHost for Linux {
         });
     }
 
-    fn after(context: &Context, document: &mut Document) {
+    fn after(context: &Context) {
         with(|running| {
-            running.compositor.after(context, document);
+            running.compositor.after(context);
             crate::remap::focus(running.compositor.keyboard_window());
             if let Some(flips) = &running.flips {
                 flips.watch(running.compositor.awaits_flip());
             }
-            running.now = Some(context.now());
-            if let Some(display) = &running.display
-                && running
-                    .off
-                    .is_some_and(|since| since != running.compositor.idle_since())
-            {
+            if (running.off).is_some_and(|since| since != running.compositor.idle_since()) {
                 running.off = None;
-                display.set_blanked(false);
+                if let Some(display) = &running.display {
+                    display.set_blanked(false);
+                }
             }
             if let Some(cursor) = &running.cursor {
                 cursor.set(running.compositor.cursor_image().map(|image| {
@@ -261,18 +259,14 @@ impl DesktopHost for Linux {
         with(|running| apply(&mut running.compositor, settings));
     }
 
-    fn idle_for() -> Option<Duration> {
-        with(|running| {
-            let since = running.compositor.idle_since()?;
-            Some(running.now?.saturating_duration_since(since))
-        })
-        .flatten()
+    fn idle_since() -> Option<Instant> {
+        with(|running| running.compositor.idle_since()).flatten()
     }
 
     fn turn_displays_off() {
         with(|running| {
+            running.off = Some(running.compositor.idle_since());
             if let Some(display) = &running.display {
-                running.off = Some(running.compositor.idle_since());
                 display.set_blanked(true);
             }
         });

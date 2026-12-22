@@ -62,28 +62,21 @@ pub(crate) fn boot(store: &HostStateStore) {
     GUARD.with(|guard| guard.borrow_mut().remember(tried));
     let config = store
         .kept(Kept::Displays)
-        .map(|kept| DisplayConfig::decode(&kept))
+        .map(|kept| be_wasm_schema::decode::<DisplayConfig>(&kept))
         .transpose()
         .unwrap_or_else(|error| {
-            eprintln!("be-host: {error}");
+            eprintln!("be-host: the displays' setup kept here could not be read: {error}");
             None
         })
         .unwrap_or_default();
-    GUARD.with(|guard| guard.borrow_mut().take(config.clone()));
+    GUARD.with(|guard| guard.borrow_mut().boot(config.clone()));
     apply(&config);
 }
 
-/// Sets the displays up as `config`, encoded, says, and keeps it on the device once nothing in
+/// Sets the displays up as `config` says, and keeps it on the device once nothing in
 /// it waits for the person to keep. Answers whether the platform sets up displays.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn configure(store: &HostStateStore, config: &[u8]) -> bool {
-    let config = match DisplayConfig::decode(config) {
-        Ok(config) => config,
-        Err(error) => {
-            be_host_base::notices::report(error);
-            return false;
-        }
-    };
+pub(crate) fn configure(store: &HostStateStore, config: DisplayConfig) -> bool {
     if !apply(&config) {
         return false;
     }
@@ -98,10 +91,15 @@ pub(crate) fn keep(store: &HostStateStore) -> Option<DisplayChange> {
     settle(store, Guard::keep)
 }
 
-/// Puts the displays back as they were before what waits to be kept, answering what of their
-/// setup that changed.
+/// Puts the displays back as they were before what waits to be kept, as the person asked,
+/// answering what of their setup that changed.
 pub(crate) fn revert(store: &HostStateStore) -> Option<DisplayChange> {
     settle(store, Guard::revert)
+}
+
+/// Puts them back so since nobody answered, which changes them on this device alone.
+pub(crate) fn expire(store: &HostStateStore) -> Option<DisplayChange> {
+    settle(store, Guard::expire)
 }
 
 fn settle(
@@ -128,7 +126,8 @@ fn settle(
 }
 
 fn save(store: &HostStateStore, config: &DisplayConfig) {
-    if let Err(error) = store.keep(Kept::Displays, config.encode()) {
+    let kept = be_wasm_schema::encode(config).expect("a configuration always encodes");
+    if let Err(error) = store.keep(Kept::Displays, kept) {
         eprintln!("be-host: the displays' setup was not kept on this device: {error}");
     }
 }

@@ -55,6 +55,8 @@ pub struct HeldSettings<R> {
     /// The revision of each layer block's content as last read, which the outboxes send at.
     revisions: HashMap<Uuid, u64>,
     contents: Option<LayerContents<R>>,
+    /// Whether `contents` changed since `take_changed`.
+    changed: bool,
     outboxes: [Outbox<R>; 2],
     /// Whether a layer's block was found not to decode, which was said once (`sync`).
     unreadable: bool,
@@ -76,6 +78,7 @@ impl<R> HeldSettings<R> {
             due: true,
             revisions: HashMap::new(),
             contents: None,
+            changed: true,
             outboxes: [Outbox::default(), Outbox::default()],
             unreadable: false,
         }
@@ -102,6 +105,22 @@ impl<R: Kind> HeldSettings<R> {
         self.due = true;
         self.revisions.clear();
         self.contents = none.then(LayerContents::default);
+        self.changed = true;
+    }
+
+    /// Whether what `read` answers changed since this was last asked.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// Whether a write waits for a block of this device's layer, which the settings name none
+    /// of: it is this device's own, so it lands on no other.
+    pub fn lacks_this_device(&self) -> bool {
+        self.blocks.this_device.is_none()
+            && self.blocks.top().is_some()
+            && !self.outboxes[slot(SettingsLayer::ThisDevice)]
+                .unwritten
+                .is_empty()
     }
 
     /// Each layer's content as last read, with the writes made since: none until every layer's
@@ -177,14 +196,15 @@ impl<R: Kind> HeldSettings<R> {
             }
             self.unreadable = false;
         }
-        // A layer with no block keeps no writes: those made before the layers were read land
-        // on the other, as `Landing` lands a write once they are.
-        for layer in LAYERS {
-            let other = other(layer);
-            if blocks.block(layer).is_none() && blocks.block(other).is_some() {
-                let moved = std::mem::take(&mut self.outboxes[slot(layer)].unwritten);
-                self.outboxes[slot(other)].unwritten.extend(moved);
-            }
+        // Writes for every device made before the layers were read land on this device's where it
+        // alone has a block, as later ones do (`LayerContents::target`). This device's own wait
+        // for its block (`lacks_this_device`).
+        if blocks.every_device.is_none() {
+            let every_device = slot(SettingsLayer::EveryDevice);
+            let moved = std::mem::take(&mut self.outboxes[every_device].unwritten);
+            self.outboxes[slot(SettingsLayer::ThisDevice)]
+                .unwritten
+                .extend(moved);
         }
         // What was read is taken in before anything is sent, so the writes go over it.
         let mut decoded = Vec::with_capacity(read.len());
@@ -212,14 +232,24 @@ impl<R: Kind> HeldSettings<R> {
                 self.outboxes[slot(layer)].held.clone().unwrap_or_default(),
             );
         }
+        if self.lacks_this_device()
+            && let Some(write) = self.outboxes[slot(SettingsLayer::ThisDevice)]
+                .unwritten
+                .last()
+        {
+            contents.set(SettingsLayer::ThisDevice, write.wanted.clone());
+        }
         let settings = contents.layered();
         self.contents = Some(contents);
+        self.changed = true;
         Some(settings)
     }
 
-    /// Writes `edit`, made of what it lands on, to `layer`, or to the other while only that one
-    /// has been read; while neither has, it waits for the layer's block.
+    /// Writes `edit`, made of what it lands on, to `layer`: one for every device lands on this
+    /// device's while only that one has a block, and one for a layer whose block is not read yet
+    /// waits for it.
     pub fn write(&mut self, layer: SettingsLayer, edit: impl FnOnce(&R) -> Edit) {
+        self.changed = true;
         let read = self
             .contents
             .as_mut()
@@ -350,13 +380,15 @@ impl<R: Layered> LayerContents<R> {
         *self.get_mut(layer) = Some(content);
     }
 
-    /// The layer a write asked of `layer` lands on: it, or the other while only that one is
-    /// read; none while neither is.
+    /// The layer a write asked of `layer` lands on: it, or this device's for every device's while
+    /// only that one is read; none while neither is. This device's own never lands on every
+    /// device's.
     fn target(&self, layer: SettingsLayer) -> Option<SettingsLayer> {
-        [layer, other(layer)].into_iter().find(|layer| match layer {
-            SettingsLayer::EveryDevice => self.every_device.is_some(),
-            SettingsLayer::ThisDevice => self.this_device.is_some(),
-        })
+        match (layer, &self.every_device, &self.this_device) {
+            (_, None, None) => None,
+            (SettingsLayer::EveryDevice, Some(_), _) => Some(SettingsLayer::EveryDevice),
+            _ => Some(SettingsLayer::ThisDevice),
+        }
     }
 
     /// The layers' contents layered, this device's over every device's.
@@ -367,14 +399,6 @@ impl<R: Layered> LayerContents<R> {
                 .chain(self.this_device.iter())
                 .cloned(),
         )
-    }
-}
-
-/// The layer beside `layer`.
-fn other(layer: SettingsLayer) -> SettingsLayer {
-    match layer {
-        SettingsLayer::EveryDevice => SettingsLayer::ThisDevice,
-        SettingsLayer::ThisDevice => SettingsLayer::EveryDevice,
     }
 }
 

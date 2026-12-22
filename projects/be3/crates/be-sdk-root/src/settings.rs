@@ -14,6 +14,7 @@ use std::{
 
 use be_lib_ui_types::{PreferenceLayer, Preferences, ThemeKind};
 use be_sdk_api::HostPreferenceSources;
+use be_wasm_ops::wire::Schema;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
 
@@ -37,11 +38,11 @@ struct Session {
 /// Called once, at start.
 pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
     be_wasm_ops::guest::spawn(async move {
-        // None kept, or none that can be read, is the defaults.
+        // None kept, or none that can be read, is the defaults, which it goes by from its start.
         if let Some(kept) = host::kept()
             .await
             .ok()
-            .and_then(|kept| be_wasm_ops::decode(&kept))
+            .and_then(|kept| be_wasm_ops::wire::decode::<Schema, _>(&kept))
         {
             go_by(kept);
             changed();
@@ -82,10 +83,7 @@ pub fn relay(changed: impl Fn() + 'static, refused: impl Fn(String) + 'static) {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(changes) = host::display_changes().await {
             for change in changes {
-                if let Err(why) = reached(|stack| stack.change_displays(change))
-                    .await
-                    .flatten()
-                {
+                if let Err(why) = reached(|stack| stack.change_displays(change)).await {
                     refused(why);
                 }
             }
@@ -118,27 +116,33 @@ pub fn preferences(sources: &[u8]) -> Preferences {
 
 /// The preferences the person chose.
 fn chosen() -> PreferenceLayer {
-    SESSION
-        .with_borrow(|held| be_wasm_ops::decode(&held.settings.preferences))
-        .unwrap_or_default()
+    SESSION.with_borrow(|held| held.settings.preferences)
 }
 
 /// Moves the theme the person chose on, from the system's to light, dark and back: it holds at
-/// once, and the stack writes it where the Settings app would. Fails with why it was not saved.
+/// once, and the stack writes it where the Settings app would. Fails with why it was not saved,
+/// going by the theme before it again.
 pub async fn cycle_theme() -> Result<(), String> {
-    let mut preferences = chosen();
-    preferences.theme = match preferences.theme {
+    let before = chosen().theme;
+    let theme = match before {
         None => Some(ThemeKind::Light),
         Some(ThemeKind::Light) => Some(ThemeKind::Dark),
         Some(_) => None,
     };
-    let mut settings = SESSION.with_borrow(|held| held.settings.clone());
-    settings.preferences = be_wasm_ops::encode(&preferences);
-    keep(&settings);
-    go_by(settings);
-    reached(|stack| stack.set_theme(preferences.theme))
-        .await
-        .flatten()
+    let go_by_theme = |theme| {
+        let mut settings = SESSION.with_borrow(|held| held.settings.clone());
+        settings.preferences.theme = theme;
+        go_by(settings);
+    };
+    go_by_theme(theme);
+    let saved = reached(|stack| stack.set_theme(theme)).await;
+    match saved {
+        Ok(()) => SESSION.with_borrow(|held| keep(&held.settings)),
+        // Unless another was chosen meanwhile.
+        Err(_) if chosen().theme == theme => go_by_theme(before),
+        Err(_) => {}
+    }
+    saved
 }
 
 fn go_by(settings: SessionSettings) {
@@ -153,7 +157,7 @@ fn go_by(settings: SessionSettings) {
 
 /// Has the host keep `settings` for the root's next start.
 fn keep(settings: &SessionSettings) {
-    let kept = be_wasm_ops::encode(settings);
+    let kept = be_wasm_ops::wire::encode::<Schema, _>(settings);
     be_wasm_ops::guest::spawn(async move {
         let _ = host::keep(kept).await;
     });

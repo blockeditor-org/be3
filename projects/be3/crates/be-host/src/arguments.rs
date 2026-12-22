@@ -39,8 +39,6 @@ pub(crate) const APPLY_CHANGES: &str = "--apply-login-session-changes";
 
 pub(crate) const ROOT: &str = "--root=";
 
-/// The root `--root` runs when it names no other.
-
 pub(crate) const LINUX: bool = cfg!(target_os = "linux");
 
 pub(crate) const DRM: &str = "drm";

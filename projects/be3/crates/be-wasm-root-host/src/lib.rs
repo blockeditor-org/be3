@@ -272,11 +272,11 @@ struct Core<G> {
     /// How the root last asked the displays to be set up (`host.configure-displays`), and its
     /// calls the host has yet to answer whether it does.
     #[cfg(not(target_arch = "wasm32"))]
-    displays_configured: Configuring,
+    displays_configured: Configuring<be_lib_ui_types::DisplayConfig>,
     /// How the root last asked the input devices to be read (`host.configure-input`), as
     /// `displays_configured`.
     #[cfg(not(target_arch = "wasm32"))]
-    input_configured: Configuring,
+    input_configured: Configuring<be_lib_ui_types::InputConfig>,
     /// The host's changes to the displays' setup the root has not heard yet
     /// (`host.display-changes`), oldest first.
     display_changes: Vec<be_wasm_host_types::DisplayChange>,
@@ -433,25 +433,34 @@ impl ThumbnailReply {
 /// A configuration the root asks for, and its calls until the host answers whether the platform
 /// takes it.
 #[cfg(not(target_arch = "wasm32"))]
-#[derive(Default)]
-struct Configuring {
-    config: Vec<u8>,
+struct Configuring<T> {
+    config: Option<T>,
     replies: Vec<Reply<bool, be_wasm_ops::wire::Schema>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Configuring {
+impl<T> Default for Configuring<T> {
+    fn default() -> Self {
+        Self {
+            config: None,
+            replies: Vec::new(),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T> Configuring<T> {
     /// Only the latest configuration counts: the calls before it are answered with it.
-    fn ask(&mut self, config: Vec<u8>, reply: Reply<bool, be_wasm_ops::wire::Schema>) {
-        self.config = config;
+    fn ask(&mut self, config: T, reply: Reply<bool, be_wasm_ops::wire::Schema>) {
+        self.config = Some(config);
         self.replies.push(reply);
     }
 
-    fn answer(&mut self, connection: &mut Connection, apply: impl FnOnce(&[u8]) -> bool) {
-        if self.replies.is_empty() {
+    fn answer(&mut self, connection: &mut Connection, apply: impl FnOnce(T) -> bool) {
+        let Some(config) = self.config.take() else {
             return;
-        }
-        let taken = apply(&std::mem::take(&mut self.config));
+        };
+        let taken = apply(config);
         for reply in self.replies.drain(..) {
             reply.send(connection, &taken);
         }
@@ -465,8 +474,8 @@ impl Configuring {
 )]
 struct Idling {
     after: Duration,
-    /// When the host first heard it, on the host's clock.
-    from: Option<Duration>,
+    /// When the host first heard it.
+    from: Option<Instant>,
     reply: Reply<(), be_wasm_ops::wire::Schema>,
 }
 
@@ -956,13 +965,13 @@ impl<G: Inline> Core<G> {
     /// Sets the displays up as the root last asked, if it asked since the last call, telling it
     /// whether `apply` does.
     #[cfg(not(target_arch = "wasm32"))]
-    fn configure_displays(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+    fn configure_displays(&mut self, apply: impl FnOnce(be_lib_ui_types::DisplayConfig) -> bool) {
         self.displays_configured.answer(&mut self.connection, apply);
     }
 
     /// Reads the input devices as the root last asked, as `configure_displays` does.
     #[cfg(not(target_arch = "wasm32"))]
-    fn configure_input(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+    fn configure_input(&mut self, apply: impl FnOnce(be_lib_ui_types::InputConfig) -> bool) {
         self.input_configured.answer(&mut self.connection, apply);
     }
 
@@ -981,17 +990,18 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// Answers the root's `host.idle` calls that are due at `now`, nobody having used the
-    /// session for `idle`. Answers whether any was, and how long until the next is.
+    /// Answers the root's `host.idle` calls that are due at `now`, the session last used at
+    /// `used`. Answers whether any was, and how long until the next is.
     #[cfg(not(target_arch = "wasm32"))]
-    fn show_idle(&mut self, now: Duration, idle: Duration) -> (bool, Option<Duration>) {
-        let used = now.saturating_sub(idle);
+    fn show_idle(&mut self, now: Instant, used: Instant) -> (bool, Option<Duration>) {
         let mut next: Option<Duration> = None;
         let mut answered = false;
         for mut idling in std::mem::take(&mut self.idling) {
             let from = *idling.from.get_or_insert(now);
-            let due = from.max(used).saturating_add(idling.after);
-            match due.checked_sub(now).filter(|left| !left.is_zero()) {
+            let left = idling
+                .after
+                .saturating_sub(now.saturating_duration_since(from.max(used)));
+            match Some(left).filter(|left| !left.is_zero()) {
                 Some(left) => {
                     next = Some(next.map_or(left, |next| next.min(left)));
                     self.idling.push(idling);

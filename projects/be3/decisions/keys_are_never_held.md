@@ -22,9 +22,9 @@ children they show, or a keyboard-taking view is open, when the commit carries i
 ask also ends when its child is no longer placed, its app fails, or the editor's app restarts
 (the new run counts its asks from 1 again).
 
-No queue is left. Input for a screen the host asked a running app for but has not announced
-to it yet is dropped , as for an app that is not running
-(`forward_view`, which keeps only `Input::Focus`): the user decided ("do nothing
+No queue is left. Input for a screen the root asked a running app for but has not shown yet is
+dropped, as for an app that is not running (be-sdk-root's `Embedded::input`, which keeps only
+`Input::Focus` and what ends a press): the user decided ("do nothing
 special") that a screen not announced yet gets nothing special, so input made in the frame
 before a view is announced is lost: keys, presses and modifier changes alike (the modifiers it
 held are forgotten, so the next input that gets through sends them, and the screen's pressed
