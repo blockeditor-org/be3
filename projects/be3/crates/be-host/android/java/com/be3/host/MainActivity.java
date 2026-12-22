@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import com.be3.beui.BeuiActivity;
@@ -12,6 +13,9 @@ import java.util.List;
 
 public final class MainActivity extends BeuiActivity {
     private static final int NOTIFY_REQUEST = 0x8E33;
+
+    /** The longest the splash is held for a root that shows nothing. */
+    private static final long SPLASH_LIMIT_MS = 10_000;
 
     /**
      * Set once the root's first frame shows something (`rootShown`), which lets the splash go.
@@ -36,15 +40,18 @@ public final class MainActivity extends BeuiActivity {
 
     /**
      * Keeps the system's splash screen (Android 12 on) up until the root's first frame shows
-     * something: the window draws nothing before then, which the splash stays over.
+     * something, or for SPLASH_LIMIT_MS: the window draws nothing before then, which the splash
+     * stays over. A draw refused is tried again on the next vsync, so whichever activity is
+     * current sees `rootShown` set.
      */
     private void keepSplashUntilRootShown() {
         if (Build.VERSION.SDK_INT < 31 || rootShown) return;
+        long until = SystemClock.uptimeMillis() + SPLASH_LIMIT_MS;
         View content = findViewById(android.R.id.content);
         content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
-                if (!rootShown) return false;
+                if (!rootShown && SystemClock.uptimeMillis() < until) return false;
                 content.getViewTreeObserver().removeOnPreDrawListener(this);
                 return true;
             }
@@ -54,7 +61,6 @@ public final class MainActivity extends BeuiActivity {
     /** The root's first frame shows something; called by be-host on its thread. */
     void rootShown() {
         rootShown = true;
-        runOnUiThread(() -> findViewById(android.R.id.content).invalidate());
     }
 
     @Override

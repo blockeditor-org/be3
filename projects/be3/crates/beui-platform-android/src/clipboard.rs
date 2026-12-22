@@ -136,37 +136,22 @@ impl Held {
 mod android {
     use jni::errors::Error;
     use jni::objects::{JObject, JString, JValue};
-    use jni::vm::JavaVM;
     use jni::{Env, jni_sig, jni_str};
 
     fn with_manager<T>(
         run: impl FnOnce(&mut Env<'_>, &JObject<'_>, &JObject<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let context = ndk_context::android_context();
-        // unsafe(ffi)
-        let vm = unsafe { JavaVM::from_raw(context.vm().cast()) };
-        vm.attach_current_thread_for_scope(|env| {
-            // A frame of its own, so the references made here go with it on
-            // the main thread, which stays attached.
-            let ran = env.with_local_frame(32, |env| {
-                // unsafe(ffi)
-                let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
-                let service = env.new_string("clipboard")?;
-                let manager = env
-                    .call_method(
-                        &activity,
-                        jni_str!("getSystemService"),
-                        jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                        &[JValue::Object(&service)],
-                    )?
-                    .l()?;
-                run(env, &activity, &manager)
-            });
-            // A Java exception left pending would abort the next JNI call.
-            if ran.is_err() && env.exception_check() {
-                env.exception_clear();
-            }
-            ran
+        crate::on_activity(|env, activity| {
+            let service = env.new_string("clipboard")?;
+            let manager = env
+                .call_method(
+                    activity,
+                    jni_str!("getSystemService"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                    &[JValue::Object(&service)],
+                )?
+                .l()?;
+            run(env, activity, &manager)
         })
     }
 
