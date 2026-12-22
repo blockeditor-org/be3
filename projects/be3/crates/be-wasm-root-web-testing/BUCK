@@ -52,18 +52,34 @@ program(
         "//projects/be3/crates/be-wasm-capabilities-testing:app",
         "//projects/be3/crates/be-wasm-guest-echo:app",
     ],
+    manifests = [],
+    modules = [],
     wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
 )
 
 # The pure guests be-wasm-host's tests run natively (src/tests/pure_wasi.wat) lie beside the
 # bundle.
+# The page's checks are split in page tests (`run` in src/lib.rs), so each
+# stays well inside page-test.mjs's timeout on a loaded worker: what
+# be-wasm-sandbox-host's tests too hold every sandbox to, of the one the root,
+# an app and an app's child hold, and everything else (`rest`).
+PAGE = {
+    "bundle": ":web",
+    "fetched.txt": "web/fetched.txt",
+    "index.html": "web/index.html",
+    "pure-wasi.wasm": "//projects/be3/crates/be-wasm-host:pure_wasi.wasm",
+    "reads-a-file.wasm": "//projects/be3/crates/be-wasm-host:reads_a_file.wasm",
+}
+
+[
+    page_test(
+        name = "web-test-sandbox-" + holder,
+        files = PAGE | {"group.txt": "web/{}.txt".format(holder)},
+    )
+    for holder in ["root", "app", "child"]
+]
+
 page_test(
     name = "web-test",
-    files = {
-        "bundle": ":web",
-        "fetched.txt": "web/fetched.txt",
-        "index.html": "web/index.html",
-        "pure-wasi.wasm": "//projects/be3/crates/be-wasm-host:pure_wasi.wasm",
-        "reads-a-file.wasm": "//projects/be3/crates/be-wasm-host:reads_a_file.wasm",
-    },
+    files = PAGE | {"group.txt": "web/rest.txt"},
 )
