@@ -105,8 +105,6 @@ impl Harness {
     }
 }
 
-/// An agent of the owner's, bound to `bound_to` when it names a block (which grants it Edit
-/// there), and the settings `be` signs in with as it.
 /// A new block of `block_type` of the owner's, and how an agent given Edit on it signs in.
 async fn shared_with_an_agent(
     harness: &Harness,
@@ -132,6 +130,8 @@ async fn shared_with_an_agent(
     (block, settings)
 }
 
+/// An agent of the owner's, bound to `bound_to` when it names a block (which grants it Edit
+/// there), and the settings `be` signs in with as it.
 async fn agent(
     harness: &Harness,
     owner: &Tracker<MemoryStore>,

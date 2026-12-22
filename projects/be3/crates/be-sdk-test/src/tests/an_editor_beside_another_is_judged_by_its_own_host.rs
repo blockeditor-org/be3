@@ -9,7 +9,7 @@ use be_type_text::{TextBlock, TextContent};
 #[test]
 fn an_editor_beside_another_is_judged_by_its_own_host() {
     let store = crate::ContentStore::new(Uuid::nil());
-    let editors = [(1, true), (2, false)].map(|(block, editable)| {
+    let editors = [(1, false), (2, true)].map(|(block, editable)| {
         let block = Uuid::from_u128(block);
         let host = EditorHost::default();
         host.set_block_type(TextContent::CONTENT_TYPE);
@@ -32,5 +32,5 @@ fn an_editor_beside_another_is_judged_by_its_own_host() {
         );
         TextBlock::text(&store.content::<TextContent>(Some(block)))
     });
-    assert_eq!(texts, ["all mine", "mine"]);
+    assert_eq!(texts, ["mine", "all mine"]);
 }

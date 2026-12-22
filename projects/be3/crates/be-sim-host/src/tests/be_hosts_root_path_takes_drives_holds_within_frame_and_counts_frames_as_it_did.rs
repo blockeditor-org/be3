@@ -66,6 +66,6 @@ fn be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_di
     assert_ne!(
         frames(seeded(1), false).0,
         canonical,
-        "across frames, a seed's holds change the count, so the counts above show them"
+        "seed 1 no longer moves a frame here, so pick another seed, or type more keys: this is not a product failure"
     );
 }
