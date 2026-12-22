@@ -1,4 +1,5 @@
 use be_sdk::{PointerButton, TimedInput};
+use beui::canvas::Interactive;
 use beui::styled::*;
 
 use super::*;

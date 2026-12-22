@@ -1,5 +1,6 @@
 use super::*;
 use crate::reactive::view;
+use beui::canvas::Drawing;
 use std::rc::Rc;
 
 fn gradient() -> crate::Image {

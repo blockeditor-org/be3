@@ -164,7 +164,7 @@ fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
         };
     }
     view! {
-        <beui::styled::Overlay
+        <beui::canvas::Overlay
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::Fill
             policy=LayerPolicy::BlocksAll
@@ -178,7 +178,7 @@ fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
             <Frame fill=ColorRole::Surface>
                 <PickerSurface picker />
             </Frame>
-        </beui::styled::Overlay>
+        </beui::canvas::Overlay>
     }
 }
 
@@ -927,7 +927,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
         };
     }
     view! {
-        <beui::styled::Overlay
+        <beui::canvas::Overlay
             anchor={OverlayAnchor::Point(Pos2::ZERO)}
             placement=Placement::At
             policy=LayerPolicy::BlocksAll
@@ -954,6 +954,6 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                     <DialogMessage text={text} failed />
                 </DialogBody>
             </Frame>
-        </beui::styled::Overlay>
+        </beui::canvas::Overlay>
     }
 }

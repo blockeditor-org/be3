@@ -98,7 +98,7 @@ editor reports as `drawing` while canvas touch is off pans nothing
 (projects/be3/guides/canvas.md, device input).
 
 A beui view with no host to hand it a camera (a standalone canvas, the demo's
-stage) composes `beui::unstyled::PanZoom`, which reads the same gestures and
+stage) composes `beui::canvas::PanZoom`, which reads the same gestures and
 reports a camera its caller owns ([beui/components.md](beui/components.md), pan
 and zoom). An editor on a host never keeps a `PanZoom` of its own.
 

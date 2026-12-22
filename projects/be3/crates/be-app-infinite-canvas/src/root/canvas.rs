@@ -1,5 +1,6 @@
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::FingerClaim;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
 use std::rc::Rc;
 
 use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasShape};

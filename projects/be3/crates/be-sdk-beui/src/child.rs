@@ -1,5 +1,6 @@
 use be_lib_stable_hash::HashMap;
 use beui::NodeId;
+use beui::canvas::Drawing;
 use beui::icons::Glyph;
 use beui::native::{Embed, EmbedSlot};
 use beui::reactive::*;

@@ -1,3 +1,4 @@
+use beui::canvas::Interactive;
 use std::cell::RefCell;
 
 use beui::styled::*;

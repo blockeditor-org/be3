@@ -4,7 +4,7 @@ use crate::known_window::KnownWindow;
 use beui::reactive::*;
 use beui::styled::theme::SCROLL_FADE;
 use beui::styled::*;
-use beui::{Align, Align2, Direction, NodeId, Sides, Vec2, primitives};
+use beui::{Align, Align2, Direction, NodeId, Sides, Vec2};
 
 use crate::naming::{program_name, window_name};
 
@@ -113,14 +113,8 @@ pub fn WindowBody(
         let drawn = status.with(|status| status.as_ref().map_or(Vec2::ZERO, |status| status.drawn));
         undrawn_from(drawn, shown)
     });
-    let right = create_memo(move || Sides {
-        left: undrawn.get().x,
-        ..Sides::ZERO
-    });
-    let below = create_memo(move || Sides {
-        top: undrawn.get().y,
-        ..Sides::ZERO
-    });
+    let right = create_memo(move || Padding::ZERO.left(Space::Custom(undrawn.get().x)));
+    let below = create_memo(move || Padding::ZERO.top(Space::Custom(undrawn.get().y)));
     let cramped = create_memo(move || {
         let shown = shown.get();
         status.with(|status| {
@@ -152,12 +146,12 @@ pub fn WindowBody(
     });
     let built = view! {
         <Layers>
-            <primitives::Frame padding={right}>
+            <Frame padding={right}>
                 <Frame fill=ColorRole::Background />
-            </primitives::Frame>
-            <primitives::Frame padding={below}>
+            </Frame>
+            <Frame padding={below}>
                 <Frame fill=ColorRole::Background />
-            </primitives::Frame>
+            </Frame>
             <Frame fade_edges={fade}>{children}</Frame>
             <Show value={cramped}>
                 <Frame align=Align2::CENTER>

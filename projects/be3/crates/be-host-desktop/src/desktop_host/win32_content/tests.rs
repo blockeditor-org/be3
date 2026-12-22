@@ -1,3 +1,4 @@
+use beui::canvas::Interactive;
 use std::time::Duration;
 
 use be_lib_window_system::window::WindowSize;

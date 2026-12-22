@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Drawing;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 

@@ -1,4 +1,5 @@
 use be_sdk_beui::beui::TextAlign;
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;

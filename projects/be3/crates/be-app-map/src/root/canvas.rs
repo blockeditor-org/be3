@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use std::rc::Rc;
 
 use be_sdk_beui::beui::reactive::*;

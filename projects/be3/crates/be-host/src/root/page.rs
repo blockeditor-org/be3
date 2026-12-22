@@ -8,6 +8,7 @@
 //! list stays hidden while its app holds its surface (`Root::holds_app_surface`). The root loads
 //! asynchronously (`load`), and its frames answer once its children did (`frame`).
 
+use beui::canvas::Drawing;
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
@@ -21,7 +22,6 @@ use be_lib_layers::{Layer, LayerList, Surface};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
 use beui::reactive::*;
-use beui::styled::*;
 use wasm_bindgen::JsCast;
 
 use super::SHOWN;

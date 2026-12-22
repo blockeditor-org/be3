@@ -4,6 +4,7 @@ use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
 use beui::Pos2;
 use beui::TextAlign;
+use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,

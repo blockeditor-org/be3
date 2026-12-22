@@ -1,4 +1,5 @@
 use be_lib_window_system::clip::Clip;
+use beui::canvas::{Drawing, Interactive};
 use std::ops::Range;
 
 use beui::clipboard::ClipFormat as _;

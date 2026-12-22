@@ -151,7 +151,7 @@ impl Review {
             .to_owned()
     }
 
-    fn camera(&self) -> beui::styled::PanZoomView {
+    fn camera(&self) -> beui::canvas::PanZoomView {
         let document = self.test.document();
         document
             .api::<beui::styled::PanZoomApi>(

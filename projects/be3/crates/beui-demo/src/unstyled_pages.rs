@@ -5,6 +5,7 @@ use beui::Justify;
 use beui::Rect;
 use beui::ScrollPosition;
 use beui::accesskit::Role;
+use beui::canvas::Interactive;
 use beui::drag;
 use beui::primitives::{self, Backdrop};
 use beui::text::Phrase;
