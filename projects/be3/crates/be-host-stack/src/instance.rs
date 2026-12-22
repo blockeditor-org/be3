@@ -702,7 +702,8 @@ impl Stack {
         let noticed = self.0.notices_seen.replace(Some(generation)) != Some(generation)
             && self.0.notices.count(notices_now());
         let held = self.hold();
-        let asked = self.ask_editors();
+        // Entered, as one that opens an editor takes the grant it is served over (`Served`).
+        let asked = executor.enter(|| self.ask_editors());
         let pressed = self.open_pressed();
         let served = self.step_editors(executor);
         let headless = self.0.headless.count(HeadlessEditors {

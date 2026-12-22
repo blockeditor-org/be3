@@ -20,6 +20,7 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::guest::Executor;
 use be_sdk_api::ops::guest::LocalFuture;
+use be_sdk_api::ops::guest::Oneshot;
 use be_sdk_api::ops::guest::Sender;
 use be_sdk_api::ops::guest::oneshot;
 use be_sdk_api::ops::guest::spawn;
@@ -222,8 +223,9 @@ struct Exports(Shared);
 pub(crate) struct OpenEditor {
     wire: Shared,
     instance: EditorInstanceId,
-    /// Holds the editor's grant.
+    /// Holds the editor's grant, and says once it let go of it.
     holding: Task,
+    let_go: RefCell<Option<Oneshot<()>>>,
 }
 
 impl paintings::Guest for Exports {
@@ -239,10 +241,16 @@ impl Guest for Exports {
 
     fn new_editor(&self, _: OpId, instance: EditorInstanceId, grant: String) -> OpenEditor {
         self.0.push(Delivery::New(instance));
+        let (holds, let_go) = oneshot::<()>();
+        let wire = self.0.clone();
         OpenEditor {
             wire: self.0.clone(),
             instance,
-            holding: crate::asked::spawn(self.0.clone().hold(instance, grant)),
+            holding: crate::asked::spawn(async move {
+                let _held = holds;
+                wire.hold(instance, grant).await;
+            }),
+            let_go: RefCell::new(Some(let_go)),
         }
     }
 
@@ -449,9 +457,11 @@ impl GuestEditor for OpenEditor {
         let (sender, closed) = oneshot();
         self.wire.push(Delivery::Close(self.instance, sender));
         let (instance, holding) = (self.instance, self.holding.clone());
+        let let_go = self.let_go.take().expect("an editor closes once");
         Box::pin(async move {
             closed.await;
             holding.cancel();
+            let_go.await;
             crate::asked::closed(instance);
         })
     }
