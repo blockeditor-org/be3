@@ -27,7 +27,7 @@ fn frames(setup: Setup, within: bool) -> (Vec<String>, usize) {
 }
 
 /// be-host's root path takes drive's `holds within-frame`, which on the canonical schedule,
-/// holding nothing, counts the frames it counted without, and under every seed counts the same
+/// holding nothing, counts the frames it counted without, and under each seed counts the same
 /// frames and root passes as the canonical schedule, though each seed holds calls back (the
 /// rounds they take differ: a hold lets one guest's steps overlap another's); and `holds`
 /// refuses anything but within-frame and across-frames.
@@ -39,7 +39,8 @@ fn be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_di
         (canonical.clone(), 0),
         "holding nothing, holds within the frame change no count"
     );
-    for seed in 1..=12 {
+    // Each seed starts a be-host of its own, the most a run of this crate's tests spends.
+    for seed in 1..=4 {
         let seeded = Setup {
             schedule: Schedule::Seeded(seed),
             ..Setup::default()

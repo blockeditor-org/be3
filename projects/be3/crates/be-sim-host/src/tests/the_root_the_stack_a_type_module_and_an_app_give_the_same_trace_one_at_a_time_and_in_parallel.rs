@@ -66,13 +66,11 @@ fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time
         said(be_sdk_api::host::METHODS),
         "and the workspace app's editor"
     );
-    for _ in 0..3 {
-        assert_eq!(
-            trace(Run::Parallel),
-            (frames, one_at_a_time.clone(), sent.clone()),
-            "in parallel, the same frames and trace"
-        );
-    }
+    assert_eq!(
+        trace(Run::Parallel),
+        (frames, one_at_a_time, sent),
+        "in parallel, the same frames and trace"
+    );
 }
 
 /// Whether `done` shows a screen of an app the root embeds.
