@@ -134,6 +134,10 @@ struct State {
     within_frame: bool,
     /// How many frames its spawners began (`Pacer::frame_rounds`), which seeds name each by.
     frames: u64,
+    /// What the guests draw their randomness from (`Rounds::drawing_from`).
+    seed: u64,
+    /// How many guests of each name asked for theirs (`Pacer::seed`).
+    seeded: std::collections::BTreeMap<String, u64>,
 }
 
 struct Guest {
@@ -183,10 +187,19 @@ impl Rounds {
                 made: Vec::new(),
                 within_frame: false,
                 frames: 0,
+                seed: 0,
+                seeded: std::collections::BTreeMap::new(),
             }),
             changed: Condvar::new(),
             polled: Mutex::new(None),
         }))
+    }
+
+    /// Has the guests draw their randomness from `seed`, each its own: from 0 unless said. The
+    /// schedule's seed is another, so a run's holds change no id a guest makes.
+    pub fn drawing_from(self, seed: u64) -> Self {
+        self.0.lock().seed = seed;
+        self
     }
 
     /// Has each round first poll `polled` until nothing in it is ready (a server in process, its
@@ -469,6 +482,18 @@ impl Inner {
 }
 
 impl Pacer for Rounds {
+    fn seed(&self, name: &str) -> [u8; 32] {
+        let mut state = self.0.lock();
+        let nth = state.seeded.entry(name.to_owned()).or_default();
+        *nth += 1;
+        let nth = *nth;
+        let mut seed = [0; 32];
+        for (at, bytes) in seed.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+            *bytes = hash(state.seed, name, &format!("random {at}"), nth).to_le_bytes();
+        }
+        seed
+    }
+
     fn sent(&self, guest: &str, sent: &[(Option<be_wasm_ops::MethodId>, usize)]) {
         let mut held = self.0.lock();
         for (method, bytes) in sent {

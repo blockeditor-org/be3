@@ -30,6 +30,7 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             name: "host stack guest".to_owned(),
             memory_limit: 1 << 30,
             display: None,
+            clock: be_wasm_host::Clock::default(),
             grants: Grants {
                 files: Some(directory),
                 ..Grants::default()

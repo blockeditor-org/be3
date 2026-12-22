@@ -502,6 +502,7 @@ impl Running {
             memory_limit: MEMORY_BYTES,
             display: None,
             grants: Default::default(),
+            clock: be_wasm_host::Clock::default(),
         };
         let instance = sandbox::spawn(
             // A remap draws on no randomness that should differ between runs.

@@ -1,6 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use be_lib_layers::{LayerId, LayerList, Surface};
+use be_wasm_guest_host::thread::paced;
 use be_wasm_host::{Host, Stored, library_file_name, sandbox::Staged};
 use be_wasm_root_testing::{
     CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
@@ -81,7 +82,7 @@ fn rounds() -> Arc<be_sim::Rounds> {
 
 /// The test root under `sim` (`rounds`).
 fn root() -> Root {
-    root_unpaced().paced(rounds())
+    paced(rounds(), root_unpaced)
 }
 
 /// The test root, started on this thread, it and its children drawing on a stand-in for the host's

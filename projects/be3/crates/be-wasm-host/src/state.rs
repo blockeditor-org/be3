@@ -151,7 +151,8 @@ pub struct State {
     pub(crate) interrupt: Arc<Interrupt>,
     pub(crate) wake: Arc<Wake>,
     pub(crate) wasi: Arc<crate::wasi::Wasi>,
-    /// Whether its gpu delivers every completion at the app's next poll (`App::pace`).
+    /// Whether its gpu delivers every completion at the app's next poll, in a test's rounds
+    /// (`be_wasm_guest_host::thread::paced`).
     pub(crate) paced: bool,
     pub(crate) gpu_time: Duration,
     pub(crate) submit_time: Duration,

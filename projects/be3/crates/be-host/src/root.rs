@@ -206,10 +206,12 @@ pub(crate) fn another_root_pass(
 /// host; `crate::testing`): the root's instances step in `pacer`'s rounds, which each host frame
 /// runs until none is left before each pass of the root, in place of waiting on their threads
 /// (`Root::finish_app_steps`); whether the root is passed again depends on what serving sent it
-/// alone, never on wall time; the time zone is UTC; and the network it grants is `net`, streams
-/// in memory to a test's server, which `advance` moves to each frame's time.
+/// alone, never on wall time; the time zone is UTC; the clock it reads is `clock`, held and its
+/// wall clock pinned before it starts, then as each frame says; and the network it grants is `net`,
+/// streams in memory to a test's server, which `advance` moves to each frame's time.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct Sim {
+    pub(crate) clock: be_wasm_host::Clock,
     pub(crate) net: be_lib_net::Native,
     pub(crate) pacer: std::sync::Arc<dyn be_wasm_guest_host::thread::Pacer>,
     pub(crate) advance: Box<dyn FnMut(Duration)>,

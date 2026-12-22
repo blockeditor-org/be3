@@ -161,6 +161,15 @@ impl Clock {
         timers.wall = wall.map(|wall| (timers.now(), wall));
     }
 
+    /// Has it stand rather than follow the system's clocks, where its host neither holds it nor
+    /// pins its wall clock: at the start of the monotonic clock, and of the epoch. An app loaded
+    /// in a test's rounds stands its clock before it runs (`Wasi::app`), so none reads real time.
+    pub(crate) fn stand(&self) {
+        let mut timers = self.lock();
+        timers.held.get_or_insert(0);
+        timers.wall.get_or_insert((0, Duration::ZERO));
+    }
+
     /// Where the wall clock stands, in nanoseconds since the epoch, while its host pins it
     /// (`pin_wall`).
     pub(crate) fn wall(&self) -> Option<u64> {

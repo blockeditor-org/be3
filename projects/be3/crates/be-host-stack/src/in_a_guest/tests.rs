@@ -106,30 +106,35 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             _ => Err(format!("{name} is not staged")),
         }),
     );
+    let clock = be_wasm_host::Clock::default();
     let instance = sandbox::spawn(
         Source::App(staged),
         Config {
             name: "host stack guest".to_owned(),
             memory_limit: 1 << 30,
             display: None,
+            clock: clock.clone(),
             grants: Grants {
                 files: Some(directory),
-                timers: Some(be_wasm_host::Clock::default()),
+                timers: true,
                 interfaces: vec![(
                     "sandbox".to_owned(),
-                    be_wasm_sandbox_host::granted_interface(be_wasm_sandbox_host::Spawnable {
-                        type_modules: Arc::new(
-                            [(
-                                "be3.counter".to_owned(),
-                                Staged::new(
-                                    "counter_types.wasm".to_owned(),
-                                    Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
-                                ),
-                            )]
-                            .into(),
-                        ),
-                        ..Default::default()
-                    }),
+                    be_wasm_sandbox_host::granted_interface(
+                        be_wasm_sandbox_host::Spawnable {
+                            type_modules: Arc::new(
+                                [(
+                                    "be3.counter".to_owned(),
+                                    Staged::new(
+                                        "counter_types.wasm".to_owned(),
+                                        Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
+                                    ),
+                                )]
+                                .into(),
+                            ),
+                            ..Default::default()
+                        },
+                        clock,
+                    ),
                 )],
                 ..Grants::default()
             },

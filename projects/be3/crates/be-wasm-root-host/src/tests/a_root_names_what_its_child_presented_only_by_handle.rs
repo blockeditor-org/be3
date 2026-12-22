@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn a_root_names_what_its_child_presented_only_by_handle() {
     let rounds = rounds();
-    let mut root = root_unpaced().paced(Arc::clone(&rounds) as _);
+    let mut root = paced(Arc::clone(&rounds) as _, root_unpaced);
     step(&mut root, 1);
     press_key(&mut root, PAINTS, Modifiers::NONE);
     let done = step(&mut root, 2);

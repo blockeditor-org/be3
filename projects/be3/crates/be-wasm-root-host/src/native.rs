@@ -32,7 +32,7 @@ pub struct Root {
     own: BTreeMap<u32, PresentedTexture>,
     /// How long the last frame waited on what the root waits on (`frame`).
     waited: Duration,
-    /// The rounds the instances it spawns step in, under `sim` (`paced`); none natively. The
+    /// The rounds the instances it spawns step in, under `sim` (`start`); none natively. The
     /// root steps, and so spawns, only in `prepare` and `frame`, which run paced by it: every
     /// other call only leaves the root something to take in with its next frame.
     pacer: Option<Arc<dyn be_wasm_guest_host::thread::Pacer>>,
@@ -110,9 +110,16 @@ impl Root {
     /// With no display, as under a host that draws nothing (`BEUI_RENDERER=none`), the apps it
     /// spawns are told they have no device, as the root is, and draw nothing: what they and the
     /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`). `clock` is
-    /// the one `app` was loaded on (`Host::with_clock`), which the instances it grants timers
+    /// the one `app` was loaded on (`Host::with_clock`), which the instances it spawns
     /// share: its own sleeps and monotonic clock follow the host's frame clock as theirs do
     /// (`hold_clock`, `pin_wall_clock`).
+    ///
+    /// Loaded and started under a pacer (`be_wasm_guest_host::thread::paced`), it runs under
+    /// `sim` (projects/be3/guides/test_host.md, The root under rounds): the instances it spawns
+    /// step in the pacer's rounds, which its frames run between its own steps rather than waiting
+    /// on wall time; a frame's deadline passes once nothing is left to run, whenever that is on
+    /// the wall clock; and a frame nothing can answer fails, naming what the root waits on, as
+    /// does one that runs past `SIM_ROUNDS`. Only tests ask for it.
     pub fn start(
         mut app: App,
         apps: Loader,
@@ -135,7 +142,7 @@ impl Root {
             bell,
             own: BTreeMap::new(),
             waited: Duration::ZERO,
-            pacer: None,
+            pacer: be_wasm_guest_host::thread::pacer(),
         })
     }
 
@@ -200,14 +207,14 @@ impl Root {
         }
     }
 
-    /// Holds the clock the root and the instances it granted timers sleep on at `at`, the host's
+    /// Holds the clock the root and the instances it spawns read and sleep on at `at`, the host's
     /// frame clock while it is stopped, or lets it follow the monotonic clock
     /// (`Server::hold_clock`).
     pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
         self.core.sandbox.hold_clock(at);
     }
 
-    /// Has the wall clock of the root and the instances it granted timers follow `wall`, the
+    /// Has the wall clock of the root and the instances it spawns follow `wall`, the
     /// host's while a test pins it (`Server::pin_wall_clock`).
     pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
         self.core.sandbox.pin_wall_clock(wall);
@@ -234,19 +241,6 @@ impl Root {
     /// directory, the network and the sandbox for its type modules): nothing unless set.
     pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
         self.core.sandbox.set_capabilities(capabilities);
-        self
-    }
-
-    /// Runs the root under `sim` (projects/be3/guides/test_host.md, The root under rounds): the
-    /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
-    /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
-    /// whenever that is on the wall clock; and a frame nothing can answer fails, naming what the
-    /// root waits on, as does one that runs past `SIM_ROUNDS`. The root's own gpu is paced as its
-    /// instances' are (`be_wasm_host::App::pace`). Only tests ask for it.
-    pub fn paced(mut self, pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>) -> Self {
-        // The root was loaded before it was paced, outside the pacer's threads.
-        self.core.guest.pace();
-        self.pacer = Some(pacer);
         self
     }
 
@@ -817,7 +811,7 @@ impl Root {
         }
     }
 
-    /// A frame under `sim` (`paced`): the root steps until it waits on its instances, which then
+    /// A frame under `sim` (`start`): the root steps until it waits on its instances, which then
     /// step a round, and so on. A compile the root asked for runs on a thread of its own, outside
     /// the rounds, so the frame waits for it before each time the root steps: the root takes in
     /// its answer at the first step after it asked, however fast it compiled. Once a round runs nothing and none is left to run, the frame's

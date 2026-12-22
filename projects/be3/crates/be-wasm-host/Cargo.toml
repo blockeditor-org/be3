@@ -31,6 +31,7 @@ libc.workspace = true
 workspace = true
 
 [dev-dependencies]
+be-sim = { path = "../be-sim" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-guest-webgpu = { path = "../be-wasm-guest-webgpu" }
 be-sdk-api = { path = "../be-sdk-api" }

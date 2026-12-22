@@ -6,7 +6,8 @@
 //! thread for a step of its own (`HostSteps`), so a socket's message wakes the instance at once.
 //!
 //! Files and randomness are WASI's: a granted directory is preopened as `/data`
-//! (`Wasi::app_with_files`), and a staged app's `random_get` already reads the OS.
+//! (`Host::with_files`), and a staged app's `random_get` reads the OS (a test's rounds' seed
+//! under them, `Pacer::seed`).
 
 use std::{
     path::PathBuf,
@@ -29,8 +30,8 @@ use be_wasm_guest_host::{
 pub struct Grants {
     /// The network, as the host reaches it (`Net`).
     pub net: Option<Arc<dyn Net>>,
-    /// Sleeping on its host's frame clock, which its WASI monotonic clock reads too.
-    pub timers: Option<Clock>,
+    /// Sleeping on its host's frame clock (`sandbox::Config::clock`).
+    pub timers: bool,
     /// The device's sound output (`Audio`).
     pub audio: Option<Arc<dyn Audio>>,
     /// A directory preopened to it as `/data`, which must exist.
@@ -91,7 +92,7 @@ impl Grants {
     /// Whether it grants nothing.
     pub fn is_empty(&self) -> bool {
         self.net.is_none()
-            && self.timers.is_none()
+            && !self.timers
             && self.audio.is_none()
             && self.files.is_none()
             && self.interfaces.is_empty()
@@ -130,7 +131,13 @@ pub(crate) struct Interfaces {
 }
 
 impl<R> Capable<R> {
-    pub(crate) fn new(guest: R, grants: Grants, granted: Granted, regrants: Regrants) -> Self {
+    pub(crate) fn new(
+        guest: R,
+        grants: Grants,
+        clock: Clock,
+        granted: Granted,
+        regrants: Regrants,
+    ) -> Self {
         // Any grant at all answers every capability call here, refusing those not granted, so
         // none reaches a spawner that may not speak them.
         let serving = (!grants.is_empty()).then(|| {
@@ -138,7 +145,7 @@ impl<R> Capable<R> {
                 net: grants.net,
                 timers: grants
                     .timers
-                    .map(|clock| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
+                    .then(|| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
                 audio: grants.audio,
                 interfaces: grants.interfaces,
             })
