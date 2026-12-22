@@ -1235,8 +1235,7 @@ impl Child {
             return Vec::new();
         };
         let view = menu_view(&owner);
-        app.view_state(ViewRef { instance, view })
-            .map_or_else(Vec::new, |state| be_wasm_ops::encode(&state.of_menu()))
+        app.view_menu(ViewRef { instance, view })
     }
 
     /// Whether its placer hears it is active, as be-host's status says: it takes the input
