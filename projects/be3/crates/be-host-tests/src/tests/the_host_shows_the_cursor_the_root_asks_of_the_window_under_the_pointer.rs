@@ -1,9 +1,9 @@
-use be_sdk_root_testing::SECOND_CURSOR;
+use be_wasm_root_testing::SECOND_CURSOR;
 
 use super::*;
 
-/// The root built on be-sdk-root that embeds the triangle (projects/be3/crates/be-sdk-root-testing), staged as
-/// an app.
+/// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
+/// as an app.
 const ROOT: &str = "be3.root-testing";
 
 /// The root asks what each of its windows shows (be3:root's `frame-done.windows`): over its

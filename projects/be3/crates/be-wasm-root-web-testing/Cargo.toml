@@ -10,9 +10,6 @@ crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 be-lib-layers = { path = "../be-lib-layers" }
-be-lib-ui-types = { path = "../be-lib-ui-types" }
-be-sdk-api = { path = "../be-sdk-api" }
-beui-fonts = { path = "../beui-fonts" }
 be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
@@ -26,22 +23,7 @@ be-wasm-threads = { path = "../be-wasm-threads" }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = [
-    "CanvasRenderingContext2d",
-    "Document",
-    "Element",
-    "HtmlCanvasElement",
-    "HtmlElement",
-    "Node",
-    "ImageBitmap",
-    "ImageBitmapRenderingContext",
-    "ImageData",
-    "Location",
-    "OffscreenCanvas",
-    "OffscreenCanvasRenderingContext2d",
-    "Response",
-    "Window",
-] }
+web-sys = { workspace = true, features = ["Response", "Window"] }
 
 [lints]
 workspace = true

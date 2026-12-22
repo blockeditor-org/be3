@@ -13,7 +13,6 @@ be-host-base = { path = "../be-host-base" }
 # in tests (be_host::testing).
 be-host = { path = "../be-host" }
 be-host-server = { path = "../be-host-server" }
-be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sim = { path = "../be-sim" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-host = { path = "../be-wasm-host" }
@@ -31,8 +30,7 @@ beui = { path = "../beui" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-host-staged = { path = "../be-host-staged" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
-be-sdk-root = { path = "../be-sdk-root" }
-be-sdk-root-testing = { path = "../be-sdk-root-testing" }
+be-lib-layers = { path = "../be-lib-layers" }
 
 [lints]
 workspace = true

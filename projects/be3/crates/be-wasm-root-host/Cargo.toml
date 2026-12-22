@@ -42,22 +42,13 @@ web-sys = { workspace = true, features = [
 [dev-dependencies]
 be-sim = { path = "../be-sim" }
 be-host-base = { path = "../be-host-base" }
-be-sdk-api = { path = "../be-sdk-api" }
-be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
-be-block = { path = "../be-block" }
-be-block-content = { path = "../be-block-content" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
-be-sdk-root = { path = "../be-sdk-root" }
-be-sdk-root-testing = { path = "../be-sdk-root-testing" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-guest-paced-gpu = { path = "../be-wasm-guest-paced-gpu" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
-beui-fonts = { path = "../beui-fonts" }
-beui-paint-format = { path = "../beui-paint-format" }
-beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 pollster.workspace = true
 wat.workspace = true
 wgpu = { workspace = true, features = ["noop", "vulkan"] }

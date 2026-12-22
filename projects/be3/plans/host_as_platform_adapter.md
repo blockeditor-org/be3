@@ -342,41 +342,6 @@ Each step lands on its own.
     be-host-settings, be-host-staged, be-host-stack, be-host-stack-instance, be-sdk-root,
     be-root.
 
-34. **One fixture root.** be-sdk-root-testing, the root built on be-sdk-root for tests, goes.
-    It keeps copies of areas be-root has (toasts, a dialog over a scrim, the lock screen, the
-    statistics panel, spawning the stack and adding an account) and changed together with be-root
-    in most commits that changed it, so every change to `be3:root` is made in three roots. After
-    this step there are two: be-root, tested as the product, and be-wasm-root-testing, the
-    minimal root that has never heard of be3, for the host's contract with any root (step 38's
-    goal). Its users, each check moved or dropped:
-    - **be-wasm-root-host's tests** that load it (`EMBEDDING_ROOT_WASM`, about 15): a check of
-      the contract (frames and deadlines, layer lists, input in the window's points, fonts,
-      pastes only while an editor has the keyboard, ops the host withholds, drawing on the host's
-      device, pacing on lavapipe) moves to be-wasm-root-testing, which grows only what the check
-      needs; a check of a UI area (toasts, dialogs, the statistics panel, spawning the stack)
-      becomes a be-root host test, or is dropped where one already covers it.
-    - **The host tests that stage it** (`a_test_root_*`, `a_press_in_a_root_window_*`,
-      `a_root_draws_an_offscreen_window_*`, `a_root_opens_a_window_of_its_own_*`,
-      `a_root_that_describes_a_tree_that_is_not_one_*`,
-      `the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer`): the same split.
-      Keep the checks only `shot()` makes (pixels the host composited from the root's own surface
-      and an app's screen), on whichever root they move to. The assertion that be-host keeps no
-      accounts of its own joins a be-root test.
-    - **be-sim-host's tests** that run it (`ROOT = "be3.root-testing"`): run be-root, or
-      `SimHost`'s bare root where a test checks only the trace.
-    - **The web page's `linked` group** (be-wasm-root-web-testing's `run`): its checks of the root
-      drawing on the page and pastes into an app and into the root's dialog move to be-root's
-      `*-web-host-test`s or to the minimal root on the page. The rest of be-wasm-root-web-testing,
-      the web sandbox and capabilities suite, stays.
-    From now on a `be3:root` feature lands in be-root with its test, never in a fixture first;
-    step 23's remaining parts land that way.
-    Done when: be-sdk-root-testing is deleted, with its staging in be-host-tests', be-sim-host's
-    and be-wasm-root-web-testing's BUCK; `HostTest::root` and the web page's `?root=` go if no
-    test still names another root; and projects/be3/guides/testing_a_gui.md,
-    projects/be3/guides/test_host.md and projects/be3/guides/apps/runtime.md say so. Touches
-    be-sdk-root-testing, be-wasm-root-testing, be-wasm-root-host, be-wasm-root-web-testing,
-    be-host-tests, be-sim-host, be-root.
-
 35. **`be BLOCK host` on the root's path.** be-host-runtime is a second app runtime, native and
     outside any root, kept only for `be BLOCK host`, which runs an app's host component headless
     (projects/be3/guides/apps/runtime.md, Headless); only gem-hunt and the counter example have

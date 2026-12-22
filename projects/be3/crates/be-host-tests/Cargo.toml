@@ -33,7 +33,7 @@ beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 
 [dev-dependencies]
 # The root its root test runs, for where it places the triangle's screen.
-be-sdk-root-testing = { path = "../be-sdk-root-testing" }
+be-wasm-root-testing = { path = "../be-wasm-root-testing" }
 
 [lints]
 workspace = true

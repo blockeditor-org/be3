@@ -2046,7 +2046,6 @@ dependencies = [
  "be-host-server",
  "be-lib-net",
  "be-sdk-api",
- "be-sdk-root-testing",
  "be-sdk-type-api",
  "be-sim-host",
  "be-tool-drive",
@@ -2054,6 +2053,7 @@ dependencies = [
  "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-root-api",
+ "be-wasm-root-testing",
  "be-wasm-sandbox-api",
  "be-wasm-stack-api",
  "beui",
@@ -2684,27 +2684,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-sdk-root-testing"
-version = "0.1.0"
-dependencies = [
- "be-lib-geometry",
- "be-lib-layers",
- "be-lib-ui-types",
- "be-lib-window-system",
- "be-sdk-api",
- "be-sdk-beui-root",
- "be-sdk-root",
- "be-wasm-gpu-guest",
- "be-wasm-guest-abi",
- "be-wasm-host-types",
- "be-wasm-ops",
- "be-wasm-password",
- "be-wasm-root-api",
- "be-wasm-stack-api",
- "beui",
-]
-
-[[package]]
 name = "be-sdk-shell"
 version = "0.1.0"
 dependencies = [
@@ -2989,10 +2968,8 @@ dependencies = [
  "be-host-base",
  "be-host-server",
  "be-host-staged",
+ "be-lib-layers",
  "be-lib-net",
- "be-lib-ui-types",
- "be-sdk-root",
- "be-sdk-root-testing",
  "be-sdk-type-api",
  "be-sim",
  "be-wasm-capabilities-api",
@@ -3914,17 +3891,11 @@ dependencies = [
 name = "be-wasm-root-host"
 version = "0.1.0"
 dependencies = [
- "be-block",
- "be-block-content",
  "be-host-base",
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
- "be-sdk-api",
- "be-sdk-root",
- "be-sdk-root-testing",
  "be-sim",
- "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-guest-echo",
  "be-wasm-guest-host",
@@ -3939,9 +3910,6 @@ dependencies = [
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
  "be-wasm-stack-api",
- "beui-fonts",
- "beui-paint-format",
- "beui-paint-snapshot",
  "js-sys",
  "pollster",
  "wasm-bindgen",
@@ -3958,9 +3926,11 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-sdk-api",
  "be-sdk-root",
  "be-wasm-guest-abi",
  "be-wasm-ops",
+ "be-wasm-password",
  "be-wasm-root-api",
  "be-wasm-sandbox-api",
  "postcard",
@@ -3971,8 +3941,6 @@ name = "be-wasm-root-web-testing"
 version = "0.1.0"
 dependencies = [
  "be-lib-layers",
- "be-lib-ui-types",
- "be-sdk-api",
  "be-wasm-capabilities-testing",
  "be-wasm-guest-host",
  "be-wasm-ops",
@@ -3983,7 +3951,6 @@ dependencies = [
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
  "be-wasm-threads",
- "beui-fonts",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",

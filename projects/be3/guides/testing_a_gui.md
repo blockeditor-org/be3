@@ -337,15 +337,14 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   still presents what it painted, and each layer shows only its painting. That is all a
   snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
   pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
-  textures) asks for lavapipe with `Options::gpu`; `HostTest::signed_out()` and
-  `HostTest::root` always have it. `HostTest::signed_out()` starts it with no workspace, on its
+  textures) asks for lavapipe with `Options::gpu`. `HostTest::signed_out()` starts it with no workspace, on its
   onboarding, and `HostTest::root(APP)` with another root guest (`--root=APP`), with no
-  workspace. A snapshot
+  workspace, for what be-host owes any root: be-wasm-root-testing (`be3.root-testing`), which
+  opens windows and misbehaves as its keys ask. A snapshot
   paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs
-  (`Embedded::paintings`, which be-root does and be-sdk-root-testing does not; a test of that
-  one reads them from the window's pixels with `shot()`). Every test's host stages be-root
+  (`Embedded::paintings`). Every test's host stages be-root
   (apps.bzl's `BASE`); another root is staged by naming its package's label in `APPS`.
 - Under `Options::desktop`, `HostTest::open_test_window(TITLE)` runs a program window in the
   desktop's compositor: be-tool-wayland-window (`WAYLAND_TEST_WINDOW` in the tests' environment),

@@ -11,5 +11,11 @@ fn a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard() {
     host.run(&["clipboard", "words from the clipboard"]);
     host.key("ctrl+v");
     host.wait("words from the clipboard");
+    // The window's input method reaches that screen as well: what it composes shows before it is
+    // committed.
+    host.run(&["ime", "compose", " and kana"]);
+    host.wait("words from the clipboard and kana");
+    host.run(&["ime", "commit"]);
+    host.wait("words from the clipboard and kana");
     host.close();
 }
