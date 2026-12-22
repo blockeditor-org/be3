@@ -209,8 +209,10 @@ pub enum WrappedBy {
 pub struct WrappedKey {
     pub key: KeyId,
     pub wrapped_by: WrappedBy,
-    /// The recovery key of the account `wrapped_by` names that its sender sealed it to, and none
-    /// under a key: one the account replaced opens for no new phrase, so key work lists it again.
+    /// For one sealed to an account, the recovery keys its sender says it sealed it with, its own
+    /// and the account's, and none under a key: once either is replaced the seal may open for no
+    /// one, so key work lists the key again.
+    pub sealed_by: Option<PublicKey>,
     pub sealed_to: Option<PublicKey>,
     pub sender: AccountId,
     pub sealed: Vec<u8>,

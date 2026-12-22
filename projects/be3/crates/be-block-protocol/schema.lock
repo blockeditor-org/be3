@@ -1038,7 +1038,8 @@ struct WrappedKey
   2 wrapped_by
   3 sender
   4 sealed
-  5 sealed_to
+  5 sealed_by
+  6 sealed_to
 
 struct WriteError
   1 index

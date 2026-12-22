@@ -63,6 +63,7 @@ fn a_key_opened_through_a_chain_longer_than_any_tree_is_outdated() {
         set.wrapped.push(WrappedKey {
             key,
             wrapped_by: WrappedBy::Key(under),
+            sealed_by: None,
             sealed_to: None,
             sender: account,
             sealed: sealer.seal(under, &carried.encode()).unwrap(),
@@ -111,6 +112,7 @@ fn a_key_opened_through_a_chain_longer_than_any_tree_is_outdated() {
         wrapped: vec![WrappedKey {
             key: opened,
             wrapped_by: WrappedBy::Key(unread_scope),
+            sealed_by: None,
             sealed_to: None,
             sender: account,
             sealed: sealer.seal(unread_scope, &carried.encode()).unwrap(),

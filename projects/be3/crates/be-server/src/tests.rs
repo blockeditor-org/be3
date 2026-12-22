@@ -1800,6 +1800,7 @@ fn wrap(key: Uuid, wrapped_by: WrappedBy, sealed: &[u8]) -> WrappedKey {
     WrappedKey {
         key,
         wrapped_by,
+        sealed_by: None,
         sealed_to: match wrapped_by {
             WrappedBy::Key(_) => None,
             WrappedBy::Account(account) => Some(test_secret(account).public().0),
