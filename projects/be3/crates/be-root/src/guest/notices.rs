@@ -1,4 +1,5 @@
-//! Its host's notices and the stack's instance's as toasts, and the slow save's toast.
+//! Its host's notices and the stack's instance's as toasts, the slow save's toast, and the one
+//! that says this device's clock is ahead.
 
 use super::*;
 use be_wasm_ops::guest::Sender;
@@ -73,7 +74,7 @@ fn copy_report(report: String) {
 const OPEN_LINK: &str = "open-link";
 
 /// The ids of the root's own toasts start here, past the host's notices and the stack's
-/// (`STACK_NOTICES`), below `SLOW_SAVE_TOAST`.
+/// (`STACK_NOTICES`), below `CLOCK_AHEAD_TOAST` and `SLOW_SAVE_TOAST`.
 const OWN_TOASTS: u64 = 1 << 63;
 
 /// The key of a toast's action that copies its report.
@@ -129,19 +130,41 @@ pub(super) fn failure_toast(
 /// The notices of its host and of the stack's instance (`notices`, made of `cached`) as toasts
 /// at the top right of `area`, its whole surface, each gone at once from here when dismissed,
 /// as whoever showed it lets go of it; and its `own`, which say something of its own failed,
-/// gone when dismissed.
+/// gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
+/// until it is dismissed.
 #[component]
 pub(super) fn Notices(
     notices: Signal<Vec<Notice>>,
     cached: Cached,
     own: Signal<Vec<OwnToast>>,
     saving: Signal<SavingState>,
+    clock_ahead: Signal<Option<String>>,
     area: Signal<Rect>,
 ) -> NodeId {
     let slow = slow_save(saving);
+    let clock_dismissed = create_signal(false);
+    create_effect(move || {
+        if clock_ahead.with(Option::is_none) {
+            clock_dismissed.set(false);
+        }
+    });
     let shown = create_memo(move || {
         let mut shown: Vec<Toast> = notices.with(|notices| notices.iter().map(toast).collect());
         own.with(|own| shown.extend(own.iter().map(|own| own.toast.clone())));
+        if !clock_dismissed.get()
+            && let Some(message) = clock_ahead.get()
+        {
+            shown.insert(
+                0,
+                Toast {
+                    id: CLOCK_AHEAD_TOAST,
+                    message,
+                    danger: true,
+                    sticky: true,
+                    ..Toast::default()
+                },
+            );
+        }
         if slow.shown.get() {
             shown.insert(
                 0,
@@ -167,6 +190,10 @@ pub(super) fn Notices(
             on_dismiss={move |id: u64| {
                 if id == SLOW_SAVE_TOAST {
                     slow.dismissed.set(true);
+                    return;
+                }
+                if id == CLOCK_AHEAD_TOAST {
+                    clock_dismissed.set(true);
                     return;
                 }
                 if id >= OWN_TOASTS {

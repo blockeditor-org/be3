@@ -98,23 +98,42 @@ pub(super) struct Failure {
     pub(super) reload: bool,
 }
 
-/// What the session's notice shows where the organization's blocks would be, while this device's
-/// clock reads too far past the server's for them to open (core-view's `clock-ahead`): none once
-/// a session shows, or the stack waits for the person.
-fn clock_ahead_notice(view: &RootView) -> Option<SessionShown> {
-    if waits_for(view).is_some() || view.stack.showing.is_some() {
+/// Says this device's clock reads too far past the server's for it to take what is made here
+/// (core-view's `clock-ahead`): none while the stack waits for the person.
+fn clock_ahead(view: &RootView) -> Option<String> {
+    if waits_for(view).is_some() {
         return None;
     }
-    let ahead = view.stack.clock_ahead?;
+    let ahead = roughly(Duration::from_millis(view.stack.clock_ahead?));
+    Some(format!(
+        "This device's clock is {ahead} ahead of the server's."
+    ))
+}
+
+/// What the session's notice shows where the organization's blocks would be, while this device's
+/// clock keeps them from opening: none once a session shows, over which a toast says it
+/// (`clock_ahead_toast`).
+fn clock_ahead_notice(view: &RootView) -> Option<SessionShown> {
+    if view.stack.showing.is_some() {
+        return None;
+    }
+    let ahead = clock_ahead(view)?;
     Some(SessionShown::Failed(Failure {
         title: CLOCK_AHEAD_TITLE.to_owned(),
-        detail: format!(
-            "This device's clock is {} ahead of the server's. Set the date and time, then sign \
-             in again.",
-            roughly(Duration::from_millis(ahead))
-        ),
+        detail: format!("{ahead} Set the date and time."),
         reload: false,
     }))
+}
+
+/// What a toast says while a session shows and this device's clock keeps the server from taking
+/// what is made in it.
+pub(super) fn clock_ahead_toast(view: &RootView) -> Option<String> {
+    view.stack.showing?;
+    let ahead = clock_ahead(view)?;
+    Some(format!(
+        "{ahead} Your changes are kept on this device and are not sent until you set the date and \
+         time."
+    ))
 }
 
 /// How long `ahead` is, roughly, in the largest unit that reads plainly: "about 8 months".

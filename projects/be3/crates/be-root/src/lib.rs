@@ -99,6 +99,10 @@ pub const SLOW_SAVE: std::time::Duration = std::time::Duration::from_secs(4);
 /// The slow save's toast's id among the toasts, which no notice of the host's has.
 pub const SLOW_SAVE_TOAST: u64 = u64::MAX;
 
+/// The id among the toasts of the one that says this device's clock is ahead, which no notice of
+/// the host's has.
+pub const CLOCK_AHEAD_TOAST: u64 = u64::MAX - 1;
+
 /// The slow save's toast's title.
 pub const SLOW_SAVE_TITLE: &str = "Saving changes…";
 

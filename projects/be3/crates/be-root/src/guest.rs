@@ -46,11 +46,11 @@ use beui::{
 };
 
 use crate::{
-    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE,
-    DISCARD_UNSENT_TITLE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE,
-    MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
-    ORGANIZATIONS_TITLE, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE,
-    REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE,
+    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CLOCK_AHEAD_TOAST, CONTACTS_TITLE, DIALOG_LAYER,
+    DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, FAILURE_TITLE, INVITATIONS_TITLE,
+    KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER,
+    ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE,
+    RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE,
     SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE, SLOW_SAVE_TITLE,
     SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE, lock_layer,
     lock_surface,
@@ -140,6 +140,9 @@ struct Root {
     /// Whether its host's changes are saved, as its host said last, which the toasts' document
     /// shows (the slow save's toast).
     saving: Rc<Cell<Option<Signal<SavingState>>>>,
+    /// What the toasts' document says of this device's clock while a session shows
+    /// (`session::clock_ahead_toast`).
+    clock_ahead: Rc<Cell<Option<Signal<Option<String>>>>>,
     /// The display settings its host asks to keep, as it said last: kept while the session is
     /// locked, so the question shows once it is unlocked if the host still asks it.
     keep_asking: Rc<RefCell<Option<DisplayQuestion>>>,
@@ -515,6 +518,7 @@ impl Root {
             host_notices: Rc::default(),
             stack_notices: Rc::default(),
             saving: Rc::default(),
+            clock_ahead: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(RootView::default())),
@@ -686,6 +690,8 @@ impl Root {
         let waker = self.waker.clone();
         let shown = Rc::clone(&self.shown);
         let saved = Rc::clone(&self.saving);
+        let clock_shown = Rc::clone(&self.clock_ahead);
+        let clock_ahead = session::clock_ahead_toast(&self.core.borrow());
         let toast_area = Rc::clone(&self.toast_area);
         let own_toasts = Rc::clone(&self.own_toasts);
         let cached = notices::Cached {
@@ -713,6 +719,8 @@ impl Root {
                     sync: SyncState::Saved,
                 });
                 saved.set(Some(saving));
+                let clock = create_signal(clock_ahead);
+                clock_shown.set(Some(clock));
                 view! {
                     <Root clear_color=ColorRole::None>
                         <Notices
@@ -720,6 +728,7 @@ impl Root {
                             cached={cached.clone()}
                             own={own}
                             saving={saving}
+                            clock_ahead={clock}
                             area={area}
                         />
                     </Root>
@@ -1271,6 +1280,13 @@ impl Root {
             ask_host(HostCommand::KeepStorage { tell: false });
         }
         self.menus_show(Some(&view), None);
+        let clock_ahead = session::clock_ahead_toast(&view);
+        if let (Some(toasts), Some(shown)) =
+            (&mut *self.toasts.borrow_mut(), self.clock_ahead.get())
+            && shown.get_untracked() != clock_ahead
+        {
+            toasts.enter(|| shown.set(clock_ahead));
+        }
         if let (Some(accounts), Some(shown)) = (
             &mut *self.onboarding.borrow_mut(),
             self.onboarding_shown.get(),
