@@ -124,7 +124,8 @@ enum HostCommand
   16 Close
   17 OpenInspector
   18 KeepStorage
-  19 DeleteHostState
+  19 retired DeleteHostState
+  20 DeleteDeviceData
 
 struct HostCommand#KeepStorage
   1 tell
