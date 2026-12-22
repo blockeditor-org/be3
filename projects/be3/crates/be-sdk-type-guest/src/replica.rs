@@ -3941,7 +3941,7 @@ where
                 .any(|part| lost(&part))
     }
 
-    /// The commits the restarts in the journal opened on name that are not read yet: its base,
+    /// The commits the reloads in the journal opened on name that are not read yet: its base,
     /// which a restart on it names, is the content opened on (`loaded`), and a restart from
     /// before it is superseded (`sealed_past`).
     fn journal_reload_commits(&self) -> Vec<CommitId> {
@@ -3956,10 +3956,8 @@ where
             .filter_map(|(sealed, entry)| {
                 match Submitted::decode(&entry.payload)?.entry {
                     Entry::Reload {
-                        restart: true,
-                        commit,
-                        ..
-                    } if sealed < entry.base => Some(commit),
+                        restart, commit, ..
+                    } if !restart || sealed < entry.base => Some(commit),
                     _ => None,
                 }
             })
@@ -4149,9 +4147,10 @@ where
                         state,
                         ..
                     } => self.replay_restart(commit, state, op.base, sequence),
-                    Entry::Reload { commit, .. } | Entry::Keep { commit } => {
-                        self.keep_stash(commit);
+                    Entry::Reload { commit, state, .. } => {
+                        self.replay_replacement(commit, state, sequence);
                     }
+                    Entry::Keep { commit } => self.keep_stash(commit),
                 }
             }
             None => self.incompatible = true,
@@ -4188,6 +4187,19 @@ where
             self.sealed_state = self.confirmed.session_state();
         }
         self.log.clear();
+    }
+
+    /// Replays a replacement as applying it does (`reloaded`).
+    fn replay_replacement(&mut self, commit: CommitId, state: Payload, sequence: u64) {
+        if let Some((_, content)) = self.replayed_reload(commit, state, sequence) {
+            self.confirmed = content;
+        }
+        self.boundary = None;
+        self.ordered = None;
+        self.replaced_at = sequence;
+        self.history.clear();
+        self.lacking.replaced();
+        self.keep_stash(commit);
     }
 
     /// The content of the commit a reload in the journal names, afresh and under the session

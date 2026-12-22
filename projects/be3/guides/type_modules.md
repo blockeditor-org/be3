@@ -672,7 +672,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   applies its entries, or, with `opening.sealed-head`, applies them on the commit
   the seal was made on and takes the seal as its head once it reached the seal's
   sequence. It reads the commits the journal's reloads name first (`journal_reload_commits`),
-  and replays a restart as applying it does. `replay` does the same for a reader outside the session. A journal
+  and replays a restart and a replacement as applying them does. `replay` does the same for a reader outside the session. A journal
   by another build is handed over without its entries, at its last number, and
   `lost` (`Journal::lost`, the one place a replica learns it), and the replica
   reports them lost (`status.undo.lost-edits`); its holder starts the journal
