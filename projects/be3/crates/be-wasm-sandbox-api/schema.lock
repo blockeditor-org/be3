@@ -21,6 +21,10 @@ enum Grant
   5 Sandbox
   6 Files
   7 Extension
+  8 Sibling
+
+struct HeldHeldNewArgs
+  1 name
 
 enum Module
   1 Compiled
@@ -57,6 +61,21 @@ struct SandboxInstanceSettledArgs
 
 struct SandboxInstanceStartedArgs
 
+struct ServedServedNewArgs
+  1 name
+
+struct ServedServedNextArgs
+
+struct ServedServedSendArgs
+  1 frames
+
+struct SiblingGrant
+  1 name
+  2 server
+
+interface held
+  1 held.new
+
 interface sandbox
   1 compile
   2 instance.new
@@ -66,3 +85,8 @@ interface sandbox
   6 instance.settled
   7 instance.grant
   8 instance.revoke
+
+interface served
+  1 served.new
+  2 served.next
+  3 served.send

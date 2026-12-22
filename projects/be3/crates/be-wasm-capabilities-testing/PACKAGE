@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -32,6 +33,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -45,6 +47,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -58,6 +61,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -71,6 +75,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -84,6 +89,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -97,6 +103,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -110,6 +117,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],
@@ -123,6 +131,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-interface-test:be-wasm-interface-test",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
             ],

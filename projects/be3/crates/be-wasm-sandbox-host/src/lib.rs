@@ -11,8 +11,12 @@ use std::{
     sync::Arc,
 };
 
-use be_wasm_capabilities_host::GivenExtension;
-use be_wasm_guest_host::{Wake, shipped_path};
+use be_wasm_capabilities_host::{GivenExtension, Role, within};
+use be_wasm_guest_host::{
+    Wake,
+    pipe::{Handed, Piped, pipe},
+    shipped_path,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use be_wasm_host::{
     capabilities::Regrant,
@@ -194,6 +198,7 @@ impl Holds {
             api::Grant::Files(_) => self.files.is_some(),
             api::Grant::Sandbox(_) => self.instances > 0,
             api::Grant::Extension(extension) => self.extensions.held(&extension.name).is_some(),
+            api::Grant::Sibling(_) => false,
         }
     }
 }
@@ -207,14 +212,15 @@ impl Holds {
 pub type Platform =
     Arc<dyn Fn(&str, u64, bool) -> Option<be_wasm_host::capabilities::MakeInterface> + Send + Sync>;
 
-/// The most bytes of an instance's frames one `next` answers, but for a longer frame alone: far
-/// under the longest frame that crosses to a guest (be-wasm-canonical's `LONGEST`).
-const NEXT_BYTES: usize = 64 << 20;
-
 /// Why timers, files and the display are not granted to an instance that runs, nor taken back:
 /// they are its clock, its WASI preopens and its device, set up as it starts.
 const GRANTED_AS_IT_STARTS: &str =
     "timers, files and the display are granted as an instance starts, and stay";
+
+/// Why what another instance serves is not granted as an instance starts: the two are each told
+/// of it as they run.
+const GRANTED_AS_IT_RUNS: &str =
+    "what another instance serves is granted to one that was spawned (`instance.grant`)";
 
 fn not_held(what: &str) -> String {
     format!("this guest holds no {what} to grant")
@@ -228,9 +234,18 @@ pub struct Server {
     modules: HashMap<ModuleId, Module>,
     compiling: Vec<(Compiling, Answer<Result<ModuleId, String>>)>,
     instances: BTreeMap<OpId, Served>,
+    siblings: Vec<Sibling>,
     /// Whether what the instances serving between passes send waits for the guest's next pass
     /// (`pass_starts`).
     holding: bool,
+}
+
+/// What one of its instances serves another (`Grant::Sibling`).
+struct Sibling {
+    name: String,
+    holder: OpId,
+    server: OpId,
+    piped: Piped,
 }
 
 struct Served {
@@ -259,18 +274,6 @@ struct Served {
 }
 
 impl Served {
-    /// The frames it sent that its spawner's `next` is answered now: what is past `NEXT_BYTES`
-    /// waits for the `next` after, as all of it is one frame to the spawner.
-    fn take_received(&mut self) -> Vec<Vec<u8>> {
-        let mut bytes = 0;
-        let within = self.received.iter().take_while(|frame| {
-            bytes += frame.len();
-            bytes <= NEXT_BYTES
-        });
-        let count = within.count().max(1);
-        self.received.drain(..count).collect()
-    }
-
     /// How many instances and how many bytes of memory it takes of its spawner's, its own and
     /// what it may have (`SandboxGrant`), while it runs.
     fn takes(&self) -> (u32, u64) {
@@ -310,6 +313,7 @@ impl Server {
             modules: HashMap::new(),
             compiling: Vec::new(),
             instances: BTreeMap::new(),
+            siblings: Vec::new(),
             holding: false,
         }
     }
@@ -766,6 +770,7 @@ impl Server {
                 holds.instances = sandbox.instances;
                 holds.memory = sandbox.memory;
             }
+            api::Grant::Sibling(_) => return Err(GRANTED_AS_IT_RUNS.to_owned()),
         }
         Ok(())
     }
@@ -774,6 +779,15 @@ impl Server {
     /// (`instance.revoke`), if this guest may: what it may grant at spawn, but what an instance is
     /// given only as it starts.
     fn regrant(&mut self, op: OpId, grant: &api::Grant, given: bool) -> Result<(), String> {
+        if let api::Grant::Sibling(sibling) = grant {
+            return match given {
+                true => self.connect(op, sibling),
+                false => {
+                    self.part(|held| held.holder == op && held.name == sibling.name);
+                    Ok(())
+                }
+            };
+        }
         if matches!(
             grant,
             api::Grant::Timers | api::Grant::Files(_) | api::Grant::Display
@@ -821,6 +835,81 @@ impl Server {
             }
         }
         Ok(())
+    }
+
+    /// Has the instance `holder` hold what another serves it, as `sibling` names the two.
+    fn connect(&mut self, holder: OpId, sibling: &api::SiblingGrant) -> Result<(), String> {
+        let server = sibling.server;
+        if holder == server {
+            return Err("an instance serves another, not itself".to_owned());
+        }
+        for op in [holder, server] {
+            let served = self.instances.get(&op).ok_or("no such instance")?;
+            if let Err(failure) = &served.instance {
+                return Err(failure.clone());
+            }
+            if served.pure {
+                return Err(PURE_IS_GRANTED_NOTHING.to_owned());
+            }
+            if self
+                .siblings
+                .iter()
+                .any(|held| held.name == sibling.name && [held.holder, held.server].contains(&op))
+            {
+                return Err(format!(
+                    "{} holds or serves {:?} already",
+                    served.name, sibling.name
+                ));
+            }
+        }
+        let (holds, serves, piped) = pipe(&self.wake)?;
+        self.tell_sibling(server, &sibling.name, Role::Serves, Some(serves));
+        self.tell_sibling(holder, &sibling.name, Role::Holds, Some(holds));
+        self.siblings.push(Sibling {
+            name: sibling.name.clone(),
+            holder,
+            server,
+            piped,
+        });
+        Ok(())
+    }
+
+    /// Takes back at both ends what `parts` picks of what its instances serve each other.
+    fn part(&mut self, parts: impl Fn(&Sibling) -> bool) {
+        for sibling in self
+            .siblings
+            .extract_if(.., |sibling| parts(sibling))
+            .collect::<Vec<_>>()
+        {
+            self.tell_sibling(sibling.holder, &sibling.name, Role::Holds, None);
+            self.tell_sibling(sibling.server, &sibling.name, Role::Serves, None);
+        }
+    }
+
+    /// Takes back what an instance that stopped, or that the guest let go of, held of another or
+    /// served it.
+    fn part_stopped(&mut self) {
+        let runs =
+            |op: &OpId| matches!(self.instances.get(op), Some(served) if served.instance.is_ok());
+        let stopped: Vec<OpId> = self
+            .siblings
+            .iter()
+            .flat_map(|sibling| [sibling.holder, sibling.server])
+            .filter(|op| !runs(op))
+            .collect();
+        if !stopped.is_empty() {
+            self.part(|sibling| {
+                stopped.contains(&sibling.holder) || stopped.contains(&sibling.server)
+            });
+        }
+    }
+
+    fn tell_sibling(&mut self, op: OpId, name: &str, role: Role, end: Option<Handed>) {
+        if let Some(served) = self.instances.get_mut(&op)
+            && let Ok(instance) = &mut served.instance
+        {
+            instance.regrant(Regrant::Sibling(name.to_owned(), role, end));
+        }
     }
 
     /// `extension`, given to the running instance `served`: one it holds already goes on, and only
@@ -871,8 +960,9 @@ impl Server {
                     take(self, api::Grant::Audio);
                 }
             }
-            // The guest's own sandbox, which is this one: made anew, or gone.
-            Regrant::Sandbox(_) => {}
+            // The guest's own sandbox, which is this one: made anew, or gone. What another
+            // instance serves the guest, or it one, it has no way to hand on.
+            Regrant::Sandbox(_) | Regrant::Sibling(..) => {}
             Regrant::Extension(name, given) => {
                 let shell = given.as_ref().map(|given| given.shell);
                 self.holds.extensions.set(name, shell);
@@ -1116,6 +1206,7 @@ impl Server {
             }
             connection.complete(op, Outcome::Err(OpError::Denied));
         }
+        self.siblings.clear();
         ended
     }
 
@@ -1133,6 +1224,7 @@ impl Server {
                 connection.complete(settled, Outcome::Err(OpError::Canceled));
             }
             connection.complete(op, Outcome::ended());
+            self.part_stopped();
             return true;
         }
         for served in self.instances.values_mut() {
@@ -1190,6 +1282,9 @@ impl Server {
         if !self.compiling.is_empty() {
             return Some("a compile is under way");
         }
+        if self.siblings.iter().any(|sibling| sibling.piped.waits()) {
+            return Some("frames wait between two of its instances");
+        }
         self.instances.values().find_map(|served| {
             if served.next.is_some() && !served.received.is_empty() {
                 return Some("an instance's frames wait for the guest that asked for them");
@@ -1201,8 +1296,25 @@ impl Server {
     /// The awaited ops open between the guest and the instances it serves (`Instance::awaited`),
     /// each saying who waits on whom, by its instance's name, and its method: work one owes the
     /// other. The instances named `held`, which a driver holds back, count as settled
-    /// (`drive hold`), so theirs are left out.
+    /// (`drive hold`), so theirs are left out. Those open between two instances
+    /// (`Grant::Sibling`) are among them, natively only, as `unsettled` counts what waits there.
     pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        let name = |op| {
+            let served: Option<&Served> = self.instances.get(op);
+            served.map_or("", |served| served.name.as_str())
+        };
+        let between = self
+            .siblings
+            .iter()
+            .map(|sibling| (name(&sibling.holder), name(&sibling.server), sibling))
+            .filter(|(holder, server, _)| ![Some(*holder), Some(*server)].contains(&held))
+            .flat_map(|(holder, server, sibling)| {
+                sibling
+                    .piped
+                    .awaited()
+                    .into_iter()
+                    .map(move |method| format!("{holder} awaits {server}'s answer to {method}"))
+            });
         self.instances
             .values()
             .filter(|served| Some(served.name.as_str()) != held)
@@ -1223,6 +1335,7 @@ impl Server {
                         }
                     })
             })
+            .chain(between)
             .collect()
     }
 
@@ -1300,7 +1413,7 @@ impl Server {
             let held = self.holding && served.between_passes;
             let answer = match &served.instance {
                 _ if served.next.is_none() || held => continue,
-                _ if !served.received.is_empty() => Ok(served.take_received()),
+                _ if !served.received.is_empty() => Ok(within(&mut served.received)),
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
             };
@@ -1310,8 +1423,13 @@ impl Server {
                 answered = true;
             }
         }
-        for served in self.instances.values_mut() {
-            if served.settling.is_empty() || !served.settled() {
+        self.part_stopped();
+        let siblings = &self.siblings;
+        for (op, served) in &mut self.instances {
+            let busy = siblings.iter().any(|sibling| {
+                [sibling.holder, sibling.server].contains(op) && sibling.piped.waits()
+            });
+            if served.settling.is_empty() || busy || !served.settled() {
                 continue;
             }
             for (_, settled) in std::mem::take(&mut served.settling) {
