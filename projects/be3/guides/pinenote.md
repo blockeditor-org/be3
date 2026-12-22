@@ -31,6 +31,14 @@ Fast waveforms leave ghosts. be-host publishes the `Epaper` host value when the 
 `Epaper` and turns `EpaperRequest::Refresh` into a global refresh (`display/linux.rs`); the
 desktop app then shows a refresh button on the Status bar and a tile in Quick settings.
 
+## Trying it without one
+
+`BEUI_HEADLESS_EPAPER=1 ./scripts/buck run -m release //projects/be3/crates/be-host:dev -- --desktop
+--size=936x1248@1.5` runs the session headless as the PineNote does, on its first sign-in too: the
+E-paper tablet's settings profile, no keyboard, a touchscreen. Host tests ask for it with
+`Options::epaper`. `drive epaper` (projects/be3/guides/running/drive.md) says what of a recording the
+panel would flash; the waveforms themselves, their ghosts and what a pen feels like need the device.
+
 ## Input
 
 The touchscreen (`cyttsp5`) and the stylus are ordinary libinput devices; the stylus becomes

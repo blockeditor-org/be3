@@ -2,8 +2,9 @@ use std::cell::RefCell;
 
 use be_lib_ui_types::DisplayConfig;
 use be_lib_window_system::display::{Display, Displays};
+use be_lib_window_system::epaper::Epaper;
 use be_sdk_api::{HostDisplay, ScreenInputState, ScreenRegionState, ScreenSide, ScreenWallState};
-use beui_platform_drm::{DisplayControl, Epaper, Monitor, Region, ScreenInput, Side, Wall};
+use beui_platform_drm::{DisplayControl, Monitor, Region, ScreenInput, Side, Wall};
 
 use super::Screen;
 

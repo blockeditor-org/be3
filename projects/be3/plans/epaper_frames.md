@@ -25,10 +25,8 @@ deleted and be-root is the only root).
 
 ## The method
 
-Run be-host headless as the PineNote's session runs it, in release:
-`./scripts/buck run -m release //projects/be3/crates/be-host:dev -- --desktop --size=936x1248@1.5`, with the
-device's settings profile set to E-paper tablet (the class the PineNote's panel gives it,
-`be_block::DeviceClass::EpaperTablet`: E-paper theme, instant motion). Drive each gesture with
+Run be-host headless as the PineNote's session runs it, in release
+(projects/be3/guides/pinenote.md, Trying it without one). Drive each gesture with
 `tap`, `touch` and `pen`, not `click`, which moves a mouse there first and draws hover states a
 finger never makes. Around each gesture, `drive record start DIR` / `record stop`, then
 `drive epaper DIR [--strips]` (projects/be3/guides/running/drive.md). Record each gesture twice and read the
@@ -37,22 +35,13 @@ second, so the apps' code is warm.
 Gestures to cover at least: opening a new and an existing block of each kind (text, canvas,
 chat, a file opened in a program), switching the side pane's tabs, renaming in the files pane,
 the editors' menus and the block picker, the desktop's Apps panel and Status bar, bringing a
-window to the front, the on-screen keyboard (step 3), typing and pasting into a long text,
+window to the front, the on-screen keyboard, typing and pasting into a long text,
 scrolling (finger, wheel), pinch and pan, a pen stroke and the eraser on a canvas, a hovering pen,
 importing a file and a `.epub` reaching a reader program (projects/be3/guides/pinenote.md, Reading books), and
 a restart keeping view state.
 
 ## Steps
 
-3. **A headless PineNote.** The headless platform reports no keyboard
-   (`beui-platform-headless`'s `platform.rs` never calls `reports().keyboard_attached`, which
-   beui-platform-drm does), so the on-screen keyboard cannot be tried in `:dev`: the Status bar's
-   keyboard button does nothing. Add a headless option that reports no keyboard and a
-   touchscreen, as the PineNote does, and one that makes the device class an E-paper tablet (be-host
-   reads it from `display::epaper()`, `device_class` in `main.rs`), so `:dev` and tests start as
-   the PineNote's session does without setting the profile by hand. Done when: a host test opens the
-   on-screen keyboard from a tapped field and types on it; projects/be3/guides/running/drive.md and
-   projects/be3/guides/pinenote.md name the options. Crates: beui-platform-headless, be-host.
 4. **Looks on e-paper.** With a painting under the E-paper theme:
    - A scroll's faded edges (`fade_edges` in beui-components-unstyled's `scroll.rs`) fade the
      text editor's first and last visible lines to grey, which reads as ghosting: the E-paper
