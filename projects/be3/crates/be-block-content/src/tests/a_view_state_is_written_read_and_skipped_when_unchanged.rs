@@ -1,15 +1,17 @@
 use crate::{EditorView, ViewState, ViewStateKind};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Scrolled(u32);
 
 impl ViewStateKind for Scrolled {
     const ID: Uuid = Uuid::from_u128(1);
 }
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Zoomed(String);
 
 impl ViewStateKind for Zoomed {
@@ -51,7 +53,6 @@ fn a_view_state_is_written_read_and_skipped_when_unchanged() {
 
     let unreadable = ViewState {
         bytes: vec![0xff, 0xff, 0xff],
-        refs: Vec::new(),
     };
     view.apply(
         &view

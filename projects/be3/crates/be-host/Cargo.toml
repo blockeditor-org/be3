@@ -39,6 +39,7 @@ config_changes = "orientation|keyboardHidden|screenSize|screenLayout"
 exported = true
 
 [dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-net = { path = "../be-lib-net" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-host-settings = { path = "../be-host-settings" }
@@ -65,8 +66,6 @@ image = { workspace = true, features = ["png"] }
 be-lib-build-id = { path = "../be-lib-build-id" }
 futures-util = { workspace = true, features = ["default", "io"] }
 beui-reactive = { path = "../beui-reactive" }
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # Only the synchronisation primitives are shared with the browser build; the
 # new block stack's worker gets its executor and its timer from be/ instead.

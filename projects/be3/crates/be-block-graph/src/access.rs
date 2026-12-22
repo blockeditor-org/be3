@@ -1,18 +1,5 @@
-use serde::{Deserialize, Serialize};
-
 #[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Deserialize,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Serialize,
-    be_wasm_schema::Schema,
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
 pub enum Access {

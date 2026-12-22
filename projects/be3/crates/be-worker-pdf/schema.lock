@@ -1,0 +1,57 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Answer
+  1 result
+  2 measures
+
+struct Document
+  1 client
+  2 revision
+
+struct Job
+  1 document
+  2 page
+  3 target
+  4 data
+
+enum Measure
+  1 Duration
+  2 Count
+
+struct Measure#Count
+  1 name
+  2 count
+
+struct Measure#Duration
+  1 name
+  2 took
+
+struct Rendered
+  1 page_count
+  2 page_index
+  3 page_size_pts
+  4 scale
+  5 origin_pts
+  6 size_pts
+  7 width
+  8 height
+  9 rgba
+
+enum Target
+  1 FullPage
+  2 ShownView
+
+struct Target#FullPage
+  1 max_width
+  2 max_height
+
+struct Target#ShownView
+  1 scale
+  2 origin_pts
+  3 size_pts
+
+enum Unrendered
+  1 Unopened
+  2 Failed

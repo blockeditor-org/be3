@@ -17,7 +17,8 @@ use super::{
 
 /// What `host.sqlite3` holds that the host reads: its settings (the apps in use, the display
 /// modes tried) and the input, display and remapper settings.
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Held {
     pub(super) settings: BTreeMap<String, Vec<u8>>,
     pub(super) input_settings: Option<Vec<u8>>,
@@ -28,7 +29,7 @@ pub struct Held {
 impl Held {
     fn apply(&mut self, write: &Write) {
         match write {
-            Write::SetSetting(key, value) => {
+            Write::SetSetting { key, value } => {
                 self.settings.insert(key.clone(), value.clone());
             }
             Write::SetInputSettings(content) => self.input_settings = Some(content.clone()),
@@ -95,7 +96,10 @@ impl HostStateStore {
 
     fn set_setting<T: Encode + ?Sized>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
         let value = be_wasm_schema::encode(value)?;
-        self.write(Write::SetSetting(key.to_owned(), value))
+        self.write(Write::SetSetting {
+            key: key.to_owned(),
+            value,
+        })
     }
 
     pub fn warm_apps(&self) -> Result<Vec<String>, HostStateError> {

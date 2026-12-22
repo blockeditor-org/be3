@@ -214,12 +214,12 @@ one, and a block's places leave views out).
 The content is `be_block_content::EditorView { content, state }` (`VIEW_TYPE`, served
 by workspace-ui's type module): the block shown, and a `LatestMap<Uuid, ViewState>`
 the editor owns. Each kind of view state is a type implementing `ViewStateKind`
-(`Serialize + DeserializeOwned + PartialEq`, `const ID: Uuid`, beside
+(`Schema + PartialEq`, `const ID: Uuid`, beside
 `PresenceKind`), kept as its own entry under its id, so two devices writing
 different kinds (the shell's layout and its recents) merge without overwriting
 each other; don't fold an editor's kinds into one struct. A value names blocks
-through `ViewRef`s, stored as indices into the entry's `refs` (collected while
-it is serialized), and `references()` is `content` plus every entry's refs: a
+through `ViewRef`s, encoded as references (`be_wasm_schema::Reference`), and
+`references()` is `content` plus every one found in the entries: a
 deleted child is blanked (`ViewRef::block()` reads `None`) and a replaced one
 repointed in place, without the type knowing the value's type.
 

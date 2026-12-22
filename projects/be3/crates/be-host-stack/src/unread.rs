@@ -51,7 +51,7 @@ pub fn publish(kind: Uuid, layers: Vec<Vec<u8>>) {
     }
     published.insert(kind, layers.clone());
     drop(held);
-    crate::send(crate::worker::Command::Reads(kind, layers));
+    crate::send(crate::worker::Command::Reads { kind, layers });
 }
 
 /// What `publish` sent last, for a stack that starts.

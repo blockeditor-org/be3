@@ -8,7 +8,6 @@ use std::{collections::HashSet, error::Error, fmt};
 use be_block_commit::MergeResult;
 pub use be_block_store::{LoadedPart, Part, PartRef, Stored};
 use be_wasm_schema::{Decode, Encode};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 pub mod blob;
@@ -178,7 +177,7 @@ pub trait Unread: BlockContent {
     type Reads: Layered;
     /// Where the account read one block up to: all `count_unread` reads of `Reads`. A block
     /// `places` leaves out has the default place.
-    type Place: Serialize + DeserializeOwned + Default;
+    type Place: be_wasm_schema::Encode + for<'de> be_wasm_schema::Decode<'de> + Default;
 
     /// Each block's place in `reads`. Each block at most once, and its place the same for the
     /// same reads, since the host recounts a block when the place's bytes change.
@@ -235,7 +234,7 @@ pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {
     metadata.derived
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum ChildChange {
     Add(Uuid),
@@ -250,7 +249,7 @@ pub enum ChildChange {
 /// block and the same each time the entry is appended again, so it is told once. `several` is
 /// the text when it goes together with others of the block (an outbox drained at once), with
 /// `{count}` for how many (chat: "{count} new messages").
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Announcement {
     pub key: String,

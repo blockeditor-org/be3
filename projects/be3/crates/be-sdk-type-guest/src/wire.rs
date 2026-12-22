@@ -1,12 +1,13 @@
 use be_block_commit::CommitId;
 use be_block_session::{Payload, SessionMessage};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// What a replica puts in the order, sealed as a submission's payload: the entry, and `through`,
 /// how many local edits of its replica (counted across the replica's reopenings) the entry
 /// holds with those before it, so a reopened replica skips the edits it is given again that
 /// the order holds already.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Submitted {
     pub through: u64,
     pub entry: Entry,
@@ -17,10 +18,10 @@ pub struct Submitted {
 /// order holds each recent origin's local edits (`Submitted::through`), so a replica opened
 /// again there knows its own though the entries that held them were trimmed. Sealed with the
 /// block's key like the rest of the base: the server reads none of it.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct BaseState {
     /// The type's own, or nothing when it goes by `part`.
-    #[serde(with = "serde_bytes")]
     pub content: Vec<u8>,
     /// The part the type's own goes by when it is too large to carry inline
     /// (`LARGEST_RELAYED_OPERATION`), put before the base it is in: a journal's base only.
@@ -36,20 +37,18 @@ impl BaseState {
     pub const KEPT_ORIGINS: usize = 64;
 
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).unwrap_or_default()
+        be_wasm_schema::encode(self).unwrap_or_default()
     }
 
     /// None reads as no state; bytes that do not decode as none.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        match bytes.is_empty() {
-            true => Some(Self::default()),
-            false => postcard::from_bytes(bytes).ok(),
-        }
+        be_wasm_schema::decode(bytes).ok()
     }
 }
 
 /// One entry of a session's order.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Entry {
     /// An operation, applied by every replica at its place.
     Operation(Payload),
@@ -87,18 +86,18 @@ impl Entry {
 
 impl Submitted {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("entries always encode")
+        be_wasm_schema::encode(self).expect("entries always encode")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 }
 
 pub fn encode(message: &SessionMessage) -> Vec<u8> {
-    postcard::to_stdvec(message).expect("session messages always encode")
+    be_wasm_schema::encode(message).expect("session messages always encode")
 }
 
 pub fn decode(bytes: &[u8]) -> Option<SessionMessage> {
-    postcard::from_bytes(bytes).ok()
+    be_wasm_schema::decode(bytes).ok()
 }

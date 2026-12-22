@@ -14,10 +14,7 @@ be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
-serde_bytes.workspace = true
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }

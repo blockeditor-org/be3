@@ -70,11 +70,9 @@ fn jitter() -> f64 {
 }
 
 /// What a stack's worker starts from.
-#[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct Start {
     pub(super) config: Config,
     /// The modules' clock as the host held it when the stack started (`hold_clock`).
-    #[serde(with = "crate::seen::moment::option")]
     pub(super) held_clock: Option<Instant>,
     /// What the settings choose to keep offline as the stack started, then each change as a
     /// command (`offline_choice::publish`).
@@ -105,7 +103,8 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum Command {
     Unsent {
         block: Uuid,
@@ -123,8 +122,8 @@ pub(super) enum Command {
     },
     Thumbnail {
         block: Uuid,
-        request: super::thumbnails::Asked,
-        reply: Reply<super::thumbnails::Answered>,
+        request: super::thumbnails::ThumbnailAsk,
+        reply: Reply<super::thumbnails::ThumbnailAnswer>,
     },
     /// The next chunk of a file dropped on an editor of `block`, which `writer` numbers,
     /// written into a part of the block (`Replicas::write_dropped`): answered once sealed, the
@@ -132,7 +131,6 @@ pub(super) enum Command {
     StoreDropped {
         block: Uuid,
         writer: u64,
-        #[serde(with = "serde_bytes")]
         chunk: Vec<u8>,
         last: bool,
         reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
@@ -160,15 +158,22 @@ pub(super) enum Command {
     /// Start or stop following the account's storage.
     Storage(bool),
     /// The full-text searches an owner shows (`want_searches`).
-    WantSearches(Owner, Vec<crate::SearchAsk>),
+    WantSearches {
+        owner: Owner,
+        searches: Vec<crate::SearchAsk>,
+    },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.
-    Edit(u64, Vec<crate::seen::Edit>),
-    Operate(
-        Uuid,
-        #[serde(with = "serde_bytes")] Vec<u8>,
-        #[serde(with = "crate::seen::moment")] Instant,
-    ),
+    Edit {
+        number: u64,
+        edits: Vec<crate::seen::Edit>,
+    },
+    Operate {
+        block: Uuid,
+        operation: Vec<u8>,
+        #[schema(with = crate::seen::Ahead)]
+        at: Instant,
+    },
     ChangeChild {
         block: Uuid,
         content_type: Uuid,
@@ -182,7 +187,6 @@ pub(super) enum Command {
         block: Uuid,
         content_type: Uuid,
         name: String,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },
     Attach {
@@ -212,7 +216,6 @@ pub(super) enum Command {
     /// A Join editor tells its block's host something (`crate::joining::tell`).
     TellHost {
         block: Uuid,
-        #[serde(with = "serde_bytes")]
         payload: Vec<u8>,
     },
     FromEditor {
@@ -220,17 +223,19 @@ pub(super) enum Command {
         editor: EditorId,
         /// The app whose editor sent it.
         app: String,
-        #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
-        #[serde(with = "crate::seen::moment")]
+        #[schema(with = crate::seen::Ahead)]
         at: Instant,
     },
-    HoldClock(#[serde(with = "crate::seen::moment::option")] Option<Instant>),
+    HoldClock(#[schema(with = Option<crate::seen::Ahead>)] Option<Instant>),
     /// What the organization's settings choose to keep offline (`offline_choice::publish`).
     OfflineChoices(Option<crate::offline_choice::Choices>),
     /// The account's layers of a settings kind a type counts what is unread from
     /// (`unread::publish`): the kind, and each layer's content bytes, lowest first.
-    Reads(Uuid, Vec<Vec<u8>>),
+    Reads {
+        kind: Uuid,
+        layers: Vec<Vec<u8>>,
+    },
     Duplicate {
         from: Uuid,
         to: Uuid,
@@ -250,7 +255,7 @@ pub(super) enum Command {
     /// Answered with how many open blocks keep edits the device's journal does not hold yet,
     /// commands sent before it that still wait their turn, and imports unfinished, as of the
     /// answer: commands sent since do not count.
-    Flush(FlushReply),
+    Flush(Reply<u64>),
     /// Seals what the open blocks owe now, waiting for nothing after (`seal_owed`): unlike
     /// `Flush`, nothing stays to seal what is edited later.
     SealOwed,
@@ -354,7 +359,6 @@ pub(super) enum Command {
     },
     FileOfContent {
         content_type: Uuid,
-        #[serde(with = "serde_bytes")]
         content: Vec<u8>,
         name: String,
         reply: PlainReply,
@@ -401,18 +405,8 @@ pub(super) enum Command {
 
 /// Where a flush answers how much closing now would lose (`crate::flush`): sent once the `Seen`
 /// with what the flush did is handed over, so the page reads it as it hears the answer.
-#[derive(serde::Deserialize, serde::Serialize)]
-pub(super) struct FlushReply(pub(super) Reply<usize>);
-
-impl FlushReply {
-    pub(super) fn send(self, unsaved: usize) -> Result<(), ()> {
-        let Self(reply) = self;
-        reply.send(unsaved);
-        Ok(())
-    }
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum AgentChange {
     Rotate(Reply<Result<String, String>>),
     Remove(Reply<Result<(), String>>),
@@ -473,12 +467,12 @@ pub(super) fn command_channel() -> (CommandPost, Commands) {
 
 impl Command {
     fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("a command encodes")
+        be_wasm_schema::encode(self).expect("a command encodes")
     }
 
     /// The page encoded it from a `Command`: bytes that do not decode are a bug.
     fn decode(bytes: &[u8]) -> Self {
-        postcard::from_bytes(bytes).expect("a command decodes")
+        be_wasm_schema::decode(bytes).expect("a command decodes")
     }
 
     /// What the command is, for a busy reason that names the work the block store is stuck on.
@@ -494,9 +488,9 @@ impl Command {
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
-            Command::WantSearches(..) => "want searches",
-            Command::Edit(..) => "edit",
-            Command::Operate(..) => "operate",
+            Command::WantSearches { .. } => "want searches",
+            Command::Edit { .. } => "edit",
+            Command::Operate { .. } => "operate",
             Command::ChangeChild { .. } => "change child",
             Command::FromFile { .. } => "from file",
             Command::Attach { .. } => "attach",
@@ -509,7 +503,7 @@ impl Command {
             Command::FromEditor { .. } => "from editor",
             Command::HoldClock(..) => "hold clock",
             Command::OfflineChoices(..) => "offline choices",
-            Command::Reads(..) => "reads",
+            Command::Reads { .. } => "reads",
             Command::Duplicate { .. } => "duplicate",
             Command::Seed { .. } => "seed",
 
@@ -586,11 +580,11 @@ impl Command {
         }
         matches!(
             self,
-            Command::Operate(..)
+            Command::Operate { .. }
                 | Command::FromEditor { .. }
                 | Command::HoldClock(_)
                 | Command::OfflineChoices(_)
-                | Command::Reads(..)
+                | Command::Reads { .. }
                 | Command::Attach { .. }
                 | Command::Detach { .. }
                 | Command::Open { .. }
@@ -599,8 +593,8 @@ impl Command {
                 | Command::Flush(_)
                 | Command::SealOwed
                 | Command::Storage(_)
-                | Command::WantSearches(..)
-                | Command::Edit(..)
+                | Command::WantSearches { .. }
+                | Command::Edit { .. }
                 | Command::WatchVersion(_)
                 | Command::UnwatchVersion(_)
                 | Command::DismissPairing(_)
@@ -628,16 +622,16 @@ impl Command {
     fn is_quick(&self) -> bool {
         matches!(
             self,
-            Command::Operate(..)
+            Command::Operate { .. }
                 | Command::FromEditor { .. }
                 | Command::HoldClock(_)
                 | Command::OfflineChoices(_)
-                | Command::Reads(..)
+                | Command::Reads { .. }
                 | Command::Attach { .. }
                 | Command::Detach { .. }
                 | Command::Open { .. }
-                | Command::Edit(..)
-                | Command::WantSearches(..)
+                | Command::Edit { .. }
+                | Command::WantSearches { .. }
         )
     }
 
@@ -662,7 +656,7 @@ impl Command {
             | Command::Thumbnail { block, .. }
             | Command::StoreDropped { block, .. }
             | Command::Open { block, .. }
-            | Command::Operate(block, ..)
+            | Command::Operate { block, .. }
             | Command::Seed { block, .. }
             | Command::Replace { block, .. }
             | Command::History { block, .. }
@@ -719,11 +713,11 @@ impl Command {
             | Command::Push(_)
             | Command::Sync
             | Command::Storage(_)
-            | Command::WantSearches(..)
-            | Command::Edit(..)
+            | Command::WantSearches { .. }
+            | Command::Edit { .. }
             | Command::HoldClock(_)
             | Command::OfflineChoices(_)
-            | Command::Reads(..)
+            | Command::Reads { .. }
             | Command::RestartHost(_)
             | Command::ReleaseHost(_)
             | Command::WantChannels(_)
@@ -771,7 +765,8 @@ type MembersReply = Reply<Result<crate::MemberList, String>>;
 /// otherwise).
 pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum ShareLinkCommand {
     List(Reply<Result<ShareLinks, String>>),
     Make {
@@ -796,7 +791,8 @@ impl ShareLinkCommand {
 }
 
 /// What a device does with push notifications; a reply is the peer's error as text.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum PushCommand {
     Key(Reply<Result<Vec<u8>, String>>),
     Register {
@@ -810,11 +806,12 @@ pub(super) enum PushCommand {
     /// Opens one a push carried, offline, from the keys the device keeps.
     Open {
         message: be_block_protocol::PushMessage,
-        reply: Reply<Result<crate::replies::Opened, String>>,
+        reply: Reply<Result<be_block_client::OpenedNotification, String>>,
     },
 }
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum MembersCommand {
     List(MembersReply),
     SetRole {
@@ -833,7 +830,8 @@ type LinkReply = Reply<Result<String, String>>;
 type InvitationsReply = Reply<Result<Vec<crate::Invite>, String>>;
 
 /// The organization's invitations: making one, listing them, revoking one.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum InvitationsCommand {
     /// Answers the new invitation's link.
     Create(LinkReply),
@@ -851,7 +849,8 @@ type BlockAgentReply = Reply<Result<(Uuid, crate::accounts::AgentCredentials), S
 
 type CardReply = Reply<Result<be_block_keys::ContactCard, String>>;
 
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub(super) enum ContactCommand {
     Link {
         offer: Option<(Uuid, Access)>,
@@ -884,7 +883,8 @@ pub(super) enum ContactCommand {
 /// A share link as a person is asked to open it: its block and that block's name as its maker
 /// saw it, the organization and whether opening it joins that organization as a guest, and
 /// what it grants.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SharePreview {
     pub organization: Uuid,
     pub organization_name: String,
@@ -907,7 +907,8 @@ impl SharePreview {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct PairingRequest {
     pub from: u64,
     pub device: String,
@@ -1294,7 +1295,8 @@ pub struct Presence {
     pub value: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct History {
     pub can_undo: bool,
     pub can_redo: bool,
@@ -1869,14 +1871,14 @@ impl Session<'_> {
                         let quick = command.is_quick();
                         step(shared, Some(command.name()));
                         match command {
-                            Command::Edit(number, edits) => {
+                            Command::Edit { number, edits } => {
                                 shared
                                     .lock()
                                     .unwrap_or_else(PoisonError::into_inner)
                                     .apply(number, &edits);
                                 ran.done(false);
                             }
-                            Command::WantSearches(owner, searches) => {
+                            Command::WantSearches { owner, searches } => {
                                 shared
                                     .lock()
                                     .unwrap_or_else(PoisonError::into_inner)
@@ -2172,7 +2174,7 @@ impl Session<'_> {
                     self.replicas
                         .flushed(self.served.deferred() > 0 || self.uploads.deferred() > 0);
                     for done in flushes.drain(..) {
-                        let _ = done.send(unsaved);
+                        done.send(unsaved as u64);
                     }
                 }
             }
@@ -3212,7 +3214,7 @@ struct Ran<'a> {
     wanted: &'a mut Wanted,
     shared: &'a Arc<Mutex<Shared>>,
     config: &'a Config,
-    flushes: &'a mut Vec<FlushReply>,
+    flushes: &'a mut Vec<Reply<u64>>,
     tasks: &'a Tasks,
     served: &'a mut Served,
     calls: &'a LoopCalls,
@@ -3465,7 +3467,6 @@ impl Ran<'_> {
                         ),
                         PushCommand::Open { message, reply } => reply.send(
                             peer.open_notification(&message)
-                                .map(crate::replies::Opened)
                                 .map_err(|error| error.to_string()),
                         ),
                     }
@@ -4316,7 +4317,7 @@ async fn apply(
     replicas: &mut Replicas,
     wanted: &mut Wanted,
     shared: &Arc<Mutex<Shared>>,
-    flushes: &mut Vec<FlushReply>,
+    flushes: &mut Vec<Reply<u64>>,
     tasks: &Tasks,
     command: Command,
 ) -> bool {
@@ -4362,8 +4363,8 @@ async fn apply(
         | Command::SetMute { .. }
         | Command::Push(_)
         | Command::Storage(_)
-        | Command::WantSearches(..)
-        | Command::Edit(..) => false,
+        | Command::WantSearches { .. }
+        | Command::Edit { .. } => false,
         // Also starts a drain of what waits in the outbox, which otherwise waits for the
         // loop's retry.
         Command::Sync => {
@@ -4514,7 +4515,7 @@ async fn apply(
         }
         Command::Thumbnail {
             block,
-            request: request @ super::thumbnails::Asked::Read,
+            request: request @ super::thumbnails::ThumbnailAsk::Read,
             reply,
         } => {
             let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
@@ -4632,7 +4633,7 @@ async fn apply(
             crate::offline_choice::set(choices);
             false
         }
-        Command::Reads(kind, layers) => {
+        Command::Reads { kind, layers } => {
             shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -4693,7 +4694,11 @@ async fn apply(
             replicas.change_later(block, change);
             false
         }
-        Command::Operate(block, operation, at) => {
+        Command::Operate {
+            block,
+            operation,
+            at,
+        } => {
             replicas.send_as_host(
                 block,
                 &FromEditor::Operate {

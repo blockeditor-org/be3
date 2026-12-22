@@ -28,10 +28,8 @@ be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 
 [dev-dependencies]
 be-host-testing = { path = "../be-host-testing" }

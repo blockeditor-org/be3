@@ -19,7 +19,7 @@ fn pasting_puts_the_objects_under_the_pointer() {
 
     editor.click(pointer);
     let applied = editor.applied(None);
-    editor.step(vec![Input::Paste(items.encode())]);
+    editor.step(vec![Input::Paste(items.to_item())]);
     editor.run();
 
     assert_eq!(

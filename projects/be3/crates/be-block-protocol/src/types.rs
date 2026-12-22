@@ -4,7 +4,6 @@ use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockParent};
 use be_block_store::Hash;
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub type BlockId = Uuid;
@@ -24,9 +23,7 @@ pub struct Error {
     pub message: String,
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum ErrorCode {
     NotAuthenticated,
@@ -80,9 +77,7 @@ pub type PublicKey = [u8; 32];
 /// entry.
 pub type EntryHash = [u8; 32];
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum OrganizationRole {
     Administrator,
@@ -94,9 +89,7 @@ pub enum OrganizationRole {
 }
 
 /// Who may open a share link (be_block_keys::Admits).
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum LinkAdmits {
     /// Members of the block's organization: in the personal organization, every account.
@@ -107,20 +100,7 @@ pub enum LinkAdmits {
     One,
 }
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    Schema,
-    Deserialize,
-    Serialize,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum OrganizationKind {
     #[default]
@@ -240,9 +220,7 @@ pub struct KeyChange {
 
 /// One connection in a block's live session: the build of the block's type it runs, whether it may
 /// edit the block, and the index of the membership entry of its last claim since it joined.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct Participant {
     pub client: ClientId,
@@ -256,7 +234,7 @@ pub struct Participant {
 /// session speaks follow from it (`be_block_session::Membership`): the build is the first
 /// participant's, and the holder, of the participants with edit access that run it, the last
 /// claimant, else the earliest joined.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct SessionState {
     pub index: u64,
@@ -277,9 +255,7 @@ pub enum MemberKind {
 
 /// The lease holder of a block's session, and the account it is signed in as: a Join member checks
 /// that account's right to host before it speaks to it.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema, Deserialize, Serialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct SessionHost {
     pub client: ClientId,
@@ -338,7 +314,7 @@ pub struct MembershipEntry {
 /// (`origin`, `counter`), the last number that replica had applied (`base`), the last barrier
 /// (`floor`): one based below it is passed over, when the server took it by its clock (none for an
 /// order a device kept offline), and its payload, sealed with the block's key.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalEntry {
     pub sequence: u64,
@@ -354,7 +330,7 @@ pub struct JournalEntry {
 /// the session state as of it, sealed with the block's key. `parts` are the objects of the parts
 /// the state names (a state too large to carry inline goes by one): the server keeps them while the
 /// base names them.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalBase {
     pub commit: Option<CommitId>,
@@ -377,7 +353,7 @@ pub struct JournalSeal {
 
 /// A block's session's order since its base, which no commit holds yet, written by the build of the
 /// block's type that `tag` names.
-#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Journal {
     pub tag: Hash,

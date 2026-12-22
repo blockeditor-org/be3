@@ -1,17 +1,18 @@
 use be_sdk_beui::be_block_content::ViewStateKind;
+use be_wasm_schema::Schema;
 use std::cell::RefCell;
 
 use be_sdk_beui::Editor;
 use be_sdk_beui::Press;
 use be_sdk_beui::beui::reactive::*;
 
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::rows::{Row, RowKey, Tree as FileTree};
 
 /// The folder zoomed into, kept in the view so the tree reopens zoomed.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 struct Zoomed(Option<RowKey>);
 
 impl ViewStateKind for Zoomed {

@@ -447,7 +447,6 @@ fn open_editor(size: Option<Vec2>, profile: Option<EditorViewContent>) -> (Fixtu
 fn unreadable_layout() -> ViewState {
     ViewState {
         bytes: vec![0xff; 6],
-        refs: vec![Uuid::from_u128(0x3a_00f1)],
     }
 }
 

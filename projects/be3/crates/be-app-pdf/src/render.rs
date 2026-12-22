@@ -149,8 +149,8 @@ impl RenderClient {
         }
         for measure in answer.measures {
             match measure {
-                Measure::Duration(name, took) => performance.record_duration(name, took),
-                Measure::Count(name, count) => performance.record_count(name, count),
+                Measure::Duration { name, took } => performance.record_duration(name, took),
+                Measure::Count { name, count } => performance.record_count(name, count),
             }
         }
         Some(answer.result.map(|rendered| {

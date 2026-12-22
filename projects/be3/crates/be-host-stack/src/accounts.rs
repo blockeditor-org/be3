@@ -443,7 +443,8 @@ fn invitation_of(link: be_block_protocol::Link) -> Result<Invitation, AccountErr
     }
 }
 
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct AgentCredentials {
     pub name: String,
     pub server: String,

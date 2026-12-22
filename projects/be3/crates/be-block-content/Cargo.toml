@@ -10,10 +10,7 @@ be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-model = { path = "../be-block-model" }
 be-block-store = { path = "../be-block-store", default-features = false }
 memchr.workspace = true
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
-serde_bytes.workspace = true
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

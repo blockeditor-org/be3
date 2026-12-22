@@ -29,7 +29,7 @@ fn a_text_fragment_from_another_program_keeps_only_marks_that_fit_its_chunks() {
         schema: Some("basic".to_owned()),
     };
     let decoded = hostile
-        .encode()
+        .to_item()
         .decode::<TextFragment>()
         .expect("the fragment decodes");
     assert_eq!(

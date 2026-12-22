@@ -30,9 +30,10 @@ const SCHEMA: &str = "
 ";
 
 /// A change to the host's state, made to the store's copy at once and kept by its `Keeper`.
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Write {
-    SetSetting(String, Vec<u8>),
+    SetSetting { key: String, value: Vec<u8> },
     SetInputSettings(Vec<u8>),
     SetDisplaySettings(Vec<u8>),
     SetRemapper(Option<Vec<u8>>),
@@ -178,7 +179,7 @@ impl Keeper {
 
     pub fn keep(&self, write: &Write) -> Result<(), HostStateError> {
         match write {
-            Write::SetSetting(key, value) => {
+            Write::SetSetting { key, value } => {
                 self.connection.execute(
                     "INSERT INTO host_settings (key, value) VALUES (?1, ?2)
                      ON CONFLICT(key) DO UPDATE SET value = excluded.value",

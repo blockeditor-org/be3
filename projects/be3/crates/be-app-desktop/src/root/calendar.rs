@@ -1,3 +1,4 @@
+use be_wasm_schema::Schema;
 use std::collections::BTreeMap;
 
 use be_sdk_beui::be_block_content::Root;
@@ -14,11 +15,11 @@ use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
 use beui::{Align, Direction, Extent};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// The desktop's calendar, a child block the clock shows.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct KeptCalendar(pub(crate) ViewRef);
 
 impl ViewStateKind for KeptCalendar {

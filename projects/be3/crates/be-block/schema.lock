@@ -70,6 +70,12 @@ struct NestedSource
   1 block
   2 source
 
+struct OfflineChoice
+  1 keep
+  2 fixed
+  3 on_lost_access
+  4 grace
+
 enum OfflinePolicy
   1 Required
   2 Allowed
@@ -90,6 +96,12 @@ struct OrganizationPolicies
 
 struct PrefixRegistry
   1 databases
+
+struct RecentBlock
+  1 block
+  2 block_type
+
+newtype Recents
 
 enum ScreenOff
   1 After

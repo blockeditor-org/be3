@@ -16,6 +16,17 @@ enum Aside
   3 Withheld
   4 Misplaced
 
+struct Contact
+  1 account
+  2 email
+  3 display_name
+  4 public
+  5 signing
+  6 verified
+  7 through
+  8 mismatch
+  9 holds
+
 struct Creation
   1 block
   2 content_type
@@ -33,6 +44,15 @@ struct Defining
   1 block
   2 metadata
   3 references
+
+struct ExportedEntry
+  1 block
+  2 seq
+  3 id
+  4 author
+  5 arrival
+  6 said
+  7 signature
 
 enum ForkKind
   1 Forked
@@ -196,6 +216,10 @@ struct Made
   3 several
   4 mentions
 
+enum Mismatch
+  1 Older
+  2 Unreadable
+
 struct Moving
   1 block
   2 parent
@@ -225,6 +249,13 @@ struct OpenEdits
   5 edits
   6 submissions
 
+struct OpenedNotification
+  1 organization
+  2 block
+  3 sender
+  4 sent
+  5 text
+
 struct OwnContact
   1 card
   2 verified
@@ -252,6 +283,19 @@ struct RefusedEntry
   1 id
   2 payload
   3 why
+
+struct Said
+  1 salt
+  2 bytes
+
+struct SavedBlock
+  1 id
+  2 block_type
+  3 parent
+  4 metadata
+  5 references
+  6 content
+  7 log
 
 struct Session
   1 role
@@ -288,6 +332,17 @@ struct Unsent
   2 since
   3 ops
   4 refused
+
+struct UnsentBlock
+  1 block
+  2 head
+  3 commits
+  4 since
+  5 offerable
+  6 refused
+  7 kept_edits
+  8 name
+  9 belongs_to
 
 struct Waiting
   1 order

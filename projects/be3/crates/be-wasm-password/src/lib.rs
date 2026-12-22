@@ -6,8 +6,6 @@
 //! Zeroing covers this value only: the text field it was typed into, the buffers that encoded
 //! it and the frames that carried it are not scrubbed by it.
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
 /// A password as typed. It is neither cloned nor compared: the host checks it against the
 /// platform and drops it. It travels as its bytes.
 #[derive(be_wasm_schema::Schema)]
@@ -46,32 +44,15 @@ impl From<String> for Password {
     }
 }
 
-// unsafe(memory)
 impl Drop for Password {
     fn drop(&mut self) {
-        for byte in self.0.iter_mut() {
-            // Volatile, so the zeroing is not optimised away as a dead store.
-            unsafe { std::ptr::write_volatile(byte, 0) };
-        }
+        be_wasm_schema::scrub(&mut self.0);
     }
 }
 
 impl std::fmt::Debug for Password {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("Password(..)")
-    }
-}
-
-/// As bytes, as `list<u8>` crosses be-wasm-ops' wire.
-impl Serialize for Password {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_bytes(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for Password {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        serde_bytes::ByteBuf::deserialize(deserializer).map(|bytes| Self(bytes.into_vec()))
     }
 }
 

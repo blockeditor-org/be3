@@ -31,7 +31,7 @@ fn pasting_several_blocks_is_one_undo_step_with_their_fits() {
     let blocks = Blocks {
         blocks: vec![block(1), block(2)],
     };
-    editor.step(vec![Input::Paste(blocks.encode())]);
+    editor.step(vec![Input::Paste(blocks.to_item())]);
     editor.run();
     let reply = editor
         .take_requests()

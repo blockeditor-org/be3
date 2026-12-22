@@ -1,7 +1,7 @@
 use super::*;
-use thumbnails::{Answered, Asked};
+use thumbnails::{ThumbnailAnswer, ThumbnailAsk};
 
-fn request(block: Uuid, request: Asked) -> Answered {
+fn request(block: Uuid, request: ThumbnailAsk) -> ThumbnailAnswer {
     let (send, receive) = std::sync::mpsc::channel();
     thumbnails::request(block, request, move |reply| {
         send.send(reply).unwrap();
@@ -10,16 +10,16 @@ fn request(block: Uuid, request: Asked) -> Answered {
 }
 
 fn read(block: Uuid) -> thumbnails::Read {
-    let Answered::Read(Ok(read)) = request(block, Asked::Read) else {
+    let ThumbnailAnswer::Read(Ok(read)) = request(block, ThumbnailAsk::Read) else {
         panic!("the thumbnail is read");
     };
     read
 }
 
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
-    let Answered::Written(written) = request(
+    let ThumbnailAnswer::Written(written) = request(
         block,
-        Asked::Write {
+        ThumbnailAsk::Write {
             source,
             app: "be3.counter".to_owned(),
             width: 2,

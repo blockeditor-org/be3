@@ -16,9 +16,27 @@ enum BackGesture
 struct BackGesture#Started
   1 edge
 
+struct Blocks
+  1 blocks
+
+struct CanvasItems
+  1 canvas
+  2 blocks
+  3 entities
+
+struct ClipBlock
+  1 id
+  2 organization
+  3 block_type
+  4 title
+
 struct ClipBody
   1 data
   2 refs
+
+struct ClipFile
+  1 name
+  2 data
 
 struct ClipItem
   1 format
@@ -72,6 +90,9 @@ enum FileSave
   1 Saved
   2 Cancelled
   3 Failed
+
+struct Files
+  1 files
 
 struct FontFace
   1 role
@@ -187,6 +208,15 @@ struct Keystroke
   4 evdev
   5 text
 
+enum MarkValue
+  1 Bool
+  2 Int
+  3 Text
+  4 Block
+
+struct MarkValue#Block
+  1 id
+
 struct Pen
   1 pressure
   2 tilt
@@ -225,9 +255,35 @@ struct StoredFile
   2 size
   3 stored
 
+struct StoredFiles
+  1 files
+
 enum TabEnd
   1 First
   2 Last
+
+struct TextChunk
+  1 bytes
+  2 marks
+
+struct TextFragment
+  1 chunks
+  2 shape
+  3 schema
+
+struct TextMark
+  1 range
+  2 block
+  3 key
+  4 value
+
+enum TextShape
+  1 Chars
+  2 Lines
+
+struct Timed
+  1 input
+  2 time
 
 struct TouchId
   1 device

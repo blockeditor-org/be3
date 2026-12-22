@@ -127,7 +127,7 @@ except `merge-parts`, `search-text` and `unread`, which may read parts first
 `be_block_types!`): the type names the owner-only settings kind it keeps the
 account's read places in (`type-info.reads`). `places` picks each block's own
 place out of the account's layers of that kind, lowest first, in bytes only the
-type reads (`Unread::Place` in postcard), and `unread` is handed the commit as
+type reads (`Unread::Place`, encoded), and `unread` is handed the commit as
 the type loads it with that block's place alone, so the host counts a block
 again only when its head or its place's bytes move. Its manifest
 says `counts_unread`, so the host starts the module for a row before anything

@@ -1,22 +1,20 @@
-use serde::{Deserialize, Serialize};
-
 use crate::names::{Modifier, Source};
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
     pub name: String,
     pub window: Option<WindowMatch>,
     pub rules: Vec<Rule>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct WindowMatch {
     pub exe: Option<String>,
     pub program_id: Option<String>,
     pub title: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Window {
     pub program_id: String,
@@ -24,7 +22,7 @@ pub struct Window {
     pub exe: String,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
     pub on: Trigger,
     pub held: Vec<Held>,
@@ -33,13 +31,13 @@ pub struct Rule {
     pub action: Action,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Trigger {
     Press(Source),
     Wheel(Wheel),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Wheel {
     Up,
     Down,
@@ -47,13 +45,13 @@ pub enum Wheel {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Held {
     Source(Source),
     Modifier(Modifier),
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Send(Chord),
     Steps { steps: Vec<Step>, blind: bool },
@@ -68,13 +66,13 @@ impl Action {
     };
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Tap { chord: Chord, hold_ms: u32 },
     Wait { ms: u32 },
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Chord {
     pub modifiers: Vec<Source>,
     pub key: Source,

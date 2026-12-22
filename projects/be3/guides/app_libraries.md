@@ -15,7 +15,7 @@ A Rust app links two libraries, or one (`projects/be3/buck/wasm/defs.bzl`):
 
 - **base**, `projects/be3/crates/be-sdk-library-base`, the root: std, wasi-libc, libc++,
   setjmp, wgpu with its custom backend, be-wasm-ops, be-sdk-api, be-sdk,
-  serde, postcard, uuid and what they need. Nothing in it depends on beui;
+  be-wasm-schema, serde, uuid and what they need. Nothing in it depends on beui;
   be-sdk's state announces changes through callbacks any UI framework adapts
   (projects/be3/guides/blocks/apps.md, State and change callbacks).
 - **beui**, `projects/be3/crates/be-sdk-library-beui`, above base: beui-reactive, beui,
