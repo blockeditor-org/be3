@@ -44,6 +44,6 @@ fn play(actions: &[GameAction], actor: Uuid, cell: u8) -> GameAction {
 fn attempt(actor: Uuid, index: u32) -> GameAction {
     GameAction {
         actor,
-        action: bincode::serialize(&index).unwrap(),
+        action: be_wasm_schema::encode(&index).unwrap(),
     }
 }
