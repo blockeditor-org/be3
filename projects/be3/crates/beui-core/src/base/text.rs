@@ -615,7 +615,7 @@ impl TextNode {
     }
 
     fn report_truncated(&self, doc: &mut Document, layout: &RichLayout, width: f32) {
-        let truncated = (self.overflow == Overflow::Ellipsis && layout.size.x > width)
+        let truncated = (self.overflow == Overflow::Ellipsis && layout.overflows(width))
             || self
                 .max_lines()
                 .is_some_and(|lines| layout.lines.len() > lines);
@@ -627,7 +627,7 @@ impl TextNode {
     }
 
     fn fitted(&self, painter: &Painter, layout: Rc<RichLayout>, width: f32) -> Rc<RichLayout> {
-        let truncate = self.overflow == Overflow::Ellipsis && layout.size.x > width;
+        let truncate = self.overflow == Overflow::Ellipsis && layout.overflows(width);
         let clamp = self.max_lines().filter(|lines| layout.lines.len() > *lines);
         if !truncate && clamp.is_none() && self.horizontal == TextAlign::Start {
             return layout;
