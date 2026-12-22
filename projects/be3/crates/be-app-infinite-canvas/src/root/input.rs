@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
-use be_sdk_beui::reactive::{Get, untrack};
+use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
 };
@@ -79,6 +79,7 @@ impl CanvasState {
             return;
         }
         self.note_touch(press.touch);
+        self.pen_near.set(press.pen.is_some());
         if press.pen.is_some() {
             self.note_pen();
         }

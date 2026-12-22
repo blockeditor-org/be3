@@ -9,6 +9,7 @@ fn a_pen_presses_and_drags_like_a_mouse_and_reports_its_pressure() {
     let _root = crate::reactive::RootScope::new();
     let presses = create_signal::<Vec<PointerPress>>(Vec::new());
     let hovered = create_signal(false);
+    let hovering = create_signal(None::<Option<Pen>>);
     let document = build_node(move || {
         let press = beui::styled::Press::new()
             .on_press(move |press: PointerPress| presses.update(|presses| presses.push(press)));
@@ -20,6 +21,7 @@ fn a_pen_presses_and_drags_like_a_mouse_and_reports_its_pressure() {
                 presses={gesture.presses()}
                 on_pointer={gesture.on_pointer()}
                 on_hover_change={hovered}
+                on_hover_move={move |press: PointerPress| hovering.set(Some(press.pen))}
             >
                 <Frame width=300.0 height=300.0 />
             </Interactive>
@@ -38,7 +40,18 @@ fn a_pen_presses_and_drags_like_a_mouse_and_reports_its_pressure() {
         pen: tilted(pressure),
     };
 
+    harness.frame(vec![Input::PointerMoved(pos2(90.0, 100.0))]);
+    assert_eq!(
+        hovering.get_untracked(),
+        Some(None),
+        "a mouse hovers with no pen"
+    );
     harness.frame(vec![pen(PenPhase::Move, pos2(100.0, 100.0), 0.0)]);
+    assert_eq!(
+        hovering.get_untracked(),
+        Some(Some(tilted(0.0))),
+        "a hovering pen says it is one"
+    );
     assert!(
         hovered.get_untracked(),
         "a pen in range hovers what it is over"
