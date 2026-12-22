@@ -331,6 +331,15 @@ impl Instance {
 
     /// Why it is not settled (`settled`), if it is not.
     pub fn unsettled(&self) -> Option<&'static str> {
+        self.untaken().or_else(|| {
+            let running = self.failure.is_none();
+            running.then(|| self.interfaces().unsettled).flatten()
+        })
+    }
+
+    /// Why it has yet to take in all it was sent, or its spawner all it sent, if so: `unsettled`
+    /// but for the work of the interfaces it was granted, which may go on for as long as it runs.
+    pub fn untaken(&self) -> Option<&'static str> {
         if self.worker.has_received() {
             return Some("it sent frames no one took");
         }
@@ -340,9 +349,7 @@ impl Instance {
         if self.worker.starting_with_frames() {
             return Some("frames wait for it to start");
         }
-        self.worker
-            .unsettled()
-            .or_else(|| self.interfaces().unsettled)
+        self.worker.unsettled()
     }
 
     /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).

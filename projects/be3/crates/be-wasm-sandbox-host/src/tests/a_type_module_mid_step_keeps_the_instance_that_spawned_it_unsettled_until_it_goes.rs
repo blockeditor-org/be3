@@ -1,7 +1,7 @@
 use super::*;
 
 /// A type module an instance spawned through its granted sandbox is its spawner's work too: while
-/// the module is mid-step the instance is not settled, though its own step ended, and once the
+/// the module is mid-step the instance is not settled, though its own step ended and it answers `settled`, and once the
 /// instance lets the module go, the module goes and the instance settles.
 #[test]
 fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes() {
@@ -29,6 +29,17 @@ fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_
         spawned(&pump),
         (Some("a step on the host's frames is in flight"), 1),
         "the type module's step in flight is the instance's work"
+    );
+
+    // Whoever only waits for the instance to take what it was sent does not wait for the module,
+    // which may run for long.
+    let instance = pump.run(async move {
+        instance.settled().await.expect("the sandbox answers");
+        instance
+    });
+    assert!(
+        spawned(&pump).0.is_some(),
+        "the instance answered before the type module was done"
     );
 
     // Returned, so the guest still holds the instance as it is looked at.
