@@ -2,50 +2,15 @@ use super::*;
 
 #[test]
 fn deleting_needs_a_container_that_can_delete_children() {
-    let client = client();
-    let block_types = block_types();
-
-    let refusing = catalog(ChildOperations::default());
-    assert!(!can_move_out_of(
-        &client,
-        &refusing,
-        |id| block_types.get(&id).copied(),
-        BlockParent::Block(CONTAINER),
-        LISTED,
-        false
-    ));
+    let refusing = ChildOperations::default();
+    assert!(!row_in(Some(CONTAINER), refusing).can_delete);
     assert!(
-        can_move_out_of(
-            &client,
-            &refusing,
-            |id| block_types.get(&id).copied(),
-            BlockParent::Root,
-            LISTED,
-            false
-        ),
+        row_in(None, refusing).can_delete,
         "a root block is always listed by the root list itself"
     );
-    assert!(can_move_out_of(
-        &client,
-        &refusing,
-        |id| block_types.get(&id).copied(),
-        BlockParent::Detached,
-        LISTED,
-        true
-    ));
-
-    let deleting = catalog(ChildOperations {
-        add: false,
+    let deleting = ChildOperations {
         delete: true,
-        replace: false,
-        reorder: false,
-    });
-    assert!(can_move_out_of(
-        &client,
-        &deleting,
-        |id| block_types.get(&id).copied(),
-        BlockParent::Block(CONTAINER),
-        LISTED,
-        false
-    ));
+        ..refusing
+    };
+    assert!(row_in(Some(CONTAINER), deleting).can_delete);
 }

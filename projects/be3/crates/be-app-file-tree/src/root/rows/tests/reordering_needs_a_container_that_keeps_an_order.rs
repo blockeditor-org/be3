@@ -2,34 +2,21 @@ use super::*;
 
 #[test]
 fn reordering_needs_a_container_that_keeps_an_order() {
-    let client = client();
-    let block_types = block_types();
-
-    let unordered = catalog(ChildOperations {
+    let unordered = ChildOperations {
         add: true,
         delete: true,
         replace: true,
         reorder: false,
-    });
-    assert!(!can_reorder_in(
-        &client,
-        &unordered,
-        &block_types,
-        Some(CONTAINER)
-    ));
+    };
+    assert!(!row_in(Some(CONTAINER), unordered).can_reorder);
 
-    let ordered = catalog(ChildOperations {
+    let ordered = ChildOperations {
         reorder: true,
         ..ChildOperations::default()
-    });
+    };
     assert!(
-        !can_reorder_in(&client, &ordered, &block_types, None),
+        !row_in(None, ordered).can_reorder,
         "a block with no container in the tree has no siblings to move among"
     );
-    assert!(can_reorder_in(
-        &client,
-        &ordered,
-        &block_types,
-        Some(CONTAINER)
-    ));
+    assert!(row_in(Some(CONTAINER), ordered).can_reorder);
 }

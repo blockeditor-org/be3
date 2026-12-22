@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::arrange::{ArrangeItems, Arrangements, Display};
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
-use super::rows::{Inspection, Row, RowKey, Tree as FileTree};
+use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect};
 use super::ui::{OpenWith, Picker, add_to_section, leavable};
 use super::zoom::{Zoom, zooms};
 
@@ -26,7 +26,7 @@ pub(crate) struct RowTools {
     pub(crate) tree: FileTree,
     pub(crate) picker: Picker,
     pub(crate) exporter: Exporter,
-    pub(crate) inspect: Signal<Option<Inspection>>,
+    pub(crate) inspecting: Signal<Option<Inspection>>,
     pub(crate) inspected_from: NodeRef,
     pub(crate) zoom: Zoom,
     pub(crate) renaming: Renaming,
@@ -244,7 +244,7 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
         tree,
         picker,
         exporter,
-        inspect,
+        inspecting,
         inspected_from,
         renaming,
         ..
@@ -275,8 +275,7 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
     let rooted = create_memo(move || {
         edit.get() || !row.with(|row| row.as_ref().is_some_and(|row| row.can_delete))
     });
-    let uninspectable =
-        move || !row.with(|row| row.as_ref().is_some_and(|row| row.inspection.is_some()));
+    let uninspectable = move || !row.with(|row| row.as_ref().is_some_and(|row| row.id.is_some()));
     let taggable =
         move || row.with(|row| row.as_ref().is_some_and(|row| row.can_edit && !row.deleted));
     let choosable = move || {
@@ -369,12 +368,12 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
             editor.host().unlink_block(id, container);
         }
     };
-    let inspecting = move || {
+    let on_inspect = move || {
         if let Some((_, shown)) = shown() {
             if let Some(row) = focused_node() {
                 inspected_from.fill(row);
             }
-            inspect.set(shown.inspection);
+            inspecting.set(inspect(editor, &shown));
         }
     };
     ItemMenu {
@@ -421,7 +420,7 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
                 label="Inspect"
                 glyph=ICON_INFO
                 disabled={uninspectable}
-                on_click={inspecting}
+                on_click={on_inspect}
             />
             <ExportAs exporter block named={"file-tree.export".to_owned()} />
             <Show value={restorable}>

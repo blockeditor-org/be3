@@ -1,28 +1,29 @@
-use be_sdk_beui::be_block_content::ViewStateKind;
-use be_sdk_beui::be_sdk_ui::bytes_label;
-use be_sdk_beui::beui::Thumbhash;
-use be_sdk_beui::beui::icons::Glyph;
-use std::cell::RefCell;
+//! The files pane's rows. Each container shown (a section, an open folder, Unfiled, Recently
+//! Deleted) is a memo of what it lists, in order (`Container`); the pane's rows are the
+//! containers' laid end to end (`Outlined`), and each row is a memo of its own (`Tree::find`). So a
+//! change to one block runs its own row, and the listing it is in only where that is ordered by
+//! what changed.
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use be_sdk_beui::Press;
-use be_sdk_beui::be_block::{HomeContent, SettingsContent};
-use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block::{HomeContent, SettingsContent, my_files};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
-use be_sdk_beui::be_block_content::{CREATED_BY, SETTINGS};
-use be_sdk_beui::be_sdk_ui::BlockTypes;
+use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
+use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
+use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
-    ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK, ICON_USERS,
-    named,
+    Glyph, ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
+    ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
-pub(crate) use be_sdk_beui::block_menu::can_move_out_of;
-use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNote};
-pub(crate) use be_sdk_beui::sections::{own_system, shared_with_me, workspaces};
-use be_sdk_beui::{AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks};
-use be_sdk_beui::{Editor, label_glyph};
+use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
+use be_sdk_beui::sections::{is_system, own_system, workspaces};
+use be_sdk_beui::{
+    AccessLevel, AccountRole, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks,
+    ChildOperations, Editor, Press, RoleWatch, label_glyph,
+};
 use be_sdk_database::tags::{ShownTag, tags_of};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -70,7 +71,6 @@ pub(crate) struct Row {
     pub(crate) is_reference: bool,
     pub(crate) access: AccessLevel,
     pub(crate) dynamic_artifact: bool,
-    pub(crate) parent: Option<BlockParent>,
     pub(crate) can_add: bool,
     pub(crate) can_edit: bool,
     pub(crate) can_delete: bool,
@@ -78,7 +78,10 @@ pub(crate) struct Row {
     pub(crate) orders_children: bool,
     pub(crate) can_leave: bool,
     pub(crate) unlink: Result<(), &'static str>,
-    pub(crate) inspection: Option<Inspection>,
+    /// How many blocks it holds or links to.
+    pub(crate) references: usize,
+    /// The bytes the server keeps for the block and everything below it.
+    pub(crate) tree_size: u64,
     pub(crate) deleted: bool,
     pub(crate) marked_deleted: bool,
     pub(crate) sets_access: bool,
@@ -96,6 +99,7 @@ pub(crate) struct Row {
     pub(crate) sorted: Option<Sort>,
 }
 
+/// What the Inspect dialog says of a block, as it was when it was asked.
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct Inspection {
     pub(crate) name: String,
@@ -109,35 +113,89 @@ pub(crate) struct Inspection {
     pub(crate) shown_as: String,
     /// The bytes the server keeps for the block and everything below it.
     pub(crate) size: String,
-    /// What `size` says on a row, empty for a block that holds nothing yet.
-    pub(crate) tree_size: String,
 }
 
-/// A row's place in the tree (`Tree::outline`): its key, its depth, and the block it shows, if
-/// any.
+/// A row's place in the tree (`Tree::outline`), which its name and sizes are no part of.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Outlined {
     pub(crate) key: RowKey,
     pub(crate) depth: usize,
+    /// The block it shows, if any.
     pub(crate) id: Option<Uuid>,
+    /// The block it is listed in.
+    container: Option<Uuid>,
+    /// The section it is listed at the top of, but for a workspace.
+    section: Option<RowKey>,
+    /// Whether what is above it is deleted.
+    trashed: bool,
+    open: bool,
+    /// What a row that shows no block says.
+    note: String,
 }
 
 impl Outlined {
-    fn of(row: &Row) -> Self {
+    fn block(key: RowKey, depth: usize, id: Uuid) -> Self {
         Self {
-            key: row.key.clone(),
-            depth: row.depth,
-            id: row.id,
+            key,
+            depth,
+            id: Some(id),
+            container: None,
+            section: None,
+            trashed: false,
+            open: false,
+            note: String::new(),
+        }
+    }
+
+    fn note(key: RowKey, depth: usize, note: &str) -> Self {
+        Self {
+            key,
+            depth,
+            id: None,
+            container: None,
+            section: None,
+            trashed: false,
+            open: false,
+            note: note.to_owned(),
+        }
+    }
+
+    /// The row where it shows no block: a heading or a note.
+    fn row(&self) -> Row {
+        let (label, glyph) = match self.key {
+            RowKey::Offered => ("Offered to you", ICON_CROWN),
+            RowKey::Shared => ("Shared with me", ICON_USERS),
+            RowKey::Orphans => ("Recently Deleted", ICON_ROTATE_CCW_CLOCK),
+            RowKey::System => ("System", ICON_DATABASE),
+            RowKey::Unfiled => ("Unfiled", ICON_INBOX),
+            RowKey::Pinned(_) => {
+                return Row {
+                    glyph: Some(ICON_PIN),
+                    ..Row::note(self.key.clone(), self.depth, "Pinned")
+                };
+            }
+            RowKey::Block(_)
+            | RowKey::Offer(_)
+            | RowKey::Note(_)
+            | RowKey::SharedNote
+            | RowKey::OrphansNote
+            | RowKey::SystemNote
+            | RowKey::UnfiledNote => {
+                return Row::note(self.key.clone(), self.depth, &self.note);
+            }
+        };
+        Row {
+            section: true,
+            expandable: self.key != RowKey::Offered,
+            expanded: self.open,
+            glyph: Some(glyph),
+            ..Row::note(self.key.clone(), self.depth, label)
         }
     }
 }
 
 impl Row {
-    pub(crate) fn note(path: Vec<Uuid>, depth: usize, label: &str) -> Self {
-        Self::note_at(RowKey::Note(path), depth, label)
-    }
-
-    pub(crate) fn note_at(key: RowKey, depth: usize, label: &str) -> Self {
+    fn note(key: RowKey, depth: usize, label: &str) -> Self {
         Self {
             key,
             id: None,
@@ -158,15 +216,15 @@ impl Row {
             is_reference: false,
             access: AccessLevel::None,
             dynamic_artifact: false,
-            parent: None,
             can_add: false,
             can_edit: false,
             can_delete: false,
             can_reorder: false,
             orders_children: false,
             can_leave: false,
-            unlink: Err("Loading…"),
-            inspection: None,
+            unlink: Err("Loading\u{2026}"),
+            references: 0,
+            tree_size: 0,
             deleted: false,
             marked_deleted: false,
             sets_access: false,
@@ -210,363 +268,256 @@ struct Folded {
 
 const GRACE: Duration = Duration::from_millis(300);
 
-struct Listing {
-    list: Rc<BlockList>,
-    since: Instant,
+/// The blocks a query finds, each read by a memo of its own (`read`, which leaves out those it
+/// answers None for): a reader of the listing runs again only when one of those answers, or the
+/// blocks' order, changes.
+struct Listing<T: 'static> {
+    list: BlockList,
+    reads: KeyedItems<Uuid, Memo<Option<T>>>,
 }
 
-impl Listing {
-    fn watch(client: &Blocks, query: BlockQuery) -> Self {
+impl<T: Clone + PartialEq + 'static> Listing<T> {
+    fn watch(
+        client: &Blocks,
+        query: BlockQuery,
+        read: impl Fn(BlockInfo) -> Option<T> + 'static,
+    ) -> Self {
+        let list = client.watch(query);
+        let (client, read) = (client.clone(), Rc::new(read));
         Self {
-            list: Rc::new(client.watch(query)),
-            since: now(),
+            list,
+            reads: KeyedItems::new(move |id| {
+                let (client, read) = (client.clone(), Rc::clone(&read));
+                create_memo(move || client.info(id).and_then(|info| read(info)))
+            }),
+        }
+    }
+
+    fn read(&self) -> Ready<Vec<T>> {
+        let reads = self.reads.map(self.list.ids()?);
+        Ok(reads.items().iter().filter_map(|read| read.get()).collect())
+    }
+}
+
+/// What a listing found, or what to say in its place: nothing until it has loaded for a while
+/// (`GRACE`), so a quick answer never flashes a loading row.
+type Found<T> = Result<T, Option<String>>;
+
+struct Patient<T: 'static> {
+    found: Memo<Found<T>>,
+    grace: Timer,
+}
+
+impl<T> Clone for Patient<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Patient<T> {}
+
+impl<T: Clone + PartialEq + 'static> Patient<T> {
+    fn new(read: impl Fn() -> Ready<T> + 'static) -> Self {
+        let late = create_signal(false);
+        Self {
+            found: create_memo(move || {
+                read().map_err(|pending| match pending {
+                    Pending::Failed(error) => Some(error),
+                    Pending::Loading => late.get().then(|| "Loading\u{2026}".to_owned()),
+                })
+            }),
+            grace: create_timer(move || {
+                late.set(true);
+                None
+            }),
+        }
+    }
+
+    fn read(&self) -> Found<T> {
+        let found = self.found.get();
+        if matches!(found, Err(None)) {
+            self.grace.start(GRACE);
+        }
+        found
+    }
+}
+
+/// What of a listed block places the rows it shows as.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Child {
+    id: Uuid,
+    deleted: bool,
+    /// It holds others and is no link to a block that lives elsewhere, so it opens below its row.
+    unfolds: bool,
+}
+
+impl Child {
+    fn listed_in(container: Option<Uuid>, info: &BlockInfo) -> Self {
+        Self {
+            id: info.id,
+            deleted: info.deleted,
+            unfolds: !is_reference(container, info) && !info.references.is_empty(),
         }
     }
 }
 
+impl TreeNode for Child {
+    fn id(&self) -> Uuid {
+        self.id
+    }
+
+    fn deleted(&self) -> bool {
+        self.deleted
+    }
+}
+
+/// What a block listing others lets be done with them, which an edit inside it (its sizes grow)
+/// leaves alone.
+#[derive(Clone, Copy, PartialEq)]
+struct Holder {
+    children: ChildOperations,
+    can_edit: bool,
+}
+
+impl Holder {
+    fn of(types: &dyn BlockTypes, info: &BlockInfo) -> Self {
+        Self {
+            children: types.child_operations(info.block_type),
+            can_edit: info.access.can_edit(),
+        }
+    }
+
+    fn adds(&self) -> bool {
+        self.children.add && self.can_edit
+    }
+
+    /// Whether a block it lists may be taken out of it: deleted, moved or cut.
+    fn lets_go(&self) -> bool {
+        self.children.delete && self.can_edit
+    }
+
+    fn reorders(&self) -> bool {
+        self.children.reorder && self.can_edit
+    }
+
+    fn unlinks(&self) -> Result<(), &'static str> {
+        match (self.children.replace, self.can_edit) {
+            (false, _) => Err("This container doesn't support replacing a reference"),
+            (true, false) => Err("You don't have permission to edit this container"),
+            (true, true) => Ok(()),
+        }
+    }
+}
+
+/// One container shown.
 #[derive(Clone, Copy)]
-struct Clock {
-    now: Instant,
-    due: Option<Instant>,
+struct Container {
+    /// What it lists, in the order it is arranged in.
+    children: Patient<Vec<Child>>,
+    /// None while the block is unknown, or for a query that lists no one block's. Kept in a
+    /// signal, as every row it lists reads it: a memo would have each of them check itself on
+    /// every edit inside the block, which changes its sizes.
+    holder: ReadSignal<Option<Holder>>,
 }
 
-impl Clock {
-    /// The blocks `listing` lists, the build running again when they or their order change, or
-    /// what `reads` says of a block (`Shapes`).
-    fn children(
-        &mut self,
-        listing: &Listing,
-        shapes: &mut Shapes,
-        reads: Reads,
-    ) -> Result<Vec<BlockInfo>, Option<String>> {
-        let read = listing
-            .list
-            .ids()
-            .and_then(|_| untrack(|| listing.list.read()));
-        // Each block as the graph holds it now, which `Shapes` watches, the listing's copy only
-        // while the graph has none.
-        let listed = self.settled(listing, read).map(|blocks| {
-            blocks
-                .into_iter()
-                .map(|block| untrack(|| shapes.client.info(block.id)).unwrap_or(block))
-                .collect::<Vec<_>>()
+impl Container {
+    fn watch(editor: Editor, arrangements: Arrangements, query: BlockQuery) -> Self {
+        let client = editor.blocks();
+        let block = match query {
+            BlockQuery::References(id) => Some(id),
+            _ => None,
+        };
+        let sort = create_memo(move || match (block, query) {
+            (Some(id), _) => arrangements.of(id).sort,
+            // Unfiled is a flat list, newest first.
+            (None, BlockQuery::Unfiled) => Sort::Created,
+            (None, _) => Sort::BlockOrder,
         });
-        for block in listed.iter().flatten() {
-            shapes.track(block.id, reads);
-        }
-        listed
-    }
-
-    fn settled(
-        &mut self,
-        listing: &Listing,
-        read: Ready<Vec<BlockInfo>>,
-    ) -> Result<Vec<BlockInfo>, Option<String>> {
-        match read {
-            Ok(blocks) => Ok(blocks),
-            Err(Pending::Failed(error)) => Err(Some(error)),
-            Err(Pending::Loading) if self.now >= listing.since + GRACE => {
-                Err(Some("Loading…".to_owned()))
-            }
-            Err(Pending::Loading) => {
-                let due = listing.since + GRACE;
-                self.due = Some(self.due.map_or(due, |held| held.min(due)));
-                Err(None)
-            }
+        let listing = Listing::watch(&client, query, move |info| {
+            let key = sort.get().key(&info, editor.block_types().as_ref());
+            let shown = query != BlockQuery::Shared || !is_system(info.block_type);
+            shown.then(|| (key, Child::listed_in(block, &info)))
+        });
+        let holder = create_signal(None);
+        create_binding(move || {
+            let info = block.and_then(|id| client.info(id));
+            holder.set(info.map(|info| Holder::of(editor.block_types().as_ref(), &info)));
+        });
+        Self {
+            children: Patient::new(move || {
+                let mut listed = listing.read()?;
+                listed.sort_by(|(left, _), (right, _)| left.cmp(right));
+                Ok(listed.into_iter().map(|(_, child)| child).collect())
+            }),
+            holder: holder.read_only(),
         }
     }
 }
 
-#[derive(Default)]
-struct Watched {
-    expanded: HashMap<Uuid, Listing>,
-    sections: HashMap<Uuid, Listing>,
-    orphans: Option<Listing>,
-    unfiled: Option<Listing>,
-    used_by: HashMap<Uuid, Listing>,
-    block_types: HashMap<Uuid, Uuid>,
-    workspaces: HashSet<Uuid>,
-    system: HashSet<Uuid>,
-    shown: HashMap<Uuid, Listing>,
+/// The blocks at the top of the organization, by the sections they show in.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Roots {
+    workspaces: Vec<Uuid>,
+    system: Vec<Child>,
+    /// Everything but the system blocks, which a guest is shown as shared with it.
+    ordinary: Vec<Child>,
 }
 
+impl Roots {
+    fn watch(editor: Editor) -> Patient<Self> {
+        let listing = Listing::watch(&editor.blocks(), BlockQuery::Roots, |mut info| {
+            // Every edit inside a workspace changes its sizes, which no section shows.
+            (info.size, info.tree_size) = (0, 0);
+            Some(info)
+        });
+        let host = editor.host();
+        let (organization, account) = (host.organization_id(), host.account_id());
+        Patient::new(move || {
+            let roots = listing.read()?;
+            let types = editor.block_types();
+            let child = |block: &BlockInfo| Child::listed_in(None, block);
+            Ok(Self {
+                ordinary: roots
+                    .iter()
+                    .filter(|block| !is_system(block.block_type))
+                    .map(child)
+                    .collect(),
+                system: own_system(roots.clone(), account)
+                    .iter()
+                    .map(child)
+                    .collect(),
+                workspaces: workspaces(roots, organization, account, types.as_ref())
+                    .iter()
+                    .map(|block| block.id)
+                    .collect(),
+            })
+        })
+    }
+}
+
+type Containers = Rc<KeyedItems<BlockQuery, Container>>;
+
+/// The files pane's tree: its rows' places in order, and each row by its key.
 #[derive(Clone, Copy)]
 pub(crate) struct Tree {
-    inner: Stored<Inner>,
-    rows: Memo<Vec<Row>>,
-    keyed: Keyed,
     outline: Signal<Vec<Outlined>>,
+    /// Each row's place, by its key.
+    placed: KeyedStore<RowKey, Outlined>,
+    /// The rows read, each a memo made when it is first read and let go of with its place.
+    rows: Stored<(SharedScope, KeyedItems<RowKey, Memo<Option<Row>>>)>,
+    roots: Patient<Roots>,
     folded: Signal<Folded>,
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
-    remembered: Trigger,
     entered: Signal<Option<RowKey>>,
-}
-
-struct Inner {
-    watched: Rc<RefCell<Watched>>,
-}
-
-/// Each row by its key, written only where that row changed, so a row's or tile's readers run
-/// again for their own row's change and not every other row's (projects/be3/plans/file_tree_rows_by_key.md).
-/// A build reconciles it, which forgets the keys no row has any more.
-type Keyed = KeyedStore<RowKey, Row>;
-
-/// How much of a listed block the build reads, which a change to runs it again.
-#[derive(Clone, Copy, PartialEq)]
-enum Reads {
-    /// Its shape (`shape_of`): where it is and what it is, not its name or sizes.
-    Shape,
-    /// Its shape and its name (`named_shape_of`): a container sorted by name or kind, and the
-    /// listings whose rows the build names or orders by name (the sections, pins, tags).
-    Named,
-    /// All of it: a container sorted by size, which every edit inside a child changes.
-    Whole,
-}
-
-impl Reads {
-    /// What a container listed in `sort` reads of its children.
-    fn sorted(sort: Option<&Sort>) -> Self {
-        match sort {
-            None | Some(Sort::BlockOrder | Sort::Created) => Self::Shape,
-            Some(Sort::Name | Sort::Kind) => Self::Named,
-            Some(Sort::Size) => Self::Whole,
-        }
-    }
-}
-
-/// What of a block shapes the tree (`shape_of`): its info but its name and sizes, which change as
-/// a text's title is typed and which no row's place depends on. A container's sizes change with
-/// every edit inside it.
-fn shape_of(info: BlockInfo) -> BlockInfo {
-    let mut shape = named_shape_of(info);
-    shape.metadata.remove(&be_sdk_beui::be_block_content::NAME);
-    shape
-        .metadata
-        .remove(&be_sdk_beui::be_block_content::INTRINSIC_NAME);
-    shape
-}
-
-/// What of a block shapes a listing sorted by name, or one whose order follows names (the
-/// sections): its shape and its name.
-fn named_shape_of(info: BlockInfo) -> BlockInfo {
-    let mut shape = info;
-    shape.size = 0;
-    shape.tree_size = 0;
-    shape
-}
-
-/// The blocks a build placed rows for, each watched apart from its listing: the build runs again
-/// when a block's shape changes (`shape_of`), and a change to its name or sizes alone sets only
-/// its own rows (`patch`), so a rename runs no other row (projects/be3/plans/file_tree_rows_by_key.md).
-struct Shapes {
-    /// The tree's scope, which each block's watch is a child of, so it outlives the build that
-    /// made it.
-    owner: ScopeContext,
-    client: Blocks,
-    host: be_sdk_beui::EditorHost,
-    keyed: Keyed,
-    /// The rows each block shows as, by key, as the last build placed them.
-    placed: Rc<RefCell<Placed>>,
-    held: HashMap<Uuid, Shaped>,
-    /// The blocks this build watched, which `finish` keeps.
-    seen: HashSet<Uuid>,
-    editor: Editor,
-    /// What each shown section pins, as a memo: reading its settings reads its blocks' info
-    /// whole, its sizes too, which every edit inside it changes.
-    pins: HashMap<Uuid, (Scope, Memo<Vec<Uuid>>)>,
-}
-
-/// Where the last build placed each block's rows (`Shapes::finish`).
-#[derive(Default)]
-struct Placed {
-    /// The rows that show it.
-    rows: HashMap<Uuid, Vec<RowKey>>,
-    /// The rows whose inspection names it, by its label, as their parent.
-    children: HashMap<Uuid, Vec<RowKey>>,
-}
-
-struct Shaped {
-    _scope: Scope,
-    shape: Memo<Option<BlockInfo>>,
-    named: Memo<Option<BlockInfo>>,
-}
-
-impl Shapes {
-    /// Watches block `id` for the build reading it, as much of it as `reads` says.
-    fn track(&mut self, id: Uuid, reads: Reads) {
-        self.seen.insert(id);
-        if !self.held.contains_key(&id) {
-            let Some(scope) = self.owner.child() else {
-                return;
-            };
-            let (client, host) = (self.client.clone(), self.host.clone());
-            let (keyed, placed) = (self.keyed, Rc::clone(&self.placed));
-            let (shape, named) = scope.run(|| {
-                let reading = client.clone();
-                let shape = create_memo(move || reading.info(id).map(shape_of));
-                let reading = client.clone();
-                let named = create_memo(move || reading.info(id).map(named_shape_of));
-                // Its first run is in the build that placed its rows, which describes them anew.
-                let mut first = true;
-                create_binding(move || {
-                    let info = client.info(id);
-                    if let Some(info) = info.filter(|_| !std::mem::take(&mut first)) {
-                        untrack(|| patch(keyed, &placed, &info, host.block_types().as_ref()));
-                    }
-                });
-                (shape, named)
-            });
-            self.held.insert(
-                id,
-                Shaped {
-                    _scope: scope,
-                    shape,
-                    named,
-                },
-            );
-        }
-        match (reads, self.held.get(&id)) {
-            (Reads::Whole, _) => {
-                self.client.info(id);
-            }
-            (Reads::Named, Some(shaped)) => shaped.named.with(|_| ()),
-            (Reads::Shape, Some(shaped)) => shaped.shape.with(|_| ()),
-            (_, None) => {}
-        }
-    }
-
-    /// What `section` pins (`pinned_in`), the build running again only when that changes.
-    fn pinned(&mut self, section: Uuid) -> Vec<Uuid> {
-        if !self.pins.contains_key(&section) {
-            let Some(scope) = self.owner.child() else {
-                return Vec::new();
-            };
-            let editor = self.editor;
-            let pinned = scope.run(|| create_memo(move || pinned_in(editor, section)));
-            self.pins.insert(section, (scope, pinned));
-        }
-        self.pins
-            .get(&section)
-            .map(|(_, pinned)| pinned.get())
-            .unwrap_or_default()
-    }
-
-    /// Lets go of the blocks this build did not watch, and notes where `rows` places each block.
-    fn finish(&mut self, rows: &[Row]) {
-        let seen = std::mem::take(&mut self.seen);
-        self.held.retain(|id, _| seen.contains(id));
-        let mut placed = Placed::default();
-        for row in rows {
-            if let Some(id) = row.id {
-                placed.rows.entry(id).or_default().push(row.key.clone());
-            }
-            // A row placed before its parent's names the parent by id alone (`describe`'s
-            // `described`), which no rename of it changes.
-            if let (Some(BlockParent::Block(parent)), Some(inspection)) =
-                (row.parent, &row.inspection)
-                && !inspection.parent.starts_with(&parent.to_string())
-            {
-                placed
-                    .children
-                    .entry(parent)
-                    .or_default()
-                    .push(row.key.clone());
-            }
-        }
-        *self.placed.borrow_mut() = placed;
-    }
-}
-
-/// Sets what `info`'s name and sizes show in each of its rows (`Shapes`): its label, file name
-/// and what inspecting it says of them.
-fn patch(keyed: Keyed, placed: &RefCell<Placed>, info: &BlockInfo, types: &dyn BlockTypes) {
-    let (keys, children) = {
-        let placed = placed.borrow();
-        (
-            placed.rows.get(&info.id).cloned().unwrap_or_default(),
-            placed.children.get(&info.id).cloned().unwrap_or_default(),
-        )
-    };
-    // The label the first of its rows shows, as `describe` names a parent by, and whether it
-    // changed: its sizes change with every edit inside it, which its children's rows show nothing of.
-    let mut named = None;
-    let mut renamed = false;
-    for key in keys {
-        keyed.update(&key, |row| {
-            if row.id != Some(info.id) {
-                return;
-            }
-            derived();
-            let label = info.label(types).deleted(row.marked_deleted);
-            row.file_name = info.file_name();
-            row.automatic = label.automatic;
-            if let Some(inspection) = &mut row.inspection {
-                inspection.name = inspected_name(info, &label.name);
-                inspection.size = inspected_size(info);
-                inspection.tree_size = inspected_tree_size(info);
-            }
-            renamed |= row.label != label.name;
-            named.get_or_insert_with(|| label.name.clone());
-            row.label = label.name;
-        });
-    }
-    // Each child's inspection names its parent by the label its parent's row shows.
-    let Some(named) = named.filter(|_| renamed) else {
-        return;
-    };
-    for key in children {
-        keyed.update(&key, |row| {
-            if let Some(inspection) = &mut row.inspection {
-                derived();
-                inspection.parent = parent_named(&named, info.id, row.deleted);
-            }
-        });
-    }
-}
-
-/// What inspecting a block says of its parent `id`, whose row is labelled `label`: in Recently
-/// Deleted too when the block is `deleted`.
-fn parent_named(label: &str, id: Uuid, deleted: bool) -> String {
-    let named = format!("{label} ({id})");
-    match deleted {
-        true => format!("{named}, in Recently Deleted"),
-        false => named,
-    }
 }
 
 impl Tree {
     pub(crate) fn watch(editor: Editor, arrangements: Arrangements) -> Self {
-        let sorts = arrangements.sorts();
-        let client = editor.blocks();
-        let roots = Listing::watch(&client, BlockQuery::Roots);
-        let shared = Listing::watch(&client, BlockQuery::Shared);
-        let offers = Listing::watch(&client, BlockQuery::OwnerOffers);
-        let watched = Rc::new(RefCell::new(Watched::default()));
-        let keyed: Keyed = KeyedStore::new();
-        let shaping = Rc::new(RefCell::new(Shapes {
-            owner: owner_scope().expect("the files pane's tree is made in a scope"),
-            client: client.clone(),
-            host: editor.host(),
-            keyed,
-            placed: Rc::default(),
-            held: HashMap::new(),
-            seen: HashSet::new(),
-            editor,
-            pins: HashMap::new(),
-        }));
         let expanded = create_signal(HashSet::<Uuid>::new());
         let collapsed = create_signal(HashSet::<Uuid>::new());
         let folded = create_signal(Folded::default());
-        let outline = create_signal(Vec::<Outlined>::new());
-        let remembered = create_trigger();
         let entered = create_signal(None::<RowKey>);
-        let tick = create_trigger();
-        let timer = create_timer(move || {
-            tick.notify();
-            None
-        });
-
         editor.view_state::<Opened>().keep(
             move |opened| {
                 if let Some(opened) = opened {
@@ -601,243 +552,207 @@ impl Tree {
                 }
             },
         );
-
+        let host = editor.host();
+        let containers: Containers = Rc::new(KeyedItems::new(move |query| {
+            Container::watch(editor, arrangements, query)
+        }));
+        let client = editor.blocks();
+        let pins = KeyedItems::new(move |section| {
+            let client = client.clone();
+            let pinned = KeyedItems::new(move |id| {
+                let listing = Listing::watch(&client, BlockQuery::Block(id), |block| {
+                    (!block.deleted).then_some(())
+                });
+                create_memo(move || listing.read().is_ok_and(|found| !found.is_empty()))
+            });
+            create_memo(move || {
+                let ids = pinned_in(editor, section);
+                let shown = pinned.map(ids.clone());
+                ids.into_iter()
+                    .zip(shown.items())
+                    .filter(|(_, shown)| shown.get())
+                    .map(|(id, _)| id)
+                    .collect::<Vec<Uuid>>()
+            })
+        });
         // A guest keeps nothing of its own here but its settings: Shared with me is all its
         // files pane shows (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
-        let role = editor.watch::<be_sdk_beui::RoleWatch>();
-        let build = Rc::clone(&watched);
-        let host = editor.host();
-        let building = client.clone();
-        create_binding(move || {
-            remembered.track();
-            tick.track();
-            let arranged = sorts.get();
-            let mut watched = build.borrow_mut();
-            let mut shapes = shaping.borrow_mut();
-            let open = expanded.get();
-            let collapsed = collapsed.get();
-            let Folded {
-                orphans_open: showing,
-                shared_closed,
-                system_open,
-                unfiled_open,
-            } = folded.get();
-            let inside = entered.get();
-            let inside = match &inside {
-                Some(RowKey::Block(path)) => path.last().copied(),
-                Some(RowKey::Pinned(path)) if path.len() > 1 => path.last().copied(),
-                _ => None,
-            }
-            .filter(|id| !watched.workspaces.contains(id));
-            watched
-                .expanded
-                .retain(|id, _| open.contains(id) || inside == Some(*id));
-            for id in open.iter().chain(&inside) {
-                watched
-                    .expanded
-                    .entry(*id)
-                    .or_insert_with(|| Listing::watch(&building, BlockQuery::References(*id)));
-            }
-            if showing && watched.orphans.is_none() {
-                watched.orphans = Some(Listing::watch(&building, BlockQuery::Detached));
-            }
-            if !showing {
-                watched.orphans = None;
-            }
+        let role = editor.watch::<RoleWatch>();
+        let my_files = my_files(host.organization_id(), host.account_id());
 
-            let types = host.block_types();
-            let mut clock = Clock {
-                now: now(),
-                due: None,
-            };
-            let listed = clock.children(&roots, &mut shapes, Reads::Named);
-            let roots_listed = listed.is_ok();
-            let held = listed.clone().unwrap_or_default();
-            let sections = workspaces(
-                held.clone(),
-                host.organization_id(),
-                host.account_id(),
-                types.as_ref(),
-            );
-            let system = listed
-                .as_ref()
-                .map(|_| own_system(held.clone(), host.account_id()))
-                .map_err(Clone::clone);
-            let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);
-            let loose =
-                clock
-                    .children(&shared, &mut shapes, Reads::Named)
-                    .map(|shared| match guest {
-                        // What is shared at the top shows there too, as everything else a guest reaches.
-                        true => {
-                            let mut all = shared;
-                            all.extend(
-                                held.iter()
-                                    .filter(|block| all.iter().all(|shared| shared.id != block.id))
-                                    .cloned()
-                                    .collect::<Vec<_>>(),
-                            );
-                            shared_with_me(all)
-                        }
-                        false => shared_with_me(shared),
-                    });
-            let offered = clock
-                .children(&offers, &mut shapes, Reads::Named)
-                .unwrap_or_default();
-            if guest {
-                let mut builder = Builder {
-                    account: host.account_id(),
-                    client: &building,
-                    types: types.as_ref(),
-                    watched: &mut watched,
-                    clock,
-                    rows: Vec::new(),
-                    pinned: HashMap::new(),
-                    seen: HashSet::new(),
-                    used: HashSet::new(),
-                    entered: entered.get(),
-                    arranged,
-                    shapes: &mut shapes,
-                    labels: HashMap::new(),
-                    labelled: 0,
-                };
-                builder.push_offers(offered);
-                builder.push_shared(loose, !shared_closed);
-                let (built, due) = builder.finish();
-                watched.sections.clear();
-                watched.workspaces.clear();
-                watched.unfiled = None;
-                watched.orphans = None;
-                drop(watched);
-                shapes.finish(&built);
-                drop(shapes);
-                if let Some(due) = due {
-                    timer.start(due.saturating_duration_since(clock.now));
-                }
-                keyed.reconcile(built.iter().map(|row| (row.key.clone(), row)));
-                outline.set(built.iter().map(Outlined::of).collect());
-                return;
-            }
-            match unfiled_open {
-                true if watched.unfiled.is_none() => {
-                    watched.unfiled = Some(Listing::watch(&building, BlockQuery::Unfiled));
-                }
-                true => {}
-                false => watched.unfiled = None,
-            }
-            watched.system = system.iter().flatten().map(|block| block.id).collect();
-            watched.workspaces = sections.iter().map(|block| block.id).collect();
-            let shown: HashSet<Uuid> = sections
-                .iter()
-                .map(|block| block.id)
-                .filter(|id| !collapsed.contains(id))
-                .collect();
-            watched.sections.retain(|id, _| shown.contains(id));
-            for id in &shown {
-                watched
-                    .sections
-                    .entry(*id)
-                    .or_insert_with(|| Listing::watch(&building, BlockQuery::References(*id)));
-            }
-            shapes.pins.retain(|section, _| shown.contains(section));
-            let pinned: HashMap<Uuid, Vec<Uuid>> = shown
-                .iter()
-                .map(|section| (*section, shapes.pinned(*section)))
-                .collect();
-            let mut builder = Builder {
-                account: host.account_id(),
-                client: &building,
-                types: types.as_ref(),
-                watched: &mut watched,
-                clock,
-                rows: Vec::new(),
-                pinned,
-                seen: HashSet::new(),
-                used: HashSet::new(),
-                entered: entered.get(),
-                arranged,
-                shapes: &mut shapes,
-                labels: HashMap::new(),
-                labelled: 0,
-            };
-            match listed {
-                Ok(_) if sections.is_empty() => {
-                    builder
-                        .rows
-                        .push(Row::note(Vec::new(), 0, "No workspaces yet"))
-                }
-                Err(Some(error)) => builder.rows.push(Row::note(Vec::new(), 0, &error)),
-                Ok(_) | Err(None) => {}
-            }
-            let my_files =
-                be_sdk_beui::be_block::my_files(host.organization_id(), host.account_id());
-            let unfiled_after = sections
-                .iter()
-                .find(|section| section.id == my_files)
-                .or(sections.last())
-                .map(|section| section.id);
-            if roots_listed && unfiled_after.is_none() {
-                builder.push_unfiled(unfiled_open);
-            }
-            for section in sections {
-                let open = shown.contains(&section.id);
-                let id = section.id;
-                builder.push_section(section, open);
-                if Some(id) == unfiled_after {
-                    builder.push_unfiled(unfiled_open);
-                }
-            }
-            builder.push_offers(offered);
-            // A local account has no server, so nothing is ever shared with it.
-            if host.offers_share() {
-                builder.push_shared(loose, !shared_closed);
-            }
-            builder.push_orphans(showing);
-            builder.push_system(system, system_open);
-            let (built, due) = builder.finish();
-            drop(watched);
-            shapes.finish(&built);
-            drop(shapes);
-            if let Some(due) = due {
-                timer.start(due.saturating_duration_since(clock.now));
-            }
-            keyed.reconcile(built.iter().map(|row| (row.key.clone(), row)));
-            outline.set(built.iter().map(Outlined::of).collect());
-        });
-
-        // The rows in order, each as its own signal holds it: a reader of every row runs again
-        // for any row's change, as one of the order does.
-        let rows = create_memo(move || {
-            let rows: Vec<ReadSignal<Row>> = keyed
-                .keys()
-                .with(|keys| keys.iter().filter_map(|key| keyed.try_get(key)).collect());
-            rows.into_iter().map(|row| row.get()).collect::<Vec<_>>()
-        });
-        Self {
-            inner: store(Inner { watched }),
-            keyed,
-            rows,
-            outline,
+        let placed = KeyedStore::new();
+        let tree = Self {
+            outline: create_signal(Vec::new()),
+            placed,
+            rows: store((SharedScope::new(), {
+                let (placed, containers) = (placed, Rc::clone(&containers));
+                KeyedItems::new(move |key| {
+                    watch_row(editor, arrangements, placed, Rc::clone(&containers), key)
+                })
+            })),
+            roots: Roots::watch(editor),
             folded,
             expanded,
             collapsed,
-            remembered,
             entered,
-        }
+        };
+        create_binding(move || {
+            let guest = role.get() == Some(AccountRole::Guest);
+            let folded = folded.get();
+            let roots = tree.roots.read();
+            let listed = roots.is_ok();
+            let failed = roots.as_ref().err().cloned().flatten();
+            let system = roots.as_ref().map(|roots| roots.system.clone());
+            let system = system.map_err(Clone::clone);
+            let Roots {
+                workspaces,
+                ordinary,
+                ..
+            } = roots.unwrap_or_default();
+            let workspaces = match guest {
+                true => Vec::new(),
+                false => workspaces,
+            };
+            let entered = entered.get();
+            let mut open = expanded.get();
+            open.extend(
+                match &entered {
+                    Some(RowKey::Block(path)) => path.last(),
+                    Some(RowKey::Pinned(path)) if path.len() > 1 => path.last(),
+                    _ => None,
+                }
+                .filter(|id| !workspaces.contains(id)),
+            );
+            let shown: Vec<Uuid> = collapsed.with(|collapsed| {
+                let shown = workspaces.iter().filter(|id| !collapsed.contains(id));
+                shown.copied().collect()
+            });
+            // A local account has no server, so nothing is ever shared with it.
+            let shares = guest || host.offers_share();
+            let queries: HashSet<BlockQuery> = [
+                Some(BlockQuery::OwnerOffers),
+                shares.then_some(BlockQuery::Shared),
+                (folded.unfiled_open && !guest).then_some(BlockQuery::Unfiled),
+                (folded.orphans_open && !guest).then_some(BlockQuery::Detached),
+            ]
+            .into_iter()
+            .flatten()
+            .chain(
+                shown
+                    .iter()
+                    .chain(&open)
+                    .copied()
+                    .map(BlockQuery::References),
+            )
+            .collect();
+            drop(containers.map(queries.into_iter().collect()));
+            let pins = pins.map(shown.clone());
+            let pins: HashMap<Uuid, Memo<Vec<Uuid>>> = shown
+                .into_iter()
+                .zip(pins.items().iter().copied())
+                .collect();
+            let list = |query| {
+                containers
+                    .get(&query)
+                    .map_or(Err(None), |container| container.children.read())
+            };
+
+            let mut outline = Outline {
+                rows: Vec::new(),
+                entered,
+                open,
+                list: &list,
+            };
+            if !guest {
+                match failed {
+                    Some(why) => outline.push(Outlined::note(RowKey::Note(Vec::new()), 0, &why)),
+                    None if listed && workspaces.is_empty() => outline.push(Outlined::note(
+                        RowKey::Note(Vec::new()),
+                        0,
+                        "No workspaces yet",
+                    )),
+                    None => {}
+                }
+                let unfiled_after = match workspaces.contains(&my_files) {
+                    true => Some(my_files),
+                    false => workspaces.last().copied(),
+                };
+                let unfiled = |outline: &mut Outline| {
+                    outline.section(
+                        [RowKey::Unfiled, RowKey::UnfiledNote],
+                        folded.unfiled_open,
+                        "Nothing unfiled",
+                        || list(BlockQuery::Unfiled),
+                    );
+                };
+                if listed && unfiled_after.is_none() {
+                    unfiled(&mut outline);
+                }
+                for id in workspaces {
+                    outline.workspace(id, pins.get(&id).copied());
+                    if Some(id) == unfiled_after {
+                        unfiled(&mut outline);
+                    }
+                }
+            }
+            outline.offers(list(BlockQuery::OwnerOffers).unwrap_or_default());
+            if shares {
+                outline.section(
+                    [RowKey::Shared, RowKey::SharedNote],
+                    !folded.shared_closed,
+                    "Nothing has been shared with you",
+                    || {
+                        let mut shared = list(BlockQuery::Shared)?;
+                        if guest {
+                            // What is shared at the top shows there too, as everything else a
+                            // guest reaches.
+                            let held: HashSet<Uuid> = shared.iter().map(|child| child.id).collect();
+                            shared.extend(
+                                ordinary
+                                    .into_iter()
+                                    .filter(|child| !held.contains(&child.id)),
+                            );
+                        }
+                        Ok(shared)
+                    },
+                );
+            }
+            if !guest {
+                outline.section(
+                    [RowKey::Orphans, RowKey::OrphansNote],
+                    folded.orphans_open,
+                    "No recently deleted blocks",
+                    || list(BlockQuery::Detached),
+                );
+                outline.section(
+                    [RowKey::System, RowKey::SystemNote],
+                    folded.system_open,
+                    "Nothing here yet",
+                    || system,
+                );
+            }
+            tree.place(outline.rows);
+        });
+        tree
+    }
+
+    /// Puts the rows where `outline` has them, letting go of those it has not.
+    fn place(&self, outline: Vec<Outlined>) {
+        self.placed
+            .reconcile(outline.iter().map(|row| (row.key.clone(), row)));
+        self.rows.with(|(_, rows)| {
+            let keys: Vec<RowKey> = outline.iter().map(|row| row.key.clone()).collect();
+            drop(rows.retain(&keys));
+        });
+        self.outline.set(outline);
     }
 
     pub(crate) fn entered(&self) -> Signal<Option<RowKey>> {
         self.entered
     }
 
-    /// Every row, in order. Its readers run for any row's change: one that needs only the rows'
-    /// places reads `outline`, and one row `row` or `find`.
-    pub(crate) fn rows(&self) -> Memo<Vec<Row>> {
-        self.rows
-    }
-
-    /// Where each row is, in order, which changes only when the build places the rows anew, not
-    /// for a row's own change (a rename).
+    /// Where each row is, in order, which changes only when the rows are placed anew, not for a
+    /// row's own change (a rename).
     pub(crate) fn outline(&self) -> ReadSignal<Vec<Outlined>> {
         self.outline.read_only()
     }
@@ -850,82 +765,39 @@ impl Tree {
     /// Row `key`, read where it tracks: a reader runs again when that row changes, and when the
     /// rows' keys do (one comes or goes), not for another row's change.
     pub(crate) fn find(&self, key: &RowKey) -> Option<Row> {
-        self.keyed.keys().with(|_| ());
-        self.keyed.try_get(key).map(|row| row.get())
+        self.placed.keys().with(|_| ());
+        if !self.placed.contains(key) {
+            return None;
+        }
+        self.rows
+            .with(|(shared, rows)| shared.run(|| rows.entry(key.clone())))
+            .get()
     }
 
-    pub(crate) fn remember(&self, id: Uuid, block_type: Uuid) {
-        self.inner.with(|inner| {
-            inner
-                .watched
-                .borrow_mut()
-                .block_types
-                .insert(id, block_type)
-        });
-        self.remembered.notify();
+    /// Whether `key` is a workspace's own row, at the top.
+    fn is_workspace(&self, key: &RowKey) -> bool {
+        self.placed.try_get(key).is_some_and(|place| {
+            place.with_untracked(|place| place.depth == 0 && place.id.is_some())
+        })
     }
 
-    pub(crate) fn workspaces(&self) -> HashSet<Uuid> {
-        self.inner
-            .with(|inner| inner.watched.borrow().workspaces.clone())
-    }
-
-    pub(crate) fn toggle(&self, key: &RowKey, id: Option<Uuid>, expanded: bool) {
+    pub(crate) fn toggle(&self, key: &RowKey, expanded: bool) {
         match key {
-            RowKey::Orphans => {
-                let folded = self.folded.get_untracked();
-                self.folded.set(Folded {
-                    orphans_open: !folded.orphans_open,
-                    ..folded
-                });
-            }
-            RowKey::Shared => {
-                let folded = self.folded.get_untracked();
-                self.folded.set(Folded {
-                    shared_closed: !folded.shared_closed,
-                    ..folded
-                });
-            }
-            RowKey::System => {
-                let folded = self.folded.get_untracked();
-                self.folded.set(Folded {
-                    system_open: !folded.system_open,
-                    ..folded
-                });
-            }
-            RowKey::Unfiled => {
-                let folded = self.folded.get_untracked();
-                self.folded.set(Folded {
-                    unfiled_open: !folded.unfiled_open,
-                    ..folded
-                });
-            }
-            RowKey::Block(path)
-                if path.len() == 1 && id.is_some_and(|id| self.workspaces().contains(&id)) =>
-            {
-                let Some(id) = id else {
+            RowKey::Orphans => self.fold(|folded| folded.orphans_open ^= true),
+            RowKey::Shared => self.fold(|folded| folded.shared_closed ^= true),
+            RowKey::System => self.fold(|folded| folded.system_open ^= true),
+            RowKey::Unfiled => self.fold(|folded| folded.unfiled_open ^= true),
+            RowKey::Block(path) => {
+                let Some(id) = path.last().copied() else {
                     return;
                 };
-                self.collapsed.update(|collapsed| match expanded {
-                    true => {
-                        collapsed.insert(id);
-                    }
-                    false => {
-                        collapsed.remove(&id);
-                    }
-                });
-            }
-            RowKey::Block(_) => {
-                let Some(id) = id else {
-                    return;
+                let (set, held) = match self.is_workspace(key) {
+                    true => (self.collapsed, expanded),
+                    false => (self.expanded, !expanded),
                 };
-                self.expanded.update(|open| match expanded {
-                    true => {
-                        open.remove(&id);
-                    }
-                    false => {
-                        open.insert(id);
-                    }
+                set.update(|set| match held {
+                    true => set.insert(id),
+                    false => set.remove(&id),
                 });
             }
             RowKey::Offered
@@ -939,37 +811,32 @@ impl Tree {
         }
     }
 
+    fn fold(&self, change: impl FnOnce(&mut Folded)) {
+        let mut folded = self.folded.get_untracked();
+        change(&mut folded);
+        self.folded.set(folded);
+    }
+
     pub(crate) fn expand(&self, ancestors: impl IntoIterator<Item = Uuid>) {
         let ancestors: Vec<_> = ancestors.into_iter().collect();
         self.expanded.update(|open| open.extend(ancestors));
     }
 
     pub(crate) fn show_orphans(&self) {
-        let folded = self.folded.get_untracked();
-        self.folded.set(Folded {
-            orphans_open: true,
-            ..folded
-        });
+        self.fold(|folded| folded.orphans_open = true);
     }
 
     pub(crate) fn show_unfiled(&self) {
-        let folded = self.folded.get_untracked();
-        self.folded.set(Folded {
-            unfiled_open: true,
-            ..folded
-        });
+        self.fold(|folded| folded.unfiled_open = true);
     }
 
     pub(crate) fn reveal_system(&self, root: Option<Uuid>) {
-        let held = self
-            .inner
-            .with(|inner| root.is_some_and(|id| inner.watched.borrow().system.contains(&id)));
-        let folded = self.folded.get_untracked();
-        if held && !folded.system_open {
-            self.folded.set(Folded {
-                system_open: true,
-                ..folded
-            });
+        let held = self.roots.found.with_untracked(|roots| {
+            let system = roots.iter().flat_map(|roots| &roots.system);
+            system.into_iter().any(|child| Some(child.id) == root)
+        });
+        if held {
+            self.fold(|folded| folded.system_open = true);
         }
     }
 }
@@ -990,494 +857,217 @@ fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
         .unwrap_or_default()
 }
 
-struct Builder<'a> {
-    account: Uuid,
-    client: &'a Blocks,
-    types: &'a dyn BlockTypes,
-    watched: &'a mut Watched,
-    clock: Clock,
-    rows: Vec<Row>,
-    pinned: HashMap<Uuid, Vec<Uuid>>,
-    seen: HashSet<Uuid>,
-    used: HashSet<Uuid>,
+/// The rows' places as they are laid out, one container after another.
+struct Outline<'a> {
+    rows: Vec<Outlined>,
     entered: Option<RowKey>,
-    /// Each container listed sorted, and its sort: it takes no reordering.
-    arranged: HashMap<Uuid, Sort>,
-    shapes: &'a mut Shapes,
-    /// The label of the first row pushed for each block, as far as `rows` was read
-    /// (`labelled`): what a row's inspection names its parent by.
-    labels: HashMap<Uuid, String>,
-    labelled: usize,
+    /// The blocks open wherever they are.
+    open: HashSet<Uuid>,
+    list: &'a dyn Fn(BlockQuery) -> Found<Vec<Child>>,
 }
 
-fn note_for(
-    rows: &mut Vec<Row>,
-    listed: Result<Vec<BlockInfo>, Option<String>>,
-    empty: &str,
-    note: impl Fn(&str) -> Row,
-) -> Option<Vec<BlockInfo>> {
-    match listed {
-        Ok(blocks) if blocks.is_empty() => rows.push(note(empty)),
-        Ok(blocks) => return Some(blocks),
-        Err(Some(error)) => rows.push(note(&error)),
-        Err(None) => {}
-    }
-    None
-}
-
-impl Builder<'_> {
-    /// The rows built, and when they must be built again: what was watched for rows no longer
-    /// shown is let go.
-    fn finish(self) -> (Vec<Row>, Option<Instant>) {
-        let Self {
-            watched,
-            rows,
-            seen,
-            used,
-            clock,
-            ..
-        } = self;
-        watched.shown.retain(|id, _| seen.contains(id));
-        watched.used_by.retain(|id, _| used.contains(id));
-        (rows, clock.due)
-    }
-
-    fn push_orphans(&mut self, open: bool) {
-        self.rows.push(Row {
-            key: RowKey::Orphans,
-            label: "Recently Deleted".to_owned(),
-            glyph: Some(ICON_ROTATE_CCW_CLOCK),
-            section: true,
-            expandable: true,
-            expanded: open,
-            ..Row::note(Vec::new(), 0, "Recently Deleted")
-        });
-        if !open {
-            return;
-        }
-        let Some(orphans) = self.watched.orphans.as_ref() else {
-            return;
-        };
-        let listed = self.clock.children(orphans, self.shapes, Reads::Shape);
-        let Some(listed) = note_for(
-            &mut self.rows,
-            listed,
-            "No recently deleted blocks",
-            |label| Row::note_at(RowKey::OrphansNote, 1, label),
-        ) else {
-            return;
-        };
-        for block in listed {
-            self.push(block, 1, true);
-        }
-    }
-
-    /// The account's Unfiled: a flat list of what it holds, newest first (block ids are
-    /// UUIDv7, so they sort by when they were made), each saying which app made it and where
-    /// it is used.
-    fn push_unfiled(&mut self, open: bool) {
-        self.rows.push(Row {
-            section: true,
-            expandable: true,
-            expanded: open,
-            glyph: Some(ICON_INBOX),
-            ..Row::note_at(RowKey::Unfiled, 0, "Unfiled")
-        });
-        if !open {
-            return;
-        }
-        let Some(listing) = self.watched.unfiled.as_ref() else {
-            return;
-        };
-        let listed = self.clock.children(listing, self.shapes, Reads::Shape);
-        let Some(mut blocks) = note_for(&mut self.rows, listed, "Nothing unfiled", |label| {
-            Row::note_at(RowKey::UnfiledNote, 1, label)
-        }) else {
-            return;
-        };
-        blocks.sort_by_key(|block| std::cmp::Reverse(block.id));
-        for block in blocks {
-            let used = self.used_in(block.id);
-            let made_by = block.metadata.get(&CREATED_BY);
-            let at = self.rows.len();
-            self.push(block, 1, false);
-            let row = &mut self.rows[at];
-            row.unused = used.as_ref().is_some_and(Vec::is_empty);
-            row.detail = Some(unfiled_detail(made_by, used));
-        }
-    }
-
-    /// The names of the blocks that reference `id`, None while they load.
-    fn used_in(&mut self, id: Uuid) -> Option<Vec<String>> {
-        self.used.insert(id);
-        let client = self.client;
-        let listing = self
-            .watched
-            .used_by
-            .entry(id)
-            .or_insert_with(|| Listing::watch(client, BlockQuery::Backrefs(id)));
-        let users = self
-            .clock
-            .children(listing, self.shapes, Reads::Named)
-            .ok()?;
-        Some(
-            users
-                .iter()
-                .filter(|user| !user.deleted && user.id != id && places(user))
-                .map(|user| user.label(self.types).name)
-                .collect(),
-        )
-    }
-
-    fn push_system(&mut self, blocks: Result<Vec<BlockInfo>, Option<String>>, open: bool) {
-        self.rows.push(Row {
-            section: true,
-            expandable: true,
-            expanded: open,
-            glyph: Some(ICON_DATABASE),
-            ..Row::note_at(RowKey::System, 0, "System")
-        });
-        if !open {
-            return;
-        }
-        let Some(blocks) = note_for(&mut self.rows, blocks, "Nothing here yet", |label| {
-            Row::note_at(RowKey::SystemNote, 1, label)
-        }) else {
-            return;
-        };
-        for block in blocks {
-            self.push(block, 1, false);
-        }
-    }
-
-    fn push_section(&mut self, section: BlockInfo, open: bool) {
-        self.watched
-            .block_types
-            .insert(section.id, section.block_type);
-        let path = vec![section.id];
-        let mut row = describe(
-            self.client,
-            self.types,
-            &self.watched.block_types,
-            &section,
-            Placement {
-                key: RowKey::Block(path.clone()),
-                depth: 0,
-                container: None,
-                expanded: false,
-                trashed: false,
-            },
-            |id| id.to_string(),
-        );
-        row.section = true;
-        if row.glyph.is_none() {
-            row.glyph = Some(ICON_BOXES);
-        }
-        row.expandable = true;
-        row.expanded = open;
-        row.can_leave = section.author != Some(self.account);
-        self.sorted_container(&mut row);
+impl Outline<'_> {
+    fn push(&mut self, row: Outlined) {
         self.rows.push(row);
+    }
+
+    /// A section's heading, and what it lists while it is open.
+    fn section(
+        &mut self,
+        [heading, note]: [RowKey; 2],
+        open: bool,
+        empty: &str,
+        list: impl FnOnce() -> Found<Vec<Child>>,
+    ) {
+        self.push(Outlined {
+            open,
+            ..Outlined::note(heading.clone(), 0, "")
+        });
         if !open {
             return;
         }
-        let Some(watched) = self.watched.sections.get(&section.id) else {
+        match list() {
+            Ok(blocks) if blocks.is_empty() => self.push(Outlined::note(note, 1, empty)),
+            Ok(blocks) => {
+                let trashed = heading == RowKey::Orphans;
+                self.walk(Listed::Blocks(blocks), &[], 1, trashed, Some(heading));
+            }
+            Err(Some(why)) => self.push(Outlined::note(note, 1, &why)),
+            Err(None) => {}
+        }
+    }
+
+    /// A workspace, open where it is given what it pins: that, then what it holds.
+    fn workspace(&mut self, id: Uuid, pinned: Option<Memo<Vec<Uuid>>>) {
+        self.push(Outlined {
+            open: pinned.is_some(),
+            ..Outlined::block(RowKey::Block(vec![id]), 0, id)
+        });
+        let Some(pinned) = pinned else {
             return;
         };
-        let reads = Reads::sorted(self.arranged.get(&section.id));
-        let listed = listed(self.clock.children(watched, self.shapes, reads));
-        let listed = self.sort(section.id, listed);
-        if matches!(&listed, Listed::Blocks(children) if !children.is_empty()) {
-            self.push_pinned(section.id);
+        let children = (self.list)(BlockQuery::References(id));
+        if children.as_ref().is_ok_and(|children| !children.is_empty()) {
+            self.pinned(id, pinned.get());
         }
-        self.push_tree(Some(&path), |tree, rows| {
-            tree.walk_listed(listed, &path, 1, false, rows);
-        });
+        self.walk(listed(children), &[id], 1, false, None);
     }
 
-    fn shown_block(&mut self, id: Uuid) -> Option<BlockInfo> {
-        self.seen.insert(id);
-        let client = self.client;
-        let listing = self
-            .watched
-            .shown
-            .entry(id)
-            .or_insert_with(|| Listing::watch(client, BlockQuery::Block(id)));
-        self.clock
-            .children(listing, self.shapes, Reads::Named)
-            .ok()?
-            .into_iter()
-            .next()
-    }
-
-    fn push_pinned(&mut self, section: Uuid) {
-        let pinned = self.pinned.get(&section).cloned().unwrap_or_default();
+    fn pinned(&mut self, workspace: Uuid, pinned: Vec<Uuid>) {
         if pinned.is_empty() {
             return;
         }
-        self.rows.push(Row {
-            glyph: Some(ICON_PIN),
-            ..Row::note_at(RowKey::Pinned(vec![section]), 1, "Pinned")
-        });
+        self.push(Outlined::note(RowKey::Pinned(vec![workspace]), 1, ""));
         for id in pinned {
-            let Some(info) = self.shown_block(id).filter(|info| !info.deleted) else {
-                continue;
-            };
-            let mut row = describe(
-                self.client,
-                self.types,
-                &self.watched.block_types,
-                &info,
-                Placement {
-                    key: RowKey::Pinned(vec![section, id]),
-                    depth: 2,
-                    container: None,
-                    expanded: false,
-                    trashed: false,
-                },
-                |id| id.to_string(),
-            );
-            row.expandable = false;
-            row.can_delete = false;
-            row.tags = self.tags_of(&info);
-            let entered = self.entered.as_ref() == Some(&row.key);
-            self.rows.push(row);
-            let listing = self.watched.expanded.get(&id);
-            if let Some(listing) = listing.filter(|_| entered) {
-                let reads = Reads::sorted(self.arranged.get(&id));
-                let listed = listed(self.clock.children(listing, self.shapes, reads));
-                let listed = sort_listed(&self.arranged, self.types, id, listed);
-                self.push_tree(Some(&[id]), |tree, rows| {
-                    tree.walk_listed(listed, &[id], 3, false, rows);
-                });
+            let key = RowKey::Pinned(vec![workspace, id]);
+            let entered = self.entered.as_ref() == Some(&key);
+            self.push(Outlined::block(key, 2, id));
+            if entered {
+                let children = (self.list)(BlockQuery::References(id));
+                self.walk(listed(children), &[id], 3, false, None);
             }
         }
-    }
-
-    fn tags_of(&mut self, info: &BlockInfo) -> Vec<ShownTag> {
-        tags_of(&info.metadata)
-            .into_iter()
-            .filter_map(|tag| self.shown_block(tag).map(|tag| ShownTag::of(&tag)))
-            .collect()
     }
 
     /// "Offered to you", while any block is: each offered block, which opens its share dialog,
     /// where its offer is accepted. It stays until accepted or withdrawn.
-    fn push_offers(&mut self, offered: Vec<BlockInfo>) {
+    fn offers(&mut self, offered: Vec<Child>) {
         if offered.is_empty() {
             return;
         }
-        self.rows.push(Row {
-            section: true,
-            expanded: true,
-            glyph: Some(ICON_CROWN),
-            ..Row::note_at(RowKey::Offered, 0, "Offered to you")
+        self.push(Outlined {
+            open: true,
+            ..Outlined::note(RowKey::Offered, 0, "")
         });
-        for block in offered {
-            self.watched.block_types.insert(block.id, block.block_type);
-            let mut row = describe(
-                self.client,
-                self.types,
-                &self.watched.block_types,
-                &block,
-                Placement {
-                    key: RowKey::Offer(block.id),
-                    depth: 1,
-                    container: None,
-                    expanded: false,
-                    trashed: false,
-                },
-                |id| id.to_string(),
-            );
-            row.expandable = false;
-            row.can_delete = false;
-            row.can_reorder = false;
-            self.rows.push(row);
+        for Child { id, .. } in offered {
+            self.push(Outlined::block(RowKey::Offer(id), 1, id));
         }
     }
 
-    fn push_shared(&mut self, shared: Result<Vec<BlockInfo>, Option<String>>, open: bool) {
-        self.rows.push(Row {
-            key: RowKey::Shared,
-            section: true,
-            expandable: true,
-            expanded: open,
-            glyph: Some(ICON_USERS),
-            ..Row::note_at(RowKey::Shared, 0, "Shared with me")
-        });
-        if !open {
-            return;
-        }
-        let Some(shared) = note_for(
-            &mut self.rows,
-            shared,
-            "Nothing has been shared with you",
-            |label| Row::note_at(RowKey::SharedNote, 1, label),
-        ) else {
-            return;
-        };
-        for block in shared {
-            let at = self.rows.len();
-            let leavable = block.author != Some(self.account);
-            self.push(block, 1, false);
-            self.rows[at].can_leave = leavable;
-        }
-    }
-
-    /// Pushes a block listed at the top of a section (no container) at `depth`, and what is
-    /// open below it.
-    fn push(&mut self, block: BlockInfo, depth: usize, trashed: bool) {
-        self.push_tree(None, |tree, rows| {
-            tree.walk(vec![block], &[], depth, trashed, rows);
-        });
-    }
-
-    /// Pushes the rows `walk` walks: each block open below it (`Watched::expanded`, or the row
-    /// entered) unfolds. What is empty says so as a folder entered does, as does `entered`, the
-    /// folder the walk starts in, if it is one.
-    fn push_tree(
+    /// The rows of `blocks`, listed in the block at the end of `under` or at the top of
+    /// `section`, and below each one open what it holds.
+    fn walk(
         &mut self,
-        entered: Option<&[Uuid]>,
-        walk: impl FnOnce(&mut BlockTree, &mut Vec<TreeEntry>),
+        blocks: Listed<Child>,
+        under: &[Uuid],
+        depth: usize,
+        trashed: bool,
+        section: Option<RowKey>,
     ) {
-        let inside = entered.map(<[Uuid]>::to_vec);
-        let entered = self.entered.clone();
-        let expanded = &self.watched.expanded;
-        let clock = &mut self.clock;
-        let shapes = &mut *self.shapes;
-        let (arranged, types) = (&self.arranged, self.types);
+        let (open, entered, list) = (&self.open, &self.entered, self.list);
+        let is_entered = |path: &Vec<Uuid>| match entered {
+            Some(RowKey::Block(entered)) => entered == path,
+            _ => false,
+        };
         let mut entries = Vec::new();
-        walk(
-            &mut BlockTree {
-                children: &mut |row| {
-                    expanded
-                        .get(&row.block.id)
-                        .filter(|_| row.expanded)
-                        .map(|listing| {
-                            let reads = Reads::sorted(arranged.get(&row.block.id));
-                            let listed = listed(clock.children(listing, shapes, reads));
-                            sort_listed(arranged, types, row.block.id, listed)
-                        })
-                },
-                open: &|row: &TreeBlock| {
-                    let unfolds = expanded.contains_key(&row.block.id)
-                        && !is_reference(row)
-                        && !row.block.references.is_empty();
-                    unfolds || entered.as_ref() == Some(&RowKey::Block(row.path.clone()))
-                },
-                shown: &|_| true,
-                matches: None,
+        BlockTree {
+            children: &mut |row: &TreeBlock<Child>| {
+                row.expanded
+                    .then(|| listed(list(BlockQuery::References(row.block.id))))
             },
-            &mut entries,
-        );
-        for entry in entries {
-            match entry {
-                TreeEntry::Block(tree) => self.push_block(tree),
-                TreeEntry::Note { path, depth, note } => {
-                    let label = match note {
-                        TreeNote::Failed(why) => why,
-                        TreeNote::Empty
-                            if inside.as_ref() == Some(&path)
-                                || self.entered.as_ref() == Some(&RowKey::Block(path.clone())) =>
-                        {
-                            "Nothing here yet".to_owned()
-                        }
-                        TreeNote::Empty => "No references".to_owned(),
-                    };
-                    self.rows.push(Row::note(path, depth, &label));
-                }
+            open: &|row| {
+                (open.contains(&row.block.id) && row.block.unfolds) || is_entered(&row.path)
+            },
+            shown: &|_| true,
+            matches: None,
+        }
+        .walk_listed(blocks, under, depth, trashed, &mut entries);
+        let rows = entries.into_iter().map(|entry| match entry {
+            TreeEntry::Block(row) => Outlined {
+                container: row.container,
+                section: section.clone().filter(|_| row.container.is_none()),
+                trashed: row.in_deleted,
+                open: open.contains(&row.block.id),
+                ..Outlined::block(RowKey::Block(row.path), row.depth, row.block.id)
+            },
+            TreeEntry::Note { path, depth, note } => {
+                let note = match note {
+                    TreeNote::Failed(why) => why,
+                    TreeNote::Empty if path == under || is_entered(&path) => {
+                        "Nothing here yet".to_owned()
+                    }
+                    TreeNote::Empty => "No references".to_owned(),
+                };
+                Outlined::note(RowKey::Note(path), depth, &note)
             }
-        }
-    }
-
-    fn push_block(&mut self, tree: TreeBlock) {
-        let TreeBlock {
-            path,
-            block,
-            depth,
-            container,
-            in_deleted,
-            ..
-        } = tree;
-        self.watched.block_types.insert(block.id, block.block_type);
-        let expanded = self.watched.expanded.contains_key(&block.id);
-        for row in &self.rows[self.labelled..] {
-            if let Some(id) = row.id {
-                self.labels.entry(id).or_insert_with(|| row.label.clone());
-            }
-        }
-        self.labelled = self.rows.len();
-        let labels = &self.labels;
-        let mut row = describe(
-            self.client,
-            self.types,
-            &self.watched.block_types,
-            &block,
-            Placement {
-                key: RowKey::Block(path),
-                depth,
-                container,
-                expanded,
-                trashed: in_deleted,
-            },
-            |id| {
-                labels
-                    .get(&id)
-                    .map_or_else(|| id.to_string(), |label| format!("{label} ({id})"))
-            },
-        );
-        row.tags = self.tags_of(&block);
-        self.sorted_container(&mut row);
-        self.rows.push(row);
-    }
-
-    fn sort_of(&self, id: Uuid) -> Sort {
-        self.arranged.get(&id).copied().unwrap_or_default()
-    }
-
-    fn sort(&self, id: Uuid, listed: Listed) -> Listed {
-        sort_listed(&self.arranged, self.types, id, listed)
-    }
-
-    /// A container listed sorted keeps its own order: nothing is dropped among its children.
-    fn sorted_container(&self, row: &mut Row) {
-        let sort = row.id.map_or(Sort::BlockOrder, |id| self.sort_of(id));
-        if sort != Sort::BlockOrder {
-            row.orders_children = false;
-            row.sorted = Some(sort);
-        }
+        });
+        self.rows.extend(rows);
     }
 }
 
-/// `listed`, the children of container `id`, in the order its arrangement sorts them.
-fn sort_listed(
-    arranged: &HashMap<Uuid, Sort>,
-    types: &dyn BlockTypes,
-    id: Uuid,
-    listed: Listed,
-) -> Listed {
-    match (listed, arranged.get(&id)) {
-        (Listed::Blocks(mut blocks), Some(sort)) => {
-            sort.apply(&mut blocks, types);
-            Listed::Blocks(blocks)
-        }
-        (listed, _) => listed,
-    }
-}
-
-/// A listing as the tree walks it: one still loading within its grace shows nothing yet.
-fn listed(listed: Result<Vec<BlockInfo>, Option<String>>) -> Listed {
-    match listed {
+/// What a container lists as the tree walks it: one still loading within its grace shows
+/// nothing yet.
+fn listed(found: Found<Vec<Child>>) -> Listed<Child> {
+    match found {
         Ok(blocks) => Listed::Blocks(blocks),
         Err(Some(why)) => Listed::Failed(why),
         Err(None) => Listed::Waiting,
     }
 }
 
-/// Whether a row is a link to a block that lives elsewhere, which does not unfold.
-fn is_reference(row: &TreeBlock) -> bool {
-    row.container
-        .is_some_and(|id| row.block.parent != Some(BlockParent::Block(id)))
+/// Whether a row is a link to a block that lives elsewhere.
+fn is_reference(container: Option<Uuid>, block: &BlockInfo) -> bool {
+    container.is_some_and(|id| block.parent != Some(BlockParent::Block(id)))
+}
+
+/// Row `key` while it has a place: what it shows of its block, and of the few others it names (its
+/// tags and, in Unfiled, where it is used), which are watched while it is read.
+fn watch_row(
+    editor: Editor,
+    arrangements: Arrangements,
+    placed: KeyedStore<RowKey, Outlined>,
+    containers: Containers,
+    key: RowKey,
+) -> Memo<Option<Row>> {
+    let (client, account) = (editor.blocks(), editor.host().account_id());
+    let tagging = client.clone();
+    let tags = KeyedItems::new(move |tag| {
+        let listing = Listing::watch(&tagging, BlockQuery::Block(tag), |tag| {
+            Some(ShownTag::of(&tag))
+        });
+        create_memo(move || listing.read().ok()?.pop())
+    });
+    let using = client.clone();
+    let uses = KeyedItems::new(move |id| {
+        let listing = Listing::watch(&using, BlockQuery::Backrefs(id), move |user| {
+            let name = || user.label(editor.block_types().as_ref()).name;
+            (!user.deleted && user.id != id && places(&user)).then(name)
+        });
+        create_memo(move || listing.read().ok())
+    });
+    create_memo(move || {
+        let place = placed.try_get(&key)?.get();
+        let Some(id) = place.id else {
+            return Some(place.row());
+        };
+        let info = client.info(id)?;
+        let holder = place
+            .container
+            .and_then(|container| containers.get(&BlockQuery::References(container)))
+            .and_then(|container| container.holder.get());
+        let mut row = describe(editor.block_types().as_ref(), &place, &info, holder);
+        row.tags = tags
+            .map(tags_of(&info.metadata))
+            .items()
+            .iter()
+            .filter_map(|tag| tag.get())
+            .collect();
+        row.can_leave =
+            (row.section || place.section == Some(RowKey::Shared)) && info.author != Some(account);
+        let sort = arrangements.of(id).sort;
+        if matches!(place.key, RowKey::Block(_)) && sort != Sort::BlockOrder {
+            // A container listed sorted keeps its own order: nothing is dropped among its children.
+            row.orders_children = false;
+            row.sorted = Some(sort);
+        }
+        let unfiled = (place.section == Some(RowKey::Unfiled)).then_some(id);
+        if let Some(used) = uses.map(unfiled.into_iter().collect()).items().first() {
+            let used = used.get();
+            row.unused = used.as_ref().is_some_and(Vec::is_empty);
+            row.detail = Some(unfiled_detail(info.metadata.get(&CREATED_BY), used));
+        }
+        Some(row)
+    })
 }
 
 /// Whether a block that references another is a place it is used, rather than a view that
@@ -1506,119 +1096,53 @@ fn lower_first(text: &str) -> String {
         first.to_lowercase().chain(chars).collect()
     })
 }
-
-pub(crate) struct Placement {
-    pub(crate) key: RowKey,
-    pub(crate) depth: usize,
-    pub(crate) container: Option<Uuid>,
-    pub(crate) expanded: bool,
-    pub(crate) trashed: bool,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// How many rows were derived (`describe`, `patch`), which a test counts for a rename.
-    pub(crate) static DERIVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-fn derived() {
-    #[cfg(test)]
-    DERIVED.with(|derived| derived.set(derived.get() + 1));
-}
-
-pub(crate) fn describe(
-    client: &Blocks,
+/// The row of block `info` at `place`, listed in `holder` if in a block.
+fn describe(
     types: &dyn BlockTypes,
-    block_types: &HashMap<Uuid, Uuid>,
-    reference: &BlockInfo,
-    placement: Placement,
-    described: impl Fn(Uuid) -> String,
+    place: &Outlined,
+    info: &BlockInfo,
+    holder: Option<Holder>,
 ) -> Row {
-    derived();
-    // What it reads of the graph (its access, its container's) is the block's and its
-    // container's shape, which the build watches (`Shapes`): read here, every row's info would
-    // run the build again for any rename.
-    untrack(|| describe_row(client, types, block_types, reference, placement, described))
-}
-
-fn describe_row(
-    client: &Blocks,
-    types: &dyn BlockTypes,
-    block_types: &HashMap<Uuid, Uuid>,
-    reference: &BlockInfo,
-    placement: Placement,
-    described: impl Fn(Uuid) -> String,
-) -> Row {
-    let Placement {
-        key,
-        depth,
-        container,
-        expanded,
-        trashed,
-    } = placement;
-    let is_reference = container.is_some_and(|id| reference.parent != Some(BlockParent::Block(id)));
-    let source = container.map_or_else(
-        || match reference.parent {
-            Some(BlockParent::Detached) => BlockParent::Detached,
-            Some(BlockParent::Unfiled) => BlockParent::Unfiled,
-            Some(BlockParent::Root | BlockParent::Block(_)) | None => BlockParent::Root,
-        },
-        BlockParent::Block,
-    );
-    let access = client.access(reference.id);
-    let can_edit = access.can_edit();
-    let can_add = types.child_operations(reference.block_type).add && can_edit;
-    let can_delete = source != BlockParent::Detached
-        && can_move_out_of(
-            client,
-            types,
-            |id| block_types.get(&id).copied(),
-            source,
-            reference.id,
-            is_reference,
-        );
-    let unlink = unlink_permission(client, types, block_types, container);
-    let can_reorder = !trashed && can_reorder_in(client, types, block_types, container);
-    let orders_children =
-        !trashed && can_reorder_in(client, types, block_types, Some(reference.id));
-    let expandable = !is_reference && !reference.references.is_empty();
-    let label = reference
-        .label(types)
-        .deleted(reference.deleted && !trashed);
-    let ordinary = label.reach == be_sdk_beui::be_sdk_ui::Reach::Open && !label.deleted;
+    let own = Holder::of(types, info);
+    let is_reference = is_reference(place.container, info);
+    let source = match (place.container, info.parent) {
+        (Some(container), _) => BlockParent::Block(container),
+        (None, Some(BlockParent::Detached)) => BlockParent::Detached,
+        (None, Some(BlockParent::Unfiled)) => BlockParent::Unfiled,
+        (None, Some(BlockParent::Root | BlockParent::Block(_)) | None) => BlockParent::Root,
+    };
+    let lets_go = match place.container {
+        Some(_) => holder.is_some_and(|holder| holder.lets_go()),
+        None => source != BlockParent::Detached,
+    };
+    // A pin and an offer only point at the block: what is done with it is done where it is.
+    let pointer = matches!(place.key, RowKey::Pinned(_) | RowKey::Offer(_));
+    let workspace = place.depth == 0;
+    let expandable = workspace || (!pointer && !is_reference && !info.references.is_empty());
+    let label = info.label(types).deleted(info.deleted && !place.trashed);
+    let ordinary = label.reach == Reach::Open && !label.deleted;
     let default_glyph = label_glyph(&label);
     let (glyph, icon_color) = if ordinary {
         (
-            reference
-                .metadata
+            info.metadata
                 .icon()
                 .and_then(|icon| named(&icon))
                 .or(default_glyph),
-            reference
-                .metadata
+            info.metadata
                 .get(&ICON_COLOR)
-                .or_else(|| types.color(reference.block_type)),
+                .or_else(|| types.color(info.block_type)),
         )
     } else {
         (default_glyph, None)
     };
-    let inspection = inspect(
-        types,
-        reference,
-        &label.name,
-        access,
-        is_reference,
-        described,
-    );
     Row {
-        key,
-        id: Some(reference.id),
-        block_type: reference.block_type,
-        label: label.name.clone(),
-        file_name: reference.file_name(),
-        glyph,
+        key: place.key.clone(),
+        id: Some(info.id),
+        block_type: info.block_type,
+        file_name: info.file_name(),
+        glyph: glyph.or(workspace.then_some(ICON_BOXES)),
         icon_color,
-        thumbhash: reference
+        thumbhash: info
             .thumbhash()
             .filter(|_| ordinary)
             .map(|thumbhash| Thumbhash {
@@ -1627,60 +1151,63 @@ fn describe_row(
                 height: thumbhash.height,
             }),
         automatic: label.automatic,
-        depth,
-        section: false,
+        depth: place.depth,
+        section: workspace,
         expandable,
-        expanded: expandable && expanded,
-        press: types.press(reference.block_type),
-        container,
+        expanded: expandable && place.open,
+        press: types.press(info.block_type),
+        container: place.container,
         source,
         is_reference,
-        access,
-        dynamic_artifact: reference.is_artifact(),
-        parent: reference.parent,
-        can_add,
-        can_edit,
-        can_delete,
-        can_reorder,
-        orders_children,
+        access: info.access,
+        dynamic_artifact: info.is_artifact(),
+        can_add: own.adds(),
+        can_edit: own.can_edit,
+        can_delete: !pointer && lets_go && (is_reference || own.can_edit),
+        can_reorder: !place.trashed && holder.is_some_and(|holder| holder.reorders()),
+        orders_children: !place.trashed && own.reorders(),
         can_leave: false,
-        unlink,
-        inspection: Some(inspection),
-        deleted: reference.deleted,
+        unlink: holder.map_or(Err("Loading\u{2026}"), |holder| holder.unlinks()),
+        references: info.references.len(),
+        tree_size: info.tree_size,
+        deleted: info.deleted,
         marked_deleted: label.deleted,
-        sets_access: ordinary && reference.sets_access,
-        settings: reference
+        sets_access: ordinary && info.sets_access,
+        settings: info
             .metadata
             .get(&SETTINGS)
             .map(|settings| settings.0)
-            .filter(|_| ordinary && access.can_view()),
+            .filter(|_| ordinary && info.access.can_view()),
         tags: Vec::new(),
         detail: None,
         unused: false,
         unread: match ordinary {
-            true => reference.unread,
+            true => info.unread,
             false => 0,
         },
         sorted: None,
+        label: label.name,
     }
 }
 
-fn inspect(
-    types: &dyn BlockTypes,
-    block: &BlockInfo,
-    name: &str,
-    access: AccessLevel,
-    is_reference: bool,
-    described: impl Fn(Uuid) -> String,
-) -> Inspection {
+/// What inspecting `row` says of its block, None for a row that shows none.
+pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
+    let (client, types) = (editor.blocks(), editor.block_types());
+    let block = client.info(row.id?)?;
     let parent = match block.parent {
         Some(BlockParent::Root) => "Root".to_owned(),
         Some(BlockParent::Detached) => "Recently Deleted".to_owned(),
         Some(BlockParent::Unfiled) => "Unfiled".to_owned(),
-        Some(BlockParent::Block(id)) if block.deleted => {
-            format!("{}, in Recently Deleted", described(id))
+        Some(BlockParent::Block(id)) => {
+            let named = client.info(id).map_or_else(
+                || id.to_string(),
+                |parent| format!("{} ({id})", parent.label(types.as_ref()).name),
+            );
+            match block.deleted {
+                true => format!("{named}, in Recently Deleted"),
+                false => named,
+            }
         }
-        Some(BlockParent::Block(id)) => described(id),
         None => "Unknown".to_owned(),
     };
     let author = match block.author.filter(|author| !author.is_nil()) {
@@ -1689,91 +1216,39 @@ fn inspect(
     };
     let generated = block.artifact().map_or_else(
         || "No".to_owned(),
-        |artifact| format!("From {}", type_name(types, artifact.source_type)),
+        |artifact| format!("From {}", type_name(types.as_ref(), artifact.source_type)),
     );
-    Inspection {
-        name: inspected_name(block, name),
+    Some(Inspection {
+        name: match block.named_by_hand() {
+            true => row.label.clone(),
+            false => format!("{} (automatic)", row.label),
+        },
         id: block.id.to_string(),
-        block_type: type_name(types, block.block_type),
+        block_type: type_name(types.as_ref(), block.block_type),
         author,
         parent,
         references: block.references.len().to_string(),
-        access: access_name(access).to_owned(),
+        access: access_name(block.access).to_owned(),
         generated,
-        shown_as: match is_reference {
+        shown_as: match row.is_reference {
             true => "A link to a block that lives elsewhere".to_owned(),
             false => "The block itself".to_owned(),
         },
-        size: inspected_size(block),
-        tree_size: inspected_tree_size(block),
-    }
-}
-
-/// What inspecting `block` says its name is, `name` being what its label shows.
-fn inspected_name(block: &BlockInfo, name: &str) -> String {
-    match block.named_by_hand() {
-        true => name.to_owned(),
-        false => format!("{name} (automatic)"),
-    }
-}
-
-fn inspected_size(block: &BlockInfo) -> String {
-    match block.tree_size == block.size {
-        true => bytes_label(block.size),
-        false => format!(
-            "{} with what is inside, {} itself",
-            bytes_label(block.tree_size),
-            bytes_label(block.size)
-        ),
-    }
-}
-
-fn inspected_tree_size(block: &BlockInfo) -> String {
-    match block.tree_size {
-        0 => String::new(),
-        bytes => bytes_label(bytes),
-    }
+        size: match block.tree_size == block.size {
+            true => bytes_label(block.size),
+            false => format!(
+                "{} with what is inside, {} itself",
+                bytes_label(block.tree_size),
+                bytes_label(block.size)
+            ),
+        },
+    })
 }
 
 fn type_name(types: &dyn BlockTypes, block_type: Uuid) -> String {
     match types.display_name(block_type) {
         Some(name) => format!("{name} ({block_type})"),
         None => block_type.to_string(),
-    }
-}
-
-pub(crate) fn can_reorder_in(
-    client: &Blocks,
-    types: &dyn BlockTypes,
-    block_types: &HashMap<Uuid, Uuid>,
-    container: Option<Uuid>,
-) -> bool {
-    container.is_some_and(|id| {
-        block_types
-            .get(&id)
-            .is_some_and(|block_type| types.child_operations(*block_type).reorder)
-            && client.access(id).can_edit()
-    })
-}
-
-pub(crate) fn unlink_permission(
-    client: &Blocks,
-    types: &dyn BlockTypes,
-    block_types: &HashMap<Uuid, Uuid>,
-    container: Option<Uuid>,
-) -> Result<(), &'static str> {
-    let held: Ready<(Uuid, Uuid)> = container
-        .and_then(|id| Some((id, *block_types.get(&id)?)))
-        .ok_or(Pending::Loading);
-    match held {
-        Ok((_, block_type)) if !types.child_operations(block_type).replace => {
-            Err("This container doesn't support replacing a reference")
-        }
-        Ok((container, _)) if !client.access(container).can_edit() => {
-            Err("You don't have permission to edit this container")
-        }
-        Ok(_) => Ok(()),
-        Err(_) => Err("Loading…"),
     }
 }
 

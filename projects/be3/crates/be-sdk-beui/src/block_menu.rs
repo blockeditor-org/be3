@@ -11,7 +11,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use uuid::Uuid;
 
-use crate::{AccessLevel, BlockParent, Blocks, Editor, FileSave, Task};
+use crate::{AccessLevel, BlockParent, Editor, FileSave, Task};
 
 /// A block as a row's menu acts on it.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,30 +23,8 @@ pub struct MenuBlock {
     /// It is listed in a block that only links to it: it lives elsewhere.
     pub is_reference: bool,
     pub access: AccessLevel,
-    /// It may be taken out of where it is listed (`can_move_out_of`).
+    /// It may be taken out of where it is listed: deleted, moved or cut.
     pub can_delete: bool,
-}
-
-/// Whether `child`, listed in `source`, may be taken out of it: deleted, moved or cut. A block
-/// listed in another needs that block's type to let children go and edit access to it, and a
-/// block of its own (not a link) edit access to itself too. `block_type` answers the type of a
-/// block it may be listed in.
-pub fn can_move_out_of(
-    client: &Blocks,
-    types: &dyn BlockTypes,
-    block_type: impl Fn(Uuid) -> Option<Uuid>,
-    source: BlockParent,
-    child: Uuid,
-    is_reference: bool,
-) -> bool {
-    let can_delete = match source {
-        BlockParent::Root | BlockParent::Detached | BlockParent::Unfiled => true,
-        BlockParent::Block(id) => {
-            block_type(id).is_some_and(|block_type| types.child_operations(block_type).delete)
-                && client.access(id).can_edit()
-        }
-    };
-    can_delete && (is_reference || client.access(child).can_edit())
 }
 
 /// The toast that says why a rename was refused, one at a time.

@@ -2,7 +2,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::{Editor, Loaded};
 
-mod arrange;
+pub(crate) mod arrange;
 mod hits;
 mod icons;
 mod kinds;
