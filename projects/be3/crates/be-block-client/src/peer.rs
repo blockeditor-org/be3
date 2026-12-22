@@ -5640,8 +5640,11 @@ impl<S: ObjectStore> Peer<S> {
                 let parent_scope = parent_scope.map(|(_, key)| key);
                 let own = match self.keys.scope_key(block) {
                     Some(own) => own,
-                    // It has a scope key, which this device does not open.
-                    None if !self.keys.keys_of(block, KeyKind::Scope).is_empty() => {
+                    // It is a scope whose key this device does not open. A key from when it was one
+                    // before is no matter: nothing in it is under that now.
+                    None if moved.scope == Some(block)
+                        && !self.keys.keys_of(block, KeyKind::Scope).is_empty() =>
+                    {
                         return Err(ClientError::Locked(block));
                     }
                     None => {

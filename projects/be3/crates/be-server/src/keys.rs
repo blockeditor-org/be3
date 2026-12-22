@@ -1671,7 +1671,9 @@ impl ServerStore {
                     params![who, public, signing],
                 )?;
             }
-            for key in &part.sealed {
+            let sealed = part.sealed.iter().map(|key| (key, false));
+            let unopened = part.unopened.iter().map(|key| (key, true));
+            for (key, unopened) in sealed.chain(unopened) {
                 let held: bool = transaction
                     .prepare_cached(
                         "SELECT EXISTS (SELECT 1 FROM wrapped_keys
@@ -1690,15 +1692,16 @@ impl ServerStore {
                 }
                 transaction.execute(
                     "INSERT OR REPLACE INTO recovery_sealed_parts
-                        (account_id, public, signing, organization_id, key_id, sealed)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        (account_id, public, signing, organization_id, key_id, sealed, unopened)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         who,
                         public,
                         signing,
                         key.organization.to_string(),
                         key.key.to_string(),
-                        key.sealed
+                        key.sealed,
+                        unopened
                     ],
                 )?;
             }
@@ -1754,22 +1757,28 @@ impl ServerStore {
     pub async fn set_recovery_key(
         &self,
         account: Uuid,
-        public: [u8; 32],
-        signing: [u8; 32],
-        sealed: Vec<SealedKey>,
+        part: be_block_protocol::RecoveryKeyPart,
         changes: Vec<KeyChange>,
-        retirements: Vec<be_block_protocol::Retirement>,
     ) -> Result<Vec<Uuid>, ServerError> {
         let by = encode_wrapped_by(WrappedBy::Account(account));
         self.with_database(move |store, database| {
             refuse_agent(database, account)?;
             // What parts staged for these keys carry, beside what this write does: its own go
             // over theirs.
-            let (sealed, retirements) =
-                with_staged(database, account, &public, &signing, sealed, retirements)?;
+            let be_block_protocol::RecoveryKeyPart {
+                public,
+                signing,
+                sealed,
+                unopened,
+                retirements,
+            } = with_staged(database, account, part)?;
             let resealed: BTreeMap<(Uuid, Uuid), &SealedKey> = sealed
                 .iter()
                 .map(|key| ((key.organization, key.key), key))
+                .collect();
+            let unopened: BTreeSet<(Uuid, Uuid, &[u8])> = unopened
+                .iter()
+                .map(|key| (key.organization, key.key, key.sealed.as_slice()))
                 .collect();
             for change in &changes {
                 if !crate::contacts::is_contact(database, account, change.contact)? {
@@ -1783,9 +1792,9 @@ impl ServerStore {
             // a row revoked since the device read them (an unshare, a pruned viewer, a removed
             // member) stays gone.
             let transaction = be_lib_sqlite_schema::write_transaction(database)?;
-            let held: Vec<(Uuid, Uuid, Uuid)> = {
+            let held: Vec<(Uuid, Uuid, Uuid, Vec<u8>)> = {
                 let mut statement = transaction.prepare(
-                    "SELECT organization_id, key_id, sender FROM wrapped_keys
+                    "SELECT organization_id, key_id, sender, sealed FROM wrapped_keys
                      WHERE wrapped_by = ?1",
                 )?;
                 let rows = statement.query_map([&by], |row| {
@@ -1793,20 +1802,29 @@ impl ServerStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
+                        row.get::<_, Vec<u8>>(3)?,
                     ))
                 })?;
                 let mut held = Vec::new();
                 for row in rows {
-                    let (organization, key, sender) = row?;
-                    held.push((parse_uuid(&organization)?, parse_uuid(&key)?, parse_uuid(&sender)?));
+                    let (organization, key, sender, sealed) = row?;
+                    held.push((
+                        parse_uuid(&organization)?,
+                        parse_uuid(&key)?,
+                        parse_uuid(&sender)?,
+                        sealed,
+                    ));
                 }
                 held
             };
-            // What the account sealed for itself must all be sealed again. What its contacts
+            // What the account sealed for itself must all be sealed again, but for the seals its
+            // phrase does not open while each is still the one the device read. What its contacts
             // sealed to it the device reseals as far as its records of them in the account's
             // block reach, which the server cannot read.
-            if let Some((_, missing, _)) = held.iter().find(|(organization, key, sender)| {
-                *sender == account && !resealed.contains_key(&(*organization, *key))
+            if let Some((_, missing, ..)) = held.iter().find(|(organization, key, sender, sealed)| {
+                *sender == account
+                    && !resealed.contains_key(&(*organization, *key))
+                    && !unopened.contains(&(*organization, *key, sealed.as_slice()))
             }) {
                 return Err(refused(format!(
                     "a new recovery key must seal every key the old one did, and {missing} is missing"
@@ -1846,9 +1864,9 @@ impl ServerStore {
             // Each row sealed again is updated in place; a contact's row the device did not seal
             // again (it could not follow the contact's key change) stays as it was, sealed to
             // the retired key, which opens it once the device follows the contact. So does one the
-            // account sealed itself that the device sent back as it was, unable to open it. A key
-            // sealed again that no row holds any more (revoked meanwhile) is not brought back.
-            for (organization, key_id, sender) in &held {
+            // account sealed itself that its phrase does not open. A key sealed again that no row
+            // holds any more (revoked meanwhile) is not brought back.
+            for (organization, key_id, sender, _) in &held {
                 let Some(key) = resealed.get(&(*organization, *key_id)) else {
                     continue;
                 };
@@ -1862,8 +1880,7 @@ impl ServerStore {
                 transaction.execute(
                     "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
                         sealed_by = CASE WHEN ?5 = ?7 THEN ?6 ELSE sealed_by END
-                     WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3
-                        AND sealed != ?4",
+                     WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3",
                     params![
                         organization.to_string(),
                         key_id.to_string(),
@@ -2015,22 +2032,26 @@ fn parse_log_kind(name: &str) -> Result<be_block_protocol::LogKind, ServerError>
     }
 }
 
-/// `sealed` and `retirements`, with what parts staged for `account`'s move to `public` and
-/// `signing` carry (`Op::StageRecoveryKey`) beside them: the write's own go over a part's for
-/// the same key or log. A key the write seals twice is refused, as a log it retires twice is
-/// by the check after.
+/// `part`, the last of `account`'s move to the keys it names, with what the parts staged for them
+/// carry (`Op::StageRecoveryKey`) beside its own, which goes over a part's for the same key or
+/// log. A key the write names twice is refused, as a log it retires twice is by the check after.
 fn with_staged(
     database: &Connection,
     account: Uuid,
-    public: &[u8; 32],
-    signing: &[u8; 32],
-    sealed: Vec<SealedKey>,
-    retirements: Vec<be_block_protocol::Retirement>,
-) -> Result<(Vec<SealedKey>, Vec<be_block_protocol::Retirement>), ServerError> {
+    part: be_block_protocol::RecoveryKeyPart,
+) -> Result<be_block_protocol::RecoveryKeyPart, ServerError> {
+    let be_block_protocol::RecoveryKeyPart {
+        public,
+        signing,
+        sealed,
+        unopened,
+        retirements,
+    } = part;
     let who = account.to_string();
-    let mut keys: BTreeMap<(Uuid, Uuid), SealedKey> = BTreeMap::new();
+    // Each key, and whether the account's phrase opens its seal, so it is sealed again.
+    let mut keys: BTreeMap<(Uuid, Uuid), (SealedKey, bool)> = BTreeMap::new();
     let mut statement = database.prepare_cached(
-        "SELECT organization_id, key_id, sealed FROM recovery_sealed_parts
+        "SELECT organization_id, key_id, sealed, unopened FROM recovery_sealed_parts
          WHERE account_id = ?1 AND public = ?2 AND signing = ?3",
     )?;
     let rows = statement.query_map(params![who, public.to_vec(), signing.to_vec()], |row| {
@@ -2038,30 +2059,30 @@ fn with_staged(
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, Vec<u8>>(2)?,
+            row.get::<_, bool>(3)?,
         ))
     })?;
     for row in rows {
-        let (organization, key, bytes) = row?;
+        let (organization, key, sealed, unopened) = row?;
         let (organization, key) = (parse_uuid(&organization)?, parse_uuid(&key)?);
-        keys.insert(
-            (organization, key),
-            SealedKey {
-                organization,
-                key,
-                sender: account,
-                sealed: bytes,
-            },
-        );
+        let sealed = SealedKey {
+            organization,
+            key,
+            sender: account,
+            sealed,
+        };
+        keys.insert((organization, key), (sealed, !unopened));
     }
-    let mut sealed_here = std::collections::HashSet::new();
-    for key in sealed {
-        if !sealed_here.insert((key.organization, key.key)) {
+    let mut named_here = std::collections::HashSet::new();
+    let sealed = sealed.into_iter().map(|key| (key, true));
+    for (key, opened) in sealed.chain(unopened.into_iter().map(|key| (key, false))) {
+        if !named_here.insert((key.organization, key.key)) {
             return Err(refused(format!(
                 "a new recovery key seals {} once",
                 key.key
             )));
         }
-        keys.insert((key.organization, key.key), key);
+        keys.insert((key.organization, key.key), (key, opened));
     }
     let mut logs: BTreeMap<(Uuid, &'static str, Uuid), be_block_protocol::Retirement> =
         BTreeMap::new();
@@ -2106,7 +2127,15 @@ fn with_staged(
         retired.push(retirement);
     }
     retired.extend(logs.into_values());
-    Ok((keys.into_values().collect(), retired))
+    let (sealed, unopened): (Vec<_>, Vec<_>) = keys.into_values().partition(|(_, opened)| *opened);
+    let keys = |keys: Vec<(SealedKey, bool)>| keys.into_iter().map(|(key, _)| key).collect();
+    Ok(be_block_protocol::RecoveryKeyPart {
+        public,
+        signing,
+        sealed: keys(sealed),
+        unopened: keys(unopened),
+        retirements: retired,
+    })
 }
 
 /// Refuses a move to new keys by an agent: its keys are its maker's, which makes the agent

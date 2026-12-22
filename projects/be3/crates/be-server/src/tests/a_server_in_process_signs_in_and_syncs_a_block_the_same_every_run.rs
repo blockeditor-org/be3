@@ -79,6 +79,7 @@ fn run() -> Vec<u8> {
                 public: identity.public.0,
                 signing: identity.signing.0,
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements: Vec::new(),
             })

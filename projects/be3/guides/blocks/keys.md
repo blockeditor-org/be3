@@ -999,8 +999,8 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   in be-server's keys.rs): key work lists the key for the account until there is one, whether
   the wrap was stored before the move or after it, and a move tells every member of the
   account's organizations that key work changed. Another wrap is stored only where there is none,
-  and gives way to one that counts from its own sender or from an editor of the key's block, who
-  could rotate the key away as well. What opens a wrap depends on its sender:
+  and gives way to one that counts from its own sender or from an editor of the key's block. What
+  opens a wrap depends on its sender:
   - **A contact's** opens with the reader's retired secret while the contact may not have followed
     the reader's move (`OwnContact::holds`), and by the contact's old key until the reader follows
     the contact's; the reader's device seals it again to its own new key (`PutKeys::Reseal`), so
@@ -1013,23 +1013,32 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
     it with the new ones. One whose server withholds the retirement seals to the old key again,
     which changes nothing and tells no one, until its log names the new one.
 
-  Both keys are the sender's word, and a false one gains nothing. Calling a wrap that does not
-  open current leaves the reader without the key until the scope rotates or, as the reader takes
-  a new phrase, it is listed again; sealing garbage does that too, with no claim, and no server
-  can tell. Only those who may store a wrap can: an editor of the block, or, for a kind open to
-  anyone inside, a viewer of it who is the reader's contact, before anyone else seals it the key.
+  Both keys are the sender's word, and a false one hands no one a key. Calling a wrap that does
+  not open current leaves the reader without the key until the scope rotates or, as the reader
+  takes a new phrase, it is listed again; sealing garbage does that too, with no claim, and no
+  server can tell. Three can: an editor of the block; for a kind open to anyone inside, a viewer
+  of it who is the reader's contact, before anyone else seals it the key; and whoever holds the
+  reader's sign-in, over any wrap sealed to the reader (`PutKeys::Reseal`). An editor can do it
+  over a contact's wrap to a key the reader replaced, which the reader's device may yet have opened
+  with the retired secret and sealed again: the server cannot read whether it still would
+  (`OwnContact::holds`), and an honest editor's is what lets in a reader whose device would not. The
+  reader then loses that epoch, which a rotation does not take away.
   Calling one that opens stale only has it sealed again. The reader's device never reads either:
   what opens a wrap, and whether its sender may hand the key over, it judges as for any other.
 - **What an account seals for itself** (a new scope's or epoch's key) the server takes only sealed
   to its phrase now: a device on a replaced one is refused a rotation, which stays due for a device
   on the new one, rather than make an epoch that opens for none of the others. Nor does a device
-  that does not open a block's scope key make the block another to share it with (`Locked`).
+  that does not open the scope key of a block that is a scope make it another to share it with
+  (`Locked`). A block that was a scope before and is not now gets a new key, as those who can share
+  it may never have been sealed the one it had.
 - **A new phrase** (`contacts::set_recovery_key`) must answer for every row the
   account sealed for itself, which the server checks, so a key another device
-  sealed meanwhile is not left behind. The device seals each again, and sends one that does
-  not open with the account's phrase back as it is, which the server keeps so: anyone with the
-  account's sign-in could make one up, and it must not hold the account to a phrase that
-  leaked. It reseals too every row a contact sealed to it that its
+  sealed meanwhile is not left behind. The device seals each again, and names apart one
+  that does not open with the account's phrase, as it read it (`RecoveryKeyPart::unopened`):
+  anyone with the account's sign-in could make one up, and it must not hold the account to a
+  phrase that leaked. The server never writes that one back; it answers for the row only while the
+  row still holds it, so what an editor sealed there meanwhile stays, and what another of the
+  account's devices sealed refuses the move. It reseals too every row a contact sealed to it that its
   records in the account's block reach, which the server cannot check. A
   contact's row stays the contact's: the device seals it again to itself as
   from the contact (`RecoverySecret::seal_as_from`, which the seal's

@@ -654,6 +654,7 @@ struct Op#SetRecoveryKey
   3 sealed
   4 changes
   5 retirements
+  6 unopened
 
 struct Organization
   1 id
@@ -853,6 +854,7 @@ struct RecoveryKeyPart
   2 signing
   3 sealed
   4 retirements
+  5 unopened
 
 struct Redacted
   1 organization

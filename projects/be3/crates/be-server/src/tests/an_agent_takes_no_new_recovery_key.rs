@@ -28,6 +28,7 @@ async fn an_agent_takes_no_new_recovery_key() {
                 public: fresh.public.0,
                 signing: fresh.signing.0,
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 retirements: Vec::new(),
             }))
         })
@@ -42,6 +43,7 @@ async fn an_agent_takes_no_new_recovery_key() {
                 public: fresh.public.0,
                 signing: fresh.signing.0,
                 sealed: Vec::new(),
+                unopened: Vec::new(),
                 changes: Vec::new(),
                 retirements: Vec::new(),
             })
