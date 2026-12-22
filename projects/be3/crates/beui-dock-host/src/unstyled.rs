@@ -29,12 +29,13 @@ use beui_components_unstyled::ChoiceKind;
 use beui_components_unstyled::ChoiceOption;
 use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
+use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
 use beui_components_unstyled::back_slide::{BackSlide, SlideCurves};
 use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
-use beui_components_unstyled::menu_popup::MenuStyle;
+use beui_components_unstyled::menu_popup::MenuPopup;
 use beui_components_unstyled::{
     Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
@@ -269,7 +270,7 @@ struct State {
     unread: Func<TabId, u32>,
     closable: Func<TabId, bool>,
     back_closes: Func<TabId, bool>,
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
     notices: Signal<DockNotices>,
@@ -1518,7 +1519,7 @@ pub(crate) struct DockConfig {
     pub(crate) unread: Func<TabId, u32>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, bool>,
-    pub(crate) menu: MenuStyle,
+    pub(crate) menu: RenderFn<PopupHandle, NodeId>,
     pub(crate) stack_below: f32,
     pub(crate) short_below: f32,
     pub(crate) short_narrower_than: f32,
@@ -3330,7 +3331,7 @@ fn DockTabView(
 
 #[component]
 fn TabMenu(
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     grouped: bool,
     floating: bool,
     anchored: Memo<bool>,
@@ -3368,7 +3369,6 @@ fn TabMenu(
     });
     view! {
         <ContextMenu
-            menu
             items={view! {
                 <MenuItem
                     label="Pop out into a window"
@@ -3397,10 +3397,13 @@ fn TabMenu(
                     />
                 </Show>
             }}
-        >
-            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                {children}
-            </Interactive>
+        >||
+            <List spacing=0.0>
+                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+                    {children}
+                </Interactive>
+                <MenuPopup face=menu />
+            </List>
         </ContextMenu>
     }
 }
@@ -3414,7 +3417,7 @@ struct GripPane {
 
 #[component]
 fn GripMenu(
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     vertical: bool,
     icons_only: Memo<bool>,
     pane: GripPane,
@@ -3444,7 +3447,6 @@ fn GripMenu(
     });
     view! {
         <ContextMenu
-            menu
             items={view! {
                 <MenuItem label on_click={move || toggle.call(())} />
                 <MenuItem label="Icons only" checked on_click={move || toggle_icons.call(())} />
@@ -3463,8 +3465,11 @@ fn GripMenu(
                 </Show>
                 <MenuNodes nodes={tab_menu} />
             }}
-        >
-            {children}
+        >||
+            <List spacing=0.0>
+                {children}
+                <MenuPopup face=menu />
+            </List>
         </ContextMenu>
     }
 }

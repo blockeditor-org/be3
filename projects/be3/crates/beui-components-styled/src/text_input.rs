@@ -1,7 +1,7 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::types::icons::Glyph;
 
-use crate::context_menu::menu_style;
+use crate::context_menu::TextMenuParts;
 use crate::text_area::text_area_geometry;
 use crate::theme::{field_border, use_theme};
 use beui_components_unstyled as unstyled;
@@ -197,6 +197,10 @@ pub fn text_input_style() -> TextInputStyle {
         padding_vertical: Prop::Static(0.0),
         prose: Prop::Static(None),
         geometry: Prop::Static(text_area_geometry()),
-        menu: Some(menu_style()),
+        menu: Some(RenderFn::new(|(field, grow): (NodeId, f32)| {
+            view! {
+                <TextMenuParts field grow />
+            }
+        })),
     }
 }

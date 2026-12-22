@@ -16,7 +16,7 @@ pub(crate) fn BarPopup(
     #[prop(default = PANEL_MAX_WIDTH)] width: Prop<Size>,
     #[prop(default = false)] open: Binding<bool>,
     leading: Option<Child>,
-    #[prop(children)] content: RenderFn<PopoverHandle, NodeId>,
+    #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let direction = bar_direction();
     let bar = use_dock_bar();
@@ -43,7 +43,7 @@ pub(crate) fn BarPopup(
             band
             bounds
             leading
-        >|handle: PopoverHandle|
+        >|handle: PopupHandle|
             <Scroll max_length bleed=Bleed::POPOVER>{content.call(handle)}</Scroll>
         </Popover>
     }

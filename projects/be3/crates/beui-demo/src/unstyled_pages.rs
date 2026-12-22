@@ -7,16 +7,16 @@ use beui::accesskit::Role;
 use beui::drag;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
-    AnchoredSheetHandle, AnchoredStyle, ButtonHandle, ChoiceKind, ChoiceOptionHandle,
-    DisclosureHandle, Dropdown, MenuRowHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle,
-    SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
+    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureHandle, MenuRowHandle, PopupContent,
+    PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle, SheetWhen, SliderHandle,
+    TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
-    DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, MenuStyle,
-    ModalSheetHandle, NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle,
-    SlideCurves, TreeRevealHandle, TreeRowHandle, TreeToggleHandle, emoji_completer,
+    DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, ModalSheetHandle,
+    NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle, SlideCurves,
+    TreeRevealHandle, TreeRowHandle, TreeToggleHandle, emoji_completer,
 };
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -446,6 +446,7 @@ pub(crate) fn SelectingPage() -> NodeId {
                     ToolbarKey::SOURCE,
                     ToolbarStrip::SOURCE,
                     CompletionRow::SOURCE,
+                    MenuPanel::SOURCE,
                     MenuRow::SOURCE,
                     PopupPanel::SOURCE,
                 ]}
@@ -696,7 +697,7 @@ pub(crate) fn PopupsPage() -> NodeId {
         <ScrollPage>
             <Sample
                 title="Popover"
-                code={vec![InfoPopover::SOURCE, PillFace::SOURCE, PopupPanel::SOURCE]}
+                code={vec![InfoPopover::SOURCE, PillFace::SOURCE, PopupBody::SOURCE, PopupPanel::SOURCE]}
             >
                 <InfoPopover />
             </Sample>
@@ -705,13 +706,13 @@ pub(crate) fn PopupsPage() -> NodeId {
             </Sample>
             <Sample
                 title="Menu button"
-                code={vec![ExportMenu::SOURCE, PillFace::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
+                code={vec![ExportMenu::SOURCE, PillFace::SOURCE, MenuPanel::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
             >
                 <ExportMenu />
             </Sample>
             <Sample
                 title="Split button"
-                code={vec![RunSplit::SOURCE, PillFace::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
+                code={vec![RunSplit::SOURCE, PillFace::SOURCE, MenuPanel::SOURCE, MenuRow::SOURCE, PopupPanel::SOURCE]}
             >
                 <RunSplit />
             </Sample>
@@ -732,6 +733,7 @@ pub(crate) fn PopupsPage() -> NodeId {
                     DateBox::SOURCE,
                     DatePresets::SOURCE,
                     PillFace::SOURCE,
+                    PopupBody::SOURCE,
                     PopupPanel::SOURCE,
                 ]}
             >
@@ -741,26 +743,20 @@ pub(crate) fn PopupsPage() -> NodeId {
     }
 }
 
-fn popup_surface() -> AnchoredStyle {
-    AnchoredStyle::new(
-        |dropdown: Dropdown| {
-            view! {
-                <PopupPanel>{dropdown.content}</PopupPanel>
-            }
+/// The panel beside what a popup opened from, or the styled sheet where a finger opened it.
+#[sample]
+#[component]
+fn PopupBody(popup: PopupHandle, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
+    match popup.sheet {
+        true => view! {
+            <beui::styled::ModalSheet open={popup.shown} fit=true on_close={popup.close}>||
+                <Frame padding=Space::Lg>{content.call()}</Frame>
+            </beui::styled::ModalSheet>
         },
-        |handle: AnchoredSheetHandle| {
-            let AnchoredSheetHandle {
-                open,
-                on_close,
-                content,
-            } = handle;
-            view! {
-                <beui::styled::ModalSheet open={open} fit=true on_close={on_close}>||
-                    <Frame padding=Space::Lg>{content.call()}</Frame>
-                </beui::styled::ModalSheet>
-            }
+        false => view! {
+            <PopupPanel>{content.call()}</PopupPanel>
         },
-    )
+    }
 }
 
 #[sample]
@@ -784,25 +780,32 @@ fn PopupPanel(children: Child) -> NodeId {
 fn InfoPopover() -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <unstyled::Popover
-                label="About"
-                surface={popup_surface()}
-                trigger={move |handle: PopupTriggerHandle| view! {
-                    <PillFace handle={handle.button} label="About" />
-                }}
-            >|handle: PopoverHandle| {
-                let close = handle.close;
-                view! {
-                    <List spacing=SECTION_SPACING>
-                        <Text>
-                            "A popover places its content below the trigger, or in a sheet when a finger opened it, and closes on Escape or a click outside."
-                        </Text>
-                        <unstyled::Button on_click={move || close.call(())}>|handle: ButtonHandle|
-                            <PillFace handle label="Got it" />
-                        </unstyled::Button>
-                    </List>
-                }
-            }</unstyled::Popover>
+            <unstyled::Popover label="About">||
+                <List spacing=Space::None>
+                    <unstyled::PopoverTrigger>|handle: PopupTriggerHandle|
+                        <PillFace handle={handle.button} label="About" />
+                    </unstyled::PopoverTrigger>
+                    <unstyled::PopoverPopup>|popup: PopupHandle| {
+                        let close = popup.close;
+                        view! {
+                            <PopupBody popup>||
+                                <unstyled::PopoverPanel>
+                                    <List spacing=SECTION_SPACING>
+                                        <Text>
+                                            "A popover places its content below the trigger, or in a sheet when a finger opened it, and closes on Escape or a click outside."
+                                        </Text>
+                                        <unstyled::Button
+                                            on_click={move || close.call(())}
+                                        >|handle: ButtonHandle|
+                                            <PillFace handle label="Got it" />
+                                        </unstyled::Button>
+                                    </List>
+                                </unstyled::PopoverPanel>
+                            </PopupBody>
+                        }
+                    }</unstyled::PopoverPopup>
+                </List>
+            </unstyled::Popover>
         </List>
     }
 }
@@ -843,7 +846,7 @@ fn ExportMenu() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal spacing=Space::None>
-                <unstyled::MenuButton
+                <unstyled::Menu
                     items={view! {
                         <ForEach value={(0..formats.len()).collect::<Vec<_>>()}>|index: usize|
                             <unstyled::MenuItem
@@ -852,19 +855,16 @@ fn ExportMenu() -> NodeId {
                             />
                         </ForEach>
                     }}
-                    trigger={move |handle: PopupTriggerHandle| view! {
-                        <PillFace handle={handle.button} label="Export" />
-                    }}
-                    menu={MenuStyle::new(
-                    2.0,
-                                        |handle: MenuRowHandle| view! {
-                                            <MenuRow handle />
-                                        },
-                                        |menu: NodeId| view! {
-                                            <PopupPanel>{menu}</PopupPanel>
-                                        },
-                                    )}
-                />
+                >||
+                    <List spacing=Space::None>
+                        <unstyled::MenuTrigger>|handle: PopupTriggerHandle|
+                            <PillFace handle={handle.button} label="Export" />
+                        </unstyled::MenuTrigger>
+                        <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
+                            <MenuPanel />
+                        </unstyled::MenuPopup>
+                    </List>
+                </unstyled::Menu>
             </List>
             <Text color=TextColor::Muted>{exported}</Text>
         </List>
@@ -878,9 +878,13 @@ fn RunSplit() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal spacing=Space::None>
-                <unstyled::SplitButton
+                <unstyled::Button
                     label="Run"
-                    menu_label="More ways to run"
+                    on_click={move || ran.set("Ran".to_owned())}
+                >|handle: ButtonHandle|
+                    <PillFace handle label="Run" />
+                </unstyled::Button>
+                <unstyled::Menu
                     items={view! {
                         <unstyled::MenuItem
                             label="Run with fresh data"
@@ -891,26 +895,40 @@ fn RunSplit() -> NodeId {
                             on_click={move || ran.set("Ran option 2".to_owned())}
                         />
                     }}
-                    menu={MenuStyle::new(
-                    2.0,
-                                        |handle: MenuRowHandle| view! {
-                                            <MenuRow handle />
-                                        },
-                                        |menu: NodeId| view! {
-                                            <PopupPanel>{menu}</PopupPanel>
-                                        },
-                                    )}
-                    main={move |handle: ButtonHandle| view! {
-                        <PillFace handle label="Run" />
-                    }}
-                    arrow={move |handle: PopupTriggerHandle| view! {
-                        <PillFace handle={handle.button} label="More" />
-                    }}
-                    on_click={move || ran.set("Ran".to_owned())}
-                />
+                >||
+                    <List spacing=Space::None>
+                        <unstyled::MenuTrigger label="More ways to run">|handle: PopupTriggerHandle|
+                            <PillFace handle={handle.button} label="More" />
+                        </unstyled::MenuTrigger>
+                        <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
+                            <MenuPanel />
+                        </unstyled::MenuPopup>
+                    </List>
+                </unstyled::Menu>
             </List>
             <Text color=TextColor::Muted>{ran}</Text>
         </List>
+    }
+}
+
+/// A menu's rows in a panel, whose submenus open in panels like it.
+#[sample]
+#[component]
+fn MenuPanel() -> NodeId {
+    view! {
+        <PopupPanel>
+            <unstyled::MenuList>||
+                <List spacing=Space::Xs2>
+                    <unstyled::MenuItems
+                        sub={BuildFn::new(|| view! {
+                            <MenuPanel />
+                        })}
+                    >|handle: MenuRowHandle|
+                        <MenuRow handle />
+                    </unstyled::MenuItems>
+                </List>
+            </unstyled::MenuList>
+        </PopupPanel>
     }
 }
 
@@ -1914,44 +1932,43 @@ fn PlainNote() -> NodeId {
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius=Radius::Md
         >
-            <unstyled::TextContextMenu
-                state
-                menu={Some(MenuStyle::new(
-                2.0,
-                                |handle: MenuRowHandle| view! {
-                                    <MenuRow handle />
+            <unstyled::TextContextMenu state>|open_menu: Callback<Option<Rect>>|
+                <List spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <unstyled::TextArea
+                            state
+                            colors={move || beui::styled::text_area_colors(&theme.get())}
+                            look={beui::styled::text_area_look()}
+                            font_size=14.0
+                            padding={beui::Sides::symmetric(12.0, 8.0)}
+                            completer={emoji_completer()}
+                            completion_menu={CompletionMenu::new(
+                                |handle: CompletionRowHandle| view! {
+                                    <CompletionRow handle />
                                 },
-                                |menu: NodeId| view! {
-                                    <PopupPanel>{menu}</PopupPanel>
+                                |rows: NodeId| view! {
+                                    <PopupPanel>{rows}</PopupPanel>
                                 },
-                            )
-                            .with_toolbar(
-                                |handle: ButtonHandle| view! {
+                            )}
+                            on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
+                        />
+                    </ListItem>
+                    <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
+                        <MenuPanel />
+                    </unstyled::MenuPopup>
+                    <unstyled::MenuToolbar>||
+                        <ToolbarStrip>
+                            <List direction=Direction::Horizontal spacing=Space::None>
+                                <unstyled::MenuToolbarItems>|handle: ButtonHandle|
                                     <ToolbarKey handle />
-                                },
-                                |keys: NodeId| view! {
-                                    <ToolbarStrip>{keys}</ToolbarStrip>
-                                },
-                            ))}
-                child_grow=1.0
-            >|open_menu: Callback<Option<Rect>>|
-                <unstyled::TextArea
-                    state
-                    colors={move || beui::styled::text_area_colors(&theme.get())}
-                    look={beui::styled::text_area_look()}
-                    font_size=14.0
-                    padding={beui::Sides::symmetric(12.0, 8.0)}
-                    completer={emoji_completer()}
-                    completion_menu={CompletionMenu::new(
-                        |handle: CompletionRowHandle| view! {
-                            <CompletionRow handle />
-                        },
-                        |rows: NodeId| view! {
-                            <PopupPanel>{rows}</PopupPanel>
-                        },
-                    )}
-                    on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
-                />
+                                </unstyled::MenuToolbarItems>
+                                <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                                    <ToolbarKey handle />
+                                </unstyled::MenuToolbarMore>
+                            </List>
+                        </ToolbarStrip>
+                    </unstyled::MenuToolbar>
+                </List>
             </unstyled::TextContextMenu>
         </Frame>
     }
@@ -2108,7 +2125,9 @@ fn DeadlinePicker() -> NodeId {
                     value={deadline}
                     parts=DateTimeParts::Date
                     label="Deadline"
-                    surface={popup_surface()}
+                    popup={|handle: PopupContent| view! {
+                        <PopupBody popup={handle.popup} content={handle.content} />
+                    }}
                     segment={move |handle: DateSegmentHandle| view! {
                         <DateSegmentFace handle />
                     }}

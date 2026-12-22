@@ -177,15 +177,6 @@ fn AnchoredPopover(
         false => ColorRole::None,
     };
     let border = move || drawn.get().then_some(Border::DEFAULT);
-    let surface = AnchoredStyle::new(
-        move |dropdown: Dropdown| {
-            let pointer = dropdown.pointer;
-            view! {
-                <Frame @node_ref=&pointer fill border radius=Radius::Lg>{dropdown.content}</Frame>
-            }
-        },
-        |handle: AnchoredSheetHandle| handle.content.call(),
-    );
     // Every dismissal closes it. `Dismiss::WithParent` cannot come: the layer it hangs in
     // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
     let open = Binding::new(true, move |open: bool| {
@@ -194,15 +185,24 @@ fn AnchoredPopover(
         }
     });
     view! {
-        <unstyled::Popover
-            anchor={at}
-            placement
-            beak
-            open
-            sheet=SheetWhen::Never
-            surface
-        >|_: PopoverHandle|
-            <Frame width height>{child}</Frame>
+        <unstyled::Popover open>||
+            <List spacing=Space::None>
+                <unstyled::PopoverPopup
+                    anchor={at}
+                    placement
+                    beak
+                    sheet=SheetWhen::Never
+                >|popup: PopupHandle| {
+                    let pointer = popup.pointer;
+                    view! {
+                        <Frame @node_ref=&pointer fill border radius=Radius::Lg>
+                            <unstyled::PopoverPanel>
+                                <Frame width height>{child}</Frame>
+                            </unstyled::PopoverPanel>
+                        </Frame>
+                    }
+                }</unstyled::PopoverPopup>
+            </List>
         </unstyled::Popover>
     }
 }

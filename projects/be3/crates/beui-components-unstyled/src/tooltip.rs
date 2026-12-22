@@ -3,8 +3,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::anchored::SheetWhen;
-use crate::anchored::{Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Dropdown};
+use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -186,11 +185,6 @@ pub fn Tooltip(
         dwell.stop();
         open.set(false);
     };
-    let style = AnchoredStyle {
-        dropdown: RenderFn::new(|dropdown: Dropdown| dropdown.content),
-        sheet: RenderFn::new(|handle: AnchoredSheetHandle| handle.content.call()),
-    };
-
     let press = crate::Press::new().on_press(press);
     view! {
         <Interactive
@@ -201,7 +195,6 @@ pub fn Tooltip(
             <List @node_ref=&anchor spacing=0.0>
                 {children}
                 <Anchored
-                    style
                     anchor=anchor
                     at
                     placement
@@ -210,8 +203,8 @@ pub fn Tooltip(
                     policy=LayerPolicy::Inert
                     contains_focus=false
                     open={shown}
-                >|handle: AnchoredHandle| {
-                    content.call(TooltipHandle { label: label.clone(), shown: handle.shown })
+                >|popup: PopupHandle| {
+                    content.call(TooltipHandle { label: label.clone(), shown: popup.shown })
                 }</Anchored>
             </List>
         </Interactive>

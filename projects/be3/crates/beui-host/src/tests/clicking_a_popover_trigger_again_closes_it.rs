@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::PopoverHandle;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn clicking_a_popover_trigger_again_closes_it() {
@@ -10,7 +10,7 @@ fn clicking_a_popover_trigger_again_closes_it() {
     let popover = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <Popover @node_ref=&popover label="Filters">|_: PopoverHandle|
+            <Popover @node_ref=&popover label="Filters">|_: PopupHandle|
                 <Text>"inside"</Text>
             </Popover>
         }

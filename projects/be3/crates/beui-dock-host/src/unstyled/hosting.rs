@@ -27,7 +27,7 @@ use super::{
     DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
     DockTabHandle, DockTabKeys,
 };
-use beui_components_unstyled::menu_popup::MenuStyle;
+use beui_components_unstyled::PopupHandle;
 pub use manager::{DockArea, DockWindowActions, holding_area};
 pub use snap::DockSnap;
 use snap::Snapped;
@@ -537,7 +537,7 @@ struct HostStyle {
     short_narrower_than: f32,
     drag_modifier: Prop<Option<Modifiers>>,
     tab_keys: Prop<DockTabKeys>,
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     splitter_thickness: f32,
     splitter_reach: f32,
     group_inset: f32,
@@ -933,7 +933,7 @@ pub fn DockHost(
     #[prop(default = 0.0)] short_narrower_than: f32,
     #[prop(default = None)] drag_modifier: Prop<Option<Modifiers>>,
     #[prop(default = DockTabKeys::CTRL)] tab_keys: Prop<DockTabKeys>,
-    menu: MenuStyle,
+    menu: RenderFn<PopupHandle, NodeId>,
     splitter_thickness: f32,
     #[prop(default = 0.0)] splitter_reach: f32,
     #[prop(default = 0.0)] group_inset: f32,

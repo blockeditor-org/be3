@@ -3,7 +3,7 @@ use crate::dock::{DockPane, DockTab, DockingLayout};
 use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::PopoverHandle;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn a_press_on_a_tab_that_closes_a_popover_in_another_shows_the_tab() {
@@ -16,7 +16,7 @@ fn a_press_on_a_tab_that_closes_a_popover_in_another_shows_the_tab() {
                 <dock::Docking layout>
                     <DockPane id="tabs">
                         <DockTab id=1u64 title="One">
-                            <Popover @node_ref=&popover label="Tools">|_: PopoverHandle|
+                            <Popover @node_ref=&popover label="Tools">|_: PopupHandle|
                                 <Text @test_id="tools" color=Color32::WHITE>"Tools"</Text>
                             </Popover>
                         </DockTab>
