@@ -1041,12 +1041,22 @@ fn KeptCounter() -> NodeId {
                 <LabelledSwitch label="In the right column" on={right} />
                 <List direction=Direction::Horizontal spacing={SECTION_SPACING.px()}>
                     <Frame width=180.0>
-                        <Show value={left_shown}>
+                        <Show
+                            value={left_shown}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <Kept>{counter()}</Kept>
                         </Show>
                     </Frame>
                     <Frame width=180.0>
-                        <Show value={right_shown}>
+                        <Show
+                            value={right_shown}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <Kept>{counter()}</Kept>
                         </Show>
                     </Frame>

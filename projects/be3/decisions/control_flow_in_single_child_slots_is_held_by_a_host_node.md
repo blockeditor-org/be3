@@ -1,8 +1,8 @@
 # Control flow in single-child slots: a host node, not a swap in place
 
 `Show`, `Dynamic`, `Keyed` and `Loading` take a `fallback`. Each returns a lazy form whose
-type carries how many children it builds: `OneOf<C>` (exactly one), `ZeroOrOne<C>` (zero or
-one) or a run (`DynamicSegment<C>`). The count comes from what each branch builds
+type carries how many children it builds: `OneOf<C>` (exactly one) or a run
+(`DynamicSegment<C>`). The count comes from what each branch builds
 (`Counted`), and the form from the count (`Count::Form`).
 
 - Among a parent's run it mounts as a dynamic segment with no extra node, as before.
@@ -11,8 +11,9 @@ one) or a run (`DynamicSegment<C>`). The count comes from what each branch build
   element that forwards its placed styles (flex, min and max, alignment, grid area) to the
   child it holds, and moves them across on a swap. The host also carries `@test_id` and
   `@node_ref` (`NamesNode`), and control flow named that way becomes a host even in a run.
-- A run in a slot that takes one node, and a `Show` without a `fallback` where a node must
-  always be, are compile errors that say what to add.
+- A run in a slot that takes one node is a compile error that says what to add. What may build
+  no child (a `Show` without a `fallback`) is a run like any other, in a slot that may be left
+  empty too: there its `fallback` is an empty `<Frame />`.
 
 ## Why
 
@@ -27,6 +28,9 @@ one) or a run (`DynamicSegment<C>`). The count comes from what each branch build
 
 ## Rejected
 
+- A third form for zero or one child (`ZeroOrOne<C>`), which an `Option<Child>` slot took and
+  no other did: a count, a trait and an impl for every place that takes a child, to save some
+  callers an empty `fallback`.
 - Swapping in place inside the parent (each single-child node kind replaces its child). It
   saved one node, but it needed a second single-child slot type besides `NodeId`; it left
   about a third of single-child slots (those that measure, place or portal their child) still

@@ -3,9 +3,9 @@ use std::rc::Weak;
 use std::sync::OnceLock;
 
 use beui_tree::reactive::{
-    AtMostOneChild, ChildSegment, ChildValue, Children, ComponentContext, ComponentOutput,
-    CountOne, Counted, HostedNode, IntoChild, IntoSegment, LazyChild, OneOf, ScopeContext,
-    SingleChild, SlotChild, Stored, ZeroOrOne, store,
+    ChildSegment, ChildValue, Children, ComponentContext, ComponentOutput,
+    CountOne, Counted, IntoChild, IntoSegment, LazyChild, OneOf, ScopeContext,
+    SlotChild, Stored, store,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -70,21 +70,7 @@ impl IntoChild<NodeId> for OneOf<NodeId> {
     }
 }
 
-impl HostedNode for NodeId {}
-
-impl AtMostOneChild<NodeId> for SingleChild<ZeroOrOne<NodeId>> {
-    fn at_most_one_child(self) -> Option<NodeId> {
-        Some(create_host(self.0.into_lazy()))
-    }
-}
-
 impl ComponentOutput<NodeId> for OneOf<NodeId> {
-    fn into_output(self) -> NodeId {
-        create_host(self.into_lazy())
-    }
-}
-
-impl ComponentOutput<NodeId> for ZeroOrOne<NodeId> {
     fn into_output(self) -> NodeId {
         create_host(self.into_lazy())
     }
@@ -206,15 +192,6 @@ impl<T: BuildsNode> NamesNode for T {
 }
 
 impl NamesNode for OneOf<NodeId> {
-    type Named = NodeId;
-
-    fn name_node(self) -> (NodeId, NodeId) {
-        let host = create_host(self.into_lazy());
-        (host, host)
-    }
-}
-
-impl NamesNode for ZeroOrOne<NodeId> {
     type Named = NodeId;
 
     fn name_node(self) -> (NodeId, NodeId) {

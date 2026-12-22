@@ -58,21 +58,21 @@ the view is built is plain Rust, `cond.then(|| view! {..})`, since a plain
 `fallback`, a `Dynamic` or `Keyed` `value` must already be an `Option`.
 
 **Their forms.** `Show`, `Dynamic`, `Keyed` and `Loading` return a lazy form
-whose type says how many children it builds, read from what the branches build:
-`OneOf<C>` (exactly one: a `Show` with a `fallback` whose branches each build
-one, a `Dynamic` or `Keyed` building one), `ZeroOrOne<C>` (a `Show` without a
-`fallback`, or a `Dynamic` or `Keyed` over an `Option` given `fallback=()`,
-which builds nothing on `None`), or a run, `DynamicSegment<C>` (several
-children; `ForEach` and `Match` always). Among a parent's run every form fills
+whose type says whether they always build one child, read from what the branches
+build: `OneOf<C>` (exactly one: a `Show` with a `fallback` whose branches each
+build one, a `Dynamic` or `Keyed` building one), or a run, `DynamicSegment<C>`
+(any other number: several, or none, as a `Show` without a `fallback` or a
+`Dynamic` or `Keyed` given `fallback=()` may build; `ForEach` and `Match`
+always). Among a parent's run every form fills
 its place with no node of its own, so a hidden `Show` takes no room and no
-spacing. In a slot that takes one node, `OneOf` (and `ZeroOrOne` where the slot
-is `Option<Child>`) becomes a host node holding the child it swaps: natively a
-bare `Frame` that sizes to its child, on HTML a `display: contents` element
-that passes its placed styles on to its child. `@test_id` and `@node_ref` on
-`OneOf` or `ZeroOrOne` name that host, which it then becomes even among a run;
-focusing a host focuses the child it holds. A run where one node goes, and a
-`Show` without a `fallback` where a node must always be, are compile errors
-saying what to add. An either/or is one `Show` with a `fallback`, never two
+spacing. In a slot that takes one node (`Child` or `Option<Child>`), `OneOf`
+becomes a host node holding the child it swaps: natively a bare `Frame` that
+sizes to its child, on HTML a `display: contents` element that passes its placed
+styles on to its child. `@test_id` and `@node_ref` on `OneOf` name that host,
+which it then becomes even among a run; focusing a host focuses the child it
+holds. A run where one node goes, or where a node is named, is a compile error
+saying what to add: what is there only sometimes is given `<Frame />` as its
+`fallback`. An either/or is one `Show` with a `fallback`, never two
 `Show`s on a condition and its negation, and a choice among several is a
 `Match`, never a `Show` per case
 ([decision](../../decisions/control_flow_in_single_child_slots_is_held_by_a_host_node.md)).
@@ -246,8 +246,7 @@ through `Show`, `ForEach`, `Keyed` and `KeepAlive`.
    each prop with `create_binding`, and calls `children.mount(host)` on its
    `Children<C>` slot. A slot that takes one node is `Child` or
    `Option<Child>`; control flow there needs a host node, which the tree gives
-   by implementing `IntoChild` for `OneOf<C>` and `AtMostOneChild` for
-   `SingleChild<ZeroOrOne<C>>` (the mock's `host`).
+   by implementing `IntoChild` for `OneOf<C>` (the mock's `host`).
 4. **Kept.** A tree's `Kept` is `keep::kept` given a child of its own that
    shows a child it does not own while a prop holds it (the mock's `portal`
    element; a value tree's variant that reads the prop when it is written out)

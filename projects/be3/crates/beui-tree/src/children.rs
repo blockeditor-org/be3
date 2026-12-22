@@ -89,25 +89,18 @@ impl<T: SlotChild> ChildSegment<T> {
     }
 }
 
-/// How many children a built value fills its place with, as a type: `CountOne`,
-/// `CountZeroOrOne` (a `Show` without a `fallback`, or a `fallback` of `()`), or `CountMany` (a
-/// run), and `CountNone` for a branch that is not there at all. It travels as
-/// `IntoSegment::Count`, and decides which form control flow returns (`Form`).
+/// How many children a built value fills its place with, as a type: `CountOne`, always one, or
+/// `CountMany`, a run of any other number (one a `Show` without a `fallback` may leave out
+/// among them). It decides which form control flow returns (`Form`).
 pub trait Count: 'static {
-    /// The lazy form control flow of this count returns: `OneOf`, `ZeroOrOne` or a run
-    /// (`DynamicSegment`).
+    /// The lazy form control flow of this count returns: `OneOf` or a run (`DynamicSegment`).
     type Form<C: SlotChild>: IntoSegment<C> + ChildValue;
 
     fn form<C: SlotChild>(segment: DynamicSegment<C>) -> Self::Form<C>;
 }
 
 pub struct CountOne;
-pub struct CountZeroOrOne;
 pub struct CountMany;
-/// No branch at all, so it adds nothing to the other: a `Dynamic` or `Keyed` without a
-/// `fallback` always builds its render.
-pub struct CountNone;
-
 macro_rules! count {
     ($count:ident, $form:ident, $make:expr) => {
         impl Count for $count {
@@ -121,8 +114,6 @@ macro_rules! count {
 }
 
 count!(CountOne, OneOf, OneOf);
-count!(CountZeroOrOne, ZeroOrOne, ZeroOrOne);
-count!(CountNone, ZeroOrOne, ZeroOrOne);
 count!(CountMany, DynamicSegment, std::convert::identity);
 
 /// The count of a place that holds either of two branches.
@@ -140,17 +131,9 @@ macro_rules! or_counts {
 
 or_counts! {
     CountOne | CountOne = CountOne;
-    CountOne | CountZeroOrOne = CountZeroOrOne;
     CountOne | CountMany = CountMany;
-    CountZeroOrOne | CountOne = CountZeroOrOne;
-    CountZeroOrOne | CountZeroOrOne = CountZeroOrOne;
-    CountZeroOrOne | CountMany = CountMany;
     CountMany | CountOne = CountMany;
-    CountMany | CountZeroOrOne = CountMany;
     CountMany | CountMany = CountMany;
-    CountOne | CountNone = CountOne;
-    CountZeroOrOne | CountNone = CountZeroOrOne;
-    CountMany | CountNone = CountMany;
 }
 
 /// The form control flow over branches `B` and `F` returns, for a parent whose children are
@@ -189,10 +172,6 @@ impl<T: SlotChild> Counted for OneOf<T> {
     type Count = CountOne;
 }
 
-impl<T: SlotChild> Counted for ZeroOrOne<T> {
-    type Count = CountZeroOrOne;
-}
-
 impl<T: SlotChild> Counted for DynamicSegment<T> {
     type Count = CountMany;
 }
@@ -210,7 +189,7 @@ impl<H: Counted> Counted for SingleChild<H> {
 }
 
 impl<H: Counted<Count = CountOne>> Counted for Option<H> {
-    type Count = CountZeroOrOne;
+    type Count = CountMany;
 }
 
 /// What a branch of `Show`, `Dynamic`, `Keyed` or `Loading` builds: one child or a run of
@@ -238,7 +217,7 @@ pub trait Fallback<C: SlotChild> {
 }
 
 impl<C: SlotChild> Fallback<C> for MissingProp {
-    type Count = CountZeroOrOne;
+    type Count = CountMany;
 
     fn into_render(self) -> Option<BuildFn<Children<C>>> {
         None
@@ -270,7 +249,8 @@ pub trait ValueFallback<V, C: SlotChild> {
 
 impl<V: Clone + 'static, C: SlotChild> ValueFallback<V, C> for MissingProp {
     type Handed = V;
-    type Count = CountNone;
+    /// The render always builds, so a branch that is not there adds nothing to its count.
+    type Count = CountOne;
 
     fn split(value: V) -> Option<V> {
         Some(value)
@@ -284,7 +264,7 @@ impl<V: Clone + 'static, C: SlotChild> ValueFallback<V, C> for MissingProp {
 /// `fallback=()`: the value is an `Option`, and nothing shows while it is `None`.
 impl<T: Clone + 'static, C: SlotChild> ValueFallback<Option<T>, C> for () {
     type Handed = T;
-    type Count = CountZeroOrOne;
+    type Count = CountMany;
 
     fn split(value: Option<T>) -> Option<T> {
         value
@@ -363,7 +343,7 @@ impl<T: SlotChild> ChildValue for DynamicSegment<T> {
 }
 
 #[diagnostic::on_unimplemented(
-    message = "a run of children cannot fill a slot that holds one `{T}`: put it in a `<List>` or `<Layers>` to say how the run is laid out, or give each branch exactly one root",
+    message = "a run of children cannot fill a slot that holds one `{T}`: put it in a `<List>` or `<Layers>` to say how the run is laid out, or give each branch exactly one root (a `Show` its `fallback` too)",
     label = "this builds a run of children"
 )]
 pub trait FixedChild<T> {
@@ -397,73 +377,40 @@ impl<T: SlotChild> IntoSegment<T> for Option<DynamicSegment<T>> {
 /// (`LazyChild`), which also takes `@test_id` and `@node_ref`.
 pub struct OneOf<T: SlotChild>(DynamicSegment<T>);
 
-/// At most one child that control flow swaps: a `Show` without a `fallback`. It fits a run,
-/// and a slot that takes an optional node (`Option<Child>`) in a host node.
-pub struct ZeroOrOne<T: SlotChild>(DynamicSegment<T>);
-
-macro_rules! lazy_form {
-    ($form:ident, $count:ident) => {
-        impl<T: SlotChild> $form<T> {
-            /// The child as a lazy child for a host node to hold.
-            pub fn into_lazy(self) -> LazyChild<T> {
-                LazyChild(self.0)
-            }
-        }
-
-        impl<T: SlotChild> ChildValue for $form<T> {
-            fn finish_component(&mut self, component: &ComponentContext, scope: &ScopeContext) {
-                assert!(
-                    !component.has_extensions(),
-                    "component `{}` returns control flow, so the bindings its body made (such \
-                     as `component_placed` or `component_state`) need a node: declare it \
-                     `-> NodeId` and its control flow is held by a host node",
-                    component.name(),
-                );
-                self.0.scope = Some(scope.clone());
-            }
-        }
-
-        impl<T: SlotChild> IntoSegment<T> for $form<T> {
-            fn into_segment(self) -> ChildSegment<T> {
-                ChildSegment::Dynamic(self.0)
-            }
-        }
-
-        /// Control flow built only when a value fixed when the view is built says so
-        /// (`labelled.then(|| view! { <Show ..> })`) fills a run like any `Option` of a child.
-        impl<T: SlotChild> IntoSegment<T> for Option<$form<T>> {
-            fn into_segment(self) -> ChildSegment<T> {
-                ChildSegment::Nested(self.map(IntoSegment::into_segment).into_iter().collect())
-            }
-        }
-    };
-}
-
-lazy_form!(OneOf, CountOne);
-lazy_form!(ZeroOrOne, CountZeroOrOne);
-
-#[diagnostic::on_unimplemented(
-    message = "this slot always holds one `{T}`, and this control flow can build none (a `Show` without a fallback, or `fallback=()`): add `fallback=…` so the slot always holds a child",
-    label = "this can build no child"
-)]
-pub trait NeedsFallback<T> {
-    fn into_fallback_child(self) -> T;
-}
-
-/// The nodes a core holds in a host node (`NodeId`): in a slot that takes one of them, a
-/// `Show` without a `fallback` is reported as needing one.
-pub trait HostedNode: SlotChild {}
-
-impl<T: HostedNode> IntoChild<T> for ZeroOrOne<T>
-where
-    Self: NeedsFallback<T>,
-{
-    fn into_child(self) -> T {
-        self.into_fallback_child()
+impl<T: SlotChild> OneOf<T> {
+    /// The child as a lazy child for a host node to hold.
+    pub fn into_lazy(self) -> LazyChild<T> {
+        LazyChild(self.0)
     }
 }
 
-/// The child a host node holds and swaps (`OneOf` or `ZeroOrOne`): what a core's host
+impl<T: SlotChild> ChildValue for OneOf<T> {
+    fn finish_component(&mut self, component: &ComponentContext, scope: &ScopeContext) {
+        assert!(
+            !component.has_extensions(),
+            "component `{}` returns control flow, so the bindings its body made (such \
+             as `component_placed` or `component_state`) need a node: declare it \
+             `-> NodeId` and its control flow is held by a host node",
+            component.name(),
+        );
+        self.0.scope = Some(scope.clone());
+    }
+}
+
+impl<T: SlotChild> IntoSegment<T> for OneOf<T> {
+    fn into_segment(self) -> ChildSegment<T> {
+        ChildSegment::Dynamic(self.0)
+    }
+}
+
+/// Control flow built only when a value fixed when the view is built says so
+/// (`labelled.then(|| view! { <Show ..> })`) fills a run like any `Option` of a child.
+impl<T: SlotChild> IntoSegment<T> for Option<OneOf<T>> {
+    fn into_segment(self) -> ChildSegment<T> {
+        ChildSegment::Nested(self.map(IntoSegment::into_segment).into_iter().collect())
+    }
+}
+/// The child a host node holds and swaps (`OneOf`): what a core's host
 /// mounts.
 pub struct LazyChild<T: SlotChild>(DynamicSegment<T>);
 
@@ -521,12 +468,6 @@ impl<T> ComponentOutput<T> for T {
 }
 
 impl<T: SlotChild> ComponentOutput<DynamicSegment<T>> for OneOf<T> {
-    fn into_output(self) -> DynamicSegment<T> {
-        self.0
-    }
-}
-
-impl<T: SlotChild> ComponentOutput<DynamicSegment<T>> for ZeroOrOne<T> {
     fn into_output(self) -> DynamicSegment<T> {
         self.0
     }

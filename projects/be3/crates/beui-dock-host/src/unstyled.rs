@@ -2903,7 +2903,12 @@ enum Held {
 #[component]
 fn DockPanel(dock: State, tab: Prop<Option<TabId>>) -> NodeId {
     view! {
-        <Dynamic value={tab} fallback=()>|tab: TabId| {
+        <Dynamic
+            value={tab}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >|tab: TabId| {
             dock.count_showing(tab);
             view! {
                 <Kept key={Held::Panel(tab)}>|| { dock.build_panel(tab) }</Kept>

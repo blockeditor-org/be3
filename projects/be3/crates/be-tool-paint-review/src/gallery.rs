@@ -233,7 +233,12 @@ fn Preview(review: Review, size: ReadSignal<Vec2>) -> NodeId {
     });
     view! {
         <Frame align={Align2::CENTER}>
-            <Show value={move || shown.with(Option::is_some)}>
+            <Show
+                value={move || shown.with(Option::is_some)}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >
                 <Frame
                     fill=ColorRole::Surface
                     border={Some(Border::DEFAULT)}

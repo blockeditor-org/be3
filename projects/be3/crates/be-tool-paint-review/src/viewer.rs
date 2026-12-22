@@ -392,7 +392,12 @@ fn Stage(review: Review) -> NodeId {
                                             width={move || if comparing.get() { HANDLE_WIDTH / scale.get().max(0.01) } else { 0.0 }}
                                             height={move || content.get().map_or(0.0, |size| size.y)}
                                         >
-                                            <Show value={comparing}>
+                                            <Show
+                                                value={comparing}
+                                                fallback={|| view! {
+                                                    <Frame />
+                                                }}
+                                            >
                                                 <Interactive
                                                     presses={gesture.presses()}
                                                     on_pointer={gesture.on_pointer()}

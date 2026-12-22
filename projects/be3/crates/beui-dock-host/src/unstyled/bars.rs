@@ -1868,11 +1868,14 @@ pub(super) type BarPanels = RefCell<HashMap<TabId, NodeId>>;
 #[component]
 fn DockBarPanel(dock: State, bar: Prop<Option<TabId>>) -> NodeId {
     view! {
-        <Dynamic value={bar} fallback=()>|bar: TabId| {
-            view! {
-                <Kept key={Held::Bar(bar)}>|| { dock.build_bar_panel(bar) }</Kept>
-            }
-        }</Dynamic>
+        <Dynamic
+            value={bar}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >|bar: TabId|
+            <Kept key={Held::Bar(bar)}>|| { dock.build_bar_panel(bar) }</Kept>
+        </Dynamic>
     }
 }
 
