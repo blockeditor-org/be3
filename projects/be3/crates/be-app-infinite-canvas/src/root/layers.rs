@@ -134,7 +134,7 @@ fn LayerGhost(label: String) -> NodeId {
     }
 }
 
-fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String {
+pub(super) fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String {
     let text = entity.text.to_str_lossy();
     let written = text.lines().next().filter(|line| !line.trim().is_empty());
     match (entity.shape, written, entity.block) {

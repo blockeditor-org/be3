@@ -518,7 +518,7 @@ fn chevron_id(named: &str) -> String {
     }
 }
 
-fn background(selected: bool, hovered: bool, active: bool) -> ColorRole {
+pub(crate) fn background(selected: bool, hovered: bool, active: bool) -> ColorRole {
     match (selected, hovered, active) {
         (_, _, true) => ColorRole::Pressed,
         (true, true, _) => ColorRole::AccentSoftHover,

@@ -3,11 +3,14 @@
 //! edge band. The place the board chooses is the world point under the pointer; the move
 //! applies it through the canvas's hold, so every view on this device follows it, and shows
 //! it to peers as presence. The board's drop commits the hold; a put-down (Escape, a
-//! cancelled press, an undo that ended the hold) drops it.
+//! cancelled press, an undo that ended the hold) drops it. Out of the canvas it goes as canvas
+//! items, as a copy does, and shows at home here meanwhile: the canvas it is dropped on takes
+//! them from this one (`CanvasState::take_arrival`).
 
 use std::rc::Rc;
 use std::time::Duration;
 
+use be_sdk_beui::beui::clipboard::ClipFormat as _;
 use be_sdk_beui::beui::drag::{self, Carry, EdgeScroller};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -17,6 +20,7 @@ use uuid::Uuid;
 
 use crate::geometry::{WorldRect, entity_bounds};
 
+use super::layers::layer_label;
 use super::state::{CanvasState, Gesture};
 
 /// The selection of one canvas carried mid-move, by its block and where it was grabbed:
@@ -53,7 +57,7 @@ impl CanvasState {
             }
             self.begin_move(self.world_at(press.pos)?, false);
         }
-        let (start, bounds) = self.gesture.with_untracked(|gesture| match gesture {
+        let (start, bounds, clip) = self.gesture.with_untracked(|gesture| match gesture {
             Some(Gesture::Move {
                 start,
                 originals,
@@ -65,6 +69,13 @@ impl CanvasState {
                     .iter()
                     .map(entity_bounds)
                     .reduce(WorldRect::union)?,
+                self.canvas_items(originals).map(|items| {
+                    let label = match &originals[..] {
+                        [entity] => layer_label(self, entity),
+                        several => format!("{} objects", several.len()),
+                    };
+                    (vec![items.to_item()], label)
+                }),
             )),
             _ => None,
         })?;
@@ -73,34 +84,39 @@ impl CanvasState {
         let item = camera
             .rect_to_screen(bounds.rect())
             .translate(-grabbed.to_vec2());
-        Some(
-            Carry::new(CanvasMove {
-                block: self.block_id(),
-                grab: item.min.to_vec2(),
-            })
-            .item(item)
-            .drawn_by_site(),
-        )
+        let carry = Carry::new(CanvasMove {
+            block: self.block_id(),
+            grab: item.min.to_vec2(),
+        })
+        .item(item)
+        .drawn_by_site();
+        Some(match clip {
+            Some((items, label)) => carry.leaves_as(items, label),
+            None => carry,
+        })
     }
 
-    /// The board chose `at` for the carried move, the world point under the pointer, or
-    /// nothing: the carry was put down, and the move goes back. A drop commits before it.
+    /// The board chose `at` for the carried move, the world point under the pointer, or none
+    /// while it is out of the canvas: the items show at home.
     fn carry_over(&self, at: Option<CanvasPoint>) {
-        let carried = self
-            .gesture
-            .with_untracked(|gesture| matches!(gesture, Some(Gesture::Move { carried: true, .. })));
-        match at {
-            Some(at) => self.update_gesture(|gesture| {
-                if let Gesture::Move {
-                    current, carried, ..
-                } = gesture
-                {
-                    *current = at;
-                    *carried = true;
-                }
-            }),
-            None if carried => self.begin_gesture(None),
-            None => {}
+        self.update_gesture(|gesture| {
+            if let Gesture::Move {
+                start,
+                current,
+                carried,
+                ..
+            } = gesture
+            {
+                *current = at.unwrap_or(*start);
+                *carried = true;
+            }
+        });
+    }
+
+    /// The board put the carried move down: it goes back. A drop commits before it.
+    fn put_move_back(&self) {
+        if self.carries() {
+            self.begin_gesture(None);
         }
     }
 
@@ -148,25 +164,33 @@ pub(crate) fn use_move_site(state: CanvasState, surface: NodeRef) {
         // Put down where no camera says where it lands, the move goes back.
         Callback::new(move |(_, at): (CanvasMove, Option<CanvasPoint>)| match at {
             Some(at) => state.drop_move(at),
-            None => state.carry_over(None),
+            None => state.put_move_back(),
         }),
     );
     create_effect_on(
-        move || site.over.get().flatten(),
-        move |at: &Option<CanvasPoint>, _| untrack(|| state.carry_over(*at)),
+        move || carries_from(block).then(|| site.over.get().flatten()),
+        move |over: &Option<Option<CanvasPoint>>, _| {
+            untrack(|| match over {
+                Some(at) => state.carry_over(*at),
+                None => state.put_move_back(),
+            });
+        },
     );
     edge_scroll(state, surface);
+}
+
+/// Whether the board carries a move of the canvas `block`; tracked.
+fn carries_from(block: Uuid) -> bool {
+    carrying::<CanvasMove>()
+        .iter()
+        .any(|carried| carried.block == block)
 }
 
 /// Pans the camera while a carried move is held in the surface's edge band, choosing again
 /// as the world moves under the pointer.
 fn edge_scroll(state: CanvasState, surface: NodeRef) {
     let block = state.block_id();
-    let ours = move || {
-        carrying::<CanvasMove>()
-            .iter()
-            .any(|carried| carried.block == block)
-    };
+    let ours = move || carries_from(block);
     let board = state.board();
     let speed = StoredCell::new(Vec2::ZERO);
     let ticked = StoredCell::new(now());

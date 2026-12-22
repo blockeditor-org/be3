@@ -51,6 +51,8 @@ static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
 
 impl WindowId {
     pub const MAIN: Self = Self(0);
+    /// No window: where a carry is while it is outside every window of its program.
+    pub const NOWHERE: Self = Self(u64::MAX);
 
     pub fn next() -> Self {
         Self(NEXT_WINDOW.fetch_add(1, Ordering::Relaxed))
