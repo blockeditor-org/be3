@@ -104,8 +104,8 @@ Two hosts serve an editor. The one that runs the app opens it, shows it and hear
 its shell (`shell.tell`), on the app's own connection. The one that keeps the blocks serves its
 content: `blocks`, `host-services`, `network`, `debug` but the paintings, the extensions, and of
 `shell` all but `tell` and the block types. The app reaches it by a grant (`be3:sandbox`'s
-`held`), and what they say to each other passes no one else. An app needs no more than the four
-steps below, whatever draws it.
+`held`), and what they say to each other passes no one else. An app needs no more than what
+follows, whatever draws it.
 
 **Opening.** The host makes the app an `editor` (`editor.constructor`) with its `instance`, by
 which it names the editor from then on, and the name of its `grant`, which the app holds by then.
@@ -129,8 +129,9 @@ editor is still open, and the grant still the app's: what it opens as changed, s
 joining its block to viewing it. The app drops what it made under the `held`, and takes both
 steps of Opening again, with the same name.
 
-**Closing.** The host drops the `editor`. The app sends what it has left to say of the editor's
-content, such as an edit not sent yet, drops the `held`, and only then answers the drop. Then the
+**Closing.** The host drops the `editor`. The app sends all it has left to say of the editor's
+content, such as an edit not sent yet, without waiting for answers to what it sent before, drops
+the `held`, and only then answers the drop. Then the
 host takes the grant back, once the content's host was given all the app sent, so the last edit is
 kept. A grant taken back earlier ends the `held` `denied`, with all that is under it: the editor
 is closed or its host gone, and the app starts no other. So how the `held` ended says which it
@@ -250,9 +251,9 @@ produce, or with why they cannot be read (`editor-state.artifact`), as the
 settings stand. The host gives the saved settings as `editor-context.artifact`;
 the instance's settings view edits its own copy and says it while it differs
 from them (`editor-state.artifact-draft`), which the host stores on the
-artifact only once the user applies it. Only an instance given no view makes the
-artifact, again whenever its source changes; one showing the settings view writes
-nothing, or the two would each undo what the other made. A
+artifact only once the user applies it. An instance opened to show the settings
+(`open-artifact.settings`) writes nothing; the one opened without makes the
+artifact, again whenever its source changes. A
 regeneration request carries the settings to rebuild from and is answered
 exactly once, after the instance has written the artifact through its own
 client, with success or with why it failed.
@@ -480,11 +481,12 @@ lets it go as soon as none does, and an instance that closes lets go with it.
 While it is held the host reports raw pointer motion to the focused instance
 alongside the events it already sends, since there is no position to report.
 
-An editor instance may ask the host to put text on the clipboard, which only
-the host can reach: the app's own ui context has no window under it. The
-text an instance copied while drawing is sent as it is drawn and the host puts
-it on the clipboard for it; a paste comes back the other way as a paste
-event.
+An editor instance may ask the host to put something on the clipboard, which
+only the host can reach: the app's own ui context has no window under it. It
+says that it copies as it starts to (`shell-message.copying`), under a number of
+its own, and what it copied once every representation of it is rendered (`copy`,
+with that number), which the host puts on the clipboard unless an editor started
+another copy since. A paste comes back the other way as a paste event.
 
 The host describes its registered block types once per app runtime, before
 the first editor instance is opened, so an editor can name and illustrate

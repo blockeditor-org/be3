@@ -21,6 +21,7 @@ fn artifact_messages_round_trip() {
             block_type: [2; 16],
             source: [7; 16],
             exporter: "png".to_owned(),
+            settings: true,
         })),
         opening(OpeningKind::Export(OpenExport {
             block_id: [7; 16],

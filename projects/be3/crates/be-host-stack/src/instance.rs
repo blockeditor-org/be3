@@ -29,6 +29,9 @@ use uuid::Uuid;
 /// organizations each last listed.
 pub const DATA: &str = "/data";
 
+/// Why a call it had yet to answer as it stopped failed.
+const STOPPED: &str = "the stack stopped";
+
 /// `be3:stack`'s calls, answered from the stack this guest runs.
 #[derive(Clone)]
 pub struct Stack(Rc<Served>);
@@ -260,28 +263,11 @@ pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
 /// not, which `core` shows until it can.
 pub type OpenCore = Box<dyn Fn(&str) -> Result<Box<dyn Core>, String>>;
 
-/// An ask for an editor waiting for its block to be made and listed (`Editors::editor_of`).
-enum Ask {
-    EditorOf(
-        Shown,
-        Option<PlacedAfter>,
-        oneshot::Sender<Result<EditorApp, String>>,
-    ),
-    Find(String, oneshot::Sender<Vec<OpenableBlock>>),
-    Open(
-        u64,
-        Shown,
-        String,
-        Uuid,
-        oneshot::Sender<Result<OpenedEditor, String>>,
-    ),
-}
-
 struct Served {
     /// The editors it serves.
     editors: RefCell<Box<dyn Editors>>,
     /// The asks for an editor that wait for the stack to list their block.
-    asks: RefCell<Vec<Ask>>,
+    asks: crate::asks::Asks,
     /// The pressed notifications' blocks that wait for their organization to open and the stack
     /// to list them (`open-pushed`).
     pressed: RefCell<Vec<Pressed>>,
@@ -561,7 +547,7 @@ impl Stack {
             editors: RefCell::new(Box::new(editors)),
             settings: RefCell::new(Box::new(settings)),
             device_settings: Watch::default(),
-            asks: RefCell::default(),
+            asks: Default::default(),
             pressed: RefCell::default(),
             pages: RefCell::default(),
             paging: RefCell::default(),
@@ -703,7 +689,7 @@ impl Stack {
             && self.0.notices.count(notices_now());
         let held = self.hold();
         // Entered, as one that opens an editor takes the grant it is served over (`Served`).
-        let asked = executor.enter(|| self.ask_editors());
+        let asked = executor.enter(|| self.0.asks.step());
         let pressed = self.open_pressed();
         let served = self.step_editors(executor);
         let headless = self.0.headless.count(HeadlessEditors {
@@ -800,55 +786,6 @@ impl Stack {
             waiting.push(pressed);
         }
         self.0.pressed.borrow_mut().extend(waiting);
-        answered
-    }
-
-    /// Asks the editors again for those waiting on the stack to list their block. Whether it
-    /// answered any.
-    fn ask_editors(&self) -> bool {
-        let shell = self.shell();
-        let asks = std::mem::take(&mut *self.0.asks.borrow_mut());
-        let mut editors = self.0.editors.borrow_mut();
-        let mut answered = false;
-        for ask in asks {
-            match ask {
-                // One the root gave up on is let go of, and no longer searched for.
-                Ask::Find(_, answer) if answer.is_closed() => {}
-                Ask::Find(text, answer) => match editors.find_blocks(&text) {
-                    Some(found) => {
-                        let _ = answer.send(found);
-                        answered = true;
-                    }
-                    None => self.0.asks.borrow_mut().push(Ask::Find(text, answer)),
-                },
-                Ask::EditorOf(shown, after, answer) => {
-                    match editors.editor_of(&shown, after, shell) {
-                        Some(editor) => {
-                            let _ = answer.send(editor);
-                            answered = true;
-                        }
-                        None => self
-                            .0
-                            .asks
-                            .borrow_mut()
-                            .push(Ask::EditorOf(shown, after, answer)),
-                    }
-                }
-                Ask::Open(instance, shown, grant, client, answer) => {
-                    match editors.open_editor(instance, &shown, &grant, client, shell) {
-                        Some(opened) => {
-                            let _ = answer.send(opened);
-                            answered = true;
-                        }
-                        None => self
-                            .0
-                            .asks
-                            .borrow_mut()
-                            .push(Ask::Open(instance, shown, grant, client, answer)),
-                    }
-                }
-            }
-        }
         answered
     }
 
@@ -1168,17 +1105,12 @@ impl stack::Guest for Stack {
     }
 
     fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {
-        if let Some(found) = self.0.editors.borrow_mut().find_blocks(&text) {
-            return Box::pin(async move { found });
-        }
-        let (answer, answered) = oneshot::channel();
-        self.0.asks.borrow_mut().push(Ask::Find(text, answer));
-        let served = Rc::clone(&self.0);
-        Box::pin(async move {
-            let found = answered.await;
-            drop(served);
-            found.unwrap_or_default()
-        })
+        let stack = self.clone();
+        let found = self
+            .0
+            .asks
+            .ask(move || stack.0.editors.borrow_mut().find_blocks(&text));
+        Box::pin(async move { found.await.unwrap_or_default() })
     }
 
     fn editor_of(
@@ -1186,21 +1118,13 @@ impl stack::Guest for Stack {
         shown: Shown,
         after: Option<PlacedAfter>,
     ) -> LocalFuture<Result<EditorApp, String>> {
-        let shell = self.shell();
-        if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown, after, shell) {
-            return Box::pin(async move { editor });
-        }
-        let (answer, answered) = oneshot::channel();
-        self.0
-            .asks
-            .borrow_mut()
-            .push(Ask::EditorOf(shown, after, answer));
-        let served = Rc::clone(&self.0);
-        Box::pin(async move {
-            let editor = answered.await;
-            drop(served);
-            editor.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
-        })
+        let stack = self.clone();
+        let editor = self.0.asks.ask(move || {
+            let shell = stack.shell();
+            let mut editors = stack.0.editors.borrow_mut();
+            editors.editor_of(&shown, after.clone(), shell)
+        });
+        Box::pin(async move { editor.await.unwrap_or_else(|| Err(STOPPED.to_owned())) })
     }
 
     fn open_editor(
@@ -1213,26 +1137,13 @@ impl stack::Guest for Stack {
             Ok(client) => client,
             Err(why) => return Box::pin(async move { Err(why) }),
         };
-        let shell = self.shell();
-        let opened = self
-            .0
-            .editors
-            .borrow_mut()
-            .open_editor(instance, &shown, &grant, client, shell);
-        if let Some(opened) = opened {
-            return Box::pin(async move { opened });
-        }
-        let (answer, answered) = oneshot::channel();
-        self.0
-            .asks
-            .borrow_mut()
-            .push(Ask::Open(instance, shown, grant, client, answer));
-        let served = Rc::clone(&self.0);
-        Box::pin(async move {
-            let opened = answered.await;
-            drop(served);
-            opened.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
-        })
+        let stack = self.clone();
+        let opened = self.0.asks.ask(move || {
+            let shell = stack.shell();
+            let mut editors = stack.0.editors.borrow_mut();
+            editors.open_editor(instance, &shown, &grant, client, shell)
+        });
+        Box::pin(async move { opened.await.unwrap_or_else(|| Err(STOPPED.to_owned())) })
     }
 
     fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> LocalFuture<()> {

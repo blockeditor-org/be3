@@ -430,9 +430,9 @@ impl EditorSession {
         self.editor.connect_creation(template);
     }
 
-    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact) {
+    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact, settings: bool) {
         let data = self.context.artifact.clone();
-        self.editor.connect_artifact(artifact, &data);
+        self.editor.connect_artifact(artifact, &data, settings);
         self.artifact = Some(ArtifactState::new(data));
     }
 
@@ -597,6 +597,12 @@ impl EditorSession {
             said.actions.extend(unlisted);
         }
         said
+    }
+
+    /// Sends all it has left to say, as it closes.
+    pub(crate) fn close(&mut self) {
+        self.link.close();
+        self.outbound();
     }
 
     pub fn outbound(&mut self) {

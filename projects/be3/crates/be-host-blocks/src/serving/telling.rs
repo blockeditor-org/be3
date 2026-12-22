@@ -124,13 +124,14 @@ impl Serving {
                         template: template.to_string(),
                     }),
                 ),
-                InstanceRole::Artifact(editor, block, source) => (
+                InstanceRole::Artifact(editor, block, source, settings) => (
                     editor,
                     OpeningKind::Artifact(OpenArtifact {
                         block_id: block.id.into_bytes(),
                         block_type: block.block_type.into_bytes(),
                         source: source.into_bytes(),
                         exporter: blocks.state.exporter.clone(),
+                        settings,
                     }),
                 ),
                 InstanceRole::Export(editor, block) => (

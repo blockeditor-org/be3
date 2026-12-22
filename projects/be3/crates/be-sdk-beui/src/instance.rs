@@ -62,7 +62,7 @@ struct Views<A: BeuiRoot> {
     preview: Option<OwnedEditor>,
     creation: Option<Creation>,
     artifacts: Option<Artifacts>,
-    /// What the artifact instance keeps made (`connect_artifact`), until it shows a view.
+    /// What the artifact instance keeps made (`connect_artifact`).
     artifact_run: Option<crate::export::ArtifactRun>,
     /// The Export dialog this instance draws, with an editor reading its block
     /// (`connect_export`).
@@ -715,16 +715,16 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
         A::create_block(creation)
     }
 
-    fn connect_artifact(&mut self, artifact: Artifact, data: &[u8]) {
+    fn connect_artifact(&mut self, artifact: Artifact, data: &[u8], settings: bool) {
         let mut views = self.parts.views.borrow_mut();
         let artifacts = match views.artifacts.take() {
             Some(artifacts) if *artifacts.artifact() == artifact => artifacts,
             _ => Artifacts::new(self.host.clone(), artifact),
         };
-        let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
-        views.artifact_run = Some(crate::export::ArtifactRun::start(
-            &artifacts, exporter, data,
-        ));
+        views.artifact_run = (!settings).then(|| {
+            let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
+            crate::export::ArtifactRun::start(&artifacts, exporter, data)
+        });
         views.artifacts = Some(artifacts);
     }
 
@@ -794,9 +794,6 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
     }
 
     fn open_view(&mut self, _view: ShownView) {
-        // An artifact instance with a view shows the settings, for a draft of them: the one with
-        // none keeps the artifact made, and two would each undo what the other made.
-        self.parts.views.borrow_mut().artifact_run = None;
         if self.shown.is_some() {
             return;
         }
