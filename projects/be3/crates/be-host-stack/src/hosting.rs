@@ -24,10 +24,6 @@ use uuid::Uuid;
 use crate::seen::MemberNews;
 use crate::worker::{Shared, Store, Tasks};
 
-/// What a host component may leave untaken: a member that says more while it is this far behind
-/// has its channel broken (it handshakes again) rather than an event dropped.
-const EVENTS_KEPT: usize = 4096;
-
 #[derive(Default)]
 pub struct Hosting {
     /// Each held block's members, by the client they speak from. Which blocks are held is
@@ -146,10 +142,9 @@ fn queue(shared: &mut Shared, block: Uuid, news: MemberNews) {
 }
 
 /// Tells the host component what `member` said, unless it is too far behind to: then the
-/// member's channel breaks, and it hears the member go.
+/// member's channel breaks (it handshakes again), and it hears the member go.
 fn said(shared: &mut Shared, block: Uuid, member: ClientId, payload: Vec<u8>) {
-    let behind = shared.member_news.len(block) >= EVENTS_KEPT;
-    match behind {
+    match shared.member_news.full(block) {
         true => drop_member(shared, block, member),
         false => queue(shared, block, MemberNews::Said { member, payload }),
     }
