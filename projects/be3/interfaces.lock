@@ -41,3 +41,4 @@ interfaces
   36 be3:capabilities/audio
   37 be3:interface-test/desk
   38 be3:server/server
+  39 be3:sandbox/sandbox
