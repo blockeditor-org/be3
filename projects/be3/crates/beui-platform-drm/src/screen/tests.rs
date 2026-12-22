@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_mirror_larger_than_its_window_is_told_as_far_as_a_change_blends;
 mod a_mirror_shows_the_window_at_its_own_scale_and_black_past_it;
 mod a_turned_screen_captures_its_picture_upright_without_the_pointer;
 mod a_turned_screen_draws_its_picture_turned_onto_the_panel;

@@ -11,7 +11,7 @@ fn a_mirror_shows_the_window_at_its_own_scale_and_black_past_it() {
     mirror.rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(12.0, 12.0));
     mirror.scale = 2.0;
     let shown = picture(&gpu, (48, 48), RED);
-    mirror.show(&gpu, &shown, None);
+    mirror.show(&gpu, &shown, &Changed::Everything);
     let target = target(&gpu);
     let (commands, _) = mirror.draw(&gpu, &unpointed(), &target);
     gpu.queue().submit([commands]);
@@ -21,7 +21,7 @@ fn a_mirror_shows_the_window_at_its_own_scale_and_black_past_it() {
     assert_eq!(pixel(&pixels, 26, 12), BLACK, "and nothing past it");
 
     fill(&gpu, &shown, [16, 16, 8, 8], BLUE);
-    mirror.show(&gpu, &shown, Some(&[[16, 16, 8, 8]]));
+    mirror.show(&gpu, &shown, &Changed::Parts(vec![[16, 16, 8, 8]]));
     let (commands, damage) = mirror.draw(&gpu, &unpointed(), &target);
     gpu.queue().submit([commands]);
     let damage = damage.expect("a frame that changes a part names that part");
