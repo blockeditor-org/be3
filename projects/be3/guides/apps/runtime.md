@@ -942,7 +942,8 @@ The root says how the task goes (`host.task-said`, a `TaskSaid`), which `be` pri
 - `Stands`, each time it changes: it hosts, or why it waits (`HostingStands`, the words the host
   menu uses too): another device hosts it, it is offline and why, or the account has no access.
 - `Told`, what happened meanwhile: the stack's notices, why its changes could not sync, and a
-  stack that stopped and is started again (as one is under a UI, `stack::respawns`).
+  stack that stopped and is started again (as one is under a UI, `stack::respawns`), whose last
+  changes may be lost.
 - `Failed`, which ends `be` with a failure: the account holds less than Edit on the block or its
   sign-in is refused, the component failed, or the stack did not start or stopped as it started.
 
@@ -950,13 +951,15 @@ A host component's staged data (`host.read-data`) is read as under be-host, thro
 `DataReads`.
 
 Between frames `be` waits on the root's wake and on the time the root asked for its next frame.
-The first Ctrl-C or SIGTERM, as a service manager stops it (`be_tool_cli::stopping::asked`, which
-every command that runs until stopped uses), stops it, and a second exits at once (130 or 143).
+The first Ctrl-C, SIGTERM (as a service manager stops it) or SIGHUP (as its terminal closes)
+stops it (`be_tool_cli::stopping::asked`, which every command that runs until stopped uses), and a
+second exits at once (130, 143 or 129).
 Stopping, after a failure too, `be` has the root end its task (`Root::end_task`,
 `host.task-ends`): the root has the component's app end and hands the stack what it sent until
 then (`headless::shut_down`), then stops the stack, which gives the server up to 5 seconds to take
 what is on its way, keeps the rest on the device and answers what it could not keep and whether
 some is still unsent (`stop`'s `StackStopped`), and says `Ended`. `be` exits 0 if nothing was lost
+and no stack stopped meanwhile
 (what is kept is sent the next time it runs there, which it says), else with a failure saying what
 may be, as it does when that takes longer than 15 seconds. The stack keeps its data under
 `cache/host/<organization>/<account>`, which `be` locks for as long as it runs
