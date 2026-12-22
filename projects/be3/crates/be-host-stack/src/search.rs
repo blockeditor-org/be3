@@ -541,6 +541,23 @@ impl Searching {
             && self.creating.is_empty()
     }
 
+    /// What keeps searches from being complete (`indexed`), for a test's wait that gave up to
+    /// name.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn state(&self) -> String {
+        format!(
+            "indexed: {}, queued: {:?}, writing: {:?}, waiting for an index: {:?}, parked: {:?}, set aside: {:?}, not placed: {:?}, making: {:?}",
+            self.indexed(),
+            self.dirty,
+            self.writing,
+            self.waiting,
+            self.parked,
+            self.failing.keys(),
+            self.unplaced,
+            self.creating,
+        )
+    }
+
     /// An index that could not be made now (a connection, a graph in flux): the root is tried
     /// again when the graph moves past `revision`.
     pub(crate) fn make_failed(&mut self, root: Uuid, revision: u64) {

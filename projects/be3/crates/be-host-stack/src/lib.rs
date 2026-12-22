@@ -2276,9 +2276,11 @@ pub fn backgrounded() {
 pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How long a wait may go on in all, however much progress the stack makes: one that keeps
-/// changing and never gets there (a connection retried over and over) still has to end.
+/// changing and never gets there (a connection retried over and over) still has to end. Below
+/// the five minutes the test runner gives a whole run, which ends saying nothing of the wait: a
+/// wait that starts in a run's first minute says what it waited for.
 #[cfg(not(target_arch = "wasm32"))]
-pub const WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(300);
+pub const WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(240);
 
 /// Waits until `read` finds what it wants in the stack's state, and panics at the caller after
 /// `WAIT_LIMIT` without progress from the stack, or `WAIT_CAP` in all, naming `what` it waited
@@ -2362,6 +2364,7 @@ fn stack_state(held: &Shared) -> String {
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
+         search: {}\n  \
          open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
         held.connected,
         held.reached,
@@ -2390,6 +2393,7 @@ fn stack_state(held: &Shared) -> String {
             .iter()
             .filter_map(|(block, state)| Some((block.to_string(), state.status.error.as_ref()?)))
             .collect::<Vec<_>>(),
+        held.search.state(),
         held.blocks
             .keys()
             .map(|block| format!(
