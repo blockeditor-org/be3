@@ -80,6 +80,14 @@ impl GridNode {
         }
     }
 
+    /// The row `child` is in, None for a node it does not hold.
+    pub fn row_of(&self, child: NodeId) -> Option<usize> {
+        self.cells(self.tracks().len())
+            .into_iter()
+            .find(|cell| cell.child == child)
+            .map(|cell| cell.row)
+    }
+
     fn cells(&self, count: usize) -> Vec<Cell> {
         let mut cells = Vec::with_capacity(self.items.iter().count());
         let mut row = 0;

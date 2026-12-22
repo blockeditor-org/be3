@@ -96,9 +96,16 @@ pub fn rows_of(list: NodeId) -> Option<Rc<dyn SelectableRows>> {
     crate::core::selection::rows_of(list)
 }
 
-/// What a selection under `root` spans, in document order: shown text nodes and long lists.
+/// What a selection under `root` spans, in document order: shown text nodes, wherever they are
+/// scrolled to, and long lists.
 pub fn selection_items(root: NodeId) -> Vec<SelectionItem> {
     crate::core::selection::selection_items(root)
+}
+
+/// Whether `first` and `second` are on one line by how what holds both lays them out: for texts
+/// scrolled so far out of view that they have no place to compare.
+pub fn side_by_side(first: NodeId, second: NodeId) -> bool {
+    crate::core::selection::side_by_side(first, second)
 }
 
 /// The text nodes under `root`, in document order.
