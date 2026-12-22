@@ -16,6 +16,7 @@ fn a_made_up_session_whose_rejoin_failed_takes_only_its_own_order() {
             .await
             .expect("the device is connected again");
         // Sent, so the replica rejoins from its made-up session with nothing waiting.
+        replicas.seal((&peer, &shared), block, false).await;
         pump_until(
             &peer,
             &shared,
