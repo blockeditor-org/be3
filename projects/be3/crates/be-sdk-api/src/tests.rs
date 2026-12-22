@@ -59,7 +59,6 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
         drawing: Vec::new(),
         claims: Vec::new(),
         description: None,
-        actions: None,
         anchored: Some(placement),
         work_area: None,
         laid_view: None,
@@ -142,11 +141,12 @@ mod a_hosted_state_waiting_for_the_editor_is_replaced_by_the_latest;
 mod a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place;
 mod a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own;
 mod a_layout_gives_each_shown_screen_its_own_surface;
-mod a_menu_nested_too_deeply_is_refused_while_nesting;
 mod a_paste_over_the_text_limit_arrives_in_pieces;
 mod a_screen_readers_action_round_trips;
 mod a_show_request_already_waiting_moves_to_the_end;
 mod a_spliced_childs_group_is_titled_as_the_tab_it_took;
+mod a_tray_menu_nested_too_deeply_is_refused_while_nesting;
+mod a_view_says_its_actions_and_the_menu_that_names_some;
 mod a_watch_answers_its_next_with_the_latest_change;
 mod an_apps_event_streams_are_standing;
 mod an_artifact_settings_child_round_trips;
@@ -168,7 +168,6 @@ mod host_window_messages_round_trip;
 mod ime_messages_round_trip;
 mod insets_give_the_content_area_of_a_view_resized_since_they_were_reported;
 mod media_messages_round_trip;
-mod menus_and_their_picks_round_trip;
 mod notification_messages_round_trip;
 mod open_messages_round_trip;
 mod pointer_motion_round_trips;
@@ -224,7 +223,7 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         closable: true,
         back_closes: true,
         unread: 0,
-        menu: Vec::new(),
+        view: ViewState::default(),
     }
 }
 
