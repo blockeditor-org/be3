@@ -11,7 +11,7 @@ use std::time::Duration;
 use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::display::Displays;
-use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::{Resize, WindowSize};
 use beui_core::context::Context;
 use beui_core::context::RendererInfo;
@@ -50,6 +50,15 @@ enum Hosting {
 impl Renderer for Screen {
     fn info(&self) -> RendererInfo {
         RendererInfo::default()
+    }
+
+    fn beside(
+        &self,
+        _surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn std::error::Error>> {
+        Ok(Box::new(Self(Vec2::new(width as f32, height as f32))))
     }
 
     fn resize(&mut self, width: u32, height: u32) {
