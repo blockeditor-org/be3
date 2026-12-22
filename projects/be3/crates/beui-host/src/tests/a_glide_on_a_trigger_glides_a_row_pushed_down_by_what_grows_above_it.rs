@@ -8,12 +8,13 @@ fn a_glide_on_a_trigger_glides_a_row_pushed_down_by_what_grows_above_it() {
     let above = create_signal(0.0_f32);
     let grown = create_trigger();
     let document = build_node(move || {
+        unstyled::provide_settle(styled::Movement::Settle.spring());
         view! {
             <List spacing=0.0>
                 <Frame height={above} />
-                <styled::Glide @test_id="slot" on={grown}>
+                <unstyled::Glide @test_id="slot" on={grown}>
                     <Frame @test_id="row" height=GLIDE_ROW />
-                </styled::Glide>
+                </unstyled::Glide>
             </List>
         }
     });

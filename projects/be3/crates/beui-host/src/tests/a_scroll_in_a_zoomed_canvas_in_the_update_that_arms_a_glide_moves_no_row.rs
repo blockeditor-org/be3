@@ -9,6 +9,7 @@ fn a_scroll_in_a_zoomed_canvas_in_the_update_that_arms_a_glide_moves_no_row() {
     let arm = create_trigger();
     let scrolled = create_signal(0.0_f32);
     let document = build_node(move || {
+        unstyled::provide_settle(styled::Movement::Settle.spring());
         let view = create_memo(move || Some(CanvasView::new(Pos2::ZERO, 2.0)));
         view! {
             <Canvas view>
@@ -16,9 +17,9 @@ fn a_scroll_in_a_zoomed_canvas_in_the_update_that_arms_a_glide_moves_no_row() {
                     <Offset offset={scrolled}>
                         <List spacing=0.0>
                             <ForEach value={order}>|key: u64|
-                                <styled::Glide @test_id={format!("slot.{key}")} on={arm}>
+                                <unstyled::Glide @test_id={format!("slot.{key}")} on={arm}>
                                     <Frame @test_id={format!("row.{key}")} height=GLIDE_ROW />
-                                </styled::Glide>
+                                </unstyled::Glide>
                             </ForEach>
                         </List>
                     </Offset>

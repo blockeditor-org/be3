@@ -140,12 +140,12 @@ pub use drop_site::{DropSiteHandle, carrying, is_carried, place_on, slots_in, us
 pub use first_fit::FirstFit;
 pub use floating::{Edge, Floating};
 pub use form::Form;
-pub use glide::{Glide, GlideApi, GlideHold, drawn_child};
+pub use glide::{Glide, drawn_child};
 pub use layer_policy::LayerPolicy;
 pub use layer_stack::{
     Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
 };
-pub use link::{Link, LinkApi, LinkHandle};
+pub use link::{Link, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
     GRID_COLUMNS, MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuMark,
@@ -171,8 +171,8 @@ pub use press::Press;
 pub use progress::{Progress, ProgressHandle};
 pub use reorder::{Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
 pub use roving::{
-    CompositeItem, CompositeItemApi, CompositeItemHandle, ItemContextMenu, ItemMenu, ItemMenus,
-    Navigation, Roving, RovingFocus, RovingLayout, RovingOptions,
+    CompositeItem, CompositeItemApi, CompositeItemHandle, ItemMenu, ItemMenus, Navigation, Roving,
+    RovingFocus, RovingLayout, RovingOptions,
 };
 pub use scroll::{
     OverscrollHandle, Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollOverscroll,
@@ -198,11 +198,11 @@ pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
     CaretKind, Completion, CompletionMenu, CompletionRowHandle, Cursors, DocumentGeometry,
-    LeafStyle, Margin, MarkerColumn, MarkerKind, PlainLine, Prose, ProseLine, QuoteBar,
-    RemoteTextCursor, RowCaret, RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry,
-    TextAreaLayout, TextAreaScroll, TextAreaState, TextFold, TextGutter, TextInline, TextInvisible,
-    TextLeaf, TextLine, TextMarker, TextRow, TextRuns, TextSelection, TextTone, TextWidget,
-    WidgetHandle, search_emoji,
+    LeafStyle, Margin, MarkerColumn, MarkerKind, Prose, ProseLine, QuoteBar, RemoteTextCursor,
+    RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry, TextAreaLayout,
+    TextAreaScroll, TextAreaState, TextFold, TextGutter, TextInline, TextInvisible, TextLeaf,
+    TextLine, TextMarker, TextRow, TextRuns, TextSelection, TextTone, TextWidget, WidgetHandle,
+    search_emoji,
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;

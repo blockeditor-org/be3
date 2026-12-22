@@ -3169,16 +3169,17 @@ pub(crate) fn gliding_rows(
     use crate::primitives::*;
     use crate::reactive::*;
     build_node(move || {
+        unstyled::provide_settle(styled::Movement::Settle.spring());
         view! {
             <List spacing=0.0>
                 <ForEach value={order}>|key: u64|
-                    <styled::Glide @test_id={format!("slot.{key}")} on={arm}>
+                    <unstyled::Glide @test_id={format!("slot.{key}")} on={arm}>
                         <Frame
                             @test_id={format!("row.{key}")}
                             height=GLIDE_ROW
                             fill={Color32::from_rgb((key * 40 % 256) as u8, 90, 160)}
                         />
-                    </styled::Glide>
+                    </unstyled::Glide>
                 </ForEach>
             </List>
         }
@@ -3193,14 +3194,15 @@ pub(crate) fn scrolled_gliding_rows(
     use crate::primitives::*;
     use crate::reactive::*;
     build_node(move || {
+        unstyled::provide_settle(styled::Movement::Settle.spring());
         view! {
             <Frame height={2.0 * GLIDE_ROW}>
                 <Offset offset={scrolled}>
                     <List spacing=0.0>
                         <ForEach value={order}>|key: u64|
-                            <styled::Glide @test_id={format!("slot.{key}")} on={arm}>
+                            <unstyled::Glide @test_id={format!("slot.{key}")} on={arm}>
                                 <Frame @test_id={format!("row.{key}")} height=GLIDE_ROW />
-                            </styled::Glide>
+                            </unstyled::Glide>
                         </ForEach>
                     </List>
                 </Offset>
