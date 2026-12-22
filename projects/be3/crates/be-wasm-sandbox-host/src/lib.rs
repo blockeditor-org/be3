@@ -14,7 +14,7 @@ use std::{
 use be_wasm_capabilities_host::{GivenExtension, Role, within};
 use be_wasm_guest_host::{
     Wake,
-    pipe::{Handed, Piped, pipe},
+    pipe::{Change, Handed, Piped, pipe},
     shipped_path,
 };
 #[cfg(not(target_arch = "wasm32"))]
@@ -917,8 +917,8 @@ impl Server {
             }
         }
         let (holds, serves, piped) = pipe(&self.wake)?;
-        self.tell_sibling(server, &sibling.name, Role::Serves, Some(serves));
-        self.tell_sibling(holder, &sibling.name, Role::Holds, Some(holds));
+        self.tell_sibling(server, &sibling.name, Role::Serves, Change::Given(serves));
+        self.tell_sibling(holder, &sibling.name, Role::Holds, Change::Given(holds));
         self.siblings.push(Sibling {
             name: sibling.name.clone(),
             holder,
@@ -935,8 +935,13 @@ impl Server {
             .extract_if(.., |sibling| parts(sibling))
             .collect::<Vec<_>>()
         {
-            self.tell_sibling(sibling.holder, &sibling.name, Role::Holds, None);
-            self.tell_sibling(sibling.server, &sibling.name, Role::Serves, None);
+            let sent = sibling.piped.sent();
+            for (op, role) in [
+                (sibling.holder, Role::Holds),
+                (sibling.server, Role::Serves),
+            ] {
+                self.tell_sibling(op, &sibling.name, role, Change::TakenBack { sent });
+            }
         }
     }
 
@@ -958,11 +963,11 @@ impl Server {
         }
     }
 
-    fn tell_sibling(&mut self, op: OpId, name: &str, role: Role, end: Option<Handed>) {
+    fn tell_sibling(&mut self, op: OpId, name: &str, role: Role, change: Change<Handed>) {
         if let Some(served) = self.instances.get_mut(&op)
             && let Ok(instance) = &mut served.instance
         {
-            instance.regrant(Regrant::Sibling(name.to_owned(), role, end));
+            instance.regrant(Regrant::Sibling(name.to_owned(), role, change));
         }
     }
 

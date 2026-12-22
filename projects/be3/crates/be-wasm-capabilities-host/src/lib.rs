@@ -26,7 +26,7 @@ use be_wasm_capabilities_api::{
     },
     timers::embed::Call as TimersCall,
 };
-use be_wasm_guest_host::pipe::{Crossing, End};
+use be_wasm_guest_host::pipe::{Change, Crossing, End};
 use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
 use be_wasm_sandbox_api::served::embed::Call as ServedCall;
 
@@ -88,9 +88,8 @@ pub enum Regrant {
     Sandbox(Option<MakeInterface>),
     /// The extension of this name, or taken back.
     Extension(String, Option<GivenExtension>),
-    /// The instance's end of what it holds of another of its spawner's by this name, or serves
-    /// one, or taken back.
-    Sibling(String, Role, Option<End>),
+    /// What it holds of another of its spawner's by this name, or serves one.
+    Sibling(String, Role, Change<End>),
 }
 
 /// An extension given to an instance while it runs (`Regrant::Extension`).
@@ -474,12 +473,12 @@ impl Serving {
                 Name::Extension(name),
                 given.and_then(|given| given.interface),
             ),
-            Regrant::Sibling(name, role, end) => {
+            Regrant::Sibling(name, role, change) => {
                 let inbox = self.inbox.clone();
                 self.siblings.regrant(
                     name,
                     role,
-                    end,
+                    change,
                     Arc::new(move || inbox.step()),
                     &mut self.ready,
                     &mut self.connection,

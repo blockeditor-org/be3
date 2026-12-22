@@ -576,6 +576,16 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             hears(&other, "covers Emma").await?;
             tell(&other, "panic").await?;
             hears(&server, "served, 1 waiting: the grant was taken back").await?;
+            // What the holder had sent by the last its spawner heard of it still arrives, though it
+            // is taken back at once.
+            for _ in 0..SETTLES {
+                grant("shelf", server.op()).await.map_err(called)??;
+                tell(&server, "serve shelf").await?;
+                ran("shelve-last shelf", "asked").await?;
+                holder.revoke(shelved()).await.map_err(called)??;
+                hears(&server, "served, 1 waiting: the grant was taken back").await?;
+                ran("let-go-of shelf", "let go").await?;
+            }
             // Let go of by the one that serves it, after a resource the holder opened under it.
             grant("shelf", server.op()).await.map_err(called)??;
             tell(&server, "serve shelf").await?;
