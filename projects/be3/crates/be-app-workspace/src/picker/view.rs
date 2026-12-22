@@ -8,10 +8,7 @@ use beui::Overflow;
 use beui::styled::on_back;
 
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
-use be_sdk_beui::beui::styled::LayerPolicy;
-use be_sdk_beui::beui::{
-    BackGesture, Dismiss, NodeId, OverlayAnchor, Placement, Pos2, TextAlign, Vec2,
-};
+use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
 use be_sdk_beui::{
     BlockParent, ChildMode, ChildState, Subregion, SubregionContent, block_icon_color, label_glyph,
 };
@@ -52,21 +49,26 @@ pub fn PickerView(picker: Picker) -> NodeId {
     if !picker.sheet {
         fit(picker, held, menu, failure);
         let host = picker.host();
-        create_effect(move || host.show_card(surface.get()));
+        create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
     }
     let view = view! {
         <List spacing=Space::None>
             <PickerMenu picker held act templates placing overlay=menu />
-            <PickerCard picker held />
             <CreationChild picker held />
-            <PickerError picker error act node=failure />
+            {match picker.sheet {
+                true => view! {
+                    <ListItem>
+                        <PickerSheet picker held error act />
+                    </ListItem>
+                },
+                false => view! {
+                    <ListItem grow=1.0>
+                        <PickerCard picker held error act failure />
+                    </ListItem>
+                },
+            }}
         </List>
     };
-    on_back(surface, move |gesture| {
-        if gesture == BackGesture::Invoked {
-            close_surface(picker);
-        }
-    });
     view
 }
 
@@ -155,31 +157,95 @@ fn PickerMenu(
     }
 }
 
+/// The picker's page or its error, in the card its host draws around it.
 #[component]
-fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
-    let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
-    if picker.sheet {
-        return view! {
-            <SheetSurface picker held />
-        };
-    }
+fn PickerCard(
+    picker: Picker,
+    held: Memo<Option<Pick>>,
+    error: Memo<Option<PickError>>,
+    act: Act,
+    failure: NodeRef,
+) -> NodeId {
+    let shown = create_memo(move || {
+        match (
+            error.with(Option::is_some),
+            held.with(|held| held.as_ref().is_some_and(Pick::surface_open)),
+        ) {
+            (true, _) => Some(Shows::Error),
+            (false, true) => Some(Shows::Surface),
+            (false, false) => None,
+        }
+    });
+    let leave = move || match shown.get_untracked() {
+        Some(Shows::Error) => act.call(PickAction::DismissError),
+        Some(Shows::Surface) => close_surface(picker),
+        None => {}
+    };
+    let open = create_memo(move || shown.get().is_some());
+    on_back(open, move |gesture| {
+        if gesture == BackGesture::Invoked {
+            leave();
+        }
+    });
+    on_key(
+        KeyAt::Root,
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let escaped = open.get_untracked()
+                && event
+                    .press()
+                    .is_some_and(|press| press.pressed && press.key == Key::Escape);
+            if escaped {
+                leave();
+            }
+            escaped
+        },
+    );
     view! {
-        <beui::canvas::Overlay
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::Fill
-            policy=LayerPolicy::BlocksAll
-            open
-            on_dismiss={move |why: Dismiss| {
-                if matches!(why, Dismiss::Escape | Dismiss::Back) {
-                    close_surface(picker);
+        <List spacing=Space::None>
+            <Dynamic value={shown}>|shown: Option<Shows>| {
+                match shown {
+                    Some(Shows::Error) => view! {
+                        <ListItem>
+                            <Frame
+                                @node_ref={&failure}
+                                width={Size::Popover}
+                                fill=ColorRole::Surface
+                            >
+                                <DialogBody
+                                    kind=DialogKind::Alert
+                                    title={error_title(error)}
+                                    actions={vec![DialogAction::cancel("Dismiss")]}
+                                    on_dismiss={leave}
+                                >
+                                    <ErrorMessage error />
+                                </DialogBody>
+                            </Frame>
+                        </ListItem>
+                    },
+                    Some(Shows::Surface) => view! {
+                        <ListItem grow=1.0>
+                            <Frame fill=ColorRole::Surface>
+                                <PickerSurface picker />
+                            </Frame>
+                        </ListItem>
+                    },
+                    None => view! {
+                        <ListItem>
+                            <Frame />
+                        </ListItem>
+                    },
                 }
-            }}
-        >
-            <Frame fill=ColorRole::Surface>
-                <PickerSurface picker />
-            </Frame>
-        </beui::canvas::Overlay>
+            }</Dynamic>
+        </List>
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Shows {
+    Surface,
+    Error,
 }
 
 #[component]
@@ -455,9 +521,15 @@ fn PlaceItem(
     }
 }
 
-/// The picker's page on a phone, a sheet over the whole of its frame however wide that is.
+/// The picker's page on a phone, a sheet over the whole of its frame however wide that is, and its
+/// error in a dialog.
 #[component]
-fn SheetSurface(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
+fn PickerSheet(
+    picker: Picker,
+    held: Memo<Option<Pick>>,
+    error: Memo<Option<PickError>>,
+    act: Act,
+) -> NodeId {
     let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
     let creating = create_memo(move || {
         held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some()))
@@ -470,16 +542,34 @@ fn SheetSurface(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
         bottom_inset: create_memo(|| 0.0),
     });
     view! {
-        <ModalSheet open rest=1.0 stops={vec![1.0]} room on_close={move || close_surface(picker)}>||
-            <Frame
-                height={move || match creating.get() {
-                    true => Length::INTRINSIC,
-                    false => Length::Size(Size::Custom(room.at(SHEET_STOPS[2]))),
-                }}
+        <Layers>
+            <ModalSheet
+                open
+                rest=1.0
+                stops={vec![1.0]}
+                room
+                on_close={move || close_surface(picker)}
+            >||
+                <Frame
+                    height={move || match creating.get() {
+                        true => Length::INTRINSIC,
+                        false => Length::Size(Size::Custom(room.at(SHEET_STOPS[2]))),
+                    }}
+                >
+                    <PickerSurface picker />
+                </Frame>
+            </ModalSheet>
+            <Dialog
+                open={move || error.with(Option::is_some)}
+                title={error_title(error)}
+                width=Size::Popover
+                kind=DialogKind::Alert
+                actions={vec![DialogAction::cancel("Dismiss")]}
+                on_dismiss={move || act.call(PickAction::DismissError)}
             >
-                <PickerSurface picker />
-            </Frame>
-        </ModalSheet>
+                <ErrorMessage error />
+            </Dialog>
+        </Layers>
     }
 }
 
@@ -905,55 +995,16 @@ fn creation_height(held: Option<&Pick>) -> f32 {
         .unwrap_or(CREATION_HEIGHT)
 }
 
+fn error_title(error: Memo<Option<PickError>>) -> Memo<String> {
+    create_memo(move || error.get().map(|error| error.title).unwrap_or_default())
+}
+
 #[component]
-fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: NodeRef) -> NodeId {
-    let open = move || error.with(Option::is_some);
-    let title = create_memo(move || error.get().map(|error| error.title).unwrap_or_default());
+fn ErrorMessage(error: Memo<Option<PickError>>) -> NodeId {
     let text = create_memo(move || error.get().map(|error| error.message).unwrap_or_default());
     let failed =
         create_memo(move || error.with(|error| error.as_ref().is_some_and(|error| error.failed)));
-    if picker.sheet {
-        return view! {
-            <Dialog
-                open={open}
-                title={title}
-                width=Size::Popover
-                kind=DialogKind::Alert
-                actions={vec![DialogAction::cancel("Dismiss")]}
-                on_dismiss={move || act.call(PickAction::DismissError)}
-            >
-                <DialogMessage text={text} failed />
-            </Dialog>
-        };
-    }
     view! {
-        <beui::canvas::Overlay
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::At
-            policy=LayerPolicy::BlocksAll
-            open={open}
-            on_dismiss={move |why: Dismiss| {
-                if matches!(why, Dismiss::Escape | Dismiss::Back) {
-                    act.call(PickAction::DismissError);
-                }
-            }}
-        >
-            <Frame
-                @node_ref={&node}
-                width={Size::Popover}
-                fill=ColorRole::Surface
-                border={Border::DEFAULT}
-                radius=Radius::Lg
-            >
-                <DialogBody
-                    kind=DialogKind::Alert
-                    title={title}
-                    actions={vec![DialogAction::cancel("Dismiss")]}
-                    on_dismiss={move || act.call(PickAction::DismissError)}
-                >
-                    <DialogMessage text={text} failed />
-                </DialogBody>
-            </Frame>
-        </beui::canvas::Overlay>
+        <DialogMessage text={text} failed />
     }
 }
