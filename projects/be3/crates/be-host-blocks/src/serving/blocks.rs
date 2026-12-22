@@ -568,7 +568,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         };
         self.serving.owners.insert(op, instance);
         match subject {
-            Subject::Blocks(_) => entry.blocks_due = true,
+            Subject::Blocks(_) | Subject::Sizes(_) => entry.blocks_due = true,
             Subject::Search(_) => entry.searches_due = true,
             Subject::Head(block) => entry.heads.watch(block),
             Subject::Artifact(_) => self.host.emit(
@@ -621,6 +621,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
                 entry.searches.remove(&op);
             }
             Subject::Blocks(_)
+            | Subject::Sizes(_)
             | Subject::History(_)
             | Subject::Version
             | Subject::Members

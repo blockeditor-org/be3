@@ -103,6 +103,14 @@ impl Fixture {
         self.test.run();
     }
 
+    /// The host says what the blocks `container` lists take, each with nothing inside.
+    fn sizes<const N: usize>(&mut self, container: Uuid, sizes: [(Uuid, u64); N]) {
+        let sizes = sizes.map(|(id, own)| (id, be_sdk_beui::BlockSize { own, tree: own }));
+        self.host
+            .set_sizes(be_sdk_beui::BlockQuery::References(container), sizes);
+        self.settle();
+    }
+
     fn choose(&mut self, block: Uuid, label: &str) {
         self.open_menu(block);
         let document = self.test.document();

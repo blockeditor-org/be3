@@ -3454,16 +3454,25 @@ pub mod blocks {
         pub deleted: bool,
         /// The block has a grant of its own to an account.
         pub sets_access: bool,
-        /// Bytes the server keeps for this block alone, history included.
-        pub size: u64,
-        /// `size` plus each child's `tree-size`, as the server counts them.
-        pub tree_size: u64,
         /// The host is offline and holds no version of the block's content whole, so the block
         /// can be neither opened nor changed until it reconnects.
         pub out_of_reach: bool,
         /// How many things in the block's content this account has not read, for a type
         /// that counts them (a chat's new messages); zero otherwise.
         pub unread: u32,
+    }
+
+    /// What a block takes on the server. Apart from its `block-info`, as an edit in a block
+    /// changes its size and the tree size of every block above it, which a listing of them need
+    /// not hear.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct BlockSize {
+        pub block_id: BlockId,
+        /// Bytes the server keeps for this block alone, history included.
+        pub own: u64,
+        /// `own` plus each child's `tree`, as the server counts them.
+        pub tree: u64,
     }
 
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -3878,7 +3887,7 @@ pub mod blocks {
         pub verified: bool,
     }
 
-    /// What a `block-watch` follows: the blocks a query lists, a block's undo
+    /// What a `block-watch` follows: the blocks a query lists, the sizes of those, a block's undo
     /// history, the content stored at its head, an artifact block's state, or,
     /// of the editor's own block, its version control status (for a block that
     /// has one) or its members.
@@ -3886,6 +3895,7 @@ pub mod blocks {
     #[schema(unfrozen, closed)]
     pub enum BlockSubject {
         Blocks(BlockQuery),
+        Sizes(BlockQuery),
         History(BlockId),
         Head(BlockId),
         Artifact(BlockId),
@@ -3902,6 +3912,7 @@ pub mod blocks {
     #[schema(unfrozen, closed)]
     pub enum BlockValue {
         Blocks(Result<Vec<BlockInfo>, Failure>),
+        Sizes(Result<Vec<BlockSize>, Failure>),
         History(BlockHistory),
         Head(Result<Option<StoredHead>, Failure>),
         Artifact(Option<ArtifactState>),
@@ -5947,7 +5958,7 @@ pub use be_wasm_ops as ops;
 pub use be_wasm_ops::access::AccessLevel;
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
+    BlockSize, ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
     VersionChange, VersionChangeKind, VersionCommand, VersionCommit, VersionOperation,
     VersionStatus,
 };

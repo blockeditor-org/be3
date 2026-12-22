@@ -128,7 +128,7 @@ The pages are the kind blocks (Display, Input, Default editors, and Offline, `ro
 each profile (`SettingsProfileView`), and three more editors of the `Settings` type opened with
 `open_block_with`: `devices` and `storage` on the user's block (`root/devices.rs`,
 `root/storage.rs`: the account's usage against its quota, and a treemap of its blocks by
-`tree_size`), and `organization` on the organization's (`root/organization.rs`). `root/block.rs` is a block's settings: what is set here,
+the size of each one's tree), and `organization` on the organization's (`root/organization.rs`). `root/block.rs` is a block's settings: what is set here,
 who may read each kind, what comes from above. "Settings" in the file tree's and shell's block
 menus opens or makes a block's settings.
 

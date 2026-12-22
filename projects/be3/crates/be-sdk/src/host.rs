@@ -1535,6 +1535,7 @@ impl EditorHost {
             .into_iter()
             .map(Subject::Blocks)
             .collect();
+        subjects.extend(self.graph.sized().into_iter().map(Subject::Sizes));
         subjects.extend(
             self.watched_history
                 .borrow()
@@ -2871,6 +2872,20 @@ impl EditorHost {
     pub fn fail_blocks(&self, query: crate::BlockQuery, error: String) {
         self.graph.set_failure(query, error);
         self.waker.wake();
+    }
+
+    pub fn set_sizes(
+        &self,
+        query: crate::BlockQuery,
+        sizes: impl IntoIterator<Item = (Uuid, crate::BlockSize)>,
+    ) {
+        self.graph.set_sizes(query, sizes.into_iter().collect());
+        self.waker.wake();
+    }
+
+    /// The queries whose blocks' sizes it follows.
+    pub fn watched_sizes(&self) -> Vec<crate::BlockQuery> {
+        self.graph.sized()
     }
 
     pub fn watched_blocks(&self) -> Vec<crate::BlockQuery> {

@@ -109,20 +109,12 @@ fn check(sorted: bool, count: u128) {
         "a rename among {count}, sorted: {sorted}"
     );
 
-    // Typing into the text grows it too, and My files, which holds it.
-    let grown = ran(&mut test, |host| {
-        let mut grown = rows(count, "Row 0007b");
-        grown[7].tree_size = 100;
-        host.set_blocks(BlockQuery::References(MY_FILES), grown);
-    });
-    assert_eq!(grown, one("Row 0007b"));
-    let mut files = files_workspace(&host, &rows(count, ""));
-    files.tree_size = 100;
-    let held = ran(&mut test, |host| {
-        host.set_blocks(BlockQuery::Roots, vec![files.clone()]);
-    });
-    assert_eq!(held, one("My files"));
+    assert!(
+        host.watched_sizes().is_empty(),
+        "nothing is sorted by size, so what an edit below grows is not asked for"
+    );
 
+    let mut files = files_workspace(&host, &rows(count, ""));
     files.set_name("Our files");
     let section = ran(&mut test, |host| {
         host.set_blocks(BlockQuery::Roots, vec![files])

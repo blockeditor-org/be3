@@ -97,8 +97,8 @@ pub use editor_state::{
     PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
 };
 pub use graph::{
-    BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockWatch, GraphCommand, Search, SearchHit,
-    SearchResults,
+    BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize, BlockWatch, GraphCommand, Search,
+    SearchHit, SearchResults, SizesWatch,
 };
 pub use host::{
     Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, EditorHost, ExportDialogRequest,

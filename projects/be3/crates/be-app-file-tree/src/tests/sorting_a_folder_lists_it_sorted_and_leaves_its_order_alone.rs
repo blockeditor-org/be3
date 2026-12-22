@@ -18,12 +18,9 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     let mut fixture = editor();
     containers_hold_blocks(&mut fixture);
     let folder = Uuid::from_u128(4);
-    let mut roadmap = named_block(7, PLAIN, folder, "Roadmap");
-    roadmap.tree_size = 10;
-    let mut budget = named_block(5, PLAIN, folder, "budget");
-    budget.tree_size = 3_000;
-    let mut notes = named_block(6, PLAIN, folder, "Notes");
-    notes.tree_size = 200;
+    let roadmap = named_block(7, PLAIN, folder, "Roadmap");
+    let budget = named_block(5, PLAIN, folder, "budget");
+    let notes = named_block(6, PLAIN, folder, "Notes");
     let inside = vec![roadmap.clone(), budget.clone(), notes.clone()];
     let listed = folder_of(&mut fixture, 4, "Projects", inside.clone());
     my_files(&mut fixture, vec![listed.clone()]);
@@ -58,6 +55,10 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     fixture.open_menu(folder);
     fixture.click_item("View");
     fixture.click_item("Largest first");
+    fixture.sizes(
+        folder,
+        [(roadmap.id, 10), (budget.id, 3_000), (notes.id, 200)],
+    );
     assert_eq!(order(&fixture, &ids), [budget.id, notes.id, roadmap.id]);
     fixture.open_menu(folder);
     fixture.click_item("View");

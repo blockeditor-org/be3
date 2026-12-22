@@ -1,4 +1,4 @@
-use be_sdk_api::{AccessLevel, BlockInfo, BlockLocation, BlockQuery, MetadataEntries};
+use be_sdk_api::{AccessLevel, BlockInfo, BlockLocation, BlockQuery, BlockSize, MetadataEntries};
 use uuid::Uuid;
 
 use be_block_client::Peer;
@@ -195,20 +195,36 @@ pub fn info_of(node: &Node, deleted: bool, unfiled: Option<Uuid>, out_of_reach: 
         locked: node.locked,
         deleted,
         sets_access: node.sets_access,
-        size: node.size,
-        tree_size: node.tree_size,
         out_of_reach,
         unread: node.unread,
     }
 }
 
+/// The blocks `query` lists for an editor: those the account may know of, but its Unfiled.
+fn listed(query: BlockQuery) -> impl Iterator<Item = Node> {
+    let unfiled = crate::unfiled();
+    crate::query(query_of(query))
+        .into_iter()
+        .filter(move |node| node.access.can_know_exists() && Some(node.id) != unfiled)
+}
+
+/// What the blocks `query` lists take on the server.
+pub fn sizes(query: BlockQuery) -> Vec<BlockSize> {
+    listed(query)
+        .map(|node| BlockSize {
+            block_id: node.id.into_bytes(),
+            own: node.size,
+            tree: node.tree_size,
+        })
+        .collect()
+}
+
 pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
-    let nodes = crate::query(query_of(query));
+    let nodes: Vec<Node> = listed(query).collect();
     let unfiled = crate::unfiled();
     crate::with_seen(|seen| {
         nodes
             .iter()
-            .filter(|node| node.access.can_know_exists() && Some(node.id) != unfiled)
             .map(|node| {
                 let deleted = seen.graph.deleted_root(node.id).is_some();
                 let source = seen
