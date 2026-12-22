@@ -19,7 +19,12 @@ fn control_flow_that_builds_one_node_fills_any_one_child_slot() {
             <Root>
                 <List spacing=Space::Md>
                     <Frame @test_id="frame">
-                        <Show value={shown}>
+                        <Show
+                            value={shown}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <Frame @test_id="in_frame" height=Size::Sm />
                         </Show>
                     </Frame>

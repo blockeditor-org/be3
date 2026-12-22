@@ -65,7 +65,12 @@ impl be_sdk_beui::BeuiRoot for DesktopRoot {
     fn Display(editor: Editor, display: u32) -> NodeId {
         let shared = shared(editor.block_id());
         view! {
-            <Show value={shared}>|desktop: ReadSignal<Desktop>| {
+            <Show
+                value={shared}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >|desktop: ReadSignal<Desktop>| {
                 let desktop = desktop.get_untracked();
                 view! {
                     <Container>|_|

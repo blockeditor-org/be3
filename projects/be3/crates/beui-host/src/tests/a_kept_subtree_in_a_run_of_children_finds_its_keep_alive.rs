@@ -39,7 +39,12 @@ fn a_kept_subtree_in_a_run_of_children_finds_its_keep_alive() {
 fn Wrapped(shown: Signal<bool>) -> NodeId {
     view! {
         <KeepAlive>
-            <Show value={shown}>
+            <Show
+                value={shown}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >
                 <Kept>
                     <Frame @test_id="wrapped" width=10.0 height=10.0 />
                 </Kept>

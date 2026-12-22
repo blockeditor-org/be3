@@ -230,7 +230,12 @@ fn SquareCheckboxFace(handle: ToggleHandle, label: &'static str) -> NodeId {
                     }}
                     align=Align::Center
                 >
-                    <Show value={checked}>
+                    <Show
+                        value={checked}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame width=MARK_SIZE height=MARK_SIZE fill=ColorRole::Accent />
                     </Show>
                 </Frame>
@@ -557,7 +562,12 @@ fn RadioFace(handle: ChoiceOptionHandle<&'static str>) -> NodeId {
                     border={Border::new(ColorRole::TextMuted).width(Stroke::Focus)}
                     align=Align::Center
                 >
-                    <Show value={selected}>
+                    <Show
+                        value={selected}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame
                             width=MARK_SIZE
                             height=MARK_SIZE

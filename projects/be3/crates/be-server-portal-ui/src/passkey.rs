@@ -31,7 +31,12 @@ pub fn PasskeyButton(
     let shown = create_memo(move || problem.get());
     let label = crate::form::fixed(label);
     view! {
-        <Show value={move || usable.get()}>
+        <Show
+            value={move || usable.get()}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <List spacing=Space::Xs>
                 <Button label variant glyph={Some(ICON_KEY_ROUND)} wide=true on_click />
                 <Show value={move || !shown.with(String::is_empty)}>

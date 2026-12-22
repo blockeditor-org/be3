@@ -21,7 +21,12 @@ fn Hosted(shown: Signal<bool>) -> NodeId {
                 </Show>
             </Frame>
             <Interactive>
-                <Show value={shown}>
+                <Show
+                    value={shown}
+                    fallback={|| view! {
+                        <Frame />
+                    }}
+                >
                     <Text>"badge"</Text>
                 </Show>
             </Interactive>

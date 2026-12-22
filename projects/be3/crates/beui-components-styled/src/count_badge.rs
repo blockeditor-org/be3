@@ -29,7 +29,12 @@ pub fn CountBadge(count: Prop<u32>) -> NodeId {
     let count = create_memo(move || count.get());
     let text = create_memo(move || count_badge_text(count.get()));
     view! {
-        <Show value={move || count.get() > 0}>
+        <Show
+            value={move || count.get() > 0}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <Frame width=LEAST_WIDTH fill=ColorRole::Accent radius=Radius::Full padding=PADDING>
                 <Text
                     size=TextSize::Xs

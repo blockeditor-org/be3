@@ -1,6 +1,6 @@
 use beui_tree::reactive::{
     ChildSegment, ChildValue, Children, ComponentContext, CountOne, Counted, Get, IntoChild,
-    IntoPropValue, IntoSegment, OneOf, Prop, ScopeContext, SlotChild, ZeroOrOne,
+    IntoPropValue, IntoSegment, OneOf, Prop, ScopeContext, SlotChild,
 };
 
 use crate::layout::Sizing;
@@ -220,12 +220,6 @@ pub type CanvasItem = Placed<CanvasKind>;
 /// A row of a `ForEach` (or any slot of placed children taking one item) that is control
 /// flow building at most one node: a host node holds it, one per row.
 impl<P: BareChild> IntoChild<Placed<P>> for OneOf<NodeId> {
-    fn into_child(self) -> Placed<P> {
-        crate::node::create_host(self.into_lazy()).into_child()
-    }
-}
-
-impl<P: BareChild> IntoChild<Placed<P>> for ZeroOrOne<NodeId> {
     fn into_child(self) -> Placed<P> {
         crate::node::create_host(self.into_lazy()).into_child()
     }

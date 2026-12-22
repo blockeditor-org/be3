@@ -86,7 +86,12 @@ fn RadioMark(checked: Memo<bool>) -> NodeId {
             radius=Radius::Full
             align=Align::Center
         >
-            <Show value={checked}>
+            <Show
+                value={checked}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >
                 <Frame width=MARK_DOT height=MARK_DOT fill=ColorRole::Accent radius=Radius::Full />
             </Show>
         </Frame>

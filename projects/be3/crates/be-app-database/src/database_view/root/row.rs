@@ -492,7 +492,12 @@ fn LinkedRow(
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
-                            <Show value={marked}>
+                            <Show
+                                value={marked}
+                                fallback={|| view! {
+                                    <Frame />
+                                }}
+                            >
                                 <ChoiceMark option={option} size=MARK />
                             </Show>
                         </Frame>

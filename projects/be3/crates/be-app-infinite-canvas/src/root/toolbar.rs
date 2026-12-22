@@ -211,7 +211,12 @@ pub(crate) fn SelectionDock(
     });
     view! {
         <Frame align={align} padding={padding}>
-            <Show value={chosen}>
+            <Show
+                value={chosen}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >
                 <SelectionTools state layout direction />
             </Show>
         </Frame>

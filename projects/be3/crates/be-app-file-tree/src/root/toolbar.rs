@@ -222,7 +222,12 @@ fn NewButton(adding: Adding) -> NodeId {
         }
     };
     view! {
-        <Show value={maker}>
+        <Show
+            value={maker}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 <Show value={addable} fallback={menu}>|id: ReadSignal<Uuid>|
                     <Button

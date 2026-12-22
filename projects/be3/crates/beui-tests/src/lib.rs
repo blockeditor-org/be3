@@ -1347,7 +1347,12 @@ fn VirtualHandleFixture() -> NodeId {
     view! {
         <List spacing=12.0>
             <Frame width=160.0 height=200.0>
-                <Show value={shown}>
+                <Show
+                    value={shown}
+                    fallback={|| view! {
+                        <Frame />
+                    }}
+                >
                     <VirtualList value={keys} handle={rows} item_size=20.0>|row: ReadSignal<u32>|
                         <Frame
                             height=20.0

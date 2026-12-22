@@ -62,7 +62,12 @@ pub(super) fn StatisticsPanel(
 pub(super) fn MemoryGraph(history: Signal<MemoryMinutes>) -> NodeId {
     let measured = create_memo(move || history.with(|history| !history.points.is_empty()));
     view! {
-        <Show value={measured}>
+        <Show
+            value={measured}
+            fallback={|| view! {
+                <Frame />
+            }}
+        >
             <MemoryDrawing history={history} />
         </Show>
     }

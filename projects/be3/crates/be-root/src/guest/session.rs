@@ -967,7 +967,12 @@ pub(super) fn SessionNotice(
             <Show
                 value={failure}
                 fallback={move || view! {
-                    <Show value={loading}>
+                    <Show
+                        value={loading}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame padding=Space::Lg>
                             <List spacing=Space::Md align=Align::Center>
                                 <Text align=TextAlign::Center color=TextColor::Muted>
