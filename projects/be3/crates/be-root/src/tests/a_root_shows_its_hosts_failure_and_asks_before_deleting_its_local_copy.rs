@@ -47,7 +47,7 @@ fn a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy() {
     let mut time = 1;
     step(&mut root, time);
 
-    // After a failure: Restart, Copy its message, Exit, or deleting the client database,
+    // After a failure: Restart, Copy its message, Exit, or deleting the device's data,
     // asked first.
     show_core(&mut root, failed());
     beui_paint_snapshot::assert_painting(

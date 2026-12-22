@@ -1,18 +1,14 @@
 //! The layout and present holds (projects/be3/guides/apps/runtime.md, Layout and present commits): what of an
 //! app's layout commit waits for the present that follows it (`Holds`, `Laid`), the last frames
-//! of views its layout leaves out while the host still shows them (`Shown`'s kept frames), the
-//! anchored views it closed until the frame that closed them is drawn (`Shown`'s closing), and
-//! the damage of the presents a host shows (`Presents`).
-
-use std::collections::VecDeque;
+//! of views its layout leaves out while the host still shows them (`Shown`'s kept frames), and
+//! the anchored views it closed until the present that closed them is taken in (`Shown`'s closing).
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    ChildPlacements, DockMessage, EditorInstanceId, LayoutCommit, PresentedFrame, ScreenDamage,
-    ScreenId, ScreenLayout, ScreenPlacement, ScreenWindow, ViewId, ViewSize,
+    ChildPlacements, DockMessage, EditorInstanceId, LayoutCommit, ScreenId, ScreenLayout,
+    ScreenPlacement, ScreenWindow, ViewId, ViewSize,
 };
 
-const REMEMBERED_PRESENTS: usize = 16;
 /// How many hidden views of one app keep their last frame at once: past it, the one hidden
 /// longest lets its frame go, and if it is shown again it may show empty for a frame while its
 /// app draws it.
@@ -200,17 +196,15 @@ impl<A> Holds<A> {
 }
 
 /// The app's screens while anchored views they leave out are still shown: until the present
-/// after the layout (`presented_by`, counted in present commits taken in) and, when it painted, the frame
-/// of that present's sequence (`drawn_by`).
+/// after the layout (`presented_by`, counted in present commits taken in).
 struct Closing {
     presented_by: u64,
-    drawn_by: Option<u64>,
     layout: ScreenLayout,
 }
 
 /// The last frame of a view the app's layout left out because the host stopped showing it (a
 /// dock tab or bar hidden with its tab), while the host still holds the view: shown again, the
-/// view draws this until the app's new frame of it has been drawn, so it never shows empty while
+/// view draws this until the app's new frame of it is taken in, so it never shows empty while
 /// that frame is on its way.
 struct Kept {
     placement: ScreenPlacement,
@@ -221,18 +215,17 @@ struct Kept {
 }
 
 /// A kept frame goes once the present that follows the layout bringing its view back has been
-/// taken in and, where it painted, its frame has been drawn, as an anchored view that closes does
-/// (`Closing`).
+/// taken in, as an anchored view that closes does (`Closing`).
 #[derive(Clone, Copy)]
 enum Back {
     /// Laid out again; waits for this many present commits taken in.
     Laid(u64),
-    /// That present came, with the sequence of its frame if it painted one the host draws
-    /// (`Shown::draws_presents`).
-    Presented(Option<u64>),
+    /// That present came. One that painted nothing lets the kept frame go though the new surface
+    /// has no pixels yet.
+    Presented,
 }
 
-/// What a present taken in or a frame shown lets go (`Shown::presented`, `Shown::frame_shown`).
+/// What a present taken in lets go (`Shown::presented`).
 #[must_use]
 pub struct Release {
     /// The anchored views a layout closed may go: lay out these screens.
@@ -242,14 +235,10 @@ pub struct Release {
 }
 
 /// What of an app's screens a host shows beyond its last layout: anchored views it closed, until
-/// the frame that closed them is drawn, and the last frames of views it left out while the host
+/// the present that closed them is taken in, and the last frames of views it left out while the host
 /// still holds them.
+#[derive(Default)]
 pub struct Shown {
-    /// Whether a present's pixels show only once the host draws the frame that shows them
-    /// (natively, where it holds the app's textures), so a kept or closing frame waits for that
-    /// frame; in the browser the app's worker shows each present on its canvases as it makes it,
-    /// so it shows once the present is taken in.
-    draws_presents: bool,
     /// Present commits taken in, in the order the app sent them among its other answers.
     presents_taken: u64,
     closing: Option<Closing>,
@@ -259,19 +248,9 @@ pub struct Shown {
 }
 
 impl Shown {
-    pub fn new(draws_presents: bool) -> Self {
-        Self {
-            draws_presents,
-            presents_taken: 0,
-            closing: None,
-            kept: HashMap::default(),
-            hides: 0,
-        }
-    }
-
     /// Takes the app's new screens, replacing `old`: returns what to lay out now. An anchored
-    /// view (`anchored`) they leave out stays, showing its last frame, until the frame that
-    /// closed it is drawn (`closed`): what the view showed may have moved into another of the
+    /// view (`anchored`) they leave out stays, showing its last frame, until the present that
+    /// closed it is taken in (`presented`): what the view showed may have moved into another of the
     /// app's surfaces (a dragged dock bar settling back into its band), which shows only with
     /// that frame, so it is never missing in between.
     pub fn place(
@@ -296,55 +275,29 @@ impl Shown {
         shown.screens.extend(closed);
         self.closing = Some(Closing {
             presented_by: self.presents_taken + 1,
-            drawn_by: None,
             layout,
         });
         shown
     }
 
-    /// The host took in a present commit of the app's (`painted`: the sequence of its frame, if
-    /// it painted one), while the frame it shows is that of present `shown`: what may now be let
-    /// go.
-    pub fn presented(&mut self, painted: Option<u64>, shown: u64) -> Release {
+    /// The host took in a present commit of the app's: what may now be let go.
+    pub fn presented(&mut self) -> Release {
         self.presents_taken += 1;
-        let draws_presents = self.draws_presents;
-        if let Some(closing) = &mut self.closing
-            && self.presents_taken == closing.presented_by
-        {
-            closing.drawn_by = painted.filter(|_| draws_presents);
-        }
         for kept in self.kept.values_mut() {
             if let Some(Back::Laid(presented_by)) = kept.back
                 && self.presents_taken >= presented_by
             {
-                kept.back = Some(Back::Presented(painted.filter(|_| draws_presents)));
+                kept.back = Some(Back::Presented);
             }
         }
-        self.release(shown)
-    }
-
-    /// The host showed the frame of present `shown`: what may now be let go.
-    pub fn frame_shown(&mut self, shown: u64) -> Release {
-        self.release(shown)
-    }
-
-    fn release(&mut self, shown: u64) -> Release {
+        let presents_taken = self.presents_taken;
         Release {
-            closed: self.closed(shown),
+            closed: self
+                .closing
+                .take_if(|closing| presents_taken >= closing.presented_by)
+                .map(|closing| closing.layout),
             kept: !self.kept.is_empty(),
         }
-    }
-
-    /// The screens to lay out once the frame that closed anchored views has been presented and,
-    /// where the host holds its textures, drawn (`shown`, the last present shown).
-    fn closed(&mut self, shown: u64) -> Option<ScreenLayout> {
-        let closing = self.closing.as_ref()?;
-        let presented = self.presents_taken >= closing.presented_by;
-        let drawn = closing.drawn_by.is_none_or(|sequence| shown >= sequence);
-        if !presented || !drawn {
-            return None;
-        }
-        self.closing.take().map(|closing| closing.layout)
     }
 
     /// Keeps the last frame of each view of `old` that `layout` leaves out and the host still
@@ -404,17 +357,10 @@ impl Shown {
     }
 
     /// Lets go of each kept frame whose view the host no longer holds (`holds`) or whose new
-    /// frame has been drawn (`shown`, the last present shown).
-    pub fn release_kept(&mut self, shown: u64, holds: impl Fn(ScreenId) -> bool) {
-        self.kept.retain(|screen, kept| {
-            let drawn = match kept.back {
-                None | Some(Back::Laid(_)) => false,
-                // A present that painted nothing lets the kept frame go though the new surface has
-                // no pixels yet, as a closing anchored view does (`Closing`).
-                Some(Back::Presented(painted)) => painted.is_none_or(|sequence| shown >= sequence),
-            };
-            holds(*screen) && !drawn
-        });
+    /// frame was taken in.
+    pub fn release_kept(&mut self, holds: impl Fn(ScreenId) -> bool) {
+        self.kept
+            .retain(|screen, kept| holds(*screen) && !matches!(kept.back, Some(Back::Presented)));
     }
 
     pub fn keeps(&self, screen: ScreenId) -> bool {
@@ -446,54 +392,6 @@ impl Shown {
             .get(&screen)
             .map(|kept| &kept.placement)
             .or_else(|| layout.placement(screen))
-    }
-}
-
-/// The presents an app reported, until the host shows the frame they make.
-#[derive(Default)]
-pub struct Presents {
-    reported: VecDeque<PresentedFrame>,
-    shown: u64,
-}
-
-impl Presents {
-    pub fn report(&mut self, presented: PresentedFrame) {
-        if self.reported.len() == REMEMBERED_PRESENTS {
-            self.reported.pop_front();
-        }
-        self.reported.push_back(presented);
-    }
-
-    /// The sequence of the last present shown.
-    pub fn shown(&self) -> u64 {
-        self.shown
-    }
-
-    /// The damage of the presents since the last shown through `presents`, where every one of
-    /// them reported it, and the placements their surfaces were painted at, in order.
-    pub fn damage_through(
-        &mut self,
-        presents: u64,
-    ) -> (Option<Vec<ScreenDamage>>, Vec<ScreenPlacement>) {
-        let since = std::mem::replace(&mut self.shown, presents);
-        let mut damage = Vec::new();
-        let mut painted = Vec::new();
-        let mut found = 0;
-        for presented in &self.reported {
-            if presented.sequence <= presents {
-                painted.extend_from_slice(&presented.painted);
-            }
-            if presented.sequence > since && presented.sequence <= presents {
-                damage.extend_from_slice(&presented.damage);
-                found += 1;
-            }
-        }
-        self.reported
-            .retain(|presented| presented.sequence > presents);
-        (
-            (presents > since && found == presents - since).then_some(damage),
-            painted,
-        )
     }
 }
 

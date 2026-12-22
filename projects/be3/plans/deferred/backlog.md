@@ -127,15 +127,6 @@ Set aside by the owner.
   slot's own trait, or are suppressed, shown by the pins; left until rustc can hide
   a blanket impl's note while keeping the leaf trait's `on_unimplemented` headline.
 
-## Headless runtime
-
-- **be-host-runtime without its gpu and presenter.** `be` links
-  be-host-runtime to run host components headless (projects/be3/guides/apps/runtime.md, "Headless"),
-  which brings beui-documents, wgpu and the font stack into its binary though
-  it never starts them. Done when `be`'s build time or size hurts: the runtime
-  split so `be` links no gpu or presenter crate, which also cuts a caching
-  edge between them and `be`.
-
 ## Windows desktop picking: needs Windows
 
 Left from the Windows `--desktop` picker (projects/be3/crates/be-host-win32, projects/be3/guides/desktop/windows.md); none of it has run on real Windows yet:

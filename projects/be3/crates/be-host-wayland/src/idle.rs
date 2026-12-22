@@ -52,9 +52,10 @@ struct Notification {
 pub(crate) struct Idle {
     inhibitors: Vec<WlSurface>,
     inhibited: bool,
-    woken: bool,
+    /// Whether the session was used since the last `tick`.
+    active: bool,
     /// When the session was last used, or an inhibitor last kept it awake.
-    used: Option<Instant>,
+    last_used: Option<Instant>,
     notifications: Vec<Notification>,
 }
 
@@ -65,19 +66,19 @@ impl Idle {
         Self {
             inhibitors: Vec::new(),
             inhibited: false,
-            used: None,
+            last_used: None,
             notifications: Vec::new(),
-            woken: false,
+            active: false,
         }
     }
 
     /// Since when no one has used the session and nothing has kept it awake.
     pub(crate) fn since(&self) -> Option<Instant> {
-        self.used
+        self.last_used
     }
 
-    pub(crate) fn woke(&mut self) {
-        self.woken = true;
+    pub(crate) fn used(&mut self) {
+        self.active = true;
     }
 
     pub(crate) fn inhibitors(&mut self) -> &[WlSurface] {
@@ -85,14 +86,14 @@ impl Idle {
         &self.inhibitors
     }
 
-    pub(crate) fn tick(&mut self, now: Instant, active: bool, inhibited: bool) -> Option<Instant> {
-        let active = active || std::mem::take(&mut self.woken);
+    pub(crate) fn tick(&mut self, now: Instant, inhibited: bool) -> Option<Instant> {
+        let active = std::mem::take(&mut self.active);
         let changed = inhibited != self.inhibited;
         self.inhibited = inhibited;
         self.notifications
             .retain(|notification| notification.resource.is_alive());
-        if self.used.is_none() || active || changed || inhibited {
-            self.used = Some(now);
+        if self.last_used.is_none() || active || changed || inhibited {
+            self.last_used = Some(now);
         }
         let mut next: Option<Instant> = None;
         for Notification {

@@ -11,7 +11,7 @@ mod win32_overlay;
 #[cfg(any(windows, test))]
 mod win32_shape;
 
-use std::time::Duration;
+use std::time::Instant;
 
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostWindow, HostWindowId};
@@ -111,9 +111,12 @@ pub trait DesktopHost {
         false
     }
 
+    /// The frame about to be shown carries the person's input.
+    fn used() {}
+
     fn before(_context: &Context, _rect: Rect, _document: &mut Document) {}
 
-    fn after(_context: &Context, _document: &mut Document) {}
+    fn after(_context: &Context) {}
 
     fn frame() {}
 
@@ -123,9 +126,9 @@ pub trait DesktopHost {
 
     fn configure(_settings: &DesktopSettings) {}
 
-    /// How long nobody has used the session and nothing it shows has kept it awake; none where
-    /// the platform cannot tell.
-    fn idle_for() -> Option<Duration> {
+    /// When the session was last used, or showed something that keeps it awake, on the frame
+    /// clock; none where the platform cannot tell.
+    fn idle_since() -> Option<Instant> {
         None
     }
 

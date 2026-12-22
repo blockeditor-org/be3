@@ -6,19 +6,14 @@
 
 An edit to the renderer, fonts, inspector, drive, a platform or the runner then rebuilds no editor library.
 
-## The app runtime spells beui as everyone does, without the components
+## A crate outside beui spells beui as everyone does, without the components
 
-be-host-runtime runs app documents but builds no components, so it does not depend on the facade:
-it depends on `beui-documents`, the facade without the components (types, `reactive`, views,
-windows, `native`; none of the engine), under the name `beui` (`package = "beui-documents"` in
-its Cargo.toml), and on the engine crates for the rest (beui-renderer-wgpu, beui-font-skrifa,
-beui-layer-drive). `beui`
-re-exports `beui-documents` at the same paths, so every item has one spelling in every crate:
-`beui::Pos`, `beui::native::Context`. An edit to a component, the dock, the keyboard, the
-inspector or a platform no longer rebuilds the runtime (17k lines) or its tests: 1.9% of the
-library lines an average edit recompiles (November 2026). `projects/monorepo/buck/rust/layers.bzl` holds it: a crate
-outside beui depends on `beui-documents` only under the name `beui`, and never on both it and the
-facade.
+`beui-documents` is the facade without the components (types, `reactive`, views, windows,
+`native`; none of the engine), and `beui` re-exports it at the same paths. A crate outside beui
+that builds no components may depend on it, only under the name `beui` (`package =
+"beui-documents"` in its Cargo.toml) and never beside the facade
+(`projects/be3/buck/layers.bzl`), so every item has one spelling in every crate:
+`beui::Pos`, `beui::native::Context`. None does now.
 
 Rejected: spelling beui's items by their defining crate (`beui_types::Pos`) everywhere, which
 gives one spelling too but has every editor depend on beui-types, beui-view and the rest and

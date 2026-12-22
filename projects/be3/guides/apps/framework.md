@@ -112,8 +112,7 @@ resizes and closes, in document order on the instance's first view's frame.
 A window is drawn in the frame that opens it: the core gives it a screen
 numbered by the app (`ScreenId::opened`), frames it with
 `ViewHandler::frame_opened` from the same beui frame, and sends it in the
-layout before the commit that opens it; be-host adopts the screen
-(`Instances::adopt_window`) so the window shows in the frame that applies the
+layout before the commit that opens it; the root adopts the screen so the window shows in the frame that applies the
 commit. Any other window is an overlay inside its view.
 
 ## Anchored views

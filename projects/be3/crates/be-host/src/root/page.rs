@@ -219,9 +219,9 @@ impl Surfaces {
     }
 
     /// Starts loading the root whose module is `root` among the page's files, waking the host once
-    /// it has. It holds what it does natively (`start::root_holds`), its instances' directories
-    /// under `granted` in the origin private file system, apart from be-host's own files. It
-    /// starts from what it had this browser keep for it (`kept`).
+    /// it has. It holds what it does natively (`be_host_root::root_holds`), its instances'
+    /// directories under `granted` in the origin private file system, apart from be-host's own
+    /// files. It starts from what it had this browser keep for it (`kept`).
     pub(super) fn load(
         &mut self,
         root: String,
@@ -234,11 +234,11 @@ impl Surfaces {
         let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
-            let root = Root::load(&root, super::start::root_holds(granted))
+            let root = Root::load(&root, be_host_root::root_holds(granted))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
                 .map(|root| {
-                    root.with_fonts(super::start::root_fonts())
+                    root.with_fonts(be_host_root::root_fonts())
                         .with_paste_shortcut(true)
                         .with_stack_start(stack_start(dev_workspace))
                         .with_kept(kept)

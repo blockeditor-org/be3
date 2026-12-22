@@ -295,7 +295,7 @@ again, or for a detached block puts it back where `DELETED_FROM` metadata says
 block is one call, `blocks.act(block, block-command)`: undo and redo, history,
 artifact, unlink, delete, move, reorder, place, restore, version control
 (`version`, for the editor's own block), `share`, `leave`, `close-editor`,
-`set-parent` and `define`. be-host-runtime's `BlockStore::act` matches on the
+`set-parent` and `define`. be-host-blocks' `Serving` matches on the
 command: it checks and does `version`, `set-parent` and `define` itself and
 hands the rest to be-host (`EditorAction::Command`). `move` takes a block out of
 one container's content and into another's through their editors, and sets its

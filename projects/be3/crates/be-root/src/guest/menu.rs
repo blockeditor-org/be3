@@ -49,6 +49,21 @@ fn sync_label(sync: &SyncState) -> &'static str {
     }
 }
 
+/// Whether this device hosts a block kept hosting, or why not: in its menu's row, and as a root
+/// with no UI says it to its host.
+pub(super) fn hosting_stands(stands: &HostingStands) -> String {
+    match stands {
+        HostingStands::Now => "Hosting here now".to_owned(),
+        HostingStands::Starting => "Starting".to_owned(),
+        HostingStands::Elsewhere => "Standing by: another device hosts it".to_owned(),
+        HostingStands::Offline(None) => "Waiting: offline".to_owned(),
+        HostingStands::Offline(Some(why)) => format!("Waiting: offline: {why}"),
+        HostingStands::SignedOut => "The server refuses this account's sign-in".to_owned(),
+        HostingStands::NoAccess => "Waiting: this account has no access to it".to_owned(),
+        HostingStands::Failed(why) => format!("Its host component failed: {why}"),
+    }
+}
+
 fn sync_detail(sync: &SyncState) -> String {
     match sync {
         SyncState::Saved | SyncState::Connecting | SyncState::Syncing => String::new(),
@@ -192,10 +207,7 @@ pub(super) fn HostMenu(
                 @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
                 label={move || kept.with(|kept| format!("Stop hosting {}", kept.name))}
                 glyph=ICON_RADIO_TOWER
-                detail={move || kept.with(|kept| match kept.now {
-                    true => "Hosting here now".to_owned(),
-                    false => "Kept here, standing by".to_owned(),
-                })}
+                detail={move || kept.with(|kept| hosting_stands(&kept.stands))}
                 on_click={move || command(CoreCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
             />
         </ForEach>

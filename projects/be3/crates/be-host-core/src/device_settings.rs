@@ -21,8 +21,8 @@ use crate::held_settings::HeldSettings;
 pub fn session(settings: &DisplaySettings) -> SessionSettings {
     let seconds = |after: Option<Duration>| after.map(|after| after.as_secs());
     SessionSettings {
-        displays: displays(settings).encode(),
-        preferences: be_wasm_ops::encode(&settings.preferences()),
+        displays: displays(settings),
+        preferences: settings.preferences(),
         displays_off_after: seconds(settings.screen_off().after()),
         lock_after: seconds(settings.lock_time()),
     }
@@ -81,12 +81,12 @@ pub fn input(settings: &InputSettings, remap: Option<InputRemap>) -> InputConfig
 
 /// Writes what `change` changed of each display, each setting to the layer it is kept in; the
 /// mode a display fell back to stays on this device.
-pub fn change_displays(
-    held: &mut HeldSettings<DisplaySettings>,
-    change: &DisplayChange,
-) -> Result<(), String> {
-    let from = DisplayConfig::decode(&change.from)?;
-    let to = DisplayConfig::decode(&change.to)?;
+pub fn change_displays(held: &mut HeldSettings<DisplaySettings>, change: &DisplayChange) {
+    let DisplayChange {
+        from,
+        to,
+        fallen_back,
+    } = change;
     let ids: BTreeSet<&String> = from
         .displays
         .iter()
@@ -97,7 +97,7 @@ pub fn change_displays(
         let (was, is) = (from.display(id), to.display(id));
         if was.mode != is.mode {
             let setting = DisplaySettings::mode_setting(id);
-            let layer = match change.fallen_back.contains(id) {
+            let layer = match fallen_back.contains(id) {
                 true => SettingsLayer::ThisDevice,
                 false => setting.layer(&held.this_device()),
             };
@@ -111,15 +111,14 @@ pub fn change_displays(
             });
         }
     }
-    let arranged = arrangement(&to);
-    if arrangement(&from) != arranged {
+    let arranged = arrangement(to);
+    if arrangement(from) != arranged {
         let setting = DisplaySettings::arrangement_setting();
         let arranged = (arranged != Arrangement::default()).then_some(arranged);
         held.write(setting.layer(&held.this_device()), |own| {
             setting.set(own, arranged)
         });
     }
-    Ok(())
 }
 
 fn arrangement(config: &DisplayConfig) -> Arrangement {
@@ -141,18 +140,11 @@ fn arrangement(config: &DisplayConfig) -> Arrangement {
 }
 
 /// Writes the theme the person chose to the layer it is kept in.
-pub fn set_theme(
-    held: &mut HeldSettings<DisplaySettings>,
-    theme: Option<&[u8]>,
-) -> Result<(), String> {
-    let theme: Option<ThemeKind> = theme
-        .map(|theme| be_wasm_ops::decode(theme).ok_or("the theme could not be read"))
-        .transpose()?;
+pub fn set_theme(held: &mut HeldSettings<DisplaySettings>, theme: Option<ThemeKind>) {
     let setting = DisplaySettings::theme_setting();
     held.write(setting.layer(&held.this_device()), |own| {
         setting.set(own, theme)
     });
-    Ok(())
 }
 
 #[cfg(test)]

@@ -275,6 +275,13 @@ impl Root {
         self
     }
 
+    /// Has the root do `task` (`host.task`), which the root and whoever encoded it understand:
+    /// nothing unless set. How it stands is `take_task_said`'s.
+    pub fn with_task(mut self, task: Password) -> Self {
+        self.core.task = Some(task);
+        self
+    }
+
     /// The apps the root starts ahead of their first use (`host.warm-apps`): none unless set.
     pub fn with_warm_apps(mut self, apps: Vec<String>) -> Self {
         self.core.warm_apps = apps;
@@ -424,16 +431,18 @@ impl Root {
     }
 
     /// Sets the platform's displays up as the root last asked, if it asked since the last call
-    /// (`host.configure-displays`): `apply` takes be-lib-ui-types' `DisplayConfig`, encoded, and
-    /// answers whether the platform sets up displays.
-    pub fn configure_displays(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+    /// (`host.configure-displays`): `apply` answers
+    /// whether the platform sets up displays.
+    pub fn configure_displays(
+        &mut self,
+        apply: impl FnOnce(be_lib_ui_types::DisplayConfig) -> bool,
+    ) {
         self.core.configure_displays(apply);
     }
 
     /// Reads the platform's input devices as the root last asked, if it asked since the last
-    /// call (`host.configure-input`): `apply` takes be-lib-ui-types' `InputConfig`, encoded, and
-    /// answers whether the platform takes any of it.
-    pub fn configure_input(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+    /// call (`host.configure-input`): `apply` answers whether the platform takes any of it.
+    pub fn configure_input(&mut self, apply: impl FnOnce(be_lib_ui_types::InputConfig) -> bool) {
         self.core.configure_input(apply);
     }
 
@@ -445,12 +454,12 @@ impl Root {
         }
     }
 
-    /// Tells the root nobody has used the session, or been shown what keeps it awake, for `idle`
-    /// at `now` on the host's clock, which answers its `host.idle` calls that are due. Answers
+    /// Tells the root at `now` that the session was last used, or showed what keeps it awake, at
+    /// `used`, both on the frame clock, which answers its `host.idle` calls that are due. Answers
     /// how long until the next is, when the host tells it again. A host that cannot tell never
     /// calls it.
-    pub fn show_idle(&mut self, now: Duration, idle: Duration) -> Option<Duration> {
-        let (answered, next) = self.core.show_idle(now, idle);
+    pub fn show_idle(&mut self, now: Instant, used: Instant) -> Option<Duration> {
+        let (answered, next) = self.core.show_idle(now, used);
         if answered {
             self.bell.ring();
         }
@@ -521,6 +530,22 @@ impl Root {
             self.bell.ring();
         }
         id
+    }
+
+    /// What the root said of the task its host has it do (`with_task`) since the last
+    /// call (`host.task-said`), oldest first.
+    pub fn take_task_said(&mut self) -> Vec<be_wasm_root_api::TaskSaid> {
+        std::mem::take(&mut self.core.task_said)
+    }
+
+    /// Has the root end the task its host has it do (`host.task-ends`), which it says once it did
+    /// (`TaskSaid::Ended`).
+    pub fn end_task(&mut self) {
+        self.core.task_ends = true;
+        if let Some(watcher) = self.core.task_ends_watcher.take() {
+            watcher.send(&mut self.core.connection, &());
+            self.bell.ring();
+        }
     }
 
     /// How the root answered the host's push asks since the last call (`host.answer-push`), by

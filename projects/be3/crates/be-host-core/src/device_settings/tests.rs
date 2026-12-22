@@ -10,7 +10,9 @@ use super::*;
 use crate::held_settings::LayerBlocks;
 
 mod a_change_to_the_displays_is_written_to_the_layers_it_is_kept_in;
+mod a_fallback_waits_for_a_layer_of_the_devices_own;
 mod each_display_is_configured_at_the_scale_chosen_for_it;
+mod no_settings_are_the_sessions_defaults;
 mod the_arrangement_main_display_and_uses_reach_the_platform;
 
 const LAPTOP: &str = "BOE|NE135A1M-NY1|0";

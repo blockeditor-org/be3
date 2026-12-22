@@ -15,7 +15,7 @@ each instance is a web worker: a smaller set of host tests on be-host keeps test
 ## Settled, from the executor
 
 be-wasm-guest-host's `thread::spawn` runs each guest on a thread of its own, fed by an `Order`
-channel and reporting `Event`s; be-wasm-sandbox-host, be-host-runtime's backends and
+channel and reporting `Event`s; be-wasm-sandbox-host and
 be-wasm-root-host spawn every instance through it and relay the frames instances send each other.
 Together they are the executor, which knows what is left to do:
 

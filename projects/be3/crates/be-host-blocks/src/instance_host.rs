@@ -365,8 +365,8 @@ struct HeadlessEditor {
     kind: Kind,
     /// The root's instance it was opened in.
     opened_in: Option<u64>,
-    /// Whether the root said its app failed (`failed`).
-    failed: bool,
+    /// Why its app failed, once the root said it did (`failed`).
+    failed: Option<String>,
 }
 
 /// What a headless editor does.
@@ -397,7 +397,7 @@ impl Headless {
             app,
             kind: Kind::Exporter(exporter),
             opened_in: None,
-            failed: false,
+            failed: None,
         });
     }
 
@@ -430,7 +430,7 @@ impl Headless {
     pub fn state(&self, key: u64) -> Option<(Option<u64>, bool)> {
         self.0
             .get(&key)
-            .map(|headless| (headless.opened_in, headless.failed))
+            .map(|headless| (headless.opened_in, headless.failed.is_some()))
     }
 
     /// The headless editors wanted, as `be3:stack` lists them.
@@ -507,11 +507,11 @@ impl Headless {
         })
     }
 
-    /// Takes in that the root's app for the headless editor `key` failed: one not opened yet
+    /// Takes in that the root's app for the headless editor `key` failed for `why`: one not opened yet
     /// fails to open (`Opening::Failed`), and one that ran ends as its instance is let go of.
-    pub fn failed(&mut self, key: u64) {
+    pub fn failed(&mut self, key: u64, why: String) {
         if let Some(headless) = self.0.get_mut(&key) {
-            headless.failed = true;
+            headless.failed = Some(why);
         }
     }
 
@@ -589,13 +589,21 @@ impl HostRunner for Runner<'_> {
                 app: Arc::clone(app),
                 kind: Kind::Host { host, block },
                 opened_in: None,
-                failed: false,
+                failed: None,
             });
-        match (headless.failed, headless.opened_in) {
+        match (headless.failed.is_some(), headless.opened_in) {
             (true, _) => Opening::Failed,
             (false, Some(_)) => Opening::Ready,
             (false, None) => Opening::Starting,
         }
+    }
+
+    fn failure(&self, instance: EditorInstanceId) -> String {
+        self.headless
+            .0
+            .get(&instance.0)
+            .and_then(|headless| headless.failed.clone())
+            .unwrap_or_else(|| "its app closed it".to_owned())
     }
 
     fn close(&mut self, _: &Arc<AppManifest>, instance: EditorInstanceId) {

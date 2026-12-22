@@ -2,6 +2,11 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct DisplayChange
+  1 from
+  2 to
+  3 fallen_back
+
 struct InStep
   1 generation
   2 busy
@@ -54,11 +59,6 @@ enum PushService
 enum ReceivedPush
   1 Opened
   2 Sealed
-
-struct RemapRun
-  1 app
-  2 module
-  3 config
 
 struct ShownNotices
   1 generation

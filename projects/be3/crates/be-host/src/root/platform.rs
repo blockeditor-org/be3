@@ -9,6 +9,8 @@
 //! at Super+L and once idle), which takes every key.
 
 use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
 use super::nanos;
 use be_host_base::notices;
@@ -37,7 +39,7 @@ pub(super) struct Shown {
 }
 
 impl Shown {
-    /// After the root's frame at `time` (its frame clock's), which drew its lock screen if
+    /// After the root's frame at `time` on its clock, which drew its lock screen if
     /// `locked` (`frame-done.locked`): does what it asked of the lock and the displays, then
     /// shows it both as they stand, which its next frame hears.
     pub(super) fn serve(
@@ -56,18 +58,12 @@ impl Shown {
         // The web runs no desktop.
         #[cfg(not(target_arch = "wasm32"))]
         serve_windows(core, root);
-        // Neither does the page set up displays or input devices, or tell when nobody uses it.
+        // Neither does the page set up displays or input devices.
         #[cfg(not(target_arch = "wasm32"))]
         {
             let state = &core.host_state;
             root.configure_input(|config| crate::input::configure(state, config));
             root.configure_displays(|config| crate::display::configure(state, config));
-            if let Some(idle) = Host::idle_for() {
-                self.need(root.show_idle(host_now, idle));
-            }
-            if root.take_displays_off() {
-                Host::turn_displays_off();
-            }
         }
         let revert = serve_displays(core, root, on_roots);
         self.need(revert.map(|at| at.saturating_sub(host_now)));
@@ -77,6 +73,18 @@ impl Shown {
     /// drew last, which hold no lock screen yet.
     pub(super) fn holds_input(&self, core: &Platform) -> bool {
         locked(core) && !self.lock_drawn
+    }
+
+    /// Tells the root how long nobody has used the session at `now`, and turns the displays off
+    /// where it asked. After `serve`. The web cannot tell.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn serve_idle(&mut self, root: &mut Root, now: Instant) {
+        if let Some(used) = Host::idle_since() {
+            self.need(root.show_idle(now, used));
+        }
+        if root.take_displays_off() {
+            Host::turn_displays_off();
+        }
     }
 
     /// When the host next needs a frame for the lock or the displays, as the last frame said.

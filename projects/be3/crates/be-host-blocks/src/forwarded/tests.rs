@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use be_block_content::BlockContent as _;
-use be_sdk_api::blocks::guest::{BlockWatch, Replica};
+use be_sdk_api::BlockLocation;
+use be_sdk_api::blocks::guest::{self as blocks, BlockWatch, Replica};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
+use be_sdk_api::host_services::guest as services;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
@@ -40,6 +42,63 @@ fn saved_counter() -> (Uuid, [u8; 32]) {
     (block, *head.hash().as_bytes())
 }
 
+/// Waits until the stack knows the type `content_type`, which a block it makes needs.
+fn knows(content_type: Uuid) {
+    be_host_stack::wait_until("connected, knowing the type", |shared| {
+        (shared.connected && be_host_stack::is_known(content_type)).then_some(())
+    });
+}
+
+/// Whether each preview the stack opened of `block` was let go of: it records a preview's first
+/// release alone.
+fn previews_of(block: Uuid) -> Vec<bool> {
+    be_host_stack::read_seen(|shared| {
+        shared
+            .revision_previews
+            .iter()
+            .filter(|(id, preview)| preview.source == block && preview.root == **id)
+            .map(|(id, _)| shared.released_previews.contains(id))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Makes a checkout holding a text of the local id `local`, and a text elsewhere: the checkout,
+/// the real block of `local`, and the one elsewhere.
+fn checked_out(local: Uuid) -> (Uuid, Uuid, Uuid) {
+    use be_block_content::BlockMetadata;
+    use be_block_graph::BlockParent;
+    use be_block_repository::{CheckoutContent, masked, scope_mask};
+    use be_type_text::TextContent;
+    let (checkout, elsewhere) = (Uuid::new_v4(), Uuid::new_v4());
+    let copy = masked(local, scope_mask(checkout));
+    let mut metadata = BlockMetadata::default();
+    metadata.insert(&be_block_content::LOCAL_ID, &local);
+    for (block, content_type, parent, metadata) in [
+        (
+            checkout,
+            CheckoutContent::CONTENT_TYPE,
+            BlockParent::Root,
+            BlockMetadata::default(),
+        ),
+        (
+            copy,
+            TextContent::CONTENT_TYPE,
+            BlockParent::Block(checkout),
+            metadata,
+        ),
+        (
+            elsewhere,
+            TextContent::CONTENT_TYPE,
+            BlockParent::Root,
+            BlockMetadata::default(),
+        ),
+    ] {
+        be_host_stack::create(block, content_type, parent, metadata, None, false);
+    }
+    (checkout, copy, elsewhere)
+}
+
 /// The accounts of `members`, in order.
 fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
     let mut accounts: Vec<Uuid> = members
@@ -50,21 +109,37 @@ fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
     accounts
 }
 
+mod a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise;
 mod a_block_is_named_after_its_content_until_someone_names_it;
+mod a_database_view_given_content_references_its_database;
+mod a_failure_an_editor_reports_is_shown_as_a_notice;
+mod a_host_component_opens_as_its_blocks_host;
+mod a_host_component_reaches_only_its_own_block_and_asks_no_one;
 mod a_listing_the_host_could_not_load_reaches_the_app_as_failed;
+mod a_paste_names_where_a_cut_reference_was_cut_from_once;
 mod a_publish_after_a_revoke_lands_on_an_open_block;
 mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
+mod a_revision_preview_cannot_change_any_block;
+mod a_revision_preview_is_let_go_as_its_editor_drops_it_or_closes;
 mod a_tentative_gesture_is_written_when_it_commits;
 mod after_the_first_snapshot_an_editor_is_sent_operations;
+mod an_app_grants_or_reveals_access_only_if_its_manifest_allows;
+mod an_app_makes_a_blocks_agent_only_if_its_manifest_allows_and_only_for_its_own_block;
+mod an_app_opening_a_block_whose_create_the_server_refused_is_denied;
+mod an_app_opens_a_block_it_made_only_once_the_server_took_it;
 mod an_app_run_again_is_sent_its_content_and_blocks_again;
+mod an_app_seeds_only_blocks_it_holds;
 mod an_earlier_replica_of_a_block_resumes_from_a_snapshot;
+mod an_earlier_replica_of_a_type_the_host_does_not_link_hears_nothing_of_the_later_ones;
 mod an_editor_can_read_and_edit_a_block_it_watches;
 mod an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish;
 mod an_editor_hears_the_author_go_when_they_are_removed_from_the_organization;
+mod an_editor_inside_a_checkout_speaks_in_its_local_ids;
 mod an_editor_watching_a_blocks_head_is_sent_its_stored_bytes;
 mod an_editor_watching_a_blocks_history_is_told_when_it_changes;
 mod an_editor_watching_its_blocks_members_is_told_their_names;
 mod an_editor_whose_access_crosses_join_opens_again_as_the_other_kind;
+mod clearing_a_name_names_the_block_after_its_content_at_once;
 mod closing_an_editor_drops_the_tentative_gesture_it_left_open;
 mod closing_an_editor_keeps_the_undo_group_it_left_open;
 mod editors_that_go_with_their_app_let_go_of_their_blocks;
@@ -79,6 +154,8 @@ thread_local! {
 struct Editor {
     /// The editor, as the host numbers it.
     instance: EditorInstanceId,
+    /// What its editors asked the platform for.
+    services: crate::instance_services::Services,
     forwarded: Forwarded<InstanceHost>,
     app: Executor,
     /// The op the editor was last opened as, which what it asks is made under.
@@ -98,13 +175,24 @@ impl Editor {
     /// Opens an editor of `block` as `open` does, in the app `app`: a new run of an app that
     /// restarted, once the one before was let go of, is opened so too.
     fn open_in(app: &AppManifest, block: Uuid, block_type: Uuid) -> Self {
+        let block = EditorBlock {
+            id: block,
+            block_type,
+            view_block: None,
+        };
+        Self::open_as(app, InstanceRole::Editor(Uuid::nil(), block))
+    }
+
+    /// Opens an editor in `role` in the app `app`.
+    fn open_as(app: &AppManifest, role: InstanceRole) -> Self {
+        let services = crate::instance_services::Services::default();
         let mut forwarded = Forwarded::with_host(
             app,
             InstanceHost::new(
                 0,
                 Raised::default(),
                 Hosting::default(),
-                Default::default(),
+                services.clone(),
                 Default::default(),
             ),
         );
@@ -134,19 +222,13 @@ impl Editor {
         }));
         let frames = forwarded.open(
             instance,
-            InstanceRole::Editor(
-                Uuid::nil(),
-                EditorBlock {
-                    id: block,
-                    block_type,
-                    view_block: None,
-                },
-            ),
+            role,
             Uuid::nil(),
             &Arc::new(AppCatalog::default()),
         );
         let mut editor = Self {
             instance,
+            services,
             forwarded,
             app,
             opened,
@@ -272,6 +354,79 @@ impl Editor {
         });
         self.exchange(Vec::new());
         told
+    }
+
+    /// The editor makes `call` of its host: what it is answered, once it is.
+    fn ask<F: Future + 'static>(
+        &mut self,
+        call: impl FnOnce() -> F,
+    ) -> Rc<RefCell<Option<F::Output>>> {
+        let answer = Rc::new(RefCell::new(None));
+        let into = Rc::clone(&answer);
+        let editor = self.editor();
+        self.app.enter(|| {
+            let asked = with_parent(editor, call);
+            spawn(async move {
+                let told = asked.await;
+                into.replace(Some(told));
+            });
+        });
+        self.exchange(Vec::new());
+        answer
+    }
+
+    /// Whether the host refuses the editor `call` at once.
+    fn denied<T: 'static, F: Future<Output = Result<T, OpError>> + 'static>(
+        &mut self,
+        call: impl FnOnce() -> F,
+    ) -> bool {
+        matches!(self.ask(call).take(), Some(Err(OpError::Denied)))
+    }
+
+    /// The editor makes a counter, `block`, under `parent`, defining `defined` of it.
+    fn create(
+        &mut self,
+        block: Uuid,
+        parent: BlockLocation,
+        defined: be_sdk_api::MetadataEntries,
+    ) -> Option<Result<(), OpError>> {
+        let made = self.ask(|| {
+            blocks::create_block(
+                block.into_bytes(),
+                be_type_example_counter::CounterContent::CONTENT_TYPE.into_bytes(),
+                parent,
+                defined,
+                None,
+                false,
+            )
+        });
+        made.take()
+    }
+
+    /// The editor opens a preview of `block` as it was at `commit`.
+    fn preview(&mut self, block: Uuid, commit: [u8; 32]) -> services::RevisionPreview {
+        let editor = self.editor();
+        let preview = self.app.enter(|| {
+            with_parent(editor, || {
+                services::RevisionPreview::new(block.into_bytes(), commit)
+            })
+        });
+        self.exchange(Vec::new());
+        preview
+    }
+
+    /// The block `preview` shows, once it opened.
+    fn previewed(&mut self, preview: &services::RevisionPreview) -> Uuid {
+        let opened = self.ask(|| preview.opened());
+        self.until("the preview opened", |_| opened.borrow().is_some());
+        let opened = opened.take().expect("just checked");
+        Uuid::from_bytes(opened.expect("the host answers").expect("it opens"))
+    }
+
+    /// The editor lets go of `held`, a resource of its host's.
+    fn let_go<T>(&mut self, held: T) {
+        self.app.enter(|| drop(held));
+        self.exchange(Vec::new());
     }
 
     /// Steps until `done` holds, waiting between tries for the stack to post the host

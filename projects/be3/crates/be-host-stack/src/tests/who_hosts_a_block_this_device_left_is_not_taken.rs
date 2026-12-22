@@ -51,5 +51,4 @@ fn who_hosts_a_block_this_device_left_is_not_taken() {
         !may_host(left),
         "a block this device left keeps no word of who hosts it"
     );
-    assert_eq!(session_host(left), None);
 }

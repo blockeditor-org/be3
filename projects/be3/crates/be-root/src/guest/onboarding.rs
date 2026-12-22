@@ -317,17 +317,19 @@ pub(super) fn UnlockCard(
     }
 }
 
-/// What the block stack's failure leaves the person to do: start it again, delete this
-/// device's copy of the blocks (asked first, saying what is lost), or quit.
+/// What the host's failure leaves the person to do: start it again, quit, or delete everything
+/// kept on this device and quit (asked first, saying what is lost), which a host in a browser
+/// leaves to the browser.
 #[component]
 pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId {
     let failure = create_memo(move || core.with(|view| view.host.failure.clone()));
     let message = create_memo(move || {
         failure.with(|it| it.as_ref().map(|it| it.message.clone()).unwrap_or_default())
     });
+    let deletes = create_memo(move || core.with(|view| !view.host.kept_in_browser));
     let asking = create_signal(false);
     let confirmation = create_memo(move || {
-        let accounts = "This removes every saved account and its key on this device. You will need to sign in again, and unlock each account with its recovery phrase or another device.";
+        let accounts = "This removes everything kept on this device: every account and its key, this device's settings and its copies of blocks, and then quits. The blocks of a local account are kept nowhere else and are lost for good. To open any other account again, sign in and unlock it with its recovery phrase or another device.";
         match losing.get() {
             0 => accounts.to_owned(),
             1 => format!(
@@ -361,25 +363,32 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
                     on_click={|| ask_host(HostCommand::Restart)}
                 />
                 <Button label="Copy" variant=ButtonVariant::Secondary on_click={copy} />
-                <Button
-                    label="Delete client database..."
-                    variant=ButtonVariant::Secondary
-                    on_click={move || asking.set(true)}
-                />
+                <Show value={deletes}>
+                    <Button
+                        label="Delete device data..."
+                        variant=ButtonVariant::Secondary
+                        on_click={move || asking.set(true)}
+                    />
+                </Show>
                 <Button
                     label="Exit"
                     variant=ButtonVariant::Ghost
                     on_click={|| ask_host(HostCommand::Exit)}
                 />
             </List>
+            <Show value={create_memo(move || !deletes.get())}>
+                <Text style=TextStyle::CAPTION>
+                    "To delete what be3 keeps on this device, clear this site's data in the browser."
+                </Text>
+            </Show>
             <Dialog
                 open={asking}
                 kind=DialogKind::Alert
-                title="Delete client database?"
+                title="Delete this device's data?"
                 actions={vec![
-                    DialogAction::destructive("Delete", move || {
+                    DialogAction::destructive("Delete and quit", move || {
                         asking.set(false);
-                        ask_host(HostCommand::DeleteHostState);
+                        ask_host(HostCommand::DeleteDeviceData);
                     }),
                     DialogAction::cancel("Cancel"),
                 ]}

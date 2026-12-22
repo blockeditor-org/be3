@@ -348,7 +348,6 @@ struct Host {
     pixels_per_point: f32,
     screen_scale: f32,
     opens_windows: bool,
-    preferences: be_sdk_api::Preferences,
     changed: bool,
     output: Output,
 }
@@ -367,7 +366,6 @@ impl Default for Host {
             pixels_per_point: 1.0,
             screen_scale: 1.0,
             opens_windows: false,
-            preferences: be_sdk_api::Preferences::default(),
             changed: false,
             output: Output::default(),
         }
@@ -389,7 +387,6 @@ pub struct Frame {
     /// The app a driven program holds back everything from (`drive hold`), as though it were
     /// slow to answer.
     pub held: Option<String>,
-    pub preferences: be_sdk_api::Preferences,
     pub pixels_per_point: f32,
     pub screen_scale: f32,
     pub opens_windows: bool,
@@ -404,7 +401,6 @@ impl Default for Frame {
             clock_stopped: false,
             presents_late: false,
             held: None,
-            preferences: be_sdk_api::Preferences::default(),
             pixels_per_point: 1.0,
             screen_scale: 1.0,
             opens_windows: false,
@@ -414,7 +410,6 @@ impl Default for Frame {
 
 pub fn start(frame: Frame) {
     with(|host| {
-        host.preferences = frame.preferences;
         host.pass += 1;
         host.seen = frame.seen;
         host.clock_stopped = frame.clock_stopped;
@@ -492,14 +487,6 @@ pub fn wall_clock() -> Duration {
     with(|host| host.wall)
 }
 
-pub fn micros_at(at: Instant) -> u64 {
-    with(|host| match host.started {
-        Some(started) => at.saturating_duration_since(started),
-        None => host.now,
-    })
-    .as_micros() as u64
-}
-
 pub fn milliseconds() -> u64 {
     now().as_millis() as u64
 }
@@ -510,10 +497,6 @@ pub fn pixels_per_point() -> f32 {
 
 pub fn opens_windows() -> bool {
     with(|host| host.opens_windows)
-}
-
-pub fn preferences() -> be_sdk_api::Preferences {
-    with(|host| host.preferences)
 }
 
 pub type PickSlot = Option<Box<dyn FnOnce(FilePick)>>;

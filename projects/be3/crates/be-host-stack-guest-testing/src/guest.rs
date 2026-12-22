@@ -83,6 +83,8 @@ impl be_host_stack::instance::Core for FakeCore {
         None
     }
 
+    fn make_display_layer(&mut self) {}
+
     fn stop(&mut self) {}
 
     fn unseal_push(&mut self, _: &[u8], _: i64) -> Option<be_host_stack::device_push::PushMessage> {

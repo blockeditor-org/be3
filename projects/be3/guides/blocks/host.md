@@ -127,8 +127,8 @@ take applies). So within a frame an editor can hold a frame whose effects (a new
 moved head) its host's reads don't show until the next frame's take: frames and reads agree
 only from the next frame. Answers that land after the stack stopped are lost with it. A test that runs
 no frames has a thread take each update as it lands under `testing` (`start`), until a frame takes them;
-that thread tells the watchers only after it applied the update, so a test that runs passes
-takes the updates as each starts (be-host-runtime's `next_screens` does under `cfg(test)`). In a
+that thread tells the watchers only after it applied the update, so a test that steps an editor
+takes the updates as each step starts (`take_updates_in_frame`). In a
 guest (the root's stack instance) a task takes each update as it is handed over, since no frame
 does. What must block on the worker natively (a flush as a host closes) takes updates as it
 waits (`wait_for_answer`). `wait_until`, and a
@@ -174,8 +174,7 @@ clock (`Clock::driven`, which be-host-testing's harness uses) also has its
 waits move the clock on to the stack's next reconnect, and all the stack's
 time with it, so a failed connect never strands on a clock nobody moves. A
 test that moves its clock itself uses `Clock::manual`, which no wait moves.
-A test whose stack frames take (`take_updates_in_frame`, as be-host-runtime's
-`next_screens` does) and that waits on a reply's callback (a served command's
+A test whose stack frames take (`take_updates_in_frame`) and that waits on a reply's callback (a served command's
 answer, which `wait_until` does not see as progress) steps with
 `take_updates_or_wait(what, done)`: it takes the updates and, unless `done`
 holds, waits for the worker's next hand-over and takes that.
@@ -184,7 +183,7 @@ test pins with `pin_now` to step history a minute at a time (be-host pins it to
 its wall clock while that is pinned, so `drive pause` moves it).
 
 The host refuses an `Operate`, a replacing `write-content` and graph commands
-for a block the account may only read (`Instances::editable` asks
+for a block the account may only read (be-host-blocks' `editable` asks
 `be_host_stack::access`); it does not rely on the app's `editable()`.
 `be_host_stack::access` is the one answer to whether a block's content may be
 edited now: the mirror's access, but at most `View` while the block is marked
@@ -410,7 +409,7 @@ the connection a stopping stack closed.
   marks as it attaches its peer, so a restart keeps it before any replica
   opens; the page reads it as `Seen::marked`, which caps
   `be_host_stack::access` at `View` and so caps graph commands
-  (`Instances::editable`) as well as editors, so app editors are told they are
+  (be-host-blocks' `editable`) as well as editors, so app editors are told they are
   read-only and then editable again (a test of the stack waits for `access`
   rather than for a snapshot, which a reopened replica does not send again); keeping
   its edits fails (`ClientError::Discarded`), so a submission waits rather

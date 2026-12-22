@@ -15,7 +15,7 @@ fn a_wake_from_the_host_counts_as_activity() {
     harness.frame(Vec::new());
     assert_eq!(harness.client.received.idle, vec![true]);
 
-    harness.compositor().woke();
+    harness.compositor().used();
     harness.frame(Vec::new());
     let woken = harness.context().now();
     assert_eq!(

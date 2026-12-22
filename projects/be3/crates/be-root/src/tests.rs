@@ -12,6 +12,7 @@ use be_wasm_sandbox_host::{Holds, Modules};
 
 use crate::MENU_BUTTON;
 
+mod a_change_to_the_displays_no_stack_takes_is_said_in_a_toast;
 mod a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard;
 mod a_root_asks_its_host_to_lock_on_super_l;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
@@ -20,13 +21,13 @@ mod a_root_draws_its_own_surface_on_the_hosts_device;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_locks_from_its_palette_while_its_host_can;
 mod a_root_opens_a_window_on_each_further_display_and_locks_them_all;
+mod a_root_reaching_no_settings_goes_by_the_defaults;
 mod a_root_reads_the_apps_again_when_asked_to;
 mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
 mod a_root_takes_each_change_of_the_apps_lifecycle_and_waits_for_the_next;
 mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
-mod a_write_to_the_settings_no_stack_takes_is_said_in_a_toast;
 mod typing_through_the_input_method_reaches_the_palettes_field_and_the_clipboard_is_the_hosts;
 
 /// The name the tests' host ships be-root under.
