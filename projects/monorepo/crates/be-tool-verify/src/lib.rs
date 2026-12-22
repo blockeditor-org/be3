@@ -270,10 +270,8 @@ impl Run {
             .split('\0')
             .filter(|path| !path.is_empty() && is_executable(Path::new(path)))
             .filter(|path| {
-                let script = path
-                    .strip_prefix("scripts/")
-                    .is_some_and(|name| !name.contains('/'));
-                !script
+                // The repository's scripts and each project's are run by name.
+                !Path::new(path).parent().is_some_and(|at| at.ends_with("scripts"))
             })
             .collect();
         if executable.is_empty() {
