@@ -32,7 +32,7 @@ remote execution settings only when the daemon starts.
 `.buckconfig.local` is read after it and is only ever a person's, handwritten: `./scripts/buck`
 never writes it. When it exists, buck2 builds where it says, on the server it names or on this
 machine: `./scripts/buck` asks for no server or key and removes `target/build-server.buckconfig`,
-so its addresses and header are not mixed into the person's. Every server runs actions in the one
+so its addresses and header are not mixed into the person's; it refuses one that names neither. Every server runs actions in the one
 image `worker_properties` (projects/monorepo/buck/tools/defs.bzl) names; nothing in the rules depends on which
 server it is.
 
@@ -132,9 +132,10 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
   scheduler gives every action that platform (`platformKeyExtractor.static`).
 - **Builds share the worker, and CI's take what is left.** The scheduler keeps a queue per buck2 command (its
   `tool_invocation_id`, which re-storage passes on with buck2's RequestMetadata), and a free slot goes to the command
-  with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. CI's
-  builds send 1000 and everything else 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so an agent's
-  `./scripts/test` started during a verify, or during a merge queue's build, gets slots as soon as some free. The
+  with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. So an
+  agent that runs several commands at once takes several shares. CI's builds send 1000, `./scripts/verify` -300 (eight
+  shares) and everything else 0 (`REMOTE_PRIORITY`, projects/monorepo/buck/platforms/profile.bzl), so a
+  `./scripts/test` started during a verify, or during a merge queue's build, still gets slots as soon as some free. The
   priority is in the request, not the action, so it changes no cache key. When two commands ask for one action, it
   runs once for both.
 - **Only the merge queue's last entry is built.** Every merge queue run shares one concurrency group in

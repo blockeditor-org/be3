@@ -21,7 +21,8 @@ pub const RELAY_LOG: &str = "target/re-relay.log";
 
 pub fn configure(buck2: &Path) -> Result<()> {
     let path = repository().join(GENERATED);
-    if std::fs::exists(repository().join(".buckconfig.local")).unwrap_or(false) {
+    if let Ok(theirs) = std::fs::read_to_string(repository().join(".buckconfig.local")) {
+        says_where_to_build(&theirs)?;
         // A person's: buck2 builds where it says, on the build server it names
         // or here, and the generated addresses and header would only be mixed
         // into theirs.
@@ -92,6 +93,22 @@ pub fn configure(buck2: &Path) -> Result<()> {
         .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     kill_daemon(buck2);
     Ok(())
+}
+
+/// Refuses a .buckconfig.local that says nothing of where buck2 builds: it stands in for the
+/// generated file, so every action would fail for want of an address.
+pub(crate) fn says_where_to_build(theirs: &str) -> Result<()> {
+    let says = theirs.lines().any(|line| {
+        let name = line.split('=').next().unwrap_or_default().trim();
+        ["engine_address", "execution_platforms"].contains(&name)
+    });
+    says.then_some(()).ok_or_else(|| {
+        format!(
+            ".buckconfig.local replaces {GENERATED}, which says where buck2 builds, so it has to name a build server \
+             ([buck2_re_client] engine_address) or this machine ([build] execution_platforms): \
+             projects/monorepo/guides/running/local_buck2.md. Delete it to build where ./scripts/buck says."
+        )
+    })
 }
 
 fn proxy() -> bool {
