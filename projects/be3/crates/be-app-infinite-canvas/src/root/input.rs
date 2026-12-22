@@ -180,6 +180,12 @@ impl CanvasState {
 
     fn tool_for(&self, press: PointerPress) -> Tool {
         match self.tool.get_untracked() {
+            _ if press.pen.is_some() && self.pen_draws.get_untracked() => {
+                match self.profile.get_untracked() {
+                    CanvasProfile::Raster => Tool::Pixel(PixelTool::Pencil),
+                    _ => Tool::Pen,
+                }
+            }
             Tool::Pen if press.touch && self.has_pen() => Tool::Select,
             tool => tool,
         }

@@ -22,6 +22,8 @@ use uuid::Uuid;
 use crate::geometry::{ResizeHandle, entity_bounds, resize_entities_axis};
 use crate::root::CanvasRoot;
 use crate::root::state::{attach_component, remove_component, set_component_value};
+use be_sdk_beui::be_block::DisplaySettingsContent;
+use be_sdk_beui::beui::TouchPhase;
 use be_sdk_beui::beui::{PenPhase, PointerButton};
 use be_type_infinite_canvas::CanvasContent;
 
@@ -30,6 +32,7 @@ mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
 mod a_card_on_the_canvas_points_its_dialogs_at_itself;
 mod a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped;
 mod a_childs_first_size_after_another_write_is_a_step_of_its_own;
+mod a_chosen_tool_is_kept_as_the_settings_and_the_profile_change;
 mod a_direct_editor_entity_draws_the_frame_it_reserves;
 mod a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools;
 mod a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place;
@@ -66,6 +69,7 @@ mod a_peer_sees_a_shape_while_it_is_dragged;
 mod a_peer_sees_a_stroke_while_it_is_drawn;
 mod a_peer_sees_where_another_is_writing;
 mod a_peer_types_into_the_text_being_edited;
+mod a_pen_draws_where_the_settings_have_it_until_a_tool_is_chosen;
 mod a_pen_lift_catalogues_only_the_new_stroke;
 mod a_pen_move_paints_and_visits_no_entity_again;
 mod a_phone_canvas_keeps_its_tools_in_a_dock_and_zoom_pill;
@@ -137,7 +141,6 @@ mod fit_all_without_frames_zooms_to_everything;
 mod fit_all_zooms_to_the_first_frame;
 mod frames_hide_the_grid_outside_them_and_keep_a_hairline_outline;
 mod freehand_is_drawn_as_an_outline_that_follows_pressure;
-mod on_e_paper_a_pen_draws_from_the_start_and_a_finger_selects;
 mod once_a_pen_has_drawn_a_finger_in_the_pen_tool_selects;
 mod one_undo_takes_back_a_whole_gesture;
 mod panning_and_zooming_paints_no_entity_again;
@@ -678,4 +681,41 @@ fn copied_export(editor: &mut BeuiTest<CanvasRoot>, name: &str, format: &str) ->
         );
     };
     item.data.clone()
+}
+
+const MOVE: Vec2 = Vec2::new(90.0, 40.0);
+/// A canvas in `profile` on a device whose settings have a pen draw.
+fn drawn_with_a_pen(profile: CanvasProfile) -> BeuiTest<CanvasRoot> {
+    let mut canvas = Canvas::default();
+    canvas.profile = profile;
+    let mut editor = open(&canvas, false, &[]);
+    let display = display_settings_here(&mut editor);
+    keep_pen_draws(&mut editor, display, true);
+    editor
+}
+fn keep_pen_draws(editor: &mut BeuiTest<CanvasRoot>, display: Uuid, draws: bool) {
+    let mut settings = DisplaySettingsContent::default();
+    let setting = DisplaySettings::canvas_pen_setting();
+    settings.apply(&setting.set(&settings.root(), Some(draws)));
+    editor.store().hold(Some(display), settings);
+    editor.run();
+}
+fn stroke(editor: &mut BeuiTest<CanvasRoot>) {
+    let from = editor.rect_of("infinite-canvas.canvas").center();
+    editor.pen(PenPhase::Down(PointerButton::Primary), from, 0.5);
+    editor.pen(PenPhase::Move, from + MOVE, 0.7);
+    editor.pen(PenPhase::Up(PointerButton::Primary), from + MOVE, 0.0);
+    editor.run();
+}
+/// Drags over the bare canvas with a finger, then with the mouse.
+fn finger_and_mouse(editor: &mut BeuiTest<CanvasRoot>) {
+    let from = editor.rect_of("infinite-canvas.canvas").center() - Vec2::new(0.0, 120.0);
+    editor.fingers(TouchPhase::Start, &[(1, from)]);
+    editor.fingers(TouchPhase::Move, &[(1, from + MOVE)]);
+    editor.fingers(TouchPhase::End, &[(1, from + MOVE)]);
+    editor.drag(from, from + MOVE);
+    editor.run();
+}
+fn selects(editor: &BeuiTest<CanvasRoot>) -> bool {
+    pressed(editor, "infinite-canvas.dock.tool.Select")
 }
