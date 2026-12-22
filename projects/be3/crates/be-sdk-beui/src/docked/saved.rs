@@ -12,7 +12,7 @@ use beui::dock::{
 };
 use beui::reactive::*;
 
-use super::{ProtocolLink, layout_to_spec, own_path, spec_to_layout};
+use super::{Own, ProtocolLink, layout_to_spec, spec_to_layout};
 use crate::{Editor, LayeredSettings};
 
 #[derive(Schema)]
@@ -223,7 +223,7 @@ impl Kept for Standalone {
 
     fn layout(&self) -> Option<api::DockLayout> {
         let spec = self.kept.layout.with_untracked(DockState::spec);
-        Some(spec_to_layout(&spec, &own_path))
+        Some(spec_to_layout(&spec, &Own))
     }
 
     fn keys(&self) -> Vec<(u64, String)> {

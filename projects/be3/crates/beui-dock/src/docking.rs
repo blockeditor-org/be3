@@ -1200,11 +1200,25 @@ impl AnyDockingLayout {
                             found.foreign.insert(tab, (Rc::clone(joined), *inner));
                             self.splice(tab, found).unwrap_or(DockSpecEntry::Tab(tab))
                         }
-                        DockSpecEntry::Group { key, pinned, root } => DockSpecEntry::Group {
-                            key: format!("{prefix}{key}"),
-                            pinned: *pinned,
-                            root: Box::new(self.foreign_node(host, joined, root, found)),
-                        },
+                        DockSpecEntry::Group { key, pinned, root } => {
+                            let root = self.foreign_node(host, joined, root, found);
+                            // A group in place of a tab of the joined dock is keyed by that
+                            // tab's id here, so it stands for the tab as any joined dock does.
+                            let key = match joined_host(key) {
+                                Some(inner) => {
+                                    let tab = self.mint_foreign(host, inner);
+                                    found.foreign.insert(tab, (Rc::clone(joined), inner));
+                                    found.hosts.push((tab, root.clone(), None));
+                                    joined_key(tab)
+                                }
+                                None => format!("{prefix}{key}"),
+                            };
+                            DockSpecEntry::Group {
+                                key,
+                                pinned: *pinned,
+                                root: Box::new(root),
+                            }
+                        }
                     })
                     .collect();
                 DockSpecNode::Pane(DockSpecPane {

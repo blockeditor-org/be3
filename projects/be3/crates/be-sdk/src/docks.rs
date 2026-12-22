@@ -268,7 +268,7 @@ impl EditorHost {
             let seen = docks.seen.get(&child).copied().unwrap_or(0);
             let sent = docks.hosted_sent.get(&child);
             if sent.is_some_and(|(held, at)| *held == hold && *at == seen)
-                || (sent.is_none() && seen == 0 && !matches!(hold, DockHold::Hosted(_)))
+                || (sent.is_none() && matches!(hold, DockHold::Released))
             {
                 continue;
             }
