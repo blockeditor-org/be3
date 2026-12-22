@@ -1,6 +1,6 @@
 use std::fmt::{self, Display, Formatter};
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 pub const SUITS: [Suit; 4] = [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades];
 
@@ -20,7 +20,8 @@ pub const RANKS: [Rank; 13] = [
     Rank::Ace,
 ];
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Suit {
     Clubs,
     Diamonds,
@@ -28,7 +29,8 @@ pub enum Suit {
     Spades,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Rank {
     Two,
     Three,
@@ -45,7 +47,8 @@ pub enum Rank {
     Ace,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen)]
 pub struct Card {
     pub suit: Suit,
     pub rank: Rank,

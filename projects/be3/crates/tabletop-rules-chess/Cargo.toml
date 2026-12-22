@@ -12,7 +12,7 @@ tabletop-api = { path = "../tabletop-api" }
 tabletop-pieces = { path = "../tabletop-pieces" }
 
 [dev-dependencies]
-bincode.workspace = true
+be-wasm-schema = { path = "../be-wasm-schema" }
 tabletop-host = { path = "../tabletop-host" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
