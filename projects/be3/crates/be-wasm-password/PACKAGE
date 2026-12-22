@@ -18,8 +18,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -30,8 +28,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -42,8 +38,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -54,8 +48,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -66,8 +58,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -78,8 +68,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -90,8 +78,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -102,8 +88,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],
@@ -114,8 +98,6 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
             ],
             "examples": {},
             "features": [],

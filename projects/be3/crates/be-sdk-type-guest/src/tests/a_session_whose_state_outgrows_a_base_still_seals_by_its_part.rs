@@ -8,7 +8,7 @@ use super::*;
 fn a_session_whose_state_outgrows_a_base_still_seals_by_its_part() {
     crate::replica::LARGEST_INLINE.with(|largest| largest.set(64));
     let mut sim = Sim::<ProseContent>::new(3, prose_module);
-    sim.largest_base_state = 128;
+    sim.largest_base_state = 192;
     sim.open(0);
     sim.open(1);
     sim.attach(0, 1, true);
@@ -35,13 +35,13 @@ fn a_session_whose_state_outgrows_a_base_still_seals_by_its_part() {
     );
     let part = sim.base_parts[0].clone();
     assert!(
-        part.length() > 128,
+        part.length() > 192,
         "the state is past what a base carries: {}",
         part.length()
     );
     let state = &sim.journal.as_ref().expect("a journal").base.state;
     assert!(
-        state.len() <= 128,
+        state.len() <= 192,
         "the base carries the part, not the state"
     );
 

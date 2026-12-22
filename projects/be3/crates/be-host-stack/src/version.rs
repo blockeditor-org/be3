@@ -47,7 +47,8 @@ pub(crate) const MERGE_BASE_DEPTH: usize = 64;
 pub(crate) static WALKED: std::sync::Mutex<Vec<(MergeBase, usize)>> =
     std::sync::Mutex::new(Vec::new());
 
-#[derive(Clone, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Default, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct VersionState {
     pub revision: u64,
     pub status: VersionStatus,

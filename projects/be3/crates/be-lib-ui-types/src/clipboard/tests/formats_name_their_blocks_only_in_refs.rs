@@ -12,7 +12,7 @@ fn formats_name_their_blocks_only_in_refs() {
     let blocks = Blocks {
         blocks: vec![block(first), block(second)],
     };
-    let mut item = blocks.encode();
+    let mut item = blocks.to_item();
     assert_eq!(item.refs, vec![first, second]);
     assert_eq!(item.decode::<Blocks>(), Some(blocks.clone()));
 
@@ -33,7 +33,7 @@ fn formats_name_their_blocks_only_in_refs() {
         blocks: vec![second],
         entities: b"[]".to_vec(),
     };
-    let item = items.encode();
+    let item = items.to_item();
     assert_eq!(item.refs, vec![canvas, second]);
     assert_eq!(item.decode::<CanvasItems>(), Some(items));
 

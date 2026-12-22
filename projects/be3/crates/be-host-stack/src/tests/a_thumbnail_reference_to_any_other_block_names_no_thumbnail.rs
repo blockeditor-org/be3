@@ -1,8 +1,8 @@
 use super::*;
 use be_block_content::{THUMBNAIL, be_block_model::BlockRef};
-use thumbnails::{Answered, Asked};
+use thumbnails::{ThumbnailAnswer, ThumbnailAsk};
 
-fn request(block: Uuid, request: Asked) -> Answered {
+fn request(block: Uuid, request: ThumbnailAsk) -> ThumbnailAnswer {
     let (send, receive) = std::sync::mpsc::channel();
     thumbnails::request(block, request, move |reply| {
         send.send(reply).unwrap();
@@ -11,9 +11,9 @@ fn request(block: Uuid, request: Asked) -> Answered {
 }
 
 fn write(block: Uuid, picture: Vec<u8>) -> Result<(), String> {
-    let Answered::Written(written) = request(
+    let ThumbnailAnswer::Written(written) = request(
         block,
-        Asked::Write {
+        ThumbnailAsk::Write {
             source: b"its content".to_vec(),
             app: "be3.counter".to_owned(),
             width: 1,
@@ -44,7 +44,7 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     flush_and_send();
     define(block, vec![THUMBNAIL.definition(Some(&BlockRef(other)))]);
     flush_and_send();
-    let Answered::Read(Ok(read)) = request(block, Asked::Read) else {
+    let ThumbnailAnswer::Read(Ok(read)) = request(block, ThumbnailAsk::Read) else {
         panic!("the thumbnail is read");
     };
     assert_eq!(
@@ -57,9 +57,9 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
         Err(thumbnails::TOO_LARGE.to_owned())
     );
     // Nor one that names a source longer than a manifest root's hash could be.
-    let Answered::Written(written) = request(
+    let ThumbnailAnswer::Written(written) = request(
         block,
-        Asked::Write {
+        ThumbnailAsk::Write {
             source: vec![7; 65],
             app: "be3.counter".to_owned(),
             width: 1,
@@ -72,9 +72,9 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     assert_eq!(written, Err(thumbnails::TOO_LARGE.to_owned()));
     assert_eq!(write(block, b"a picture".to_vec()), Ok(()));
     flush_and_send();
-    let Answered::Read(Ok(thumbnails::Read {
+    let ThumbnailAnswer::Read(Ok(thumbnails::Read {
         kept: Some(kept), ..
-    })) = request(block, Asked::Read)
+    })) = request(block, ThumbnailAsk::Read)
     else {
         panic!("the new thumbnail is read");
     };

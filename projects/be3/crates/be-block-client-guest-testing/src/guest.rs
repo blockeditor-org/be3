@@ -46,11 +46,11 @@ impl Guest for BlockClient {
             let told = Rc::clone(&self.told);
             self.executor.enter(|| {
                 be_wasm_ops::guest::spawn(async move {
-                    let answer = match postcard::from_bytes::<Ask>(&ask[ASK.len()..]) {
+                    let answer = match be_wasm_schema::decode::<Ask>(&ask[ASK.len()..]) {
                         Ok(ask) => answer(ask).await.unwrap_or_else(Told::Failed),
                         Err(error) => Told::Failed(format!("the ask did not decode: {error}")),
                     };
-                    let frame = postcard::to_stdvec(&answer).expect("an answer encodes");
+                    let frame = be_wasm_schema::encode(&answer).expect("an answer encodes");
                     told.borrow_mut().push(frame);
                 });
             });

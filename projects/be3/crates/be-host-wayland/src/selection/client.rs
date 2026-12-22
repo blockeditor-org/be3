@@ -209,11 +209,15 @@ pub(crate) fn ask_as(offer: &Offer, mime: &str) -> OwnedFd {
 }
 
 pub(crate) fn answer(read: OwnedFd) -> String {
-    let mut text = String::new();
+    String::from_utf8(answered(read)).expect("the answer is text")
+}
+
+pub(crate) fn answered(read: OwnedFd) -> Vec<u8> {
+    let mut bytes = Vec::new();
     std::fs::File::from(read)
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .expect("the answer is read");
-    text
+    bytes
 }
 
 fn offered(offer: ObjectId, mime_type: String) {

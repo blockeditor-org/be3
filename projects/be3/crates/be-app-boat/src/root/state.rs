@@ -1,6 +1,7 @@
 //! What the editor knows of boat.dev: the viewer's key, the sandboxes it last read, and the
 //! reading itself, which polls while the editor is on screen.
 
+use be_wasm_schema::Schema;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -10,7 +11,6 @@ use be_sdk_beui::be_block_content::{SettingsLayer, ViewStateKind};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{ContentProjection, Editor, KeptEdit, LayeredSettings, Task};
 use be_type_boat::{Boat, BoatContent, BoatKey, BoatSettings, BoatTerminal, TerminalAgent};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::terminals::{self, TerminalStatus};
@@ -31,7 +31,8 @@ const WARN_BEFORE: i64 = 14 * DAY;
 
 /// The sandboxes as read at `fetched`, for the account and filters they were read with.
 /// The viewer's view state keeps the last of these, so the editor opens with it at once.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Listed {
     pub fetched: i64,
     pub filters: Filters,
@@ -45,7 +46,8 @@ impl ViewStateKind for Listed {
 }
 
 /// What the block asks to see.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Filters {
     pub organization: String,
     pub name_prefix: String,

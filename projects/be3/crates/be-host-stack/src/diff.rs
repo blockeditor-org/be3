@@ -12,12 +12,11 @@
 
 use std::sync::Arc;
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::{Decode, Encode, Schema};
 
 /// A value the worker hands over by what changed in it.
 pub(crate) trait Diff {
-    type Delta: Serialize + DeserializeOwned;
+    type Delta: Encode + for<'de> Decode<'de>;
 
     /// What makes `old` into `new`, or `None` when they are the same.
     fn diff(old: &Self, new: &Self) -> Option<Self::Delta>;
@@ -26,7 +25,7 @@ pub(crate) trait Diff {
 }
 
 /// A value sent whole when it changed: one small enough to send again.
-pub(crate) trait Whole: Clone + PartialEq + Serialize + DeserializeOwned {}
+pub(crate) trait Whole: Clone + PartialEq + Encode + for<'de> Decode<'de> {}
 
 impl<T: Whole> Diff for T {
     type Delta = T;
@@ -52,7 +51,6 @@ pub(crate) use whole;
 whole!(
     u32,
     u64,
-    usize,
     bool,
     Option<String>,
     Option<i64>,
@@ -60,8 +58,22 @@ whole!(
     Vec<String>,
 );
 
+/// A count, which travels as wide on every host.
+impl Diff for usize {
+    type Delta = u64;
+
+    fn diff(old: &Self, new: &Self) -> Option<u64> {
+        (old != new).then_some(*new as u64)
+    }
+
+    fn apply(&mut self, delta: u64) {
+        *self = delta as usize;
+    }
+}
+
 /// The entries of a map that were added or changed, and the keys removed.
-#[derive(Deserialize, Serialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub(crate) struct MapDelta<K, V> {
     pub(crate) put: Vec<(K, V)>,
     pub(crate) removed: Vec<K>,
@@ -69,8 +81,8 @@ pub(crate) struct MapDelta<K, V> {
 
 impl<K, V> Diff for imbl::OrdMap<K, V>
 where
-    K: Ord + Clone + Serialize + DeserializeOwned,
-    V: Clone + PartialEq + Serialize + DeserializeOwned,
+    K: Ord + Clone + Encode + for<'de> Decode<'de>,
+    V: Clone + PartialEq + Encode + for<'de> Decode<'de>,
 {
     type Delta = MapDelta<K, V>;
 
@@ -105,7 +117,8 @@ where
 }
 
 /// The members of a set that were added, and those removed.
-#[derive(Deserialize, Serialize)]
+#[derive(Schema)]
+#[schema(unfrozen)]
 pub(crate) struct SetDelta<T> {
     added: Vec<T>,
     removed: Vec<T>,
@@ -113,7 +126,7 @@ pub(crate) struct SetDelta<T> {
 
 impl<T> Diff for imbl::OrdSet<T>
 where
-    T: Ord + Clone + Serialize + DeserializeOwned,
+    T: Ord + Clone + Encode + for<'de> Decode<'de>,
 {
     type Delta = SetDelta<T>;
 
@@ -147,7 +160,7 @@ where
     }
 }
 
-impl<T: Serialize + DeserializeOwned> Diff for Arc<T>
+impl<T: Encode + for<'de> Decode<'de>> Diff for Arc<T>
 where
     T: Clone + PartialEq,
 {
@@ -177,7 +190,8 @@ macro_rules! diffed {
         }
 
         /// What changed in each field since the last one handed over (`diff::Diff`).
-        #[derive(Default, serde::Deserialize, serde::Serialize)]
+        #[derive(Default, be_wasm_schema::Schema)]
+        #[schema(unfrozen)]
         $vis struct $delta {
             $( pub(crate) $field: Option<<$ty as $crate::diff::Diff>::Delta> ),*
         }

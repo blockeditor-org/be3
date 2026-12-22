@@ -11,12 +11,12 @@ impl ImeArea {
     /// The area as bytes, as a root guest hands its host the input method's area (be3:root's
     /// `frame-done`, projects/be3/crates/be-wasm-root-api), which `decode` reads back.
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_allocvec(self).expect("an input method's area always serializes")
+        be_wasm_schema::encode(self).expect("an input method's area always serializes")
     }
 
     /// The area `encode` wrote.
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        postcard::from_bytes(bytes)
+        be_wasm_schema::decode(bytes)
             .map_err(|error| format!("the input method's area could not be read: {error}"))
     }
 
@@ -79,18 +79,21 @@ pub struct HostPlacement(pub String);
 /// `items` as bytes, as a root guest and its host hand each other window requests and reports
 /// (be3:root's `frame-done.window-requests` and `frame-request.reports`), which `decode_all`
 /// reads back.
-fn encode_all<T: Serialize>(items: &[T]) -> Vec<u8> {
+fn encode_all<T: be_wasm_schema::Encode>(items: &[T]) -> Vec<u8> {
     match items {
         [] => Vec::new(),
-        items => postcard::to_allocvec(items).expect("windows' requests and reports serialize"),
+        items => be_wasm_schema::encode(items).expect("windows' requests and reports serialize"),
     }
 }
 
 /// What `encode_all` wrote; none for no bytes.
-fn decode_all<T: for<'de> Deserialize<'de>>(bytes: &[u8], what: &str) -> Result<Vec<T>, String> {
+fn decode_all<T: for<'de> be_wasm_schema::Decode<'de>>(
+    bytes: &[u8],
+    what: &str,
+) -> Result<Vec<T>, String> {
     match bytes {
         [] => Ok(Vec::new()),
-        bytes => postcard::from_bytes(bytes)
+        bytes => be_wasm_schema::decode(bytes)
             .map_err(|error| format!("the windows' {what} could not be read: {error}")),
     }
 }

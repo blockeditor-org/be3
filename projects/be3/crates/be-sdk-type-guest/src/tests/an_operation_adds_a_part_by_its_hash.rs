@@ -49,7 +49,7 @@ impl BlockContent for Shelf {
     const LOADS: be_block_content::Loads = be_block_content::Loads::FirstPart;
 
     fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(&(self.segments.len() as u32)).unwrap()
+        be_wasm_schema::encode(&(self.segments.len() as u32)).unwrap()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
@@ -57,7 +57,7 @@ impl BlockContent for Shelf {
             return Ok(Self::default());
         }
         let count: u32 =
-            postcard::from_bytes(bytes).map_err(|_| ContentError::Malformed("shelf"))?;
+            be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("shelf"))?;
         let unknown = Segment {
             part: None,
             held: None,

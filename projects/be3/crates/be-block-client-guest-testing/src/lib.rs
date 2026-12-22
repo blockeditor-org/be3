@@ -5,7 +5,7 @@
 //! hears one `Told` back for each; every other frame is its executor's, carrying its capability
 //! calls, which the host answers at the instance's end.
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 /// The id its manifest gives it.
@@ -18,7 +18,8 @@ pub const ENTRY: &str = "block-client.wasm";
 pub const ASK: &[u8] = b"ask ";
 
 /// What a test asks the guest.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Ask {
     /// Connect as another device of the account `identity` and `token` sign in to, in
     /// `organization`, on the server at `url` built `build`, and make a text block saying
@@ -34,7 +35,8 @@ pub enum Ask {
 }
 
 /// What it answers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Told {
     /// The text block it made, which the server took.
     Made {
@@ -45,13 +47,13 @@ pub enum Told {
 
 impl Ask {
     pub fn frame(&self) -> Vec<u8> {
-        [ASK, &postcard::to_stdvec(self).expect("an ask encodes")].concat()
+        [ASK, &be_wasm_schema::encode(self).expect("an ask encodes")].concat()
     }
 }
 
 impl Told {
     pub fn read(frame: &[u8]) -> Option<Self> {
-        postcard::from_bytes(frame).ok()
+        be_wasm_schema::decode(frame).ok()
     }
 }
 

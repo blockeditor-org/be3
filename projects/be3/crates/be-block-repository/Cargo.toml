@@ -10,7 +10,7 @@ be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-content = { path = "../be-block-content" }
 be-block-model = { path = "../be-block-model" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-lib-parts = { path = "../be-lib-parts" }

@@ -1,4 +1,5 @@
 use be_sdk_beui::be_block_content::EditorViewContent;
+use be_wasm_schema::Schema;
 
 use be_sdk_beui::be_block::{FILES_EDITOR, SettingsContent};
 use be_sdk_beui::be_block_content::{BlockContent, ViewRef, ViewStateKind};
@@ -22,7 +23,6 @@ use be_sdk_shell::{
     Workspace, WorkspaceDialogs,
 };
 use beui::{Align, Key};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
@@ -32,7 +32,8 @@ pub(crate) const FILES: TabId = TabId::new(1);
 pub(crate) const SETTINGS: TabId = TabId::new(1 << 39);
 pub(crate) const REVISIONS: TabId = TabId::new((1 << 39) + 1);
 /// The view block of the files pane, kept so the pane reopens as it was left.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct FilesView(ViewRef);
 
 impl ViewStateKind for FilesView {

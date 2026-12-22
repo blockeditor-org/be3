@@ -3,17 +3,19 @@
 //! player the world as that player may see it.
 
 use be_type_gem_hunt::Hunt;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
 /// What a player asks of the host.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Ask {
     Dig(u16),
 }
 
 /// The world as one player sees it: only the cells dug, never where a gem still lies.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Board {
     pub dug: Vec<Dug>,
     /// The gems the world hides, found or not.
@@ -25,7 +27,8 @@ pub struct Board {
 }
 
 /// A dug cell and what it showed.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Dug {
     pub cell: u16,
     pub found: Found,
@@ -33,7 +36,8 @@ pub struct Dug {
 
 /// What digging a cell showed: a gem, or how many gems lie around it. A gem's cell says no
 /// more, since the count around it would tell where other gems lie.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Found {
     Gem,
     Near(u8),
@@ -69,10 +73,10 @@ impl Board {
     }
 }
 
-pub fn encode<T: Serialize>(message: &T) -> Vec<u8> {
-    serde_json::to_vec(message).expect("a channel message encodes")
+pub fn encode<T: Encode>(message: &T) -> Vec<u8> {
+    be_wasm_schema::encode(message).expect("a channel message encodes")
 }
 
-pub fn decode<T: for<'de> Deserialize<'de>>(payload: &[u8]) -> Option<T> {
-    serde_json::from_slice(payload).ok()
+pub fn decode<T: for<'de> Decode<'de>>(payload: &[u8]) -> Option<T> {
+    be_wasm_schema::decode(payload).ok()
 }

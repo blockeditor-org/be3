@@ -191,7 +191,7 @@ impl Viewer {
     pub async fn send(&mut self, message: TerminalMessage) {
         let host = self.host().expect("a host is writing the terminal");
         self.session
-            .send(Some(host), TerminalMessage::ID, message.encode());
+            .send(Some(host), TerminalMessage::ID, message.encoded());
         self.session.settle().await;
     }
 

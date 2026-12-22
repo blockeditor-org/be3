@@ -15,7 +15,8 @@ use super::{
     worker::{Command, Store},
 };
 
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Preview {
     pub source: Uuid,
     pub root: Uuid,
@@ -145,14 +146,16 @@ pub fn collect_released(release: impl FnOnce(&[Uuid])) {
     super::edit(vec![Edit::Collected(ids)]);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Asked {
     List,
     Preview([u8; 32]),
     Restore([u8; 32]),
 }
 
-#[derive(Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Answered {
     Listed(Result<Vec<Revision>, String>),
     Previewed(Result<Uuid, String>),

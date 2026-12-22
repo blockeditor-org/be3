@@ -23,7 +23,7 @@ use std::{
 
 use be_wasm_ops::{OpError, guest};
 use be_wasm_sandbox_api::sandbox::{Config, Module, guest::Instance};
-use serde::{Serialize, de::DeserializeOwned};
+use be_wasm_schema::{Decode, Encode};
 
 #[doc(hidden)]
 pub mod __private {
@@ -37,12 +37,12 @@ const MEMORY_LIMIT: u64 = 1 << 30;
 /// worker (`Worker::serve_for_testing`).
 pub const NO_WORKERS: &str = "this host runs no workers";
 
-fn encode<T: Serialize>(value: &T) -> Vec<u8> {
-    postcard::to_stdvec(value).expect("a job or an answer always encodes")
+fn encode<T: Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(value).expect("a job or an answer always encodes")
 }
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    postcard::from_bytes(bytes)
+fn decode<T: for<'de> Decode<'de>>(bytes: &[u8]) -> Result<T, String> {
+    be_wasm_schema::decode(bytes)
         .map_err(|error| format!("a {} did not decode: {error}", type_name::<T>()))
 }
 
@@ -67,7 +67,7 @@ impl<Job, Answer> Worker<Job, Answer> {
     }
 }
 
-impl<Job: Serialize, Answer: DeserializeOwned + 'static> Worker<Job, Answer> {
+impl<Job: Encode, Answer: for<'de> Decode<'de> + 'static> Worker<Job, Answer> {
     /// Runs the worker on `job`, sent at once: its answer, or why the worker stopped before giving
     /// one (it could not start, trapped or panicked).
     ///
@@ -171,7 +171,7 @@ thread_local! {
     static SERVED: RefCell<HashMap<&'static str, Run>> = RefCell::default();
 }
 
-impl<Job: DeserializeOwned + 'static, Answer: Serialize + 'static> Worker<Job, Answer> {
+impl<Job: for<'de> Decode<'de> + 'static, Answer: Encode + 'static> Worker<Job, Answer> {
     /// Has `run` answer this worker's calls on this thread, as each is made, in place of an
     /// instance of its module: an error is why it stopped. For be-sdk-test's
     /// `BeuiTest::serve_worker`.
@@ -189,8 +189,8 @@ impl<Job: DeserializeOwned + 'static, Answer: Serialize + 'static> Worker<Job, A
 /// A panic stops the worker, and fails the calls waiting for it with why; so does a job that does
 /// not decode.
 pub trait Work: Default + 'static {
-    type Job: DeserializeOwned;
-    type Answer: Serialize;
+    type Job: for<'de> Decode<'de>;
+    type Answer: Encode;
 
     fn run(&mut self, job: Self::Job) -> Self::Answer;
 }

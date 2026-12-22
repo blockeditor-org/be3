@@ -160,7 +160,7 @@ async fn transferred_item(wanted: &[String], transferred: Transferred) -> Option
                         data: file_bytes(file).await?,
                     });
                 }
-                Some(be_lib_ui_types::clipboard::Files { files }.encode())
+                Some(be_lib_ui_types::clipboard::Files { files }.to_item())
             }
             format if formats::is_be3(format) => read_custom(format).await,
             _ => None,
