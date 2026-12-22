@@ -6,7 +6,7 @@ use be_block_store::{ChunkerConfig, ContentKey, Keyring, Manifest, MemoryStore, 
 use be_lib_parts::Hash;
 use be_sdk_api::{BlockCommand, EditorInstanceId, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, SeededContent};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, EditorHost, SeededContent};
 use be_sdk_type_guest::api::{
     Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, Publication,
     PublishOutcome, Recipients, Resume, SessionState, SessionTag,
@@ -176,7 +176,8 @@ struct Inner {
     vault: Vault<MemoryStore>,
     next_commit: u64,
     blocks: BTreeMap<Uuid, Block>,
-    attached: BTreeMap<Uuid, BTreeSet<EditorId>>,
+    /// The editors attached to each block, and whether each may edit it.
+    attached: BTreeMap<Uuid, BTreeMap<EditorId, bool>>,
     /// How many operations each attached editor sent its block's replicas: what a replica
     /// opened again under it holds of them (the replicas' `attach`).
     forwarded: BTreeMap<(Uuid, EditorId), u64>,
@@ -205,9 +206,6 @@ struct Inner {
     offline: bool,
     /// The blocks with commits kept in the outbox, with the last one kept.
     kept: BTreeMap<Uuid, CommitId>,
-    /// The commits the server refused, by block: they stay on the device.
-    refused: BTreeMap<Uuid, Vec<CommitId>>,
-    refusals: u8,
     /// What log entries the server took announce, until they are sent: a simpler host than
     /// be-block-client's (every key remembered; projects/be3/guides/type_modules.md, "Announcements").
     announcing: Vec<(Option<Uuid>, Announcement)>,
@@ -218,6 +216,10 @@ struct Inner {
     hold_reads: bool,
     held_reads: Vec<(Option<Uuid>, Call)>,
     known_elsewhere: Option<Rc<dyn Fn(Uuid) -> bool>>,
+    /// The host the editor runs under, which says whether it may edit its own block.
+    editing: Option<EditorHost>,
+    /// The block types the editor's app declares, whose signed logs it alone writes in.
+    types: Vec<Uuid>,
     /// The account the editor's host is signed in to, whose unread counts it is told
     /// (`BlockInfo::unread`).
     account: Uuid,
@@ -279,14 +281,14 @@ impl Default for Inner {
             deferred: None,
             offline: false,
             kept: BTreeMap::new(),
-            refused: BTreeMap::new(),
-            refusals: 0,
             announcing: Vec::new(),
             announced: BTreeSet::new(),
             notified: Vec::new(),
             hold_reads: false,
             held_reads: Vec::new(),
             known_elsewhere: None,
+            editing: None,
+            types: Vec::new(),
         };
         if let Some(types) = inner.ask(replicas::start) {
             inner.blanks = types
@@ -898,7 +900,6 @@ impl Inner {
             true => be_sdk_type_guest::api::KeptCommits::Outbox,
             false => be_sdk_type_guest::api::KeptCommits::None,
         };
-        let refused_commits = self.refused.get(&block).cloned().unwrap_or_default();
         held.followed.clear();
         // The replica opens on the head with no journal: the order starts over from it.
         held.order = be_block_session::Sequencer::starting(0);
@@ -924,7 +925,7 @@ impl Inner {
                 journal: None,
                 journal_kept: false,
                 commits_kept,
-                refused_commits,
+                refused_commits: Vec::new(),
                 // This store keeps no head of the server's apart from its own: a reopened
                 // replica follows what it carried, never more.
                 server_head: head,
@@ -941,36 +942,9 @@ impl Inner {
             replica.attach(host, STORE, false, 0);
             replica.resent(host, STORE);
         });
-        let presence: Vec<((ClientId, Uuid), Vec<u8>)> = self
-            .presence
-            .get(&block)
-            .map(|held| {
-                held.iter()
-                    .map(|(key, value)| (*key, value.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        for ((client, kind), value) in presence {
-            self.peer_said(
-                replica,
-                client,
-                be_block_session::SessionMessage::Presence {
-                    kind,
-                    value: Some(value),
-                },
-            );
-        }
-        let editors: Vec<EditorId> = self
-            .attached
-            .get(&block)
-            .map(|held| held.iter().copied().collect())
-            .unwrap_or_default();
-        for editor in editors {
-            let held = self.forwarded_by(block, editor);
-            self.on_replica(replica, |replica, host| {
-                replica.attach(host, editor, true, held);
-                replica.resent(host, editor);
-            });
+        self.tell_presence(block);
+        for (editor, editable) in self.attached.get(&block).cloned().unwrap_or_default() {
+            self.attach_to(replica, block, editor, editable);
         }
         for operation in unapplied {
             self.elsewhere(block, operation);
@@ -988,12 +962,59 @@ impl Inner {
         }
     }
 
+    /// Tells the block's replica who is in its session: this device, and online the peers
+    /// joined into it.
+    fn tell_session(&mut self, block: Uuid) {
+        let Some(held) = self.blocks.get(&block) else {
+            return;
+        };
+        let mut state = session(TAG);
+        for client in held.peers.iter().filter(|_| !self.offline) {
+            state.index += 1;
+            state
+                .participants
+                .push(be_sdk_type_guest::api::Participant {
+                    client: *client,
+                    tag: Hash::from_bytes(TAG.0),
+                    may_edit: true,
+                    claimed: None,
+                });
+        }
+        if let Some(replica) = held.replica {
+            self.on_replica(replica, |replica, host| {
+                replica.lease(host, state);
+            });
+        }
+    }
+
+    /// Tells the block's replica what the peers show in its session, which this device hears
+    /// only online.
+    fn tell_presence(&mut self, block: Uuid) {
+        let Some(replica) = self.blocks.get(&block).and_then(|held| held.replica) else {
+            return;
+        };
+        if self.offline {
+            return;
+        }
+        for ((client, kind), value) in self.presence.get(&block).cloned().unwrap_or_default() {
+            self.peer_said(
+                replica,
+                client,
+                be_block_session::SessionMessage::Presence {
+                    kind,
+                    value: Some(value),
+                },
+            );
+        }
+    }
+
     fn peer_said(
         &mut self,
         replica: Replica,
         client: ClientId,
         message: be_block_session::SessionMessage,
     ) {
+        assert!(!self.offline, "offline, this device hears no peer");
         let bytes = be_sdk_type_guest::wire::encode(&message);
         let now = self.now;
         self.on_replica(replica, |replica, host| {
@@ -1002,6 +1023,10 @@ impl Inner {
     }
 
     fn elsewhere(&mut self, block: Uuid, operation: Vec<u8>) {
+        assert!(
+            !self.offline,
+            "offline, this device hears of no edit made elsewhere"
+        );
         let Some(held) = self.blocks.get_mut(&block) else {
             return;
         };
@@ -1136,25 +1161,40 @@ impl Inner {
         self.open(block);
     }
 
+    /// Attaches `editor` to the block's replica, or again once whether it may edit the block
+    /// changed, as the host does before it relays what the editor sent. Whether it was new.
     fn attach(&mut self, block: Uuid, editor: EditorId) -> bool {
-        if !self.attached.entry(block).or_default().insert(editor) {
-            return false;
+        let editable = self.editable(block);
+        let attached = self.attached.entry(block).or_default();
+        let before = attached.insert(editor, editable);
+        if before != Some(editable)
+            && let Some(replica) = self.blocks.get(&block).and_then(|held| held.replica)
+        {
+            self.attach_to(replica, block, editor, editable);
         }
-        if let Some(replica) = self.blocks.get(&block).and_then(|held| held.replica) {
-            let held = self.forwarded_by(block, editor);
-            self.on_replica(replica, |replica, host| {
-                replica.attach(host, editor, true, held);
-                replica.resent(host, editor);
-            });
-        }
-        true
+        before.is_none()
     }
 
-    fn forwarded_by(&self, block: Uuid, editor: EditorId) -> u64 {
-        self.forwarded
+    fn attach_to(&mut self, replica: Replica, block: Uuid, editor: EditorId, editable: bool) {
+        let held = self
+            .forwarded
             .get(&(block, editor))
             .copied()
-            .unwrap_or_default()
+            .unwrap_or_default();
+        self.on_replica(replica, |replica, host| {
+            replica.attach(host, editor, editable, held);
+            replica.resent(host, editor);
+        });
+    }
+
+    /// Whether the account may edit `block`: what the editor's host says of its own, and the
+    /// access the graph gives any other. The replica drops what a reader sends.
+    fn editable(&self, block: Uuid) -> bool {
+        match (&self.editing, self.graph.get(&block)) {
+            (Some(host), _) if self.own == Some(block) => host.editable(),
+            (_, Some(info)) => info.access.can_edit(),
+            _ => true,
+        }
     }
 
     fn detach(&mut self, block: Uuid, editor: EditorId) {
@@ -1173,7 +1213,7 @@ impl Inner {
         let removed = self
             .attached
             .get_mut(&block)
-            .is_some_and(|held| held.remove(&editor));
+            .is_some_and(|held| held.remove(&editor).is_some());
         if let (true, Some(replica)) = (
             removed,
             self.blocks.get(&block).and_then(|held| held.replica),
@@ -1185,6 +1225,9 @@ impl Inner {
     }
 
     fn editor_sent(&mut self, block: Uuid, editor: EditorId, message: FromEditor) {
+        if let Some(deferred) = &mut self.deferred {
+            return deferred.push((block, editor, message));
+        }
         let frame = message.encode();
         let attached = self.attach(block, editor);
         if let FromEditor::Gesture { id, gesture } = &message {
@@ -1201,11 +1244,23 @@ impl Inner {
         if attached && message == FromEditor::Resend {
             return;
         }
-        if let (FromEditor::Operate { .. }, Some(deferred)) = (&message, &mut self.deferred) {
-            deferred.push((block, editor, message));
-            return;
+        if let FromEditor::Append { token, .. } = &message
+            && let Some(held) = self.blocks.get(&block)
+            && !self.types.contains(&held.content_type)
+        {
+            let refused = ToEditor::Appended {
+                token: *token,
+                result: Err(be_sdk_beui::be_block_content::LogNotAppended {
+                    id: None,
+                    why: "only the app whose type this is writes in this block's log".to_owned(),
+                }),
+            };
+            return self.outbox.push((block, editor, refused.encode()));
         }
-        if let FromEditor::Operate { .. } | FromEditor::Gesture { .. } = &message {
+        let editable = self.editable(block);
+        if let FromEditor::Operate { .. } | FromEditor::Gesture { .. } = &message
+            && editable
+        {
             let Some(held) = self.blocks.get_mut(&block) else {
                 return;
             };
@@ -1717,23 +1772,7 @@ impl ContentStore {
             return;
         };
         held.peers.push(client);
-        let mut state = session(TAG);
-        for peer in &held.peers {
-            state.index += 1;
-            state
-                .participants
-                .push(be_sdk_type_guest::api::Participant {
-                    client: *peer,
-                    tag: Hash::from_bytes(TAG.0),
-                    may_edit: true,
-                    claimed: None,
-                });
-        }
-        if let Some(replica) = held.replica {
-            inner.on_replica(replica, |replica, host| {
-                replica.lease(host, state);
-            });
-        }
+        inner.tell_session(key);
     }
 
     /// How many landings the block's replica told its editors since the last call (each an
@@ -1830,47 +1869,40 @@ impl ContentStore {
     }
 
     /// Takes this device off the server or puts it back, as for an editor's sending state
-    /// (`ToEditor::Lacking`): offline, journal appends are answered as kept on the device alone
-    /// and a seal as kept in the outbox (`publish-outcome.kept`); back online, the replicas
-    /// holding kept commits are told they are `drained`.
+    /// (`ToEditor::Lacking`): offline, the session has no peers, journal appends are answered as
+    /// kept on the device alone and a seal as kept in the outbox (`publish-outcome.kept`); back
+    /// online, the peers are back, the replicas holding kept commits are told they are `drained`,
+    /// and what was not sealed yet is.
     pub fn set_online(&self, online: bool) {
-        self.0.borrow_mut().offline = !online;
-        if online {
-            self.drain(false);
-            let mut inner = self.0.borrow_mut();
-            if !inner.hold_appends {
-                inner.release_appends();
-            }
-        }
-    }
-
-    /// Back online, the server refuses the commits kept offline, as a drain refused for lost
-    /// access does: the replicas holding them are told they will not reach it.
-    pub fn refuse_kept(&self) {
-        self.0.borrow_mut().offline = false;
-        self.drain(true);
-    }
-
-    fn drain(&self, refused: bool) {
         let mut inner = self.0.borrow_mut();
-        let kept: Vec<(Uuid, CommitId)> = std::mem::take(&mut inner.kept).into_iter().collect();
-        for (block, head) in kept {
-            // A drain names the head it published; a refusal, the commits it refused.
-            let mut commits = match refused {
-                true => Vec::new(),
-                false => vec![head],
-            };
-            if refused {
-                inner.refusals += 1;
-                let commit = CommitId::from_hash(Hash::from_bytes([inner.refusals; 32]));
-                inner.refused.entry(block).or_default().push(commit);
-                commits.push(commit);
-            }
+        inner.offline = !online;
+        let blocks: Vec<Uuid> = inner.blocks.keys().copied().collect();
+        for block in &blocks {
+            inner.tell_session(*block);
+            inner.tell_presence(*block);
+        }
+        if !online {
+            return;
+        }
+        for (block, head) in std::mem::take(&mut inner.kept) {
             if let Some(replica) = inner.blocks.get(&block).and_then(|held| held.replica) {
-                replica.drained(&mut inner.host, refused, commits);
+                inner.on_replica(replica, |replica, host| {
+                    replica.drained(host, false, vec![head]);
+                });
             }
         }
-        inner.run();
+        // What was numbered on this device alone reaches the server too: the host submits it
+        // again as it rejoins, and here a seal takes it.
+        for block in blocks {
+            if let Some(replica) = inner.blocks.get(&block).and_then(|held| held.replica) {
+                inner.on_replica(replica, |replica, host| {
+                    replica.seal(host, false);
+                });
+            }
+        }
+        if !inner.hold_appends {
+            inner.release_appends();
+        }
     }
 
     /// Detaches every editor attached to the block's replica, as the host does when their
@@ -1881,7 +1913,7 @@ impl ContentStore {
         let editors: Vec<EditorId> = inner
             .attached
             .get(&key)
-            .map(|held| held.iter().copied().collect())
+            .map(|held| held.keys().copied().collect())
             .unwrap_or_default();
         for editor in editors {
             inner.detach(key, editor);
@@ -1898,7 +1930,7 @@ impl ContentStore {
         inner.run();
     }
 
-    /// Holds the editor's operations back until called with false, to test what the editor
+    /// Holds what the editor sends back, in order, until called with false, to test what the editor
     /// shows before the host has taken an edit.
     pub fn defer(&self, defer: bool) {
         let deferred = {
@@ -2168,6 +2200,13 @@ impl ContentStore {
                 self.0.borrow().answered.get(&query) != Some(&listed)
             })
         }
+    }
+
+    /// Runs under `host`, for an app that declares the block types `types`.
+    pub(crate) fn runs_under(&self, host: EditorHost, types: Vec<Uuid>) {
+        let mut inner = self.0.borrow_mut();
+        inner.editing = Some(host);
+        inner.types = types;
     }
 
     pub(crate) fn know_elsewhere(&self, known: impl Fn(Uuid) -> bool + 'static) {
