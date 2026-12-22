@@ -378,7 +378,7 @@ which an editor makes a block of the type that takes it with
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
 (`list-data`, `read-data`; `host.read-data`, which the host reads with
-be-host-stack's `discovery::read_data`, as its own editors' are: a guest fetches
+be-host-staged's `read_data`, as its own editors' are: a guest fetches
 no app). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
 export saved, an import picked), each step (`StackEditors::ask_platform`, from
