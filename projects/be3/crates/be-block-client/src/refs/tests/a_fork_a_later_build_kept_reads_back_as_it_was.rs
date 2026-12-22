@@ -29,8 +29,8 @@ fn a_fork_a_later_build_kept_reads_back_as_it_was() {
     };
     assert!(matches!(fork.from, HeadFrom::Later(_)));
     assert!(matches!(fork.kind, ForkKind::Later(_)));
-    let written = encode_schema(&fork);
-    let read: LogFork = decode_schema(&written).expect("the row reads back");
+    let written = encode(&fork);
+    let read: LogFork = decode(&written).expect("the row reads back");
     assert_eq!(read, fork);
-    assert_eq!(encode_schema(&read), written);
+    assert_eq!(encode(&read), written);
 }

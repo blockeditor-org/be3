@@ -1,10 +1,11 @@
 use std::fmt;
 use std::time::Duration;
 
+use be_wasm_schema::{Decode, Encode, Schema};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Silence after which a client's connection calls `connection.ping` ahead of anything queued
+/// Silence after which a client's connection calls `ping` ahead of anything queued
 /// (be-block-client's connection.rs): once it has heard nothing, or sent nothing, for this long.
 /// It is a protocol call because a browser cannot send websocket pings; any frame from the server
 /// proves it alive.
@@ -25,81 +26,75 @@ pub const PONG_WAIT: Duration = Duration::from_secs(20);
 pub const CLIENT_SILENCE: Duration =
     Duration::from_secs(2 * PING_INTERVAL.as_secs() + PONG_WAIT.as_secs());
 
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "client",
-    deps: ["../be-wasm-ops/wit"],
-    network: true,
-    schema: true,
-    with: {
-        "uuid": uuid::Uuid,
-        "hash": be_block_store::Hash,
-        "commit-id": be_block_commit::CommitId,
-        "public-key": [u8; 32],
-        "entry-hash": [u8; 32],
-        "access-level": be_block_graph::Access,
-        "block-parent": be_block_graph::BlockParent,
-        "escrow-key": crate::EscrowKey,
-    },
-    copy: ["uuid", "hash", "commit-id", "public-key", "entry-hash", "access-level", "block-parent"],
-    default: [
-        "key-set",
-        "key-work",
-        "session-state",
-        "access-list",
-        "organization-kind",
-        "object-change",
-        "reference-change",
-    ],
-    inline: [
-        "relayed",
-        "sealed",
-        "device-poll",
-        "blocks-query",
-        "list-query",
-        "download-query",
-        "tree-query",
-        "history-query",
-        "keys-query",
-        "revocations-query",
-        "below-query",
-        "session-query",
-        "block-log-query",
-        "access-log-query",
-        "create-block",
-        "publish",
-        "move",
-        "append",
-        "redact",
-        "grant-record",
-        "ban-record",
-        "owner-record",
-        "role-record",
-        "member-record",
-        "delete-agent",
-        "delete-link",
-        "create-share-link",
-        "open-share-link",
-        "revoke-share-link",
-        "rotation",
-        "new-escrow",
-        "hold-objects",
-        "create-organization",
-        "create-agent",
-        "create-link",
-        "accept-link",
-        "accepted-link",
-        "pinned-letter",
-        "remove-contact",
-        "set-recovery-key",
-        "set-mute",
-        "session-target",
-        "push-target",
-        "tree-advanced",
-        "session-happened",
-        "followed",
-    ],
-});
+/// What a client asks of the server and what it hears back, over one websocket
+/// (projects/be3/guides/blocks/server.md, "Protocol"). A connection starts with the raw `be3 hello`
+/// frame (`be_block_protocol::hello`) each way, which signs it in: what the greeting says,
+/// `Greeting` from the client and `Welcome` from the server. After that every frame is a
+/// be-wasm-ops frame carrying values in be-wasm-schema's format, and each function below is an op
+/// whose id is the only correlation.
+///
+/// Five calls and one stream carry everything: `read`, `unfollow`, `write`, `send` and `events`,
+/// beside `ping` and the one-shot browser sign-in. Each names its organization: none for what is
+/// the account's own (its links, mailbox, recovery key and storage), else one the account is a
+/// member of. No organization is open on a connection: one connection works in any of its account's
+/// organizations at once.
+///
+/// Each query, op and target states once who may make it (`client::rule` in be-server), and the
+/// server applies that before handling it. Calls on one connection are taken in the order they were
+/// sent, so what a call follows is in place before any call sent after it is answered.
+#[be_wasm_ops::interface(package = "be3:server", network)]
+pub mod server {
+    use crate::{
+        DeviceLoginAnswer, DeviceLoginStep, Done, Error, Event, Op, OrganizationId, Page, Query,
+        Target, Topic, WriteError,
+    };
+
+    pub trait Server {
+        /// Answers at once, so a client learns its socket is alive; the server answers it ahead of
+        /// anything else it is doing.
+        async fn ping();
+        /// A browser sign-in's step. Made as a one-shot call, like the read of an invitation: a
+        /// connection signs in with its greeting (`Greeting`), before any call.
+        async fn device_login(step: DeviceLoginStep) -> Result<DeviceLoginAnswer, Error>;
+        /// Answers `query` in `organization`, and with `follow` follows its topic first, so nothing
+        /// that changes during the read is missed.
+        async fn read(
+            organization: Option<OrganizationId>,
+            query: Query,
+            follow: bool,
+        ) -> Result<Page, Error>;
+        /// Stops following `topic`; for a session, leaves it.
+        async fn unfollow(organization: Option<OrganizationId>, topic: Topic) -> Result<(), Error>;
+        /// Applies `ops` in order, in one transaction, and answers what each made.
+        async fn write(
+            organization: Option<OrganizationId>,
+            ops: Vec<Op>,
+        ) -> Result<Vec<Done>, WriteError>;
+        /// Sends `payload` to `target`.
+        async fn send(
+            organization: Option<OrganizationId>,
+            target: Target,
+            payload: Vec<u8>,
+        ) -> Result<(), Error>;
+        /// Everything the server tells this connection: the trees, sessions and topics it follows,
+        /// and its account's other connections' messages. A connection holds one; another replaces
+        /// it.
+        fn events() -> Stream<Event>;
+    }
+}
+
+mod account;
+mod blocks;
+mod contacts;
+mod keys;
+mod logs;
+mod members;
+mod notifications;
+mod objects;
+mod organizations;
+mod requests;
+mod sessions;
+mod types;
 
 pub use account::*;
 pub use blocks::*;
@@ -110,7 +105,7 @@ pub use members::*;
 pub use notifications::*;
 pub use objects::*;
 pub use organizations::*;
-pub use server::*;
+pub use requests::*;
 pub use sessions::*;
 pub use types::*;
 
@@ -121,26 +116,25 @@ pub fn agent_email(account: Uuid) -> String {
 }
 
 pub const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
-/// The most blocks one `query.blocks` names.
+/// The most blocks one `Query::Blocks` names.
 pub const MAX_SUMMARIES_ASKED: usize = 4096;
 /// What a frame spends on more than its answer's items: the op's envelope and the lengths and
 /// fixed fields around them. An answer sized to fit leaves this much of a frame spare.
 pub const FRAME_ENVELOPE_BYTES: usize = 64 * 1024;
-/// The blocks one block references, which its server refuses past (`create-block`,
-/// `publish`) and a client before it sends them. A publish adding as many still fits a frame:
-/// each is a length byte and 16 bytes. No summary lists them (a reader takes them from the
-/// block's content).
+/// The blocks one block references, which its server refuses past (`Op::CreateBlock`,
+/// `Op::Publish`) and a client before it sends them. A publish adding as many still fits a frame:
+/// each is at most 26 bytes (`PlacedReference`). No summary lists them (a reader takes them from
+/// the block's content).
 pub const MAX_REFERENCES: usize = 250_000;
-/// The bytes `value` takes in a frame, whose values are postcard: what a server measures an
-/// answer by so that it fits.
-pub fn encoded_len<T: Serialize + ?Sized>(value: &T) -> usize {
-    postcard::serialize_with_flavor(value, postcard::ser_flavors::Size::default())
-        .unwrap_or(usize::MAX)
+/// The most bytes `value` takes as an item of an answer's list, its length before it: what a
+/// server measures an answer by so that it fits a frame.
+pub fn encoded_len<T: Encode + ?Sized>(value: &T) -> usize {
+    be_wasm_schema::encoded_len(value).map_or(usize::MAX, |length| length + 4)
 }
 /// The largest object the server stores.
 pub const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
-/// The most objects one `reserve-uploads` or `download-urls` call names, which keeps its answer
-/// well inside a frame.
+/// The most objects one `Op::ReserveUploads` or `Query::DownloadUrls` call names, which keeps its
+/// answer well inside a frame.
 pub const MAX_OBJECT_URLS: usize = 1024;
 /// The largest sealed notification `notify` takes: what an app writes is about 1 KiB, and
 /// the push carrying it must stay within the 4 KiB Web Push allows (RFC 8030), encryption
@@ -430,10 +424,12 @@ impl BlockSummary {
     }
 }
 
-/// Saved in be-wasm-schema's format where an account keeps one (be-block-client's `Pinned`),
-/// and carried in the protocol's postcard until the protocol moves too
-/// (projects/be3/plans/unified_serialization.md).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+/// An organization's escrow key at `epoch`, made by the administrator `maker` under the
+/// organization log's `head`, whose identity key signs both chained to the epoch before
+/// (`EscrowKey::chained`): a device takes it only from an administrator its checked organization
+/// log names, once that log reaches `head`. Clients seal its bytes too (`encode`: a pinned escrow
+/// key, an invitation's or a link's).
+#[derive(Clone, Debug, Eq, PartialEq, Schema, Deserialize, Serialize)]
 #[schema(unfrozen)]
 pub struct EscrowKey {
     pub id: Uuid,
@@ -445,17 +441,16 @@ pub struct EscrowKey {
     pub head: [u8; 32],
     /// The administrator who made it, whose identity key signs `chained`.
     pub maker: Uuid,
-    #[serde(with = "serde_bytes")]
     pub signature: Vec<u8>,
 }
 
 impl EscrowKey {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("an escrow key always encodes")
+        be_wasm_schema::encode(self).expect("an escrow key always encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        postcard::from_bytes(bytes).ok()
+        be_wasm_schema::decode(bytes).ok()
     }
 
     /// What its maker signs (`RecoverySecret::sign_escrow`, which adds the domain): the key and
@@ -513,20 +508,13 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-pub fn encode<T: Serialize>(message: &T) -> Result<Vec<u8>, postcard::Error> {
-    postcard::to_stdvec(message)
-}
-
-pub fn decode<T: for<'a> Deserialize<'a>>(bytes: &[u8]) -> Result<T, postcard::Error> {
-    postcard::from_bytes(bytes)
-}
-
 const HELLO: &[u8] = b"be3 hello\n";
 
 /// What a client's greeting says after its build: the token it signs in with. None signs in
 /// with the request's Authorization header instead (`be` behind a proxy that injects it), and
 /// is what a one-shot call, which signs nothing in, says.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Schema)]
+#[schema(unfrozen)]
 pub struct Greeting {
     pub token: Option<String>,
 }
@@ -548,9 +536,9 @@ pub type Welcome = Result<Authenticated, Error>;
 
 /// A greeting: `HELLO`, the build, then, past a zero byte, what it says. Only the build is
 /// read before both ends know they are of one build, so what follows it may change freely.
-pub fn hello(build: &str, said: &impl Serialize) -> Vec<u8> {
+pub fn hello(build: &str, said: &impl Encode) -> Vec<u8> {
     let mut frame = [HELLO, build.as_bytes(), &[0]].concat();
-    frame.extend(encode(said).unwrap_or_default());
+    frame.extend(be_wasm_schema::encode(said).unwrap_or_default());
     frame
 }
 
@@ -562,8 +550,8 @@ pub struct Hello<'a> {
 }
 
 impl Hello<'_> {
-    pub fn said<T: for<'b> Deserialize<'b>>(&self) -> Option<T> {
-        decode(self.said).ok()
+    pub fn said<T: for<'b> Decode<'b>>(&self) -> Option<T> {
+        be_wasm_schema::decode(self.said).ok()
     }
 }
 
@@ -583,7 +571,7 @@ pub fn read_hello(frame: &[u8]) -> Option<Hello<'_>> {
 /// refuses past and a device before it keeps the entry.
 pub const MAX_LOG_ENTRY_BYTES: usize = 64 * 1024;
 
-/// The logs one `query.log-redactions` asks of at most, which the server refuses past.
+/// The logs one `Query::LogRedactions` asks of at most, which the server refuses past.
 pub const MAX_LOG_REDACTIONS_ASKED: usize = 256;
 
 /// What an entry's author signs (`sign_authored`, which binds it to its block): the entry's id
@@ -720,19 +708,19 @@ fn unexpected() -> Error {
     )
 }
 
-/// Reads `query` in `organization` (`server.read`), as the page case `T` it is answered with.
-/// The call starts now, so calls made one after another reach the server in that order.
+/// Reads `query` in `organization` (`server::Server::read`), as the page case `T` it is answered
+/// with. The call starts now, so calls made one after another reach the server in that order.
 pub fn read<T: FromPage + Send, C: be_wasm_ops::net::Caller + Clone>(
     caller: &C,
     organization: Option<Uuid>,
     query: Query,
 ) -> impl Future<Output = Result<Result<T, Error>, be_wasm_ops::OpError>> + Send + 'static + use<T, C>
 {
-    answered(client::server::read(caller, organization, query, false))
+    answered(server::client::read(caller, organization, query, false))
 }
 
-/// Reads `query` as `read` does, and with `follow` follows its topic first (`server.read`): what
-/// changes after it arrives as `server.events`.
+/// Reads `query` as `read` does, and with `follow` follows its topic first
+/// (`server::Server::read`): what changes after it arrives as `server::Server::events`.
 pub fn ask<T: FromPage + Send, C: be_wasm_ops::net::Caller + Clone>(
     caller: &C,
     organization: Option<Uuid>,
@@ -740,7 +728,7 @@ pub fn ask<T: FromPage + Send, C: be_wasm_ops::net::Caller + Clone>(
     follow: bool,
 ) -> impl Future<Output = Result<Result<T, Error>, be_wasm_ops::OpError>> + Send + 'static + use<T, C>
 {
-    answered(client::server::read(caller, organization, query, follow))
+    answered(server::client::read(caller, organization, query, follow))
 }
 
 // Not an `async fn`: the future it returns must be `'static` whatever `T` borrows, which an
@@ -756,7 +744,7 @@ fn answered<T: FromPage + Send>(
     }
 }
 
-/// Writes one op in `organization` (`server.write`), answered as the case `T` it makes.
+/// Writes one op in `organization` (`server::Server::write`), answered as the case `T` it makes.
 pub fn write<T: FromDone + Send, C: be_wasm_ops::net::Caller + Clone>(
     caller: &C,
     organization: Option<Uuid>,
@@ -766,8 +754,8 @@ pub fn write<T: FromDone + Send, C: be_wasm_ops::net::Caller + Clone>(
     write_all(caller, organization, vec![op])
 }
 
-/// Writes `ops` in `organization` in one write (`server.write`), applied whole or not at all,
-/// answered as the case `T` the first makes; what the others make is dropped. A refusal is the
+/// Writes `ops` in `organization` in one write (`server::Server::write`), applied whole or not at
+/// all, answered as the case `T` the first makes; what the others make is dropped. A refusal is the
 /// refused op's error, whichever op it was.
 pub fn write_all<T: FromDone + Send, C: be_wasm_ops::net::Caller + Clone>(
     caller: &C,
@@ -776,7 +764,7 @@ pub fn write_all<T: FromDone + Send, C: be_wasm_ops::net::Caller + Clone>(
 ) -> impl Future<Output = Result<Result<T, Error>, be_wasm_ops::OpError>> + Send + 'static + use<T, C>
 {
     let count = ops.len();
-    let pending = client::server::write(caller, organization, ops);
+    let pending = server::client::write(caller, organization, ops);
     async move {
         Ok(pending
             .await?

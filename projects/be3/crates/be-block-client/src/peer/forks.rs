@@ -207,7 +207,7 @@ impl<S: ObjectStore> Peer<S> {
     /// Then this device reads the log's head as the server serves it now, proved to extend the
     /// one it kept (`read_log`): a head of the same size must be that one; for a shorter one
     /// the server answers its root at that size with a proof that the head just read extends it
-    /// (`log-page.known-root`). It is a fork when that proved root is not theirs (kept as
+    /// (`LogPage::known_root`). It is a fork when that proved root is not theirs (kept as
     /// evidence with the proof, `LogFork::prefix`, `LogFork::proof`), and when theirs is longer:
     /// this assumes one linearizable server per log, which only grows, so this device, reading
     /// after the other kept its head, holds a head at least as long. A proof that does not

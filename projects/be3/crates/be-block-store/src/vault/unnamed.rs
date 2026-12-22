@@ -1,7 +1,6 @@
 //! What part writers sealed that nothing may name yet (projects/be3/guides/blocks/client.md, "Unnamed
 //! parts"), kept for every vault over one store.
 
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, hash_map::Entry},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
@@ -26,7 +25,8 @@ pub trait Ledger: Send + Sync {
 }
 
 /// Who sealed a noted object, and for which block.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Noted {
     /// The block whose key sealed it.
     pub block: Uuid,

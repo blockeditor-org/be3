@@ -15,7 +15,8 @@ async fn a_connection_outlives_a_stall_of_this_process() {
     let (connection, _) = Connection::connect(&relay.url(), &clock, &Credentials::Token(token))
         .await
         .unwrap();
-    let mut pings = relay.count(|method, _| method == be_block_protocol::__args::SERVER_PING);
+    let mut pings =
+        relay.count(|method, _| method == be_block_protocol::server::__args::SERVER_PING);
 
     clock.advance(PING_INTERVAL + PONG_WAIT + PONG_WAIT);
     let answered = crate::ask(be_block_protocol::ask::<be_block_protocol::ServerInfo, _>(

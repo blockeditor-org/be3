@@ -17,9 +17,6 @@ through `DialogFrame`'s `on_dismiss`. Its layer takes every press and the focus.
 
 ## Rejected
 
-- **A scrim layer and a dialog layer of fixed size** (the first design, which
-  be-sdk-root-testing keeps as a fixture of the layer list's `captures` and placers): a card of
+- **A scrim layer and a dialog layer of fixed size** (the first design): a card of
   a fixed size cannot fit be-host's dialogs, which differ in width and grow with their rows,
   and the look and the sheet would be copies of beui's.
-- **Moving the fixture onto `DialogFrame` too**: its dialog is what be-wasm-root-host's tests
-  check of `captures` and placers, which a full-window layer does not exercise.

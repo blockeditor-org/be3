@@ -1,15 +1,10 @@
 use super::*;
 
-/// What `synced` waits on in the root's files pane: the dev workspace open on the test's server.
-const FILES: &str = "Pane \"Files\"";
-
 /// The tree once be-root's stack, signed in to the test's server, came in step, went offline as
 /// the server went away, and came in step again once it came back.
 fn reconnected(run: Run) -> String {
-    let mut running = in_host_signed_in("be3.root", run, true);
-    let host = &mut running.host;
-    host.drive(&["wait", FILES]);
-    host.drive(&["synced"]);
+    let mut running = in_host_signed_in(run, true);
+    opened(&mut running);
     let first = running.seams.connections();
     assert!(first > 0, "the stack connected to the server");
     running.seams.server().offline(true);

@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, fmt, marker::PhantomData};
 
-use be_block_model::{BlockRef, Stored, from_cbor, to_cbor};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use be_block_model::BlockRef;
+use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
 /// The longest a block's name is, in UTF-8 bytes: `Blocks::set_name` refuses a longer one, and a
@@ -111,10 +111,6 @@ pub const CREATED_BY: MetaKey<String> =
 pub const VIEW_EDITOR: MetaKey<Uuid> =
     MetaKey::defined(0x6be3_6d65_7461_5600_8a1e_7669_6577_0001, "view_editor");
 
-const DEFINED: &str = "defined";
-const DERIVED: &str = "derived";
-const UUID_TAG: u64 = 37;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
     Defined,
@@ -147,9 +143,9 @@ impl<T> MetaKey<T> {
     }
 }
 
-impl<T: Serialize> MetaKey<T> {
+impl<T: Encode> MetaKey<T> {
     pub fn definition(&self, value: Option<&T>) -> Definition {
-        (self.id, value.map(to_cbor))
+        (self.id, value.map(encode_value))
     }
 }
 
@@ -167,36 +163,51 @@ impl<T> fmt::Debug for MetaKey<T> {
     }
 }
 
+/// Each key's value, encoded (`encode_value`), which a build that does not know the key keeps.
 pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
 pub type Definition = (Uuid, Option<Vec<u8>>);
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// `value` as `Entries` hold it: as `Some` of it, so always a message, in which
+/// `BlockMetadata::references` finds the blocks a key it does not know names.
+pub fn encode_value<T: Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(&Some(value)).expect("a metadata value encodes")
+}
+
+/// The value `encode_value` wrote, or none for one of another type.
+pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
+    be_wasm_schema::decode(value).ok().flatten()
+}
+
+// Its serde is for the frames between the block stack's page and worker, never for what is saved.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema, serde::Deserialize, serde::Serialize)]
+#[schema(unfrozen)]
 pub struct BlockMetadata {
     pub defined: Entries,
     pub derived: Entries,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Thumbhash {
-    #[serde(with = "be_block_model::bytes")]
     pub hash: Vec<u8>,
     pub width: u32,
     pub height: u32,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Artifact {
     pub source: BlockRef,
     pub source_type: Uuid,
     /// The exporter of the source's editor that makes the block (projects/be3/guides/apps/editor.md,
     /// "Exporting").
     pub exporter: String,
-    #[serde(with = "be_block_model::bytes")]
     pub settings: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum DeletedFrom {
     Root,
     Block(Uuid),
@@ -216,23 +227,24 @@ impl BlockMetadata {
         metadata
     }
 
-    pub fn get<T: DeserializeOwned>(&self, key: &MetaKey<T>) -> Option<T> {
-        from_cbor(self.entries(key.origin).get(&key.id)?)
+    pub fn get<T: for<'a> Decode<'a>>(&self, key: &MetaKey<T>) -> Option<T> {
+        decode_value(self.entries(key.origin).get(&key.id)?)
     }
 
     pub fn contains<T>(&self, key: &MetaKey<T>) -> bool {
         self.entries(key.origin).contains_key(&key.id)
     }
 
-    pub fn insert<T: Serialize>(&mut self, key: &MetaKey<T>, value: &T) {
-        self.entries_mut(key.origin).insert(key.id, to_cbor(value));
+    pub fn insert<T: Encode>(&mut self, key: &MetaKey<T>, value: &T) {
+        self.entries_mut(key.origin)
+            .insert(key.id, encode_value(value));
     }
 
     pub fn remove<T>(&mut self, key: &MetaKey<T>) {
         self.entries_mut(key.origin).remove(&key.id);
     }
 
-    pub fn put<T: Serialize>(&mut self, key: &MetaKey<T>, value: Option<&T>) {
+    pub fn put<T: Encode>(&mut self, key: &MetaKey<T>, value: Option<&T>) {
         match value {
             Some(value) => self.insert(key, value),
             None => self.remove(key),
@@ -267,9 +279,8 @@ impl BlockMetadata {
     pub fn references(&self) -> Vec<Uuid> {
         let mut found = Vec::new();
         for value in self.defined.values().chain(self.derived.values()) {
-            if let Some(value) = from_cbor::<Stored>(value) {
-                be_block_model::references::walk(&value, &mut found);
-            }
+            let references = be_wasm_schema::references(value).unwrap_or_default();
+            found.extend(references.into_iter().map(Uuid::from));
         }
         let mut seen = std::collections::HashSet::new();
         found.retain(|id| seen.insert(*id));
@@ -309,39 +320,11 @@ impl BlockMetadata {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        if self.defined.is_empty() && self.derived.is_empty() {
-            return Vec::new();
-        }
-        to_cbor(&Stored::Map(vec![
-            (
-                Stored::Text(DEFINED.to_owned()),
-                stored_entries(&self.defined),
-            ),
-            (
-                Stored::Text(DERIVED.to_owned()),
-                stored_entries(&self.derived),
-            ),
-        ]))
+        be_wasm_schema::encode(self).expect("block metadata encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, crate::ContentError> {
-        let malformed = || crate::ContentError::Malformed("block metadata");
-        if bytes.is_empty() {
-            return Ok(Self::default());
-        }
-        let Some(Stored::Map(sections)) = from_cbor::<Stored>(bytes) else {
-            return Err(malformed());
-        };
-        let mut metadata = Self::default();
-        for (section, entries) in sections {
-            let target = match section.as_text() {
-                Some(DEFINED) => &mut metadata.defined,
-                Some(DERIVED) => &mut metadata.derived,
-                _ => continue,
-            };
-            *target = read_entries(entries).ok_or_else(malformed)?;
-        }
-        Ok(metadata)
+        be_wasm_schema::decode(bytes).map_err(|_| crate::ContentError::Malformed("block metadata"))
     }
 
     pub fn merge_defined(base: &Self, ours: &Self, theirs: &Self) -> (Entries, Vec<Uuid>) {
@@ -371,47 +354,4 @@ impl BlockMetadata {
         }
         (merged, conflicts)
     }
-}
-
-impl Serialize for BlockMetadata {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_bytes(&self.encode())
-    }
-}
-
-impl<'de> Deserialize<'de> for BlockMetadata {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let bytes = be_block_model::bytes::deserialize(deserializer)?;
-        Self::decode(&bytes).map_err(serde::de::Error::custom)
-    }
-}
-
-fn stored_entries(entries: &Entries) -> Stored {
-    Stored::Map(
-        entries
-            .iter()
-            .map(|(key, value)| {
-                (
-                    Stored::Tag(UUID_TAG, Box::new(Stored::Bytes(key.as_bytes().to_vec()))),
-                    from_cbor::<Stored>(value).unwrap_or(Stored::Null),
-                )
-            })
-            .collect(),
-    )
-}
-
-fn read_entries(entries: Stored) -> Option<Entries> {
-    let Stored::Map(entries) = entries else {
-        return None;
-    };
-    entries
-        .into_iter()
-        .map(|(key, value)| {
-            let Stored::Tag(UUID_TAG, key) = key else {
-                return None;
-            };
-            let key = Uuid::from_slice(key.as_bytes()?).ok()?;
-            Some((key, to_cbor(&value)))
-        })
-        .collect()
 }

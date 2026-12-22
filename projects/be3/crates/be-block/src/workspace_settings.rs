@@ -95,10 +95,23 @@ impl Layered for PrefixRegistry {
 pub type PrefixRegistryContent = Document<PrefixRegistry>;
 
 #[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Deserialize,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    be_wasm_schema::Schema,
 )]
+#[schema(unfrozen, closed)]
 pub enum TagColor {
     #[default]
+    #[schema(default)]
     Gray,
     Blue,
     Teal,

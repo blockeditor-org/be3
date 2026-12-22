@@ -38,9 +38,9 @@ pub struct StorageLimits {
     pub max_index_bytes: u64,
     /// The bytes one commit of a thumbnail may hold (`ServerConfig::max_thumbnail_bytes`).
     pub max_thumbnail_bytes: u64,
-    /// The bytes of keys one `query.keys` page holds (`ServerConfig::key_page_bytes`).
+    /// The bytes of keys one `Query::Keys` page holds (`ServerConfig::key_page_bytes`).
     pub key_page_bytes: usize,
-    /// The bytes of summaries one `query.list` page holds (`ServerConfig::listing_page_bytes`).
+    /// The bytes of summaries one `Query::List` page holds (`ServerConfig::listing_page_bytes`).
     pub listing_page_bytes: usize,
 }
 
@@ -239,13 +239,13 @@ impl ServerStore {
             .ok_or(ServerError::Corrupt)
     }
 
-    /// Reserves room for objects a client is about to upload (`reserve-uploads`), charging the ones
-    /// no block holds to the uploader until a block does. Refuses before reserving anything when
-    /// an object is too large, its length is not the one the server already has for it, or the
-    /// upload takes the uploader past its quota or the organization past its policy's. A
-    /// reserved object counts as stored only once `confirm_uploads` saw its bytes, and one the
-    /// server already had is the uploader's to hold only if it could read it when it reserved
-    /// it: sending bytes the store holds proves nothing the server can see.
+    /// Reserves room for objects a client is about to upload (`Op::ReserveUploads`), charging the
+    /// ones no block holds to the uploader until a block does. Refuses before reserving anything
+    /// when an object is too large, its length is not the one the server already has for it, or the
+    /// upload takes the uploader past its quota or the organization past its policy's. A reserved
+    /// object counts as stored only once `confirm_uploads` saw its bytes, and one the server
+    /// already had is the uploader's to hold only if it could read it when it reserved it: sending
+    /// bytes the store holds proves nothing the server can see.
     pub async fn reserve_uploads(
         &self,
         identity: Identity,
@@ -379,7 +379,7 @@ impl ServerStore {
             .await
     }
 
-    /// How long an upload no block took, or an `until-committed` hold, lasts.
+    /// How long an upload no block took, or an `Hold::UntilCommitted` hold, lasts.
     pub(crate) fn max_index_bytes(&self) -> u64 {
         self.limits.max_index_bytes
     }
@@ -510,7 +510,7 @@ impl ServerStore {
     }
 
     /// Deletes uploads no block took within `StorageLimits::upload_grace`, uncharging their
-    /// uploaders, and ends `until-committed` holds no commit took within it
+    /// uploaders, and ends `Hold::UntilCommitted` holds no commit took within it
     /// (`collect_holds`). A running server calls it every `UPLOAD_SWEEP_INTERVAL` and when it
     /// starts. Answers how many objects it deleted.
     pub async fn collect_uploads(&self) -> Result<usize, ServerError> {

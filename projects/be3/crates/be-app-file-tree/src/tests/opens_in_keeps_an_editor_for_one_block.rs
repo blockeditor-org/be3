@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block::PREFERRED_EDITOR;
-use be_sdk_beui::be_block_content::be_block_model::from_cbor;
+use be_sdk_beui::be_block_content::metadata::decode_value;
 use be_sdk_beui::{
     BlockInfo, BlockParent, BlockTypeDescriptor, Catalog, ChildOperations, EditorDescriptor,
 };
@@ -49,7 +49,7 @@ fn opens_in_keeps_an_editor_for_one_block() {
         .test
         .take_definitions(PREFERRED_EDITOR.id)
         .into_iter()
-        .map(|(block, value)| (block, value.and_then(|value| from_cbor(&value))))
+        .map(|(block, value)| (block, value.and_then(|value| decode_value(&value))))
         .collect();
     assert_eq!(chosen, vec![(block, Some(board))]);
 }

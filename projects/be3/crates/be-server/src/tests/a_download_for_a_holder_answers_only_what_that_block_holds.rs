@@ -16,8 +16,8 @@ async fn served_as(reader: &mut TestClient, hash: Hash, holder: Uuid) -> bool {
     url.is_some()
 }
 
-/// `download-urls` with a `holder` answers an object only as that block's: one the block holds
-/// and the reader may view. Another block the reader cannot view holding it, or a block the
+/// `Query::DownloadUrls` with a `holder` answers an object only as that block's: one the block
+/// holds and the reader may view. Another block the reader cannot view holding it, or a block the
 /// reader views that does not hold it, gives no URL, though the same object asked for with no
 /// holder is served.
 #[tokio::test]

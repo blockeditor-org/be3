@@ -26,7 +26,7 @@ async fn an_older_pin_the_server_sends_again_is_not_taken() {
             rusqlite::params![
                 member.account().to_string(),
                 admin.account().to_string(),
-                be_block_protocol::encode(&be_block_protocol::Letter::Pinned {
+                be_wasm_schema::encode(&be_block_protocol::Letter::Pinned {
                     organization: admin.organization(),
                     sealed: crate::contacts::seal_pin(
                         member.keys().identity(),

@@ -23,13 +23,13 @@ pub struct Place {
 
 #[derive(Clone, Debug)]
 pub enum Push {
-    /// A tree the connection follows advanced (`tree-advanced`).
+    /// A tree the connection follows advanced (`Event::TreeAdvanced`).
     TreeAdvanced {
         organization: Uuid,
         entry: Uuid,
         sequence: u64,
     },
-    /// The account's roots in the organization may have changed (`topic.roots`).
+    /// The account's roots in the organization may have changed (`Topic::Roots`).
     Roots {
         organization: Uuid,
     },
@@ -52,7 +52,7 @@ pub enum Push {
         payload: std::sync::Arc<[u8]>,
         received: i64,
     },
-    /// A message on a session's host channel (`session-send.host`), to one member.
+    /// A message on a session's host channel (`SessionSend::Host`), to one member.
     Hosted {
         block: Place,
         from: ClientId,
@@ -77,15 +77,15 @@ pub enum Push {
         entry: std::sync::Arc<be_block_protocol::JournalEntry>,
     },
     Paired(PairingMessage),
-    /// A block the connection follows as one it knows of changed (`topic.known`).
+    /// A block the connection follows as one it knows of changed (`Topic::Known`).
     Known(Place),
-    /// Entries were appended to a block's signed log (`event.appended`): told to the log's
+    /// Entries were appended to a block's signed log (`Event::Appended`): told to the log's
     /// followers who may still view the block.
     Logged {
         block: Place,
         told: std::sync::Arc<crate::log::Told>,
     },
-    /// An entry of a block's signed log was redacted (`event.redacted`): told to the log's
+    /// An entry of a block's signed log was redacted (`Event::Redacted`): told to the log's
     /// followers who may still view the block.
     Redacted {
         block: Place,
@@ -93,16 +93,16 @@ pub enum Push {
     },
     /// A message arrived in the account's mailbox, or was deleted (`store/mailbox.rs`).
     MailboxChanged,
-    /// The account's key work in the organization may have changed (`topic.key-work`).
+    /// The account's key work in the organization may have changed (`Topic::KeyWork`).
     KeyWorkChanged {
         organization: Uuid,
     },
-    /// Keys the account may open in the organization were stored (`topic.keys`).
+    /// Keys the account may open in the organization were stored (`Topic::Keys`).
     KeysChanged {
         organization: Uuid,
     },
     /// The account's mutes in the organization changed through another of its
-    /// connections (`topic.mutes`).
+    /// connections (`Topic::Mutes`).
     MutesChanged {
         organization: Uuid,
     },
@@ -122,18 +122,18 @@ struct Joined {
     follows: BTreeMap<u64, BTreeMap<Place, Told>>,
     /// The connections following each entry point.
     followers: BTreeMap<Place, BTreeSet<u64>>,
-    /// The blocks whose signed logs each connection follows (`topic.block-log`).
+    /// The blocks whose signed logs each connection follows (`Topic::BlockLog`).
     log_follows: BTreeMap<u64, BTreeSet<Place>>,
     /// The connections following each block's signed log.
     log_followers: BTreeMap<Place, BTreeSet<u64>>,
-    /// The blocks each connection follows as blocks it knows of (`topic.known`), with what it
+    /// The blocks each connection follows as blocks it knows of (`Topic::Known`), with what it
     /// was told of each.
     known_follows: BTreeMap<u64, BTreeMap<Place, KnownTold>>,
     /// The connections following each block as one they know of.
     known_followers: BTreeMap<Place, BTreeSet<u64>>,
 }
 
-/// What a connection was told of a block it follows as one it knows of (`topic.known`): what
+/// What a connection was told of a block it follows as one it knows of (`Topic::Known`): what
 /// its summary said when the connection last read it, and whether it was told of a change since.
 /// Told once, it is told nothing more of the block until it reads the summary again, so a burst
 /// of changes reaches it once.
@@ -360,7 +360,7 @@ impl WatchHub {
         Ok(())
     }
 
-    /// Follows `place` as a block the connection knows of (`topic.known`), before the read that
+    /// Follows `place` as a block the connection knows of (`Topic::Known`), before the read that
     /// starts it (`known_read`). Refused once the connection follows `MAX_FOLLOWS_PER_CONNECTION`
     /// of them, and while it does not work in the organization.
     pub async fn follow_known(&self, client: u64, place: Place) -> Result<(), ServerError> {

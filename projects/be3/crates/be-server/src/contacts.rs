@@ -63,7 +63,7 @@ pub(crate) fn contacts_of(
 }
 
 /// Makes `owner` and `other` contacts, both ways, leaving `other`'s record of `owner`, sealed by
-/// `other` for itself, in `other`'s mailbox (`letter.contact`) and, given one, `owner`'s record
+/// `other` for itself, in `other`'s mailbox (`Letter::Contact`) and, given one, `owner`'s record
 /// of `other` in `owner`'s: the server keeps only that the two are contacts, and each device
 /// keeps its records in the account's block.
 pub(crate) fn befriend(
@@ -301,7 +301,7 @@ pub(crate) fn organization_name(
 }
 
 /// Marks `link` accepted by `accepter` and leaves their card, sealed with its code, in its
-/// owner's mailbox (`letter.accepted`).
+/// owner's mailbox (`Letter::Accepted`).
 fn mark_accepted(
     connection: &Connection,
     link: Uuid,
@@ -828,7 +828,7 @@ impl ServerStore {
     }
 
     /// The grants in `organization` that removing `other` as `caller`'s contact revokes, named
-    /// in their blocks' logs (`query.revocations`).
+    /// in their blocks' logs (`Query::Revocations`).
     pub async fn contact_revocations(
         &self,
         caller: Uuid,

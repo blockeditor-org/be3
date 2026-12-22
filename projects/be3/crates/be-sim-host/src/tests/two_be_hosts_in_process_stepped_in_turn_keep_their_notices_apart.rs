@@ -14,11 +14,11 @@ struct OnItsThread {
 }
 
 impl OnItsThread {
-    fn start(app: &'static str) -> Self {
+    fn start() -> Self {
         let (jobs, taken) = mpsc::channel::<Job>();
         let (answer, answers) = mpsc::channel();
         let thread = std::thread::spawn(move || {
-            let mut running = in_host(app, Run::OneAtATime);
+            let mut running = in_host(Run::OneAtATime);
             for job in taken {
                 if answer.send(job(&mut running)).is_err() {
                     return;
@@ -67,8 +67,8 @@ const FIRST_ONLY: &str = "Only the first be-host says this";
 /// does, and the other goes on settled beside it.
 #[test]
 fn two_be_hosts_in_process_stepped_in_turn_keep_their_notices_apart() {
-    let first = OnItsThread::start("be3.root");
-    let second = OnItsThread::start("be3.root");
+    let first = OnItsThread::start();
+    let second = OnItsThread::start();
     first.drive(&["settle"]);
     second.drive(&["settle"]);
     first.run(|_| {

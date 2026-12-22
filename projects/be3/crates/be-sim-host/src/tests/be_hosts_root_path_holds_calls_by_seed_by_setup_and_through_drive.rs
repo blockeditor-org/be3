@@ -2,13 +2,13 @@ use be_sim::Hold;
 
 use super::*;
 
-/// What the test root comes to once it spawned the stack's instance, added an account through it
-/// and came in step, on seams `setup` makes, with the holds its rounds made; `held` holds back,
-/// through drive once it settled, the next call of its guest's of its method, as many rounds as
-/// it says.
+/// What be-root comes to once its workspace on the test's server was open and in step, and its
+/// files were filtered, on seams `setup` makes, with the holds its rounds made, by the call each
+/// held; `held` holds back, through drive before the filter is typed, the next call of its
+/// guest's of its method, as many rounds as it says.
 fn started(setup: Setup, held: Option<&Hold>) -> (String, Vec<Hold>) {
-    let mut running = in_host_with(ROOT, setup, false);
-    running.host.drive(&["settle"]);
+    let mut running = in_host_with(setup, true);
+    opened(&mut running);
     if let Some(held) = held {
         let call = running.seams.rounds().calls(&held.guest, &held.method) + 1;
         let hold = Hold {
@@ -20,12 +20,16 @@ fn started(setup: Setup, held: Option<&Hold>) -> (String, Vec<Hold>) {
         running.host.drive(&words);
     }
     let host = &mut running.host;
-    host.drive(&["key", "F6"]);
-    host.drive(&["wait", &format!("{CORE_SHOWS}{STACK_ACCOUNT}")]);
-    host.drive(&["wait", SESSION_SHOWN]);
+    host.drive(&["click", "TextInput \"Filter files\""]);
+    host.drive(&["type", "no such file"]);
     host.drive(&["synced"]);
     let tree = host.drive(&["tree"]);
-    (tree, running.seams.rounds().holds_made())
+    // By call, not in the order they were made: a seed ends some frames early as well
+    // (`Schedule::frame_rounds`), which holds asked for do not, so guests' steps interleave
+    // otherwise.
+    let mut made = running.seams.rounds().holds_made();
+    made.sort_by_key(ToString::to_string);
+    (tree, made)
 }
 
 /// be-host's root path in process holds its apps' calls back as a test's rounds say. A seeded
@@ -66,9 +70,12 @@ fn be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive() {
         );
     }
 
+    // The files ask for a frame of theirs as they are typed into.
     let held = Hold {
+        guest: "be3.file-tree".to_owned(),
+        method: "be3:app/host#frame_needed".to_owned(),
+        call: 0,
         rounds: 2,
-        ..seeded.1[0].clone()
     };
     let driven = started(Setup::default(), Some(&held));
     assert_eq!(
@@ -80,7 +87,7 @@ fn be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive() {
             .1
             .iter()
             .any(|hold| hold.guest == held.guest && hold.method == held.method && hold.rounds == 2),
-        "the call drive named, a later {held}, was held: {:?}",
+        "the next call after {held}, was held: {:?}",
         driven.1
     );
 }

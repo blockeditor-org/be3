@@ -1041,7 +1041,7 @@ fn commits_below(
     Ok(())
 }
 
-/// What `entry`, `signer`'s next entry of the `kind` log of `log`, must commit to (`query.below`):
+/// What `entry`, `signer`'s next entry of the `kind` log of `log`, must commit to (`Query::Below`):
 /// each block whose log holds a record an account it lowers or retires signed on `log`'s
 /// authority, at its head now. Refused unless `signer` signed it and it follows the log at its
 /// head, as an append checks it, but for what it commits to.
@@ -1379,7 +1379,8 @@ pub(crate) fn banned(
         .is_some_and(|checked| checked.banned.contains(&account.into_bytes())))
 }
 
-/// Whom `block` is offered to and by whom (`append-log(owner)`), while its log still offers it.
+/// Whom `block` is offered to and by whom (`Op::AppendLog(LogRecord::Owner)`), while its log still
+/// offers it.
 pub(crate) fn offered(
     connection: &Connection,
     organization: Uuid,
@@ -1713,7 +1714,7 @@ pub(crate) fn append_accepted(
 }
 
 /// Of `pairs` (block, grantee) a removal revokes, those whose block's log names the grant: the
-/// revocations the remover signs (`query.revocations`).
+/// revocations the remover signs (`Query::Revocations`).
 pub(crate) fn named_pairs(
     connection: &Connection,
     organization: Uuid,

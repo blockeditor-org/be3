@@ -117,6 +117,10 @@ def role_link_flags(role):
 # wasm-opt over it: after rustc, -O2 takes a further tenth off an app's code
 # and a third off a game, where -Oz takes a little more at twice the time. -g
 # keeps the name section, which is what a guest's backtrace is read with.
+# A module wasm-bindgen binds after it (every role but a guest's) hands JavaScript
+# its closures' functions, which nothing in it calls and only wasm-bindgen exports:
+# wasm-opt would empty them, so it skips the pass that does, and wasm-bindgen drops
+# what is unused.
 def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
     shared = ctx.attrs.library[DefaultInfo].sub_targets["shared"][DefaultInfo].default_outputs[0]
     name = (ctx.attrs.module or ctx.attrs.name) + ".wasm"
@@ -142,6 +146,7 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
             "-O2",
             "-g",
             "--detect-features",
+            ["--skip-pass=remove-unused-module-elements"] if ctx.attrs.bound else [],
             shared,
             "-o",
             module.as_output(),
@@ -150,9 +155,11 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
     )
     return [DefaultInfo(default_output = module), libraries, staged]
 
-def _module_rule(cfg):
+def _module_rule(cfg, bound = True):
     return rule(
         attrs = {
+            # Whether wasm-bindgen binds it.
+            "bound": attrs.default_only(attrs.bool(default = bound)),
             # The libraries it is linked against (wasm_library), whose
             # closure it gives as WasmLibrariesInfo.
             "libraries": attrs.list(attrs.dep(providers = [WasmLibrariesInfo]), default = []),
@@ -177,7 +184,7 @@ def _module_rule(cfg):
 
 wasm32_bindgen_module = _module_rule(wasm32_bindgen_transition)
 
-wasi_module = _module_rule(wasi_transition)
+wasi_module = _module_rule(wasi_transition, bound = False)
 
 wasi_program_module = _module_rule(wasi_program_transition)
 
@@ -191,16 +198,21 @@ wasi_html_module = _module_rule(wasi_html_transition)
 # module names the .wasm, which is the crate's own name without it.
 def pure_guest_crate(module = None, extra_features = []):
     cargo_library()
+    pure_guest_module("module", "wasm", module, extra_features)
+
+# The package's crate as the pure guest :name, linked from :library, the crate with
+# extra_features.
+def pure_guest_module(name, library, module = None, extra_features = []):
     cargo_library(
-        name = "wasm",
+        name = library,
         extra_features = extra_features,
         preferred_linkage = "shared",
         rustc_flags = opt_flags("pure_guest"),
         target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
     )
     wasi_module(
-        name = "module",
-        library = ":wasm",
+        name = name,
+        library = ":" + library,
         module = module,
     )
 

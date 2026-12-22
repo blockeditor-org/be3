@@ -33,7 +33,7 @@ def _package(app):
 def _short(app):
     return app.split("/")[-1] if app.startswith("//") else app
 
-# How many tests share one be-host process at most (projects/be3/guides/testing_a_gui.md, 6, Shared
+# How many tests share one process at most (projects/be3/guides/testing_a_gui.md, 6, Shared
 # starts). A group is one action, its tests one after another: more share more of a start,
 # but take longer and rerun together when one fails or makes a painting that changed.
 GROUP = 8
@@ -44,8 +44,8 @@ GROUP = 8
 # and every app's manifest, which HostTest names the missing app from when the
 # host shows a block no staged app edits. It answers that and the groups for
 # cargo_test: the tests that stage the same apps, GROUP at most to a group, in
-# the order of their names, run against one be-host (BE3_DRIVE_SHARED,
-# projects/be3/crates/be-tool-drive/src/shared.rs) as :test-shared-<apps>-<n>.
+# the order of their names, run in one process, the desktop's against one be-host
+# (BE3_DRIVE_SHARED, projects/be3/crates/be-tool-drive/src/shared.rs), as :test-shared-<apps>-<n>.
 #
 # The tests named in `thorough` are grouped apart, as :test-thorough-<apps>-<n>,
 # each group a thorough test of its own (THOROUGH in projects/monorepo/buck/dev/test.bzl), which

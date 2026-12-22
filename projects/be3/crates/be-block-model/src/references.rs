@@ -3,6 +3,7 @@ use std::{
     ops::Deref,
 };
 
+use be_wasm_schema::{Decode, Describer, Encode, Reference, Wire, Writer};
 use ciborium::tag::Required;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
@@ -35,6 +36,33 @@ impl Serialize for BlockRef {
 impl<'de> Deserialize<'de> for BlockRef {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         block_ref::deserialize(deserializer).map(Self)
+    }
+}
+
+/// As a `Reference`, which `be_wasm_schema::references` finds in any value.
+impl Encode for BlockRef {
+    const WIRE: Wire = Wire::Reference;
+    const FROZEN: bool = true;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), be_wasm_schema::Error> {
+        Reference::from(self.0).encode(w)
+    }
+
+    fn describe(d: &mut Describer) -> be_wasm_schema::Shape {
+        Reference::describe(d)
+    }
+
+    fn examples(depth: u32) -> Vec<Self> {
+        Reference::examples(depth)
+            .into_iter()
+            .map(|reference| Self(reference.into()))
+            .collect()
+    }
+}
+
+impl<'de> Decode<'de> for BlockRef {
+    fn decode(value: be_wasm_schema::Value<'de>) -> Result<Self, be_wasm_schema::Error> {
+        Reference::decode(value).map(|reference| Self(reference.into()))
     }
 }
 

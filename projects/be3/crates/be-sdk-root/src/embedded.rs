@@ -27,7 +27,6 @@ use be_sdk_api::HostTransform;
 use be_sdk_api::ImeArea;
 use be_sdk_api::InputBatch;
 use be_sdk_api::Insets;
-use be_sdk_api::Opening;
 use be_sdk_api::Pos2 as ViewPos2;
 use be_sdk_api::Preferences;
 use be_sdk_api::ScreenId;
@@ -49,7 +48,7 @@ use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
     anchored,
-    calls::{AppCall, Heard, Outbound},
+    calls::{AppCall, Heard},
     holds::Held,
     pacing::{Ask, Asking, FRAME_TIMEOUT, Pacing},
     run::{Run, Telling},
@@ -78,22 +77,6 @@ const APP_MEMORY: u64 = 1 << 30;
 /// for, as be-host-runtime's.
 const MENU_PICK_COMMITS: u32 = 2;
 
-/// What `Embedded::spawn` starts: a staged app's entry point, the editor it opens and the
-/// screens it asks of it.
-pub struct Spawn {
-    /// The staged app, by the id its manifest gives it.
-    pub app: String,
-    /// Its entry point, as its manifest names it.
-    pub module: String,
-    pub opening: Opening,
-    pub screens: Vec<ScreenRequest>,
-    /// The surface the app draws to, granted if its hello asks for one.
-    pub surface: SurfaceSpec,
-    /// The fonts the app is told once it runs, which it draws its text in: those its root's
-    /// host bundles (`be3:root`'s `host.fonts`), shared by every app the root spawns.
-    pub fonts: Rc<Fonts>,
-}
-
 /// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
 /// serves (`be3:stack`'s `open-editor`), in the app it names (`stack.editor-of`).
 pub struct BlockSpawn {
@@ -103,7 +86,8 @@ pub struct BlockSpawn {
     pub screens: Box<dyn FnOnce(EditorInstanceId) -> Vec<ScreenRequest>>,
     /// The surface the app draws to, granted if its hello asks for one.
     pub surface: SurfaceSpec,
-    /// The fonts the app is told once it runs (`Spawn::fonts`).
+    /// The fonts the app is told once it runs, which it draws its text in: those its root's
+    /// host bundles (`be3:root`'s `host.fonts`), shared by every app the root spawns.
     pub fonts: Rc<Fonts>,
 }
 
@@ -210,18 +194,6 @@ impl GrantsHeld {
         }
         changes
     }
-}
-
-/// The editor an app opens once it says hello.
-enum Opened {
-    /// One the root opened itself, whose host serves it nothing: what it asks of a host is
-    /// refused.
-    Root(Opening),
-    /// Those the root's host opens in it (`Embedded::open_editor`), by the frames that open
-    /// each, which the root relays as they are; everything the app then sends under them the
-    /// root forwards to the stack's instance (`stack.forward`), and what the stack's instance answers it relays
-    /// (`stack.forwarded`).
-    Host,
 }
 
 /// An app the root spawned and runs as its host. Clones are the same app. It stops when the
@@ -476,26 +448,6 @@ pub struct ScreenShown {
 }
 
 impl Embedded {
-    /// Spawns `spawn`'s app at the frame clock's `now` and opens its editor once it says hello.
-    /// Call it on the root's executor, from a frame or an input: the app is heard by a task of
-    /// its own there.
-    pub fn spawn(spawn: Spawn, now: Duration) -> Self {
-        let app = spawn.app.clone();
-        // An app spawned by its id alone (a test root's) is granted no extension: `spawn_block`
-        // grants those `editor-of` names.
-        let instance = instance(spawn.app, spawn.module);
-        Self::start(
-            instance,
-            app,
-            Vec::new(),
-            Opened::Root(spawn.opening),
-            spawn.screens,
-            spawn.surface,
-            spawn.fonts,
-            now,
-        )
-    }
-
     /// Runs the app that edits `spawn`'s block, as the stack's instance names it (`stack.editor-of`),
     /// and has the stack's instance open the block's editor in it (`stack.open-editor`), which it serves from
     /// then on. The app is the children's pool's (`children::reserve_app`): the children the
@@ -557,8 +509,11 @@ impl Embedded {
     }
 
     /// Spawns the staged app `app`'s entry point `module` at the frame clock's `now`, to run
-    /// the editors its root's host opens in it (`open_editor`), asked for no screens yet. Call it
-    /// on the root's executor.
+    /// the editors its root's host opens in it (`open_editor`), asked for no screens yet: the
+    /// root relays the frames that open each as they are, forwards everything the app then sends
+    /// under them to the stack's instance (`stack.forward`), and relays what that answers
+    /// (`stack.forwarded`). Call it on the root's executor, from a frame or an input: the app is
+    /// heard by a task of its own there.
     pub fn spawn_app(
         app: String,
         module: String,
@@ -567,16 +522,102 @@ impl Embedded {
         fonts: Rc<Fonts>,
         now: Duration,
     ) -> Self {
-        Self::start(
-            instance(app.clone(), module),
+        let instance = instance(app.clone(), module);
+        // Its session starts once the instance did (`hear`): how long the host takes to load and
+        // link its module is not the app's to answer for, as be-host-runtime starts an app's once
+        // its backend is ready.
+        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), false, preferences());
+        // Held until the hello: the session does not run yet.
+        let _ = run.queue([AppCall::Screens(Vec::new()).into()]);
+        run.pacing.need();
+        let handle = instance.op();
+        let stop = Rc::new(Stop::default());
+        let state = Rc::new(RefCell::new(State {
+            instance: Rc::clone(&instance),
             app,
             extensions,
-            Opened::Host,
-            Vec::new(),
-            surface,
+            kinds: HashMap::default(),
+            grants: GrantsHeld {
+                audio: true,
+                extensions: None,
+            },
+            name: None,
+            wire: Wire::default(),
+            late: Vec::new(),
+            deferred: Deferred::default(),
+            views: HashMap::default(),
+            withheld: Vec::new(),
+            run,
             fonts,
+            told_types: 0,
+            opening: Vec::new(),
+            started: false,
+            loaded: false,
+            spawned: now,
+            painted_answer: None,
+            let_go: false,
             now,
-        )
+            pass: 0,
+            painted: HashMap::default(),
+            spaces: HashMap::default(),
+            configured: 0,
+            laid_serial: 0,
+            presents: HashMap::default(),
+            present_serial: 0,
+            loading: HashSet::default(),
+            surfaces: HashMap::default(),
+            windows: HashMap::default(),
+            window_changes: 0,
+            placed: Vec::new(),
+            placing: false,
+            docks: Vec::new(),
+            told: Vec::new(),
+            actions: HashMap::default(),
+            palette_asked: None,
+            keyboard: HashSet::default(),
+            this: Weak::new(),
+            described: HashMap::default(),
+            told_describing: false,
+            menu_picked: HashMap::default(),
+            drag: None,
+            accepting: HashSet::default(),
+            restyled: false,
+            intrinsics: HashMap::default(),
+            dismissing: HashSet::default(),
+            view_changes: Vec::new(),
+            focus_reports: HashMap::default(),
+            presenting: Presenting::default(),
+            focus_told: None,
+            bars: HashSet::default(),
+            contents: HashMap::default(),
+            floats: HashMap::default(),
+            overlays: HashMap::default(),
+            claims: HashMap::default(),
+            laid_views: HashMap::default(),
+            backdrops: HashMap::default(),
+            last_backdrop: None,
+            used: HashMap::default(),
+            anchored: HashMap::default(),
+            asked: Vec::new(),
+            floating: Vec::new(),
+            pressed: None,
+            held: None,
+            spring: floating::Sprung::default(),
+            idle: false,
+            pointer: Pos2::ZERO,
+            work_areas: HashMap::default(),
+            failure: None,
+            waiting: Vec::new(),
+            stop: Rc::clone(&stop),
+        }));
+        state.borrow_mut().this = Rc::downgrade(&state);
+        relay_to(handle, &state);
+        tell_types_to(&state);
+        be_wasm_ops::guest::spawn(hear(Rc::downgrade(&state), instance, stop));
+        Self {
+            state,
+            instance: handle,
+        }
     }
 
     /// Has the stack's instance open `shown`'s editor in this app (`stack.open-editor`), which must
@@ -891,121 +932,6 @@ impl Embedded {
     /// could not start.
     pub fn started(&self) -> bool {
         self.state.borrow().started
-    }
-
-    fn start(
-        instance: Rc<Instance>,
-        app: String,
-        extensions: Vec<String>,
-        opened: Opened,
-        screens: Vec<ScreenRequest>,
-        surface: SurfaceSpec,
-        fonts: Rc<Fonts>,
-        now: Duration,
-    ) -> Self {
-        // Its session starts once the instance did (`hear`): how long the host takes to load and
-        // link its module is not the app's to answer for, as be-host-runtime starts an app's once
-        // its backend is ready.
-        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), false, preferences());
-        run.screens.clone_from(&screens);
-        let hosted = matches!(opened, Opened::Host);
-        let open = match opened {
-            Opened::Root(opening) => Some(Outbound::Open(Box::new(opening))),
-            Opened::Host => None,
-        };
-        // Held until the hello: the session does not run yet.
-        let _ = run.queue(open.into_iter().chain([AppCall::Screens(screens).into()]));
-        run.pacing.need();
-        let handle = instance.op();
-        let stop = Rc::new(Stop::default());
-        let state = Rc::new(RefCell::new(State {
-            instance: Rc::clone(&instance),
-            app,
-            extensions,
-            kinds: HashMap::default(),
-            grants: GrantsHeld {
-                audio: true,
-                extensions: None,
-            },
-            name: None,
-            wire: Wire::default(),
-            late: Vec::new(),
-            deferred: Deferred::default(),
-            views: HashMap::default(),
-            withheld: Vec::new(),
-            run,
-            fonts,
-            told_types: 0,
-            opening: Vec::new(),
-            started: false,
-            loaded: false,
-            spawned: now,
-            painted_answer: None,
-            let_go: false,
-            now,
-            pass: 0,
-            painted: HashMap::default(),
-            spaces: HashMap::default(),
-            configured: 0,
-            laid_serial: 0,
-            presents: HashMap::default(),
-            present_serial: 0,
-            loading: HashSet::default(),
-            surfaces: HashMap::default(),
-            windows: HashMap::default(),
-            window_changes: 0,
-            placed: Vec::new(),
-            placing: false,
-            docks: Vec::new(),
-            told: Vec::new(),
-            actions: HashMap::default(),
-            palette_asked: None,
-            keyboard: HashSet::default(),
-            this: Weak::new(),
-            described: HashMap::default(),
-            told_describing: false,
-            menu_picked: HashMap::default(),
-            drag: None,
-            accepting: HashSet::default(),
-            restyled: false,
-            intrinsics: HashMap::default(),
-            dismissing: HashSet::default(),
-            view_changes: Vec::new(),
-            focus_reports: HashMap::default(),
-            presenting: Presenting::default(),
-            focus_told: None,
-            bars: HashSet::default(),
-            contents: HashMap::default(),
-            floats: HashMap::default(),
-            overlays: HashMap::default(),
-            claims: HashMap::default(),
-            laid_views: HashMap::default(),
-            backdrops: HashMap::default(),
-            last_backdrop: None,
-            used: HashMap::default(),
-            anchored: HashMap::default(),
-            asked: Vec::new(),
-            floating: Vec::new(),
-            pressed: None,
-            held: None,
-            spring: floating::Sprung::default(),
-            idle: false,
-            pointer: Pos2::ZERO,
-            work_areas: HashMap::default(),
-            failure: None,
-            waiting: Vec::new(),
-            stop: Rc::clone(&stop),
-        }));
-        state.borrow_mut().this = Rc::downgrade(&state);
-        if hosted {
-            relay_to(handle, &state);
-        }
-        tell_types_to(&state);
-        be_wasm_ops::guest::spawn(hear(Rc::downgrade(&state), instance, stop));
-        Self {
-            state,
-            instance: handle,
-        }
     }
 
     /// The id of the layer that shows its screen `screen` (`layer`), painted or not.
@@ -3092,7 +3018,7 @@ impl State {
                 }
                 // Where its focus is, which the root walks to the block focused with its next
                 // settle and tells its host as its shell's (`Children::tell_focus`). It owes the
-                // root no frame of its own: a root that settles no children (be-sdk-root-testing)
+                // root no frame of its own: a root that settles no children
                 // never reads it, and would owe one for ever.
                 // Whether it presents, which the root shows over the whole window with its next
                 // frame, and which its host tells it back (`editor-event.presenting-changed`).
@@ -3358,17 +3284,6 @@ pub fn staged_apps() -> Vec<be_wasm_stack_api::FoundApp> {
     TYPES
         .with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
         .unwrap_or_default()
-}
-
-/// The catalog the apps the root runs were last told, and which telling it was (counted from
-/// 1): none until the stack's was heard. A
-/// root reads it to list block types and editors itself; `when_apps_change` says it changed.
-pub fn told_catalog() -> Option<(u64, Catalog)> {
-    TYPES.with_borrow(|types| {
-        types
-            .as_ref()
-            .map(|types| (types.generation, types.catalog.clone()))
-    })
 }
 
 /// Whether the root runs the staged app `app` as `handle`, an app whose editors its host or

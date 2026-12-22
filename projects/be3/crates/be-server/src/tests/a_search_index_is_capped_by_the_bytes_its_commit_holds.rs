@@ -5,7 +5,8 @@ use be_block_graph::SEARCH_INDEX_TYPE;
 /// drops, plus what it adds, each counted once, however many blocks also hold it.
 #[tokio::test]
 async fn a_search_index_is_capped_by_the_bytes_its_commit_holds() {
-    let measure = Author::new(Uuid::nil());
+    // Not the nil account, which a commit leaves out.
+    let measure = Author::new(Uuid::from_u128(1));
     let shared_text = b"text a document and its index both hold\n".repeat(8);
     let (probe, probe_chunks) = measure.compose(&shared_text, 0, None);
     let bytes_of = |author: &Author, hashes: &[Hash]| -> u64 {

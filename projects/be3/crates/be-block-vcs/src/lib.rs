@@ -5,20 +5,21 @@ pub use be_block_repository::ConflictKind;
 use be_block_commit::{ChangeId, Commit, CommitId, CommitKind, CommitStore};
 use be_block_content::{BlockMetadata, NAME};
 use be_block_store::{Manifest, ObjectStore, StoreError, Vault};
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 pub const TREE_CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_7472_6565_0001);
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Tree {
     pub root: Option<Uuid>,
     pub entries: BTreeMap<Uuid, Entry>,
-    #[serde(default)]
     pub conflicts: BTreeMap<Uuid, Conflict>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Entry {
     pub content_type: Uuid,
     pub parent: Option<Uuid>,
@@ -33,11 +34,11 @@ impl Tree {
         vault: &Vault<S>,
         key: Uuid,
     ) -> Result<Manifest, StoreError> {
-        vault.write(key, TREE_CONTENT_TYPE, &be_block_store::encode_value(self)?)
+        vault.write(key, TREE_CONTENT_TYPE, &be_wasm_schema::encode(self)?)
     }
 
     pub fn read<S: ObjectStore>(vault: &Vault<S>, manifest: &Manifest) -> Result<Self, StoreError> {
-        be_block_store::decode_value(&vault.read(manifest)?)
+        Ok(be_wasm_schema::decode(&vault.read(manifest)?)?)
     }
 
     /// The contents the tree names, of its entries and every side of its conflicts.
@@ -103,7 +104,7 @@ pub fn message_of(commit: &Commit) -> Option<&str> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Change {
     Added,
     Removed,
@@ -114,7 +115,7 @@ pub enum Change {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Difference {
     pub block: Uuid,
     pub change: Change,
@@ -152,14 +153,15 @@ pub fn diff(base: &Tree, current: &Tree) -> Vec<Difference> {
         .collect()
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Side {
     Base,
     Ours,
     Theirs,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Conflict {
     pub kind: ConflictKind,
     pub base: Option<Entry>,

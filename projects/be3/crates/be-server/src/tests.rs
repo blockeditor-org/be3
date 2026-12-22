@@ -6,7 +6,7 @@ use be_block_protocol::{
     Authenticated, BlockSummary, ChangeCursor, ClientId, DeviceLoginAnswer, DeviceLoginStep, Done,
     Error, ErrorCode, Event, FromDone, FromPage, HistoryEntry, Hold, KeyKind, KeyRow, KeySet,
     Listing, ObjectLength, Op, OrganizationRole, PairingMessage, PutKeys, Query, SessionEvent,
-    SessionSend, SessionState, Target, Topic, UploadUrl, WrappedBy, WrappedKey, WriteError, client,
+    SessionSend, SessionState, Target, Topic, UploadUrl, WrappedBy, WrappedKey, WriteError, server,
 };
 use be_block_session::{Resume, resume};
 use be_block_store::{ChunkerConfig, ContentKey, Hash, Keyring, MemoryStore, ObjectStore, Vault};
@@ -445,9 +445,9 @@ enum Notice {
         block: Uuid,
         entry: be_block_protocol::JournalEntry,
     },
-    /// Entries were appended to a log the connection follows (`event.appended`).
+    /// Entries were appended to a log the connection follows (`Event::Appended`).
     Appended(be_block_protocol::Appended),
-    /// An entry of a log the connection follows was redacted (`event.redacted`).
+    /// An entry of a log the connection follows was redacted (`Event::Redacted`).
     Redacted(be_block_protocol::Redacted),
     /// A message on a block's host channel.
     Hosted {
@@ -465,7 +465,7 @@ enum Notice {
         block: Uuid,
         change: be_block_protocol::JoinerChange,
     },
-    /// Another topic the connection follows changed (`event.topic-changed`).
+    /// Another topic the connection follows changed (`Event::TopicChanged`).
     Changed {
         organization: Option<Uuid>,
         topic: Topic,
@@ -646,18 +646,18 @@ impl At {
 
     /// Writes `ops` as one write in the organization.
     fn writes(&self, ops: Vec<Op>) -> impl Future<Output = Answered<Vec<Done>>> + use<> {
-        let written = client::server::write(self, self.organization, ops);
+        let written = server::client::write(self, self.organization, ops);
         async move { Ok(written.await?.map_err(|refused: WriteError| refused.error)) }
     }
 
     fn send(&self, target: Target, payload: Vec<u8>) -> impl Future<Output = Answered<()>> + use<> {
         let organization = self.organization_for(crate::client::target_rule(&target));
-        client::server::send(self, organization, target, payload)
+        server::client::send(self, organization, target, payload)
     }
 
     fn unfollow(&self, topic: Topic) -> impl Future<Output = Answered<()>> + use<> {
         let organization = self.organization_for(crate::client::topic_rule(&topic));
-        client::server::unfollow(self, organization, topic)
+        server::client::unfollow(self, organization, topic)
     }
 }
 
@@ -672,13 +672,13 @@ struct TestClient {
     directory: Option<PathBuf>,
     peer: At,
     /// The events stream, once the client signed in.
-    heard: Option<Stream<Event>>,
+    heard: Option<Stream<Event, be_wasm_ops::wire::Schema>>,
     listening: bool,
     /// The membership each session answered as this client joined it.
     joined: std::collections::HashMap<Uuid, SessionState>,
     notifications: Vec<Notice>,
     token: String,
-    /// This connection as the server names it (`authenticated.client`).
+    /// This connection as the server names it (`Authenticated::client`).
     client: Option<ClientId>,
     closing: Option<oneshot::Sender<()>>,
     pump: Option<tokio::task::JoinHandle<()>>,
@@ -922,7 +922,7 @@ impl TestClient {
         if std::mem::replace(&mut self.listening, true) {
             return;
         }
-        self.heard = Some(client::server::events(&self.peer));
+        self.heard = Some(server::client::events(&self.peer));
         let mailbox = self
             .peer
             .ask::<Vec<be_block_protocol::Message>>(Query::Mailbox, true)
@@ -932,7 +932,7 @@ impl TestClient {
     }
 
     async fn round_trip(&mut self) {
-        client::server::ping(&self.peer)
+        server::client::ping(&self.peer)
             .await
             .expect("the connection stayed open");
         self.collect();
@@ -991,12 +991,12 @@ impl TestClient {
         }
     }
 
-    /// The account's storage usage (`query.storage`).
+    /// The account's storage usage (`Query::Storage`).
     async fn storage(&mut self) -> Result<be_block_protocol::AccountStorage, Error> {
         self.call(|peer| peer.read(Query::Storage)).await
     }
 
-    /// The organization's key work (`query.key-work`).
+    /// The organization's key work (`Query::KeyWork`).
     async fn key_work(&mut self) -> Result<be_block_protocol::KeyWork, Error> {
         self.call(|peer| peer.read(Query::KeyWork)).await
     }
@@ -1258,7 +1258,7 @@ impl TestClient {
         .await
     }
 
-    /// Sends `payload` on `block`'s host channel (`session-send.host`).
+    /// Sends `payload` on `block`'s host channel (`SessionSend::Host`).
     async fn send_to_host(
         &mut self,
         block: Uuid,
@@ -1554,7 +1554,7 @@ impl TestClient {
     }
 
     /// The hashes of the `objects` the server asks this client to upload: those it does not hold
-    /// as far as the client may know (`upload-urls` answers them a URL).
+    /// as far as the client may know (`Op::ReserveUploads` answers them a URL).
     async fn missing(&mut self, objects: &[Vec<u8>]) -> Result<Vec<Hash>, Error> {
         let urls = self.reserve(objects).await?;
         Ok(objects
@@ -1604,7 +1604,7 @@ impl TestClient {
         self.try_read_block(block).await.expect("read failed")
     }
 
-    /// Reads a block's summary through `read-summaries`, answering a block it may not know of
+    /// Reads a block's summary through `Query::Blocks`, answering a block it may not know of
     /// as not found.
     async fn try_read_block(&mut self, block: Uuid) -> Result<BlockSummary, Error> {
         let answered = read_block(&self.peer, block)
@@ -1702,7 +1702,7 @@ impl TestClient {
         page.entries
     }
 
-    /// The block's history, or what changed of it after `since` (`history-query`).
+    /// The block's history, or what changed of it after `since` (`Query::History`).
     async fn history_since(
         &mut self,
         block: Uuid,
@@ -1720,7 +1720,7 @@ impl TestClient {
 }
 
 /// PUTs `bytes` to an upload URL with its headers, answering the status.
-/// A block's summary, read with `read-summaries`; a block the caller may not know of is not
+/// A block's summary, read with `Query::Blocks`; a block the caller may not know of is not
 /// found. The call is sent at once, as any call is, and answered when awaited.
 fn read_block(
     peer: &At,
@@ -2653,8 +2653,8 @@ impl TestClient {
     }
 
     /// Removes `account` from the organization open as a device does (`Peer::remove_member`):
-    /// an agent with `delete-agent`, signed out of the log when it names it; a person signed out
-    /// of the log by `append-log`, signed with this client's test keys whatever it may do (the
+    /// an agent with `Op::DeleteAgent`, signed out of the log when it names it; a person signed out
+    /// of the log by `Op::AppendLog`, signed with this client's test keys whatever it may do (the
     /// server judges it).
     async fn remove_member(&mut self, account: Uuid) -> Result<(), Error> {
         // Read from the database, as a device knows from the members it lists.
@@ -2886,7 +2886,7 @@ async fn http(
 }
 async fn begin_session(harness: &Harness) -> (String, String) {
     let begun = harness
-        .once(|peer| client::server::device_login(peer, DeviceLoginStep::Begin))
+        .once(|peer| server::client::device_login(peer, DeviceLoginStep::Begin))
         .await
         .expect("a browser authorization session starts");
     let DeviceLoginAnswer::Begun(begun) = begun else {
@@ -2896,11 +2896,11 @@ async fn begin_session(harness: &Harness) -> (String, String) {
 }
 
 /// Polls a browser sign-in once, as a one-shot call.
-/// Begins a browser sign-in (`device-login(begin)`), answering what it began.
+/// Begins a browser sign-in (`DeviceLoginStep::Begin`), answering what it began.
 fn begin_login(
     peer: &At,
 ) -> impl Future<Output = Answered<be_block_protocol::BrowserLogin>> + use<> {
-    let begun = client::server::device_login(peer, DeviceLoginStep::Begin);
+    let begun = server::client::device_login(peer, DeviceLoginStep::Begin);
     async move {
         Ok(begun.await?.map(|answer| match answer {
             DeviceLoginAnswer::Begun(begun) => begun,
@@ -2916,7 +2916,7 @@ async fn poll_login(
 ) -> Result<be_block_protocol::BrowserLoginState, Error> {
     let (code, secret) = (code.to_owned(), secret.to_owned());
     let polled = harness
-        .once(|peer| client::server::device_login(peer, DeviceLoginStep::Poll { code, secret }))
+        .once(|peer| server::client::device_login(peer, DeviceLoginStep::Poll { code, secret }))
         .await?;
     match polled {
         DeviceLoginAnswer::Polled(state) => Ok(state),

@@ -177,6 +177,21 @@ impl Seams {
         move |to| rounds.polled().advance_to(to)
     }
 
+    /// Runs rounds until none is left to run: what the root's instances do between its frames,
+    /// as natively they run on their threads while the host waits for its next frame. What they
+    /// produced reaches the root as it steps through the next frame.
+    pub fn run_rounds(&self) -> Result<(), String> {
+        for _ in 0..ROUNDS {
+            let ran = self.rounds.round()?;
+            if ran == 0 && !self.rounds.wanted() {
+                return Ok(());
+            }
+        }
+        Err(format!(
+            "the root's instances still had steps to run after {ROUNDS} rounds between two frames"
+        ))
+    }
+
     /// The rounds.
     pub fn rounds(&self) -> &Rounds {
         &self.rounds
@@ -213,8 +228,6 @@ pub struct SimHost {
     // Fields drop in order: the root and its instances first, then the seams.
     root: Root,
     seams: Seams,
-    /// What the root said through its host (`be3:root`'s `open-page`), in order.
-    pages: Vec<String>,
     /// The virtual clock's time since the host started.
     now: Duration,
     /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
@@ -276,7 +289,6 @@ impl SimHost {
         let mut host = Self {
             root,
             seams,
-            pages: Vec::new(),
             now: Duration::ZERO,
             base,
         };
@@ -315,85 +327,13 @@ impl SimHost {
             },
             self.base + self.now + FRAME,
         )?;
-        self.pages.extend(self.root.take_pages());
-        self.run_rounds()?;
+        self.seams.run_rounds()?;
         Ok(done)
-    }
-
-    /// Runs rounds until none is left to run: what the root's instances do between its frames,
-    /// as natively they run on their threads while the host waits for its next frame. What they
-    /// produced reaches the root as it steps through the next frame.
-    fn run_rounds(&mut self) -> Result<(), String> {
-        for _ in 0..ROUNDS {
-            let ran = self.seams.rounds.round()?;
-            if ran == 0 && !self.seams.rounds.wanted() {
-                return Ok(());
-            }
-        }
-        Err(format!(
-            "the root's instances still had steps to run after {ROUNDS} rounds between two frames"
-        ))
-    }
-
-    /// Hands the root `key` pressed and let go, as the window's input.
-    pub fn key(&mut self, key: be_lib_ui_types::Key) -> Result<(), String> {
-        use be_lib_ui_types::input::{Input, Keystroke};
-        let stroke = |pressed| {
-            Input::Key(Keystroke {
-                key: Some(key),
-                pressed,
-                ..Keystroke::default()
-            })
-            .into()
-        };
-        self.root.input(
-            None,
-            1.0,
-            be_lib_ui_types::input::encode(&[stroke(true), stroke(false)]),
-        )
-    }
-
-    /// Draws frames until the root said `page` through its host, up to `frames` of them.
-    pub fn wait_page(&mut self, page: &str, frames: usize) -> Result<(), String> {
-        for _ in 0..frames {
-            if self.said(page) {
-                return Ok(());
-            }
-            self.frame()?;
-        }
-        match self.said(page) {
-            true => Ok(()),
-            false => {
-                let mut stepped = std::collections::BTreeMap::<String, usize>::new();
-                for step in self.seams.trace() {
-                    *stepped.entry(step.guest).or_default() += 1;
-                }
-                Err(format!(
-                    "the root did not say {page:?} within {frames} frames; it said {:?}, and its instances stepped {stepped:?}",
-                    self.pages
-                ))
-            }
-        }
-    }
-
-    /// Whether the root said `page` through its host.
-    pub fn said(&self, page: &str) -> bool {
-        self.pages.iter().any(|said| said == page)
-    }
-
-    /// What the root said through its host so far, in order.
-    pub fn pages(&self) -> &[String] {
-        &self.pages
     }
 
     /// The seams it runs on.
     pub fn seams(&self) -> &Seams {
         &self.seams
-    }
-
-    /// The virtual clock's time since the host started.
-    pub fn now(&self) -> Duration {
-        self.now
     }
 }
 

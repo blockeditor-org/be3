@@ -5294,7 +5294,7 @@ impl<H: Host> Replicas<H> {
         self.told(ctx, Told::Event(event.clone()));
     }
 
-    /// Takes the head the server holds of `block`, read from its tree (`query.tree`): one
+    /// Takes the head the server holds of `block`, read from its tree (`Query::Tree`): one
     /// another connection published, unless it is the head the replica has, published or was
     /// told already, which is no news.
     pub fn heard_head(&mut self, ctx: Ctx<'_, H>, block: Uuid, head: CommitId) {
@@ -8396,7 +8396,7 @@ fn reopening<S: be_block_store::ObjectStore>(
 /// An opened journal as a replica of this module takes it: as it is when the module wrote it;
 /// otherwise with none of its entries, which this build cannot read, on `head` at the order's
 /// last number, as this build's (lost when it dropped any), so the replica follows the order on
-/// from there (and its holder starts the journal over, `journal.lost`).
+/// from there (and its holder starts the journal over, `Journal::lost`).
 fn replayable(
     journal: be_block_protocol::Journal,
     tag: be_sdk_type_api::SessionTag,

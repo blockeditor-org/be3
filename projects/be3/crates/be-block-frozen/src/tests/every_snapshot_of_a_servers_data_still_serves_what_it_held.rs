@@ -4,7 +4,7 @@ use be_block_client::ask;
 use be_block_client::{Connection, contacts};
 use be_block_content::{MY_FILES, NAME, ROW_PREFIX};
 use be_block_keys::{InviteCode, RecoveryPhrase};
-use be_block_protocol::{KeyKind, OrganizationKind, OrganizationRole, client};
+use be_block_protocol::{KeyKind, OrganizationKind, OrganizationRole, server};
 use be_server::backup::{self, BackupKey, Directory};
 use be_server::store::codes::{CodePurpose, CodeRequest};
 use be_tool_cli::{cli, session};
@@ -58,7 +58,7 @@ async fn sign_in(server: &Running, email: &str) -> (Arc<Connection>, String) {
         secret,
         ..
     })) = be_block_client::call_once(&server.url, |peer| {
-        client::server::device_login(peer, be_block_protocol::DeviceLoginStep::Begin)
+        server::client::device_login(peer, be_block_protocol::DeviceLoginStep::Begin)
     })
     .await
     else {
@@ -87,7 +87,7 @@ async fn sign_in(server: &Running, email: &str) -> (Arc<Connection>, String) {
             ..
         }),
     )) = be_block_client::call_once(&server.url, |peer| {
-        client::server::device_login(
+        server::client::device_login(
             peer,
             be_block_protocol::DeviceLoginStep::Poll { code, secret },
         )

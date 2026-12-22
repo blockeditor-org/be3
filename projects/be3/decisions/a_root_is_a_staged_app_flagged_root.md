@@ -17,7 +17,7 @@ a root.
   package's label in `APPS`, and only that test's host holds it. To be staged so,
   the package needs what `program` zips per app beside `:manifest` and
   `:module`: an empty `app_data` (`:data`) and `app_types` (`:types`), as
-  projects/be3/crates/be-sdk-root-testing/BUCK has.
+  projects/be3/crates/be-wasm-root-testing/BUCK has.
 - The flag keeps the manifest's rule that an app declares an editor or a block
   type, which catches a mistaken manifest, and lets be-host refuse to run an
   ordinary app as its root.

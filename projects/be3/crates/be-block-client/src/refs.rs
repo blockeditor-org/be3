@@ -10,7 +10,7 @@ use be_block_protocol::{
     Listing, Organization, OrganizationKind, OrganizationRole, WrappedBy, WrappedKey,
 };
 use be_block_store::{Hash, StoreError};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use be_wasm_schema::{Decode, Encode};
 use uuid::Uuid;
 
 mod announcements;
@@ -424,35 +424,12 @@ impl be_block_store::Ledger for DeviceLedger {
     }
 }
 
-/// A be-wasm-schema value in a row still in serde: its bytes, so the value has one encoding
-/// while the row moves later (projects/be3/plans/unified_serialization.md).
-mod schema_bytes {
-    use serde::{Deserializer, Serializer};
-
-    pub fn serialize<T: be_wasm_schema::Encode, S: Serializer>(
-        value: &T,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        let bytes = be_wasm_schema::encode(value).map_err(serde::ser::Error::custom)?;
-        serde_bytes::serialize(&bytes, serializer)
-    }
-
-    pub fn deserialize<'de, T, D>(deserializer: D) -> Result<T, D::Error>
-    where
-        T: for<'any> be_wasm_schema::Decode<'any>,
-        D: Deserializer<'de>,
-    {
-        let bytes: Vec<u8> = serde_bytes::deserialize(deserializer)?;
-        be_wasm_schema::decode(&bytes).map_err(serde::de::Error::custom)
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Session {
     pub role: OrganizationRole,
     pub kind: OrganizationKind,
     pub escrows: Vec<EscrowKey>,
-    #[serde(with = "schema_bytes")]
     pub pinned: crate::contacts::Pinned,
     pub server: Option<be_block_protocol::ServerAccount>,
     /// The server's clock less this device's, as last measured (`Peer::server_now`), for
@@ -460,7 +437,8 @@ pub(crate) struct Session {
     pub server_offset: Option<i64>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Pending {
     pub block: Uuid,
     pub commit: CommitId,
@@ -472,7 +450,6 @@ pub struct Pending {
     pub time: i64,
     pub pinned: bool,
     pub references: Vec<Uuid>,
-    #[serde(with = "serde_bytes")]
     pub metadata: Vec<u8>,
     /// For a seal of the block's live session, the journal base it trims the server's journal
     /// to if it wins the head, its state sealed, and the build that sealed it
@@ -480,22 +457,20 @@ pub struct Pending {
     pub journal: Option<be_block_protocol::JournalSeal>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Creation {
     pub block: Uuid,
     pub content_type: Uuid,
     pub parent: BlockParent,
-    #[serde(with = "serde_bytes")]
     pub metadata: Vec<u8>,
     pub references: Vec<Uuid>,
     pub key: Uuid,
     pub keys: KeySet,
     pub owner_only: bool,
     /// The root of the block's access log, made with it (`be_block_keys::Entry::root`).
-    #[serde(with = "serde_bytes")]
     pub root: Vec<u8>,
     /// The log's next entry: the parent record placing the block at `parent`.
-    #[serde(with = "serde_bytes")]
     pub placement: Vec<u8>,
     /// Whether its keys are wrapped under the scope a kept summary named, made offline where
     /// the signed parent records could not be read: checked before it is sent
@@ -504,7 +479,7 @@ pub struct Creation {
 }
 
 impl Creation {
-    /// The write that makes the block: `create-block`, and its keys stored beside it.
+    /// The write that makes the block: `Op::CreateBlock`, and its keys stored beside it.
     pub fn ops(&self) -> Vec<be_block_protocol::Op> {
         vec![
             be_block_protocol::Op::CreateBlock {
@@ -523,7 +498,8 @@ impl Creation {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Moving {
     pub block: Uuid,
     pub parent: BlockParent,
@@ -531,17 +507,18 @@ pub struct Moving {
     pub from: Option<BlockParent>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Defining {
     pub block: Uuid,
-    #[serde(with = "serde_bytes")]
     pub metadata: Vec<u8>,
     pub references: Vec<Uuid>,
 }
 
 /// Objects held for a block (`Peer::hold`) made offline, uploaded and held once the drain sends
 /// it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Holding {
     pub block: Uuid,
     pub objects: Vec<Hash>,
@@ -564,14 +541,13 @@ pub struct RefusedEntry {
 
 /// An entry for a block's signed log made here, kept until the server takes it
 /// (`Peer::append`): sent in order with the block's other entries, behind its creation.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Appending {
     pub block: Uuid,
     pub id: Uuid,
     /// Sealed under the block's key.
-    #[serde(with = "serde_bytes")]
     pub payload: Vec<u8>,
-    #[serde(with = "serde_bytes")]
     pub signature: Vec<u8>,
     /// What the server pushes to the block's members once it takes the entry
     /// (`be_block_content::Along::announcement`), its text sealed.
@@ -586,23 +562,22 @@ pub struct Appending {
 /// kept as the app wrote it, signed, and sealed into an `Appending` in its place right before
 /// the drain sends it (`Peer::send_appends`), which never sends it unsealed. Kept edits are
 /// plain on this device already (`KeptEdit::Frame`).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Unsealed {
     pub block: Uuid,
     pub id: Uuid,
     /// What the entry says (`Said`): its salt and the payload as the app wrote it.
-    #[serde(with = "serde_bytes")]
     pub salt: Vec<u8>,
-    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
-    #[serde(with = "serde_bytes")]
     pub signature: Vec<u8>,
     /// What the server pushes once it takes the entry, its text sealed with the entry.
     pub(crate) announcement: Option<be_block_content::Announcement>,
     pub(crate) redacts: Option<u64>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Op {
     Create(Creation),
     Publish(Pending),
@@ -629,7 +604,10 @@ impl Op {
 
 /// Why what this device made of a block was set aside among the unsent, short of this account
 /// losing access to it.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Deserialize, serde::Serialize,
+)]
+#[schema(unfrozen, closed)]
 pub enum Aside {
     /// The server refused it, with the code it gave (a block it would not make, over a quota
     /// or too large).
@@ -650,7 +628,8 @@ pub enum Aside {
     Misplaced,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Unsent {
     pub head: Option<CommitId>,
     pub since: i64,
@@ -661,7 +640,7 @@ pub(crate) struct Unsent {
 
 /// Entries set aside because the block's access was refused. Only `Peer::discard_unsent`
 /// deletes anything here.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct UnsentBlock {
     pub block: Uuid,
     pub head: Option<CommitId>,
@@ -991,7 +970,8 @@ pub enum HeadFrom {
 
 /// A block's journal on this device, sealed as on the server: what this device's replica
 /// sequenced as its owner since the base, kept until a commit holds it.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 struct JournalHead {
     tag: Hash,
     base: JournalBase,
@@ -1224,15 +1204,13 @@ impl State {
         match row.table {
             Table::Session => self.session = Some(decode(value)?),
             Table::Head => {
-                self.heads
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.heads.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Remote => {
-                self.remotes
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.remotes.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Held => {
-                self.held.insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.held.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Objects => {
                 let (block, object) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1270,15 +1248,13 @@ impl State {
                 self.wraps
                     .insert((wrap.key, wrap.wrapped_by), (sequence, wrap));
             }
-            Table::Contacts => self.contacts = decode_schema(value)?,
-            Table::ContactNames => self.contact_names = decode_schema(value)?,
+            Table::Contacts => self.contacts = decode(value)?,
+            Table::ContactNames => self.contact_names = decode(value)?,
             Table::NameCards => {
-                self.name_cards
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.name_cards.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Signers => {
-                self.signers
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.signers.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Outbox => {
                 let sequence = sequence_key(&row.key)?;
@@ -1291,7 +1267,7 @@ impl State {
             }
             Table::Workspaces => {}
             Table::OpenEdits => {
-                let mut kept: OpenEdits = decode_schema(value)?;
+                let mut kept: OpenEdits = decode(value)?;
                 let held = self.open_edits.entry(uuid_key(&row.key)?).or_default();
                 kept.edits = std::mem::take(&mut held.edits);
                 *held = kept;
@@ -1302,25 +1278,22 @@ impl State {
                     .entry(uuid_key(block)?)
                     .or_default()
                     .edits
-                    .insert(sequence_key(sequence)?, decode_schema(value)?);
+                    .insert(sequence_key(sequence)?, decode(value)?);
             }
             Table::SetAside => {
-                self.set_aside
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.set_aside.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Dropped => {
                 self.dropped.insert(uuid_key(&row.key)?);
             }
             Table::Logs => {
-                self.logs.insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.logs.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Unmade => {
-                self.unmade
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.unmade.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::LogHead => {
-                self.log_heads
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.log_heads.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::LogEntry => {
                 let (block, seq) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1330,8 +1303,7 @@ impl State {
                     .insert(sequence_key(seq)?, decode(value)?);
             }
             Table::LetGo => {
-                self.let_go
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.let_go.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::LocalThumbnail => {
                 let kept: LocalThumbnail = decode(value)?;
@@ -1344,15 +1316,13 @@ impl State {
             Table::Unnamed => {}
             Table::LogRedactions => {
                 self.log_redactions
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                    .insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::LogForks => {
-                self.log_forks
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.log_forks.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Awaited => {
-                self.awaited
-                    .insert(uuid_key(&row.key)?, decode_schema(value)?);
+                self.awaited.insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::Unsure => {
                 self.unsure.insert(uuid_key(&row.key)?, decode(value)?);
@@ -1363,17 +1333,15 @@ impl State {
                     .as_slice()
                     .try_into()
                     .map_err(|_| StoreError::Corrupt)?;
-                self.replaced.insert(
-                    CommitId::from_hash(Hash::from_bytes(old)),
-                    decode_schema(value)?,
-                );
+                self.replaced
+                    .insert(CommitId::from_hash(Hash::from_bytes(old)), decode(value)?);
             }
             Table::LogPlace => {
                 let (block, place) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
                 self.log_places
                     .entry(uuid_key(block)?)
                     .or_default()
-                    .insert(sequence_key(place)?, decode_schema(value)?);
+                    .insert(sequence_key(place)?, decode(value)?);
             }
             Table::NotAppended => {
                 let (block, order) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
@@ -1382,12 +1350,12 @@ impl State {
                 self.not_appended
                     .entry(uuid_key(block)?)
                     .or_default()
-                    .insert(order, decode_schema(value)?);
+                    .insert(order, decode(value)?);
             }
             Table::Announcement => {
                 let (block, key) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
                 let key = String::from_utf8(key.to_vec()).map_err(|_| StoreError::Corrupt)?;
-                let waiting: Waiting = decode_schema(value)?;
+                let waiting: Waiting = decode(value)?;
                 self.next = self.next.max(waiting.order + 1);
                 self.announcements
                     .entry(uuid_key(block)?)
@@ -1488,11 +1456,7 @@ impl Refs {
         if self.state.lock().unwrap().heads.insert(block, head) == Some(head) {
             return Ok(());
         }
-        self.write(vec![schema_row(
-            Table::Head,
-            block.as_bytes().to_vec(),
-            &head,
-        )])
+        self.write(vec![row(Table::Head, block.as_bytes().to_vec(), &head)])
     }
 
     pub fn set_head_to(&self, block: Uuid, head: Option<CommitId>) -> Result<(), StoreError> {
@@ -1526,11 +1490,7 @@ impl Refs {
         }
         state.remotes.insert(block, head);
         drop(state);
-        self.write(vec![schema_row(
-            Table::Remote,
-            block.as_bytes().to_vec(),
-            &head,
-        )])
+        self.write(vec![row(Table::Remote, block.as_bytes().to_vec(), &head)])
     }
 
     /// The state, locked once each of `heads` is judged against the remote head it would
@@ -1599,11 +1559,11 @@ impl Refs {
             }
             if news.contains(&block) {
                 state.remotes.insert(block, head);
-                rows.push(schema_row(Table::Remote, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Remote, block.as_bytes().to_vec(), &head));
             }
             let local = state.heads.get(&block).copied();
             if follows(local) && state.heads.insert(block, head) != Some(head) {
-                rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
             }
         }
         self.write(rows)
@@ -1644,7 +1604,7 @@ impl Refs {
                 }
                 let known = state.remotes.insert(block, head);
                 if known != Some(head) {
-                    rows.push(schema_row(Table::Remote, block.as_bytes().to_vec(), &head));
+                    rows.push(row(Table::Remote, block.as_bytes().to_vec(), &head));
                     if known.is_some() {
                         moved.push((block, head, state.heads.get(&block).copied()));
                     }
@@ -1678,11 +1638,7 @@ impl Refs {
         if self.state.lock().unwrap().held.insert(block, head) == Some(head) {
             return Ok(());
         }
-        self.write(vec![schema_row(
-            Table::Held,
-            block.as_bytes().to_vec(),
-            &head,
-        )])
+        self.write(vec![row(Table::Held, block.as_bytes().to_vec(), &head)])
     }
 
     /// `summary` with what the outbox has yet to tell the server of its block: where a waiting
@@ -2156,7 +2112,7 @@ impl Refs {
             }
         }
         if keys.len() != before {
-            rows.push(schema_row(Table::Unmade, block.as_bytes().to_vec(), &keys));
+            rows.push(row(Table::Unmade, block.as_bytes().to_vec(), &keys));
         }
         self.write(rows)?;
         if dropped {
@@ -2220,7 +2176,7 @@ impl Refs {
         if same(state.log_heads.get(&block)) != same(checked) {
             return Ok(false);
         }
-        let mut rows = vec![schema_row(Table::LogHead, block.as_bytes().to_vec(), &head)];
+        let mut rows = vec![row(Table::LogHead, block.as_bytes().to_vec(), &head)];
         let kept = state.log_entries.entry(block).or_default();
         for entry in entries {
             rows.push(row(
@@ -2257,7 +2213,7 @@ impl Refs {
             }
             for entry in refused {
                 let order = state.take();
-                rows.push(schema_row(
+                rows.push(row(
                     Table::NotAppended,
                     journal_entry_key(block, order),
                     &entry,
@@ -2325,7 +2281,7 @@ impl Refs {
             return Ok(());
         }
         drop(state);
-        self.write(vec![schema_row(
+        self.write(vec![row(
             Table::LogRedactions,
             block.as_bytes().to_vec(),
             &redactions,
@@ -2355,7 +2311,7 @@ impl Refs {
             return Ok(());
         }
         self.write(vec![match awaited.is_empty() {
-            false => schema_row(Table::Awaited, log.as_bytes().to_vec(), &awaited),
+            false => row(Table::Awaited, log.as_bytes().to_vec(), &awaited),
             true => Row {
                 table: Table::Awaited,
                 key: log.as_bytes().to_vec(),
@@ -2429,7 +2385,7 @@ impl Refs {
         {
             return Ok(false);
         }
-        self.write(vec![schema_row(
+        self.write(vec![row(
             Table::LogForks,
             fork.block.as_bytes().to_vec(),
             &fork,
@@ -2521,7 +2477,7 @@ impl Refs {
             }
             state.contacts = contacts.clone();
         }
-        self.write(vec![schema_row(Table::Contacts, Vec::new(), &contacts)])
+        self.write(vec![row(Table::Contacts, Vec::new(), &contacts)])
     }
 
     /// The signing keys this device knows `account` by, oldest first.
@@ -2554,7 +2510,7 @@ impl Refs {
             }
             state.contact_names = names.clone();
         }
-        self.write(vec![schema_row(Table::ContactNames, Vec::new(), &names)])
+        self.write(vec![row(Table::ContactNames, Vec::new(), &names)])
     }
 
     /// The newest name card `account` signed with `signing` that this device showed
@@ -2594,7 +2550,7 @@ impl Refs {
             }
             state.name_cards.insert(account, kept.clone());
         }
-        self.write(vec![schema_row(
+        self.write(vec![row(
             Table::NameCards,
             account.as_bytes().to_vec(),
             &kept,
@@ -2642,7 +2598,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![schema_row(
+        self.write(vec![row(
             Table::Signers,
             account.as_bytes().to_vec(),
             &known,
@@ -2671,7 +2627,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![schema_row(
+        self.write(vec![row(
             Table::Signers,
             account.as_bytes().to_vec(),
             &known,
@@ -2768,7 +2724,7 @@ impl Refs {
         }
         for (sequence, sealed) in added {
             rows.retain(|row| row.key != open_edit_key(block, sequence));
-            rows.push(schema_row(
+            rows.push(row(
                 Table::OpenEdit,
                 open_edit_key(block, sequence),
                 &sealed,
@@ -2785,11 +2741,7 @@ impl Refs {
         };
         if created || rest_was != rest {
             changed = true;
-            rows.push(schema_row(
-                Table::OpenEdits,
-                block.as_bytes().to_vec(),
-                &rest,
-            ));
+            rows.push(row(Table::OpenEdits, block.as_bytes().to_vec(), &rest));
         }
         now.submissions = rest.submissions;
         now.origin = rest.origin;
@@ -2821,7 +2773,7 @@ impl Refs {
         let aside = aside.clone();
         let kept = aside.last().and_then(|entry| entry.kept.as_ref());
         let mut rows = vec![
-            schema_row(Table::SetAside, block.as_bytes().to_vec(), &aside),
+            row(Table::SetAside, block.as_bytes().to_vec(), &aside),
             Row {
                 table: Table::OpenEdits,
                 key: block.as_bytes().to_vec(),
@@ -2879,7 +2831,7 @@ impl Refs {
         SetAside::trim(aside);
         let aside = aside.clone();
         drop(state);
-        self.write(vec![schema_row(
+        self.write(vec![row(
             Table::SetAside,
             block.as_bytes().to_vec(),
             &aside,
@@ -2909,11 +2861,7 @@ impl Refs {
             state.let_go.insert(block, listed);
             listed
         };
-        self.write(vec![schema_row(
-            Table::LetGo,
-            block.as_bytes().to_vec(),
-            &listed,
-        )])
+        self.write(vec![row(Table::LetGo, block.as_bytes().to_vec(), &listed)])
     }
 
     /// The thumbnail this device keeps for itself of `block`: the content it shows (its
@@ -3098,7 +3046,7 @@ impl Refs {
             let sequence = state.take();
             let rows = vec![
                 row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op),
-                schema_row(Table::Head, block.as_bytes().to_vec(), &head),
+                row(Table::Head, block.as_bytes().to_vec(), &head),
             ];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
@@ -3470,11 +3418,11 @@ impl Refs {
             }
             if let Some(head) = state.heads.get(&block).and_then(|head| moved.get(head)) {
                 let head = *head;
-                rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
                 state.heads.insert(block, head);
             }
             for (before, after) in moved {
-                rows.push(schema_row(
+                rows.push(row(
                     Table::Replaced,
                     before.hash().as_bytes().to_vec(),
                     &(block, *after),
@@ -3816,7 +3764,7 @@ impl Refs {
                 state.outbox.insert(sequence, op);
             }
             if let Some(head) = unsent.head {
-                rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
                 state.heads.insert(block, head);
             }
             rows
@@ -3858,7 +3806,7 @@ impl Refs {
         match state.remotes.get(&block).copied() {
             Some(remote) => {
                 if state.heads.insert(block, remote) != Some(remote) {
-                    rows.push(schema_row(Table::Head, block.as_bytes().to_vec(), &remote));
+                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
                 }
             }
             None => {
@@ -3929,7 +3877,8 @@ pub const LOCAL_THUMBNAIL_BYTES: u64 = 64 * 1024 * 1024;
 
 /// What this device keeps of a thumbnail it keeps for itself (`Table::LocalThumbnail`), its
 /// picture apart (`Table::LocalThumbnailPicture`).
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 struct LocalThumbnail {
     source: Vec<u8>,
     /// The bytes it holds, its picture's and its source's.
@@ -3983,31 +3932,8 @@ impl be_wasm_schema::Via<Option<be_block_keys::Step>> for Signed<Option<Vec<u8>>
     }
 }
 
-/// A row of a table moved to be-wasm-schema's format: the version, then its bytes. Tables move
-/// one at a time from `row` (projects/be3/plans/unified_serialization.md).
-fn schema_row<T: be_wasm_schema::Encode>(table: Table, key: Vec<u8>, value: &T) -> Row {
-    Row {
-        table,
-        key,
-        value: Some(encode_schema(value)),
-    }
-}
-
-fn encode_schema<T: be_wasm_schema::Encode>(value: &T) -> Vec<u8> {
-    let mut bytes = vec![VERSION];
-    bytes.extend(be_wasm_schema::encode(value).expect("a refs record always encodes"));
-    bytes
-}
-
-/// A row `schema_row` wrote.
-fn decode_schema<T: for<'any> be_wasm_schema::Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
-    match bytes.split_first() {
-        Some((&VERSION, rest)) => be_wasm_schema::decode(rest).map_err(|_| StoreError::Corrupt),
-        _ => Err(StoreError::Corrupt),
-    }
-}
-
-fn row<T: Serialize>(table: Table, key: Vec<u8>, value: &T) -> Row {
+/// A row of a table: the version, then its value in be-wasm-schema's format.
+fn row<T: Encode>(table: Table, key: Vec<u8>, value: &T) -> Row {
     Row {
         table,
         key,
@@ -4048,25 +3974,25 @@ fn listing_entry_row(listing: &Listing, block: Uuid) -> Row {
     }
 }
 
-fn encode<T: Serialize>(value: &T) -> Vec<u8> {
+fn encode<T: Encode>(value: &T) -> Vec<u8> {
     let mut bytes = vec![VERSION];
     bytes.extend(encode_raw(value));
     bytes
 }
 
-fn encode_raw<T: Serialize>(value: &T) -> Vec<u8> {
-    be_block_protocol::encode(value).expect("a refs record always encodes")
+fn encode_raw<T: Encode>(value: &T) -> Vec<u8> {
+    be_wasm_schema::encode(value).expect("a refs record always encodes")
 }
 
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
+fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
     match bytes.split_first() {
         Some((&VERSION, rest)) => decode_raw(rest),
         _ => Err(StoreError::Corrupt),
     }
 }
 
-fn decode_raw<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
-    be_block_protocol::decode(bytes).map_err(|_| StoreError::Corrupt)
+fn decode_raw<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
+    be_wasm_schema::decode(bytes).map_err(|_| StoreError::Corrupt)
 }
 
 fn uuid_key(bytes: &[u8]) -> Result<Uuid, StoreError> {

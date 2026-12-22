@@ -18,7 +18,7 @@ async fn describe(client: &mut TestClient, block: Uuid, references: &[Uuid], met
     assert!(response.is_ok(), "{response:?}");
 }
 
-/// Reads `block`'s summary and follows it as a block known of (`topic.known`).
+/// Reads `block`'s summary and follows it as a block known of (`Topic::Known`).
 async fn follow_known(client: &mut TestClient, block: Uuid) -> Option<BlockSummary> {
     client
         .call(|peer| {

@@ -1,10 +1,11 @@
+use be_lib_geometry::{Rect, pos2};
 use be_lib_ui_types::input::{ImeEvent, Input};
-use be_lib_ui_types::{Key, Modifiers};
-use be_wasm_root_api::{LockState, PowerAction};
+use be_lib_ui_types::{ImeArea, Key, Modifiers};
+use be_wasm_host_types::Notice;
+use be_wasm_root_api::{ImeShown, LockState, PowerAction};
 
 use super::*;
-use crate::{LOCK_LAYER, LOCK_SURFACE};
-use be_wasm_root_api::ImeShown;
+use crate::{DIALOG_LAYER, LOCK_LAYER, LOCK_SURFACE, TOAST_LAYER};
 
 fn locked(refused: Option<&str>, retry_at: Option<u64>) -> LockState {
     LockState {
@@ -19,6 +20,35 @@ fn locked(refused: Option<&str>, retry_at: Option<u64>) -> LockState {
     }
 }
 
+/// Types `text` through the input method and presses Enter, and answers the password the root
+/// hands its host for it.
+fn unlocks_with(root: &mut Root, time: &mut u64, text: &str) -> Password {
+    let mut events: Vec<be_lib_ui_types::input::Timed> =
+        [ImeEvent::Enabled, ImeEvent::CommitText(text.to_owned())]
+            .into_iter()
+            .map(|event| Input::Ime(event).into())
+            .collect();
+    events.extend(chord(Key::Enter, Modifiers::NONE));
+    hand(root, time, events);
+    root.take_unlock()
+        .expect("the password is handed to the host")
+}
+
+/// Where the field a frame's input method edits is.
+fn field(done: &FrameDone) -> Option<Rect> {
+    match &done.main().ime {
+        ImeShown::At(area) => Some(
+            ImeArea::decode(area)
+                .expect("the input method's area reads back")
+                .rect,
+        ),
+        _ => None,
+    }
+}
+
+/// The lock screen over everything while the session is locked: it takes the focus and every
+/// press from what lies under it, hides the toasts, and hands its host each password as typed,
+/// once. Unlocked, what was under it is as it was, the focus where it was too.
 #[test]
 fn a_root_shows_its_hosts_lock_screen() {
     let mut root = embedding();
@@ -26,6 +56,30 @@ fn a_root_shows_its_hosts_lock_screen() {
     assert!(
         !step(&mut root, time).locked,
         "a frame without the lock screen is not marked locked"
+    );
+
+    // The agents' field has the focus, and a notice shows, when the session locks.
+    let _ = menu(&mut root, &mut time, Entry::Agents);
+    let in_dialog = (0..6)
+        .find_map(|_| {
+            hand(&mut root, &mut time, chord(Key::Tab, Modifiers::NONE));
+            time += 1;
+            field(&step(&mut root, time))
+        })
+        .expect("Tab reaches the dialog's field");
+    root.show_notices(vec![Notice {
+        id: 1,
+        message: "Only the owner can rename this folder.".to_owned(),
+        failure: true,
+        report: None,
+        link: None,
+    }]);
+    let _ = until(
+        &mut root,
+        &mut time,
+        Vec::new(),
+        "the notice shows",
+        |done| layer_of(done, TOAST_LAYER).is_some(),
     );
 
     // The host locks the session, which shows the lock screen over everything, its field
@@ -36,7 +90,10 @@ fn a_root_shows_its_hosts_lock_screen() {
         &mut time,
         Vec::new(),
         "the lock screen shows, its password field taking the input method",
-        |done| layer_of(done, LOCK_LAYER).is_some() && matches!(done.main().ime, ImeShown::At(_)),
+        |done| {
+            layer_of(done, LOCK_LAYER).is_some()
+                && field(done).is_some_and(|field| field != in_dialog)
+        },
     );
     assert_eq!(
         shown(&locked_frame).last(),
@@ -47,26 +104,44 @@ fn a_root_shows_its_hosts_lock_screen() {
         locked_frame.locked,
         "a frame that drew the lock screen says so, which the host waits for"
     );
+    assert!(
+        layer_of(&locked_frame, TOAST_LAYER).is_none(),
+        "no toast shows over the lock screen"
+    );
+    let lock = layer_of(&locked_frame, LOCK_LAYER).expect("the lock screen shows");
+    assert!(
+        lock.input.captures && lock.input.focuses,
+        "the lock screen takes every press and the focus"
+    );
+    let layers = LayerList::decode(
+        locked_frame
+            .layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
+    let (width, height) = WINDOW;
+    for at in [
+        in_dialog.center(),
+        pos2(1.0, 1.0),
+        pos2(width - 1.0, height - 1.0),
+    ] {
+        assert_eq!(
+            layers.windows[0]
+                .layers
+                .iter()
+                .rev()
+                .find(|layer| layer.shown && layer.takes(at))
+                .map(|layer| layer.id),
+            Some(LOCK_LAYER),
+            "a press at {at:?} lands on the lock screen"
+        );
+    }
 
     // What is typed is handed to the host as typed.
-    let events: Vec<be_lib_ui_types::input::Timed> = [
-        ImeEvent::Enabled,
-        ImeEvent::CommitText("hunter2".to_owned()),
-    ]
-    .into_iter()
-    .map(|event| Input::Ime(event).into())
-    .chain(chord(Key::Enter, Modifiers::NONE))
-    .collect();
-    hand(&mut root, &mut time, events);
-    let typed = (0..6).find_map(|_| {
-        time += 1;
-        step(&mut root, time);
-        root.take_unlock()
-    });
     assert_eq!(
-        typed.as_ref().and_then(Password::as_str),
-        Some("hunter2"),
-        "the password is handed to the host as typed"
+        unlocks_with(&mut root, &mut time, "hunter2").as_str(),
+        Some("hunter2")
     );
 
     // The host refuses it and makes the person wait, which the lock screen counts down.
@@ -77,5 +152,29 @@ fn a_root_shows_its_hosts_lock_screen() {
     beui_paint_snapshot::assert_painting(
         "a_root_shows_its_hosts_lock_screen",
         painting_of(&mut root, &mut time, LOCK_SURFACE),
+    );
+
+    // The wait over, the right one unlocks it: the lock screen goes, the toast shows again and
+    // the focus is back in the dialog's field.
+    root.show_lock(locked(Some("That password is not right."), None));
+    assert_eq!(
+        unlocks_with(&mut root, &mut time, "correct").as_str(),
+        Some("correct"),
+        "the field was cleared as the first was handed over"
+    );
+    root.show_lock(LockState {
+        locked: false,
+        ..locked(None, None)
+    });
+    let unlocked = until(
+        &mut root,
+        &mut time,
+        Vec::new(),
+        "once unlocked, the lock screen goes and the dialog's field has the focus back",
+        |done| layer_of(done, LOCK_LAYER).is_none() && field(done) == Some(in_dialog),
+    );
+    assert!(
+        layer_of(&unlocked, DIALOG_LAYER).is_some() && layer_of(&unlocked, TOAST_LAYER).is_some(),
+        "the dialog and the notice show again"
     );
 }

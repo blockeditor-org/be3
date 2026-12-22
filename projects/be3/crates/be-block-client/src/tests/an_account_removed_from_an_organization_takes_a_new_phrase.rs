@@ -3,7 +3,7 @@ use super::*;
 use be_block_keys::{Record, Step};
 
 /// An account removed from an organization still signed in its log, so a new phrase retires its
-/// old key there too. It may no longer read the log as a member, so the `recovery-key` answer
+/// old key there too. It may no longer read the log as a member, so the `Query::RecoveryKey` answer
 /// carries the log from its root as the account's proof path, from which its device learns it
 /// does not administer the organization (`Retirement::administrator`).
 #[tokio::test]

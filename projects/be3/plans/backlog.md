@@ -112,20 +112,20 @@ Each fails a whole `./scripts/verify` when it flakes.
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
   page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
-  in 35 fresh runs on the build server (about 2.4 GB resident at most). The suspected cause is
-  memory: two pages' renderers peak near 1.5 GB each while the second boots. Two causes of waste
-  are fixed: the gpu shim held the planner's JSON of every library export (35 MB a drawing
-  worker, now 3 to 9 MB), and app workers kept the bytes of the modules they fetched (327 MB of
-  the renderer's array_buffer partition, freed now once linked). Together they took the
-  browser's peak while Ada boots from 5.04 GB to 4.43 GB, the second renderer's from 1.98 GB to
-  1.50 GB, and both pages settled from 2.63 GB to 2.45 GB. Left unexplained: 490 MB of malloc
-  in the renderer and 516 MB in the gpu process, which the memory-infra dump does not break
-  down. The apps' own modules (be_root 24 MB, file_tree 37 MB, workspace_ui 50 MB) link next
-  to nothing the libraries have (0.2 to 0.5 MB of identical functions each): about half of each
-  is its name section, kept for backtraces (projects/be3/buck/wasm/defs.bzl), and the code is
-  mostly beui's generics instantiated anew at opt-level 0, which an app keeps outside a release
-  build (OPT_LEVELS in projects/monorepo/buck/platforms/profile.bzl). Done when: why the browser's page crashes is found (memory under two pages, or the
-  page itself), and the test passes 20 fresh runs.
+  in 35 fresh runs on the build server (about 2.4 GB resident at most). The cause is not known.
+  It is not two pages booting at once or a browser shared between tests: Ada's page opens once
+  Dev's has settled, the sign-in portal's page is closed by then, each account has a browser
+  context of its own, and each test a browser. Memory is suspected: two pages' renderers peak
+  near 1.5 GB each while the second boots, less since the gpu shim and the app workers stopped
+  holding what they had read (the browser's peak while Ada boots went from 5.04 GB to 4.43 GB).
+  Left unexplained are 490 MB of malloc in the renderer and 516 MB in the gpu process, which the
+  memory-infra dump does not break down. The apps' own modules (be_root 24 MB, file_tree 37 MB,
+  workspace_ui 50 MB) are about half name section, kept for backtraces
+  (projects/be3/buck/wasm/defs.bzl), and half beui's generics at opt-level 0. A failing web host
+  test now says whether the kernel killed processes for memory during it and prints the end of
+  what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
+  time it fails. Done when: why the browser's page crashes is found (memory under two pages,
+  or the page itself), and the test passes 20 fresh runs.
 
 ## 67. Rounds
 

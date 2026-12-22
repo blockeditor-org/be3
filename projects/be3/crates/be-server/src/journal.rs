@@ -20,7 +20,7 @@ pub const MAX_JOURNAL_BYTES: usize = 4 * 1024 * 1024;
 /// The session state a base holds at most: a larger one goes by a part it names.
 pub const MAX_BASE_STATE_BYTES: usize = 4 * 1024 * 1024;
 
-/// The objects a base names at most (`journal-base.parts`): a part of 64 MiB, the largest an
+/// The objects a base names at most (`JournalBase::parts`): a part of 64 MiB, the largest an
 /// entry names (`LARGEST_PART` in be-sdk-type-guest), in 64 KiB chunks, and its nodes.
 pub const MAX_BASE_PARTS: usize = 2048;
 
@@ -30,7 +30,7 @@ struct Head {
     order: Sequencer,
     lost: bool,
     /// The run of the order its base is in: how many times the session had started over, as
-    /// the seal that wrote the base said (`journal-seal.run`).
+    /// the seal that wrote the base said (`JournalSeal::run`).
     run: u64,
 }
 
@@ -277,7 +277,7 @@ pub fn submit(
 }
 
 /// What a seal trims the journal with: the build that sealed it, the run of the order it
-/// sealed (`journal-seal.run`), and the base. A trim with no new commit is the holder's
+/// sealed (`JournalSeal::run`), and the base. A trim with no new commit is the holder's
 /// (`commit == expected`); a seal publishes one.
 pub struct Seal {
     pub tag: Hash,
@@ -286,7 +286,7 @@ pub struct Seal {
     pub new_commit: bool,
 }
 
-/// A seal a publish carries (`journal-seal`), and for a trim with no new commit how to hold the
+/// A seal a publish carries (`JournalSeal`), and for a trim with no new commit how to hold the
 /// session registry while the trim is written, which answers only while the caller holds the
 /// lease (`SessionRegistry::holding`).
 pub struct Asked {

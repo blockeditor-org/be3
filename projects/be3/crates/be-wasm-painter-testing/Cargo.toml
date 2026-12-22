@@ -1,0 +1,19 @@
+[package]
+name = "be-wasm-painter-testing"
+description = "The staged app that paints one surface, which be-wasm-root-testing's root spawns and shows"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-sdk-root = { path = "../be-sdk-root" }
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+
+[features]
+module = []
+
+[lints]
+workspace = true

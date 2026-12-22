@@ -8,7 +8,7 @@ async fn a_connection_holds_one_events_stream_and_a_bounded_number_of_sessions()
     member.personal().await;
 
     let mut first = member.heard.take().expect("signing in opened the events");
-    let mut second = client::server::events(&member.peer);
+    let mut second = server::client::events(&member.peer);
     member.round_trip().await;
     assert!(first.recv().await.is_none());
     assert_eq!(

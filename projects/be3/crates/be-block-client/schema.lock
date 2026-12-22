@@ -2,6 +2,38 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct Appending
+  1 block
+  2 id
+  3 payload
+  4 signature
+  5 announces
+  6 redacts
+
+enum Aside
+  1 Refused
+  2 KeyOutdated
+  3 Withheld
+  4 Misplaced
+
+struct Creation
+  1 block
+  2 content_type
+  3 parent
+  4 metadata
+  5 references
+  6 key
+  7 keys
+  8 owner_only
+  9 root
+  10 placement
+  11 unchecked
+
+struct Defining
+  1 block
+  2 metadata
+  3 references
+
 enum ForkKind
   1 Forked
   2 Misbehaved
@@ -32,6 +64,16 @@ struct HeadFrom#Commit
 struct HeadFrom#Session
   1 account
   2 signature
+
+struct Holding
+  1 block
+  2 objects
+  3 lasting
+
+struct JournalHead
+  1 tag
+  2 base
+  3 order
 
 enum KeptChange
   1 AddChild
@@ -131,6 +173,11 @@ struct ListedBlock
   2 content_type
   3 head
 
+struct LocalThumbnail
+  1 source
+  2 bytes
+  3 shown
+
 struct LogFork
   1 block
   2 ours
@@ -148,12 +195,26 @@ struct Made
   3 several
   4 mentions
 
+struct Moving
+  1 block
+  2 parent
+  3 from
+
 struct Notification
   1 organization
   2 block
   3 sender
   4 sent
   5 text
+
+enum Op
+  1 Create
+  2 Publish
+  3 Move
+  4 Define
+  5 Hold
+  6 Append
+  7 Unsealed
 
 struct OpenEdits
   1 origin
@@ -169,6 +230,18 @@ struct OwnContact
   3 through
   4 holds
 
+struct Pending
+  1 block
+  2 commit
+  3 expected
+  4 parents
+  5 chunks
+  6 time
+  7 pinned
+  8 references
+  9 metadata
+  10 journal
+
 struct Pinned
   1 root
   2 escrow
@@ -178,6 +251,14 @@ struct RefusedEntry
   1 id
   2 payload
   3 why
+
+struct Session
+  1 role
+  2 kind
+  3 escrows
+  4 pinned
+  5 server
+  6 server_offset
 
 struct SetAside
   1 id
@@ -191,6 +272,21 @@ struct SharedHead
   4 updated
 
 newtype Signed
+
+struct Unsealed
+  1 block
+  2 id
+  3 salt
+  4 bytes
+  5 signature
+  6 announcement
+  7 redacts
+
+struct Unsent
+  1 head
+  2 since
+  3 ops
+  4 refused
 
 struct Waiting
   1 order

@@ -1,0 +1,14 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+enum TagColor
+  1 Gray
+  2 Blue
+  3 Teal
+  4 Green
+  5 Yellow
+  6 Orange
+  7 Red
+  8 Pink
+  9 Purple

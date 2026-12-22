@@ -797,6 +797,34 @@ macro_rules! pointers {
 
 pointers!(Box, Arc, Rc);
 
+/// A borrowed value, encoded as the value: for writing one inside another (`Some(&value)`)
+/// without owning it. It has no examples, having nowhere to keep them.
+impl<T: Encode> Encode for &T {
+    const WIRE: Wire = T::WIRE;
+    const FROZEN: bool = T::FROZEN;
+    const LIST: ListForm = T::LIST;
+
+    fn encode(&self, w: &mut Writer) -> Result<(), Error> {
+        (**self).encode(w)
+    }
+
+    fn encode_list(items: &[Self], w: &mut Writer) -> Result<(), Error> {
+        crate::encode_items(items.iter().copied(), w)
+    }
+
+    fn describe(d: &mut Describer) -> Shape {
+        T::describe(d)
+    }
+
+    fn is_absent(&self) -> bool {
+        (**self).is_absent()
+    }
+
+    fn encode_field(&self, key: Key, w: &mut Writer) -> Result<(), Error> {
+        (**self).encode_field(key, w)
+    }
+}
+
 /// A value or an error: a message of one field, `ok` (1) or `err` (2). Closed: a reader refuses
 /// any other, and it has no default, so a field of it is never left out.
 impl<T: Encode, E: Encode> Encode for Result<T, E> {

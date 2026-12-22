@@ -5,6 +5,7 @@ use be_wasm_ops::{Connection, Incoming, Outcome, Side, guest};
 use super::shelf::{self, embed::Call};
 
 mod a_call_crosses_as_its_schema_bytes_and_is_answered;
+mod a_client_calls_its_server_and_hears_its_stream;
 mod a_host_calls_what_a_guest_exports;
 mod a_relay_reads_which_ops_are_open_and_which_are_awaited;
 mod a_resource_is_made_and_its_methods_name_it;

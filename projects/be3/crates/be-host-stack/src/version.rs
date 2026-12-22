@@ -572,13 +572,12 @@ impl Versions {
         let manifest = self.commit_of(peer, commit).await?.manifest;
         #[cfg(test)]
         count_read("tree", commit);
-        let tree: Tree = be_block_store::decode_value(
-            &peer
-                .read_manifest(&manifest)
-                .await
-                .map_err(Failure::client)?,
-        )
-        .map_err(Failure::stored)?;
+        let stored = peer
+            .read_manifest(&manifest)
+            .await
+            .map_err(Failure::client)?;
+        let tree: Tree =
+            be_wasm_schema::decode(&stored).map_err(|error| Failure::stored(error.into()))?;
         self.objects.put_tree(commit, tree.clone());
         Ok(tree)
     }
