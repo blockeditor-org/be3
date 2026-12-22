@@ -5301,12 +5301,8 @@ fn PartingTasks() -> NodeId {
             .map(ReorderTask)
             .collect::<Vec<_>>()
     });
-    let parting = Parting::new(
-        tasks,
-        None,
-        Movement::Settle.spring(),
-        Prop::Static(Direction::Vertical),
-    );
+    beui::unstyled::provide_settle(Movement::Settle.spring());
+    let parting = Parting::new(tasks, None, Prop::Static(Direction::Vertical));
     // The row the gap opens before: one past the last opens it at the end.
     let before = create_signal(None::<usize>);
     let move_gap = move || {

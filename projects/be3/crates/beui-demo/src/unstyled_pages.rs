@@ -20,8 +20,8 @@ use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
     DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, ModalSheetHandle,
-    NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle, SlideCurves,
-    TreeRevealHandle, TreeRowHandle, TreeToggleHandle,
+    NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle, TreeRevealHandle,
+    TreeRowHandle, TreeToggleHandle,
 };
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -41,14 +41,6 @@ const BIN_HEIGHT: Size = Size::Custom(180.0);
 const SCROLL_HEIGHT: f32 = 200.0;
 const SCROLL_LINES: usize = 40;
 const BAR_WIDTH: f32 = 6.0;
-/// The unstyled layer has no curves of its own, so this page gives its motions
-/// theirs: `styled::Movement`'s.
-const SETTLE: be_lib_motion::Spring = beui::styled::Movement::Settle.spring();
-const SLIDE_CURVES: SlideCurves = SlideCurves {
-    enter: SETTLE,
-    leave: SETTLE,
-    settle: SETTLE,
-};
 const SHEET_SCRIM: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 120);
 const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const SWATCH_SIZE: Size = Size::Lg;
@@ -722,28 +714,31 @@ fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -
 fn DetailsDisclosure() -> NodeId {
     let body = TextColor::Muted;
     view! {
-        <unstyled::Disclosure
-            spacing={Space::Md.px()}
-            open=false
-            header={move |handle: DisclosureHandle| {
-                let DisclosureHandle { open, hovered, .. } = handle;
-                let title = create_memo(move || match open.get() {
-                    true => "Hide the details".to_owned(),
-                    false => "Show the details".to_owned(),
-                });
-                let ink = create_memo(move || match hovered.get() {
-                    true => TextColor::AccentHover,
-                    false => TextColor::Accent,
-                });
-                view! {
-                    <Text color={ink} underline=true>{title}</Text>
-                }
-            }}
-        >
-            <Text color={body}>
-                "A disclosure only knows whether it is open. The header and the body are \
+        <unstyled::Disclosure open=false>||
+            <List spacing=Space::None>
+                <unstyled::DisclosureTrigger>|handle: DisclosureHandle| {
+                    let DisclosureHandle { open, hovered, .. } = handle;
+                    let title = create_memo(move || match open.get() {
+                        true => "Hide the details".to_owned(),
+                        false => "Show the details".to_owned(),
+                    });
+                    let ink = create_memo(move || match hovered.get() {
+                        true => TextColor::AccentHover,
+                        false => TextColor::Accent,
+                    });
+                    view! {
+                        <Text color={ink} underline=true>{title}</Text>
+                    }
+                }</unstyled::DisclosureTrigger>
+                <unstyled::DisclosurePanel>
+                    <Frame padding={Padding::ZERO.top(Space::Md)}>
+                        <Text color={body}>
+                            "A disclosure only knows whether it is open. The header and the body are \
                  whatever you give it."
-            </Text>
+                        </Text>
+                    </Frame>
+                </unstyled::DisclosurePanel>
+            </List>
         </unstyled::Disclosure>
     }
 }
@@ -2268,10 +2263,12 @@ fn FolderPages() -> NodeId {
             depth => format!("{depth} folders down. Swipe back from the edge, or press Back."),
         }
     }
+    // The unstyled layer has no spring of its own.
+    unstyled::provide_settle(beui::styled::Movement::Settle.spring());
     let depth = create_signal(0_u32);
     let nested = create_memo(move || depth.get() > 0);
     let ink = TextColor::Default;
-    let above = move || {
+    let above = move |_: ReadSignal<f32>| {
         let label = folder_label(depth.get_untracked().saturating_sub(1));
         view! {
             <Frame fill=ColorRole::Background>
@@ -2282,7 +2279,6 @@ fn FolderPages() -> NodeId {
     let label = create_memo(move || folder_label(depth.get()));
     view! {
         <unstyled::BackSlide
-            curves=SLIDE_CURVES
             enabled={nested}
             on_back={move || depth.set(depth.get_untracked().saturating_sub(1))}
             behind={above}

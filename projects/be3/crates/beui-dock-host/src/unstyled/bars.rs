@@ -1777,7 +1777,7 @@ fn DockBarSlot(dock: State, bar: TabId, placement: DockBarPlacement) -> NodeId {
         </Show>
     };
     let glided = view! {
-        <Glide spring={dock.curves.settle} on={lifting.preview} from={from}>{shown}</Glide>
+        <Glide on={lifting.preview} from={from}>{shown}</Glide>
     };
     // The glide has taken where to start from; a slot built later starts where it is laid out.
     create_effect(move || {

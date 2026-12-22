@@ -30,7 +30,7 @@ use beui_components_unstyled::ChoiceKind;
 use beui_components_unstyled::DragPoint;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
-use beui_components_unstyled::back_slide::{BackSlide, SlideCurves};
+use beui_components_unstyled::back_slide::BackSlide;
 use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
@@ -2073,13 +2073,14 @@ fn DockStack(dock: State) -> NodeId {
     give_keyboard_once_shown(dock, panel, given);
     view! {
         <BackSlide
-            curves={dock.curves.slide}
             enabled={backward}
-            shade={dock.back_shade}
-            behind={move || {
+            behind={move |cover: ReadSignal<f32>| {
                 let dock = dock;
                 view! {
-                    <BackPreview dock switching />
+                    <Layers>
+                        <BackPreview dock switching />
+                        <Frame fill={move || dock.back_shade.get().scale_alpha(cover.get())} />
+                    </Layers>
                 }
             }}
             on_back={move || dock.go_back()}
@@ -2525,7 +2526,7 @@ fn DockTreeCanvas(
     });
     // While a carried tab or pane is over a place, the panes are laid out as the drop there
     // would leave them, and spring between that and where they were drawn.
-    let parting = fluid::Parting::new(dock.curves.settle);
+    let parting = fluid::Parting::new();
     let target = create_memo(move || {
         let after = dock.previewed()?;
         tree_shape(&after, tree)
@@ -3008,7 +3009,6 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
     view! {
         <Reorder
             value={entries}
-            spring={dock.curves.settle}
             direction
             payload={Func::new(move |entry: Entry| Some(dock.carry(DockDragged::Entry(entry))))}
             accepts={Func::new(move |carry: DockCarry| {
@@ -4272,15 +4272,12 @@ fn modifier_claims(modifiers: Memo<Option<Modifiers>>) -> Memo<Vec<Claim>> {
 }
 
 /// How the dock's motions look: the easing gaps open and close and a sidebar
-/// changes width on (`ease`), the spring a dropped bar and reordered tabs land on
-/// (`settle`), the
-/// spring a floating window pulled past the edge comes back on (`pull`), and how a pane slides away on back (`slide`).
+/// changes width on (`ease`), and the spring a floating window pulled past the edge comes back
+/// on (`pull`). Dropped bars, reordered tabs and panes settle as `provide_settle` says.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct DockCurves {
     pub ease: Easing,
-    pub settle: Spring,
     pub pull: Spring,
-    pub slide: SlideCurves,
 }
 
 /// The chords of the dock's Next tab and Previous tab. `CTRL` (Ctrl+Tab, Ctrl+Shift+Tab) is the

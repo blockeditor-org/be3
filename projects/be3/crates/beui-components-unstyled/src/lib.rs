@@ -42,7 +42,6 @@ pub mod number_input;
 pub mod on_paste;
 pub mod pan_zoom;
 pub mod parting;
-pub mod picture;
 pub mod pointer_lock;
 pub mod popover;
 pub mod popup_trigger;
@@ -57,9 +56,9 @@ pub mod scrollbar;
 pub mod search_list;
 pub mod select;
 pub mod selectable;
+pub mod settle;
 pub mod sheet;
 pub mod slider;
-pub mod stack;
 pub mod table;
 pub mod text_area;
 pub mod text_input;
@@ -86,13 +85,16 @@ pub use actions::{
     active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
 };
 pub use anchored::{Anchored, PopupContent, PopupHandle, SheetWhen};
-pub use back_slide::{BackSlide, SlideCurves};
+pub use back_slide::BackSlide;
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
-pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
+pub use calendar::{
+    Calendar, CalendarApi, CalendarCell, CalendarCellHandle, CalendarGrid, CalendarHandle,
+    CalendarMode, CalendarRow, CalendarWeekday,
+};
 pub use choice::{Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceKind, ChoiceOption};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_input::{
@@ -128,7 +130,9 @@ pub use dialog::{
     DialogHandle, DialogKind, DialogLayout, DialogPanel, DialogPanelHandle, DialogSize,
     DialogTitle, FooterOrder, FrameAnchor, footer_order, provide_frame_anchor, use_frame_anchor,
 };
-pub use disclosure::{Disclosure, DisclosureApi, DisclosureHandle};
+pub use disclosure::{
+    Disclosure, DisclosureApi, DisclosureHandle, DisclosurePanel, DisclosureTrigger,
+};
 pub use drag::{Drag, DragEnd};
 pub use drag_board::{Board, drag_board};
 pub use drag_source::{Carried, CarryFace, DragSource};
@@ -159,7 +163,6 @@ pub use pan_zoom::{
     MAX_SCALE, MIN_SCALE, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView, ZOOM_STEP,
 };
 pub use parting::{Parting, PartingGap, PartingItem};
-pub use picture::Picture;
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use popover::{Popover, PopoverApi, PopoverPanel, PopoverPopup, PopoverTrigger};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
@@ -183,13 +186,15 @@ pub use select::{
     Select, SelectApi, SelectOption, SelectOptionHandle, SelectOptions, SelectPopup, SelectTrigger,
     SelectTriggerHandle,
 };
-pub use selectable::{COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection};
+pub use selectable::{
+    COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, SelectionMark, copy_selection,
+};
+pub use settle::{Settle, provide_settle, use_settle};
 pub use sheet::{
     ModalSheet, ModalSheetBody, ModalSheetHandle, Sheet, SheetContent, SheetGrip, SheetGripHandle,
     SheetHandle, SheetPanel, SheetRoom,
 };
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
-pub use stack::Stack;
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
     CaretKind, Completion, CompletionMenu, CompletionRowHandle, Cursors, DocumentGeometry,

@@ -14,6 +14,7 @@ use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
 
 use crate::list::List;
+use crate::stack::Stack;
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Direction, Extent, Justify};
@@ -163,11 +164,14 @@ pub fn SettingsRow(
             </Frame>
         }
     });
-    let narrow = unstyled::narrower_than(STACK_BELOW + 2.0 * ROW_PADDING_HORIZONTAL.px());
-    let narrow = create_memo(move || !compact && narrow.get());
+    let breakpoint = match compact {
+        true => 0.0,
+        false => STACK_BELOW + 2.0 * ROW_PADDING_HORIZONTAL.px(),
+    };
+    let narrow = unstyled::narrower_than(breakpoint);
     let spacing = create_memo(move || match narrow.get() {
-        true => STACKED_SPACING.px(),
-        false => ROW_SPACING.px(),
+        true => STACKED_SPACING,
+        false => ROW_SPACING,
     });
     view! {
         <List spacing=Space::None>
@@ -182,7 +186,7 @@ pub fn SettingsRow(
                 </Frame>
                 <ListItem grow=1.0>
                     <Frame padding={Padding::symmetric(CONTENT_INSET, ROW_PADDING_VERTICAL)}>
-                        <unstyled::Stack spacing={spacing} narrow={narrow}>
+                        <Stack spacing={spacing} breakpoint>
                             <ListItem grow=label_grow>
                                 <List justify=Justify::Center spacing=LABEL_SPACING>
                                     <Text>{label}</Text>
@@ -204,7 +208,7 @@ pub fn SettingsRow(
                                     {children}
                                 </List>
                             </ListItem>
-                        </unstyled::Stack>
+                        </Stack>
                     </Frame>
                 </ListItem>
                 {menu_button}
