@@ -182,6 +182,8 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
     // stroke that asked at its press would lose the moves of the press's own frame. Off for
     // any other gesture (a finger that selects while a stylus inks), which drags past the
     // threshold as usual.
+    // While no tool is chosen only a pen draws, so it is on once a pen is over the canvas: a mouse
+    // moving there would otherwise deliver every sample for nothing.
     // The raster pencil inks the same way: its stroke is a run of samples too.
     let inking = create_memo(move || {
         let inks = |tool: Tool| matches!(tool, Tool::Pen | Tool::Pixel(PixelTool::Pencil));
@@ -189,7 +191,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             Some(Gesture::Pen { .. }) => true,
             Some(Gesture::Raster { .. }) => state.pen_draws() || inks(state.tool.get()),
             Some(_) => false,
-            None => state.pen_draws() || inks(state.tool.get()),
+            None => (state.pen_draws() && state.pen_near.get()) || inks(state.tool.get()),
         })
     });
     // Move in the palette only while the keyboard could lift a selection (`lift_move`): the
@@ -243,6 +245,7 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             tab_stop={interactive}
             cursor={cursor}
             on_hover_move={move |press: PointerPress| {
+                state.pen_near.set(press.pen.is_some());
                 state.hover(state.world_at(press.pos));
             }}
             on_hover_change={move |over: bool| {

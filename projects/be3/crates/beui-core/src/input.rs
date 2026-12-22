@@ -376,6 +376,7 @@ impl InputState {
         };
         self.pen_at = Some(pos);
         self.pointer.place_mouse(pos, self.window);
+        self.pointer.pen = self.pen;
         self.emit(PointerId::Pen, phase, pos);
     }
 
@@ -483,6 +484,7 @@ pub struct Pointer {
     clicks: ClickCounter,
     from_touch: bool,
     rested: bool,
+    pen: Option<Pen>,
 }
 
 impl Pointer {
@@ -508,6 +510,11 @@ impl Pointer {
         self.pos.filter(|_| !self.from_touch)
     }
 
+    /// The pen that is the pointer, if the mouse is not.
+    pub fn pen(&self) -> Option<Pen> {
+        self.pen
+    }
+
     /// Whether the mouse came to where it is by resting while what is under it moved or
     /// appeared (`Event::PointerRested`), rather than by moving there.
     pub fn rested(&self) -> bool {
@@ -519,6 +526,7 @@ impl Pointer {
         self.window = window;
         self.from_touch = false;
         self.rested = false;
+        self.pen = None;
     }
 
     fn lift_finger(&mut self) {
