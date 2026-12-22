@@ -238,6 +238,12 @@ impl Surfaces {
         }
     }
 
+    /// The displays the root's windows may open on (`frame-request.displays`): none, as the page
+    /// is on no display of its own.
+    pub(super) fn displays(&self) -> Vec<be_wasm_root_api::Display> {
+        Vec::new()
+    }
+
     /// Starts loading the root whose module is `root` among the page's files, waking the host once
     /// it has. It holds what it does natively (`be_host_root::root_holds`), its instances'
     /// directories under `granted` in the origin private file system, apart from be-host's own
