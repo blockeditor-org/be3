@@ -51,10 +51,9 @@ itself when a field is tapped. Holding four fingers for three seconds ends the s
 
 ## Reading books
 
-Books open in KOReader, a Wayland program, in the tab of the book's file block
-(projects/be3/guides/desktop/linux.md, Files opened in programs). It needs a KOReader whose `.desktop` entry
-lists `application/epub+zip` in `MimeType` (the AppImage needs one written for it), and
-`shared-mime-info` for the `.epub` glob.
+No app shows an `.epub`: a file block of one says no app edits it. Opening it in a reader program
+such as KOReader is projects/be3/plans/deferred/blocks_in_programs.md; until then the reader opens
+from the Apps panel, on files outside be3.
 
 ## Building and installing
 
