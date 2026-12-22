@@ -9,8 +9,8 @@ use std::{
 use be_block_commit::CommitId;
 use be_block_protocol::{
     Authenticated, ClientId, Greeting, JoinedSession, Journal, JournalEntry, MembershipEntry,
-    PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, hello,
-    read_hello, server,
+    PairingMessage, Query, Secret, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome,
+    hello, read_hello, server,
 };
 use be_block_store::Hash;
 use be_wasm_ops::{
@@ -274,9 +274,9 @@ pub enum Credentials {
 }
 
 impl Credentials {
-    fn token(&self) -> Option<String> {
+    fn token(&self) -> Option<Secret> {
         match self {
-            Self::Token(token) => Some(token.clone()),
+            Self::Token(token) => Some(Secret(token.clone())),
             Self::Header => None,
         }
     }

@@ -83,7 +83,7 @@ async fn sign_in(server: &Running, email: &str) -> (Arc<Connection>, String) {
     assert!(approved.starts_with("HTTP/1.1 303"), "{approved}");
     let Ok(be_block_protocol::DeviceLoginAnswer::Polled(
         be_block_protocol::BrowserLoginState::Approved(be_block_protocol::Authenticated {
-            token,
+            token: be_block_protocol::Secret(token),
             ..
         }),
     )) = be_block_client::call_once(&server.url, |peer| {

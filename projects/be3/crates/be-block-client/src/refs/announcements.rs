@@ -23,8 +23,7 @@ pub(crate) struct Waiting {
     pub(crate) made: Made,
 }
 
-/// An announcement as this device keeps it: its text sealed with the block's key. Serde stays
-/// while the outbox's `Appending`, which holds one, is on it.
+/// An announcement as this device keeps it: its text sealed with the block's key.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Made {

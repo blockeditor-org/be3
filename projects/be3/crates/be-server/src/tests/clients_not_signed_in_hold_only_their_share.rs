@@ -20,7 +20,7 @@ async fn from(
 /// Signs `socket` in with `token`, in its greeting.
 async fn signed_in(mut socket: Socket, token: &str) -> TestClient {
     let greeting = be_block_protocol::Greeting {
-        token: Some(token.to_owned()),
+        token: Some(be_block_protocol::Secret(token.to_owned())),
     };
     socket
         .send(WsMessage::Binary(hello(BUILD, &greeting)))

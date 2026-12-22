@@ -9,7 +9,7 @@ crate.
 
 `Connection` is a `be_wasm_ops::net::Peer` (`Side::Guest`) that implements
 `Caller`, so `be_block_protocol::read`, `ask` and `write` and the generated
-`be_block_protocol::client::server` functions take `&connection`. It works in
+`be_block_protocol::server::client` functions take `&connection`. It works in
 no organization of its own: each call names one (a `Peer` its own,
 `Peer::organization`), or none for the account's own, so one connection may
 serve any of the account's organizations. Below it, `transport/` has a `Writer`, a `Reader` and a
