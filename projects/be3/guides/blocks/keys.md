@@ -32,11 +32,13 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   whatever the server's row says (`KeyBook::opened` drops a key whose row or
   block differs: a server cannot serve a wrap of an old key as a new epoch),
   may pin the root, and seals it on only as far as the logs reach those heads.
-- **Public keys are checked as they are used**: a seal to or from an X25519
-  key whose result is not contributory (a low-order point, which makes it the
+- **Public keys are checked as they are used** (`agree`): a seal to or from an
+  X25519 key, or a hosted channel's handshake with one, whose result is not contributory (a low-order point, which makes it the
   same whatever the secret) is refused (`KeyError::Public`), so a contact or
   an administrator who publishes one gets nothing sealed to it and nothing
-  taken from it.
+  taken from it. One identity key serves both the seals and the handshake: each
+  derives its keys under a salt or protocol name of its own, so nothing made for
+  one opens as the other, and an account has one key to publish and check.
 - **Data keys (DEKs)**: one per block, made at creation (`Op::CreateBlock` names
   it and a `Op::PutKeys(PutKeys::Rows)` in the same write stores it, which the server
   checks at the write's end; `BlockSummary::key` is the current one). A block keeps every epoch, so its

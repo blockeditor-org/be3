@@ -55,5 +55,20 @@ fn a_low_order_public_key_is_sealed_nothing_and_opens_nothing() {
             mine.open_from(&from, [1; 16], b"key", &honest),
             Err(KeyError::Public)
         );
+        assert!(
+            matches!(
+                Initiator::start(&mine, &RecoveryPublic(low), b"", b""),
+                Err(KeyError::Public)
+            ),
+            "a hosted channel was started to a low-order point"
+        );
+        // A joiner's ephemeral key is the first thing in its message.
+        assert!(
+            matches!(
+                Responder::read(&mine, b"", &[&low[..], &[0; 64]].concat()),
+                Err(KeyError::Public)
+            ),
+            "a hosted channel was answered to a low-order point"
+        );
     }
 }

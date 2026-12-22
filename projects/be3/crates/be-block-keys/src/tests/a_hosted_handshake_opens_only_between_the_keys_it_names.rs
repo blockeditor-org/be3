@@ -13,11 +13,12 @@ fn a_hosted_handshake_opens_only_between_the_keys_it_names() {
     let stranger = RecoverySecret::from_bytes([3; 32]);
     let prologue = hosted_prologue([4; 16], [5; 32]);
 
-    let (initiator, first) = Initiator::start(&joiner, &host.public(), &prologue, b"account");
+    let (initiator, first) =
+        Initiator::start(&joiner, &host.public(), &prologue, b"account").unwrap();
     let responder = Responder::read(&host, &prologue, &first).unwrap();
     assert_eq!(responder.joiner, joiner.public());
     assert_eq!(responder.payload, b"account");
-    let (mut hosting, answer) = responder.accept(b"welcome");
+    let (mut hosting, answer) = responder.accept(b"welcome").unwrap();
     let (mut joined, said) = initiator.finish(&answer).unwrap();
     assert_eq!(said, b"welcome");
     assert_eq!(joined.handshake_hash(), hosting.handshake_hash());
@@ -40,10 +41,12 @@ fn a_hosted_handshake_opens_only_between_the_keys_it_names() {
     assert!(hosting.is_broken());
 
     // A message held back breaks the channel too.
-    let (initiator, first) = Initiator::start(&joiner, &host.public(), &prologue, b"account");
+    let (initiator, first) =
+        Initiator::start(&joiner, &host.public(), &prologue, b"account").unwrap();
     let (mut hosting, answer) = Responder::read(&host, &prologue, &first)
         .unwrap()
-        .accept(b"");
+        .accept(b"")
+        .unwrap();
     let (mut joined, _) = initiator.finish(&answer).unwrap();
     let held = joined.seal(b"first");
     let later = joined.seal(b"second");
@@ -68,16 +71,18 @@ fn a_hosted_handshake_opens_only_between_the_keys_it_names() {
     );
 
     // Someone but the host answers: it can only answer a first message made to its own key.
-    let (initiator, _) = Initiator::start(&joiner, &host.public(), &prologue, b"account");
-    let (_, to_stranger) = Initiator::start(&joiner, &stranger.public(), &prologue, b"account");
+    let (initiator, _) = Initiator::start(&joiner, &host.public(), &prologue, b"account").unwrap();
+    let (_, to_stranger) =
+        Initiator::start(&joiner, &stranger.public(), &prologue, b"account").unwrap();
     let (_, forged) = Responder::read(&stranger, &prologue, &to_stranger)
         .unwrap()
-        .accept(b"welcome");
+        .accept(b"welcome")
+        .unwrap();
     assert!(
         initiator.finish(&forged).is_err(),
         "a stranger's answer opened"
     );
-    let (initiator, _) = Initiator::start(&joiner, &host.public(), &prologue, b"account");
+    let (initiator, _) = Initiator::start(&joiner, &host.public(), &prologue, b"account").unwrap();
     assert!(
         initiator.finish(&answer).is_err(),
         "an answer to another handshake opened"
