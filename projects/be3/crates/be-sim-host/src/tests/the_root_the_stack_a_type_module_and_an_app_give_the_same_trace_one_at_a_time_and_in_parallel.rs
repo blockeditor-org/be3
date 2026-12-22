@@ -29,7 +29,7 @@ const FRAMES: usize = 600;
 fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel() {
     let trace = |run| {
         let mut host = SimHost::root(
-            be_host::BE_ROOT,
+            be_host_root::BE_ROOT,
             Setup {
                 run,
                 stack_start: Some(staged_start()),

@@ -10,8 +10,8 @@ const INTERFACES_LOCK: &str = include_str!(concat!(
 ));
 
 /// `interfaces` covers every `#[interface]` in the repository but the macro's own tests' and the
-/// server's, which crosses the host as a connection's bytes, each method once, so the test host names every op it relays by its method; and what waits for a
-/// person is standing, never work.
+/// server's, which crosses the host as a connection's bytes, each method once, so the test host
+/// names every op it relays by its method; and what waits for a person is standing, never work.
 #[test]
 fn every_interface_the_test_host_relays_is_named_by_its_methods() {
     let methods: Vec<&be_wasm_ops::Method> = crate::interfaces().into_iter().flatten().collect();

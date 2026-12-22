@@ -264,11 +264,11 @@ struct Core<G> {
     /// How the root last asked the displays to be set up (`host.configure-displays`), and its
     /// calls the host has yet to answer whether it does.
     #[cfg(not(target_arch = "wasm32"))]
-    displays_configured: Configuring,
+    displays_configured: Configuring<be_lib_ui_types::DisplayConfig>,
     /// How the root last asked the input devices to be read (`host.configure-input`), as
     /// `displays_configured`.
     #[cfg(not(target_arch = "wasm32"))]
-    input_configured: Configuring,
+    input_configured: Configuring<be_lib_ui_types::InputConfig>,
     /// The host's changes to the displays' setup the root has not heard yet
     /// (`host.display-changes`), oldest first.
     display_changes: Vec<be_wasm_host_types::DisplayChange>,
@@ -317,6 +317,14 @@ struct Core<G> {
     push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>, be_wasm_ops::wire::Schema>>,
     /// How the root answered them (`host.answer-push`), until the host takes them.
     push_answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
+    /// What the program running the root has it do (`host.task`).
+    task: Option<be_wasm_password::Password>,
+    /// What the root said of its task that the host has not taken (`host.task-said`).
+    task_said: Vec<be_wasm_root_api::TaskSaid>,
+    /// Whether the program has the root end its task (`end_task`), and the root's
+    /// `host.task-ends` waiting for it to.
+    task_ends: bool,
+    task_ends_watcher: Option<Reply<(), be_wasm_ops::wire::Schema>>,
     /// What the root told the host to do of its pushes (`host.sync-push`), until it takes it.
     push_syncs: Vec<be_wasm_root_api::PushSync>,
     /// The links the host was opened at that the root has not heard yet (`host.opened-links`).
@@ -415,25 +423,34 @@ impl ThumbnailReply {
 /// A configuration the root asks for, and its calls until the host answers whether the platform
 /// takes it.
 #[cfg(not(target_arch = "wasm32"))]
-#[derive(Default)]
-struct Configuring {
-    config: Vec<u8>,
+struct Configuring<T> {
+    config: Option<T>,
     replies: Vec<Reply<bool, be_wasm_ops::wire::Schema>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Configuring {
+impl<T> Default for Configuring<T> {
+    fn default() -> Self {
+        Self {
+            config: None,
+            replies: Vec::new(),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T> Configuring<T> {
     /// Only the latest configuration counts: the calls before it are answered with it.
-    fn ask(&mut self, config: Vec<u8>, reply: Reply<bool, be_wasm_ops::wire::Schema>) {
-        self.config = config;
+    fn ask(&mut self, config: T, reply: Reply<bool, be_wasm_ops::wire::Schema>) {
+        self.config = Some(config);
         self.replies.push(reply);
     }
 
-    fn answer(&mut self, connection: &mut Connection, apply: impl FnOnce(&[u8]) -> bool) {
-        if self.replies.is_empty() {
+    fn answer(&mut self, connection: &mut Connection, apply: impl FnOnce(T) -> bool) {
+        let Some(config) = self.config.take() else {
             return;
-        }
-        let taken = apply(&std::mem::take(&mut self.config));
+        };
+        let taken = apply(config);
         for reply in self.replies.drain(..) {
             reply.send(connection, &taken);
         }
@@ -447,8 +464,8 @@ impl Configuring {
 )]
 struct Idling {
     after: Duration,
-    /// When the host first heard it, on the host's clock.
-    from: Option<Duration>,
+    /// When the host first heard it.
+    from: Option<Instant>,
     reply: Reply<(), be_wasm_ops::wire::Schema>,
 }
 
@@ -573,6 +590,10 @@ impl<G: Inline> Core<G> {
             next_push: 0,
             push_asks_watcher: None,
             push_answers: Vec::new(),
+            task: None,
+            task_said: Vec::new(),
+            task_ends: false,
+            task_ends_watcher: None,
             push_syncs: Vec::new(),
             opened_links: Vec::new(),
             links_watcher: None,
@@ -934,13 +955,13 @@ impl<G: Inline> Core<G> {
     /// Sets the displays up as the root last asked, if it asked since the last call, telling it
     /// whether `apply` does.
     #[cfg(not(target_arch = "wasm32"))]
-    fn configure_displays(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+    fn configure_displays(&mut self, apply: impl FnOnce(be_lib_ui_types::DisplayConfig) -> bool) {
         self.displays_configured.answer(&mut self.connection, apply);
     }
 
     /// Reads the input devices as the root last asked, as `configure_displays` does.
     #[cfg(not(target_arch = "wasm32"))]
-    fn configure_input(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+    fn configure_input(&mut self, apply: impl FnOnce(be_lib_ui_types::InputConfig) -> bool) {
         self.input_configured.answer(&mut self.connection, apply);
     }
 
@@ -959,17 +980,18 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// Answers the root's `host.idle` calls that are due at `now`, nobody having used the
-    /// session for `idle`. Answers whether any was, and how long until the next is.
+    /// Answers the root's `host.idle` calls that are due at `now`, the session last used at
+    /// `used`. Answers whether any was, and how long until the next is.
     #[cfg(not(target_arch = "wasm32"))]
-    fn show_idle(&mut self, now: Duration, idle: Duration) -> (bool, Option<Duration>) {
-        let used = now.saturating_sub(idle);
+    fn show_idle(&mut self, now: Instant, used: Instant) -> (bool, Option<Duration>) {
         let mut next: Option<Duration> = None;
         let mut answered = false;
         for mut idling in std::mem::take(&mut self.idling) {
             let from = *idling.from.get_or_insert(now);
-            let due = from.max(used).saturating_add(idling.after);
-            match due.checked_sub(now).filter(|left| !left.is_zero()) {
+            let left = idling
+                .after
+                .saturating_sub(now.saturating_duration_since(from.max(used)));
+            match Some(left).filter(|left| !left.is_zero()) {
                 Some(left) => {
                     next = Some(next.map_or(left, |next| next.min(left)));
                     self.idling.push(idling);
@@ -1769,6 +1791,17 @@ impl<G: Inline> Core<G> {
             host::embed::Call::PushAsks { reply } => match self.push_asks.is_empty() {
                 true => self.push_asks_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.push_asks)),
+            },
+            host::embed::Call::Task { reply } => {
+                reply.send(&mut self.connection, &self.task);
+            }
+            host::embed::Call::TaskSaid { said, reply } => {
+                self.task_said.push(said);
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::TaskEnds { reply } => match self.task_ends {
+                true => reply.send(&mut self.connection, &()),
+                false => self.task_ends_watcher = Some(reply),
             },
             host::embed::Call::AnswerPush { id, answer, reply } => {
                 self.push_answers.push((id, answer));

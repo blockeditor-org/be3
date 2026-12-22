@@ -38,7 +38,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
 
     // Two children side by side, and an occluder over both placed after only the first: it
     // hides the first, so the placer takes the presses over it there, but not the second,
-    // which keeps them, as be-host-runtime says each hole with its own occluders.
+    // which keeps them: each hole has its own occluders.
     let second = rect((50.0, 0.0), (90.0, 80.0));
     let band = rect((0.0, 0.0), (100.0, 20.0));
     placer.input.holes = vec![hole_of(first, vec![band]), hole_of(second, Vec::new())];

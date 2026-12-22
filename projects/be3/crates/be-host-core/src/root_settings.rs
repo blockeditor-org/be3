@@ -12,7 +12,9 @@ use be_block::{
     ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE, WORKSPACE_TYPE,
     organization_settings,
 };
-use be_block_content::{BlockContent, BlockMetadata, LiveEdit, NAME, Root, VIEW_EDITOR, VIEW_TYPE};
+use be_block_content::{
+    BlockContent, BlockMetadata, LiveEdit, NAME, Root, SettingsLayer, VIEW_EDITOR, VIEW_TYPE,
+};
 use be_block_graph::BlockParent;
 use be_sdk_manifest::DESKTOP_EDITOR;
 use uuid::Uuid;
@@ -181,6 +183,8 @@ pub struct RootSettings {
     created_profile: Option<Uuid>,
     chosen_profile: Option<Uuid>,
     set_up: Option<Uuid>,
+    /// The profile a block of its own display settings was last made for.
+    display_layer_of: Option<Uuid>,
     cache: RefCell<Cache>,
     /// Each reads kind's layer blocks as `reads_moved` last read them, and whether it sent
     /// their content (none of a layer was loaded yet, otherwise).
@@ -199,6 +203,7 @@ impl RootSettings {
             created_profile: None,
             chosen_profile: None,
             set_up: None,
+            display_layer_of: None,
             cache: RefCell::default(),
             reads: RefCell::default(),
         }
@@ -399,6 +404,28 @@ impl RootSettings {
         };
         let profile = self.current_profile(&settings, client);
         be_block::root_settings::layers(&self.graph(), &settings, kind, profile)
+    }
+
+    /// Makes the block of `client`'s own display settings, which its profile names from then on,
+    /// once per profile: nothing until the account's settings and the profile are read.
+    pub fn make_display_layer(&mut self, client: Uuid) {
+        let Some(settings) = self.settings() else {
+            return;
+        };
+        let profile = settings.profile(client);
+        if profile.is_none() || self.display_layer_of == profile {
+            return;
+        }
+        let made = be_block::root_settings::RootSetting::<DisplaySettingsContent>::default()
+            .create_layer(
+                &self.graph(),
+                client,
+                SettingsLayer::ThisDevice,
+                DisplaySettingsContent::default(),
+            );
+        if made.is_some() {
+            self.display_layer_of = profile;
+        }
     }
 
     /// The account's layers of each reads kind of `kinds` (`be_host_stack::unread`) whose layers

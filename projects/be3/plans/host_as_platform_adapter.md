@@ -274,14 +274,6 @@ Each step lands on its own.
    projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
    projects/be3/guides/testing_a_gui.md.
 
-35. **`be BLOCK host` on the root's path.** be-host-runtime is a second app runtime, native and
-    outside any root, kept only for `be BLOCK host`, which runs an app's host component headless
-    (projects/be3/guides/apps/runtime.md, Headless); only gem-hunt and the counter example have
-    one. Either `be` runs the root without a UI (step 10's `root::run_background`, over
-    be-wasm-root-host and the sandbox, as be-host does), whose block stack's instance opens the
-    host component as be-root opens any editor, or, if hosted blocks are dropped, `be BLOCK host`
-    goes with them. Done when: be-host-runtime is deleted and nothing runs an app but a root.
-    Depends on step 10. Touches be-tool-cli, be-host-runtime, be-wasm-root-host, be-root.
 
 37. **Editor tests on the test host.** be-sdk-test (`BeuiTest`) fakes a host around one editor in
     process: a block store and session of its own (`src/store.rs`), fetches, sound and

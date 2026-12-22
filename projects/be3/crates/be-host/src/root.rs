@@ -72,7 +72,6 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
-pub(crate) mod start;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 mod thumbnails;
@@ -143,7 +142,7 @@ pub(crate) fn run_background(
 ) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
     use beui::native::Program;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    let mut shell = RootShell::new(BE_ROOT.to_owned(), core, Rc::clone(&stopped));
+    let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.background = true;
     for ask in asks {
         shell.ask_push(ask);
@@ -238,15 +237,6 @@ impl Sim {
     }
 }
 
-/// The root every host runs: be-root, by its module among the files shipped
-/// with the host (projects/be3/crates/be-root/BUCK).
-pub const BE_ROOT: &str = "be_root.wasm";
-
-/// The directory under be-host's data directory that holds the directories the root grants the
-/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
-/// the web it is a directory of the origin private file system beside be-host's own files.
-const GRANTED_FILES: &str = "granted";
-
 /// Runs be-root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error. The stack's instance the root spawns opens
 /// `dev_workspace`, and `opened_link`, the link the host was opened at.
@@ -257,7 +247,7 @@ pub(crate) async fn run(
     options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    let mut shell = RootShell::new(BE_ROOT.to_owned(), core, Rc::clone(&stopped));
+    let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
     shell.opened_links.extend(opened_link);
     #[cfg(not(target_arch = "wasm32"))]
@@ -394,9 +384,8 @@ pub struct RootShell {
     describing: bool,
     /// What the root was last shown of the platform: the screen lock and the displays.
     platform: platform::Shown,
-    /// Whether the person did anything (a key, the pointer, a touch) since the last frame, which
-    /// the root took before beui's document could hear it: the desktop host counts the time to
-    /// lock the screen and turn the displays off from the document's input.
+    /// Whether the person did anything (a key, the pointer, a touch) since the last frame:
+    /// the desktop host counts the time to lock the screen and turn the displays off from it.
     active: bool,
     /// Whether the last frame was hurried (`Drive::hurried`): the block stack seals what its blocks
     /// owe at once, and `busy` waits for that.
@@ -739,7 +728,7 @@ impl RootShell {
     fn start_root(&mut self) {
         match window::start(
             &self.app,
-            self.core.data_dir.join(GRANTED_FILES),
+            self.core.data_dir.join(be_host_root::GRANTED_FILES),
             Some(self.stack_start()),
             self.warm_apps(),
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
@@ -1341,6 +1330,8 @@ impl RootShell {
         let held = platform::locked(&self.core) && !done.locked;
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.platform.serve_idle(root, context.now());
         thumbnails::serve_thumbnails(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
@@ -1567,7 +1558,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.load(
             self.app.clone(),
-            self.core.data_dir.join(GRANTED_FILES),
+            self.core.data_dir.join(be_host_root::GRANTED_FILES),
             self.dev_workspace.clone(),
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             setup.waker.clone(),
@@ -1608,8 +1599,8 @@ impl beui::native::Program for RootShell {
         // What the page's push notifications ask of the stack, through this root.
         #[cfg(target_arch = "wasm32")]
         push::serve(self);
-        if std::mem::take(&mut self.active) {
-            self.document.note_input();
+        if std::mem::take(&mut self.active) && self.core.desktop {
+            Host::used();
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
@@ -1666,7 +1657,7 @@ impl beui::native::Program for RootShell {
         self.relay_dropped_reads();
         self.document.show(context, rect);
         if self.core.desktop {
-            Host::after(context, &mut self.document);
+            Host::after(context);
         }
         // After the document, whose own requests (it hears no input, so the default cursor) the
         // root's replace.
@@ -2009,8 +2000,8 @@ impl beui::native::Program for RootShell {
     }
 }
 
-/// Whether `input` is the person doing something, as beui's document counts its input frames
-/// (`Document::note_input`).
+/// Whether `input` is the person using the session. A pointer that rested is left out on purpose:
+/// it says a view appeared under a pointer that did not move.
 fn activity(input: &Input) -> bool {
     matches!(
         input,

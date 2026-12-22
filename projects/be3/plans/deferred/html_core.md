@@ -27,7 +27,7 @@ Set aside until the user picks them up.
   offscreen, which `lay_out_text` (one string, one font) cannot, so moving it
   needs a decision on one canonical rich-layout API; and `Piece` and
   `RichOptions` live in beui-types and are used through `beui::text` by host
-  tests, the HTML core and be-host-runtime. `RichLayout` is now its own crate,
+  tests and the HTML core. `RichLayout` is now its own crate,
   `beui-text-layout`, which knows nothing of `Document`, so one answer is
   cheap: both cores lay prose out with it, each shaping through its own
   `rich::Shaper` (the HTML core's through the canvas `measureText`). Choosing

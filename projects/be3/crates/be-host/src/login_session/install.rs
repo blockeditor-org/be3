@@ -279,7 +279,7 @@ pub(crate) fn program_files(source: &Path) -> Result<Vec<PathBuf>, String> {
         files.push(file);
     }
     let listed = |name: &str| files.iter().any(|file| file == Path::new(name));
-    for required in [EXECUTABLE, crate::root::BE_ROOT, APPS] {
+    for required in [EXECUTABLE, be_host_root::BE_ROOT, APPS] {
         if !listed(required) {
             return Err(format!(
                 "{} has no {required}, so it is not be-host built with its apps (//projects/be3/crates/be-host:native)",

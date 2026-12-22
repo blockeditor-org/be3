@@ -1136,18 +1136,19 @@ pub(super) fn start(
         false => be_wasm_host::Display::none(NO_RENDERER.to_owned()),
     };
     let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
-    let start = super::start::RootStart {
+    let start = be_host_root::RootStart {
         display: display.clone(),
         granted,
         clock: sim.map_or_else(Default::default, |sim| sim.clock.clone()),
         net: Arc::new(net),
+        audio: be_host_audio::output(),
         // The root decides which instance is granted which, and the host serves it.
         platform: Arc::new(be_host_grants::platform_grant::platform()),
         stack_start,
         warm_apps,
         kept,
     };
-    let start = || super::start::start_root(root, start);
+    let start = || be_host_root::start_root(root, start);
     let mut started = match sim {
         Some(sim) => be_wasm_guest_host::thread::paced(Arc::clone(&sim.pacer), start),
         None => start(),

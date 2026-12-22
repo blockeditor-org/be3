@@ -224,9 +224,9 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack, answering once what its open blocks held is kept, so the root may let
-    /// it go.
-    pub fn stop(&self) -> Answer<()> {
+    /// Stops its stack, answering with what it left once what its open blocks held is kept, so
+    /// the root may let it go.
+    pub fn stop(&self) -> Answer<be_wasm_stack_api::StackStopped> {
         self.ask(stack::stop)
     }
 
@@ -751,16 +751,13 @@ impl Stack {
         self.ask(|connection| stack::device_settings(connection, seen))
     }
 
-    /// Writes a change the host's platform made to its displays, or says why the stack refused
-    /// it.
-    pub fn change_displays(&self, change: DisplayChange) -> Answer<Result<(), String>> {
+    /// Writes a change the host's platform made to its displays.
+    pub fn change_displays(&self, change: DisplayChange) -> Answer<()> {
         self.ask(|connection| stack::change_displays(connection, change))
     }
 
-    /// Writes the theme the person chose, none for the system's, or says why the stack refused
-    /// it.
-    pub fn set_theme(&self, theme: Option<ThemeKind>) -> Answer<Result<(), String>> {
-        let theme = theme.map(|theme| be_wasm_ops::encode(&theme));
+    /// Writes the theme the person chose, none for the system's.
+    pub fn set_theme(&self, theme: Option<ThemeKind>) -> Answer<()> {
         self.ask(|connection| stack::set_theme(connection, theme))
     }
 

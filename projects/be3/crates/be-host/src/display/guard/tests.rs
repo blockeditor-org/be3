@@ -6,6 +6,7 @@ mod a_change_to_a_monitor_that_is_not_connected_is_not_asked_about;
 mod a_changed_mode_waits_to_be_kept;
 mod a_kept_default_is_not_asked_about_again;
 mod a_mode_kept_here_is_not_asked_about_on_the_next_start;
+mod a_mode_no_one_answers_falls_back_on_this_device_alone;
 mod a_monitor_whose_default_is_its_preferred_mode_is_not_asked_about;
 mod a_synced_mode_is_asked_about_the_first_time_this_device_shows_it;
 mod a_turned_screen_is_not_asked_about;
@@ -76,8 +77,8 @@ fn with(
 /// The change from `from` to `to`, none of its modes fallen back to.
 fn change(from: &DisplayConfig, to: &DisplayConfig) -> Option<DisplayChange> {
     Some(DisplayChange {
-        from: from.encode(),
-        to: to.encode(),
+        from: from.clone(),
+        to: to.clone(),
         fallen_back: Vec::new(),
     })
 }

@@ -17,6 +17,7 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
+    use be_lib_ui_types::{DisplayConfig, InputConfig, PreferenceLayer};
     use be_wasm_host_types::{PictureSize, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
@@ -76,6 +77,17 @@ pub mod types {
         pub losing: u32,
         /// How the block stack's sync with its server stands.
         pub sync: SyncState,
+    }
+
+    /// What a stack that stopped left (`stop`).
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StackStopped {
+        /// How many changes it could not keep on this device, which are lost.
+        pub lost: u32,
+        /// Whether some change it kept had not reached the server, which the next stack of this
+        /// device sends.
+        pub unsent: bool,
     }
 
     /// What the Block Stack State panel shows of the stack beside its saving (`SavingState`):
@@ -586,7 +598,7 @@ pub mod types {
 
     /// What the account's settings have this device do, their layers resolved
     /// (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself").
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DeviceSettings {
         /// Which change of them it is, which the next `device-settings` call
@@ -594,29 +606,41 @@ pub mod types {
         pub generation: u64,
         /// The display settings, none until every layer of them is read.
         pub display: Option<SessionSettings>,
-        /// How the platform reads its input devices, be-lib-ui-types'
-        /// `InputConfig` in its encoding (`InputConfig::encode`): none until
-        /// every layer of the input settings, and the remapper block they name,
-        /// is read.
-        pub input: Option<Vec<u8>>,
+        /// How the platform reads its input devices: none until every layer of
+        /// the input settings, and the remapper block they name, is read.
+        pub input: Option<InputConfig>,
     }
 
-    /// What the display settings have a session do.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    /// How long nobody uses a session before its displays turn off and it
+    /// locks, in seconds, where nothing says otherwise.
+    const DEFAULT_IDLE: Option<u64> = Some(be_lib_ui_types::DEFAULT_IDLE_MINUTES as u64 * 60);
+
+    /// What the display settings have a session do. Its default, which empty
+    /// bytes decode as too, is what settings nobody made have it do.
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SessionSettings {
-        /// How the platform's displays are set up, be-lib-ui-types'
-        /// `DisplayConfig` in its encoding (`DisplayConfig::encode`).
-        pub displays: Vec<u8>,
-        /// The person's preferences over the system's, be-sdk-api's
-        /// `PreferenceLayer` in be-wasm-ops' encoding.
-        pub preferences: Vec<u8>,
+        /// How the platform's displays are set up.
+        pub displays: DisplayConfig,
+        /// The person's preferences over the system's.
+        pub preferences: PreferenceLayer,
         /// How long nobody uses the session before its displays turn off, and
         /// before it locks, in seconds; none for never.
+        #[schema(default = DEFAULT_IDLE)]
         pub displays_off_after: Option<u64>,
+        #[schema(default = DEFAULT_IDLE)]
         pub lock_after: Option<u64>,
+    }
+
+    impl Default for SessionSettings {
+        fn default() -> Self {
+            Self {
+                displays: DisplayConfig::default(),
+                preferences: PreferenceLayer::default(),
+                displays_off_after: DEFAULT_IDLE,
+                lock_after: DEFAULT_IDLE,
+            }
+        }
     }
 
     /// The block types, templates and editors of the apps staged on this
@@ -925,9 +949,47 @@ pub mod types {
     pub struct HostedBlock {
         pub block: BlockId,
         pub name: String,
-        /// Whether it hosts it now: its component runs and the server names
-        /// this device host, rather than standing by while another hosts it.
-        pub now: bool,
+        pub stands: HostingStands,
+    }
+
+    /// Whether this device hosts a block kept hosting now, or why not (`HostedBlock`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum HostingStands {
+        /// Its component runs and the server names this device host.
+        Now,
+        /// It is opened, or its component started.
+        Starting,
+        /// Another device hosts it, and this one stands by.
+        Elsewhere,
+        /// The device is not connected to its server, for this reason if it knows one.
+        Offline(Option<String>),
+        /// The server refuses the account's sign-in, which no try again mends.
+        SignedOut,
+        /// The server lists it to the account no more.
+        NoAccess,
+        /// Its component failed here for this reason, and does not run again while it is kept.
+        Failed(String),
+    }
+
+    /// A block a stack hosts with no person at it (`be BLOCK host`), as a device of the account
+    /// it names, which it neither keeps nor lists among this device's accounts: how it stands
+    /// is `core-view.hosting`'s.
+    #[derive(Debug, Schema)]
+    #[schema(unfrozen)]
+    pub struct HostTask {
+        /// The address of the account's server.
+        pub server: String,
+        /// The credential its gateway takes, if it needs one.
+        pub gateway: Option<Password>,
+        /// The account's session with the server.
+        pub token: Password,
+        pub account: AccountId,
+        pub organization: OrganizationId,
+        /// The secret keys of the account's identity, 32 bytes.
+        pub identity: Password,
+        pub block: BlockId,
+        pub block_type: BlockTypeId,
     }
 
     /// An editor the stack wants run with no view (`headless`): the root spawns its app, opens
@@ -971,6 +1033,9 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CoreCommand {
+        /// Host a block with no person at it, for as long as the stack runs, which runs the
+        /// task's organization in place of what this device has open.
+        HostBlock(HostTask),
         /// Stop hosting a block kept hosting (`core-view.hosting`).
         StopHosting(BlockId),
         /// Send a block's unsent changes again.
@@ -1393,12 +1458,13 @@ pub mod stack {
     use super::types::OpenedIn;
     use super::types::PushedNotification;
     use super::types::RelayedFrames;
-    use super::types::SavingState;
     use super::types::SecretCommand;
     use super::types::Shown;
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
+    use super::types::{SavingState, StackStopped};
+    use be_lib_ui_types::ThemeKind;
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1481,9 +1547,10 @@ pub mod stack {
         async fn start(config: StartConfig);
         /// Stops the stack, starting none for an organization opened after until `start`: what
         /// its open blocks hold is kept on this device, and it answers once
-        /// its worker ended, so the spawner may let the instance go without losing an edit. Answers
-        /// at once when no stack runs.
-        async fn stop();
+        /// its worker ended, so the spawner may let the instance go without losing an edit. First
+        /// it gives the server a few seconds to take the edits on their way to it. Answers at
+        /// once when no stack runs.
+        async fn stop() -> StackStopped;
         /// Whether the person's changes are saved, once it differs from the
         /// generation `seen`: at once for any other generation, such as 0.
         #[standing]
@@ -1603,11 +1670,10 @@ pub mod stack {
         /// Writes a change the host's platform made to its displays (`be3:root`'s
         /// `display-changes`), each setting of a display to the layer it is kept in: kept until
         /// the layer's block holds it, and sent again over what it holds as the stack restarts.
-        /// Refused, writing nothing, if either setup does not decode.
-        async fn change_displays(change: DisplayChange) -> Result<(), String>;
-        /// Writes the theme the person chose, be-sdk-api's `ThemeKind` in be-wasm-ops' encoding
-        /// or none for the system's, as `change-displays` writes a setting.
-        async fn set_theme(theme: Option<Vec<u8>>) -> Result<(), String>;
+        async fn change_displays(change: DisplayChange);
+        /// Writes the theme the person chose, none for the system's, as `change-displays`
+        /// writes a setting.
+        async fn set_theme(theme: Option<ThemeKind>);
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.
         async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
@@ -1781,12 +1847,13 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
     CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp, HeadlessEditor,
-    HeadlessEditors, HeadlessRole, HostedBlock, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock,
-    OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
+    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
     SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea,
     SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
-    StackStateShown, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
+    UnsentEdit,
 };

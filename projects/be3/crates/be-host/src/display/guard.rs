@@ -68,6 +68,11 @@ impl Guard {
         self.tried = tried;
     }
 
+    /// Starts from `config`, which this device kept: what the person was asked of it is answered.
+    pub(crate) fn boot(&mut self, config: DisplayConfig) {
+        self.applied = config;
+    }
+
     pub(crate) fn set_screens(&mut self, screens: Vec<Screen>) {
         self.screens = screens;
     }
@@ -75,6 +80,7 @@ impl Guard {
     /// Takes `config`, which the displays show from now on. Answers whether nothing in it waits
     /// for the person to keep: a display it changes what shows or what it is used for, and
     /// another main display, do.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn take(&mut self, config: DisplayConfig) -> bool {
         let base = self.previous.take().unwrap_or_else(|| self.applied.clone());
         let changed = self.screens.iter().any(|screen| {
@@ -134,17 +140,35 @@ impl Guard {
         self.changed(from, Vec::new())
     }
 
+    /// Puts the displays back as they were, as the person asked (`put_back`).
+    pub(crate) fn revert(&mut self) -> Option<DisplayChange> {
+        self.put_back(true)
+    }
+
+    /// Puts them back since nobody here answered (`put_back`). The mode may be one chosen on
+    /// another device, by someone who sees it there, so this device keeps the one before it for
+    /// itself.
+    pub(crate) fn expire(&mut self) -> Option<DisplayChange> {
+        self.put_back(false)
+    }
+
     /// Puts the connected displays back as they were before what waits to be kept, and one that
     /// still shows a mode it never showed before to the one it prefers. Answers what that
     /// changed.
-    pub(crate) fn revert(&mut self) -> Option<DisplayChange> {
+    fn put_back(&mut self, answered: bool) -> Option<DisplayChange> {
         let from = self.applied.clone();
+        let mut fallen_back = Vec::new();
         self.asked = None;
         if let Some(previous) = self.previous.take() {
             for screen in &self.screens {
                 let was = previous.display(&screen.id);
                 self.applied.change(&screen.id, |display| {
-                    display.mode = was.mode;
+                    if display.mode != was.mode && !answered {
+                        display.mode = Some(screen.showing(&previous));
+                        fallen_back.push(screen.id.clone());
+                    } else {
+                        display.mode = was.mode;
+                    }
                     display.used = was.used;
                 });
                 self.tried
@@ -159,10 +183,11 @@ impl Guard {
             }
             self.applied.main = previous.main;
         }
-        let mut fallen_back = Vec::new();
         for screen in self.untried() {
             self.applied.change(&screen.id, |display| {
-                if display.mode.replace(screen.preferred).is_some() {
+                if (display.mode.replace(screen.preferred).is_some() || !answered)
+                    && !fallen_back.contains(&screen.id)
+                {
                     fallen_back.push(screen.id.clone());
                 }
             });
@@ -174,8 +199,8 @@ impl Guard {
     /// The change that made `from` what is applied now, if it is one.
     fn changed(&self, from: DisplayConfig, fallen_back: Vec<String>) -> Option<DisplayChange> {
         (from != self.applied).then(|| DisplayChange {
-            from: from.encode(),
-            to: self.applied.encode(),
+            from,
+            to: self.applied.clone(),
             fallen_back,
         })
     }

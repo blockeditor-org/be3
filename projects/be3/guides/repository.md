@@ -31,8 +31,9 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   `be-host-grants` (what a host grants the instances its root spawns), `be-host-core` (the person's accounts, organizations, keys and what they
   share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
-  installed programs and icons) only beui's types; `be-host-runtime` runs apps for `be`'s host
-  components, headless, and `be-host-audio` is the device's sound output the root grants its
+  installed programs and icons) only beui's types; `be-host-root` starts the
+  root for whatever runs one (be-host, the test host, and `be`, which hosts a block with no
+  display), and `be-host-audio` is the device's sound output the root grants its
   apps (`be3:capabilities`' `audio`), playing the PCM they decoded themselves
   (be-lib-audio-play);
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test

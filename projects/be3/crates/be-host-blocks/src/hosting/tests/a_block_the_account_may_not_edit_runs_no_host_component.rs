@@ -28,6 +28,10 @@ impl HostRunner for Runner {
         Opening::Starting
     }
 
+    fn failure(&self, _: EditorInstanceId) -> String {
+        "it failed".to_owned()
+    }
+
     fn close(&mut self, _: &Arc<AppManifest>, _: EditorInstanceId) {
         self.asked.push("close".to_owned());
     }

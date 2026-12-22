@@ -32,7 +32,12 @@ pub fn serve(cache: &Path) -> Result<(), String> {
     match metadata.apps.clone() {
         Some(apps) => {
             let release = Release::new(apps, cache.join("apps"), download);
-            be_host_shipped::use_assets(move |path| release.read(path));
+            // Its own build, which the root greets the server with: never its release's.
+            let build = metadata.for_be();
+            be_host_shipped::use_assets(move |path| match path {
+                be_lib_build_id::FILE => Ok(build.clone().into_bytes()),
+                _ => release.read(path),
+            });
         }
         // Only a deploy names a default server, and a deploy names the apps unless it skipped
         // the web bundle they are published in.

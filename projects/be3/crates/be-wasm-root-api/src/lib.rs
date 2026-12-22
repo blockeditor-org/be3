@@ -14,6 +14,7 @@ pub use be_wasm_ops as ops;
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
+    use be_lib_ui_types::{DisplayConfig, InputConfig};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
@@ -232,15 +233,17 @@ pub mod host {
         pub login_session: bool,
     }
 
-    /// What the person asked of the host itself, (`ask-host`).
+    /// What the person asked of the host itself (`ask-host`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
         /// Start the host again after it failed.
         Restart,
-        /// Delete what the host itself keeps on this device and start again,
-        /// after it failed: the root asks the person first.
-        DeleteHostState,
+        /// Quit, deleting everything kept on this device, the host's own and what the root's
+        /// instances keep in the files it grants them, after it failed: the root asks the
+        /// person first. A host whose root's instances keep theirs in a browser's storage
+        /// (`kept_in_browser`) cannot, so its root does not offer it.
+        DeleteDeviceData,
         /// Quit, after it failed.
         Exit,
         /// Close the host now: the root asked the person first about the
@@ -339,6 +342,21 @@ pub mod host {
         /// The person pressed a notification the root had shown: its `opens`, as the root gave it
         /// (`ShownNotification`), which the root acts on: `PushAnswer::Done`.
         Pressed(Vec<u8>),
+    }
+
+    /// What the root says of the task its host has it do (`task-said`), in words for the person.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum TaskSaid {
+        /// How it stands now, once that changes.
+        Stands(String),
+        /// Something that happened as it is done, which does not end it.
+        Told(String),
+        /// Why it is done no more. The host has it end still (`task-ends`), which keeps what it
+        /// made.
+        Failed(String),
+        /// It ended, as its host had it (`task-ends`): what it made is kept, or why not all is.
+        Ended(Result<(), String>),
     }
 
     /// How the stack answered a `PushAsk` (`answer-push`).
@@ -476,6 +494,17 @@ pub mod host {
         /// instance (`be3:stack`'s `start`). None on a host that cannot, where the root reaches
         /// no stack. The same every call: a root asks once.
         async fn stack_start() -> Option<StackStart>;
+        /// What the program running the root without a UI has it do (`be BLOCK host`), if
+        /// anything: a value of the two's own that the host only carries, which may hold
+        /// secrets. The root says how it stands with `task-said`. The same every call.
+        async fn task() -> Option<Password>;
+        /// Says how the task its host has it do goes (`task`). It answers at once.
+        async fn task_said(said: TaskSaid);
+        /// Answered once the program has the root end the task, failed or not: the root does it
+        /// no more, keeps what it made and says `TaskSaid::Ended`, after which the program stops
+        /// it. A root calls it once.
+        #[standing]
+        async fn task_ends();
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
         /// starts ahead of their first use, as be-host warmed the apps a restored workspace
         /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md), as it named
@@ -569,21 +598,19 @@ pub mod host {
         /// the browser blocked it offers in a notice of its own, and why it could not open one
         /// it says in a notice. It answers at once.
         async fn open_page(url: String);
-        /// Sets up the platform's displays as `config` says, be-lib-ui-types' `DisplayConfig` in
-        /// its encoding (`DisplayConfig::encode`), and keeps it on the device, which has them so
+        /// Sets up the platform's displays as `config` says, and keeps it on the device, which has them so
         /// before the root next runs. One that changes what a display shows or is used for the
         /// person is asked to keep (`displays`), and is kept on the device once they do. Answers
         /// whether the platform sets up displays.
-        async fn configure_displays(config: Vec<u8>) -> bool;
+        async fn configure_displays(config: DisplayConfig) -> bool;
         /// The changes the host made to the displays' setup itself since this was last answered
         /// (one the person did not keep put back, a mode this device showed kept), oldest first,
         /// once there are some: the setup the root configured last changed so.
         #[standing]
         async fn display_changes() -> Vec<DisplayChange>;
-        /// Reads the platform's input devices as `config` says, be-lib-ui-types' `InputConfig`
-        /// in its encoding (`InputConfig::encode`), and keeps it on the device, which reads them
+        /// Reads the platform's input devices as `config` says, and keeps it on the device, which reads them
         /// so before the root next runs. Answers whether the platform takes any of it.
-        async fn configure_input(config: Vec<u8>) -> bool;
+        async fn configure_input(config: InputConfig) -> bool;
         /// Answered once nobody has used the session, and nothing it shows kept it awake (a
         /// video playing), for `after` seconds, counted from this call at the earliest. Never
         /// where the platform cannot tell.
@@ -1132,5 +1159,5 @@ pub use host::{
     CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure,
     PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
-    ShownNotification, StackStart, StatisticRow, ViewRect,
+    ShownNotification, StackStart, StatisticRow, TaskSaid, ViewRect,
 };

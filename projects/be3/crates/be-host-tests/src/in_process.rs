@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use be_host::BE_ROOT;
+use be_host_root::BE_ROOT;
 use beui_layer_drive::Reply;
 
 /// How many frames a command may run in process per second a test would give it over drive's

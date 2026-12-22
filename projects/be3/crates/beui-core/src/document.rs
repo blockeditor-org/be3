@@ -621,13 +621,6 @@ impl Document {
         self.keys.listen(at, phase, reveal, handler, window);
     }
 
-    /// Counts a frame that carried the person's input (`input_frames`). The document counts what
-    /// it hears itself; a program that takes the platform's input before the document hears it
-    /// (`Program::input`) notes the frames it took some in.
-    pub fn note_input(&mut self) {
-        self.input.input_frames += 1;
-    }
-
     fn run_timers(&self) {
         let scale = self.pixels_per_point();
         self.scale.set(scale);

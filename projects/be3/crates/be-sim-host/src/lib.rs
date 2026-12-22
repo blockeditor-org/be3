@@ -275,9 +275,9 @@ impl SimHost {
         clock.hold(Some(base));
         clock.pin_wall(Some(Duration::from_millis(STARTS_AT as u64)));
         let start = || {
-            be_host::start_root(
+            be_host_root::start_root(
                 app,
-                be_host::RootStart {
+                be_host_root::RootStart {
                     // A stand-in for the host's device, which takes their work and draws nothing:
                     // what the root and its apps paint is asked of them.
                     display: {
@@ -288,6 +288,7 @@ impl SimHost {
                     granted,
                     clock,
                     net: Arc::new(seams.net.clone()),
+                    audio: Arc::new(be_wasm_host::capabilities::NoOutput),
                     platform: setup.platform,
                     stack_start: setup.stack_start,
                     warm_apps: Vec::new(),

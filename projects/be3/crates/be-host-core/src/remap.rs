@@ -35,16 +35,18 @@ impl Remap {
     }
 
     /// Takes in `chosen`, the remapper block the input settings name (none until they are read),
-    /// and reads it from `blocks` where it changed (`changes`).
+    /// and reads it from `blocks` where it changed (`changes`). Answers whether what it runs may
+    /// have changed, or whether it was read has.
     pub fn step(
         &mut self,
         chosen: Option<Option<Uuid>>,
         changes: &be_host_stack::Changes,
         blocks: &mut dyn LayerBlocks,
-    ) {
+    ) -> bool {
         let Some(chosen) = chosen else {
-            return;
+            return false;
         };
+        let was_read = self.read;
         if chosen != self.block {
             // Another block: unread until it is, so the device keeps what it runs meanwhile.
             self.block = chosen;
@@ -53,11 +55,10 @@ impl Remap {
         }
         let Some(block) = chosen else {
             self.read = true;
-            self.run = None;
-            return;
+            return self.run.take().is_some() || !was_read;
         };
         if !std::mem::take(&mut self.due) && !changes.block(block) {
-            return;
+            return false;
         }
         blocks.hold(block, InputRemapper::CONTENT_TYPE);
         // One not loaded yet is read once it arrives, which the stack tells of.
@@ -66,7 +67,7 @@ impl Remap {
             .filter(|content| content.content_type == InputRemapper::CONTENT_TYPE)
         else {
             self.due = true;
-            return;
+            return was_read != self.read;
         };
         self.read = true;
         let run = Document::<InputRemapper>::decode(content.bytes())
@@ -87,6 +88,7 @@ impl Remap {
                 })
             });
         self.run = run;
+        true
     }
 }
 

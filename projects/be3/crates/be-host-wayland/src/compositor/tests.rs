@@ -1,5 +1,6 @@
 use super::*;
 use beui::KeyAt;
+use beui::native::Document;
 
 mod a_bell_rung_on_a_window_reaches_the_shell;
 mod a_button_beyond_the_five_reaches_the_window_with_its_own_code;
@@ -190,7 +191,7 @@ impl beui::native::Program for Shell {
         if let Some(clip) = self.copy.take() {
             context.requests().copy(clip);
         }
-        self.compositor.after(context, &mut self.document);
+        self.compositor.after(context);
     }
 }
 
@@ -410,6 +411,9 @@ impl Harness {
 
     fn frame(&mut self, inputs: Vec<Input>) {
         self.client.flush();
+        if !inputs.is_empty() {
+            self.compositor().used();
+        }
         self.output = Some(self.stepped.frame(inputs));
         self.client.receive();
     }

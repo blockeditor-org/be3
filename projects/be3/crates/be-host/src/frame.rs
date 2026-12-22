@@ -50,7 +50,6 @@ pub(crate) fn begin(context: &beui::native::Context) {
         held: context.drive().held(),
         ..Frame::default()
     };
-    frame.preferences = context.preferences();
     be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(&preference_sources(
         context,
     ));

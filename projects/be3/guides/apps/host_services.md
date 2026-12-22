@@ -358,8 +358,7 @@ stack's instance as a lifecycle change (`Lifecycle::PushDevice`, through
 What an editor asks of its host that only the platform does goes through
 `ServingHost`: picking and saving a file, opening a link, copying and pasting,
 reporting a failure, reading the app's staged data, turning the device's
-notifications on or off. be-host's runtimes do it themselves (be-host-runtime's
-`Outside`). The block stack's instance does none of it itself
+notifications on or off. The block stack's instance does none of it itself
 (be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
 which its root shows, and a paste its root reads for the editor's view as it
 does any. The rest it asks its root, which serves it the platform's services on
@@ -424,7 +423,7 @@ block so an editor learns only the names of people it already shares a block
 with.
 
 The server names them for anyone who may view the block (`query.names`,
-projects/be3/guides/blocks/server.md); be-host-runtime asks through
+projects/be3/guides/blocks/server.md); be-host-blocks asks through
 `be_host_stack::list_names` once the watch opens (`members.rs`), and again
 whenever the block's `changed` moves (a grant, a revoke, a move or a share
 above it, any of which can land in the same summary as a new head, so a sent
@@ -454,12 +453,12 @@ arrives. With no frames, the guest takes in
 what changed each time the instance is woken instead (`Instance::pass`, which
 be-sdk-beui runs as `begin_frame` inside that scope, so the effects woken
 then run as it ends). The host opens it with `opening-kind.host` (block, type,
-whether it may edit) through `be_host_runtime::host` and stops it with
+whether it may edit) and stops it with
 `close`, and it never gets a screen: no frame, no view, no input, so it lays
 out and paints nothing. It is attached to its block's replica as an editor is
 and calls host services the same way, within a narrower reach, since it runs
-unattended with the account's access. The runtime enforces it, whatever the
-app asks (`Instances::hosting`):
+unattended with the account's access. The stack's instance enforces it, whatever the
+app asks (`Serving::hosting`):
 - the graph only at its own block and the blocks below it: every block a
   blocks call names must be one of those, and the call must be one a host may
   make (`blocks::Call::may_be_made_by_a_host`, an exhaustive allowlist):
@@ -476,9 +475,8 @@ app asks (`Instances::hosting`):
 hosted block's host runs (projects/be3/guides/blocks/hosted.md), in be-host or headless in
 `be` (projects/be3/guides/apps/runtime.md, "Headless").
 
-be-host runs a block's host component while it hosts the block
-(`projects/be3/crates/be-host-blocks/src/hosting.rs`'s `Hosts`, every frame, which be-host runs
-through its runtime, `projects/be3/crates/be-host/src/hosting.rs`, and names the blocks kept): an editor of the block is open
+The stack's instance has the root run a block's host component while the device hosts the block
+(`projects/be3/crates/be-host-blocks/src/hosting.rs`'s `Hosts`): an editor of the block is open
 on the device, the account may edit it, and no other device hosts the block's
 session (`be_host_stack::may_host`, from `Seen::session_hosts`, which follows
 `session-event.host` and the host each join answers); it stops it otherwise.

@@ -66,6 +66,13 @@ LAYERS = {
 LAYER_EXTRAS = {
     # projects/be3/decisions/be_server_portal_ui_only_in_the_executable.md
     "be-server-portal-ui": ["beui"],
+    # How a root has its host set the displays and the input devices up, and a person's
+    # preferences, in the vocabulary beui and the app protocol share (be-lib-ui-types): what
+    # both interfaces carry of them is typed, so any root and any host speak it.
+    "be-wasm-host-types": ["be-lib-ui-types"],
+    "be-wasm-root-api": ["be-lib-ui-types"],
+    "be-wasm-root-host": ["be-lib-ui-types"],
+    "be-wasm-stack-api": ["be-lib-ui-types"],
     # The build's wasm linker, which an app's links run on.
     "be-wasm-link": ["be-lib-wasm-ld"],
 }
@@ -95,6 +102,7 @@ HOST_PLATFORM = [
     "be-host-grants",
     "be-host-programs",
     "be-host-remap-host",
+    "be-host-root",
     "be-host-services",
     "be-host-shipped",
     "be-host-wayland",

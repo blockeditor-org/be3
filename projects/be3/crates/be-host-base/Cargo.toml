@@ -15,7 +15,6 @@ be-lib-build-id = { path = "../be-lib-build-id" }
 rusqlite = { workspace = true, features = ["bundled"] }
 postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }

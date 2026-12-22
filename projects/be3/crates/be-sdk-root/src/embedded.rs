@@ -78,7 +78,7 @@ const APP_INSTANCES: u32 = 16;
 const APP_INSTANCES_MEMORY: u64 = 16 << 30;
 
 /// How many of its layout commits a pick from an editor's frame menu lets it open the palette
-/// for, as be-host-runtime's.
+/// for.
 const MENU_PICK_COMMITS: u32 = 2;
 
 /// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
@@ -528,9 +528,8 @@ impl Embedded {
     ) -> Self {
         let instance = instance(app.clone(), module);
         // Its session starts once the instance did (`hear`): how long the host takes to load and
-        // link its module is not the app's to answer for, as be-host-runtime starts an app's once
-        // its backend is ready.
-        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), false, preferences());
+        // link its module is not the app's to answer for.
+        let mut run = Run::new(Session::new(HOST_NAME, Some(surface)), preferences());
         // Held until the hello: the session does not run yet.
         let _ = run.queue([AppCall::Screens(Vec::new()).into()]);
         run.pacing.need();
@@ -1197,6 +1196,32 @@ impl Embedded {
         }
     }
 
+    /// Has the app end its editors and stop, answering once it did, what it sent until then
+    /// handed to the stack's instance (`forward_held`): or once it failed, as one that does not
+    /// stop in time does (`Session::tick`). One that does not run yet is not waited for.
+    pub async fn shut_down(&self) {
+        {
+            let mut state = self.state.borrow_mut();
+            if state.failure.is_some() || !state.run.session.running() {
+                return;
+            }
+            let now = millis(state.now);
+            state.run.session.shutdown(now);
+            state.wire.shutdown();
+            state.flush();
+        }
+        std::future::poll_fn(|context| {
+            let mut state = self.state.borrow_mut();
+            if state.failure.is_some() || *state.run.session.state() != SessionState::ShuttingDown {
+                return Poll::Ready(());
+            }
+            state.waiting.push(context.waker().clone());
+            Poll::Pending
+        })
+        .await;
+        self.forward_held();
+    }
+
     /// Why the app stopped, if it did.
     pub fn failure(&self) -> Option<String> {
         self.state.borrow().failure.clone()
@@ -1693,7 +1718,7 @@ impl Embedded {
         }
         let send = state
             .run
-            .send_for_frame(vec![AppCall::RunAction { screen, id }.into()], Some);
+            .send_for_frame(vec![AppCall::RunAction { screen, id }.into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -1731,7 +1756,7 @@ impl Embedded {
             screen,
             request: request.into(),
         };
-        let send = state.run.send_for_frame(vec![action.into()], Some);
+        let send = state.run.send_for_frame(vec![action.into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -1861,9 +1886,7 @@ impl Embedded {
         }
         let mut batch = InputBatch::new(screen, false);
         batch.dismissed = views;
-        let send = state
-            .run
-            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = state.run.send_for_frame(vec![AppCall::Input(batch).into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -2004,9 +2027,7 @@ impl Embedded {
             time_micros: time.map(|nanos| nanos / 1000),
             over: over.map(|over| over.screen),
         });
-        let send = state
-            .run
-            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = state.run.send_for_frame(vec![AppCall::Input(batch).into()]);
         state.wire.send(send);
         state.flush();
     }
@@ -2171,8 +2192,7 @@ pub(crate) fn wants(
 
 impl State {
     /// Whether `screen` has the keyboard, as the root's router last said: a view it anchored
-    /// has it while the view it hangs from does, as under be-host (be-host-runtime's
-    /// `view_focused`), since the app's one focus may be in either.
+    /// has it while the view it hangs from does, since the app's one focus may be in either.
     fn has_keyboard(&self, screen: ScreenId) -> bool {
         let layout = self.run.layout();
         let mut at = screen;
@@ -2704,8 +2724,7 @@ impl State {
                             Some((be_sdk_api::accesskit::TreeUpdate::from(tree), kept))
                         })
                     {
-                        // A tree AccessKit would reject stops the app, as be-host-runtime stops
-                        // one of its own: the rest of the window's tree is left as it was.
+                        // A tree AccessKit would reject stops the app: the rest of the window's tree is left as it was.
                         let graft = self
                             .described
                             .entry(report.screen)
@@ -2755,14 +2774,8 @@ impl State {
                     }
                 }
                 // The root shows a present once it is taken in, so a kept frame whose view's
-                // new frame it brings goes now (`Run::new`'s `draws_presents`).
-                let release = self.run.shown.presented(
-                    commit
-                        .presented
-                        .as_ref()
-                        .map(|presented| presented.sequence),
-                    0,
-                );
+                // new frame it brings goes now.
+                let release = self.run.shown.presented();
                 if let Some(presented) = commit.presented {
                     self.run.holds.heard_painted(presented.sequence);
                     // What a Running Apps panel lists of a painting: whether it was still
@@ -2805,7 +2818,10 @@ impl State {
                 self.painted_answer = Some(painted);
                 self.wake();
             }
-            Heard::ShutDown => self.run.session.shut_down(),
+            Heard::ShutDown => {
+                self.run.session.shut_down();
+                self.wake();
+            }
             Heard::Unanswered(failure) => {
                 self.run
                     .session
@@ -2911,9 +2927,7 @@ impl State {
                 if state.failure.is_some() {
                     return;
                 }
-                let send = state
-                    .run
-                    .send_for_frame(vec![AppCall::Fonts(fonts).into()], Some);
+                let send = state.run.send_for_frame(vec![AppCall::Fonts(fonts).into()]);
                 state.wire.send(send);
                 state.flush();
             }
@@ -2933,9 +2947,7 @@ impl State {
                 over: None,
             });
         }
-        let send = self
-            .run
-            .send_for_frame(vec![AppCall::Input(batch).into()], Some);
+        let send = self.run.send_for_frame(vec![AppCall::Input(batch).into()]);
         self.wire.send(send);
         self.flush();
     }
@@ -2976,8 +2988,10 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it. What an artifact's exporter, a headless editor the root runs,
                 // says it makes or why making it failed, which its host tells the editors watching
-                // the artifact. And what it copied, which its host puts on the clipboard.
+                // the artifact. What it copied, which its host puts on the clipboard, and a
+                // failure it reports to the person, which its host shows as a notice.
                 ShellMessage::Copy(_)
+                | ShellMessage::ReportFailure(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
@@ -3066,7 +3080,8 @@ impl State {
                     }
                     continue;
                 }
-                _ => continue,
+                // The root does nothing for a view its editor stopped drawing.
+                ShellMessage::ViewStopped(_) => continue,
             };
             let before = match size {
                 Some(size) => self.intrinsics.insert(instance, size),
@@ -3095,7 +3110,7 @@ impl State {
         let told = self.run.tell(telling);
         let send = self
             .run
-            .send_for_frame(told.into_iter().map(Into::into).collect(), Some);
+            .send_for_frame(told.into_iter().map(Into::into).collect());
         self.wire.send(send);
         self.tell_types();
     }
@@ -3163,8 +3178,7 @@ impl State {
             return;
         }
         // What the host sent may change what the app draws (a screen asked anew, an answer it
-        // shows), so the root owes the frame that shows it, as be-host-runtime's
-        // `Run::send_for_frame` owes one for what it sends: a host waiting for its root to
+        // shows), so the root owes the frame that shows it: a host waiting for its root to
         // settle waits for that frame, not only for the app to ask for it on its own.
         self.run.pacing.need();
         self.flush();
@@ -3480,8 +3494,7 @@ async fn until_stopped<F: Future>(stop: &Stop, future: F) -> Option<F::Output> {
     .await
 }
 
-/// Whether `placements` only moves the children its view placed before, as be-host-runtime's
-/// `Instances::only_moves` says: the same children, in the same order, modes and layers.
+/// Whether `placements` only moves the children its view placed before: the same children, in the same order, modes and layers.
 fn only_moves(placed: &[ChildPlacements], placements: &ChildPlacements) -> bool {
     let Some(current) = placed
         .iter()
@@ -3857,7 +3870,7 @@ fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, Screen
     let editors: HashSet<EditorInstanceId> =
         run.screens.iter().map(|request| request.instance).collect();
     let kept = run.shown.kept_placements();
-    run.shown.release_kept(0, |screen| {
+    run.shown.release_kept(|screen| {
         kept.iter()
             .any(|placement| placement.screen == screen && editors.contains(&placement.instance))
     });

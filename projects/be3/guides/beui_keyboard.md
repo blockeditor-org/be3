@@ -261,12 +261,12 @@ An app has a `Replay` per view but its runner keeps one set of modifiers, so
 the app's replays share one `Heard`: modifiers go out with a press or key only
 when they differ from what the app last heard through any view. Modifiers are state,
 like focus: a view that gets the keyboard (a click or key focuses it, or the host
-announces it holding the keyboard, `Instances::announce`) is sent `Input::Focus(true)`
+announces it holding the keyboard) is sent `Input::Focus(true)`
 and then `Input::Modifiers` of the ones held now, whatever the app heard before (`Replay`
 forgets what it heard whenever the keyboard changes views, `Replay::modifiers_now`). A view
 never hears the presses that made them held: Ctrl held, then a click on an unfocused view,
 gives that view `Focus(true)`, `Modifiers(ctrl)`, then the click. Input made before a
-screen is announced is dropped (`Instances::gate`), and forgets what the app heard, so what
+screen is announced is dropped, and forgets what the app heard, so what
 it held is sent with the next input that gets through.
 An app's document, and each of a root's own surfaces (`BeuiSurface`), starts without the
 keyboard (`use_document_keyboard()` false; a field draws neither its ring nor its caret) and
@@ -290,9 +290,9 @@ window of the document taking the keyboard does not read as the dock's own.
 (be-sdk-beui-platform's runner tells `Views::keyboard`), so of two chats shown
 at once only the one typed in counts as focused. A restarted app's runner
 starts over without the keyboard, and the host sends `Focus(true)` to the
-screen that had it when it announces the screen again (`Instances::announce`).
-Input for a screen the host has not announced to the app yet is dropped
-(`Instances::gate`), as for an app that is not running; only whether it has the
+screen that had it when it announces the screen again.
+Input for a screen the host has not announced to the app yet is dropped,
+as for an app that is not running; only whether it has the
 keyboard reaches it, at that announce.
 `BeuiTest` gives the editor's view the keyboard as it opens, and `blur` and
 `focus` move it.

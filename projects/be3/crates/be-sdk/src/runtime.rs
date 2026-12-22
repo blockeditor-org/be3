@@ -88,6 +88,8 @@ impl Runtime {
             match delivery {
                 Delivery::Paintings(painted) => paintings.push(painted),
                 Delivery::Shutdown => {
+                    // What the deliveries before it made goes out before the answer.
+                    self.screens.outbound();
                     wire.shut_down();
                     return Ok(true);
                 }

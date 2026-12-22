@@ -44,6 +44,10 @@ pub(crate) struct Platform {
     /// asks again. The login session's power, whose log out closes the session's programs
     /// first, is asked on every close all the same.
     pub(crate) discard_answered: bool,
+    /// Whether it deletes everything kept on this device as it stops
+    /// (`HostCommand::DeleteDeviceData`).
+    #[cfg(not(target_arch = "wasm32"))]
+    deletes_data: bool,
     pub(crate) data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) _handoffs: Option<host::Mailbox>,
@@ -96,6 +100,8 @@ impl Platform {
             display_changes: Vec::new(),
             programs: be_host_desktop::programs::Programs::default(),
             discard_answered: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            deletes_data: false,
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
@@ -249,6 +255,10 @@ impl Platform {
             self.notifications = None;
             self.tray = None;
             self.login_session = None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.deletes_data {
+            self.delete_device_data();
         }
     }
 
@@ -502,7 +512,7 @@ impl Platform {
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
             self.display_changes
-                .extend(display::revert(&self.host_state));
+                .extend(display::expire(&self.host_state));
             prompt = display::prompt(now);
         }
         if let display::Prompt::Asking { left, .. } = prompt {
@@ -604,17 +614,13 @@ impl Platform {
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
-            HostCommand::DeleteHostState => {
-                let failed = self.delete_host_state();
-                self.restart();
-                if let Some(failed) = failed {
-                    self.error = Some(failed);
-                }
+            HostCommand::DeleteDeviceData => {
+                self.deletes_data = true;
+                context.close_window();
             }
-            // The host's worker keeps the host state on the web, which it cannot delete yet.
             #[cfg(target_arch = "wasm32")]
-            HostCommand::DeleteHostState => be_host_base::notices::refuse(
-                "The page cannot delete this device's host state yet.".to_owned(),
+            HostCommand::DeleteDeviceData => be_host_base::notices::refuse(
+                "Clear this site's data in the browser to delete what it keeps.".to_owned(),
             ),
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Exit => std::process::exit(1),
@@ -671,16 +677,24 @@ impl Platform {
         *self = fresh;
     }
 
-    /// Deletes the host state, answering why it could not: what the root's instances keep is
-    /// theirs.
+    /// Deletes what the host keeps and what the root's instances, which stopped, kept in the
+    /// files it granted them.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn delete_host_state(&mut self) -> Option<String> {
-        let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
-        let path = self.data_dir.join(host_state::HOST_STATE_FILE);
-        std::fs::remove_file(&path)
-            .err()
-            .filter(|error| error.kind() != std::io::ErrorKind::NotFound)
-            .map(|error| format!("failed to delete {}: {error}", path.display()))
+    fn delete_device_data(&mut self) {
+        // Closes the database.
+        self.host_state = HostStateStore::placeholder();
+        let granted = self.data_dir.join(be_host_root::GRANTED_FILES);
+        let state = self.data_dir.join(host_state::HOST_STATE_FILE);
+        for (path, deleted) in [
+            (&granted, std::fs::remove_dir_all(&granted)),
+            (&state, std::fs::remove_file(&state)),
+        ] {
+            if let Err(error) = deleted
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("be-host: {} was not deleted: {error}", path.display());
+            }
+        }
     }
 }
 

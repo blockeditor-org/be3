@@ -10,6 +10,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::DisplayChange;
 use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
 use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
@@ -113,6 +114,8 @@ pub trait Editors {
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// What its editors asked of the root (`editor-asks`), with generation 0.
     fn editor_asks(&self) -> EditorAsks;
+    /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.host-block`).
+    fn host(&mut self, block: Uuid, block_type: Uuid);
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -181,6 +184,9 @@ pub trait Core {
     /// device, which `Settings` holds: none until they are read, and once the stack stopped,
     /// which leaves the settings as they were.
     fn settings_layers(&self) -> Option<SettingsLayers>;
+    /// Makes the block of this device's own display settings, which `settings_layers` names once
+    /// its profile does. Asked until it does, it makes one.
+    fn make_display_layer(&mut self);
     /// The message a push sealed to this device's keys holds, or none for one to drop
     /// (`device_push::unseal`): the keys and the pushes shown are the core's account store's.
     fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage>;
@@ -215,15 +221,19 @@ pub trait Settings {
     /// Holds the blocks of `layers`, as its core names them (`Core::settings_layers`): read as
     /// they change, and the writes on their way to a layer whose block changed let go of.
     fn hold(&mut self, layers: SettingsLayers);
-    /// Writes `change` to the layers it is kept in (`change-displays`), or nothing, saying why.
-    fn change_displays(&mut self, change: DisplayChange) -> Result<(), String>;
-    /// Writes the person's theme (`set-theme`), or nothing, saying why.
-    fn set_theme(&mut self, theme: Option<Vec<u8>>) -> Result<(), String>;
+    /// Whether a change to the displays waits for this device's own display settings to have a
+    /// block (`Core::make_display_layer`).
+    fn lacks_display_layer(&self) -> bool;
+    /// Writes `change` to the layers it is kept in (`change-displays`).
+    fn change_displays(&mut self, change: DisplayChange);
+    /// Writes the person's theme (`set-theme`).
+    fn set_theme(&mut self, theme: Option<ThemeKind>);
     /// Takes in what the stack changed: reads the layers' blocks again where they changed, and
     /// sends each the writes it does not hold yet.
     fn step(&mut self);
-    /// What they have this device do now, its generation for the instance to count.
-    fn resolved(&self) -> DeviceSettings;
+    /// What they have this device do now, its generation for the instance to count, if that may
+    /// have changed since this was last asked.
+    fn take_resolved(&mut self) -> Option<DeviceSettings>;
 }
 
 /// A pressed notification's block waiting to open (`open-pushed`).
@@ -522,7 +532,7 @@ impl<T: Generations> Watch<T> {
 }
 
 impl Stack {
-    /// Serves `be3:stack`, its editors through `editors`, the settings the host applies through
+    /// Serves `be3:stack`, its editors through `editors`, the settings the device itself takes through
     /// `settings` and its core through what `open_core` opens.
     pub fn new(
         editors: impl Editors + 'static,
@@ -701,13 +711,18 @@ impl Stack {
     /// Steps the settings the device itself takes. Whether it answered any.
     fn hold(&self) -> bool {
         let mut settings = self.0.settings.borrow_mut();
-        if let Some(core) = &*self.0.core_state.borrow()
+        if let Some(core) = &mut *self.0.core_state.borrow_mut()
             && let Some(layers) = core.settings_layers()
         {
             settings.hold(layers);
+            if settings.lacks_display_layer() {
+                core.make_display_layer();
+            }
         }
         settings.step();
-        self.0.device_settings.count(settings.resolved())
+        settings
+            .take_resolved()
+            .is_some_and(|resolved| self.0.device_settings.count(resolved))
     }
 
     /// Opens the pressed notifications' blocks that wait (`open-pushed`): their organization
@@ -934,7 +949,7 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn stop(&self) -> LocalFuture<()> {
+    fn stop(&self) -> LocalFuture<be_wasm_stack_api::StackStopped> {
         // A core not opened yet runs no stack: opening it only to say so is not needed.
         if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
             core.stop();
@@ -968,6 +983,14 @@ impl stack::Guest for Stack {
                 .editors
                 .borrow_mut()
                 .stop_hosting(Uuid::from_bytes(block)),
+            CoreCommand::HostBlock(task) => {
+                let (block, block_type) = (task.block, task.block_type);
+                self.with_core(|core| core.ask(CoreCommand::HostBlock(task)));
+                self.0
+                    .editors
+                    .borrow_mut()
+                    .host(Uuid::from_bytes(block), Uuid::from_bytes(block_type));
+            }
             command => {
                 self.with_core(|core| core.ask(command));
             }
@@ -1263,14 +1286,14 @@ impl stack::Guest for Stack {
         self.0.device_settings.get(seen, Rc::clone(&self.0))
     }
 
-    fn change_displays(&self, change: DisplayChange) -> LocalFuture<Result<(), String>> {
-        let written = self.0.settings.borrow_mut().change_displays(change);
-        Box::pin(async move { written })
+    fn change_displays(&self, change: DisplayChange) -> LocalFuture<()> {
+        self.0.settings.borrow_mut().change_displays(change);
+        Box::pin(async {})
     }
 
-    fn set_theme(&self, theme: Option<Vec<u8>>) -> LocalFuture<Result<(), String>> {
-        let written = self.0.settings.borrow_mut().set_theme(theme);
-        Box::pin(async move { written })
+    fn set_theme(&self, theme: Option<ThemeKind>) -> LocalFuture<()> {
+        self.0.settings.borrow_mut().set_theme(theme);
+        Box::pin(async {})
     }
 
     fn push_key(&self) -> LocalFuture<Result<Vec<u8>, String>> {

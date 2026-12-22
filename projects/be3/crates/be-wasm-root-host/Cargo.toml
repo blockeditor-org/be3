@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
@@ -42,13 +43,11 @@ web-sys = { workspace = true, features = [
 [dev-dependencies]
 be-sim = { path = "../be-sim" }
 be-host-base = { path = "../be-host-base" }
-be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-painter-testing = { path = "../be-wasm-painter-testing" }
 be-wasm-guest-paced-gpu = { path = "../be-wasm-guest-paced-gpu" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
 pollster.workspace = true
 wgpu = { workspace = true, features = ["noop", "vulkan"] }

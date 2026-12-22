@@ -6,6 +6,7 @@ pub mod hosting;
 pub mod release;
 pub mod replica;
 pub mod session;
+pub mod stopping;
 pub mod terminal_host;
 pub mod tracker;
 pub mod transfer;

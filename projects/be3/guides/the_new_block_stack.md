@@ -74,7 +74,7 @@ projects/be3/guides/type_modules.md.
   dialog offers, the host channel, who hosts and when, banning, and the gem
   hunt, the first hosted type.
 - projects/be3/guides/blocks/workspaces.md: organizations, workspaces and the files pane,
-  device profiles and settings the host applies (block settings are
+  device profiles and the settings for the device itself (block settings are
   projects/be3/guides/settings.md), sessions and view state.
 
 Which formats are frozen (none yet): projects/be3/guides/frozen_formats.md.

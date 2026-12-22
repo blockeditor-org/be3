@@ -56,14 +56,16 @@ back instead of a frozen screen.
 
 After the display settings' "Turn off screens after", for which the root waits (`host.idle`), it
 has the host turn the displays off (`host.displays-off`), which turns the CRTCs off
-(`DisplayControl::set_blanked`) until somebody uses the session. The compositor counts idle
-time on the frame clock from frames that carried input (`Document::input().frames()`), held back by a
+(`DisplayControl::set_blanked`) until somebody uses the session. be-host tells the
+compositor of each frame that carries input (`Compositor::used`), which hands over the frame
+clock's time of the last (`idle_since`), so the root counts to the exact time however far apart
+frames are and a frame carrying input never locks; it is moved on while a
 shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way.
 
 The input that wakes the screens reaches nothing: the platform's `WakeGate` (`wake.rs`) drops it,
 everything for `GRACE_USEC` after, and the releases of what it dropped, while releases of presses
 delivered before still arrive so no key sticks. The platform reports the wake through
-`DisplayControl::take_woken` and be-host passes it to `Compositor::woke`.
+`DisplayControl::take_woken` and be-host passes it to `Compositor::used`.
 
 ## Switching terminals
 
@@ -119,7 +121,7 @@ logind's `Unlock` is not obeyed; only a password unlocks.
 
 ## Rotation and pointing devices
 
-A screen's rotation (`DisplaySettings::screen_rotations`, `DisplayConfig::rotations`) turns its picture
+A screen's rotation (`DisplaySettings::screen_rotations`, be-lib-ui-types' `DisplaySetup::rotation`) turns its picture
 clockwise on the panel. The platform's `Screen` lays out and draws upright at the turned size
 (`Rotation::turned`), so beui and Wayland clients only see an upright screen with
 `Transform::Normal`, and turns it onto the scanout buffer on the GPU (`gpu.rs`, `rotation.rs`). It
@@ -133,7 +135,7 @@ Absolute input (touchscreens, tablets) arrives in the panel's orientation and is
 Settings > Input's choice (`InputSettings::displays`), else udev's `WL_OUTPUT`, else the only
 display, else the one whose physical size matches the device's, else the built-in panel for a
 touchscreen; a tablet with no screen spans every display. The host reports its own pick as
-`HostInputDevice::pointing` (shown as Automatic).
+be-lib-ui-types' `PointerDevice::pointing` (shown as Automatic).
 
 ## Input remaps
 

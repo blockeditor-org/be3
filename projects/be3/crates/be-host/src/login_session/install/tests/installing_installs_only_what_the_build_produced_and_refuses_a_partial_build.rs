@@ -54,7 +54,7 @@ fn installing_installs_only_what_the_build_produced_and_refuses_a_partial_build(
         "a be-host built without its root is refused: {}",
         refusal(&lone)
     );
-    std::fs::write(lone.join(crate::root::BE_ROOT), "root").unwrap();
+    std::fs::write(lone.join(be_host_root::BE_ROOT), "root").unwrap();
     std::fs::write(lone.join(LIST), "be-host\nbe_root.wasm\n").unwrap();
     assert!(
         refusal(&lone).contains("has no apps.json"),

@@ -1,4 +1,4 @@
-use be_lib_ui_types::{DisplayConfig, PreferenceLayer, ThemeKind};
+use be_lib_ui_types::{DisplayConfig, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_stack_api::stack::embed as stack;
 use be_wasm_stack_api::{DeviceSettings, StartConfig};
@@ -18,16 +18,8 @@ fn the_stacks_instance_holds_the_devices_settings_and_writes_them_to_their_block
     let first = read(&mut served, 0, |_| true);
     assert_eq!(theme(&first), None, "no one chose a theme yet");
 
-    let refused = stack::set_theme(&mut served.connection, Some(vec![250]));
-    assert!(
-        served.answer(refused).is_err(),
-        "a theme that does not decode is refused"
-    );
-    let set = stack::set_theme(
-        &mut served.connection,
-        Some(be_wasm_ops::encode(&ThemeKind::Light)),
-    );
-    assert_eq!(served.answer(set), Ok(()));
+    let set = stack::set_theme(&mut served.connection, Some(ThemeKind::Light));
+    served.answer(set);
     let light = read(&mut served, first.generation, |settings| {
         theme(settings) == Some(ThemeKind::Light)
     });
@@ -39,12 +31,12 @@ fn the_stacks_instance_holds_the_devices_settings_and_writes_them_to_their_block
     let changed = stack::change_displays(
         &mut served.connection,
         DisplayChange {
-            from: from.encode(),
-            to: to.encode(),
+            from,
+            to: to.clone(),
             fallen_back: Vec::new(),
         },
     );
-    assert_eq!(served.answer(changed), Ok(()));
+    served.answer(changed);
     read(&mut served, light.generation, |settings| {
         displays_of(settings) == to
     });
@@ -123,13 +115,11 @@ fn read(
 /// The theme the person chose.
 fn theme(settings: &DeviceSettings) -> Option<ThemeKind> {
     let session = settings.display.as_ref().expect("they are read");
-    let preferences: PreferenceLayer =
-        be_wasm_ops::decode(&session.preferences).expect("the preferences decode");
-    preferences.theme
+    session.preferences.theme
 }
 
 /// How the displays are set up.
 fn displays_of(settings: &DeviceSettings) -> DisplayConfig {
     let session = settings.display.as_ref().expect("they are read");
-    DisplayConfig::decode(&session.displays).expect("the setup decodes")
+    session.displays.clone()
 }
