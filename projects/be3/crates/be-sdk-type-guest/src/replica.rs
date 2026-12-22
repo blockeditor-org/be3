@@ -2558,15 +2558,22 @@ where
         }
     }
 
-    /// The head holds the order through `sequence`: forgets what it kept to apply on top of a
-    /// reload before it, and counts what of this replica's edits the head holds.
-    fn settle_at(&mut self, head: CommitId, sequence: u64) {
+    /// The head, a seal or a reload's commit, holds the order through `sequence`, and with it
+    /// what the order held of this replica's edits there.
+    fn sealed_at(&mut self, sequence: u64) {
         self.sealed_taken = self.sealed_taken.max(self.own_through_at(sequence));
-        self.base = Some(head);
+        self.own_numbered.retain(|(at, _)| *at > sequence);
         if sequence == self.applied {
             self.sealed_state = self.confirmed.session_state();
         }
         self.sealed = sequence;
+    }
+
+    /// The head holds the order through `sequence` (`sealed_at`): forgets what it kept to apply
+    /// on top of a reload before it.
+    fn settle_at(&mut self, head: CommitId, sequence: u64) {
+        self.sealed_at(sequence);
+        self.base = Some(head);
         self.ordered = None;
         self.boundary
             .take_if(|boundary| boundary.through <= sequence);
@@ -2576,13 +2583,6 @@ where
             .is_some_and(|logged| logged.sequence <= sequence)
         {
             self.log.pop_front();
-        }
-        while self
-            .own_numbered
-            .front()
-            .is_some_and(|(at, _)| *at <= sequence)
-        {
-            self.own_numbered.pop_front();
         }
         self.ordered_bytes = 0;
     }
@@ -3766,9 +3766,8 @@ where
         self.history.restart();
         self.restarted_at = Some(commit);
         if !any {
-            self.sealed = sequence;
+            self.sealed_at(sequence);
             self.sealed_state = self.confirmed.session_state();
-            self.own_numbered.retain(|(at, _)| *at > sequence);
         }
         self.log.clear();
     }
@@ -4161,9 +4160,7 @@ where
             true => {
                 self.base = Some(commit);
                 if !reapplied {
-                    self.sealed = op.sequence;
-                    self.sealed_state = self.confirmed.session_state();
-                    self.own_numbered.retain(|(at, _)| *at > op.sequence);
+                    self.sealed_at(op.sequence);
                     self.log.clear();
                     // The head holds the order through here: the journal starts from it.
                     if self.is_holder() {
