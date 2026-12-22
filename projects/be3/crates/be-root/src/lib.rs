@@ -41,10 +41,6 @@ pub const ROOT_LAYER: LayerId = LayerId(0);
 /// at its pixels per point, and follow it as it resizes.
 pub const ROOT_SURFACE: u32 = 0;
 
-/// What the root fills its own surface with under everything, sRGB-encoded: the dark theme's
-/// background, which its documents' surfaces lie over.
-pub const ROOT_COLOR: [f64; 4] = [13.0 / 255.0, 15.0 / 255.0, 20.0 / 255.0, 1.0];
-
 /// The layer showing `TOAST_SURFACE`, over everything else, while a toast shows.
 pub const TOAST_LAYER: LayerId = LayerId(3);
 

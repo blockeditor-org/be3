@@ -479,7 +479,7 @@ impl Root {
     /// Fills its own surface, under everything, with the backdrop of the session's view: the
     /// color its app clears it to (`Embedded::backdrop`), which be-host fills a view's laid box
     /// with under it (its `Backdrop`); the view fills the window, so the surface does. A view
-    /// that shows what is behind it, or none, shows `ROOT_COLOR`.
+    /// that shows what is behind it, or none, shows the theme's background.
     pub(super) fn settle_backdrop(&self) {
         let color = self.backdrop_of(0);
         let (Some(signal), Some(own)) = (self.backdrop.get(), &mut *self.own.borrow_mut()) else {
@@ -501,7 +501,7 @@ impl Root {
             }) => hosted.app.backdrop(display_screen(hosted.editor, display)),
             _ => None,
         };
-        backdrop.map_or_else(super::root_color, |color| {
+        backdrop.map_or(self.theme_background.get(), |color| {
             beui::color::Color32::from_rgba_unmultiplied(
                 color.red,
                 color.green,
