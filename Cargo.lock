@@ -3897,6 +3897,15 @@ name = "be-wasm-pure-wasi"
 version = "0.1.0"
 
 [[package]]
+name = "be-wasm-release-testing"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "be-wasm-root-api"
 version = "0.1.0"
 dependencies = [
