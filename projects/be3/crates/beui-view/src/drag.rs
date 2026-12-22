@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 pub use crate::types::drag::{
-    After, Candidate, CandidateId, Carry, CarryFace, CarryId, DragFrame, DragSpec, Evaluated,
+    After, Candidate, CandidateId, Carry, CarryFace, CarriedClip, CarryId, DragFrame, DragSpec, Evaluated,
     Evaluation, FREE_STEP, REACH, Rest, SNAP_RADIUS, STICKY, Stop, THROW_SECONDS, THROW_SPEED,
     closest, custom, evaluate, fixed, floating, free, free_step, into, move_after, nodes, rests,
     step_toward,
