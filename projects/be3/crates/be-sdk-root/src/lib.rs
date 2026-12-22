@@ -236,6 +236,18 @@ struct Carried {
     answer: Option<Option<Rect>>,
 }
 
+impl Carried {
+    /// Whether `over` is a view of the editor it was dragged out of.
+    fn is_from(&self, over: &Over) -> bool {
+        (over.app.instance(), over.editor) == (self.source.instance(), self.editor)
+    }
+
+    /// Whether it is over the editor it was dragged out of.
+    fn at_home(&self) -> bool {
+        self.over.as_ref().is_some_and(|over| self.is_from(over))
+    }
+}
+
 /// Where something an editor dragged out of itself goes once it is carried no more: from the
 /// pointer to where the editor it was dropped on put it, or back where it came from when none
 /// took it (`Embedding::take_landed`).
@@ -1066,15 +1078,12 @@ impl Embedding {
             let Some((over, pos)) = at_view else {
                 continue;
             };
-            let own = (over.app.instance(), over.editor)
-                == (carried.source.instance(), carried.editor);
+            let own = carried.is_from(&over);
+            let enters = carried.over.is_none();
             let drag = DragOver {
                 view: over.view,
                 pos,
-                items: match own {
-                    true => Vec::new(),
-                    false => carried.start.items.clone(),
-                },
+                items: (enters && !own).then(|| carried.start.items.clone()),
                 action: DropAction::of(dragged.modifiers),
                 dropped,
                 own,
@@ -1122,9 +1131,10 @@ impl Embedding {
     }
 
     /// What an editor dragged out of itself while it is carried, or until the editor it was
-    /// dropped on answers: its label, and where the pointer is, in the window's points.
+    /// dropped on answers: its label, and where the pointer is, in the window's points. None over
+    /// that editor's own views, which draw it themselves.
     pub fn carried(&self) -> Option<(&str, Pos2)> {
-        let carried = self.carried.as_ref()?;
+        let carried = self.carried.as_ref().filter(|carried| !carried.at_home())?;
         Some((&carried.start.label, carried.at))
     }
 
@@ -1196,7 +1206,7 @@ impl Embedding {
         let dropped = DragOver {
             view: over.view,
             pos: at,
-            items: vec![ClipFormat::to_item(&StoredFiles { files })],
+            items: Some(vec![ClipFormat::to_item(&StoredFiles { files })]),
             action: DropAction::Copy,
             dropped: true,
             own: false,
@@ -1265,10 +1275,12 @@ impl Embedding {
             let Some((over, pos)) = site else {
                 continue;
             };
+            let enters = self.files.as_ref().is_some_and(|files| files.over.is_none());
+            let unnamed = StoredFiles { files: Vec::new() };
             let hovering = DragOver {
                 view: over.view,
                 pos,
-                items: vec![ClipFormat::to_item(&StoredFiles { files: Vec::new() })],
+                items: enters.then(|| vec![ClipFormat::to_item(&unnamed)]),
                 action: DropAction::Copy,
                 dropped: false,
                 own: false,

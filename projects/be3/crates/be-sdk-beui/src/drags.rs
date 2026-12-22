@@ -57,7 +57,9 @@ impl Arrival {
     }
 
     fn update(&self, over: &DragOver) {
-        self.0.items.borrow_mut().clone_from(&over.items);
+        if let Some(items) = &over.items {
+            self.0.items.borrow_mut().clone_from(items);
+        }
         self.0.action.set(over.action);
     }
 }
@@ -67,13 +69,12 @@ impl Arrival {
 pub(crate) struct Drags {
     left: Rc<Cell<Option<(EditorInstanceId, CarryId)>>>,
     arrived: Option<(EditorInstanceId, CarryId, Arrival)>,
-    /// A window nothing is in, for a carry over no view of the app.
-    nowhere: WindowId,
 }
 
 impl Drags {
-    /// Hands the carries of `document`'s board that can leave it to the host of the view they
-    /// are lifted in, which `view_in` finds by its window.
+    /// Hands each carry of `document`'s board that can leave it to the host of the view it was
+    /// lifted in, once its pointer is over none of that editor's views; `view_in` finds a view by its
+    /// window.
     pub(crate) fn of(
         document: &mut Document,
         views: Views,
@@ -83,13 +84,20 @@ impl Drags {
         let leaves = Rc::clone(&left);
         beui::native::with_reactive_scope(document, || {
             drag_board().on_leave(move |leaving: Leaving| {
-                let Some((view, host)) = view_in(leaving.point.window) else {
+                let Some((view, host)) = view_in(leaving.lifted.window) else {
                     return false;
                 };
+                let over = view_in(leaving.at.window).and_then(|(over, _)| views.view(over));
+                if over.is_some_and(|over| {
+                    over.id.instance == view.instance
+                        && Rect::from_min_size(Pos2::ZERO, over.size).contains(leaving.at.pos)
+                }) {
+                    return false;
+                }
                 let Some(ratio) = views.view(view).map(|shown| shown.ratio) else {
                     return false;
                 };
-                let pointer = match leaving.point.pointer {
+                let pointer = match leaving.at.pointer {
                     PointerId::Mouse => DragPointer::Mouse,
                     PointerId::Pen => DragPointer::Pen,
                     PointerId::Touch(finger) => DragPointer::Touch(finger),
@@ -100,10 +108,7 @@ impl Drags {
                     pointer,
                     items: leaving.clip.items.clone(),
                     label: leaving.clip.label.clone(),
-                    rect: leaving
-                        .item
-                        .translate(leaving.point.pos.to_vec2())
-                        .scaled(1.0 / ratio),
+                    rect: leaving.home.scaled(1.0 / ratio),
                 }));
                 leaves.set(Some((view.instance, leaving.id)));
                 true
@@ -112,7 +117,6 @@ impl Drags {
         Self {
             left,
             arrived: None,
-            nowhere: WindowId::next(),
         }
     }
 
@@ -134,7 +138,7 @@ impl Drags {
                         view: over.view,
                     };
                     let shown = window_of(view);
-                    let (window, ratio) = shown.unwrap_or((self.nowhere, 1.0));
+                    let (window, ratio) = shown.unwrap_or((WindowId::NOWHERE, 1.0));
                     let pos = Pos2::new(over.pos.x * ratio, over.pos.y * ratio);
                     let at = DragPoint::at(pos, modifiers).in_window(window);
                     let put = self.over(instance, &over, at);
@@ -147,7 +151,7 @@ impl Drags {
                         self.arrived = None;
                         drag_board().release(PointerId::Arriving, true, &order_of);
                     } else if self.left.get().is_some_and(|(from, _)| from == instance) {
-                        let at = DragPoint::at(Pos2::ZERO, modifiers).in_window(self.nowhere);
+                        let at = DragPoint::at(Pos2::ZERO, modifiers).in_window(WindowId::NOWHERE);
                         drag_board().track(at.by(PointerId::Relayed), &order_of);
                     }
                 }
@@ -179,7 +183,7 @@ impl Drags {
                     }
                     None => {
                         let arrival = Arrival(Rc::new(Arrived {
-                            items: RefCell::new(over.items.clone()),
+                            items: RefCell::new(over.items.clone().unwrap_or_default()),
                             action: Cell::new(over.action),
                         }));
                         let carry = Carry::new(arrival.clone()).item(Rect::ZERO);

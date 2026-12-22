@@ -62,7 +62,7 @@ position, the caret, open folders, the shell's dock layout) is the viewer's own 
 every change, never held back (projects/be3/guides/blocks/workspaces.md, View state), so a drag whose only
 result is view state, such as resizing a split in the shell's dock, writes it as it goes. A tab
 dropped in the dock changes the layout only on release because the dock previews the drop from
-the place the drag board chose (projects/be3/plans/declarative_dragging.md), not because a write is held.
+the place the drag board chose, not because a write is held.
 
 ## Why
 
