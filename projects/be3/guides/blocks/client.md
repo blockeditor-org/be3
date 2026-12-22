@@ -356,14 +356,21 @@ arrives.
   `lost` until it moves to another commit, so every device opening the block
   meanwhile is told.
 - This device's journal in the refs database copies what it heard
-  (`Peer::heard_entry`, as each `Event::Sequenced` arrives), and is trimmed by
+  (`Peer::heard_entry`), and is trimmed by
   this device's seals, so a replica opened offline opens on the order as this
   device last knew it; offline it also holds what the device numbered itself.
   Every join, first or again, makes it the journal joining answered
   (`Peer::keep_journal`, `replicas::mirror`): with no copy, the device would
   number offline from sequence zero, behind entries its replica opened on, and
   the replica would pass its own entries over as ones it applied (it reports
-  an error when one of its pending submissions comes back so). A block whose
+  an error when one of its pending submissions comes back so). It holds just
+  what the replica was told (`Open::hear`): an entry that arrives while a join is on
+  its way is parked (`Open::parked`), and kept only as the replica takes it past the
+  join's journal (`hear_parked`), or neither has it if the connection drops first. A
+  journal behind its replica also marks a seal of the server's entries as made
+  offline, which leaves the server's journal untrimmed and its edits counted twice. A
+  replica opened offline past this device's journal, on another head, starts the
+  device's order afresh there (`mirror_afresh`). A block whose
   journal holds entries this device numbered offline, their only copy, does
   not join on opening: it opens on that journal, seals, and joins once a drain
   sent the seal (`Replicas::created`), as a block made offline does. A seal made

@@ -100,6 +100,14 @@ async fn paused_rejoin(block: Uuid) {
     }
 }
 
+/// An entry the server numbered, heard while its block's join was on its way: as it arrived, for
+/// this device's journal, and opened, for the replica. The device keeps it only as the replica
+/// is told it (`Open::hear`).
+struct Parked {
+    sealed: be_block_protocol::JournalEntry,
+    entry: be_block_protocol::JournalEntry,
+}
+
 /// A session the host makes up for a replica outside the server's (offline, or while it joins):
 /// `clients`, each an editor, the first holding the lease. Its index is 0, which no session the
 /// server answers has (a joiner's own entry is its first at least), and its participants speak
@@ -1172,6 +1180,9 @@ struct Open {
     /// The parts its module may read and reuse (`reach`).
     reach: Arc<Mutex<Reach>>,
     early: Vec<Replayed>,
+    /// The server's entries heard while a join was on its way (`Parked`): the join's answer may
+    /// hold them, or come before them.
+    parked: Vec<Parked>,
     /// Opened again after its module restarted, in a live session, and given none of its local
     /// edits until its rejoin opens it on the server's journal (`Replicas::restart`): the
     /// edits it is sent meanwhile are kept in `replay` and counted as sent, as those it holds
@@ -1272,6 +1283,45 @@ impl Open {
             self.trace.pop_front();
         }
         self.trace.push_back(format!("{now} {}", what()));
+    }
+
+    /// Keeps `sealed`, which the replica is about to be told, in this device's journal, so it
+    /// opens on it offline and numbers after it. The journal holds just what the replica was
+    /// told: ahead of it or behind it, what the device numbers offline would come back to the
+    /// replica past a gap, or as an entry it applied already, and never be taken.
+    fn hear<H: Host>(
+        &mut self,
+        (peer, shared): Ctx<'_, H>,
+        tag: be_block_store::Hash,
+        sealed: be_block_protocol::JournalEntry,
+    ) {
+        let sequence = sealed.sequence;
+        if let Err(error) = peer.heard_entry(self.block, tag, sealed) {
+            H::record(shared, error);
+        }
+        self.heard_through = Some(sequence);
+    }
+
+    /// Hears what of `parked` goes on from the order the replica is on, and answers it opened,
+    /// to tell the replica. It stops where one was lost: the next entry finds that, and the
+    /// replica joins afresh.
+    fn hear_parked<H: Host>(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        tag: be_block_store::Hash,
+        parked: Vec<Parked>,
+    ) -> Vec<be_block_protocol::JournalEntry> {
+        let mut ordered = Vec::new();
+        for Parked { sealed, entry } in parked {
+            match self.heard_through {
+                Some(through) if entry.sequence <= through => continue,
+                Some(through) if entry.sequence > through + 1 => break,
+                _ => {}
+            }
+            self.hear(ctx, tag, sealed);
+            ordered.push(entry);
+        }
+        ordered
     }
 
     /// `replayed`, entering `replay`, with the next seq if it is a message or a change.
@@ -2927,6 +2977,14 @@ impl<H: Host> Replicas<H> {
             !offline,
             head,
         );
+        // Opened offline past this device's journal, which is on another head, the replica starts
+        // an order of its own there, and this device numbers in it from the start too.
+        if offline
+            && journal.is_none()
+            && let Err(error) = mirror_afresh(peer, block, head)
+        {
+            H::record(shared, error);
+        }
         let Some(replica) = self.start(
             peer,
             block,
@@ -3196,6 +3254,7 @@ impl<H: Host> Replicas<H> {
                 made_up,
                 reach: Arc::default(),
                 early: Vec::new(),
+                parked: Vec::new(),
                 withheld: false,
                 withheld_answers: HashMap::new(),
                 withheld_serial: 0,
@@ -3310,6 +3369,13 @@ impl<H: Host> Replicas<H> {
             .is_some_and(|open| open.held.is_some())
     }
 
+    /// How many of the server's entries wait for `block`'s join to be answered (`Open::parked`).
+    #[cfg(test)]
+    pub(crate) fn entries_parked(&self, block: Uuid) -> usize {
+        self.replica_of(block)
+            .map_or(0, |(_, open)| open.parked.len())
+    }
+
     /// Of `block`'s open replica: how many of its submissions are unanswered, the restarts of
     /// the order it reported, and the `through` of each submission it keeps (`Open::submissions`).
     #[cfg(test)]
@@ -3397,9 +3463,10 @@ impl<H: Host> Replicas<H> {
         }
         open.joining = false;
         open.made_up = false;
-        let early_count = open.early.len();
+        let parked = std::mem::take(&mut open.parked);
+        let parked_count = parked.len();
         open.note(self.modules.now(), || {
-            format!("joined, {early_count} parked")
+            format!("joined, {parked_count} parked")
         });
         let edited = open.replay.iter().any(Replayed::local_edit);
         let mut session = session;
@@ -3445,10 +3512,16 @@ impl<H: Host> Replicas<H> {
             true => (be_sdk_type_api::KeptCommits::Outbox, Vec::new()),
             false => (be_sdk_type_api::KeptCommits::None, Vec::new()),
         };
-        let (ordered, early): (Vec<Replayed>, Vec<Replayed>) = early
-            .into_iter()
-            .partition(|replayed| matches!(replayed, Replayed::Sequenced { .. }));
-        self.reopen_joined(replica, client, session, head, loads, commits_kept, ordered);
+        self.reopen_joined(
+            (peer, shared),
+            replica,
+            client,
+            session,
+            head,
+            loads,
+            commits_kept,
+            parked,
+        );
         Self::tell_log_head((peer, shared), block, None);
         self.tell_marked(shared, replica);
         for replayed in early {
@@ -3466,15 +3539,17 @@ impl<H: Host> Replicas<H> {
         self.close_if_asked(replica);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn reopen_joined(
         &mut self,
+        (peer, shared): Ctx<'_, H>,
         replica: ReplicaId,
         client: ClientId,
         session: SessionState,
         server_head: Option<CommitId>,
         (journal, journal_kept, head, sealed_head): Loads,
         commits_kept: Kept,
-        ordered: Vec<Replayed>,
+        parked: Vec<Parked>,
     ) {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
@@ -3482,6 +3557,13 @@ impl<H: Host> Replicas<H> {
         open.client = client;
         open.session = session.clone();
         open.heard_through = journal_through(journal.as_ref());
+        let tag = self.modules.tag(open.module);
+        // After `mirror` made this device's journal the join's: they go on from it there too.
+        let ordered = open.hear_parked(
+            (peer, shared),
+            be_block_store::Hash::from_bytes(tag.0),
+            parked,
+        );
         open.epoch += 1;
         // What the earlier joining held waiting for a key goes with it (`HeldRelay`).
         self.held_relays.retain(|held| held.replica != replica);
@@ -3501,7 +3583,6 @@ impl<H: Host> Replicas<H> {
         }
         open.resent();
         let (module, handle) = (open.module, open.handle);
-        let tag = self.modules.tag(module);
         let opening = Opening {
             block: open.block,
             content_type: open.content_type,
@@ -3573,8 +3654,8 @@ impl<H: Host> Replicas<H> {
             }
             // What the order numbered while the join was on its way, its own submissions among
             // it, before its edits are given again: those it holds are not made twice.
-            for entries in &ordered {
-                entries.send(handle, connection);
+            if !ordered.is_empty() {
+                handle.sequenced(connection, ordered);
             }
             resend(
                 handle,
@@ -5561,21 +5642,10 @@ impl<H: Host> Replicas<H> {
                         return H::record(shared, error);
                     }
                 };
-                // This device keeps what it heard, to open on offline.
-                if let Err(error) = peer.heard_entry(*block, tag, sealed) {
-                    H::record(shared, error);
-                }
-                if let Some(open) = self.open.get_mut(&replica)
-                    && !open.joining
-                {
-                    open.heard_through = Some(sequence);
-                }
-                let replayed = Replayed::Sequenced {
-                    entries: vec![entry],
+                let Some(open) = self.open.get_mut(&replica) else {
+                    return;
                 };
-                if let Some(open) = self.open.get_mut(&replica)
-                    && open.joining
-                {
+                if open.joining {
                     // Rejoining the server's order it was in, the replica takes its own entry that
                     // continues that order now as well as after reopening: the rejoin's answer
                     // waits for it to settle (`settling`), which may take this very entry (its
@@ -5592,15 +5662,21 @@ impl<H: Host> Replicas<H> {
                         && open
                             .heard_through
                             .is_some_and(|through| base == through && sequence == through + 1);
-                    open.early.push(replayed.clone());
+                    open.parked.push(Parked {
+                        sealed: sealed.clone(),
+                        entry: entry.clone(),
+                    });
                     if !continues {
                         return open.note(now, || format!("{named} parked: it joins"));
                     }
                     open.note(now, || format!("{named} told while it joins"));
-                    open.heard_through = Some(sequence);
-                } else if let Some(open) = self.open.get_mut(&replica) {
+                } else {
                     open.note(now, || format!("{named} told"));
                 }
+                open.hear((peer, shared), tag, sealed);
+                let replayed = Replayed::Sequenced {
+                    entries: vec![entry],
+                };
                 self.replay(replica, replayed);
             }
             _ => {}
@@ -5971,6 +6047,7 @@ impl<H: Host> Replicas<H> {
             // reload) went with the connection: the rejoin a reconnect makes opens it afresh.
             open.reporting = None;
             open.early.clear();
+            open.parked.clear();
             let block = open.block;
             self.make_up_session(replica);
             // No join will open it on the server's journal now: a replica opened again after
@@ -6212,6 +6289,7 @@ impl<H: Host> Replicas<H> {
             open.made_up && (!open.status.clean || open.unreported()) && !open.joined_settled;
         open.held = None;
         open.early.clear();
+        open.parked.clear();
         let block = open.block;
         let tag = be_block_store::Hash::from_bytes(self.modules.tag(open.module).0);
         let peer = Arc::clone(peer);
@@ -6295,12 +6373,12 @@ impl<H: Host> Replicas<H> {
         let letting_go = open.closing && rejoin_held(open);
         open.joining = false;
         open.rejoining = None;
-        let early_count = open.early.len();
-        open.note(self.modules.now(), || {
-            format!("rejoined, {early_count} parked")
-        });
         let early = std::mem::take(&mut open.early);
-        let heard_through = open.heard_through;
+        let parked = std::mem::take(&mut open.parked);
+        let parked_count = parked.len();
+        open.note(self.modules.now(), || {
+            format!("rejoined, {parked_count} parked")
+        });
         // Closed (or reopened) while its rejoin was held (`rejoin_held`): it lets go of the join
         // rather than open again on the server's journal, which would lose the journaled edits
         // no seal holds, and ends, leaving the session (`ended`): the replica seals as it closes,
@@ -6321,10 +6399,11 @@ impl<H: Host> Replicas<H> {
         // this join meanwhile. Commits it held before joining are its head, which the replica
         // reconciles with on reopening.
         if open.made_up && open.sealed_joining && !peer.pending_commits(block).is_empty() {
-            // The connection joined: it leaves, so it holds no lease nor hears the session.
+            // The connection joined: it leaves, so it holds no lease nor hears the session. What
+            // was parked is the server's order, not its made-up session's.
             self.leave(shared, peer, block);
             self.uncreated.insert(block);
-            for replayed in not_taken_early(early, heard_through) {
+            for replayed in early {
                 self.replay(replica, replayed);
             }
             self.close_if_asked(replica);
@@ -6334,8 +6413,24 @@ impl<H: Host> Replicas<H> {
             Ok(joined) => joined,
             Err(error) => {
                 H::record(shared, error);
+                // Still in the session it rejoined, it takes what was parked. A made-up one takes
+                // only its own order.
+                let ordered = match open.made_up {
+                    true => Vec::new(),
+                    false => {
+                        let tag = self.modules.tag(open.module);
+                        open.hear_parked(
+                            (peer, shared),
+                            be_block_store::Hash::from_bytes(tag.0),
+                            parked,
+                        )
+                    }
+                };
                 self.give_withheld(replica);
-                for replayed in not_taken_early(early, heard_through) {
+                if !ordered.is_empty() {
+                    self.replay(replica, Replayed::Sequenced { entries: ordered });
+                }
+                for replayed in early {
                     self.replay(replica, replayed);
                 }
                 self.close_if_asked(replica);
@@ -6362,10 +6457,16 @@ impl<H: Host> Replicas<H> {
         }
         let loads = reopening(open, peer, journal, true, open.status.head);
         let known = loads.2;
-        let (ordered, early): (Vec<Replayed>, Vec<Replayed>) = early
-            .into_iter()
-            .partition(|replayed| matches!(replayed, Replayed::Sequenced { .. }));
-        self.reopen_joined(replica, client, session, head, loads, commits_kept, ordered);
+        self.reopen_joined(
+            (peer, shared),
+            replica,
+            client,
+            session,
+            head,
+            loads,
+            commits_kept,
+            parked,
+        );
         Self::tell_log_head((peer, shared), block, None);
         self.tell_marked(shared, replica);
         for replayed in early {
@@ -8117,8 +8218,9 @@ fn kept_already<S: be_block_store::ObjectStore>(
     })
 }
 
-/// Starts this device's copy of the order afresh at `head` when the server holds no journal,
-/// so what it hears next is not kept beside an order that ended. A journal holding what only
+/// Starts this device's copy of the order afresh at `head` when the server holds no journal, or
+/// a replica opens offline on `head` past the copy, which is on another commit, so what it hears
+/// or numbers next is not kept beside an order that ended. A journal holding what only
 /// this device numbered is left for the replica opened on it to seal.
 fn mirror_afresh<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
@@ -8212,20 +8314,6 @@ fn sealed_here<S: be_block_store::ObjectStore>(
         };
     }
     resume
-}
-
-/// What of `early` a replica that does not open again on the join still needs given: the
-/// order's entries past `heard_through`, which a rejoin's replica took early up to (`told`).
-fn not_taken_early(early: Vec<Replayed>, heard_through: Option<u64>) -> Vec<Replayed> {
-    early
-        .into_iter()
-        .filter(|replayed| match (replayed, heard_through) {
-            (Replayed::Sequenced { entries }, Some(through)) => {
-                entries.iter().any(|entry| entry.sequence > through)
-            }
-            _ => true,
-        })
-        .collect()
 }
 
 /// The last number of the order `journal` holds: its last entry's, or its base's.

@@ -3247,6 +3247,9 @@ impl Refs {
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
             }
+            // The base holds the order through its sequence, whatever of it this device heard:
+            // numbered at or before it, the next entry would be passed over as applied.
+            journal.head.order.sequence = journal.head.order.sequence.max(base.sequence);
             let cut = match other {
                 true => u64::MAX,
                 false => base.sequence,

@@ -66,12 +66,14 @@ mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
 mod an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded;
 mod an_edit_made_offline_after_joining_a_session_another_device_numbered_is_taken;
+mod an_edit_made_offline_on_a_head_this_devices_journal_is_not_on_is_taken;
 mod an_edit_made_on_the_content_from_before_a_replica_joins_lands_after;
 mod an_edit_made_while_a_restarted_replica_rejoins_is_given_it_once;
 mod an_edit_made_while_a_restarted_replica_rejoins_reaches_it_once_the_device_goes_offline;
 mod an_edit_made_while_a_restarted_replica_rejoins_waits_on_through_a_second_restart;
 mod an_edit_numbered_offline_after_a_seal_survives_joining;
 mod an_edit_numbered_offline_before_a_restart_survives_the_first_join_online;
+mod an_edit_numbered_while_a_rejoin_is_answered_stays_in_this_devices_journal;
 mod an_edit_ordered_after_a_seal_is_given_once_to_a_restarted_replica;
 mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
@@ -81,6 +83,7 @@ mod an_editor_attached_when_its_replica_reopens_is_sent_the_content_again;
 mod an_editor_of_a_replica_that_cannot_open_again_is_told_it_failed_and_the_block_released;
 mod an_editor_reads_no_part_of_another_block_its_replica_was_not_handed;
 mod an_editor_reattached_across_joining_is_sent_a_snapshot_holding_what_was_given_again;
+mod an_entry_parked_as_the_device_goes_offline_is_not_in_its_order;
 mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
 mod edits_kept_again_after_the_device_let_go_of_them_open_whole_after_a_crash;
@@ -846,6 +849,145 @@ fn heard_entries_of(peer: &Peer<MemoryStore>, block: Uuid) -> usize {
         .ok()
         .flatten()
         .map_or(0, |journal| journal.entries.len())
+}
+
+/// As `step_until_replicas`, hearing what the connection said before each look: `step` waits for
+/// something more, which may never come once what `done` looks for was said.
+async fn heard_until(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    what: &str,
+    done: impl Fn(&Replicas<Quiet>) -> bool,
+) {
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            hear(peer, shared, replicas);
+            if done(replicas) {
+                return;
+            }
+            step(peer, shared, replicas).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "never {what}");
+}
+
+/// Waits until the server numbered what `block`'s replica submitted: until it is answered. The
+/// device's connection is not heard, so the replica does not hear of it.
+async fn submitted(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    pump_until(
+        peer,
+        shared,
+        replicas,
+        "had its edit numbered",
+        |replicas| {
+            replicas
+                .submissions_of(block)
+                .is_some_and(|(submitting, _, kept)| submitting == 0 && !kept.is_empty())
+        },
+    )
+    .await;
+}
+
+/// The last number of `block`'s order this device's journal holds.
+fn this_devices_order(peer: &Peer<MemoryStore>, block: Uuid) -> Option<u64> {
+    let journal = peer.sealed_journal(block)?;
+    Some(
+        journal
+            .entries
+            .last()
+            .map_or(journal.base.sequence, |entry| entry.sequence),
+    )
+}
+
+/// Steps until this device's journal reaches `sequence` and `block`'s replica holds every edit
+/// it was sent in it.
+async fn journaled_through(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    sequence: u64,
+) {
+    heard_until(
+        peer,
+        shared,
+        replicas,
+        &format!("journaled every edit through {sequence}"),
+        |replicas| {
+            this_devices_order(peer, block) == Some(sequence)
+                && replicas
+                    .status(block)
+                    .is_some_and(|status| status.journaled && status.taken > 0)
+        },
+    )
+    .await;
+}
+
+/// Sends what this device kept, rejoins every session and sends what sealing before that kept, as
+/// the worker's loop does after reconnecting, until `block`'s replica and the server's head both count `expected`.
+async fn rejoined_counting(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    expected: i64,
+) {
+    drain_all(peer, shared, replicas, block).await;
+    replicas.reconnect((peer, shared));
+    let mut last = (0, 0);
+    let reached = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            step(peer, shared, replicas).await;
+            if replicas.joining() {
+                continue;
+            }
+            drain_all(peer, shared, replicas, block).await;
+            let head = peer.remote_head(block).await.expect("the server answers");
+            replicas.heard_head((peer, shared), block, head.expect("the counter has a head"));
+            last = (
+                counted(peer, shared, replicas, block).await,
+                count_on_the_server(peer, block).await,
+            );
+            if last == (expected, expected) {
+                return;
+            }
+        }
+    })
+    .await;
+    assert!(
+        reached.is_ok(),
+        "never counted {expected}: the replica and the server's head count {last:?}"
+    );
+}
+
+/// The count of the server's head of the counter `block`.
+async fn count_on_the_server(peer: &Peer<MemoryStore>, block: Uuid) -> i64 {
+    use be_type_example_counter::CounterContent;
+    let head = peer
+        .remote_head(block)
+        .await
+        .expect("the server answers")
+        .expect("the counter has a head");
+    let manifest = peer
+        .load_head(block, head)
+        .await
+        .expect("the head is read")
+        .manifest;
+    let stored = peer
+        .load_manifest(&manifest)
+        .await
+        .expect("the head's content is read");
+    CounterContent::from_stored(&stored)
+        .expect("the counter decodes")
+        .root()
+        .value()
 }
 
 /// The last local edit the submissions `block`'s replica keeps hold.
