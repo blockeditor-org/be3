@@ -5,6 +5,7 @@ use beui::Justify;
 use beui::Rect;
 use beui::accesskit::Role;
 use beui::drag;
+use beui::text::Phrase;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
     ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureHandle, MenuRowHandle, PopupContent,
@@ -20,6 +21,9 @@ use beui::unstyled::{
 };
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+};
+use beui::unstyled::{
+    DialogAction, DialogForm, DialogHandle, DialogKind, DialogPanelHandle, WindowBackdropHandle,
 };
 use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
 
@@ -717,8 +721,14 @@ pub(crate) fn PopupsPage() -> NodeId {
                 <RunSplit />
             </Sample>
             <Sample
+                title="Alert"
+                code={vec![DeleteAlert::SOURCE, AlertPanel::SOURCE, AlertButton::SOURCE, RaisedSheet::SOURCE, GripLine::SOURCE, PillFace::SOURCE]}
+            >
+                <DeleteAlert />
+            </Sample>
+            <Sample
                 title="Sheet"
-                code={vec![PullUpSheet::SOURCE, SheetNote::SOURCE, GripLine::SOURCE, PillFace::SOURCE]}
+                code={vec![PullUpSheet::SOURCE, RaisedSheet::SOURCE, SheetNote::SOURCE, GripLine::SOURCE, PillFace::SOURCE]}
             >
                 <PullUpSheet />
             </Sample>
@@ -2009,28 +2019,145 @@ fn PullUpSheet() -> NodeId {
                 rest=0.9
                 stops={vec![0.9]}
                 on_close={move || open.set(false)}
-            >|handle: ModalSheetHandle| {
-                let presence = handle.presence;
-                view! {
-                    <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
-                        <unstyled::ModalSheetBody>|_: SheetHandle|
-                            <unstyled::SheetPanel>
-                                <Frame fill=ColorRole::Surface radius=Radius::Lg>
-                                    <List spacing=Space::None>
-                                        <unstyled::SheetGrip>|_: SheetGripHandle|
-                                            <GripLine />
-                                        </unstyled::SheetGrip>
-                                        <unstyled::SheetContent>
-                                            <SheetNote on_done={move || open.set(false)} />
-                                        </unstyled::SheetContent>
-                                    </List>
-                                </Frame>
-                            </unstyled::SheetPanel>
-                        </unstyled::ModalSheetBody>
-                    </Backdrop>
-                }
-            }</unstyled::ModalSheet>
+            >|handle: ModalSheetHandle|
+                <RaisedSheet handle>
+                    <SheetNote on_done={move || open.set(false)} />
+                </RaisedSheet>
+            </unstyled::ModalSheet>
         </List>
+    }
+}
+
+#[sample]
+#[component]
+fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
+    let presence = handle.presence;
+    view! {
+        <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
+            <unstyled::ModalSheetBody>|_: SheetHandle|
+                <unstyled::SheetPanel>
+                    <Frame fill=ColorRole::Surface radius=Radius::Lg>
+                        <List spacing=Space::None>
+                            <unstyled::SheetGrip>|_: SheetGripHandle|
+                                <GripLine />
+                            </unstyled::SheetGrip>
+                            <unstyled::SheetContent>{children}</unstyled::SheetContent>
+                        </List>
+                    </Frame>
+                </unstyled::SheetPanel>
+            </unstyled::ModalSheetBody>
+        </Backdrop>
+    }
+}
+
+#[sample]
+#[component]
+fn DeleteAlert() -> NodeId {
+    let open = create_signal(false);
+    let left = create_signal(12_u32);
+    let count = create_memo(move || format!("{} drafts", left.get()));
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <unstyled::Button on_click={move || open.set(true)}>|handle: ButtonHandle|
+                <PillFace handle label="Delete drafts" />
+            </unstyled::Button>
+            <Text color=TextColor::Muted>{count}</Text>
+            <unstyled::Dialog
+                open={open}
+                kind=DialogKind::Alert
+                sheet_below=480.0
+                on_dismiss={move || open.set(false)}
+                body={move || view! {
+                    <AlertPanel
+                        on_delete={move || {
+                            left.set(0);
+                            open.set(false);
+                        }}
+                        on_dismiss={move || open.set(false)}
+                    />
+                }}
+            >|dialog: DialogHandle| {
+                match dialog.form {
+                    DialogForm::Card => view! {
+                        <unstyled::DialogBackdrop
+                            face={|WindowBackdropHandle { content, dims }| view! {
+                                <Backdrop
+                                    color={move || match dims.get() {
+                                        true => SHEET_SCRIM.into(),
+                                        false => Color::TRANSPARENT,
+                                    }}
+                                >
+                                    {content}
+                                </Backdrop>
+                            }}
+                        >
+                            <Frame width=PANEL_WIDTH fill=ColorRole::Surface radius=Radius::Lg>
+                                {dialog.body.call()}
+                            </Frame>
+                        </unstyled::DialogBackdrop>
+                    },
+                    DialogForm::Sheet { .. } => view! {
+                        <unstyled::ModalSheet
+                            open={dialog.open}
+                            fit=true
+                            rest=0.9
+                            stops={vec![0.9]}
+                            room={dialog.room}
+                            on_close={dialog.close}
+                            on_outside={dialog.outside}
+                        >|handle: ModalSheetHandle|
+                            <RaisedSheet handle>{dialog.body.call()}</RaisedSheet>
+                        </unstyled::ModalSheet>
+                    },
+                }
+            }</unstyled::Dialog>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn AlertPanel(on_delete: Callback<()>, on_dismiss: Callback<()>) -> NodeId {
+    view! {
+        <unstyled::DialogPanel
+            kind=DialogKind::Alert
+            actions={vec![
+                DialogAction::cancel("Keep them"),
+                DialogAction::destructive("Delete", on_delete),
+            ]}
+            on_dismiss
+        >|panel: DialogPanelHandle|
+            <Frame padding=PAGE_PADDING>
+                <List spacing=SECTION_SPACING>
+                    <unstyled::DialogTitle text="Delete drafts?">|title: Memo<Phrase>|
+                        <Text weight=Weight::Bold>{title}</Text>
+                    </unstyled::DialogTitle>
+                    <unstyled::DialogDescription
+                        text="They are gone from every device, and cannot be brought back."
+                    >|said: Memo<Phrase>|
+                        <Text color=TextColor::Muted>{said}</Text>
+                    </unstyled::DialogDescription>
+                    <List direction=Direction::Horizontal spacing=ROW_SPACING>
+                        <AlertButton panel index=0 label="Keep them" />
+                        <AlertButton panel index=1 label="Delete" />
+                    </List>
+                </List>
+            </Frame>
+        </unstyled::DialogPanel>
+    }
+}
+
+#[sample]
+#[component]
+fn AlertButton(panel: DialogPanelHandle, index: usize, label: &'static str) -> NodeId {
+    let focused = create_memo(move || panel.focus.get() == Some(index));
+    view! {
+        <unstyled::Button
+            focus_request={focused}
+            on_click={move || panel.run.call(index)}
+        >|handle: ButtonHandle|
+            <PillFace handle label />
+        </unstyled::Button>
     }
 }
 

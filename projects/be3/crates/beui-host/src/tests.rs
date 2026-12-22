@@ -128,6 +128,7 @@ mod a_dialog_opens_in_the_middle_and_escape_dismisses_it;
 mod a_dialog_taller_than_the_screen_stays_on_it_and_scrolls;
 mod a_dialog_with_nothing_to_point_at_opens_at_the_top_of_its_frame_and_a_large_one_centres_on_it;
 mod a_dialogs_scrim_dims_what_comes_after_it_in_the_tree;
+mod a_dialogs_title_and_description_parts_name_and_describe_it;
 mod a_disabled_action_ignores_its_shortcut_and_disables_its_button;
 mod a_disabled_button_prop_tracks_a_signal_and_blocks_clicks_while_true;
 mod a_disabled_checkbox_ignores_clicks_and_keeps_its_state;
@@ -2756,9 +2757,9 @@ fn counted_with_measures(document: &mut Document, node: impl Into<NodeId>) -> Co
 use crate::LayerLevel;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
-use crate::primitives::Interactive;
+use crate::primitives::{Backdrop, Interactive};
 use crate::styled::{Modal, Scrim};
-use crate::unstyled::WindowAnchor;
+use crate::unstyled::{WindowAnchor, WindowBackdrop, WindowBackdropHandle};
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
@@ -3562,6 +3563,21 @@ fn assert_hovered_not_pointed(rows: &Menu, what: &str) {
 }
 
 const SCRIM: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 100);
+
+fn dimmed() -> RenderFn<WindowBackdropHandle, NodeId> {
+    RenderFn::new(|WindowBackdropHandle { content, dims }| {
+        view! {
+            <Backdrop
+                color={move || match dims.get() {
+                    true => SCRIM.into(),
+                    false => beui::Color::TRANSPARENT,
+                }}
+            >
+                {content}
+            </Backdrop>
+        }
+    })
+}
 
 struct Dock {
     harness: Harness,

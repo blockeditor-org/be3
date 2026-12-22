@@ -1,15 +1,16 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
+use crate::dialog::{Scrim, Scrimmed};
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor};
 use crate::text_input::text_input_style;
-use crate::theme::use_theme;
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems, PaletteScore, TextInputHandle,
+    WindowBackdropHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -38,8 +39,6 @@ pub fn CommandPalette(
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
     on_choose: Callback<String>,
 ) -> NodeId {
-    let theme = use_theme();
-    let scrim = create_memo(move || ColorRole::ScrimSoft.resolve(&theme));
     let search_id = format!("{id}.search");
     let row_id = id.clone();
     view! {
@@ -54,7 +53,6 @@ pub fn CommandPalette(
             on_choose={move |key: String| on_choose.call(key)}
             list_height=LIST_HEIGHT
             spacing={PADDING.px()}
-            scrim={scrim}
             search_placeholder={placeholder}
             search_content={move |handle| view! {
                 <PaletteSearch @test_id={search_id.clone()} handle />
@@ -69,9 +67,18 @@ pub fn CommandPalette(
                     <PaletteRow @test_id={row_test_id} handle />
                 }
             }}
-        >|content|
-            <PalettePanel @test_id={id.clone()}>{content}</PalettePanel>
-        </unstyled::CommandPalette>
+        >|content| {
+            let id = id.clone();
+            view! {
+                <unstyled::WindowBackdrop
+                    face={|backdrop: WindowBackdropHandle| view! {
+                        <Scrimmed backdrop scrim=Scrim::Soft />
+                    }}
+                >
+                    <PalettePanel @test_id={id}>{content}</PalettePanel>
+                </unstyled::WindowBackdrop>
+            }
+        }</unstyled::CommandPalette>
     }
 }
 
