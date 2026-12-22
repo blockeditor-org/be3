@@ -33,7 +33,7 @@ Stacking:
 - `LayerLevel` puts a layer and everything above it over every layer of a lower
   level: `Raised` (a dock's floating tool bars; a `Normal` layer that blocks
   everything counts as `Raised`, see `LayerLevel::stacked`, so menus and modals
-  still open over those bars), `Top` (drag preview, volume OSD, toasts, so a
+  still open over those bars), `Top` (drag preview, the level toast, toasts, so a
   toast stays pressable while a dialog is open).
 - Opening a layer raises it and every layer it hangs in, so a menu opened in a
   covered window brings that window up. An `Inert` layer rises alone, so a
@@ -418,6 +418,13 @@ after that collapses. A toast its owner takes out of `toasts` (after
 the stack until it is off. A test settles (or pauses a stopped clock) after a
 toast is dismissed or taken away before it looks for it gone, and before it
 presses one that has just come in.
+A toast its owner changes under the same `id` changes in place, and its time begins again.
+
+`styled::LevelToast` (on `unstyled::BriefToast`) shows the volume, brightness or other level a
+key just changed, low in the middle of an area: it shows a moment each time its `shown` trigger
+fires and fades, takes no press and no focus, and covers only its card, so program windows show
+and are pressed around it.
+
 `unstyled::Floating` pins a child
 to the top or bottom edge of another node, taking no space (`styled::Tree`'s
 reveal button).

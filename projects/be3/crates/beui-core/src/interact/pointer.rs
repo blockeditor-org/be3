@@ -765,9 +765,16 @@ fn reached(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -> (Vec<No
     (reached, false)
 }
 
+/// What a press at `pos` on `reached`, innermost first, gives the focus to. Inside a node with
+/// `press_focus` off it stays where it is, unless the press is on something typed into.
 fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) -> Option<NodeId> {
+    let typed_into = |id: &NodeId| {
+        over(rects, *id, pos)
+            && interactive(doc, *id).is_some_and(|node| node.press_focus && node.takes_text())
+    };
     if reached
         .iter()
+        .take_while(|id| !typed_into(id))
         .any(|id| interactive(doc, *id).is_some_and(|node| !node.press_focus))
     {
         return doc.input().focused();

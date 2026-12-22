@@ -275,7 +275,9 @@ view, built again each time its group is shown, is given it at once): its `Focus
 window to report to the document, so the runner tells the window `Focused` once it matches one
 to a view that still has the keyboard (`ModuleRunner::tell_focus`, which wakes the app so it
 asks the host for the frame that takes it in), and the document then gives the window its kept
-focus or its first focusable, as for any window that takes the keyboard.
+focus or its first focusable, as for any window that takes the keyboard (but nothing in
+one that holds only a bar whose presses leave the focus alone: a press on it gives its window
+the keyboard and no control the focus).
 Each window of a document keeps its own focus, as OS windows do: the keyboard given to one
 window (a picker an editor placed, run by the same app) leaves another's focus kept, not
 wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads
@@ -331,8 +333,10 @@ hidden or removed node loses the focus and hears `on_focus_change(false)`.
 `tab_stop=false` keeps a control focusable by pointer and code but off Tab
 (single-stop groups use it). `press_focus=false` on any `Interactive` or
 control built on one makes a press anywhere inside it leave the focus, and a
-text field's caret, where they are; put it on a whole toolbar, not on each
-button, so its padding keeps the focus too. `Document::input().watch_focused()` signals
+text field's caret, where they are, unless the press is on something typed into
+inside it, which takes the focus as ever. Every styled bar of tools (`ToolPill`,
+and so a dock's `DockBarSurface`) is made so; a test reaches a bar's button with
+the keyboard, not a press. `Document::input().watch_focused()` signals
 the focus and `holds_focus(node_ref)` is a memo of whether it is inside a node;
 `focus_held()` is one of whether any node has it.
 
