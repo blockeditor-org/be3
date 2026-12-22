@@ -624,6 +624,12 @@ pub mod types {
         pub displays: DisplayConfig,
         /// The person's preferences over the system's.
         pub preferences: PreferenceLayer,
+        /// How large the windows are drawn, and how much of a window's height
+        /// the host's on-screen keyboard takes, in percent.
+        #[schema(default = be_lib_ui_types::DEFAULT_SCALE_PERCENT)]
+        pub scale: u32,
+        #[schema(default = be_lib_ui_types::DEFAULT_KEYBOARD_PERCENT)]
+        pub keyboard_height: u32,
         /// How long nobody uses the session before its displays turn off, and
         /// before it locks, in seconds; none for never.
         #[schema(default = DEFAULT_IDLE)]
@@ -637,6 +643,8 @@ pub mod types {
             Self {
                 displays: DisplayConfig::default(),
                 preferences: PreferenceLayer::default(),
+                scale: be_lib_ui_types::DEFAULT_SCALE_PERCENT,
+                keyboard_height: be_lib_ui_types::DEFAULT_KEYBOARD_PERCENT,
                 displays_off_after: DEFAULT_IDLE,
                 lock_after: DEFAULT_IDLE,
             }
@@ -1463,8 +1471,8 @@ pub mod stack {
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
-    use be_lib_ui_types::ThemeKind;
     use super::types::{SavingState, StackStopped};
+    use be_lib_ui_types::ThemeKind;
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;

@@ -783,9 +783,9 @@ pub mod input;
 pub mod window;
 
 pub use be_lib_ui_preferences::{
-    CanvasTouch, DEFAULT_IDLE_MINUTES, DisplayMode, DisplayUse, InputDevice, Motion,
-    PointerSetting, PointerSettings, PointerSpeed, PreferenceLayer, Preferences, Rotation,
-    ThemeKind,
+    CanvasTouch, DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
+    DisplayMode, DisplayUse, InputDevice, Motion, PointerSetting, PointerSettings, PointerSpeed,
+    PreferenceLayer, Preferences, Rotation, ThemeKind,
 };
 pub use clipboard::ClipItem;
 pub use devices::{

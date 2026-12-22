@@ -1391,6 +1391,10 @@ impl RootShell {
         {
             eprintln!("be-host: the apps in use were not saved: {why:?}");
         }
+        if let Some(asked) = root.take_window_scale() {
+            context.set_zoom_factor(asked.scale);
+            context.software_keyboard().set_share(asked.keyboard_share);
+        }
         if let Some(kept) = root.take_kept()
             && let Err(why) = self.core.host_state.keep(Kept::Root, kept)
         {

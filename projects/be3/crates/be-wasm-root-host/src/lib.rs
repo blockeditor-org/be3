@@ -285,6 +285,9 @@ struct Core<G> {
         Option<Reply<Vec<be_wasm_host_types::DisplayChange>, be_wasm_ops::wire::Schema>>,
     /// The root's `host.idle` calls waiting for the session to idle.
     idling: Vec<Idling>,
+    /// How large the root asked the windows and the on-screen keyboard drawn
+    /// (`host.scale-windows`), until the host takes it.
+    window_scale: Option<WindowScale>,
     /// Whether the root asked for the displays off (`host.displays-off`), until the host takes it.
     displays_off: bool,
     /// What the host kept for the root (`host.kept`).
@@ -471,6 +474,15 @@ impl<T> Configuring<T> {
     }
 }
 
+/// How large the root asked the host to draw (`host.scale-windows`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowScale {
+    /// The host's windows, times the size their displays draw them at.
+    pub scale: f32,
+    /// The on-screen keyboard, in parts of the height of the window it opens in.
+    pub keyboard_share: f32,
+}
+
 /// A `host.idle` call waiting for the session to idle.
 #[cfg_attr(
     target_arch = "wasm32",
@@ -586,6 +598,7 @@ impl<G: Inline> Core<G> {
             display_changes: Vec::new(),
             display_changes_watcher: None,
             idling: Vec::new(),
+            window_scale: None,
             displays_off: false,
             kept: Vec::new(),
             keep: None,
@@ -1025,6 +1038,12 @@ impl<G: Inline> Core<G> {
     #[cfg(not(target_arch = "wasm32"))]
     fn take_displays_off(&mut self) -> bool {
         std::mem::take(&mut self.displays_off)
+    }
+
+    /// How large the root last asked the windows and the on-screen keyboard drawn, if it asked
+    /// since the last call.
+    fn take_window_scale(&mut self) -> Option<WindowScale> {
+        self.window_scale.take()
     }
 
     /// What the root last asked the host to keep for it, if it asked since the last call.
@@ -1750,6 +1769,17 @@ impl<G: Inline> Core<G> {
                 from: None,
                 reply,
             }),
+            host::embed::Call::ScaleWindows {
+                scale,
+                keyboard_share,
+                reply,
+            } => {
+                self.window_scale = Some(WindowScale {
+                    scale,
+                    keyboard_share,
+                });
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::DisplaysOff { reply } => {
                 self.displays_off = true;
                 reply.send(&mut self.connection, &());
