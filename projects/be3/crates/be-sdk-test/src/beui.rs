@@ -198,7 +198,8 @@ enum Kind {
     Frame(Uuid),
     Preview(Uuid),
     Creation,
-    Settings,
+    /// An artifact it keeps made (`BeuiTest::keeping`), given no screen until its settings show.
+    Artifact,
     Picker,
     Rename(Uuid),
     /// The Export dialog of a block (`BeuiTest::export`).
@@ -360,8 +361,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
-    pub fn settings(artifacts: Artifacts, data: Vec<u8>) -> Self {
-        Self::open(Kind::Settings, Adopted::Artifacts(artifacts), data)
+    /// Opens the root as what keeps the artifact `artifacts` names made with the settings
+    /// `data`: never given a screen, it runs on each step as the stack runs it, until
+    /// `show_settings`.
+    pub fn keeping(artifacts: Artifacts, data: Vec<u8>) -> Self {
+        Self::open(Kind::Artifact, Adopted::Artifacts(artifacts), data)
+    }
+
+    /// Shows the artifact's settings, as the settings dialog's editor does.
+    pub fn show_settings(mut self) -> Self {
+        self.show();
+        self
     }
 
     fn open(kind: Kind, adopted: Adopted, data: Vec<u8>) -> Self {
@@ -445,7 +455,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 block_id: block.into_bytes(),
                 sheet: false,
             }),
-            Kind::Settings => {
+            Kind::Artifact => {
                 let (block, source, exporter) = artifact.clone().unwrap_or_default();
                 OpeningKind::Artifact(OpenArtifact {
                     block_id: block.into_bytes(),
@@ -605,18 +615,21 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         test.deliver(Inbound::Frames(frames));
         // It holds the editor, and is told what it opens as before its first frame.
         test.hear();
-        if matches!(kind, Kind::Host(_)) {
-            // A host component is never given a screen.
-            test.run();
-            return test;
+        match kind {
+            // A headless editor is given no screen.
+            Kind::Host(_) | Kind::Artifact => test.run(),
+            _ => test.show(),
         }
-        test.place();
-        test.run();
+        test
+    }
+
+    fn show(&mut self) {
+        self.place();
+        self.run();
         // The editor's view has the keyboard, as one a person just opened would: an app holds
         // none until its host gives a view the keyboard (`blur` takes it away).
-        test.focus();
-        test.run();
-        test
+        self.focus();
+        self.run();
     }
 
     fn deliver(&mut self, inbound: Inbound) {
@@ -683,7 +696,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Kind::Frame(block) | Kind::Preview(block) | Kind::Join(block) | Kind::Host(block) => {
                 Some(block)
             }
-            Kind::Creation | Kind::Settings | Kind::Picker | Kind::Rename(_) | Kind::Export => None,
+            Kind::Creation | Kind::Artifact | Kind::Picker | Kind::Rename(_) | Kind::Export => None,
         }
     }
 
@@ -878,8 +891,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Changes what the host says of the editor, as be-host does.
     fn change_context(&mut self, change: impl FnOnce(&mut EditorContext)) {
         change(&mut self.context);
-        self.editor_wire.call(EditorCall::Context(Box::new(self.context.clone())),
-        );
+        self.editor_wire
+            .call(EditorCall::Context(Box::new(self.context.clone())));
         self.send();
     }
 
@@ -1267,10 +1280,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn set_watched<W: be_sdk_api::Watched>(&mut self, value: &W::Value) {
         let value = be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(value);
         self.editor_wire.call(EditorCall::Watched {
-                open: W::OPEN,
-                value: Arc::new(value.clone()),
-            },
-        );
+            open: W::OPEN,
+            value: Arc::new(value.clone()),
+        });
         self.published.insert(W::OPEN, value);
         self.send();
     }
@@ -1298,8 +1310,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 status
             })
             .collect();
-        self.editor_wire
-            .call(EditorCall::ChildStatuses(statuses));
+        self.editor_wire.call(EditorCall::ChildStatuses(statuses));
         self.send();
     }
 
@@ -1623,7 +1634,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             }
             EditorHeard::Blocks(call) => {
                 let author = self.host.account_id();
-                self.link.call(call, &self.store, &mut self.editor_wire, author);
+                self.link
+                    .call(call, &self.store, &mut self.editor_wire, author);
             }
             EditorHeard::Service(call) => {
                 match call {
@@ -2136,7 +2148,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     fn view(&self) -> View {
         match self.kind {
             Kind::Preview(_) => View::PREVIEW,
-            Kind::Settings => View::ARTIFACT_SETTINGS,
+            Kind::Artifact => View::ARTIFACT_SETTINGS,
             Kind::Frame(_)
             | Kind::Creation
             | Kind::Picker
