@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use beui::reactive::*;
-use beui::styled::*;
 use beui::{Forwarded, ForwardedInput, NodeId, PointerButton, PointerPhase, Pos2, Vec2};
 
 use super::win32_map::ContentPress;
