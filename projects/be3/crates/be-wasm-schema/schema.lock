@@ -208,6 +208,20 @@ struct PersonV2
   3 email
   4 tags
 
+struct Pinned
+  1 everything
+  2 critical
+  3 numbers
+  4 names
+  5 dot
+  6 worked
+  7 failed
+  8 maybe
+  9 nested
+  10 wide
+  11 block
+  12 left_out
+
 struct SettingFlagged
   1 name
   2 checksum
