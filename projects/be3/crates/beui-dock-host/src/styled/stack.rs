@@ -1,4 +1,5 @@
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
+use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
 use beui_view::types::Overflow;
 
@@ -138,7 +139,7 @@ fn DockTitleButton(
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
             let fill = create_memo(move || match hovered.get() && !disabled.get() {
-                true => ColorRole::Hover,
+                true => ColorRole::State(StateShade::Hover),
                 false => ColorRole::None,
             });
             view! {
@@ -198,7 +199,7 @@ fn DockTabCount(count: Memo<usize>, label: Memo<String>, on_click: Callback<()>)
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
             let fill = create_memo(move || match hovered.get() {
-                true => ColorRole::Hover,
+                true => ColorRole::State(StateShade::Hover),
                 false => ColorRole::None,
             });
             view! {

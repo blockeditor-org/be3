@@ -1,5 +1,6 @@
 use crate::Action;
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
 
@@ -112,17 +113,17 @@ impl ButtonVariant {
             };
         }
         match (self, hovered, active) {
-            (ButtonVariant::Primary, _, true) => ColorRole::AccentActive,
-            (ButtonVariant::Primary, true, false) => ColorRole::AccentHover,
+            (ButtonVariant::Primary, _, true) => ColorRole::State(StateShade::AccentActive),
+            (ButtonVariant::Primary, true, false) => ColorRole::State(StateShade::AccentHover),
             (ButtonVariant::Primary, false, false) => ColorRole::Accent,
-            (ButtonVariant::Danger, _, true) => ColorRole::DangerFillActive,
-            (ButtonVariant::Danger, true, false) => ColorRole::DangerFillHover,
+            (ButtonVariant::Danger, _, true) => ColorRole::State(StateShade::DangerFillActive),
+            (ButtonVariant::Danger, true, false) => ColorRole::State(StateShade::DangerFillHover),
             (ButtonVariant::Danger, false, false) => ColorRole::DangerFill,
-            (ButtonVariant::Secondary, _, true) => ColorRole::Pressed,
-            (ButtonVariant::Secondary, true, false) => ColorRole::Hover,
+            (ButtonVariant::Secondary, _, true) => ColorRole::State(StateShade::Pressed),
+            (ButtonVariant::Secondary, true, false) => ColorRole::State(StateShade::Hover),
             (ButtonVariant::Secondary, false, false) => ColorRole::Surface,
-            (ButtonVariant::Ghost, _, true) => ColorRole::Pressed,
-            (ButtonVariant::Ghost, true, false) => ColorRole::Hover,
+            (ButtonVariant::Ghost, _, true) => ColorRole::State(StateShade::Pressed),
+            (ButtonVariant::Ghost, true, false) => ColorRole::State(StateShade::Hover),
             (ButtonVariant::Ghost, false, false) => ColorRole::None,
         }
     }

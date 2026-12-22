@@ -29,6 +29,7 @@ use beui::unstyled::{
 };
 use beui::unstyled::{DialogAction, DialogHandle, DialogKind, DialogPanelHandle};
 use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
+use beui_components_styled::state_shade::StateShade;
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
 const FACE_PADDING_VERTICAL: Space = Space::Md;
@@ -99,8 +100,8 @@ fn PressCounter() -> NodeId {
                 on_click={move || presses.update(|count| *count += 1)}
             >|handle: ButtonHandle| {
                 let fill = create_memo(move || match (handle.active.get(), handle.hovered.get()) {
-                    (true, _) => ColorRole::Pressed,
-                    (false, true) => ColorRole::Hover,
+                    (true, _) => ColorRole::State(StateShade::Pressed),
+                    (false, true) => ColorRole::State(StateShade::Hover),
                     (false, false) => ColorRole::Control,
                 });
                 view! {
@@ -178,8 +179,8 @@ fn PillFace(handle: ButtonHandle, label: &'static str) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::AccentActive,
-        (false, true) => ColorRole::AccentHover,
+        (true, _) => ColorRole::State(StateShade::AccentActive),
+        (false, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Accent,
     });
     view! {
@@ -542,7 +543,7 @@ fn SegmentFace(handle: ChoiceButtonHandle) -> NodeId {
     } = handle;
     let fill = create_memo(move || match (selected.get(), hovered.get()) {
         (true, _) => ColorRole::Accent,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     let ink = create_memo(move || match selected.get() {
@@ -697,7 +698,7 @@ fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -
         move || match (selected.get(), hovered.get(), disabled.get()) {
             (true, _, _) => ColorRole::Accent,
             (false, _, true) => ColorRole::None,
-            (false, true, false) => ColorRole::Hover,
+            (false, true, false) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::Control,
         },
     );
@@ -734,7 +735,7 @@ fn DetailsDisclosure() -> NodeId {
                         false => "Show the details".to_owned(),
                     });
                     let ink = create_memo(move || match hovered.get() {
-                        true => TextColor::AccentHover,
+                        true => TextColor::State(StateShade::AccentHover),
                         false => TextColor::Accent,
                     });
                     view! {
@@ -1011,7 +1012,7 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match pointed.get() || focused.get() {
-        true => ColorRole::Hover,
+        true => ColorRole::State(StateShade::Hover),
         false => ColorRole::None,
     });
     view! {
@@ -1655,7 +1656,7 @@ fn FileRowFace(handle: CompositeItemHandle, selected: Memo<bool>, name: &'static
     } = handle;
     let fill = create_memo(move || match (selected.get(), hovered.get()) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     view! {
@@ -1707,8 +1708,8 @@ fn NumberFace(handle: NumberFaceHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::Pressed,
-        (false, true) => ColorRole::Hover,
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::Control,
     });
     view! {
@@ -1939,7 +1940,7 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
         move || match (selected.get(), marked.get(), hovered.get()) {
             (true, _, _) => ColorRole::AccentSoft,
             (false, true, _) => ColorRole::Control,
-            (false, false, true) => ColorRole::Hover,
+            (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
         },
     );
@@ -1989,8 +1990,8 @@ fn ToolbarKey(handle: ButtonHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::Pressed,
-        (false, true) => ColorRole::Hover,
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     view! {
@@ -2092,7 +2093,7 @@ fn CompletionRow(handle: CompletionRowHandle) -> NodeId {
     } = handle;
     let label = format!("{} {}", completion.insert, completion.label);
     let fill = create_memo(move || match highlighted.get() {
-        true => ColorRole::Hover,
+        true => ColorRole::State(StateShade::Hover),
         false => ColorRole::None,
     });
     view! {

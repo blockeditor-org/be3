@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{PaletteItem, PaletteList, PaletteRowHandle, SearchListApi};
@@ -123,9 +124,9 @@ fn TileFace(handle: PaletteRowHandle) -> NodeId {
     let truncated = create_signal(false);
     let pictured = create_memo(move || image.with(Option::is_some));
     let fill = create_memo(move || match (highlighted.get(), hovered.get()) {
-        (true, true) => ColorRole::AccentSoftHover,
+        (true, true) => ColorRole::State(StateShade::AccentSoftHover),
         (true, false) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
     let color = create_memo(move || match disabled.get() {

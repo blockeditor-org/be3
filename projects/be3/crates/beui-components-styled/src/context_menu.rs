@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
@@ -615,7 +616,7 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
 fn row_background(focused: bool, pointed: bool) -> ColorRole {
     match (focused, pointed) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Pressed,
+        (false, true) => ColorRole::State(StateShade::Pressed),
         (false, false) => ColorRole::None,
     }
 }

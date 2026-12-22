@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use std::hash::Hash;
 
 use crate::frame::{Border, ColorRole, Frame, Radius};
@@ -160,7 +161,7 @@ fn ring(checked: bool) -> ColorRole {
 fn background(active: bool, hovered: bool) -> ColorRole {
     match (active, hovered) {
         (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Hover,
+        (false, true) => ColorRole::State(StateShade::Hover),
         _ => ColorRole::None,
     }
 }

@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use beui_view::primitives;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -113,13 +114,13 @@ pub enum TextColor {
     Muted,
     Faint,
     Accent,
-    AccentHover,
-    AccentActive,
     OnAccent,
     OnDanger,
     Danger,
     Warning,
     Success,
+    /// As `ColorRole::State`.
+    State(StateShade),
     Custom(Color),
 }
 
@@ -129,8 +130,8 @@ impl TextColor {
         TextColor::Muted,
         TextColor::Faint,
         TextColor::Accent,
-        TextColor::AccentHover,
-        TextColor::AccentActive,
+        TextColor::State(StateShade::AccentHover),
+        TextColor::State(StateShade::AccentActive),
         TextColor::OnAccent,
         TextColor::OnDanger,
         TextColor::Danger,
@@ -145,13 +146,12 @@ impl TextColor {
             TextColor::Muted => theme.text_muted.get(),
             TextColor::Faint => theme.border.get(),
             TextColor::Accent => theme.accent.get(),
-            TextColor::AccentHover => theme.accent_hover.get(),
-            TextColor::AccentActive => theme.accent_active.get(),
             TextColor::OnAccent => theme.on_accent.get(),
             TextColor::OnDanger => theme.on_danger.get(),
             TextColor::Danger => theme.danger.get(),
             TextColor::Warning => theme.warning.get(),
             TextColor::Success => theme.success.get(),
+            TextColor::State(shade) => shade.resolve(theme),
             TextColor::Custom(color) => color,
         }
     }
@@ -163,13 +163,12 @@ impl TextColor {
             TextColor::Muted => "muted",
             TextColor::Faint => "faint",
             TextColor::Accent => "accent",
-            TextColor::AccentHover => "accent hover",
-            TextColor::AccentActive => "accent active",
             TextColor::OnAccent => "on accent",
             TextColor::OnDanger => "on danger",
             TextColor::Danger => "danger",
             TextColor::Warning => "warning",
             TextColor::Success => "success",
+            TextColor::State(shade) => shade.name(),
             TextColor::Custom(_) => "custom",
         }
     }

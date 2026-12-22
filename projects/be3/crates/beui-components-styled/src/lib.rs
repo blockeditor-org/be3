@@ -50,6 +50,7 @@ pub mod shortcut;
 pub mod slider;
 pub mod split_button;
 pub mod stack;
+pub mod state_shade;
 pub mod swatch_button;
 pub mod switch;
 pub mod table;

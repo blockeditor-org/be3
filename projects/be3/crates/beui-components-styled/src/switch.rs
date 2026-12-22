@@ -1,4 +1,5 @@
 use crate::frame::{ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use accesskit::Role;
 
 use crate::focus_ring::FocusRing;
@@ -96,8 +97,8 @@ fn track_fill(disabled: bool, on: bool, hovered: bool) -> ColorRole {
     }
     match (on, hovered) {
         (true, false) => ColorRole::Accent,
-        (true, true) => ColorRole::AccentHover,
+        (true, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Track,
-        (false, true) => ColorRole::TrackHover,
+        (false, true) => ColorRole::State(StateShade::TrackHover),
     }
 }

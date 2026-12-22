@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use std::rc::Rc;
 
 use beui_components_unstyled as unstyled;
@@ -109,7 +110,7 @@ fn BarChartFace(
         hovered: handle
             .hovered
             .get()
-            .map(|key| (key, ColorRole::Pressed.resolve(&theme))),
+            .map(|key| (key, ColorRole::State(StateShade::Pressed).resolve(&theme))),
         picked: handle
             .picked
             .get()

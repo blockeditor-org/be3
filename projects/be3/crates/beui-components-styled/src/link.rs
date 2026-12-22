@@ -1,4 +1,5 @@
 use crate::frame::Radius;
+use crate::state_shade::StateShade;
 use beui_view::types::icons::Glyph;
 
 use crate::focus_ring::FocusRing;
@@ -51,8 +52,8 @@ fn text_color(disabled: bool, hovered: bool, active: bool) -> TextColor {
         return TextColor::Muted;
     }
     match (hovered, active) {
-        (_, true) => TextColor::AccentActive,
-        (true, false) => TextColor::AccentHover,
+        (_, true) => TextColor::State(StateShade::AccentActive),
+        (true, false) => TextColor::State(StateShade::AccentHover),
         (false, false) => TextColor::Accent,
     }
 }

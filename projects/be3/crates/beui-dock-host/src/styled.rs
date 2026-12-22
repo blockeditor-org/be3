@@ -1,3 +1,4 @@
+use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
@@ -304,7 +305,7 @@ fn tab_fill(
             (_, _, true) => ColorRole::AccentSoft,
             _ if noticed.get() => ColorRole::AccentSoft,
             (true, _, false) => ColorRole::Control,
-            (false, true, false) => ColorRole::Hover,
+            (false, true, false) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::Surface,
         },
     )

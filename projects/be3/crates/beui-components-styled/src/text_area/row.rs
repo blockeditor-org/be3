@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     LeafStyle, TextFold, TextGutter, TextInline, TextLeaf, TextRow, TextRuns, TextTone,
@@ -208,7 +209,7 @@ fn WidgetPill(widget: WidgetHandle) -> NodeId {
     } = widget;
     let fill = create_memo(move || match broken.get() {
         true => ColorRole::DangerSoft,
-        false => ColorRole::Pressed,
+        false => ColorRole::State(StateShade::Pressed),
     });
     let color = create_memo(move || ink.tone(style.get().tone));
     let font = create_memo(move || style.get().font);

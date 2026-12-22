@@ -48,14 +48,7 @@ pub fn Toasts(
 ) -> NodeId {
     unstyled::provide_settle(Movement::Settle.spring());
     view! {
-        <unstyled::Toasts
-            anchor
-            toasts
-            edge
-            on_dismiss
-            on_action
-            on_activate
-        >|stack: ToastsHandle|
+        <unstyled::Toasts anchor toasts edge on_dismiss on_action on_activate>|stack: ToastsHandle|
             <ToastStack stack on_more />
         </unstyled::Toasts>
     }

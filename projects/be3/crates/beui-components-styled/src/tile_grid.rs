@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use std::hash::Hash;
 
 use crate::context_menu::MenuFace;
@@ -76,7 +77,7 @@ where
                     let TileHandle { key, selected, focused, hovered, .. } = handle;
                     let fill = create_memo(move || match (selected.get(), hovered.get()) {
                         (true, _) => ColorRole::AccentSoft,
-                        (false, true) => ColorRole::Hover,
+                        (false, true) => ColorRole::State(StateShade::Hover),
                         (false, false) => ColorRole::None,
                     });
                     let border = create_memo({

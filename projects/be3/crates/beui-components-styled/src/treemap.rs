@@ -1,3 +1,4 @@
+use crate::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{TreemapHandle, TreemapItem, TreemapTileHandle, TreemapTileKey};
 use beui_view::reactive::NodeId;
@@ -114,11 +115,11 @@ where
         create_memo(
             move || match (opens.get(), rest.get(), active.get() || hovered.get()) {
                 (_, true, false) => ColorRole::Shade,
-                (_, true, true) => ColorRole::Hover,
+                (_, true, true) => ColorRole::State(StateShade::Hover),
                 (true, _, false) => ColorRole::AccentSoft,
-                (true, _, true) => ColorRole::AccentSoftHover,
+                (true, _, true) => ColorRole::State(StateShade::AccentSoftHover),
                 (false, _, false) => ColorRole::Control,
-                (false, _, true) => ColorRole::Hover,
+                (false, _, true) => ColorRole::State(StateShade::Hover),
             },
         );
     let border = Some(Border::new(ColorRole::Border).width(Stroke::Hairline));

@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 
 use crate::button::{Button, ButtonSize};
 use crate::button::{ButtonFace, ButtonVariant};
@@ -248,8 +249,8 @@ fn cell_fill(selected: bool, disabled: bool, hovered: bool, active: bool) -> Col
         (true, true, _, _) => ColorRole::Track,
         (true, false, _, _) => ColorRole::Accent,
         (false, true, _, _) => ColorRole::None,
-        (false, false, true, _) => ColorRole::Pressed,
-        (false, false, false, true) => ColorRole::Hover,
+        (false, false, true, _) => ColorRole::State(StateShade::Pressed),
+        (false, false, false, true) => ColorRole::State(StateShade::Hover),
         (false, false, false, false) => ColorRole::None,
     }
 }
