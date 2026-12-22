@@ -4,12 +4,14 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use accesskit::{Node, Role};
+use be_lib_stable_hash::HashMap;
 
 use crate::button::{Button, ButtonHandle};
 use crate::floating::{Edge, Floating};
 use crate::menu_button::MenuButton;
-use crate::parting::{Parting, PartingGap, PartingItem};
+use crate::parting::{Parting, PartingItem};
 use crate::popup_trigger::PopupTriggerHandle;
+use crate::row_drops::{DraggedRow, DropRows, RowDrag, RowDrop, RowDrops};
 use crate::roving::{
     CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions, WithMenu, menu_of,
@@ -21,9 +23,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
 use beui_view::types::{CursorIcon, Key, KeyPress, PointerPress};
-use beui_view::types::{Direction, Pos2, Rect};
-
-const EDGE_BAND: f32 = 0.25;
+use beui_view::types::{Direction, Rect};
 
 #[derive(Clone, Default, PartialEq)]
 pub struct TreeItem {
@@ -33,23 +33,13 @@ pub struct TreeItem {
     pub expanded: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum TreeDrop<K> {
-    Into(K),
-    Among { parent: Option<K>, after: Option<K> },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TreeDragOver<K> {
-    pub row: K,
-    pub drop: Option<TreeDrop<K>>,
-}
-
 pub struct TreeRowHandle<K> {
     pub key: K,
     pub item: Memo<TreeItem>,
     pub selected: Memo<bool>,
     pub marked: Memo<bool>,
+    /// Whether a drop would put what is carried into this row.
+    pub landing: Memo<bool>,
     pub focused: ReadSignal<bool>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -77,9 +67,7 @@ enum Finish {
 pub struct TreeRowTarget {
     select: Callback<()>,
     open: Callback<()>,
-    drag_start: Callback<()>,
-    drag_move: Callback<Pos2>,
-    drop: Callback<Pos2>,
+    dragged: StoredCell<bool>,
     hover: Callback<bool>,
     hovered: Signal<bool>,
     active: Signal<bool>,
@@ -106,11 +94,8 @@ struct State<K: 'static> {
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
     menu: Option<ItemMenus<K>>,
-    spacing: f32,
-    parting: Option<Parting<K>>,
-    group: Signal<Vec<K>>,
-    over: Stored<RefCell<Option<TreeDragOver<K>>>>,
-    settling: StoredCell<bool>,
+    drag: Option<RowDrag<K>>,
+    landing: Selector<Option<K>>,
 }
 
 impl<K> Clone for State<K> {
@@ -127,9 +112,9 @@ impl<K> Copy for State<K> {}
 ///
 /// The arrow keys, Home, End and typing move between rows without selecting;
 /// Enter or Space selects. Given `on_open`, Enter and a second click also
-/// report it. A press that travels a few pixels reports `on_drag_start` and
-/// drops its click, so a row can be dragged out without being selected.
-/// Choosing a row never expands, collapses or scrolls anything.
+/// report it. Given `drag`, a press that travels a few pixels lifts what it gives for
+/// the row, a carry on the drag board, and drops its click, so a row can be dragged
+/// without being selected. Choosing a row never expands, collapses or scrolls anything.
 ///
 /// Each row is a `CompositeItem` on the tree's `Roving`: one Tab stop, at the
 /// focused row (the selected one, else the first). Up/Down move a visible row,
@@ -143,8 +128,8 @@ impl<K> Copy for State<K> {}
 /// focus, and a paste then reports `on_paste` with that row's key: one paste
 /// listener on the tree (`on_paste`), which the paste reaches along the focus path.
 /// `TreeApi::focus` moves the focus to a row, so a menu can aim a paste at it.
-/// Given `reorder`, a dragged row parts the rows it passes, which settle on that
-/// spring.
+/// What `drops` names lands into a row from its middle, or among the rows, which part for
+/// it on `parts`.
 #[component]
 pub fn Tree<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<TreeApi<K>>,
@@ -155,16 +140,15 @@ pub fn Tree<K>(
     #[prop(default = 0.0)] spacing: f32,
     #[prop(default = None)] editing: Prop<Option<K>>,
     menu: Option<ItemMenus<K>>,
-    reorder: Option<Spring>,
+    parts: Spring,
+    drag: Option<RowDrag<K>>,
+    #[prop(default = Vec::new())] drops: Vec<RowDrops<K>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
     on_open: Callback<K>,
     on_expand: Callback<(K, bool)>,
     on_hover_change: Callback<(K, bool)>,
-    on_drag_start: Callback<K>,
-    on_drag_move: Callback<(K, Pos2)>,
-    on_drop: Callback<(K, Pos2)>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -199,15 +183,36 @@ where
     component_accessibility(Node::new(Role::Tree));
 
     let list = NodeRef::new();
-    // Given `reorder`, the rows part among the siblings of a drop: the group its gap is in.
+    // The rows part among the siblings of a drop: the group its gap is in.
     let group = create_signal(Vec::new());
-    let parting = reorder.map(|spring| {
+    let parting = (!drops.is_empty()).then(|| {
         Parting::new(
             create_memo(move || group.get()),
             None,
-            spring,
+            parts,
             Prop::Static(Direction::Vertical),
         )
+    });
+    let over = parting.map(|parting| {
+        DropRows {
+            list,
+            keys,
+            parting,
+            spacing,
+            along: Direction::Vertical,
+            ends: Func::new(move |keys: Vec<K>| ends(item, &keys)),
+            gap: Func::new(move |drop| {
+                let (siblings, before) = keys.with(|keys| gap_before(item, keys, &drop))?;
+                group.set(siblings);
+                Some(before)
+            }),
+            label: Func::new(move |key| item.call(key).label),
+        }
+        .take(drops)
+    });
+    let landing = create_selector(move || match over.and_then(|over| over.get()) {
+        Some(RowDrop::Into(row)) => Some(row),
+        _ => None,
     });
     let state = State {
         list,
@@ -224,23 +229,11 @@ where
         on_rename,
         on_cancel_edit,
         menu,
-        spacing,
-        parting,
-        group,
-        over: store(RefCell::default()),
-        settling: StoredCell::new(false),
+        drag,
+        landing,
     };
     api.fill(TreeApi(state));
     keyed.listen_pastes(list, pastes, on_paste);
-    create_effect(move || {
-        keys.track();
-        if state.settling.replace(false)
-            && let Some(parted) = state.parting
-        {
-            parted.shut();
-        }
-    });
-
     view! {
         <List spacing @node_ref=&list>
             <ForEach value={keys} handle={parting.map(|parting| parting.rows)}>|key: K| {
@@ -258,9 +251,6 @@ where
                         state={state}
                         row={row}
                         on_hover_change={on_hover_change}
-                        on_drag_start={on_drag_start}
-                        on_drag_move={on_drag_move}
-                        on_drop={on_drop}
                     />
                 };
                 match parting {
@@ -284,9 +274,6 @@ fn TreeRow<K>(
     state: State<K>,
     row: RenderFn<TreeRowHandle<K>, NodeId>,
     on_hover_change: Callback<(K, bool)>,
-    on_drag_start: Callback<K>,
-    on_drag_move: Callback<(K, Pos2)>,
-    on_drop: Callback<(K, Pos2)>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -308,20 +295,21 @@ where
     let hover = Callback::new(move |over: bool| {
         on_hover_change.call((hover_key.clone(), over));
     });
-    let drag_key = row_key.clone();
-    let drag_start = Callback::new(move |()| on_drag_start.call(drag_key.clone()));
-    let move_key = row_key.clone();
-    let drag_move = Callback::new(move |at: Pos2| on_drag_move.call((move_key.clone(), at)));
-    let drop_key = row_key.clone();
-    let drop = Callback::new(move |at: Pos2| on_drop.call((drop_key.clone(), at)));
+    let (drag_key, landing) = (row_key.clone(), state.landing.memo(Some(row_key.clone())));
+    let dragged = StoredCell::new(false);
+    // Its name being typed, it stays where it is: a drag there selects the text.
+    let drag = state.drag.map(|drag| {
+        Func::new(move |key: K| match editing.get_untracked() {
+            true => None,
+            false => drag.call(key),
+        })
+    });
     let hovered = create_signal(false);
     let active = create_signal(false);
     let target = TreeRowTarget {
         select: chosen,
         open: opened,
-        drag_start,
-        drag_move,
-        drop,
+        dragged,
         hover,
         hovered,
         active,
@@ -335,42 +323,45 @@ where
     };
     let menu = menu_of(state.menu, &row_key);
     view! {
-        <CompositeItem
-            roving={state.keyed}
-            item_key={row_key}
-            role=Role::TreeItem
-            label={move || item.get().label}
-            selected={move || Some(selected.get())}
-            expanded={move || {
-                let item = item.get();
-                item.expandable.then_some(item.expanded)
-            }}
-            level={move || Some(item.get().depth + 1)}
-            press_clicks=false
-            on_click={chosen}
-            on_activate={activated}
-            on_key={move |event: KeyPress| key_press(state, &press_key, event)}
-            on_text={move |text: String| typeahead(state, &typed_key, &text)}
-        >|handle: CompositeItemHandle| {
-            let face = row.call(TreeRowHandle {
-                key: content_key.clone(),
-                item,
-                selected,
-                marked,
-                focused: handle.focused,
-                hovered: hovered.read_only(),
-                active: active.read_only(),
-                select: chosen,
-                toggle: expand,
-                target,
-                editing,
-                edit,
-                menu: menu.clone(),
-            });
-            view! {
-                <WithMenu face=face menu={menu.clone()} />
-            }
-        }</CompositeItem>
+        <DraggedRow row_key={drag_key} drag dragged>
+            <CompositeItem
+                roving={state.keyed}
+                item_key={row_key}
+                role=Role::TreeItem
+                label={move || item.get().label}
+                selected={move || Some(selected.get())}
+                expanded={move || {
+                    let item = item.get();
+                    item.expandable.then_some(item.expanded)
+                }}
+                level={move || Some(item.get().depth + 1)}
+                press_clicks=false
+                on_click={chosen}
+                on_activate={activated}
+                on_key={move |event: KeyPress| key_press(state, &press_key, event)}
+                on_text={move |text: String| typeahead(state, &typed_key, &text)}
+            >|handle: CompositeItemHandle| {
+                let face = row.call(TreeRowHandle {
+                    key: content_key.clone(),
+                    item,
+                    selected,
+                    marked,
+                    landing,
+                    focused: handle.focused,
+                    hovered: hovered.read_only(),
+                    active: active.read_only(),
+                    select: chosen,
+                    toggle: expand,
+                    target,
+                    editing,
+                    edit,
+                    menu: menu.clone(),
+                });
+                view! {
+                    <WithMenu face=face menu={menu.clone()} />
+                }
+            }</CompositeItem>
+        </DraggedRow>
     }
 }
 
@@ -436,61 +427,29 @@ pub fn TreeRowArea(target: TreeRowTarget, children: Child) -> NodeId {
     let TreeRowTarget {
         select,
         open,
-        drag_start,
-        drag_move,
-        drop,
+        dragged,
         hover,
         hovered,
         active,
     } = target;
-    let gesture = StoredCell::<Option<Gesture>>::default();
     let pressed = move |press: PointerPress| {
-        gesture.set(Some(Gesture {
-            at: press.pos,
-            started: false,
-        }));
         if press.clicks >= 2 {
             open.call(());
         }
     };
-    let dragged = move |at: PointerPress| {
-        let Some(mut held) = gesture.get() else {
-            return;
-        };
-        held.at = at.pos;
-        // The core drags a press only once it has moved the drag threshold.
-        let starts = !held.started;
-        held.started = true;
-        gesture.set(Some(held));
-        if starts {
-            drag_start.call(());
-        }
-        if held.started {
-            drag_move.call(at.pos);
-        }
-    };
-    let settled = move |down: bool| {
-        active.set(down);
-        if !down {
-            let held = gesture.take();
-            if let Some(held) = held.filter(|held| held.started) {
-                drop.call(held.at);
-            }
-        }
-    };
     let chose = move || {
-        if gesture.get().is_none_or(|held| !held.started) {
+        if !dragged.get() {
             select.call(());
         }
     };
-    let press = crate::Press::new().on_press(pressed).on_click(chose);
-    let gesture = crate::Drag::new()
-        .on_drag(dragged)
-        .press(press.on_pressed_change(settled));
+    let press = crate::Press::new()
+        .on_press(pressed)
+        .on_click(chose)
+        .on_pressed_change(active);
     view! {
         <Interactive
-            presses={gesture.presses()}
-            on_pointer={gesture.on_pointer()}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             cursor=CursorIcon::PointingHand
             on_hover_change={move |over: bool| {
                 hovered.set(over);
@@ -500,12 +459,6 @@ pub fn TreeRowArea(target: TreeRowTarget, children: Child) -> NodeId {
             {children}
         </Interactive>
     }
-}
-
-#[derive(Clone, Copy)]
-struct Gesture {
-    at: Pos2,
-    started: bool,
 }
 
 /// The rename field a face places for a row whose handle reads `editing`.
@@ -802,77 +755,15 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
         self.0.list.get()
     }
 
-    /// Whether the component is still built: an api kept past it answers nothing.
-    pub fn shown(&self) -> bool {
-        self.0.settling.try_get().is_some()
-    }
-
-    pub fn drag_over(
-        &self,
-        at: Option<Pos2>,
-        allow: impl Fn(&TreeDrop<K>) -> bool,
-    ) -> Option<TreeDragOver<K>> {
-        let state = self.0;
-        let parted = state.parting?;
-        state.settling.set(false);
-        let Some(at) = at else {
-            state.over.value().borrow_mut().take();
-            parted.part(None);
-            return None;
-        };
-        let keys = state.keys.get_untracked();
-        let within = state
-            .list
-            .try_get()
-            .and_then(|list| measure(list).get_untracked().map(|measured| measured.rect))
-            .is_some_and(|list| list.contains(at));
-        let found = keys.iter().enumerate().find_map(|(index, key)| {
-            let rect = parted.resting(key)?;
-            (rect.top() <= at.y && at.y < rect.bottom()).then_some((index, rect))
-        });
-        let over = match (found, within) {
-            (Some((index, rect)), true) => {
-                let fraction = (at.y - rect.top()) / rect.height().max(1.0);
-                let drop = resolve(state, &keys, index, fraction, &allow);
-                let size = rect.height() + state.spacing;
-                part(state, &keys, parted, drop.as_ref(), size);
-                Some(TreeDragOver {
-                    row: keys[index].clone(),
-                    drop,
-                })
-            }
-            (None, true) => state.over.value().borrow().clone(),
-            (_, false) => {
-                parted.part(None);
-                None
-            }
-        };
-        *state.over.value().borrow_mut() = over.clone();
-        over
-    }
-
-    pub fn drag_end(&self, settle: bool) {
-        let state = self.0;
-        state.over.value().borrow_mut().take();
-        let Some(parted) = state.parting else {
-            return;
-        };
-        match settle && parted.gap.with_untracked(Option::is_some) {
-            true => state.settling.set(true),
-            false => parted.part(None),
-        }
-    }
 }
 
-fn parents<K>(state: State<K>, keys: &[K]) -> Vec<Option<usize>>
-where
-    K: Clone + Eq + Hash + 'static,
-{
+/// Each row's parent, by its place among `keys`.
+fn parents<K: Clone + 'static>(item: Func<K, TreeItem>, keys: &[K]) -> Vec<Option<usize>> {
     let mut open: Vec<(usize, usize)> = Vec::new();
     keys.iter()
         .enumerate()
         .map(|(index, key)| {
-            let depth = untrack(|| state.item.call(key.clone())).depth;
+            let depth = item.call(key.clone()).depth;
             while open.last().is_some_and(|(_, above)| *above >= depth) {
                 open.pop();
             }
@@ -883,63 +774,45 @@ where
         .collect()
 }
 
-fn resolve<K>(
-    state: State<K>,
-    keys: &[K],
-    row: usize,
-    fraction: f32,
-    allow: &dyn Fn(&TreeDrop<K>) -> bool,
-) -> Option<TreeDrop<K>>
-where
-    K: Clone + Eq + Hash + 'static,
-{
-    let parents = parents(state, keys);
-    let key = &keys[row];
-    let parent = parents[row].map(|at| keys[at].clone());
-    let siblings: Vec<usize> = (0..keys.len())
-        .filter(|at| parents[*at] == parents[row])
-        .collect();
-    let previous = siblings
+/// The places at each row's start and end: after the sibling before it, and after it, or first
+/// among its children while they are shown.
+fn ends<K: Clone + 'static>(item: Func<K, TreeItem>, keys: &[K]) -> Vec<(RowDrop<K>, RowDrop<K>)> {
+    let parents = parents(item, keys);
+    let named = |at: Option<usize>| at.map(|at| keys[at].clone());
+    let mut latest = HashMap::<Option<usize>, usize>::default();
+    parents
         .iter()
-        .rev()
-        .find(|at| **at < row)
-        .map(|at| keys[*at].clone());
-    let into = TreeDrop::Into(key.clone());
-    let edge = match allow(&into) {
-        true => EDGE_BAND,
-        false => 0.5,
-    };
-    let before = TreeDrop::Among {
-        parent: parent.clone(),
-        after: previous,
-    };
-    let opened = parents.get(row + 1) == Some(&Some(row));
-    let after = match opened {
-        true => TreeDrop::Among {
-            parent: Some(key.clone()),
-            after: None,
-        },
-        false => TreeDrop::Among {
-            parent,
-            after: Some(key.clone()),
-        },
-    };
-    let candidates = match fraction {
-        fraction if fraction < edge => vec![before, into],
-        fraction if fraction > 1.0 - edge => vec![after, into],
-        _ => vec![into],
-    };
-    candidates.into_iter().find(|drop| allow(drop))
+        .enumerate()
+        .map(|(row, parent)| {
+            let start = RowDrop::Among {
+                parent: named(*parent),
+                after: named(latest.insert(*parent, row)),
+            };
+            let end = match parents.get(row + 1) == Some(&Some(row)) {
+                true => RowDrop::Among {
+                    parent: named(Some(row)),
+                    after: None,
+                },
+                false => RowDrop::Among {
+                    parent: named(*parent),
+                    after: named(Some(row)),
+                },
+            };
+            (start, end)
+        })
+        .collect()
 }
 
-fn gap_before<K>(state: State<K>, keys: &[K], drop: &TreeDrop<K>) -> Option<(Vec<K>, Option<K>)>
-where
-    K: Clone + Eq + Hash + 'static,
-{
-    let TreeDrop::Among { parent, after } = drop else {
+/// The siblings `drop` is among, and the one it is before.
+fn gap_before<K: Clone + PartialEq + 'static>(
+    item: Func<K, TreeItem>,
+    keys: &[K],
+    drop: &RowDrop<K>,
+) -> Option<(Vec<K>, Option<K>)> {
+    let RowDrop::Among { parent, after } = drop else {
         return None;
     };
-    let parents = parents(state, keys);
+    let parents = parents(item, keys);
     let parent = match parent {
         Some(parent) => Some(keys.iter().position(|key| key == parent)?),
         None => None,
@@ -954,16 +827,4 @@ where
     };
     let before = group.get(next).cloned();
     Some((group, before))
-}
-
-fn part<K>(state: State<K>, keys: &[K], parted: Parting<K>, drop: Option<&TreeDrop<K>>, size: f32)
-where
-    K: Clone + Eq + Hash + 'static,
-{
-    let Some((group, before)) = drop.and_then(|drop| gap_before(state, keys, drop)) else {
-        parted.part(None);
-        return;
-    };
-    state.group.set(group);
-    parted.part(Some(PartingGap { before, size }));
 }
