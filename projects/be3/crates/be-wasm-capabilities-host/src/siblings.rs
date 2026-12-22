@@ -10,7 +10,7 @@ use std::{
 };
 
 use be_wasm_guest_host::pipe::{Crossing, End, Passed};
-use be_wasm_ops::{Connection, Frame, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
+use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
 use be_wasm_sandbox_api::{held::embed::Call as HeldCall, served::embed::Call as ServedCall};
 
 use crate::{Answer, within};
@@ -138,10 +138,13 @@ impl Siblings {
 
     fn end(&mut self, op: OpId, error: OpError, ready: &mut Vec<Vec<u8>>) {
         self.calls.insert(op, Call::Ended { error, told: false });
-        ready.push(be_wasm_ops::encode_frame(&Frame::Complete {
-            op,
-            outcome: Outcome::Err(error),
-        }));
+        ready.push(
+            FrameHead::Complete {
+                op,
+                error: Some(error),
+            }
+            .frame(&[]),
+        );
     }
 
     /// Whether the frame of `head`, which the guest sent and no part of the host's own answers, is
@@ -151,7 +154,7 @@ impl Siblings {
             FrameHead::Start {
                 op, parent, method, ..
             } => parent.is_some_and(|parent| self.calls.contains_key(&parent)) || opens(op, method),
-            FrameHead::Cancel { op } | FrameHead::Credit { op } => self.calls.contains_key(&op),
+            FrameHead::Cancel { op } | FrameHead::Credit { op, .. } => self.calls.contains_key(&op),
             FrameHead::Yield { .. } | FrameHead::Complete { .. } => false,
         }
     }
@@ -178,7 +181,7 @@ impl Siblings {
                 parent: Some(of), ..
             }
             | FrameHead::Cancel { op: of }
-            | FrameHead::Credit { op: of } => match self.calls.get(&of) {
+            | FrameHead::Credit { op: of, .. } => match self.calls.get(&of) {
                 Some(Call::Open(name)) => Ok(name.clone()),
                 Some(Call::Ended { error, .. }) => Err(*error),
                 Some(Call::Claimed) | None => Err(OpError::Canceled),
@@ -217,7 +220,7 @@ impl Siblings {
             for mut frame in frames {
                 let head = FrameHead::of(&frame);
                 let answers = match head {
-                    Ok(FrameHead::Yield { op } | FrameHead::Complete { op }) => {
+                    Ok(FrameHead::Yield { op } | FrameHead::Complete { op, .. }) => {
                         matches!(self.calls.get(&op), Some(Call::Open(of)) if of == name)
                     }
                     _ => false,
@@ -226,7 +229,7 @@ impl Siblings {
                     be_wasm_ops::scrub(&mut frame);
                     continue;
                 }
-                if let Ok(FrameHead::Complete { op }) = head {
+                if let Ok(FrameHead::Complete { op, .. }) = head {
                     let ended = Call::Ended {
                         error: OpError::Canceled,
                         told: false,

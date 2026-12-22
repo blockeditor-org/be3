@@ -14,7 +14,7 @@ fn a_call_under_an_op_that_ended_is_refused_by_the_guest_itself() {
             let resource = guest::open(method("test#resource"), &());
             opened.borrow_mut().push(resource);
         }
-        guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
+        guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
     host.start(None, method("test#run"), encode(&()));
@@ -34,7 +34,7 @@ fn a_call_under_an_op_that_ended_is_refused_by_the_guest_itself() {
     executor.enter(|| {
         guest::spawn(async move {
             for op in ops {
-                let call = || guest::call::<(), wire::Plain, _>(method("test#call"), &());
+                let call = || guest::call::<(), _>(method("test#call"), &());
                 let answer = guest::with_parent(op, call).await;
                 heard.borrow_mut().push(answer);
             }

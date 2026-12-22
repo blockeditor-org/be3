@@ -15,8 +15,7 @@ fn an_editor_of_a_block_no_module_opens_is_told_it_failed() {
         let failed = take_editor_frames(editor)
             .into_iter()
             .filter(|(to, _)| *to == block)
-            .filter_map(|(_, frame)| unframe(&frame))
-            .filter_map(|bytes| be_sdk_type_guest::editor::ToEditor::decode(&bytes))
+            .filter_map(|(_, frame)| be_sdk_type_guest::editor::ToEditor::decode(&frame))
             .find_map(|message| match message {
                 be_sdk_type_guest::editor::ToEditor::Failed(reason) => Some(reason),
                 _ => None,

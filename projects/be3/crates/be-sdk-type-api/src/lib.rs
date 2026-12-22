@@ -3,18 +3,9 @@ use std::collections::BTreeMap;
 pub use be_block_commit::CommitId;
 pub use be_block_protocol::{ClientId, Participant, SessionState};
 pub use be_block_session::Resume;
-pub use be_wasm_ops::{self as ops, FrameError, OpError, OpId, decode_frame, encode_frame};
+pub use be_wasm_ops::{self as ops, OpError, OpId, Outlets, Reply, Ticket};
 use serde::{Deserialize, Serialize};
 pub use uuid::Uuid;
-
-/// How this protocol's arguments, answers and items travel: be-wasm-schema's format.
-pub type Wire = ops::wire::Schema;
-/// A call's answer on this protocol, which its host gives.
-pub type Reply<T> = ops::Reply<T, Wire>;
-/// An answer on this protocol, awaited.
-pub type Ticket<T> = ops::Ticket<T, Wire>;
-/// Streams of this protocol's items, routed by `K`.
-pub type Outlets<K> = ops::Outlets<K, Wire>;
 
 /// The shapes a host and a type module share.
 pub mod types {

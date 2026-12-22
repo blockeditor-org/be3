@@ -223,7 +223,7 @@ impl Serving {
             !preview && entry.state.published.call(started, shell)
         });
         let outcome = match queued {
-            true => Outcome::returned_as::<be_sdk_api::ops::wire::Schema, _>(&()),
+            true => Outcome::returned(&()),
             false => Outcome::Err(OpError::Denied),
         };
         self.services.answers.push((op, outcome));

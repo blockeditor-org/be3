@@ -10,7 +10,7 @@ use be_sdk_type_guest::api::{
     Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, Publication,
     PublishOutcome, Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
-    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor, wire},
+    ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor},
     replicas::embed::{self as replicas, Replica},
 };
 
@@ -738,9 +738,9 @@ impl Inner {
         self.notified.push((block, text, mentions));
     }
 
-    fn ask<T, E: wire::Decode<T>>(
+    fn ask<T: for<'any> be_wasm_schema::Decode<'any>>(
         &mut self,
-        call: impl FnOnce(&mut Connection) -> be_sdk_type_guest::api::ops::Ticket<T, E>,
+        call: impl FnOnce(&mut Connection) -> be_sdk_type_guest::api::ops::Ticket<T>,
     ) -> Option<T> {
         let ticket = call(&mut self.host);
         self.run();
@@ -2107,7 +2107,7 @@ impl ContentStore {
                 let Some(message) = ToEditor::decode(&frame) else {
                     continue;
                 };
-                if !relay(block, &message.frame()) {
+                if !relay(block, &message.encode()) {
                     blocked.insert(block);
                     inner.outbox.push((block, editor, frame));
                 }

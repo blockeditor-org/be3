@@ -251,7 +251,7 @@ mod native {
         pub(crate) fn started(&self) -> impl Iterator<Item = MethodId> + '_ {
             self.frames()
                 .flat_map(|(_, frames)| frames)
-                .filter_map(|frame| match FrameHead::of_start(frame) {
+                .filter_map(|frame| match FrameHead::of(frame) {
                     Ok(FrameHead::Start { method, .. }) => Some(method),
                     _ => None,
                 })
@@ -263,9 +263,9 @@ mod native {
             self.frames()
                 .flat_map(|(end, frames)| {
                     let known = end.known.lock().unwrap_or_else(PoisonError::into_inner);
-                    let method = |frame: &Vec<u8>| match FrameHead::of_start(frame).ok()? {
+                    let method = |frame: &Vec<u8>| match FrameHead::of(frame).ok()? {
                         FrameHead::Start { method, .. } => Some(method),
-                        FrameHead::Yield { op } | FrameHead::Complete { op } => {
+                        FrameHead::Yield { op } | FrameHead::Complete { op, .. } => {
                             let mut open = known.as_ref()?.open();
                             open.find(|(open, _)| *open == op)
                                 .map(|(_, open)| open.method)

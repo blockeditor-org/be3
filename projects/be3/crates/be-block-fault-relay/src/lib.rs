@@ -525,10 +525,10 @@ impl Requests {
         }
         let mut messages = Vec::new();
         while let Some((payload, length)) = frame(&self.unread) {
-            if let Ok(be_wasm_ops::Frame::Start { method, args, .. }) =
-                be_wasm_ops::decode_frame(&payload)
+            if let Ok((be_wasm_ops::FrameHead::Start { method, .. }, args)) =
+                be_wasm_ops::FrameHead::split(&payload)
             {
-                messages.push((method, args));
+                messages.push((method, args.to_vec()));
             }
             self.unread.drain(..length);
         }
