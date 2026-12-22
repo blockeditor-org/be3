@@ -9,8 +9,9 @@ use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
 use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
-use crate::text_input::{TextInputHandle, TextInputStyle};
+use crate::text_input::TextInputHandle;
 use crate::window::{Window, WindowAnchor};
+use crate::{TextAreaGeometry, TextRow};
 use be_lib_rank::{fuzzy_score, rank};
 use beui_view::types::{Dismiss, Vec2};
 use beui_view::window::WindowHandle;
@@ -112,7 +113,8 @@ pub fn CommandPalette(
     spacing: f32,
     search_placeholder: Prop<String>,
     search_content: RenderFn<TextInputHandle, NodeId>,
-    search_style: TextInputStyle,
+    search_geometry: Prop<TextAreaGeometry>,
+    search_text: RenderFn<TextRow, NodeId>,
     scroll: RenderFn<NodeId, NodeId>,
     row: RenderFn<CommandRowHandle, NodeId>,
     #[prop(children)] panel: Option<RenderFn<NodeId, NodeId>>,
@@ -219,7 +221,8 @@ pub fn CommandPalette(
                     on_choose={move |key: String| choose(state, key)}
                     focused={state.searching}
                     placeholder={search_placeholder}
-                    style={search_style}
+                    geometry={search_geometry}
+                    text={search_text}
                     search_accessibility={accessibility}
                     field={search_content}
                     list_height

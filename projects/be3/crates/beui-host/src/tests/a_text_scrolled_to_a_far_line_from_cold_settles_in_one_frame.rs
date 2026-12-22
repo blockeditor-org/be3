@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{ScrollAnchor, TextArea, TextAreaState};
+use crate::unstyled::{ScrollAnchor, TextAreaState};
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -28,13 +28,7 @@ fn a_text_scrolled_to_a_far_line_from_cold_settles_in_one_frame() {
         held.update(|held| *held = Some(state));
         view! {
             <Frame width=500.0 height=600.0>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    state={state}
-                />
+                <Area state={state} />
             </Frame>
         }
     });

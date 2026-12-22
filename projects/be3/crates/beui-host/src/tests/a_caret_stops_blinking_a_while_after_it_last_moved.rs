@@ -1,5 +1,5 @@
 use super::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_core::base::text::CARET_BLINKS_FOR;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
@@ -11,14 +11,7 @@ fn a_caret_stops_blinking_a_while_after_it_last_moved() {
             Arc::new(TextBuffer::new(b"one")) as Arc<dyn beui_text_editor_core::Document>;
         let state = TextAreaState::new(document);
         view! {
-            <TextArea
-                colors={area_colors()}
-                look={area_look()}
-                font_size=AREA_FONT_SIZE
-                padding=AREA_PADDING
-                state={state}
-                single_line=true
-            />
+            <Area state={state} single_line=true />
         }
     });
     let mut harness = Harness::new(document);

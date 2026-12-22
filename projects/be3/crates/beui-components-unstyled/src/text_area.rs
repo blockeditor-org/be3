@@ -1,12 +1,11 @@
 use crate::actions::action_scope;
 mod actions;
-pub mod colors;
 mod completion;
 pub mod emoji;
+pub mod geometry;
 pub mod hooks;
 pub mod keys;
 mod lines;
-pub mod look;
 pub mod rows;
 pub mod state;
 #[cfg(test)]
@@ -51,16 +50,16 @@ use rows::{BODY_SIZE, Composition, Inline, InlineItem, Row, line_of};
 use state::{AreaGeometry, Grab};
 
 use beui_view::types::{Extent, Sides};
-pub use colors::{SyntaxColors, TextAreaColors};
-pub use completion::{Completer, Completion, CompletionMenu, CompletionRowHandle};
-pub use emoji::{emoji_completer, search_emoji};
-use hooks::MARGIN_MIN_WIDTH_EM;
+pub use completion::{Completion, CompletionMenu, CompletionRowHandle};
+pub use emoji::search_emoji;
+pub use geometry::{DocumentGeometry, TextAreaGeometry};
 pub use hooks::{
-    LeafSpan, Margin, MarkerColumn, MarkerKind, PlainLine, QuoteBar, TableFill, TableLines,
-    TextLeaf, TextLine, TextMarker,
+    CaretKind, Margin, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextFold,
+    TextGutter, TextInline, TextInvisible, TextLeaf, TextLine, TextMarker, TextRow, TextSelection,
+    WidgetHandle,
 };
-pub use look::{BlockGeometry, ChipGeometry, TextAreaGeometry, TextAreaLook, WidgetGeometry};
-pub use rows::{Prose, RowTable, TextWidget};
+pub use lines::TextRuns;
+pub use rows::{LeafStyle, Prose, RowTable, TextTone, TextWidget};
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
 
 const TOUCH_HANDLE_HIT_RADIUS: f32 = 24.0;
@@ -144,6 +143,7 @@ struct RowEntry {
     geometry: GeometryCell,
     model: Memo<Rc<Row>>,
     block: NodeRef,
+    fold: NodeRef,
 }
 
 impl RowEntry {
@@ -220,9 +220,8 @@ struct Surface {
     starts: Memo<Rc<Vec<usize>>>,
     visible: Memo<Vec<usize>>,
     widgets: Memo<Vec<TextWidget>>,
-    client_colors: Memo<Vec<(u64, Color)>>,
-    colors: Memo<TextAreaColors>,
     geometry: Memo<TextAreaGeometry>,
+    document: Memo<DocumentGeometry>,
     composition: Memo<Option<Composition>>,
     placeholder: Memo<String>,
     font_size: Memo<f32>,
@@ -251,9 +250,9 @@ struct Surface {
     text_extent: Signal<Vec2>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    leaf: RenderFn<TextLeaf, beui_view::components::text::Span>,
-    marker: RenderFn<TextMarker, NodeId>,
+    text: RenderFn<TextRow, NodeId>,
     line: RenderFn<TextLine, NodeId>,
+    gutter_face: Option<RenderFn<TextGutter, NodeId>>,
     /// How far right each laid out row's text reaches, in the area's units, by row.
     extents: Signal<BTreeMap<u64, f32>>,
     on_content_size: Callback<Vec2>,
@@ -336,12 +335,17 @@ impl Surface {
             TextLayout::DEFAULT,
         )
         .map_or(BODY_SIZE * 1.15, |line| line.line_height());
-        let padding = match (self.single_line, self.prose.get_untracked()) {
+        let padding = untrack(|| self.line_padding());
+        body + padding.0 + padding.1
+    }
+
+    /// The room above and below each row's text.
+    fn line_padding(&self) -> (f32, f32) {
+        match (self.single_line, self.prose.get()) {
             (true, _) => (0.0, 0.0),
             (false, Some(prose)) => prose.line_padding,
-            (false, None) => self.geometry.get_untracked().line_padding,
-        };
-        body + padding.0 + padding.1
+            (false, None) => self.document.get().line_padding,
+        }
     }
 
     fn line_of(&self, byte: usize) -> usize {
@@ -474,31 +478,16 @@ impl Surface {
         Some((entry, index, item))
     }
 
-    fn gutter_arrow_at(&self, pos: Pos2) -> Option<usize> {
-        let scale = self.scale();
-        let gutter = self.gutter.get_untracked() * scale;
+    fn fold_at(&self, pos: Pos2) -> Option<usize> {
         let entry = self.row_at(pos)?;
-        let rect = entry.rect(&self.held.value())?;
-        if pos.x < rect.min.x || pos.x > rect.min.x + gutter {
-            return None;
-        }
-        let row = entry.row();
-        let start = row.start;
-        let collapsible = self
+        let start = entry.row().start;
+        let folds = self
             .state
             .sections()
             .iter()
             .any(|section| section.line_start == start);
-        let geometry = self.geometry.get_untracked();
-        let size = geometry.gutter_arrow;
-        let arrow = Rect::from_min_size(
-            Pos2::new(
-                rect.min.x + geometry.gutter_padding.0 * scale,
-                rect.min.y + (row.line_height - size) / 2.0 * scale,
-            ),
-            Vec2::splat(size * scale),
-        );
-        (collapsible && arrow.contains(pos)).then_some(start)
+        let arrow = self.node_rect(&entry.fold)?;
+        (folds && arrow.contains(pos)).then_some(start)
     }
 
     fn block_at(&self, pos: Pos2) -> Option<usize> {
@@ -1008,7 +997,7 @@ fn press(cx: &Context, press: PointerPress) {
         cx.state.set_selecting(false);
         return;
     }
-    if let Some(line_start) = cx.gutter_arrow_at(press.pos) {
+    if let Some(line_start) = cx.fold_at(press.pos) {
         let position = cx.state.with_core(|core| core.position(line_start));
         cx.state.execute(EditorCommand::ToggleCollapseAt(position));
         return;
@@ -1103,7 +1092,7 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
                 cx.state.set_selecting(false);
                 return;
             }
-            Inline::Run | Inline::Marker(_) | Inline::Quote => {}
+            Inline::Run(_) | Inline::Marker(_) | Inline::Quote => {}
         }
     }
     let Some(target) = cx.hit(pos) else {
@@ -1332,11 +1321,10 @@ fn field_key(cx: &Context, press: KeyPress) -> bool {
 /// The gutter's width, which holds `GUTTER_DIGITS` digits whatever the line count, so the text
 /// does not move as lines are added; a longer number is cut to its last digits
 /// (`lines::gutter_number`).
-fn gutter_width(font_size: f32, geometry: &TextAreaGeometry) -> f32 {
+fn gutter_width(font_size: f32, document: &DocumentGeometry) -> f32 {
     let digit = lay_out_text("0", FontId::monospace(font_size), TextLayout::DEFAULT)
         .map_or(font_size * 0.6, |line| line.size().x);
-    let (left, right) = geometry.gutter_padding;
-    left + geometry.gutter_arrow + digit * GUTTER_DIGITS as f32 + right
+    document.gutter + digit * GUTTER_DIGITS as f32
 }
 
 #[derive(Clone, Copy)]
@@ -1359,8 +1347,10 @@ struct Field {
 }
 
 /// What a [`TextArea`]'s `scroll` builds: a `Scroll` at `offset` around `content`, telling
-/// `on_change` where it is.
+/// `on_change` where it is. Nothing that scrolls shows where the `gutter` ends, so its edge is
+/// drawn here.
 pub struct TextAreaScroll {
+    pub gutter: Memo<f32>,
     pub offset: ReadSignal<f32>,
     pub on_change: Callback<ScrollPosition>,
     pub content: NodeId,
@@ -1383,7 +1373,7 @@ pub struct TextAreaScroll {
 /// alone. Space always inserts text.
 ///
 /// `line_numbers` shows the gutter of line numbers (and folding arrows) for a document that is
-/// not rich text; it holds four digits whatever the line count. `scroll_past_end` leaves room
+/// not rich text, with a `gutter` face; it holds four digits whatever the line count. `scroll_past_end` leaves room
 /// below the last line to scroll it up to the top of the view, as an editor that fills its
 /// place does; an area whose height follows its text must not, or it would grow with the room.
 #[component]
@@ -1394,8 +1384,13 @@ pub fn TextArea(
     #[prop(default = true)] line_numbers: Prop<bool>,
     #[prop(default = false)] scroll_past_end: bool,
     #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
-    colors: Prop<TextAreaColors>,
-    look: TextAreaLook,
+    geometry: Prop<TextAreaGeometry>,
+    #[prop(default = DocumentGeometry::default())] document: Prop<DocumentGeometry>,
+    /// Draws each row's text.
+    text: RenderFn<TextRow, NodeId>,
+    /// Draws a row's block around its text: a code block's background, a quote's bars, a rule.
+    line: Option<RenderFn<TextLine, NodeId>>,
+    gutter: Option<RenderFn<TextGutter, NodeId>>,
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<RemoteTextCursor>>,
     #[prop(default = None)] drop_caret: Prop<Option<usize>>,
     #[prop(default = String::new())] placeholder: Prop<String>,
@@ -1405,11 +1400,8 @@ pub fn TextArea(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] read_only: Prop<bool>,
     #[prop(default = true)] find: bool,
-    font_size: Prop<f32>,
-    padding: Prop<Sides>,
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     #[prop(default = false)] show_runs: Prop<bool>,
-    #[prop(default = Vec::new())] client_colors: Prop<Vec<(u64, Color)>>,
     /// The scroll its text moves in, else one that shows nothing of itself.
     scroll: Option<RenderFn<TextAreaScroll, NodeId>>,
     accessibility: Option<Prop<Node>>,
@@ -1417,8 +1409,8 @@ pub fn TextArea(
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     on_content_size: Callback<Vec2>,
-    #[prop(default = Completer::none())] completer: Completer,
-    completion_menu: Option<CompletionMenu>,
+    /// The menu of the emoji a `:name` typed into prose may mean, without which it stays as typed.
+    emoji_menu: Option<CompletionMenu>,
     on_widget_press: Callback<usize, bool>,
     on_toolbar: Callback<Option<Rect>>,
     on_submit: Callback<()>,
@@ -1433,9 +1425,16 @@ pub fn TextArea(
             }
         })
     });
+    let line = line.unwrap_or_else(|| {
+        RenderFn::new(|line: TextLine| {
+            view! {
+                <PlainLine line />
+            }
+        })
+    });
+    let gutter_face = gutter;
     let focus_request = focused;
-    let search = completer.search.clone();
-    let trigger = completer.trigger;
+    let completes = emoji_menu.is_some();
     let area_held = create_signal(None::<Measured>);
     let area = create_memo(move || area_held.get().map_or(Rect::ZERO, |held| held.rect));
     let held = store(Held {
@@ -1470,13 +1469,12 @@ pub fn TextArea(
     let disabled = create_memo(move || disabled.get());
     let read_only = create_memo(move || read_only.get());
     let locked = create_memo(move || disabled.get() || read_only.get());
-    let font_size = create_memo(move || font_size.get());
-    let prose = create_memo(move || prose.get());
-    let padding = create_memo(move || padding.get());
-    let widgets = create_memo(move || widgets.get());
-    let colors = create_memo(move || colors.get());
-    let geometry = look.geometry;
     let geometry = create_memo(move || geometry.get());
+    let document = create_memo(move || document.get());
+    let font_size = create_memo(move || geometry.get().font_size);
+    let prose = create_memo(move || prose.get());
+    let padding = create_memo(move || geometry.get().padding);
+    let widgets = create_memo(move || widgets.get());
     let remote_cursors = create_memo(move || remote_cursors.get());
     let drop_caret = create_memo(move || drop_caret.get());
     let text_extent = create_signal(Vec2::ZERO);
@@ -1485,7 +1483,6 @@ pub fn TextArea(
         false => size.get(),
     });
     let view_width = create_memo(move || view_size.get().x);
-    let client_colors = create_memo(move || client_colors.get());
     create_effect(move || {
         let shown = show_runs.get();
         untrack(|| state.set_show_runs(shown));
@@ -1561,20 +1558,20 @@ pub fn TextArea(
         fonts.track();
         content.track();
         let rich = state.with_snapshot(|snapshot| snapshot.language == TextLanguage::RichText);
-        match single_line || !line_numbers.get() || rich {
+        match single_line || gutter_face.is_none() || !line_numbers.get() || rich {
             true => 0.0,
-            false => gutter_width(font_size.get(), &geometry.get()),
+            false => gutter_width(font_size.get(), &document.get()),
         }
     });
     let margin = create_memo(move || {
         content.track();
-        let document = state.with_snapshot(|snapshot| {
+        let writes = state.with_snapshot(|snapshot| {
             matches!(
                 snapshot.language,
                 TextLanguage::Markdown | TextLanguage::RichText
             )
         });
-        if !document || prose.with(Option::is_some) || single_line {
+        if !writes || prose.with(Option::is_some) || single_line {
             return Margin::default();
         }
         let size = font_size.get();
@@ -1582,10 +1579,12 @@ pub fn TextArea(
         let width = view_width.get() - gutter.get() - padding.left - padding.right;
         // Beside the gutter, markers do not hang into a margin of their own: the gutter is the
         // room at the text's side.
+        let document = document.get();
         Margin::centered(
             width,
             size,
-            gutter.get() == 0.0 && view_width.get() >= size * MARGIN_MIN_WIDTH_EM,
+            gutter.get() == 0.0 && view_width.get() >= size * document.margin_min_width_em,
+            &document,
         )
     });
     let composition = create_memo(move || {
@@ -1596,17 +1595,22 @@ pub fn TextArea(
         })
     });
     let completion = create_memo(move || {
-        let trigger = trigger?;
         state.cursors().track();
         state.content().track();
-        if !focused.get() || locked.get() || state.composition().is_some() {
+        if !completes || !focused.get() || locked.get() || state.composition().is_some() {
             return None;
         }
-        query(state, trigger)
+        let prose = state.with_snapshot(|snapshot| {
+            matches!(
+                snapshot.language,
+                TextLanguage::PlainText | TextLanguage::Markdown | TextLanguage::RichText
+            )
+        });
+        prose.then(|| query(state)).flatten()
     });
-    let completions = create_memo(move || match (&completion.get(), &search) {
-        (Some(query), Some(search)) => search(&query.text),
-        _ => Vec::new(),
+    let completions = create_memo(move || {
+        let query = completion.get();
+        query.map_or_else(Vec::new, |query| search_emoji(&query.text))
     });
     let dismissed = create_signal(None::<usize>);
     let completing = create_memo(move || {
@@ -1633,9 +1637,8 @@ pub fn TextArea(
         starts,
         visible,
         widgets,
-        client_colors,
-        colors,
         geometry,
+        document,
         composition,
         placeholder,
         font_size,
@@ -1668,9 +1671,9 @@ pub fn TextArea(
         text_extent,
         block,
         selected_widget,
-        leaf: look.leaf,
-        marker: look.marker,
-        line: look.line,
+        text,
+        line,
+        gutter_face,
         extents: create_signal(BTreeMap::new()),
         on_content_size,
         completion,
@@ -1828,19 +1831,9 @@ pub fn TextArea(
                     false => view! {
                         <ListItem grow=1.0>
                             <Canvas width={width} height={height}>
-                                <CanvasItem
-                                    x={move || gutter.get() - 1.0}
-                                    y=0.0
-                                    width={move || match gutter.get() > 0.0 {
-                                        true => 1.0,
-                                        false => 0.0,
-                                    }}
-                                    height={height}
-                                >
-                                    <Frame fill={move || colors.get().gutter_border} />
-                                </CanvasItem>
                                 <CanvasItem x=0.0 y=0.0 width={width} height={height}>
                                     {scroll.call(TextAreaScroll {
+                                        gutter,
                                         offset: offset.read_only(),
                                         on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
                                         content: view! {
@@ -1852,7 +1845,7 @@ pub fn TextArea(
                         </ListItem>
                     },
                 }}
-                {completion_menu.map(|menu| view! {
+                {emoji_menu.map(|menu| view! {
                     <Show value={completing}>
                         <Completions cx menu />
                     </Show>
@@ -1875,6 +1868,7 @@ fn PlainScroll(scroll: TextAreaScroll) -> NodeId {
         offset,
         on_change,
         content,
+        ..
     } = scroll;
     view! {
         <Scroll offset on_change>|_: ScrollHandle|
@@ -2028,7 +2022,7 @@ fn FieldFrame(report: Signal<Option<ReadSignal<Rect>>>, children: Child) -> Node
 /// pointing hand and takes its clicks over exactly its rect; the rest of the marker's column is
 /// text, so it is not treated as part of the checkbox here.
 fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
-    match cx.gutter_arrow_at(pos).is_some() {
+    match cx.fold_at(pos).is_some() {
         true => CursorIcon::PointingHand,
         false => CursorIcon::Text,
     }

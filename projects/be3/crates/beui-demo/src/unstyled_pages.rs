@@ -8,18 +8,20 @@ use beui::accesskit::Role;
 use beui::drag;
 use beui::primitives::{self, Backdrop};
 use beui::text::Phrase;
+use beui::text::TextMark;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
     ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureHandle, MenuRowHandle,
     OverscrollHandle, PopupContent, PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle,
-    SheetWhen, SliderHandle, TextInputHandle, TextInputStyle, ToggleHandle, TooltipHandle,
+    SheetWhen, SliderHandle, TextAreaScroll, TextAreaState, TextGutter, TextInputHandle, TextLeaf,
+    TextLine, TextRow, TextRuns, TextTone, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, SwatchHandle, Swatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle, DateTimeBoxHandle,
     DateTimeCalendarHandle, DateTimePanelHandle, DateTimeTriggerHandle, HexText, ModalSheetHandle,
     NumberFaceHandle, NumberFieldHandle, SheetGripHandle, SheetHandle, SlideCurves,
-    TreeRevealHandle, TreeRowHandle, TreeToggleHandle, emoji_completer,
+    TreeRevealHandle, TreeRowHandle, TreeToggleHandle,
 };
 use beui::unstyled::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -255,12 +257,12 @@ pub(crate) fn ValuesPage() -> NodeId {
             </Sample>
             <Sample
                 title="Text input"
-                code={vec![UnderlinedInput::SOURCE, UnderlinedField::SOURCE]}
+                code={vec![UnderlinedInput::SOURCE, UnderlinedField::SOURCE, PlainText::SOURCE]}
             >
                 <UnderlinedInput />
             </Sample>
-            <Sample title="Prose text input" code={vec![ProseInput::SOURCE]}>
-                <ProseInput />
+            <Sample title="Prose text input" code={vec![ProseNote::SOURCE]}>
+                <ProseNote />
             </Sample>
             <Sample
                 title="Number input"
@@ -332,24 +334,15 @@ fn MeterFace(handle: SliderHandle) -> NodeId {
 #[sample]
 #[component]
 fn UnderlinedInput() -> NodeId {
-    let theme = use_theme();
     let submitted = create_signal("Press Enter to submit".to_owned());
     view! {
         <List spacing=SECTION_SPACING>
             <unstyled::TextInput
                 value=String::new()
                 placeholder="Search the docs"
-                style={TextInputStyle {
-                    font_size: Prop::Static(16.0),
-                    color: theme.text.into_prop(),
-                    placeholder_color: theme.text_muted.into_prop(),
-                    selection_color: theme.accent_soft.into_prop(),
-                    caret_color: theme.accent.into_prop(),
-                    padding_horizontal: Prop::Static(0.0),
-                    padding_vertical: Prop::Static(0.0),
-                    prose: Prop::Static(None),
-                    geometry: Prop::Static(text_area_geometry()),
-                    menu: None,
+                geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+                text={|row: TextRow| view! {
+                    <PlainText row />
                 }}
                 on_submit={move |value: String| submitted.set(format!("Searched for {value}"))}
             >|handle: TextInputHandle|
@@ -362,38 +355,81 @@ fn UnderlinedInput() -> NodeId {
 
 #[sample]
 #[component]
-fn ProseInput() -> NodeId {
-    let theme = use_theme();
+fn ProseNote() -> NodeId {
+    let document = Arc::new(TextBuffer::new(
+        b"A centered, bold title\nthat wraps inside its box",
+    )) as Arc<dyn beui_text_editor_core::Document>;
+    let state = TextAreaState::new(document);
     view! {
         <Frame
             height={Size::Custom(120.0)}
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius=Radius::Md
         >
-            <unstyled::TextInput
-                value="A centered, bold title\nthat wraps inside its box"
-                placeholder="Title"
-                multiline=true
-                style={TextInputStyle {
-                    font_size: Prop::Static(20.0),
-                    color: theme.text.into_prop(),
-                    placeholder_color: theme.text_muted.into_prop(),
-                    selection_color: theme.accent_soft.into_prop(),
-                    caret_color: theme.accent.into_prop(),
-                    padding_horizontal: Prop::Static(8.0),
-                    padding_vertical: Prop::Static(0.0),
-                    prose: Prop::Static(Some(beui::unstyled::Prose {
-                        bold: true,
-                        align: TextAlign::Center,
-                        vertical_align: TextAlign::Center,
-                        line_padding: (4.0, 4.0),
-                        wrap: true,
-                    })),
-                    geometry: Prop::Static(text_area_geometry()),
-                    menu: None,
+            <unstyled::TextArea
+                state
+                geometry={text_area_geometry(TextSize::Custom(20.0), Padding::horizontal(Space::Md))}
+                prose={Some(Prose {
+                    bold: true,
+                    align: TextAlign::Center,
+                    vertical_align: TextAlign::Center,
+                    line_padding: (4.0, 4.0),
+                    wrap: true,
+                })}
+                text={|row: TextRow| view! {
+                    <PlainText row />
                 }}
             />
         </Frame>
+    }
+}
+
+/// A row of text in one colour, its placeholder muted.
+#[sample]
+#[component]
+fn PlainText(row: TextRow) -> NodeId {
+    let theme = use_theme();
+    let marks = create_memo(move || {
+        let color = theme.accent_soft.get();
+        let selections = row.selections.get().into_iter();
+        selections
+            .map(|selected| TextMark::new(selected.range, color))
+            .collect::<Vec<_>>()
+    });
+    let carets = create_memo(move || {
+        let color = theme.accent.get();
+        row.carets
+            .get()
+            .into_iter()
+            .map(|caret| caret.drawn(color))
+            .collect::<Vec<_>>()
+    });
+    view! {
+        <primitives::Text
+            font={row.font}
+            color={theme.text}
+            overflow={row.overflow}
+            align={row.align}
+            line_padding={row.line_padding}
+            hang={row.hang}
+            marks
+            carets
+        >
+            <TextRuns
+                row
+                run={move |leaf: TextLeaf| {
+                    let color = match leaf.style.tone {
+                        TextTone::Placeholder => theme.text_muted,
+                        _ => theme.text,
+                    };
+                    view! {
+                        <primitives::Span color={move || Some(color.get())}>
+                            {leaf.text}
+                        </primitives::Span>
+                    }
+                }}
+            />
+        </primitives::Text>
     }
 }
 
@@ -1679,28 +1715,15 @@ fn NumberField(handle: NumberFieldHandle) -> NodeId {
             placeholder=""
             focused={editing}
             select_on_focus=true
-            style={underlined_style()}
+            geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+            text={|row: TextRow| view! {
+                <PlainText row />
+            }}
             on_submit={on_submit}
             on_focus_change={on_focus_change}
         >|handle: TextInputHandle|
             <UnderlinedField handle />
         </unstyled::TextInput>
-    }
-}
-
-fn underlined_style() -> TextInputStyle {
-    let theme = use_theme();
-    TextInputStyle {
-        font_size: Prop::Static(16.0),
-        color: theme.text.into_prop(),
-        placeholder_color: theme.text_muted.into_prop(),
-        selection_color: theme.accent_soft.into_prop(),
-        caret_color: theme.accent.into_prop(),
-        padding_horizontal: Prop::Static(0.0),
-        padding_vertical: Prop::Static(0.0),
-        prose: Prop::Static(None),
-        geometry: Prop::Static(text_area_geometry()),
-        menu: None,
     }
 }
 
@@ -1742,7 +1765,10 @@ fn HueAndHex() -> NodeId {
                     <unstyled::TextInput
                         value={hex.text()}
                         placeholder={hex.placeholder()}
-                        style={underlined_style()}
+                        geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+                        text={|row: TextRow| view! {
+                            <PlainText row />
+                        }}
                         on_submit={move |typed: String| hex.submit(typed)}
                     >|handle: TextInputHandle|
                         <UnderlinedField handle />
@@ -1963,7 +1989,6 @@ fn ToolbarStrip(children: Child) -> NodeId {
 #[sample]
 #[component]
 fn PlainNote() -> NodeId {
-    let theme = use_theme();
     let document = Arc::new(TextBuffer::new(
         b"Right-click for Copy and Paste, or type :tada",
     )) as Arc<dyn beui_text_editor_core::Document>;
@@ -1979,12 +2004,24 @@ fn PlainNote() -> NodeId {
                     <ListItem grow=1.0>
                         <unstyled::TextArea
                             state
-                            colors={move || beui::styled::text_area_colors(&theme.get())}
-                            look={beui::styled::text_area_look()}
-                            font_size=14.0
-                            padding={beui::Sides::symmetric(12.0, 8.0)}
-                            completer={emoji_completer()}
-                            completion_menu={CompletionMenu::new(
+                            geometry={text_area_geometry(
+                                TextSize::Base,
+                                Padding::symmetric(Space::Lg, Space::Md),
+                            )}
+                            document={document_geometry()}
+                            text={|row: TextRow| view! {
+                                <DocumentText row />
+                            }}
+                            line={|line: TextLine| view! {
+                                <DocumentLine line />
+                            }}
+                            gutter={|gutter: TextGutter| view! {
+                                <DocumentGutter gutter />
+                            }}
+                            scroll={|scroll: TextAreaScroll| view! {
+                                <DocumentScroll scroll />
+                            }}
+                            emoji_menu={CompletionMenu::new(
                                 |handle: CompletionRowHandle| view! {
                                     <CompletionRow handle />
                                 },

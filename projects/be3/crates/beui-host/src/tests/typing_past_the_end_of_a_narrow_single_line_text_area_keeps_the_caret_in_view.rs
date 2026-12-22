@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -17,15 +17,7 @@ fn typing_past_the_end_of_a_narrow_single_line_text_area_keeps_the_caret_in_view
         view! {
             <List spacing=0.0>
                 <Frame width=80.0>
-                    <TextArea
-                        colors={area_colors()}
-                        look={area_look()}
-                        font_size=AREA_FONT_SIZE
-                        padding=AREA_PADDING
-                        @node_ref=&area
-                        state={state}
-                        single_line=true
-                    />
+                    <Area @node_ref=&area state={state} single_line=true />
                 </Frame>
             </List>
         }

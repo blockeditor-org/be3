@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaApi, TextAreaState};
+use crate::unstyled::{TextAreaApi, TextAreaState};
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -12,15 +12,7 @@ fn a_text_area_shows_its_placeholder_until_something_is_typed() {
         let document = Arc::new(TextBuffer::new(b"")) as Arc<dyn beui_text_editor_core::Document>;
         let state = TextAreaState::new(document);
         view! {
-            <TextArea
-                colors={area_colors()}
-                look={area_look()}
-                font_size=AREA_FONT_SIZE
-                padding=AREA_PADDING
-                @node_ref=&area
-                state={state}
-                placeholder="Write something"
-            />
+            <Area @node_ref=&area state={state} placeholder="Write something" />
         }
     });
     let mut harness = Harness::new(document);

@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaApi, TextAreaState};
+use crate::unstyled::{TextAreaApi, TextAreaState};
 use beui::PointerPress;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
@@ -23,16 +23,7 @@ fn a_drag_in_a_text_area_selects_and_reaches_nothing_around_it() {
             .press(press);
         view! {
             <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    @node_ref=&area
-                    state={state}
-                    line_numbers=false
-                    disabled
-                />
+                <Area @node_ref=&area state={state} line_numbers=false disabled />
             </Interactive>
         }
     });

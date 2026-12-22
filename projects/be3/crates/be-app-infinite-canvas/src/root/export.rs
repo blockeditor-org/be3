@@ -518,7 +518,7 @@ fn draw(
         text_turn(entity),
     );
     if entity.shape == CanvasShape::Text {
-        paint_written(&turned, scene, entity, ink, camera);
+        paint_written(&turned, entity, ink, camera);
         return;
     }
     let embed = entity.block.and_then(|block| scene.embeds.get(&block));
@@ -557,21 +557,15 @@ fn draw(
         ),
     }
     .draw(painter);
-    paint_written(&turned, scene, entity, ink, camera);
+    paint_written(&turned, entity, ink, camera);
 }
 
-fn paint_written(
-    painter: &Painter,
-    scene: &Scene,
-    entity: &CanvasEntity,
-    ink: Color32,
-    camera: CanvasView,
-) {
+fn paint_written(painter: &Painter, entity: &CanvasEntity, ink: Color32, camera: CanvasView) {
     for Written {
         origin,
         layout,
         missing,
-    } in written(painter, &scene.theme, entity, ink, camera)
+    } in written(painter, entity, ink, camera)
     {
         for rect in missing {
             painter.rect_filled(rect, 0.0, MISSING);
@@ -602,7 +596,6 @@ struct Written {
 
 fn written(
     painter: &Painter,
-    theme: &Theme,
     entity: &CanvasEntity,
     ink: Color32,
     camera: CanvasView,
@@ -622,18 +615,14 @@ fn written(
             .rect(),
         )
         .shrink(TEXT_INSET * camera.scale);
-    let colors = TextAreaColors {
-        syntax: SyntaxColors::uniform(ink.into()),
-        ..text_area_colors(&ThemeTokens::literal(theme))
-    };
     let square = line_height(px);
     let Some(lines) = rich_state(entity).lay_out_prose(
         px,
         prose,
         "",
         inner.width(),
-        &colors,
-        text_area_geometry(),
+        ink.into(),
+        document_geometry(),
         square,
         |pieces, options| Some(core_painter(painter).rich_layout(pieces, options)),
     ) else {
@@ -742,7 +731,7 @@ fn svg_entity(
         return;
     }
     if entity.shape == CanvasShape::Text {
-        svg_written(out, painter, scene, entity, ink, &turn);
+        svg_written(out, painter, entity, ink, &turn);
         return;
     }
     if entity.shape.embeds_block() {
@@ -823,7 +812,6 @@ fn svg_entity(
     svg_written(
         out,
         painter,
-        scene,
         entity,
         ink,
         &turn_by(entity, text_turn(entity)),
@@ -835,14 +823,12 @@ const MISSING: Color32 = Color32::from_rgb(255, 105, 180);
 fn svg_written(
     out: &mut String,
     painter: &Painter,
-    scene: &Scene,
     entity: &CanvasEntity,
     ink: Color32,
     turn: &str,
 ) {
     let lines = written(
         painter,
-        &scene.theme,
         entity,
         ink,
         CanvasView::from_corner(Pos2::ZERO, 1.0),

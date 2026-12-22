@@ -1,33 +1,146 @@
+use std::ops::Range;
+use std::rc::Rc;
+
 use beui_text_editor_core::schema::basic;
-use beui_text_editor_core::{LineLook, ListMarker, MarkSet, SynHlStyle, SyntaxHighlight, TableRow};
-use beui_view::components::text::Span;
+use beui_text_editor_core::{LineLook, ListMarker, MarkSet, SynHlStyle, SyntaxHighlight};
 use beui_view::primitives::*;
-use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Align;
-use beui_view::types::Color;
-use beui_view::types::Corners;
-use beui_view::types::{SpanBackground, SpanStyle};
+use beui_view::types::icons::Glyph;
+use beui_view::types::{
+    Align, Align2, CaretHandle, Color, Extent, FontId, Overflow, Sides, TextAlign, TextCaret,
+};
 
-use super::rows::{RowTable, quote_in_text, quoted_nesting_em};
+use super::Context;
+use super::geometry::DocumentGeometry;
+use super::lines::track_row;
+use super::rows::{LeafStyle, Row, RowTable, quote_in_text, quoted_nesting_em};
 use super::state::TextAreaState;
-use beui_view::types::{Align2, Extent, Sides};
 
-pub const MARKER_COLUMN_EM: f32 = 1.15;
-pub const MARKER_GAP_EM: f32 = 0.55;
-pub const LIST_INDENT_EM: f32 = MARKER_COLUMN_EM + MARKER_GAP_EM;
-pub const QUOTE_INDENT_EM: f32 = 1.4;
-pub const MARGIN_EM: f32 = 3.1;
-pub const MARGIN_MIN_WIDTH_EM: f32 = 40.0;
-pub const COLUMN_MAX_EM: f32 = 48.0;
-pub const CODE_PADDING_EM: f32 = 1.0;
-pub const BULLET_EM: f32 = 0.375;
+/// A row of the area for its face to draw: the face returns a base `Text` in these, which the
+/// area measures carets and presses against, holding the row's [`TextRuns`].
+#[derive(Clone, Copy)]
+pub struct TextRow {
+    pub font: Memo<FontId>,
+    pub overflow: Memo<Overflow>,
+    pub align: Memo<Option<TextAlign>>,
+    pub line_padding: Memo<(f32, f32)>,
+    pub hang: Memo<usize>,
+    pub selections: Memo<Vec<TextSelection>>,
+    pub invisibles: Memo<Vec<TextInvisible>>,
+    pub carets: Memo<Vec<RowCaret>>,
+    pub(super) cx: Context,
+    pub(super) model: Memo<Rc<Row>>,
+    /// Where the input method's anchor stands in the row, if it is on it.
+    pub(super) anchor: Memo<Option<usize>>,
+}
+
+/// A part of a row that is selected, by who edits it here or by another person, in their colour.
+#[derive(Clone, PartialEq, Debug)]
+pub struct TextSelection {
+    pub range: Range<usize>,
+    pub remote: Option<Color>,
+}
+
+/// A character with nothing to see of its own (a selected space, a newline, a control character),
+/// and the glyph to draw over its room.
+#[derive(Clone, PartialEq, Debug)]
+pub struct TextInvisible {
+    pub range: Range<usize>,
+    pub glyph: &'static str,
+    pub font: FontId,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum CaretKind {
+    /// Where typing goes: it blinks.
+    Typing,
+    /// Where what is dragged over the text would go.
+    Drop,
+    /// An end of a selection made by touch, or its caret, with the handle that drags it.
+    Handle(CaretHandle),
+    /// Another person's, in their colour.
+    Remote(Color),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct RowCaret {
+    pub at: usize,
+    pub width: f32,
+    pub kind: CaretKind,
+}
+
+impl RowCaret {
+    /// The caret to give the row's `Text`, in `color` unless it is another person's.
+    pub fn drawn(self, color: Color) -> TextCaret {
+        let caret = |color| TextCaret::new(self.at, color, self.width);
+        match self.kind {
+            CaretKind::Typing => TextCaret {
+                blink: true,
+                ..caret(color)
+            },
+            CaretKind::Drop => caret(color),
+            CaretKind::Handle(handle) => TextCaret {
+                handle: Some(handle),
+                ..caret(color)
+            },
+            CaretKind::Remote(color) => TextCaret {
+                flag: true,
+                ..caret(color)
+            },
+        }
+    }
+}
+
+/// What a row holds in its text's flow, for the `item` face of [`TextRuns`].
+pub enum TextInline {
+    Marker(TextMarker),
+    Widget(WidgetHandle),
+    /// Who wrote the text after it and where in their writing, while that is shown.
+    Run {
+        label: Memo<String>,
+        author: Memo<u64>,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub struct WidgetHandle {
+    pub label: Memo<String>,
+    pub icon: Memo<Option<Glyph>>,
+    pub broken: Memo<bool>,
+    pub style: Memo<LeafStyle>,
+}
+
+/// The gutter beside a row: its face draws `number` in `font`, and its folding arrow in a
+/// [`TextFold`].
+#[derive(Clone, Copy)]
+pub struct TextGutter {
+    pub number: Memo<String>,
+    pub font: Memo<FontId>,
+    pub above: Memo<f32>,
+    pub height: Memo<f32>,
+    /// Whether the section this line starts is folded, `None` where none starts.
+    pub folded: Memo<Option<bool>>,
+    pub(super) cx: Context,
+    pub(super) fold: NodeRef,
+}
+
+/// Where a press folds or opens the section a gutter's line starts.
+#[component]
+pub fn TextFold(gutter: TextGutter, children: Child) -> NodeId {
+    let fold = gutter.fold;
+    let built = view! {
+        <Frame @node_ref=&fold>{children}</Frame>
+    };
+    track_row(&gutter.cx, built);
+    built
+}
 
 #[derive(Clone)]
 pub struct TextLeaf {
     pub text: String,
-    pub style: SpanStyle,
-    pub syntax: SynHlStyle,
+    pub style: LeafStyle,
+    /// The document's own text says how it reads in its syntax.
+    pub syntax: Option<SynHlStyle>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -58,7 +171,8 @@ pub struct TextMarker {
     pub kind: Memo<MarkerKind>,
     pub label: Memo<String>,
     pub depth: Memo<usize>,
-    pub style: Memo<SpanStyle>,
+    pub font: Memo<FontId>,
+    pub(super) document: Memo<DocumentGeometry>,
     pub checked: Binding<bool>,
     pub disabled: Memo<bool>,
 }
@@ -83,23 +197,18 @@ impl TextMarker {
         create_memo(move || !label.with(String::is_empty))
     }
 
+    /// The room after the marker, before the text.
     pub fn gap(&self) -> Memo<Sides> {
-        let style = self.style;
-        create_memo(move || Sides::new(0.0, 0.0, style.get().font.size * MARKER_GAP_EM, 0.0))
-    }
-
-    pub fn bullet(&self) -> Memo<f32> {
-        let style = self.style;
-        create_memo(move || style.get().font.size * BULLET_EM)
+        let (font, document) = (self.font, self.document);
+        create_memo(move || Sides::ZERO.right(font.get().size * document.get().marker_gap_em))
     }
 }
 
 #[component]
 pub fn MarkerColumn(marker: TextMarker, content: NodeId) -> NodeId {
-    let style = marker.style;
-    let width = create_memo(move || {
-        Extent::at_least(style.get().font.size * (MARKER_COLUMN_EM + MARKER_GAP_EM))
-    });
+    let (font, document) = (marker.font, marker.document);
+    let width =
+        create_memo(move || Extent::at_least(font.get().size * document.get().list_indent_em()));
     let gap = marker.gap();
     view! {
         <Frame width padding=gap align={Align2::new(Align::End, Align::Start)}>{content}</Frame>
@@ -115,12 +224,17 @@ pub struct Margin {
 }
 
 impl Margin {
-    pub fn centered(width: f32, size: f32, hangs: bool) -> Self {
+    pub(super) fn centered(
+        width: f32,
+        size: f32,
+        hangs: bool,
+        document: &DocumentGeometry,
+    ) -> Self {
         let lead = match hangs {
-            true => size * MARGIN_EM,
+            true => size * document.margin_em,
             false => 0.0,
         };
-        let column = (width - lead).min(size * COLUMN_MAX_EM).max(0.0);
+        let column = (width - lead).min(size * document.column_max_em).max(0.0);
         let left = ((width - column) / 2.0).max(lead);
         Self {
             left,
@@ -132,9 +246,9 @@ impl Margin {
 
     /// The room a code block leaves inside its background on each side, around its text: some
     /// where markers hang into the margin, none where its background stands just outside it.
-    pub fn code_padding(&self, size: f32) -> f32 {
+    pub fn code_padding(&self, size: f32, document: &DocumentGeometry) -> f32 {
         match self.hangs {
-            true => size * CODE_PADDING_EM,
+            true => size * document.code_padding_em,
             false => 0.0,
         }
     }
@@ -151,6 +265,7 @@ pub struct TextLine {
     pub look: Memo<LineLook>,
     pub padding: Memo<Sides>,
     pub size: Memo<f32>,
+    pub(super) document: Memo<DocumentGeometry>,
     pub margin: Memo<Margin>,
     pub outdent: Memo<f32>,
     pub space: Memo<(f32, f32)>,
@@ -186,8 +301,8 @@ impl TextLine {
     }
 
     pub fn quote_indent(&self) -> Memo<f32> {
-        let size = self.size;
-        create_memo(move || size.get() * QUOTE_INDENT_EM)
+        let (size, document) = (self.size, self.document);
+        create_memo(move || size.get() * document.get().quote_indent_em)
     }
 
     pub fn column(&self) -> Memo<f32> {
@@ -212,6 +327,7 @@ impl TextLine {
 
     pub fn indent(&self) -> Memo<f32> {
         let (look, size, margin, outdent) = (self.look, self.size, self.margin, self.outdent);
+        let document = self.document;
         create_memo(move || {
             let look = look.get();
             // A list's code line is nested as its continuation lines are (`quoted_nesting_em`).
@@ -225,9 +341,10 @@ impl TextLine {
             if quote_in_text(&look) {
                 return margin.left - outdent.get();
             }
+            let document = document.get();
             let hung = listed && look.quote == 0 && margin.hangs;
-            let nested = (levels - f32::from(u8::from(hung))) * LIST_INDENT_EM;
-            let indent = (look.quote as f32 * QUOTE_INDENT_EM + nested) * size.get();
+            let nested = (levels - f32::from(u8::from(hung))) * document.list_indent_em();
+            let indent = (look.quote as f32 * document.quote_indent_em + nested) * size.get();
             margin.left + indent - outdent.get()
         })
     }
@@ -239,8 +356,9 @@ impl TextLine {
 
     pub fn code_padding(&self) -> Memo<f32> {
         let (look, size, margin) = (self.look, self.size, self.margin);
+        let document = self.document;
         create_memo(move || match look.get().code_block {
-            true => margin.get().code_padding(size.get()),
+            true => margin.get().code_padding(size.get(), &document.get()),
             false => 0.0,
         })
     }
@@ -248,12 +366,14 @@ impl TextLine {
     /// How far past `left` a code line's background starts: past its quote's gutter and any
     /// list nesting after it, which its row lays out before the text (`quote_in_text`).
     pub fn code_start(&self) -> Memo<f32> {
-        let (look, size) = (self.look, self.size);
+        let (look, size, document) = (self.look, self.size, self.document);
         create_memo(move || {
-            let look = look.get();
+            let (look, document) = (look.get(), document.get());
             match look.code_block && quote_in_text(&look) {
                 true => {
-                    (look.quote as f32 * QUOTE_INDENT_EM + quoted_nesting_em(&look)) * size.get()
+                    (look.quote as f32 * document.quote_indent_em
+                        + quoted_nesting_em(&look, &document))
+                        * size.get()
                 }
                 false => 0.0,
             }
@@ -343,119 +463,6 @@ fn code_block_text(bytes: &[u8], highlight: &SyntaxHighlight, start: usize) -> S
         })
         .collect();
     lines.join("\n")
-}
-
-#[component]
-pub fn TableFill(line: TextLine, fill: Memo<Color>) -> NodeId {
-    let left = line.left();
-    let table = line.table;
-    let span = create_memo(move || {
-        let table = table.get()?;
-        let first = table.edges.first()?.0;
-        let last = table.edges.last()?.0;
-        Some((
-            left.get() + first,
-            last - first,
-            table.row == TableRow::Header,
-        ))
-    });
-    let padding =
-        create_memo(move || Sides::new(span.get().map_or(0.0, |span| span.0), 0.0, 0.0, 0.0));
-    let width = create_memo(move || Extent::px(span.get().map_or(0.0, |span| span.1)));
-    let color = create_memo(move || match span.get().is_some_and(|span| span.2) {
-        true => fill.get(),
-        false => Color::TRANSPARENT,
-    });
-    view! {
-        <Frame padding align={Align2::new(Align::Start, Align::Stretch)}>
-            <Frame width fill=color />
-        </Frame>
-    }
-}
-
-#[component]
-pub fn TableLines(line: TextLine, color: Memo<Color>, rule: f32) -> NodeId {
-    let left = line.left();
-    let table = line.table;
-    let edges = create_memo(move || {
-        let left = left.get();
-        table.get().map_or_else(Vec::new, |table| {
-            table
-                .edges
-                .iter()
-                .filter(|(_, drawn)| *drawn)
-                .map(|(edge, _)| (left + edge).to_bits())
-                .collect::<Vec<u32>>()
-        })
-    });
-    let span = create_memo(move || {
-        let table = table.get()?;
-        let first = table.edges.first()?.0;
-        let last = table.edges.last()?.0;
-        Some((
-            left.get() + first,
-            last - first + rule,
-            table.row == TableRow::Header,
-        ))
-    });
-    let padding =
-        create_memo(move || Sides::new(span.get().map_or(0.0, |span| span.0), 0.0, 0.0, 0.0));
-    let width = create_memo(move || Extent::px(span.get().map_or(0.0, |span| span.1)));
-    let top = create_memo(move || match span.get().is_some_and(|span| span.2) {
-        true => color.get(),
-        false => Color::TRANSPARENT,
-    });
-    let bottom = create_memo(move || match span.get() {
-        Some(_) => color.get(),
-        None => Color::TRANSPARENT,
-    });
-    view! {
-        <Layers>
-            <Layers>
-                <ForEach value={edges}>|edge: u32|
-                    <Frame
-                        padding={Sides::new(f32::from_bits(edge), 0.0, 0.0, 0.0)}
-                        align={Align2::new(Align::Start, Align::Stretch)}
-                    >
-                        <Frame width={Extent::px(rule)} fill=color />
-                    </Frame>
-                </ForEach>
-            </Layers>
-            <Frame padding align={Align2::new(Align::Start, Align::Start)}>
-                <Frame width height={Extent::px(rule)} fill=top />
-            </Frame>
-            <Frame padding align={Align2::new(Align::Start, Align::End)}>
-                <Frame width height={Extent::px(rule)} fill=bottom />
-            </Frame>
-        </Layers>
-    }
-}
-
-impl QuoteBar {
-    pub fn corners(self, radius: f32) -> Corners {
-        let top = if self.opens { radius } else { 0.0 };
-        let bottom = if self.closes { radius } else { 0.0 };
-        Corners::new(top, top, bottom, bottom)
-    }
-}
-
-#[component]
-pub fn LeafSpan(
-    leaf: TextLeaf,
-    #[prop(default = None)] background: Prop<Option<SpanBackground>>,
-) -> Span {
-    let TextLeaf { text, style, .. } = leaf;
-    view! {
-        <Span
-            font={Some(style.font)}
-            color={Some(style.color)}
-            underline={Some(style.underline)}
-            strikethrough={Some(style.strikethrough)}
-            background
-        >
-            {text}
-        </Span>
-    }
 }
 
 #[component]

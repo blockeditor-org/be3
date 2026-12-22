@@ -1,5 +1,5 @@
 use super::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui::ImeEvent;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
@@ -11,14 +11,7 @@ fn the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition() {
             Arc::new(TextBuffer::new(b"hello world")) as Arc<dyn beui_text_editor_core::Document>;
         let state = TextAreaState::new(document);
         view! {
-            <TextArea
-                colors={area_colors()}
-                look={area_look()}
-                font_size=AREA_FONT_SIZE
-                padding=AREA_PADDING
-                state={state}
-                single_line=true
-            />
+            <Area state={state} single_line=true />
         }
     });
     let mut harness = Harness::new(document);

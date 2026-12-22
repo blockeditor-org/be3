@@ -77,18 +77,3 @@ impl SyntaxColors {
         }
     }
 }
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct TextAreaColors {
-    pub gutter_border: Color,
-    pub gutter_text: Color,
-    pub gutter_arrow: Color,
-    pub code_background: Color,
-    pub widget: Color,
-    pub broken_widget: Color,
-    pub selection: Color,
-    pub caret: Color,
-    pub placeholder: Color,
-    pub remote_selection_alpha: u8,
-    pub syntax: SyntaxColors,
-}

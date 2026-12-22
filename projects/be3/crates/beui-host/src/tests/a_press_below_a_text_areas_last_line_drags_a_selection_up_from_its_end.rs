@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::List;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::schema::basic::Basic;
 use beui_text_editor_core::{Document, EditorCommand, TextBuffer, TextLanguage};
 use std::sync::Arc;
@@ -17,13 +17,7 @@ fn drag_up_from_below(make: fn() -> TextAreaState) {
         view! {
             <List spacing=0.0>
                 <ListItem length=300.0>
-                    <TextArea
-                        colors={area_colors()}
-                        look={area_look()}
-                        font_size=AREA_FONT_SIZE
-                        padding=AREA_PADDING
-                        state
-                    />
+                    <Area state />
                 </ListItem>
             </List>
         }

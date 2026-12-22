@@ -1361,15 +1361,48 @@ fn touch_event(finger: u64, phase: TouchPhase, pos: Pos2) -> Input {
     }
 }
 
-pub(crate) const AREA_FONT_SIZE: f32 = 14.0;
-pub(crate) const AREA_PADDING: Sides = Sides::symmetric(12.0, 8.0);
-
-pub(crate) fn area_colors() -> unstyled::TextAreaColors {
-    styled::text_area_colors(&styled::ThemeTokens::literal(&styled::Theme::DARK))
-}
-
-pub(crate) fn area_look() -> unstyled::TextAreaLook {
-    styled::text_area_look()
+/// An unstyled text area in the styled faces, with no menu, find bar or scroll bar around it.
+#[component]
+pub(crate) fn Area(
+    state: TextAreaState,
+    #[prop(default = false)] single_line: bool,
+    #[prop(default = false)] password: Prop<bool>,
+    #[prop(default = true)] line_numbers: bool,
+    #[prop(default = String::new())] placeholder: Prop<String>,
+    #[prop(default = false)] disabled: Prop<bool>,
+    #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
+    block: Option<RenderFn<usize, NodeId>>,
+    selected_widget: Option<RenderFn<usize, NodeId>>,
+    on_submit: Callback<()>,
+) -> NodeId {
+    view! {
+        <unstyled::TextArea
+            state
+            single_line
+            password
+            line_numbers
+            placeholder
+            disabled
+            widgets
+            block
+            selected_widget
+            on_submit
+            geometry={styled::text_area_geometry(
+                styled::TextSize::Base,
+                styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
+            )}
+            document={styled::document_geometry()}
+            text={|row: unstyled::TextRow| view! {
+                <styled::DocumentText row />
+            }}
+            line={|line: unstyled::TextLine| view! {
+                <styled::DocumentLine line />
+            }}
+            gutter={|gutter: unstyled::TextGutter| view! {
+                <styled::DocumentGutter gutter />
+            }}
+        />
+    }
 }
 
 pub(crate) fn prompt_and_late<T>(run: impl Fn() -> T) -> (T, T) {

@@ -188,14 +188,14 @@ pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use stack::Stack;
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
-    BlockGeometry, ChipGeometry, Completer, Completion, CompletionMenu, CompletionRowHandle,
-    Cursors, LeafSpan, Margin, MarkerColumn, MarkerKind, PlainLine, Prose, ProseLine, QuoteBar,
-    RemoteTextCursor, RowTable, ScrollAnchor, SyntaxColors, TableFill, TableLines, TextArea,
-    TextAreaApi, TextAreaColors, TextAreaGeometry, TextAreaLayout, TextAreaLook, TextAreaScroll,
-    TextAreaState, TextLeaf, TextLine, TextMarker, TextWidget, WidgetGeometry, emoji_completer,
-    search_emoji,
+    CaretKind, Completion, CompletionMenu, CompletionRowHandle, Cursors, DocumentGeometry,
+    LeafStyle, Margin, MarkerColumn, MarkerKind, PlainLine, Prose, ProseLine, QuoteBar,
+    RemoteTextCursor, RowCaret, RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry,
+    TextAreaLayout, TextAreaScroll, TextAreaState, TextFold, TextGutter, TextInline, TextInvisible,
+    TextLeaf, TextLine, TextMarker, TextRow, TextRuns, TextSelection, TextTone, TextWidget,
+    WidgetHandle, search_emoji,
 };
-pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle, TextInputStyle};
+pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;
 pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
 pub use time_list::{

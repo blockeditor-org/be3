@@ -15,7 +15,8 @@ use crate::roving::{
     CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions, WithMenu, menu_of,
 };
-use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
+use crate::text_input::{TextInput, TextInputHandle};
+use crate::{TextAreaGeometry, TextRow};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -522,7 +523,8 @@ struct Gesture {
 pub fn TreeRowEditor(
     edit: TreeRowEdit,
     #[prop(default = String::from("Name"))] label: Prop<String>,
-    style: TextInputStyle,
+    geometry: Prop<TextAreaGeometry>,
+    text: RenderFn<TextRow, NodeId>,
     #[prop(children)] content: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
     let TreeRowEdit { item, finish } = edit;
@@ -568,7 +570,8 @@ pub fn TreeRowEditor(
             label
             focused=true
             select_on_focus=true
-            style
+            geometry
+            text
             content
             on_submit={move |text: String| submit(Finish::Commit(text))}
             on_focus_change={move |focused: bool| {

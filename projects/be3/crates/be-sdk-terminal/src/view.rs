@@ -244,7 +244,7 @@ fn TerminalRow(key: ReadSignal<ObjectId>, table: Table) -> NodeId {
         })
     });
     let foreground = create_memo(move || color(colors.get().foreground));
-    let caret_width = text_area_geometry().caret_width;
+    let caret_width = CARET_WIDTH;
     let carets = create_memo(move || {
         let at = shown.with(|shown| shown.as_ref().and_then(Shown::caret));
         at.map(|at| vec![TextCaret::new(at, foreground.get(), caret_width)])

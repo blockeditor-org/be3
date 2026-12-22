@@ -2,11 +2,11 @@ use std::ops::Range;
 
 use beui_text_editor_core::LineLook;
 use beui_view::types::text::BLANK;
-use beui_view::types::{Color, FontId, GapWidth, SpanStyle};
+use beui_view::types::{FontId, GapWidth};
 
 use super::table::unseen_width;
-use super::{Builder, SpanKind, UNSEEN_SIZE};
-use crate::text_area::hooks::{LIST_INDENT_EM, QUOTE_INDENT_EM};
+use super::{Builder, LeafStyle, SpanKind, UNSEEN_SIZE};
+use crate::text_area::geometry::DocumentGeometry;
 
 /// Whether a line's row lays out its quote's gutter itself, every level's column with the `>`
 /// and space it holds, then any list nesting or a code block's padding, rather than its text
@@ -19,9 +19,9 @@ pub fn quote_in_text(look: &LineLook) -> bool {
 /// The ems of list nesting a row whose quote is in its text lays out after the quote's
 /// columns, as its line would otherwise indent it; a code line's, as a list's continuation
 /// lines would be, so its block's background starts where they do (`TextLine::code_start`).
-pub fn quoted_nesting_em(look: &LineLook) -> f32 {
+pub fn quoted_nesting_em(look: &LineLook, geometry: &DocumentGeometry) -> f32 {
     match look.list.is_some() || look.continues || look.code_block {
-        true => (look.depth + usize::from(look.continues)) as f32 * LIST_INDENT_EM,
+        true => (look.depth + usize::from(look.continues)) as f32 * geometry.list_indent_em(),
         false => 0.0,
     }
 }
@@ -40,22 +40,14 @@ impl Builder<'_> {
         &mut self,
         look: &LineLook,
         line: Range<usize>,
-        body: SpanStyle,
+        body: LeafStyle,
     ) -> (usize, f32) {
         let bytes = &self.inputs.snapshot.bytes;
         let options = &self.inputs.options;
-        let column = options.body_size * QUOTE_INDENT_EM;
-        let bar = options.geometry.blocks.quote_mark.min(column);
-        let unseen = SpanStyle {
-            color: Color::TRANSPARENT,
-            underline: false,
-            strikethrough: false,
-            ..body
-        };
-        let mark = SpanStyle {
-            font: FontId::proportional(UNSEEN_SIZE),
-            ..unseen
-        };
+        let column = options.body_size * options.geometry.quote_indent_em;
+        let bar = options.geometry.quote_mark.min(column);
+        let unseen = LeafStyle::unseen(body.font);
+        let mark = LeafStyle::unseen(FontId::proportional(UNSEEN_SIZE));
         let mut at = line.start;
         for level in 0..look.quote {
             let next = at
@@ -86,7 +78,7 @@ impl Builder<'_> {
                 _ => self.gap(GapWidth::px(column - bar), body),
             }
         }
-        let nesting = quoted_nesting_em(look) * options.body_size;
+        let nesting = quoted_nesting_em(look, &options.geometry) * options.body_size;
         let padding = match look.code_block {
             true => options.code_padding,
             false => 0.0,

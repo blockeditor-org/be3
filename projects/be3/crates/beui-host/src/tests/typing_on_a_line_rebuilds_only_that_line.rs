@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::{EditorCommand, TextBuffer};
 use std::sync::Arc;
 
@@ -20,13 +20,7 @@ fn typing_on_a_line_rebuilds_only_that_line() {
         held.update(|held| *held = Some(state));
         view! {
             <Frame width=500.0 height=600.0>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    state={state}
-                />
+                <Area state={state} />
             </Frame>
         }
     });

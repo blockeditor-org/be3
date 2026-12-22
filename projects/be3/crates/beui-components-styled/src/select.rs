@@ -5,12 +5,13 @@ use crate::list::List;
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor};
-use crate::text_input::text_input_style;
+use crate::text_area::FieldText;
+use crate::text_input::{FieldFace, field_geometry};
 use crate::theme::field_border;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ChoiceOption, PopupContent, SelectOptionHandle, SelectTriggerHandle, TextInputHandle,
+    ChoiceOption, PopupContent, SelectOptionHandle, SelectTriggerHandle, TextInputHandle, TextRow,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -65,7 +66,10 @@ where
             search_content={|handle| view! {
                 <SearchField handle />
             }}
-            search_style={text_input_style()}
+            search_geometry={field_geometry()}
+            search_text={|row: TextRow| view! {
+                <FieldText row />
+            }}
             scroll={|rows: NodeId| view! {
                 <Scroll fit=true>{rows}</Scroll>
             }}
@@ -163,9 +167,11 @@ fn SearchField(handle: TextInputHandle) -> NodeId {
         )))
     });
     view! {
-        <Frame height=HEIGHT fill=ColorRole::Surface border={border} radius=Radius::Md>
-            {field}
-        </Frame>
+        <FieldFace handle>
+            <Frame height=HEIGHT fill=ColorRole::Surface border={border} radius=Radius::Md>
+                {field}
+            </Frame>
+        </FieldFace>
     }
 }
 

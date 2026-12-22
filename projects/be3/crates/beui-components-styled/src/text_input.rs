@@ -2,10 +2,12 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::types::icons::Glyph;
 
 use crate::context_menu::TextMenuParts;
-use crate::text_area::text_area_geometry;
+use crate::text_area::{FieldText, text_area_geometry};
 use crate::theme::{field_border, use_theme};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{InputKind, TextInputHandle, TextInputStyle};
+use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRow};
+use beui_view::escape::beui_html::elements as html;
+use beui_view::escape::{Escape, html_escape};
 use beui_view::reactive::NodeId;
 use beui_view::types::icons::{ICON_COPY, ICON_X};
 
@@ -19,8 +21,6 @@ use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
 
 const HEIGHT: Size = Size::Field;
-const MULTILINE_HEIGHT: Size = Size::Custom(104.0);
-const PADDING_VERTICAL: Space = Space::Md;
 const PADDING_HORIZONTAL: Space = Space::Md;
 const CLEAR_PADDING: Space = Space::Sm;
 
@@ -42,16 +42,11 @@ pub fn TextInput(
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] clearable: Prop<bool>,
     #[prop(default = false)] copyable: Prop<bool>,
-    #[prop(default = false)] multiline: bool,
     on_submit: Callback<String>,
     on_focus_change: Callback<bool>,
     /// An image pasted into the field, which it takes only when this is given.
     on_image_paste: Callback<beui_view::types::PickedFile>,
 ) -> NodeId {
-    let mut style = text_input_style();
-    if multiline {
-        style.padding_vertical = Prop::Static(PADDING_VERTICAL.px());
-    }
     let plain = create_memo(move || plain.get());
     let glyph = create_memo(move || glyph.get());
     let clearable = create_memo(move || clearable.get());
@@ -74,21 +69,24 @@ pub fn TextInput(
             autocomplete
             select_on_focus
             label
-            multiline
-            style={style}
+            geometry={field_geometry()}
+            text={|row: TextRow| view! {
+                <FieldText row />
+            }}
             on_submit={on_submit}
             on_focus_change={on_focus_change}
             on_image_paste={on_image_paste}
         >|handle|
-            <TextInputFrame
-                handle
-                plain={plain}
-                glyph={glyph}
-                clearable={clearable}
-                copyable={copyable}
-                copy_label={copy_label}
-                multiline
-            />
+            <FieldFace handle>
+                <TextInputFrame
+                    handle
+                    plain={plain}
+                    glyph={glyph}
+                    clearable={clearable}
+                    copyable={copyable}
+                    copy_label={copy_label}
+                />
+            </FieldFace>
         </unstyled::TextInput>
     }
 }
@@ -101,7 +99,6 @@ fn TextInputFrame(
     clearable: Memo<bool>,
     copyable: Memo<bool>,
     copy_label: Memo<String>,
-    multiline: bool,
 ) -> NodeId {
     let TextInputHandle {
         field,
@@ -111,6 +108,7 @@ fn TextInputFrame(
         empty,
         clear,
         copy,
+        ..
     } = handle;
     let raised = create_memo(move || !plain.get() || focused.get() || hovered.get());
     let border = create_memo(move || {
@@ -128,23 +126,8 @@ fn TextInputFrame(
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
             radius=Radius::Md
         >
-            <Frame
-                height={match multiline {
-                    true => MULTILINE_HEIGHT,
-                    false => HEIGHT,
-                }}
-                fill={fill}
-                border={border}
-                radius=Radius::Md
-            >
-                <List
-                    direction=Direction::Horizontal
-                    align={match multiline {
-                        true => Align::Stretch,
-                        false => Align::Center,
-                    }}
-                    spacing=Space::None
-                >
+            <Frame height=HEIGHT fill={fill} border={border} radius=Radius::Md>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <Show value={move || glyph.with(Option::is_some)}>
                         <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
                             <Text color=TextColor::Muted align=TextAlign::Center>
@@ -185,22 +168,48 @@ fn TextInputFrame(
     }
 }
 
-pub fn text_input_style() -> TextInputStyle {
-    let theme = use_theme();
-    TextInputStyle {
-        font_size: Prop::Static(TextSize::Base.px()),
-        color: theme.text.into_prop(),
-        placeholder_color: theme.text_muted.into_prop(),
-        selection_color: theme.accent_soft.into_prop(),
-        caret_color: theme.accent.into_prop(),
-        padding_horizontal: Prop::Static(PADDING_HORIZONTAL.px()),
-        padding_vertical: Prop::Static(0.0),
-        prose: Prop::Static(None),
-        geometry: Prop::Static(text_area_geometry()),
-        menu: Some(RenderFn::new(|(field, grow): (NodeId, f32)| {
-            view! {
-                <TextMenuParts field grow />
-            }
-        })),
+/// What a field of one line lays its text out in.
+pub(crate) fn field_geometry() -> TextAreaGeometry {
+    text_area_geometry(TextSize::Base, Padding::horizontal(PADDING_HORIZONTAL))
+}
+
+/// The face of a field, with the menu of its text around it, or, where the field is the
+/// browser's own, the colours the browser draws its text in.
+#[component]
+pub(crate) fn FieldFace(handle: TextInputHandle, children: Child) -> NodeId {
+    match handle.browser {
+        true => view! {
+            <BrowserFieldColors>{children}</BrowserFieldColors>
+        },
+        false => view! {
+            <TextMenuParts grow=0.0>{children}</TextMenuParts>
+        },
     }
+}
+
+#[component]
+fn BrowserFieldColors(children: Child) -> NodeId {
+    let theme = use_theme();
+    html_escape(move |escape| {
+        escape.style("display", "grid".to_owned());
+        escape.style(
+            "grid-template",
+            "minmax(0, 1fr) / minmax(0, 1fr)".to_owned(),
+        );
+        for (property, color) in [
+            ("color", theme.text),
+            ("caret-color", theme.accent),
+            ("--beui-placeholder", theme.text_muted),
+            ("--beui-selection", theme.accent_soft),
+        ] {
+            escape.style(
+                property,
+                Prop::dynamic(move || Some(Escape::color(color.get()))),
+            );
+        }
+        let child = escape.embed(children);
+        view! {
+            <html::Div>{child}</html::Div>
+        }
+    })
 }

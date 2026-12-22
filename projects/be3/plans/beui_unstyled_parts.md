@@ -10,9 +10,8 @@ Today unstyled mixes seven patterns:
 
 - handles passed to a face;
 - several named render slots on one component;
-- look bundles: `TextInputStyle`, `TextAreaLook`
-  with `TextAreaGeometry`, `SlideCurves`;
-- colour props: the colours of `TextInputStyle` and of native `Selectable`'s selection and handles;
+- look bundles: `SlideCurves`;
+- colour props: native `Selectable`'s selection and handles;
 - 27 imperative `*Api` refs;
 - `use_*` hooks (`use_drop_site`, `use_frame_anchor`, `use_overlay_presence`, `use_modal`,
   `use_layer`);
@@ -48,20 +47,11 @@ with one collection model built from parts.
 Each step converts the components named, rewrites their styled faces as compositions, and
 accepts the paintings that change.
 
-4. **TextInput and TextArea.**
-   - New parts: `TextCaret`, `TextSelection`, `TextPlaceholder`, and `TextChip` and
-     `TextWidget` for runs and widgets.
-   - The gutter and table rules are parts too.
-   - Font and colour come from the `Text` the caller places for runs.
-   - `TextAreaGeometry` shrinks to what layout needs, and the em ratios become fields.
-   - A single-line field needs no block, chip or widget geometry.
-   `TextInputStyle` and `TextAreaLook` go.
-5. **Select, the search list and Choice**, composed from the parts above; their `scroll` slots go. Depends on:
-   step 4.
+5. **Select, the search list and Choice**, composed from the parts above; their `scroll` slots go.
 6. **The remaining look-taking components** (`SlideCurves`, `Selectable`'s colours and the
    rest), found with
    `grep -rn "Style\|Look\|Curves\|: Prop<Color>" projects/be3/crates/beui-components-unstyled/src`.
 7. **Names, modules, guide and the second brand.** One suffix and one prop name per concept,
    `lib.rs` grouped, `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look
-   demo page. Depends on: steps 4 to 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
+   demo page. Depends on: steps 5 and 6; the demo's `Collection` on projects/be3/plans/beui_collections.md
    step 2.

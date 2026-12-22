@@ -4,7 +4,6 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Dismiss;
 use beui_view::types::Placement;
 use std::ops::Range;
-use std::rc::Rc;
 
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -17,27 +16,6 @@ use super::{Context, TextAreaState};
 pub struct Completion {
     pub label: String,
     pub insert: String,
-}
-
-pub(super) type Search = Rc<dyn Fn(&str) -> Vec<Completion>>;
-
-#[derive(Clone, Default)]
-pub struct Completer {
-    pub(super) trigger: Option<u8>,
-    pub(super) search: Option<Search>,
-}
-
-impl Completer {
-    pub fn new(trigger: char, search: impl Fn(&str) -> Vec<Completion> + 'static) -> Self {
-        Self {
-            trigger: u8::try_from(trigger).ok(),
-            search: Some(Rc::new(search)),
-        }
-    }
-
-    pub fn none() -> Self {
-        Self::default()
-    }
 }
 
 pub struct CompletionRowHandle {
@@ -71,6 +49,7 @@ pub(super) struct Query {
     pub(super) text: String,
 }
 
+const TRIGGER: u8 = b':';
 const QUERY_LIMIT: usize = 32;
 
 #[component]
@@ -135,7 +114,7 @@ fn CompletionRow(
     }
 }
 
-pub(super) fn query(state: TextAreaState, trigger: u8) -> Option<Query> {
+pub(super) fn query(state: TextAreaState) -> Option<Query> {
     let ranges = state.selection_ranges();
     let [range] = ranges.as_slice() else {
         return None;
@@ -154,7 +133,7 @@ pub(super) fn query(state: TextAreaState, trigger: u8) -> Option<Query> {
     {
         start -= 1;
     }
-    if caret - start > QUERY_LIMIT || start == 0 || bytes.get(start - 1) != Some(&trigger) {
+    if caret - start > QUERY_LIMIT || start == 0 || bytes.get(start - 1) != Some(&TRIGGER) {
         return None;
     }
     let at = start - 1;

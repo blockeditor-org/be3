@@ -4,28 +4,27 @@ use beui_view::types::Overflow;
 use std::rc::Rc;
 
 use crate::layer_stack::Overlay;
-use beui_text_editor_core::{ListMarker, SynHlColorScope, SynHlStyle};
+use beui_text_editor_core::{ListMarker, SynHlStyle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;
-use beui_view::types::Color;
 use beui_view::types::Placement;
-use beui_view::types::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
 use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout};
 use beui_view::types::{Rect, Vec2};
-use beui_view::types::{SpanStyle, TextCaret, TextGlyph, TextMark};
 
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 
-use super::colors::TextAreaColors;
-use super::hooks::{MarkerKind, TextLeaf, TextLine, TextMarker};
+use super::hooks::{
+    CaretKind, MarkerKind, RowCaret, TextGutter, TextInline, TextInvisible, TextLeaf, TextLine,
+    TextMarker, TextRow, TextSelection, WidgetHandle,
+};
 use super::rows::{
-    Inline, InlineItem, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns, build_row,
-    line_range, row_key, table_columns,
+    Inline, InlineItem, LeafStyle, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns,
+    TextTone, build_row, line_range, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
-use beui_view::types::{Align2, Extent, Sides};
+use beui_view::types::{Align2, Extent};
 
 #[component]
 pub(super) fn Lines(cx: Context) -> NodeId {
@@ -37,7 +36,7 @@ pub(super) fn Lines(cx: Context) -> NodeId {
     let bottom = create_memo(move || match cx.prose.get() {
         Some(_) => Some(cx.padding.get().bottom),
         None => {
-            let room = (cx.geometry.get().end_room - cx.padding.get().bottom).max(0.0);
+            let room = (cx.document.get().end_room - cx.padding.get().bottom).max(0.0);
             if !cx.scroll_past_end {
                 return Some(room);
             }
@@ -237,7 +236,16 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let block_ref = NodeRef::new();
     let row = NodeRef::new();
     let text = GeometryCell::default();
-    register_row(&cx, move || line.get(), &row, &text, &block_ref, model);
+    let fold = NodeRef::new();
+    register_row(
+        &cx,
+        move || line.get(),
+        &row,
+        &text,
+        &block_ref,
+        &fold,
+        model,
+    );
     let id = cx.held.with(|held| {
         let id = held.registered.get() + 1;
         held.registered.set(id);
@@ -275,6 +283,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         look,
         padding,
         size: cx.font_size,
+        document: cx.document,
         margin: cx.margin,
         outdent: create_memo(move || model.get().outdent),
         space: create_memo(move || model.get().space),
@@ -300,7 +309,10 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
                 <Show value={move || cx.gutter.get() > 0.0}>
                     <Frame width=gutter>
-                        <Gutter cx={cx} model={model} />
+                        {cx
+                        .gutter_face
+                        .expect("a gutter is only as wide as its face makes it")
+                        .call(gutter_handle(cx, model, fold))}
                     </Frame>
                 </Show>
                 <ListItem grow=1.0>
@@ -313,7 +325,7 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     built
 }
 
-fn track_row(cx: &Context, row: NodeId) {
+pub(super) fn track_row(cx: &Context, row: NodeId) {
     let held = cx.held;
     held.with(|held| held.track(row));
     on_cleanup(move || {
@@ -329,7 +341,15 @@ fn AreaText(
     bounds: Signal<Rect>,
 ) -> NodeId {
     let row = NodeRef::new();
-    register_row(&cx, || 0, &row, &geometry, &NodeRef::new(), model);
+    register_row(
+        &cx,
+        || 0,
+        &row,
+        &geometry,
+        &NodeRef::new(),
+        &NodeRef::new(),
+        model,
+    );
     let built = view! {
         <Frame @node_ref=&row>
             <RowText
@@ -351,10 +371,11 @@ fn register_row(
     row: &NodeRef,
     geometry: &GeometryCell,
     block: &NodeRef,
+    fold: &NodeRef,
     model: Memo<Rc<Row>>,
 ) {
     let held = cx.held;
-    let (row, geometry, block) = (*row, geometry.clone(), *block);
+    let (row, geometry, block, fold) = (*row, geometry.clone(), *block, *fold);
     create_binding(move || {
         let line = line();
         let id = held.with(|held| {
@@ -368,6 +389,7 @@ fn register_row(
                     geometry: geometry.clone(),
                     model,
                     block,
+                    fold,
                 },
             );
             id
@@ -436,10 +458,8 @@ fn row_cursors(cx: Context, model: Memo<Rc<Row>>) -> Memo<RowCursors> {
 
 #[derive(Clone, PartialEq)]
 struct RowEnv {
-    colors: TextAreaColors,
     metrics: (f32, u64),
     options: RowOptions,
-    client_colors: Vec<(u64, Color)>,
 }
 
 const ROW_CACHE_LIMIT: usize = 1024;
@@ -518,7 +538,11 @@ fn bytes_hash(bytes: &[u8]) -> u64 {
 
 fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
     let content = cx.state.content();
-    let code_padding = create_memo(move || cx.margin.get().code_padding(cx.font_size.get()));
+    let code_padding = create_memo(move || {
+        cx.margin
+            .get()
+            .code_padding(cx.font_size.get(), &cx.document.get())
+    });
     create_memo(move || {
         content.track();
         let line = line();
@@ -527,17 +551,15 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
         let composition = cx.composition.get();
         let placeholder = cx.placeholder.get();
         let env = RowEnv {
-            colors: cx.colors.get(),
             metrics: cx.metrics.get(),
             options: RowOptions {
                 body_size: cx.font_size.get(),
                 mask: cx.masked.get(),
                 single_line: cx.single_line,
                 prose: cx.prose.get(),
-                geometry: cx.geometry.get(),
+                geometry: cx.document.get(),
                 code_padding: code_padding.get(),
             },
-            client_colors: cx.client_colors.get(),
         };
         cx.state.with_snapshot(|snapshot| {
             let (start, end, newline) =
@@ -555,9 +577,7 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
             let mut inputs = RowInputs {
                 snapshot,
                 widgets: &widgets,
-                client_colors: &env.client_colors,
                 composition: composition.as_ref(),
-                colors: &env.colors,
                 options: env.options,
                 placeholder,
                 columns: None,
@@ -599,132 +619,44 @@ fn RowText(
     wrap: bool,
     on_bounds: Callback<Laid>,
 ) -> NodeId {
-    let node = NodeRef::new();
-    let keys = create_memo(move || piece_keys(&model.get()));
     let cursors = row_cursors(cx, model);
-    let padding = create_memo(move || match (cx.single_line, cx.prose.get()) {
-        (true, _) => (0.0, 0.0),
-        (false, Some(prose)) => prose.line_padding,
-        (false, None) => cx.geometry.get().line_padding,
-    });
-    let wraps = create_memo(
-        move || match wrap && cx.prose.get().is_none_or(|prose| prose.wrap) {
-            true => Overflow::default(),
-            false => Overflow::Visible,
-        },
-    );
-    let align = create_memo(move || cx.prose.get().map(|prose| prose.align));
-    let hang = create_memo(move || model.get().hang);
-    let marks = create_memo(move || {
-        let row = model.get();
-        let colors = cx.colors.get();
-        let mut marks = Vec::new();
-        for range in &cursors.get().selection {
-            marks.push(TextMark::new(row.display_range(range), colors.selection));
-        }
-        for remote in cx.remote_cursors.get() {
-            let range = remote.selection;
-            if range.start < range.end && range.start <= row.end && range.end > row.start {
-                let fill = remote
-                    .color
-                    .scale_alpha(f32::from(colors.remote_selection_alpha) / 255.0);
-                marks.push(TextMark::new(row.display_range(&range), fill));
+    let shown = cx.text.call(TextRow {
+        font: create_memo(move || {
+            FontId::proportional(cx.font_size.get())
+                .bold(cx.prose.get().is_some_and(|prose| prose.bold))
+        }),
+        overflow: create_memo(move || {
+            match wrap && cx.prose.get().is_none_or(|prose| prose.wrap) {
+                true => Overflow::default(),
+                false => Overflow::Visible,
             }
-        }
-        marks
+        }),
+        align: create_memo(move || cx.prose.get().map(|prose| prose.align)),
+        line_padding: create_memo(move || cx.line_padding()),
+        hang: create_memo(move || model.get().hang),
+        selections: create_memo(move || selections(cx, &model.get(), &cursors.get())),
+        invisibles: create_memo(move || {
+            let row = model.get();
+            let cursors = cursors.get();
+            row.invisibles
+                .iter()
+                .filter(|invisible| invisible.always || cursors.selects(invisible.source))
+                .map(|invisible| TextInvisible {
+                    range: invisible.display.clone(),
+                    glyph: invisible.glyph,
+                    font: invisible.font,
+                })
+                .collect::<Vec<_>>()
+        }),
+        carets: create_memo(move || carets(cx, &model.get(), &cursors.get())),
+        cx,
+        model,
+        anchor: create_memo(move || {
+            let row = model.get();
+            cx.focused.track();
+            cursors.get().anchor.map(|byte| row.to_display(byte))
+        }),
     });
-    let glyphs = create_memo(move || {
-        let row = model.get();
-        let cursors = cursors.get();
-        let color = cx.colors.get().syntax.scope(SynHlColorScope::Invisible);
-        row.invisibles
-            .iter()
-            .filter(|invisible| invisible.always || cursors.selects(invisible.source))
-            .map(|invisible| {
-                TextGlyph::new(
-                    invisible.display.clone(),
-                    invisible.glyph,
-                    invisible.font,
-                    color,
-                )
-            })
-            .collect::<Vec<_>>()
-    });
-    let carets = create_memo(move || {
-        let row = model.get();
-        let colors = cx.colors.get();
-        let caret_width = cx.geometry.get().caret_width;
-        let typing = cx.focused.get() && cx.keyboard.get();
-        let contains = |byte: usize| byte >= row.start && byte <= row.end;
-        let mut carets = Vec::new();
-        let cursors = cursors.get();
-        for (handle, byte) in &cursors.handles {
-            carets.push(TextCaret {
-                handle: Some(*handle),
-                ..TextCaret::new(row.to_display(*byte), colors.caret, caret_width)
-            });
-        }
-        for remote in cx.remote_cursors.get() {
-            if contains(remote.caret) {
-                carets.push(TextCaret {
-                    flag: true,
-                    ..TextCaret::new(row.to_display(remote.caret), remote.color, caret_width)
-                });
-            }
-        }
-        if let Some(byte) = cx.drop_caret.get().filter(|byte| contains(*byte)) {
-            carets.push(TextCaret::new(
-                row.to_display(byte),
-                colors.caret,
-                caret_width,
-            ));
-        }
-        if typing {
-            for byte in &cursors.carets {
-                carets.push(TextCaret {
-                    blink: true,
-                    ..TextCaret::new(row.to_display(*byte), colors.caret, caret_width)
-                });
-            }
-        }
-        carets
-    });
-    let anchor_at = create_memo(move || {
-        let row = model.get();
-        cx.focused.track();
-        cursors.get().anchor.map(|byte| row.to_display(byte))
-    });
-    let anchored = create_memo(move || anchor_at.with(Option::is_some));
-    let color = create_memo(move || cx.colors.get().syntax.markdown_plain_text);
-    let font = create_memo(move || {
-        FontId::proportional(cx.font_size.get())
-            .bold(cx.prose.get().is_some_and(|prose| prose.bold))
-    });
-    let anchor = cx.anchor;
-    let shown = view! {
-        <Text
-            @node_ref=&node
-            overflow={wraps}
-            align={align}
-            vertical_align={Some(TextAlign::Start)}
-            line_padding={padding}
-            hang={hang}
-            font={font}
-            color={color}
-            marks={marks}
-            glyphs={glyphs}
-            carets={carets}
-        >
-            <ForEach value={keys}>|key: PieceKey|
-                <RowPiece cx model={model} key />
-            </ForEach>
-            <Show value={anchored}>
-                <TextItem at={anchor_at}>
-                    <Portal node={move || anchored.get().then_some(anchor)} />
-                </TextItem>
-            </Show>
-        </Text>
-    };
     text.set(Some(shown));
     let held = cx.held;
     held.with(|held| held.track_text(shown));
@@ -747,6 +679,57 @@ fn RowText(
         untrack(|| on_bounds.call(laid));
     });
     shown
+}
+
+fn selections(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<TextSelection> {
+    let own = cursors.selection.iter().map(|range| TextSelection {
+        range: row.display_range(range),
+        remote: None,
+    });
+    let remote = cx.remote_cursors.get();
+    let others = remote
+        .iter()
+        .filter(|remote| {
+            let range = &remote.selection;
+            range.start < range.end && range.start <= row.end && range.end > row.start
+        })
+        .map(|remote| TextSelection {
+            range: row.display_range(&remote.selection),
+            remote: Some(remote.color),
+        });
+    own.chain(others).collect()
+}
+
+/// A row's carets, each drawn over the ones before it.
+fn carets(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<RowCaret> {
+    let width = cx.geometry.get().caret_width;
+    let contains = |byte: usize| byte >= row.start && byte <= row.end;
+    let typing = cx.focused.get() && cx.keyboard.get();
+    let handles = cursors
+        .handles
+        .iter()
+        .map(|(handle, byte)| (*byte, CaretKind::Handle(*handle)));
+    let remote = cx.remote_cursors.get();
+    let others = remote
+        .iter()
+        .map(|remote| (remote.caret, CaretKind::Remote(remote.color)));
+    let dropped = cx.drop_caret.get().map(|byte| (byte, CaretKind::Drop));
+    let own = cursors
+        .carets
+        .iter()
+        .filter(|_| typing)
+        .map(|byte| (*byte, CaretKind::Typing));
+    handles
+        .chain(others)
+        .chain(dropped)
+        .chain(own)
+        .filter(|(byte, _)| contains(*byte))
+        .map(|(byte, kind)| RowCaret {
+            at: row.to_display(byte),
+            width,
+            kind,
+        })
+        .collect()
 }
 
 /// What an inline item is, as its piece is keyed: an item that changes this is built anew, so a
@@ -780,7 +763,7 @@ impl InlineKind {
             Inline::Marker(ListMarker::Check(_)) => Self::Marker(MarkerPiece::Check),
             Inline::Quote => Self::Quote,
             Inline::Widget(_) => Self::Widget,
-            Inline::Run => Self::Run,
+            Inline::Run(_) => Self::Run,
             Inline::Void => Self::Void,
         }
     }
@@ -791,7 +774,7 @@ enum PieceKey {
     Text {
         text: String,
         font: (u32, FontFamily, bool, bool),
-        color: Color,
+        tone: TextTone,
         underline: bool,
         strikethrough: bool,
         leaf: Option<SynHlStyle>,
@@ -799,6 +782,8 @@ enum PieceKey {
     Space(u32, u32),
     Blank(u32, (u32, FontFamily, bool, bool)),
     Inline(usize, InlineKind),
+    /// What the input method opens beside.
+    Anchor,
 }
 
 fn piece_keys(row: &Row) -> Vec<PieceKey> {
@@ -819,7 +804,7 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
                         style.font.bold,
                         style.font.italic,
                     ),
-                    color: style.color,
+                    tone: style.tone,
                     underline: style.underline,
                     strikethrough: style.strikethrough,
                     leaf: span.leaf,
@@ -843,41 +828,60 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
         .collect()
 }
 
+/// The text of `row`, for the children of the `Text` its face draws: each run by `run`, and
+/// what stands among them by `item`, or as nothing without one.
 #[component]
-fn RowPiece(cx: Context, model: Memo<Rc<Row>>, key: PieceKey) -> TextChild {
+pub fn TextRuns(
+    row: TextRow,
+    run: RenderFn<TextLeaf, TextChild>,
+    item: Option<RenderFn<TextInline, NodeId>>,
+) -> DynamicSegment<TextChild> {
+    let keys = create_memo(move || {
+        let mut keys = piece_keys(&row.model.get());
+        keys.extend(row.anchor.with(Option::is_some).then_some(PieceKey::Anchor));
+        keys
+    });
+    view! {
+        <ForEach value={keys}>|key: PieceKey|
+            <RowPiece row key run item />
+        </ForEach>
+    }
+}
+
+#[component]
+fn RowPiece(
+    row: TextRow,
+    key: PieceKey,
+    run: RenderFn<TextLeaf, TextChild>,
+    item: Option<RenderFn<TextInline, NodeId>>,
+) -> TextChild {
+    let (cx, model) = (row.cx, row.model);
     let piece: TextChild = match key {
         PieceKey::Text {
             text,
             font: (size, family, bold, italic),
-            color,
+            tone,
             underline,
             strikethrough,
             leaf,
-        } => {
-            let font = FontId::new(f32::from_bits(size), family)
-                .bold(bold)
-                .italic(italic);
-            let style = SpanStyle {
-                font,
-                color,
+        } => run.call(TextLeaf {
+            text,
+            style: LeafStyle {
+                font: FontId::new(f32::from_bits(size), family)
+                    .bold(bold)
+                    .italic(italic),
+                tone,
                 underline,
                 strikethrough,
-            };
-            match leaf {
-                Some(syntax) => cx
-                    .leaf
-                    .call(TextLeaf {
-                        text,
-                        style,
-                        syntax,
-                    })
-                    .into_child(),
-                None => view! {
-                    <Span font color={Some(color)} underline strikethrough>{text}</Span>
-                }
-                .into_child(),
-            }
+            },
+            syntax: leaf,
+        }),
+        PieceKey::Anchor => view! {
+            <TextItem at={row.anchor}>
+                <Portal node={move || row.anchor.with(Option::is_some).then_some(cx.anchor)} />
+            </TextItem>
         }
+        .into_child(),
         PieceKey::Space(width, share) => view! {
             <Gap width={f32::from_bits(width)} share={f32::from_bits(share)} />
         }
@@ -891,11 +895,11 @@ fn RowPiece(cx: Context, model: Memo<Rc<Row>>, key: PieceKey) -> TextChild {
             }
             .into_child()
         }
-        PieceKey::Inline(item, kind) => {
-            let text = inline_text(model, item);
+        PieceKey::Inline(index, kind) => {
+            let text = inline_text(model, index);
             view! {
                 <TextItem text>
-                    <InlineView cx model index=item kind />
+                    <InlineView cx model index kind item />
                 </TextItem>
             }
             .into_child()
@@ -916,20 +920,48 @@ fn inline_text(model: Memo<Rc<Row>>, item: usize) -> Memo<Option<Rc<str>>> {
 }
 
 #[component]
-fn InlineView(cx: Context, model: Memo<Rc<Row>>, index: usize, kind: InlineKind) -> NodeId {
-    let item = create_memo(move || model.get().inline.get(index).cloned());
+fn InlineView(
+    cx: Context,
+    model: Memo<Rc<Row>>,
+    index: usize,
+    kind: InlineKind,
+    item: Option<RenderFn<TextInline, NodeId>>,
+) -> NodeId {
+    let shown = create_memo(move || model.get().inline.get(index).cloned());
+    let Some(face) = item else {
+        return view! {
+            <Frame />
+        };
+    };
     match kind {
-        InlineKind::Marker(_) | InlineKind::Void => cx.marker.call(marker(cx, model, item)),
+        InlineKind::Marker(_) | InlineKind::Void => {
+            face.call(TextInline::Marker(marker(cx, model, shown)))
+        }
         InlineKind::Quote => view! {
             <Frame />
         },
         InlineKind::Widget => view! {
-            <WidgetPill cx={cx} item={item} />
+            <WidgetItem cx item={shown} face />
         },
-        InlineKind::Run => view! {
-            <RunChip cx={cx} item={item} />
-        },
+        InlineKind::Run => face.call(TextInline::Run {
+            label: label_of(shown),
+            author: create_memo(move || match shown.get().map(|item| item.inline) {
+                Some(Inline::Run(author)) => author,
+                _ => 0,
+            }),
+        }),
     }
+}
+
+fn label_of(item: Memo<Option<InlineItem>>) -> Memo<String> {
+    create_memo(move || item.get().map(|item| item.label).unwrap_or_default())
+}
+
+fn style_of(cx: Context, item: Memo<Option<InlineItem>>) -> Memo<LeafStyle> {
+    create_memo(move || match item.get() {
+        Some(item) => item.style,
+        None => LeafStyle::unseen(FontId::proportional(cx.font_size.get())),
+    })
 }
 
 fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> TextMarker {
@@ -941,119 +973,59 @@ fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> 
         Some(item) => MarkerKind::Void(item.props),
         None => MarkerKind::Void(Default::default()),
     });
-    let style = create_memo(move || {
-        item.get().map_or(
-            SpanStyle::new(FontId::proportional(cx.font_size.get()), Color::TRANSPARENT),
-            |item| item.style,
-        )
-    });
+    let style = style_of(cx, item);
     let shown = create_memo(move || kind.get() == MarkerKind::Check(true));
     let checked = Binding::new(shown, move |_: bool| {
         let start = model.get_untracked().start;
         cx.state.set_checked(start, !shown.get_untracked());
     });
-    let label = create_memo(move || item.get().map(|item| item.label).unwrap_or_default());
     TextMarker {
         state: cx.state,
         line: model.get_untracked().line,
         kind,
-        label,
+        label: label_of(item),
         depth: create_memo(move || model.get().look.depth),
-        style,
+        font: create_memo(move || style.get().font),
+        document: cx.document,
         checked,
         disabled: cx.locked,
     }
 }
 
+/// A widget's face, with the area's popup for the selected one hung from it.
 #[component]
-fn RunChip(cx: Context, item: Memo<Option<InlineItem>>) -> NodeId {
-    let fill = create_memo(move || cx.colors.get().widget);
-    let label = create_memo(move || item.get().map(|item| item.label).unwrap_or_default());
-    let color = create_memo(move || {
-        item.get()
-            .map_or(Color::TRANSPARENT, |item| item.style.color)
-    });
-    let chip = create_memo(move || cx.geometry.get().run_chip);
-    let height = create_memo(move || Extent::px(chip.get().height));
-    let radius = create_memo(move || chip.get().radius);
-    let padding = create_memo(move || Sides::horizontal(chip.get().padding));
-    let font = create_memo(move || FontId::monospace(chip.get().font_size));
-    view! {
-        <Frame height fill=fill radius padding>
-            <Text font color={color} align=TextAlign::Center vertical_align=TextAlign::Center>
-                {label}
-            </Text>
-        </Frame>
-    }
-}
-
-#[component]
-fn WidgetPill(cx: Context, item: Memo<Option<InlineItem>>) -> NodeId {
+fn WidgetItem(
+    cx: Context,
+    item: Memo<Option<InlineItem>>,
+    face: RenderFn<TextInline, NodeId>,
+) -> NodeId {
     let index = create_memo(move || match item.get().map(|item| item.inline) {
         Some(Inline::Widget(index)) => Some(index),
         _ => None,
     });
-    let widget = create_memo(move || {
-        let index = index.get()?;
-        cx.widgets.get().get(index).cloned()
-    });
-    let fill = create_memo(move || {
-        let colors = cx.colors.get();
-        match widget.get().is_some_and(|widget| widget.broken) {
-            true => colors.broken_widget,
-            false => colors.widget,
-        }
-    });
-    let icon = create_memo(move || widget.get().and_then(|widget| widget.icon));
-    let label = create_memo(move || item.get().map(|item| item.label).unwrap_or_default());
-    let color = create_memo(move || {
-        item.get()
-            .map_or(Color::TRANSPARENT, |item| item.style.color)
-    });
-    let font = create_memo(move || {
-        item.get()
-            .map_or(FontId::proportional(cx.font_size.get()), |item| {
-                item.style.font
-            })
-    });
-    let shape = create_memo(move || cx.geometry.get().widget);
-    let height = create_memo(move || Extent::px(shape.get().height));
-    let radius = create_memo(move || shape.get().radius);
+    let widget = create_memo(move || cx.widgets.get().get(index.get()?).cloned());
+    let content = face.call(TextInline::Widget(WidgetHandle {
+        label: label_of(item),
+        icon: create_memo(move || widget.get().and_then(|widget| widget.icon)),
+        broken: create_memo(move || widget.get().is_some_and(|widget| widget.broken)),
+        style: style_of(cx, item),
+    }));
+    let Some(render) = cx.selected_widget else {
+        return content;
+    };
     let selected = create_memo(move || {
         cx.state.cursors().track();
-        let index = index.get()?;
-        let widget = cx.widgets.get().get(index).cloned()?;
-        let ranges = cx.state.selection_ranges();
-        (cx.selected_widget.is_some()
-            && ranges.len() == 1
-            && ranges[0] == widget.range
-            && !widget.block())
-        .then_some(index)
+        let widget = widget.get().filter(|widget| !widget.block())?;
+        (cx.state.selection_ranges() == [widget.range]).then_some(index.get()?)
     });
     let pill = NodeRef::new();
     view! {
-        <Frame @node_ref=&pill height fill=fill radius>
+        <Frame @node_ref=&pill>
             <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
-                <Show value={move || icon.with(Option::is_some)}>||
-                    <Frame width={move || Extent::px(shape.get().icon_width)}>
-                        <Text
-                            font={move || FontId::proportional(shape.get().icon_size)}
-                            color={color}
-                            align=TextAlign::Center
-                        >
-                            <Icon glyph={icon} />
-                        </Text>
-                    </Frame>
+                {content}
+                <Show value={selected}>|index: ReadSignal<usize>|
+                    <WidgetPopup anchor={pill} render index={index.get_untracked()} />
                 </Show>
-                <Text font={font} color={color} vertical_align=TextAlign::Center>{label}</Text>
-                <Show value={selected}>|index: ReadSignal<usize>| {
-                    let render = cx
-                        .selected_widget
-                        .expect("a widget only offers a popup when the area was given one");
-                    view! {
-                        <WidgetPopup anchor={pill} render index={index.get_untracked()} />
-                    }
-                }</Show>
             </List>
         </Frame>
     }
@@ -1083,53 +1055,23 @@ fn BlockSlot(render: RenderFn<usize, NodeId>, index: usize, size: Vec2) -> NodeI
     }
 }
 
-#[component]
-fn Gutter(cx: Context, model: Memo<Rc<Row>>) -> NodeId {
-    let number = create_memo(move || gutter_number(model.get().line + 1));
-    let height = create_memo(move || Some(model.get().line_height));
-    let geometry = cx.geometry;
-    let above = create_memo(move || {
-        let (left, right) = geometry.get().gutter_padding;
-        Sides::new(left, model.get().space.0, right, 0.0)
-    });
-    let arrow_size = create_memo(move || geometry.get().gutter_arrow);
-    let arrow = create_memo(move || {
-        cx.state.content().track();
-        let start = model.get().start;
-        cx.state
-            .sections()
-            .iter()
-            .find(|section| section.line_start == start)
-            .map(|section| match section.collapsed || section.revealed {
-                true => ICON_CHEVRON_RIGHT,
-                false => ICON_CHEVRON_DOWN,
-            })
-    });
-    view! {
-        <Frame padding=above>
-            <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
-                <Frame width={move || Extent::px(arrow_size.get())} height=height>
-                    <Text
-                        font={move || FontId::proportional(arrow_size.get())}
-                        color={move || cx.colors.get().gutter_arrow}
-                        align=TextAlign::Center
-                    >
-                        <Icon glyph={arrow} />
-                    </Text>
-                </Frame>
-                <ListItem grow=1.0>
-                    <Frame height=height>
-                        <Text
-                            font={move || FontId::monospace(cx.font_size.get())}
-                            color={move || cx.colors.get().gutter_text}
-                            align=TextAlign::End
-                        >
-                            {number}
-                        </Text>
-                    </Frame>
-                </ListItem>
-            </List>
-        </Frame>
+fn gutter_handle(cx: Context, model: Memo<Rc<Row>>, fold: NodeRef) -> TextGutter {
+    TextGutter {
+        number: create_memo(move || gutter_number(model.get().line + 1)),
+        font: create_memo(move || FontId::monospace(cx.font_size.get())),
+        above: create_memo(move || model.get().space.0),
+        height: create_memo(move || model.get().line_height),
+        folded: create_memo(move || {
+            cx.state.content().track();
+            let start = model.get().start;
+            cx.state
+                .sections()
+                .iter()
+                .find(|section| section.line_start == start)
+                .map(|section| section.collapsed || section.revealed)
+        }),
+        cx,
+        fold,
     }
 }
 

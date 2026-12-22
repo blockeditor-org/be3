@@ -13,7 +13,8 @@ use crate::roving::{
     CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
     RovingOptions,
 };
-use crate::text_input::{TextInput, TextInputHandle, TextInputStyle};
+use crate::text_input::{TextInput, TextInputHandle};
+use crate::{TextAreaGeometry, TextRow};
 use beui_view::types::Track;
 
 pub struct SearchRowHandle<K> {
@@ -133,7 +134,8 @@ pub fn SearchList<K>(
     #[prop(default = true)] keyboard_on_focus: bool,
     on_focus_change: Callback<bool>,
     placeholder: Prop<String>,
-    style: TextInputStyle,
+    geometry: Prop<TextAreaGeometry>,
+    text: RenderFn<TextRow, NodeId>,
     search_accessibility: Option<Prop<Node>>,
     field: RenderFn<TextInputHandle, NodeId>,
     list_height: Prop<f32>,
@@ -265,7 +267,8 @@ where
                 focused
                 keyboard_on_focus
                 placeholder
-                style
+                geometry
+                text
                 accessibility={search_accessibility}
                 content={Render::new(move |handle: TextInputHandle| field.call(handle))}
                 on_focus_change={move |has_focus: bool| on_focus_change.call(has_focus)}

@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -17,15 +17,7 @@ fn a_text_areas_focus_request_is_taken_once_and_not_again_on_a_remount() {
             <Frame width=300.0 height=200.0>
                 <List spacing=0.0>
                     <Show value={shown}>
-                        <TextArea
-                            colors={area_colors()}
-                            look={area_look()}
-                            font_size=AREA_FONT_SIZE
-                            padding=AREA_PADDING
-                            @node_ref=&area
-                            state={state}
-                            line_numbers=false
-                        />
+                        <Area @node_ref=&area state={state} line_numbers=false />
                     </Show>
                 </List>
             </Frame>
