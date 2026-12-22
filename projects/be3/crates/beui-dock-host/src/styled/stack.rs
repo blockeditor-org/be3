@@ -122,7 +122,7 @@ fn DockTitleButton(
         false => action.with(|action| {
             action
                 .as_ref()
-                .map(|action| action.glyph().unwrap_or(ICON_CHEVRON_DOWN))
+                .map(|action| action.glyph().get().unwrap_or(ICON_CHEVRON_DOWN))
         }),
     });
     view! {

@@ -227,6 +227,7 @@ pub(crate) fn menu_entries(nodes: &[MenuNode]) -> Vec<MenuEntry> {
                 label: label.clone().unwrap_or_else(|| action.label().get()),
                 glyph: action
                     .glyph()
+                    .get()
                     .and_then(|glyph| glyph.name())
                     .unwrap_or_default()
                     .to_owned(),

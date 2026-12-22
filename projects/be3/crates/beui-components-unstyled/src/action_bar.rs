@@ -18,7 +18,7 @@ impl ActionLabels {
     fn shows(self, action: &Action) -> bool {
         match self {
             ActionLabels::Shown => true,
-            ActionLabels::Icons => action.glyph().is_some(),
+            ActionLabels::Icons => action.glyph().with(Option::is_some),
             ActionLabels::Overflow => false,
         }
     }

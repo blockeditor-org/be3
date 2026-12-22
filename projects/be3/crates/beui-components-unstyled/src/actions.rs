@@ -136,7 +136,7 @@ struct ActionData {
     key: Cell<u64>,
     id: String,
     label: Prop<String>,
-    glyph: Option<Glyph>,
+    glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
@@ -167,7 +167,7 @@ impl Action {
         ActionBuilder {
             id: id.into(),
             label: label.into_prop_value(),
-            glyph: None,
+            glyph: Prop::Static(None),
             shortcuts: Vec::new(),
             enabled: Prop::Static(true),
             checked: None,
@@ -191,8 +191,8 @@ impl Action {
         self.0.label.clone()
     }
 
-    pub fn glyph(&self) -> Option<Glyph> {
-        self.0.glyph
+    pub fn glyph(&self) -> Prop<Option<Glyph>> {
+        self.0.glyph.clone()
     }
 
     pub fn shortcuts(&self) -> &[Chord] {
@@ -221,6 +221,7 @@ impl Action {
 
     pub fn is_alive(&self) -> bool {
         self.0.label.is_alive()
+            && self.0.glyph.is_alive()
             && self.0.enabled.is_alive()
             && self.0.checked.is_none_or(|checked| checked.is_alive())
     }
@@ -282,7 +283,7 @@ impl Action {
 pub struct ActionBuilder {
     id: String,
     label: Prop<String>,
-    glyph: Option<Glyph>,
+    glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
     checked: Option<Prop<bool>>,
@@ -294,8 +295,8 @@ pub struct ActionBuilder {
 }
 
 impl ActionBuilder {
-    pub fn glyph(mut self, glyph: impl Into<Option<Glyph>>) -> Self {
-        self.glyph = glyph.into();
+    pub fn glyph<M>(mut self, glyph: impl IntoPropValue<Prop<Option<Glyph>>, M>) -> Self {
+        self.glyph = glyph.into_prop_value();
         self
     }
 
@@ -619,7 +620,7 @@ impl Registry {
 
     /// What the document describes outside itself: the actions live where the focus is,
     /// innermost first, then every other one marked not live; and the actions of each window
-    /// they were registered in. Reads each action's label, enabled and checked state tracked, so
+    /// they were registered in. Reads each action's label, glyph, enabled and checked state tracked, so
     /// an effect around it follows them.
     fn groups(&self, focus_path: &[NodeId], hosts: &[(WindowId, WindowId)]) -> Vec<ActionGroup> {
         let live = self.actions(focus_path);
@@ -632,6 +633,7 @@ impl Registry {
             label: action.label().get(),
             glyph: action
                 .glyph()
+                .get()
                 .and_then(|glyph| glyph.name())
                 .map(str::to_owned),
             shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
@@ -961,7 +963,7 @@ pub fn action_label(action: Option<&Action>, label: Prop<String>) -> Prop<String
 
 pub fn action_glyph(action: Option<&Action>, glyph: Prop<Option<Glyph>>) -> Prop<Option<Glyph>> {
     match action {
-        Some(action) if matches!(glyph, Prop::Static(None)) => Prop::Static(action.glyph()),
+        Some(action) if matches!(glyph, Prop::Static(None)) => action.glyph(),
         _ => glyph,
     }
 }
