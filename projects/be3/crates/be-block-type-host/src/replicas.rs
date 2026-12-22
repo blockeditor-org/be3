@@ -4511,10 +4511,12 @@ impl<H: Host> Replicas<H> {
     pub fn ordering(&self) -> bool {
         self.open.values().any(|open| {
             let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
+            // One yet to load submitted none.
+            let held = open.status.unjournaled.as_ref();
             edits_to_give
                 || (!open.made_up
                     && !open.joining
-                    && !open.status.journaled
+                    && held.is_some_and(|held| held.loaded)
                     && !open.status.incompatible
                     && !open.status.diverged)
         })

@@ -71,7 +71,7 @@ pub const RESTART_CEILING: usize = 4;
 
 /// How long a replica asked to close waits for the order to bring back what it submitted before
 /// it seals and goes.
-const CLOSING_PATIENCE: u64 = 5_000;
+pub(crate) const CLOSING_PATIENCE: u64 = 5_000;
 
 /// How long a submission waits for its number before the replica's status says what it heard
 /// meanwhile (`Unjournaled::recent`): far past a server's answer, short of drive's `synced`.
@@ -5711,8 +5711,12 @@ where
 
     fn report(&mut self) {
         let clean = self.loaded && self.is_clean();
-        let unconfirmed =
-            !self.pending.is_empty() || !self.unsent.is_empty() || !self.doubtful.is_empty();
+        // Before it loaded it submits nothing: what it took waits to be applied, and goes with
+        // it if it is released.
+        let unconfirmed = !self.pending.is_empty()
+            || !self.unsent.is_empty()
+            || !self.doubtful.is_empty()
+            || (!self.loaded && self.taken > 0);
         // Nothing from the first doubtful edit on is held anywhere but by the host.
         let doubtful_cap = self
             .first_doubtful
@@ -5748,7 +5752,7 @@ where
             head: self.base,
             holder: self.is_holder(),
             restarts: self.restarts,
-            clean: self.is_clean(),
+            clean: self.is_clean() && !unconfirmed,
             journaled: !unconfirmed,
             unjournaled: unconfirmed.then(|| self.unjournaled()),
             owes_seal: self.loaded && self.seal_would_settle(),
