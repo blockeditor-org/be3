@@ -22,7 +22,7 @@ use be_wasm_guest_host::{
     web::{Pictures, WebGuest},
 };
 use js_sys::{Reflect, Uint8Array, WebAssembly};
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use wasm_bindgen_futures::JsFuture;
 
 /// A module, by the SHA-256 of the bytes it was compiled from.
@@ -163,7 +163,7 @@ fn pure(module: &WebAssembly::Module) -> Result<(), String> {
     Ok(())
 }
 
-fn describe(error: &wasm_bindgen::JsValue) -> String {
+fn describe(error: &JsValue) -> String {
     error
         .dyn_ref::<js_sys::Error>()
         .map(|error| String::from(error.message()))
@@ -230,7 +230,7 @@ impl Grants {
 
 /// The sandbox an instance is granted, as its worker is handed it: the staged modules it may spawn
 /// of each kind, each as its name, its URL and its bundle's.
-fn sandbox_value(spawnable: &crate::Spawnable) -> wasm_bindgen::JsValue {
+fn sandbox_value(spawnable: &crate::Spawnable) -> JsValue {
     let kinds = js_sys::Array::new();
     for modules in [&spawnable.type_modules, &spawnable.workers] {
         let listed = js_sys::Array::new();
@@ -249,14 +249,14 @@ fn sandbox_value(spawnable: &crate::Spawnable) -> wasm_bindgen::JsValue {
 /// The sandbox an instance's worker was handed (`sandbox_value`), as the interface its
 /// capabilities serve there (`granted_interface`), as natively they serve it on its thread.
 pub fn granted_sandbox(
-    value: &wasm_bindgen::JsValue,
+    value: &JsValue,
 ) -> Result<be_wasm_capabilities_host::MakeInterface, String> {
-    fn array(value: &wasm_bindgen::JsValue) -> Result<&js_sys::Array, String> {
+    fn array(value: &JsValue) -> Result<&js_sys::Array, String> {
         value
             .dyn_ref()
             .ok_or_else(|| "the sandbox granted is not lists of staged modules".to_owned())
     }
-    fn modules(listed: &wasm_bindgen::JsValue) -> Result<crate::StagedModules, String> {
+    fn modules(listed: &JsValue) -> Result<crate::StagedModules, String> {
         let mut modules = std::collections::BTreeMap::new();
         for module in array(listed)?.iter() {
             let module = array(&module)?;
@@ -379,7 +379,7 @@ impl Presented for SurfaceBitmap {
 
 impl Pictures for SurfaceBitmap {
     /// A worker with no display (be-host's worker.js, a pure guest) reports no pictures.
-    fn read(report: &wasm_bindgen::JsValue) -> Vec<Self> {
+    fn read(report: &JsValue) -> Vec<Self> {
         let Ok(pictures) =
             be_wasm_guest_host::web::get(report, "pictures").dyn_into::<js_sys::Array>()
         else {
@@ -403,6 +403,55 @@ impl Drop for SurfaceBitmap {
     fn drop(&mut self) {
         self.bitmap.close();
     }
+}
+
+/// A picture asked of an instance's worker (`Server::offer_surface`, `read_surface`).
+pub(crate) struct Asked {
+    pub(crate) from: be_wasm_ops::OpId,
+    pub(crate) answer: Answered,
+    pub(crate) asks: Asks,
+}
+
+/// What a picture asked for is for, and the id its asker hears of it by.
+pub(crate) enum Asks {
+    /// To offer the instance `to` as `image`.
+    Offer {
+        id: u64,
+        to: be_wasm_ops::OpId,
+        image: u64,
+    },
+    Read {
+        id: u64,
+    },
+}
+
+/// A worker's answer to one message, on a port of its own, which it needs no step for.
+pub(crate) struct Answered {
+    port: web_sys::MessagePort,
+    answer: Rc<RefCell<Option<JsValue>>>,
+    _heard: Closure<dyn FnMut(web_sys::MessageEvent)>,
+}
+
+impl Answered {
+    /// The answer, once it came.
+    pub(crate) fn take(&self) -> Option<JsValue> {
+        self.answer.borrow_mut().take()
+    }
+}
+
+impl Drop for Answered {
+    fn drop(&mut self) {
+        self.port.set_onmessage(None);
+        self.port.close();
+    }
+}
+
+/// The pixels a worker answered of a picture read back: `[rgba, width, height]`, or null.
+pub(crate) fn pixels(answer: &JsValue) -> Option<crate::Pixels> {
+    let answer = answer.dyn_ref::<js_sys::Array>()?;
+    let rgba = answer.get(0).dyn_into::<Uint8Array>().ok()?.to_vec();
+    let side = |at| Some(answer.get(at).as_f64()? as u32);
+    Some((rgba, side(1)?, side(2)?))
 }
 
 /// An instance in a web worker of its own. Dropping it terminates the worker.
@@ -550,11 +599,92 @@ impl Instance {
         self.failure.is_none() && self.held.borrow().contains(&surface)
     }
 
+    /// Asks its worker for a picture of what its surface `surface` shows now, a bitmap, calling
+    /// `wake` once it answers: null if the surface shows nothing.
+    pub(crate) fn take_picture(&self, surface: u32, wake: Wake) -> Option<Answered> {
+        let message = be_wasm_guest_host::web::message("picture");
+        be_wasm_guest_host::web::set(&message, "surface", &surface.into());
+        self.ask(&message, wake)
+    }
+
+    /// Asks its worker to read the `width` by `height` pixels at the top left of its surface
+    /// `surface` back from its gpu, calling `wake` once it answers them (`pixels`).
+    pub(crate) fn read_picture(
+        &self,
+        surface: u32,
+        width: u32,
+        height: u32,
+        wake: Wake,
+    ) -> Option<Answered> {
+        let message = be_wasm_guest_host::web::message("read");
+        be_wasm_guest_host::web::set(&message, "surface", &surface.into());
+        be_wasm_guest_host::web::set(&message, "width", &width.into());
+        be_wasm_guest_host::web::set(&message, "height", &height.into());
+        self.ask(&message, wake)
+    }
+
+    fn ask(&self, message: &js_sys::Object, wake: Wake) -> Option<Answered> {
+        let channel = web_sys::MessageChannel::new().ok()?;
+        let answer = Rc::new(RefCell::new(None));
+        let held = Rc::clone(&answer);
+        let heard =
+            Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
+                *held.borrow_mut() = Some(event.data());
+                wake();
+            });
+        let port = channel.port1();
+        port.set_onmessage(Some(heard.as_ref().unchecked_ref()));
+        be_wasm_guest_host::web::set(message, "port", &channel.port2());
+        self.worker
+            .channel()
+            .post(message, Some(&channel.port2()))
+            .then_some(Answered {
+                port,
+                answer,
+                _heard: heard,
+            })
+    }
+
+    /// Hands its worker `bitmap`, another worker's picture, as the image `image` for the app to
+    /// import, ahead of any frame that names it. Answers its size, or None if it is no picture.
+    pub(crate) fn offer_bitmap(&self, image: u64, bitmap: &JsValue) -> Option<[u32; 2]> {
+        let size = bitmap
+            .dyn_ref::<web_sys::ImageBitmap>()
+            .map(|bitmap| [bitmap.width(), bitmap.height()])?;
+        let message = be_wasm_guest_host::web::message("import");
+        be_wasm_guest_host::web::set(&message, "image", &image.into());
+        be_wasm_guest_host::web::set(&message, "bitmap", bitmap);
+        self.worker
+            .channel()
+            .post(&message, Some(bitmap))
+            .then_some(size)
+    }
+
+    /// Hands its worker `rgba`, a picture kept, `width` by `height` pixels in rows of RGBA, as the
+    /// image `image`, as `offer_bitmap` does. Whether it was handed over.
+    pub(crate) fn offer_pixels(&self, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
+        let rgba = Uint8Array::from(rgba);
+        let buffer = rgba.buffer();
+        let message = be_wasm_guest_host::web::message("import-pixels");
+        be_wasm_guest_host::web::set(&message, "image", &image.into());
+        be_wasm_guest_host::web::set(&message, "rgba", &rgba);
+        be_wasm_guest_host::web::set(&message, "width", &width.into());
+        be_wasm_guest_host::web::set(&message, "height", &height.into());
+        self.worker.channel().post(&message, Some(&buffer))
+    }
+
+    /// Takes back the image `image` (`offer_bitmap`, `offer_pixels`).
+    pub(crate) fn withdraw(&self, image: u64) {
+        let message = be_wasm_guest_host::web::message("unimport");
+        be_wasm_guest_host::web::set(&message, "image", &image.into());
+        self.worker.channel().post(&message, None);
+    }
+
     /// Tells its worker where the page holds the clock it sleeps on now (`Clock`), which only a
     /// worker granted timers follows.
     pub fn hold_clock(&self, clock: &Clock) {
         let message = be_wasm_guest_host::web::message("clock");
-        let held = clock.held.map_or(wasm_bindgen::JsValue::NULL, Into::into);
+        let held = clock.held.map_or(JsValue::NULL, Into::into);
         be_wasm_guest_host::web::set(&message, "held", &held);
         self.worker.channel().post(&message, None);
     }
@@ -584,7 +714,7 @@ impl Instance {
                     }
                     self.audio = given;
                     match self.worker.channel.regrant_audio(given) {
-                        Ok(port) => transfer = port.map(wasm_bindgen::JsValue::from),
+                        Ok(port) => transfer = port.map(JsValue::from),
                         Err(why) => {
                             self.failure.get_or_insert(why);
                             continue;

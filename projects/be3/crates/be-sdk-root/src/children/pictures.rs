@@ -12,12 +12,10 @@
 //! answered, or the child falls back to waiting if it could not be offered.
 //!
 //! The pictures of every tree the root shows settle once per root frame (`settle_pictures`), so
-//! one named by no child any more, as those of a session that ended, is withdrawn then. A host
-//! that passes no pictures between instances (`host.passes-pictures`: the web's) is asked to
-//! offer none.
+//! one named by no child any more, as those of a session that ended, is withdrawn then.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     rc::Rc,
 };
 
@@ -59,21 +57,6 @@ struct Pictures {
 
 thread_local! {
     static PICTURES: RefCell<Pictures> = RefCell::new(Pictures::default());
-    /// Whether the root's host passes pictures between instances (`set_passes_pictures`):
-    /// until it says, taken to.
-    static PASSES: Cell<bool> = const { Cell::new(true) };
-}
-
-/// Tells the root whether its host passes pictures between instances (`host.passes-pictures`):
-/// where it does not, a live preview's picture is never offered, and the preview waits on its
-/// thumbnail or label.
-pub fn set_passes_pictures(passes: bool) {
-    PASSES.set(passes);
-}
-
-/// Whether the root's host passes pictures between instances (`set_passes_pictures`).
-pub(crate) fn passes_pictures() -> bool {
-    PASSES.get()
 }
 
 /// The picture `picture` that the child `child` of `placer`'s app shows, presented in `instance`
@@ -109,9 +92,7 @@ pub(super) fn named(
             }
             Some(Offer::Asking(_)) => {}
             None => {
-                if let (Some(instance), Some(surface), true) =
-                    (instance, picture.surface, PASSES.get())
-                {
+                if let (Some(instance), Some(surface)) = (instance, picture.surface) {
                     pictures
                         .wanted
                         .push((instance, surface, placer, picture.image));

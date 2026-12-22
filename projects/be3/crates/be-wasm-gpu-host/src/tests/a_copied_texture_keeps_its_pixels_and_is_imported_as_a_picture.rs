@@ -22,38 +22,17 @@ fn filled(gpu: &Gpu, texture: &wgpu::Texture, pixel: [u8; 4]) {
     );
 }
 
+/// The texture's pixels as they are read back, in rows of RGBA whatever its format.
 fn read(gpu: &Gpu, texture: &wgpu::Texture) -> Vec<u8> {
-    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 256 * 4,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
+    let (sender, receiver) = std::sync::mpsc::channel();
+    read_picture(&gpu.device, &gpu.queue, texture, (4, 4), move |read| {
+        sender.send(read).expect("the test waits for it");
     });
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    encoder.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(256),
-                rows_per_image: Some(4),
-            },
-        },
-        SIZE,
-    );
-    gpu.queue.submit([encoder.finish()]);
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     gpu.device
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copy finishes");
-    let mapped = buffer.slice(..).get_mapped_range().expect("it maps");
-    mapped
-        .chunks(256)
-        .flat_map(|row| row[..16].to_vec())
-        .collect()
+    let (rgba, ..) = receiver.recv().expect("it is read").expect("it is a picture");
+    rgba
 }
 
 /// A picture of a surface handed to another instance (`copy_texture`, a preview's) keeps what
@@ -86,11 +65,15 @@ fn a_copied_texture_keeps_its_pixels_and_is_imported_as_a_picture() {
     assert_eq!(picture.size(), SIZE);
     assert_eq!(
         read(&gpu, &picture),
-        std::iter::repeat_n([10, 20, 30, 255], 16)
+        std::iter::repeat_n([30, 20, 10, 255], 16)
             .flatten()
             .collect::<Vec<u8>>(),
-        "the picture keeps what the surface showed when copied"
+        "the picture keeps what the surface showed when copied, read as RGBA"
     );
+
+    let kept: Vec<u8> = (0..64).collect();
+    let made = picture_of(&gpu.device, &gpu.queue, &kept, (4, 4));
+    assert_eq!(read(&gpu, &made), kept, "a picture kept comes back as it was");
 
     gpu.imports().lock().unwrap().insert(7, picture);
     let imported = crate::canonical::host::Host::import_texture(&mut gpu, 7)
