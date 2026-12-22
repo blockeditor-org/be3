@@ -447,7 +447,7 @@ pub mod types {
         pub every_sample: bool,
         /// The end of the document Tab went past this frame, in a document that
         /// hands Tab on at its ends rather than wrapping (beui's
-        /// `Document::set_tab_hands_on`): its host moves the keyboard on.
+        /// `DocumentInput::set_tab_hands_on`): its host moves the keyboard on.
         pub tabbed_past: Option<TabEnd>,
     }
 

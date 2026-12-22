@@ -24,7 +24,7 @@ fn a_focused_text_input_panned_out_of_a_canvas_keeps_the_keyboard() {
     harness.click(harness.center(input.get()));
     let asked = harness.frame(Vec::new()).main().window.clone().requests.ime;
     assert!(asked.is_some(), "the focused field asks for the keyboard");
-    let focused = harness.document().focused_node();
+    let focused = harness.document().input().focused();
 
     view.set(Some(CanvasView::new(pos2(0.0, -5000.0), 1.0)));
     for frame in 0..30 {
@@ -34,7 +34,7 @@ fn a_focused_text_input_panned_out_of_a_canvas_keeps_the_keyboard() {
             asked.as_ref().map(|area| area.keyboard),
             "frame {frame}: the keyboard stays asked for while the field is out of view"
         );
-        assert_eq!(harness.document().focused_node(), focused);
+        assert_eq!(harness.document().input().focused(), focused);
     }
 
     view.set(Some(CanvasView::new(Pos2::ZERO, 1.0)));

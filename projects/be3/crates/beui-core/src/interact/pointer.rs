@@ -431,7 +431,7 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
     if let Some(fingers) = doc.pointers.finger_tap
         && doc.layers().blocking() == 0
     {
-        doc.finger_tap(fingers);
+        doc.input.finger_tap(fingers);
     }
     cursor(doc, frame);
     track(doc, frame);
@@ -770,7 +770,7 @@ fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) ->
         .iter()
         .any(|id| interactive(doc, *id).is_some_and(|node| !node.press_focus))
     {
-        return doc.focused_node();
+        return doc.input().focused();
     }
     let target = reached.iter().copied().find(|id| {
         interactive(doc, *id).is_some_and(|node| node.focus.is_some()) && over(rects, *id, pos)
@@ -780,7 +780,7 @@ fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) ->
         .and_then(|node| node.focus.as_ref())
         .is_some_and(|focus| focus.yields_tab_stop && !focus.tab_stop);
     match yields {
-        true => doc.focused_node(),
+        true => doc.input().focused(),
         false => target,
     }
 }
@@ -798,10 +798,10 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
         .collect();
     let target = focus_target(doc, frame.rects, &reached, pos);
     session.focus = match captured {
-        true => target.or_else(|| doc.focused_node()),
+        true => target.or_else(|| doc.input().focused()),
         false => target,
     };
-    let focused = doc.focused_node();
+    let focused = doc.input().focused();
     doc.set_focus_visible(false);
     for owner in session.owners.clone().into_iter().rev() {
         own(doc, frame.rects, session, owner, PointerStage::Down, pos);
@@ -810,7 +810,7 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
     if session.kind.settles {
         session.long_press = Some(frame.now + LONG_PRESS_DELAY);
         frame.ctx.request_repaint_after(LONG_PRESS_DELAY);
-    } else if doc.focused_node() == focused {
+    } else if doc.input().focused() == focused {
         doc.press_focus(session.focus);
     }
 }
@@ -1106,7 +1106,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
     let cancelled = lost || session.cancelled;
     match session.role {
         Role::Press => {
-            let focused = doc.focused_node();
+            let focused = doc.input().focused();
             let owners = std::mem::take(&mut session.owners);
             if !cancelled
                 && doc.dragging()
@@ -1134,7 +1134,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             if session.kind.settles
                 && !session.dragged
                 && !cancelled
-                && doc.focused_node() == focused
+                && doc.input().focused() == focused
                 && focused == session.pressed_focus
             {
                 doc.press_focus(session.focus);

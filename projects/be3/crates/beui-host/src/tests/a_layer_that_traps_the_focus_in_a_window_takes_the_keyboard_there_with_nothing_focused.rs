@@ -43,7 +43,7 @@ fn a_layer_that_traps_the_focus_in_a_window_takes_the_keyboard_there_with_nothin
         .requests
         .wants_keyboard;
     assert!(wants, "a layer that traps the focus wants the keyboard");
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
     assert_eq!(
         harness.context().windows().keyboard_window(),
         window,

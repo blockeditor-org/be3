@@ -31,7 +31,7 @@ fn escape_then_tab_moves_the_focus_out_of_a_text_area_that_takes_tab() {
         .api::<TextAreaSurfaceApi>(area.get())
         .surface();
     harness.click(pos2(300.0, 16.0));
-    let editing = harness.document().focused_node();
+    let editing = harness.document().input().focused();
     assert!(editing.is_some());
 
     harness.key(Key::Tab, Modifiers::NONE);
@@ -39,7 +39,7 @@ fn escape_then_tab_moves_the_focus_out_of_a_text_area_that_takes_tab() {
         harness.document().api::<TextAreaApi>(surface).shown(),
         "line"
     );
-    assert_eq!(harness.document().focused_node(), editing);
+    assert_eq!(harness.document().input().focused(), editing);
     let indented = harness.document().api::<TextAreaApi>(surface).shown();
 
     harness.key(Key::Escape, Modifiers::NONE);
@@ -49,16 +49,16 @@ fn escape_then_tab_moves_the_focus_out_of_a_text_area_that_takes_tab() {
         indented
     );
     assert_ne!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         editing,
         "Tab after Escape moves the focus on"
     );
 
     harness.key(Key::Tab, Modifiers::SHIFT);
-    assert_eq!(harness.document().focused_node(), editing);
+    assert_eq!(harness.document().input().focused(), editing);
     harness.key(Key::Tab, Modifiers::NONE);
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         editing,
         "Tab indents again once the focus is back"
     );

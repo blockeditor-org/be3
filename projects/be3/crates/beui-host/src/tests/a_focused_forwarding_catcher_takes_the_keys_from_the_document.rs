@@ -33,7 +33,7 @@ fn a_focused_forwarding_catcher_takes_the_keys_from_the_document() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     harness.click(pos2(50.0, 50.0));
-    let focused = harness.document().focused_node();
+    let focused = harness.document().input().focused();
     assert!(focused.is_some());
     keys.update(|keys| keys.clear());
 
@@ -47,7 +47,7 @@ fn a_focused_forwarding_catcher_takes_the_keys_from_the_document() {
 
     assert_eq!(keys.get_untracked(), [tab, Event::Text("a".to_owned())]);
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         focused,
         "the document does not also move the focus on the Tab it forwarded"
     );

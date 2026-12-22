@@ -35,7 +35,7 @@ fn touch_dragging_a_scroll_moves_it_without_activating_a_row() {
 
     harness.touch(TouchPhase::Start, start);
     harness.touch(TouchPhase::Move, end);
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
     harness.touch(TouchPhase::End, end);
     let released_offset = harness.document().scroll_offset(scroll);
     assert!((released_offset - (100.0 - TOUCH_DRAG_THRESHOLD)).abs() < 0.01);
@@ -49,6 +49,6 @@ fn touch_dragging_a_scroll_moves_it_without_activating_a_row() {
             .api::<unstyled::ScrollApi>(scroll)
             .animating()
     );
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
     assert_eq!(clicks.get_untracked(), 0);
 }

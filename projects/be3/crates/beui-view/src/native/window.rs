@@ -9,11 +9,11 @@ pub(crate) fn request_window(request: WindowRequest) -> bool {
 }
 
 pub(crate) fn opens_windows() -> ReadSignal<bool> {
-    with_document(|document| document.watch_opens_windows())
+    with_document(|document| document.windows().watch_opens())
 }
 
 pub(crate) fn placed_windows() -> ReadSignal<bool> {
-    with_document(|document| document.watch_placed_windows())
+    with_document(|document| document.windows().watch_placed())
 }
 
 pub(crate) fn window_origin(window: WindowId) -> Option<Pos2> {
@@ -26,7 +26,9 @@ pub(crate) fn forget_window(window: WindowId) {
 }
 
 pub(crate) fn set_work_area(window: WindowId, area: Option<Rect>) {
-    beui_core::current::try_with_document(|document| document.set_work_area(window, area));
+    beui_core::current::try_with_document(|document| {
+        document.windows().set_work_area(window, area)
+    });
 }
 
 /// Clears `window` to `color` from now on, as a `Root` in it would.

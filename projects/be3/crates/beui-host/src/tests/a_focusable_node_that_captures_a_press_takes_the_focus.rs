@@ -40,12 +40,12 @@ fn a_focusable_node_that_captures_a_press_takes_the_focus() {
 
     harness.click(harness.center(plain));
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused_node(), Some(plain));
+    assert_eq!(harness.document().input().focused(), Some(plain));
 
     harness.click(harness.center(capturing));
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(capturing),
         "a focusable button takes the focus whether or not it captures the press"
     );
@@ -53,7 +53,7 @@ fn a_focusable_node_that_captures_a_press_takes_the_focus() {
     harness.click(harness.center(surface));
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(capturing),
         "a press captured by a node that takes no focus leaves the focus where it was"
     );

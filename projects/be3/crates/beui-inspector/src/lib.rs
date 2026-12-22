@@ -573,7 +573,7 @@ impl Inspector {
         self.forget_removed(target);
         self.sync(target, ctx);
         let document = &mut self.document;
-        let keys = keyboard_interactive && document.focused_node().is_some();
+        let keys = keyboard_interactive && document.input().focused().is_some();
         ctx.scaled(scale, || {
             ctx.with_input(
                 |input| keyed(input, keys),
@@ -655,7 +655,8 @@ impl Inspector {
     }
 
     pub fn has_focus(&self) -> bool {
-        self.document.focused_node().is_some() || self.toolbar.document.focused_node().is_some()
+        self.document.input().focused().is_some()
+            || self.toolbar.document.input().focused().is_some()
     }
 
     pub fn intercepts(&self) -> bool {
@@ -856,7 +857,7 @@ impl Inspector {
             return;
         }
         let scale = scale(ctx);
-        let focused = self.toolbar.document.focused_node().is_some();
+        let focused = self.toolbar.document.input().focused().is_some();
         let responsive::Toolbar {
             document, screen, ..
         } = &mut self.toolbar;
@@ -879,7 +880,7 @@ impl Inspector {
             .show(target, ctx, content, commands, !panel_has_focus);
         if self.state().screen_reader.get()
             && !self.parked
-            && self.document.focused_node().is_some()
+            && self.document.input().focused().is_some()
         {
             self.blur();
         }
@@ -1030,7 +1031,7 @@ impl Inspector {
     }
 
     pub fn toggle_focus(&mut self) {
-        if self.document.focused_node().is_some() {
+        if self.document.input().focused().is_some() {
             self.blur();
             return;
         }
@@ -1074,7 +1075,7 @@ impl Inspector {
     }
 
     fn release_focus(&mut self, ctx: &Context) {
-        if self.state().picking.get() || self.document.focused_node().is_none() {
+        if self.state().picking.get() || self.document.input().focused().is_none() {
             return;
         }
         if ctx.input(|input| input.events.iter().any(cancelled)) {

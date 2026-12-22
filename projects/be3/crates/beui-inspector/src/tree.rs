@@ -310,7 +310,7 @@ pub fn properties(target: &Document, id: NodeId) -> Vec<(String, String)> {
         "descendants".to_owned(),
         (count(target, id) - 1).to_string(),
     ));
-    if target.focused_node() == Some(id) {
+    if target.input().focused() == Some(id) {
         rows.push(("focused".to_owned(), "true".to_owned()));
     }
     rows.extend(

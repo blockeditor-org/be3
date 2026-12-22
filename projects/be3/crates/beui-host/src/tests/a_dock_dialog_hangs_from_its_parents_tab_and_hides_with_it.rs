@@ -28,7 +28,7 @@ fn a_dock_dialog_hangs_from_its_parents_tab_and_hides_with_it() {
         "the dialog sits over its parent: {dialog:?} in {parent:?}"
     );
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(harness.find("dialog.10.field")),
         "the dialog takes the focus when it opens"
     );

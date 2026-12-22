@@ -138,7 +138,8 @@ pub(crate) fn cycle_focus(doc: &mut Document, step: isize) -> bool {
     }
     let count = sinks.len() as isize;
     let next = match doc
-        .focused_node()
+        .input()
+        .focused()
         .and_then(|focused| sinks.iter().position(|sink| *sink == focused))
     {
         Some(index) => (index as isize + step).rem_euclid(count),
@@ -150,12 +151,13 @@ pub(crate) fn cycle_focus(doc: &mut Document, step: isize) -> bool {
 }
 
 pub(crate) fn takes_keys(doc: &Document) -> bool {
-    doc.focused_node()
+    doc.input()
+        .focused()
         .is_some_and(|focused| doc.arena.contains(focused) && wants_forward(doc.arena.get(focused)))
 }
 
 pub(crate) fn shortcuts_inhibited(doc: &Document) -> bool {
-    doc.focused_node().is_some_and(|focused| {
+    doc.input().focused().is_some_and(|focused| {
         doc.arena.contains(focused)
             && doc
                 .arena
@@ -179,7 +181,7 @@ pub(super) fn route(
     let alive = |doc: &Document, id: Option<NodeId>| {
         id.filter(|id| doc.arena.contains(*id) && wants_forward(doc.arena.get(*id)))
     };
-    let focused = alive(doc, doc.focused_node());
+    let focused = alive(doc, doc.input().focused());
     let window = ctx.input(|input| input.pointer.window);
     // Under the pointer only where it can reach, as `reforward` judges it, so the two never
     // take turns telling a sink under a layer that holds input from it that the pointer left.

@@ -183,7 +183,7 @@ pub(crate) fn window_of(node: NodeId) -> WindowId {
 }
 
 pub(crate) fn focused_node() -> Option<NodeId> {
-    with_document(|document| document.focused_node())
+    with_document(|document| document.input().focused())
 }
 
 pub(crate) fn kept_focus_within(root: NodeId) -> Option<NodeId> {

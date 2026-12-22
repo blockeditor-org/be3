@@ -306,7 +306,7 @@ fn selected_text(test: &mut DocumentTest, region: beui::NodeId) -> String {
 fn focused(test: &DocumentTest, test_id: &str) -> bool {
     let document = test.document();
     document.find_test_id(test_id).is_some()
-        && document.focused_node() == document.find_test_id(test_id)
+        && document.input().focused() == document.find_test_id(test_id)
 }
 
 fn dialog_id(index: u64) -> String {

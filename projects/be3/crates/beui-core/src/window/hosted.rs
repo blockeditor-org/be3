@@ -3,6 +3,7 @@
 //! `Layer` names its window, and every window's rectangle starts at the origin, so
 //! damage, scroll copies and hit testing are kept apart per window.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -24,7 +25,9 @@ use beui_types::{WindowId, WindowReport, WindowRequest};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 
-pub(crate) struct DocumentWindows {
+/// A document's windows (`Document::windows`): views read and follow what its host does with them
+/// through these methods; its fields are private to beui-core.
+pub struct DocumentWindows {
     nodes: Vec<(WindowId, NodeOf<OverlayNode>)>,
     opens: ::beui_reactive::OwnedSignal<bool>,
     placed: ::beui_reactive::OwnedSignal<bool>,
@@ -49,6 +52,8 @@ pub(crate) struct DocumentWindows {
     pub(crate) appearances: HashMap<WindowId, be_lib_window_system::window::Appearance>,
     fit_nodes: HashMap<WindowId, crate::window::WindowFit>,
     fitted: HashMap<WindowId, Vec2>,
+    pub(crate) fullscreen: ::beui_reactive::OwnedSignal<bool>,
+    work_areas: RefCell<HashMap<WindowId, Rect>>,
 }
 
 impl Default for DocumentWindows {
@@ -73,11 +78,44 @@ impl Default for DocumentWindows {
             appearances: HashMap::default(),
             fit_nodes: HashMap::default(),
             fitted: HashMap::default(),
+            fullscreen: ::beui_reactive::OwnedSignal::new(false),
+            work_areas: RefCell::default(),
         }
     }
 }
 
 impl DocumentWindows {
+    /// Whether its host opens every window it asks for, as that changes.
+    pub fn watch_opens(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.opens.read_only()
+    }
+
+    /// Whether its host shows only the windows it places, as that changes.
+    pub fn watch_placed(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.placed.read_only()
+    }
+
+    /// Whether its main window fills its screen, as that changes.
+    pub fn watch_fullscreen(&self) -> ::beui_reactive::ReadSignal<bool> {
+        self.fullscreen.read_only()
+    }
+
+    /// The part of `window` its windows should stay in, if it said one.
+    pub fn work_area(&self, window: WindowId) -> Option<Rect> {
+        self.work_areas.borrow().get(&window).copied()
+    }
+
+    /// Says the part of `window` its windows should stay in. A root `Docking` whose windows the
+    /// host opens sets it to its area inside its dock-level bands; the app platform reports
+    /// it to the host as the view's `work-area`.
+    pub fn set_work_area(&self, window: WindowId, area: Option<Rect>) {
+        let mut areas = self.work_areas.borrow_mut();
+        match area {
+            Some(area) => areas.insert(window, area),
+            None => areas.remove(&window),
+        };
+    }
+
     pub(crate) fn note(&mut self, id: WindowId, overlay: NodeOf<OverlayNode>) {
         self.nodes
             .retain(|(held, node)| *held != id && *node != overlay);
@@ -86,16 +124,8 @@ impl DocumentWindows {
 }
 
 impl Document {
-    pub fn opens_windows(&self) -> bool {
+    pub(crate) fn opens_windows(&self) -> bool {
         self.windows.opens.get_untracked() || self.windows.placed.get_untracked()
-    }
-
-    pub fn watch_opens_windows(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.windows.opens.read_only()
-    }
-
-    pub fn watch_placed_windows(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.windows.placed.read_only()
     }
 
     pub(crate) fn hosts_window(&self, spec: &beui_types::WindowSpec) -> bool {
@@ -218,7 +248,7 @@ impl Document {
     /// The hosted window an overlay window is shown inside. Key listeners at
     /// `KeyAt::Window` and actions belong to this window, so two app views each keep their
     /// own Escape and shortcuts.
-    pub fn host_window_of(&self, window: WindowId) -> WindowId {
+    pub(crate) fn host_window_of(&self, window: WindowId) -> WindowId {
         self.windows
             .nodes
             .iter()
@@ -666,13 +696,6 @@ impl Document {
         }
     }
 
-    /// Keeps `node` as what `window` had focused, and where it was among the window's
-    /// focusables in order. A window whose content is built again each time it shows (a dock
-    /// tab's body) has new nodes by the time the keyboard comes back, but the same controls in
-    /// the same order, since the same view built them from the same state: the focusable at the
-    /// same place is the one that had the keyboard, where its first (a scroll view around the
-    /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
-    /// window with nothing kept does.
     /// Whether the window `window` has the keyboard: the document has it, and in a document whose
     /// host places its windows, the host said it is that window (`WindowReport::Focused`), not
     /// another or none yet. Another window of the document taking the keyboard (a dialog of the
@@ -710,6 +733,13 @@ impl Document {
         held.filter(|held| self.is_within(*held, root))
     }
 
+    /// Keeps `node` as what `window` had focused, and where it was among the window's
+    /// focusables in order. A window whose content is built again each time it shows (a dock
+    /// tab's body) has new nodes by the time the keyboard comes back, but the same controls in
+    /// the same order, since the same view built them from the same state: the focusable at the
+    /// same place is the one that had the keyboard, where its first (a scroll view around the
+    /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
+    /// window with nothing kept does.
     fn keep_focus(&mut self, window: WindowId, node: NodeId) {
         let at = self.window_node(window).and_then(|root| {
             self.focusables_within(root.id())
