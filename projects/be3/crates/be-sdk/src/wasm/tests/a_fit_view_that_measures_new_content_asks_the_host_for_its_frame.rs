@@ -27,6 +27,7 @@ fn a_fit_view_that_measures_new_content_asks_the_host_for_its_frame() {
                 format: SurfaceFormat::Rgba8Unorm,
                 render: true,
             }),
+            Delivery::New(INSTANCE),
             opening(),
         ],
     );
