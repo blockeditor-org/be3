@@ -2,7 +2,7 @@
 
 An account signs what it authors (each entry of a block's signed log) with an Ed25519 key
 derived from its identity secret through HKDF (`RecoverySecret::signing`, info
-`be3.identity.signing.v1`), as `EscrowSecret` derives its signing key. The public half travels wherever the identity key
+`be3.identity.signing.v1`). The public half travels wherever the identity key
 does and is verified the same way: on the `ContactCard` a contact link carries, and in the key
 change (`seal_key_change`) a new recovery phrase sends each contact. The server keeps it beside
 the identity key (`recovery_keys.signing`) and names it to members who are not contacts
@@ -15,7 +15,7 @@ in another.
 
 ## Why
 
-Ed25519 is already in the tree, well reviewed, and what `EscrowSecret` uses. No format is
+Ed25519 is well reviewed. No format is
 frozen (projects/be3/guides/frozen_formats.md), so adding a field to the card, the key change and the
 server's row costs nothing.
 

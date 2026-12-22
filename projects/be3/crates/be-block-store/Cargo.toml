@@ -7,12 +7,11 @@ license.workspace = true
 [features]
 default = ["vault"]
 # Sealing and opening content, which a pure guest does without.
-vault = ["dep:be-block-keys", "dep:rand"]
+vault = ["dep:be-block-keys"]
 
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-keys = { path = "../be-block-keys", optional = true }
-rand = { workspace = true, optional = true, features = ["default"] }
 serde = { workspace = true, features = ["derive"] }
 sha2.workspace = true
 uuid = { workspace = true, features = ["default", "serde", "v4"] }

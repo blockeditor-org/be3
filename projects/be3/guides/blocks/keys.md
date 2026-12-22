@@ -838,11 +838,6 @@ that history stays closed to the new scope.
 The server may withhold at once, but never adds access a device did not sign.
 Where it acts first, a device signs after:
 
-- **A contact link's grant.** Its maker does not know who will accept, so no
-  grant can name them: accepting applies the server row at once, the scope key
-  reaches the accepter sealed with the link's code, and the maker's device
-  signs the grant when it finishes the link (`finish_links`). Until then no
-  other device seals the accepter a later epoch.
 - **Removals the server makes on its own** (agents collected or deleted,
   `Op::RemoveContact` in another organization) revoke the server rows at once and
   wait in key work (`unsigned_revocations`) for a manager's device to sign
@@ -1123,7 +1118,10 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
 - **Adding a device**: the new device shows an eight-character code, typed on a
   device of the same account; the two run SPAKE2 over the server's relay
   (`Pair`, `Paired`), and the open device seals the identity secret under the
-  agreed key. A wrong code ends the request, so the server gets one guess.
+  agreed key. A wrong code hands over nothing the new device opens: it asks again with
+  the same code, and ends the pairing after `PAIRING_ATTEMPTS` answers that do not open
+  (`be_host_stack::accounts`). Each answer, and each code typed, is one guess for whoever
+  is in between.
 
 ### Signing what a person writes
 

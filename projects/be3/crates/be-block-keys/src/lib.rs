@@ -88,8 +88,7 @@ pub fn random<const N: usize>() -> [u8; N] {
 
 /// `plain` sealed under `key` (`aead`), binding `context`: a random nonce, then the ciphertext.
 fn seal_with(key: &[u8; 32], context: &[u8], plain: &[u8]) -> Vec<u8> {
-    let nonce = aead::random_nonce();
-    [nonce.as_slice(), &aead::seal(key, &nonce, context, plain)].concat()
+    aead::seal(key, &aead::random_nonce(), context, plain)
 }
 
 fn open_with(
@@ -98,9 +97,7 @@ fn open_with(
     sealed: &[u8],
     error: KeyError,
 ) -> Result<Vec<u8>, KeyError> {
-    let (nonce, ciphertext) = sealed.split_at_checked(aead::NONCE_LEN).ok_or(error)?;
-    let nonce: aead::Nonce = nonce.try_into().map_err(|_| error)?;
-    aead::open(key, &nonce, context, ciphertext).map_err(|_| error)
+    aead::open(key, context, sealed).map_err(|_| error)
 }
 
 fn expand(secret: &[u8], salt: &[u8], info: &[u8]) -> [u8; 32] {
@@ -261,9 +258,13 @@ impl RecoverySecret {
         ))
     }
 
+    /// `message`, which starts with a domain of its own, signed with the account's signing key.
+    pub(crate) fn sign(&self, message: &[u8]) -> Vec<u8> {
+        sign_with(&self.signing_key(), message)
+    }
+
     /// The public half of the Ed25519 key the account signs what it writes with, derived from
-    /// the identity secret as `EscrowSecret` derives its own
-    /// (projects/be3/decisions/an_ed25519_signing_key_beside_the_identity_key.md).
+    /// the identity secret (projects/be3/decisions/an_ed25519_signing_key_beside_the_identity_key.md).
     pub fn signing(&self) -> SigningPublic {
         SigningPublic(self.signing_key().verifying_key().to_bytes())
     }
@@ -280,11 +281,7 @@ impl RecoverySecret {
     /// made for a block never verifies in another, and a domain of its own, so it can never be
     /// read as anything else this key might sign.
     pub fn sign_authored(&self, block: [u8; 16], bytes: &[u8]) -> Vec<u8> {
-        use ed25519_dalek::Signer;
-        self.signing_key()
-            .sign(&authored(block, bytes))
-            .to_bytes()
-            .to_vec()
+        self.sign(&authored(block, bytes))
     }
 
     /// Signs the head of the signed log of `block` in `organization` (its size and root) a
@@ -298,21 +295,13 @@ impl RecoverySecret {
         size: u64,
         root: &[u8; 32],
     ) -> Vec<u8> {
-        use ed25519_dalek::Signer;
-        self.signing_key()
-            .sign(&log_head(organization, block, size, root))
-            .to_bytes()
-            .to_vec()
+        self.sign(&log_head(organization, block, size, root))
     }
 
     /// Signs an escrow key its organization's administrator makes (`EscrowKey::chained`), in a
     /// domain of its own.
     pub fn sign_escrow(&self, chained: &[u8]) -> Vec<u8> {
-        use ed25519_dalek::Signer;
-        self.signing_key()
-            .sign(&[ESCROW_CHAIN_INFO, chained].concat())
-            .to_bytes()
-            .to_vec()
+        self.sign(&[ESCROW_CHAIN_INFO, chained].concat())
     }
 
     /// Seals `plain` to `to`, as the account `from` holding this secret: only `to`'s secret
@@ -324,26 +313,11 @@ impl RecoverySecret {
         context: &[u8],
         plain: &[u8],
     ) -> Result<Vec<u8>, KeyError> {
-        let ephemeral = StaticSecret::from(random::<32>());
-        let ephemeral_public = PublicKey::from(&ephemeral).to_bytes();
-        let key = from_key(
-            &*agree(&ephemeral, to.public.0)?,
-            &*agree(&self.0, to.public.0)?,
-            ephemeral_public,
-            &Party {
-                account: from,
-                public: self.public(),
-            },
-            to,
-            context,
-        );
-        let mut sealed = ephemeral_public.to_vec();
-        sealed.extend(seal_with(
-            &key,
-            &[FROM_INFO, &ephemeral_public].concat(),
-            plain,
-        ));
-        Ok(sealed)
+        let me = Party {
+            account: from,
+            public: self.public(),
+        };
+        self.seal_between(&me, to, &to.public, context, plain)
     }
 
     /// Seals `plain` to this secret's own key, account `to`, as `from` would (`seal_for`): what
@@ -358,18 +332,31 @@ impl RecoverySecret {
         context: &[u8],
         plain: &[u8],
     ) -> Result<Vec<u8>, KeyError> {
-        let ephemeral = StaticSecret::from(random::<32>());
-        let ephemeral_public = PublicKey::from(&ephemeral).to_bytes();
         let me = Party {
             account: to,
             public: self.public(),
         };
+        self.seal_between(from, &me, &from.public, context, plain)
+    }
+
+    /// `plain` sealed as `from`'s to `to`, by whichever of the two holds this secret: `other` is
+    /// the public key of the one that does not.
+    fn seal_between(
+        &self,
+        from: &Party,
+        to: &Party,
+        other: &RecoveryPublic,
+        context: &[u8],
+        plain: &[u8],
+    ) -> Result<Vec<u8>, KeyError> {
+        let ephemeral = StaticSecret::from(random::<32>());
+        let ephemeral_public = PublicKey::from(&ephemeral).to_bytes();
         let key = from_key(
-            &*agree(&ephemeral, me.public.0)?,
-            &*agree(&self.0, from.public.0)?,
+            &*agree(&ephemeral, to.public.0)?,
+            &*agree(&self.0, other.0)?,
             ephemeral_public,
             from,
-            &me,
+            to,
             context,
         );
         let mut sealed = ephemeral_public.to_vec();
@@ -712,12 +699,7 @@ impl NameCard {
 
     /// This card, signed by `secret`'s signing key, as it travels.
     pub fn sign(&self, secret: &RecoverySecret) -> Vec<u8> {
-        use ed25519_dalek::Signer;
-        let signature = secret
-            .signing_key()
-            .sign(&self.message())
-            .to_bytes()
-            .to_vec();
+        let signature = secret.sign(&self.message());
         postcard::to_stdvec(&(self, signature)).expect("a signed name card always encodes")
     }
 
@@ -825,6 +807,12 @@ pub(crate) fn count_hashed() {
 /// of, and a feature for it would build the crates twice.
 pub fn signatures_verified() -> u64 {
     VERIFIED.with(std::cell::Cell::get)
+}
+
+/// `key`'s signature over `message`, as `verify_signature` takes it.
+pub(crate) fn sign_with(key: &ed25519_dalek::SigningKey, message: &[u8]) -> Vec<u8> {
+    use ed25519_dalek::Signer;
+    key.sign(message).to_bytes().to_vec()
 }
 
 pub fn verify_signature(signing: &[u8; 32], message: &[u8], signature: &[u8]) -> bool {

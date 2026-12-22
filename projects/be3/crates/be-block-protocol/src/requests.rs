@@ -491,9 +491,8 @@ pub enum Op {
     },
     /// Accepts a link, leaving the caller's `card` in its owner's mailbox (`Letter::Accepted`) and
     /// its record of the owner, sealed to itself, in its own (`contact`, as `Letter::Contact`).
-    /// `key` is, for a contact link with a grant, the granted key sealed to the caller; for an
-    /// invitation, what it pins for the organization sealed to itself, left in its mailbox
-    /// (`Letter::Pinned`); otherwise empty. An invitation also takes `member`, the member record
+    /// `key` is, for an invitation, what it pins for the organization sealed to itself, left in
+    /// its mailbox (`Letter::Pinned`); otherwise empty. An invitation also takes `member`, the member record
     /// signing the caller in with the keys the server holds for it, signed with the key the code
     /// derives after the head of the organization's log (`Link::head`;
     /// be_block_keys::Entry::accepted), which the server appends. The account's own.
