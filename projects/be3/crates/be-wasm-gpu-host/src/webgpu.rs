@@ -220,7 +220,7 @@ pub(crate) struct Web {
     buffers: HashMap<u32, web::GpuBufferUsage>,
     query_sets: HashMap<u32, (web::GpuQueryType, u32)>,
     maps: HashMap<u64, (u32, Promise<Result<(), web::MapAsyncError>>)>,
-    work: HashMap<u64, Promise<()>>,
+    pub(crate) work: HashMap<u64, Promise<()>>,
     compiling: Vec<(Compiling, Promise<web::GpuCompilationInfo>)>,
     /// Pipelines being made off the app's thread (`create-*-pipeline-async`).
     pipelines: pipelines::Pipelines,
@@ -723,11 +723,10 @@ impl Gpu {
                 while self.web.outstanding() > 0 {
                     let before = self.web.outstanding();
                     self.collect_settled(true);
-                    // A completion waiting on something the app has yet to do (a map of a buffer
-                    // whose write was never submitted) finishes in no wait: leave it for a
-                    // later poll rather than spin.
+                    // One that finishes in no wait would land in whichever later step happens to
+                    // hear it, which a test's rounds rule out: the app's step fails.
                     if self.web.outstanding() == before {
-                        self.web.log(format!(
+                        self.report(format!(
                             "{before} completions the app was promised did not finish however long the gpu was waited for"
                         ));
                         break;
