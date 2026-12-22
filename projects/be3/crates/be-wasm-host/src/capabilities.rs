@@ -6,7 +6,8 @@
 //! thread for a step of its own (`HostSteps`), so a socket's message wakes the instance at once.
 //!
 //! Files and randomness are WASI's: a granted directory is preopened as `/data`
-//! (`Wasi::app_with_files`), and a staged app's `random_get` already reads the OS.
+//! (`Host::with_files`), and a staged app's `random_get` reads the OS (a test's rounds' seed
+//! under them, `Pacer::seed`).
 
 use std::{
     path::PathBuf,
@@ -29,7 +30,7 @@ use be_wasm_guest_host::{
 pub struct Grants {
     /// The network, as the host reaches it (`Net`).
     pub net: Option<Arc<dyn Net>>,
-    /// Sleeping on its host's frame clock, which its WASI monotonic clock reads too.
+    /// Sleeping on its host's frame clock, which its WASI clocks read (`sandbox::Config::clock`).
     pub timers: Option<Clock>,
     /// The device's sound output (`Audio`).
     pub audio: Option<Arc<dyn Audio>>,

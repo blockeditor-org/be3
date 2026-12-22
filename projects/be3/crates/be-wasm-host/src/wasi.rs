@@ -139,21 +139,39 @@ pub(crate) struct Wasi {
     next: Mutex<u32>,
     /// A pure guest's answers, which are all it gets.
     pure: Option<Pure>,
-    /// The clock its monotonic clock reads: its host's frame clock for an instance granted
-    /// timers (clock.rs), the monotonic clock otherwise.
+    /// The clock its clocks read (`Host::with_clock`): its host's frame clock (clock.rs), or the
+    /// system's without one.
     clock: Option<Clock>,
+    random: Random,
+}
+
+/// Where an app's randomness comes from.
+#[derive(Default)]
+enum Random {
+    /// The operating system, which every key made outside a test is drawn from.
+    #[default]
+    System,
+    /// A test's rounds (`be_wasm_guest_host::thread::Pacer::seed`).
+    Seeded(Mutex<be_wasm_pure_wasi::Keystream>),
 }
 
 impl Wasi {
-    /// An app's: standard error inherited, its monotonic clock read from `clock` if given, and
-    /// `files` preopened to it as `/data` if given: an instance its spawner granted timers and
-    /// files (capabilities.rs). Like a test run's, its directory confines `..` but not symbolic
+    /// An app's: standard error inherited, its clocks read from `clock` if given, and `files`
+    /// preopened to it as `/data` if given: an instance its spawner granted files
+    /// (capabilities.rs). Like a test run's, its directory confines `..` but not symbolic
     /// links, which suits only guests as trusted as the host (projects/be3/plans/host_as_platform_adapter.md:
-    /// every guest is).
-    pub(crate) fn app(files: Option<PathBuf>, clock: Option<Clock>) -> Arc<Self> {
+    /// every guest is). Its randomness is the system's, or drawn from `seed` in a test's rounds.
+    pub(crate) fn app(
+        files: Option<PathBuf>,
+        clock: Option<Clock>,
+        seed: Option<[u8; 32]>,
+    ) -> Arc<Self> {
         let mut wasi = Self {
             stderr: Output::Inherited,
             clock,
+            random: seed.map_or(Random::System, |seed| {
+                Random::Seeded(Mutex::new(be_wasm_pure_wasi::Keystream::new(seed)))
+            }),
             ..Self::default()
         };
         if let Some(directory) = files {
@@ -212,6 +230,7 @@ impl Wasi {
             open: Mutex::new(open),
             pure: None,
             clock: None,
+            random: Random::System,
         }))
     }
 
@@ -857,7 +876,14 @@ fn clock_res_get(call: &Call) -> Answer {
 fn random_get(call: &Call) -> Answer {
     call.view.check(call.u32(0), call.u32(1) as usize)?;
     let mut bytes = vec![0u8; call.u32(1) as usize];
-    getrandom::fill(&mut bytes).map_err(|error| format!("no randomness for the app: {error}"))?;
+    match &call.wasi.random {
+        Random::System => getrandom::fill(&mut bytes)
+            .map_err(|error| format!("no randomness for the app: {error}"))?,
+        Random::Seeded(stream) => stream
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fill(&mut bytes),
+    }
     call.view.write(call.u32(0), &bytes)?;
     Ok(SUCCESS)
 }

@@ -998,7 +998,7 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// such as the block stack's instance's own (projects/be3/plans/host_as_platform_adapter.md, The block stack),
 /// which the root spawns to start as `stack_start` says, if given, and starts the apps
 /// `warm_apps` ahead of their first use. Under `sim` the network is
-/// the test's and the root runs in its rounds (`Root::paced`).
+/// the test's and the root runs in its rounds (`Root::start`).
 pub(super) fn start(
     app: &str,
     root: u64,
@@ -1013,20 +1013,19 @@ pub(super) fn start(
     let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
     let display = (renders || sim.is_some()).then(be_wasm_host::Display::pending);
     let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
-    let mut started = super::start::start_root(
-        app,
-        super::start::RootStart {
-            display: display.clone(),
-            granted,
-            net: Arc::new(net),
-            platform: Some(platform(root)),
-            stack_start,
-            warm_apps,
-        },
-    )?;
-    if let Some(sim) = sim {
-        started = started.paced(Arc::clone(&sim.pacer));
-    }
+    let start = super::start::RootStart {
+        display: display.clone(),
+        granted,
+        net: Arc::new(net),
+        platform: Some(platform(root)),
+        stack_start,
+        warm_apps,
+    };
+    let start = || super::start::start_root(app, start);
+    let mut started = match sim {
+        Some(sim) => be_wasm_guest_host::thread::paced(Arc::clone(&sim.pacer), start),
+        None => start(),
+    }?;
     if background {
         started = started.in_background();
     }

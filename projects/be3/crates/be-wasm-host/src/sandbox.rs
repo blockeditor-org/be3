@@ -27,7 +27,7 @@ use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
 
 pub use crate::capabilities::Grants;
 use crate::{
-    App, Code, Host, Imports, PresentedTexture, Presenting, Stored,
+    App, Clock, Code, Host, Imports, PresentedTexture, Presenting, Stored,
     capabilities::{Capable, Granted},
     engine,
 };
@@ -183,6 +183,9 @@ pub struct Config {
     pub display: Option<crate::Display>,
     /// What it may do beside its frames (capabilities.rs): only a staged app may be granted any.
     pub grants: Grants,
+    /// The clock a staged app's WASI clocks read (`Host::with_clock`): its host's, whether or not
+    /// it is granted sleeps on it. None reads the system's.
+    pub clock: Option<Clock>,
 }
 
 /// What an instance runs.
@@ -275,8 +278,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
-    let host = match &grants.timers {
-        Some(clock) => host.with_clock(clock.clone()),
+    let host = match config.clock {
+        Some(clock) => host.with_clock(clock),
         None => host,
     };
     let granted = Granted::default();

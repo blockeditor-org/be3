@@ -208,6 +208,7 @@ mod an_app_runs_its_constructors_before_it_starts;
 mod an_app_runs_on_a_thread_of_its_own;
 mod an_app_runs_on_when_another_is_interrupted;
 mod an_app_that_panics_reports_its_panic_message;
+mod an_apps_randomness_is_the_systems_but_in_a_tests_rounds;
 mod an_interrupted_app_stops_while_it_runs;
 mod an_interrupted_host_loads_no_app;
 mod bytes_that_are_not_a_pure_guests_module_do_not_compile;

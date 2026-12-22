@@ -81,6 +81,8 @@ pub struct Host {
     memory_limit: Option<usize>,
     /// What the pure guests it loads draw their randomness from (`with_seed`).
     seed: [u8; 32],
+    /// What the app it spawns draws its randomness from in a test's rounds (`paced_seed`).
+    paced_seed: Option<[u8; 32]>,
     name: Option<String>,
     /// A directory an app it loads gets preopened as `/data` (`with_files`).
     files: Option<PathBuf>,
@@ -97,6 +99,12 @@ enum Devices {
     Awaited(Connect),
     OnDemand(Connect),
     None,
+}
+
+/// What an app named `name` draws its randomness from in a test's rounds; none outside them,
+/// where it draws the system's.
+fn paced_seed(name: &str) -> Option<[u8; 32]> {
+    be_wasm_guest_host::thread::pacer().map(|pacer| pacer.seed(name))
 }
 
 impl Devices {
@@ -161,6 +169,7 @@ impl Host {
             flavor,
             memory_limit: (flavor == Flavor::Pure).then_some(MEMORY_LIMIT),
             seed: [0; 32],
+            paced_seed: None,
             name: None,
             files: None,
             clock: None,
@@ -174,9 +183,8 @@ impl Host {
         self
     }
 
-    /// Has the apps this host loads read their monotonic clock from `clock`: an instance its
-    /// spawner granted timers, whose sleeps fire on it (`capabilities::Grants::timers`). A pure
-    /// guest reads its own.
+    /// Has the apps this host loads read their monotonic clock, and the wall clock while it is
+    /// pinned, from `clock`, their host's. A pure guest reads its own.
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = Some(clock);
         self
@@ -218,6 +226,10 @@ impl Host {
         waiting: Arc<AtomicBool>,
     ) -> Result<Threaded<R::Presented>, String> {
         let interrupter = self.interrupter();
+        // Asked on the spawner's thread, so its order is the spawner's.
+        if self.flavor == Flavor::App {
+            self.paced_seed = paced_seed(&name);
+        }
         self.name = Some(name.clone());
         thread::spawn(
             Spawn {
@@ -590,8 +602,9 @@ impl Running {
                 Some(memory) => Memory::of(scope, memory),
                 None => Memory::None,
             },
-            // An app stepped in a test's rounds (`be_wasm_guest_host::thread::paced`) hears
-            // its gpu's completions at its next poll, whenever they finished (`App::pace`).
+            // An app loaded in a test's rounds (`be_wasm_guest_host::thread::paced`) hears its
+            // gpu's completions at its next poll, whenever they finished, and none wakes it, so
+            // its steps come only from its spawner.
             device: host
                 .devices
                 .open(&host.imports, be_wasm_guest_host::thread::pacer().is_some()),
@@ -800,7 +813,12 @@ impl App {
                         .unwrap_or_else(|| "a pure guest".to_owned()),
                     host.seed,
                 ),
-                Flavor::App => Wasi::app(host.files.clone(), host.clock.clone()),
+                Flavor::App => {
+                    let seed = host
+                        .paced_seed
+                        .or_else(|| paced_seed(host.name.as_deref().unwrap_or("inline")));
+                    Wasi::app(host.files.clone(), host.clock.clone(), seed)
+                }
             },
             initialize: true,
         };
@@ -831,19 +849,6 @@ impl App {
 
     pub fn on_wake(&self, notify: impl Fn() + Send + Sync + 'static) {
         self.wake.notify(notify);
-    }
-
-    /// Paces its gpu for a test's rounds (projects/be3/guides/test_host.md, Rounds): every
-    /// completion reaches the app at its next poll, whenever it finished, and none wakes it, so
-    /// its steps come only from its spawner. An app loaded on a thread a pacer runs
-    /// (`be_wasm_guest_host::thread::paced`) is paced already; one loaded before its spawner
-    /// was, such as a root, is paced so, its device too if it opens one later.
-    pub fn pace(&mut self) {
-        let state = self.state_mut();
-        state.paced = true;
-        if let Some(gpu) = state.device.ready_mut() {
-            gpu.pace();
-        }
     }
 
     pub fn take_wake(&self) -> bool {
