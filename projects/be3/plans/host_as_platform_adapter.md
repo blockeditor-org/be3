@@ -274,15 +274,6 @@ Each step lands on its own.
     be-root, be-host's `src/root*`.
     Depends on (the window per display): projects/be3/plans/beui_platforms_stand_alone.md step 5.
 
-26. **The editor as a grant.** Write the design note
-    projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
-    editor's frames, rendering and input as a grant the root hands an app, its grants per editor
-    rather than per instance, and whether claiming an app's direct calls from the frames the root
-    forwards comes back with it. It would restore what grants per instance lost: a revision
-    preview's editor in a granted instance makes published calls be-host's runtimes refuse it, and
-    every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
-    shell flag). Done when: the decision records what was decided, and later steps are added here.
-
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and
@@ -455,12 +446,43 @@ Each step lands on its own.
     - **Taking back** a grant from an instance takes it from every instance below it that holds it
       through that one.
     - `be3:root` is no part of the sandbox: it is how the host and its root run a frame. How an app
-      shows what a child it spawned draws is step 26's to settle.
+      shows what a child it spawned draws is step 43's.
 
     Done when: `Server::granted` and `GRANTS_NOTHING` are gone, and one set of tests runs against
     the sandbox of a root, an app and an app's child alike. Depends on
     step 39. Touches be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-capabilities-host,
     be-wasm-capabilities-shim, be-wasm-root-host, be-host, be-sdk-root.
+
+41. **A grant served by a sibling.** Depends on step 40. The design is
+    projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md (The editor as a
+    grant). `be3:sandbox` grants an instance an interface that another instance of the same
+    spawner serves, whichever guest the spawner is. The host routes that interface's frames
+    between the two channels, natively, under sim (in the rounds, held and traced as any frame)
+    and on the web (a message port between the two workers). Revoking it ends what it holds open
+    at both ends, and either instance stopping revokes it. Done when: step 40's tests, run against
+    every spawner, have one instance serve another's calls with the spawner in no frame's path,
+    and revoking it ends a pending call at both ends. Touches be-wasm-sandbox-api,
+    be-wasm-sandbox-host, be-wasm-capabilities-host, be-wasm-capabilities-shim,
+    be-wasm-guest-host and be-sim.
+
+42. **The editor as a grant.** Depends on step 41. The stack's instance opens an editor by the
+    root granting the app an `editor`, whose content the instance serves. It is the handle
+    projects/be3/plans/a_smaller_app_protocol.md step 1 moves every per-editor call under.
+    `stack.open-editor`, `stack.forward`, `stack.forwarded`, be-host-blocks' `Forwarded` and
+    be-wasm-ops' `RELAYED_BIT` go, and
+    projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md is
+    rewritten. Done when: no frame of an editor's content reaches the root, and closing an editor
+    revokes its grant and ends what was open under it, with a test. Touches be-wasm-root-host,
+    be-sdk-root, be-root, be-host-stack-instance, be-host-blocks, be-sdk-app-host and be-sdk.
+
+43. **The surface as a grant.** Depends on step 42. The root grants an editor its surface (screens,
+    frames, presents, input) under its handle and grants a headless editor none, and what names
+    headless in the app protocol goes. A guest narrows the surface it holds to a region of its view
+    and grants it to an instance it spawned, which the root then serves directly; the layer list
+    names that instance's textures as it names an app's. Done when: a headless editor's calls of
+    the surface are refused, and an app shows what a child it spawned draws, with input reaching
+    the child, each with a test. Touches be-wasm-sandbox-api, be-wasm-sandbox-host, be-lib-layers,
+    be-sdk-root, be-sdk-app-host and be-sdk.
 
 38. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
     blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file
