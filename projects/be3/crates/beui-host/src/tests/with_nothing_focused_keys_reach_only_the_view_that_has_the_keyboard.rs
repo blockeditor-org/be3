@@ -5,9 +5,10 @@ use crate::styled::{Button, ToolPill};
 use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
 
-/// What stands in for an app's view: a bar that leaves the focus alone, and R scoped to it.
+/// What stands in for an editor: a control, a bar in a window of its own that leaves the focus
+/// alone, and R scoped to it all.
 #[component]
-fn Tools(name: &'static str, hits: Signal<Vec<&'static str>>) -> NodeId {
+fn Tools(name: &'static str, bar: WindowId, hits: Signal<Vec<&'static str>>) -> NodeId {
     let node = NodeRef::new();
     action_scope(&node);
     Action::new(format!("{name}.rectangle"), "Rectangle", move || {
@@ -17,26 +18,30 @@ fn Tools(name: &'static str, hits: Signal<Vec<&'static str>>) -> NodeId {
     .register();
     view! {
         <List @node_ref=&node spacing=0.0>
-            <ToolPill>
-                <Button @test_id={name} label={name} />
-            </ToolPill>
+            <Button @test_id={format!("{name}.page")} label="Page" />
+            <Window id={bar} size={vec2(200.0, 40.0)}>|_: WindowHandle|
+                <ToolPill>
+                    <Button @test_id={name} label={name} />
+                </ToolPill>
+            </Window>
         </List>
     }
 }
 
 #[test]
-fn with_nothing_focused_keys_reach_only_the_window_that_has_the_keyboard() {
+fn with_nothing_focused_keys_reach_only_the_view_that_has_the_keyboard() {
     let _root = crate::reactive::RootScope::new();
     let (one, two) = (WindowId::next(), WindowId::next());
+    let (one_bar, two_bar) = (WindowId::next(), WindowId::next());
     let hits = create_signal(Vec::new());
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
                 <Window id={one} size={vec2(300.0, 120.0)}>|_: WindowHandle|
-                    <Tools name="one" hits />
+                    <Tools name="one" bar={one_bar} hits />
                 </Window>
                 <Window id={two} size={vec2(300.0, 120.0)}>|_: WindowHandle|
-                    <Tools name="two" hits />
+                    <Tools name="two" bar={two_bar} hits />
                 </Window>
             </List>
         }
@@ -45,7 +50,7 @@ fn with_nothing_focused_keys_reach_only_the_window_that_has_the_keyboard() {
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     harness.report_window(WindowReport::Focused {
-        window: two,
+        window: two_bar,
         focused: true,
     });
     harness.frame(Vec::new());
@@ -55,14 +60,16 @@ fn with_nothing_focused_keys_reach_only_the_window_that_has_the_keyboard() {
     assert_eq!(hits.get_untracked(), vec!["two"]);
 
     harness.key(Key::Tab, Modifiers::NONE);
-    let button = harness.find("two");
+    let (page, tool) = (harness.find("two.page"), harness.find("two"));
     assert!(
-        harness.document().focus_is_within(button),
+        harness.document().focus_is_within(tool),
         "Tab goes to the first stop of the window that has the keyboard"
     );
     harness.key(Key::Tab, Modifiers::NONE);
     assert!(
-        harness.document().focus_is_within(button),
-        "and past its last comes round to it, not into the other window"
+        harness.document().focus_is_within(page),
+        "then through the rest of its view, not into the other"
     );
+    harness.key(Key::Tab, Modifiers::NONE);
+    assert!(harness.document().focus_is_within(tool));
 }

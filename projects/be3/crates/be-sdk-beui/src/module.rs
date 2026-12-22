@@ -242,6 +242,53 @@ fn ModuleWindows(
     requested: ReadSignal<Vec<View>>,
     views: Views,
 ) -> beui::NodeId {
+    let instances = create_memo(move || {
+        requested.with(|requested| {
+            let mut instances: Vec<EditorInstanceId> = Vec::new();
+            for view in requested {
+                if !instances.contains(&view.id.instance) {
+                    instances.push(view.id.instance);
+                }
+            }
+            instances
+        })
+    });
+    view! {
+        <List spacing=Space::None>
+            <ForEach value={instances}>|instance: EditorInstanceId|
+                <InstanceWindows
+                    registry={Rc::clone(&registry)}
+                    instance
+                    requested
+                    views={views.clone()}
+                />
+            </ForEach>
+        </List>
+    }
+}
+
+/// One instance's windows: its page, its tool bars and its tabs, one view for the keyboard.
+#[component]
+fn InstanceWindows(
+    registry: Rc<Registry>,
+    instance: EditorInstanceId,
+    requested: ReadSignal<Vec<View>>,
+    views: Views,
+) -> beui::NodeId {
+    let windows = NodeRef::new();
+    let view = windows.clone();
+    let marked = Rc::new(std::cell::Cell::new(None));
+    let mark = Rc::clone(&marked);
+    create_effect(move || {
+        let node = view.get();
+        beui::native::try_with_document(|document| document.set_one_view(node, true));
+        mark.set(Some(node));
+    });
+    on_cleanup(move || {
+        if let Some(node) = marked.get() {
+            beui::native::try_with_document(|document| document.set_one_view(node, false));
+        }
+    });
     let revision = registry.revision.handle();
     let generations = Rc::clone(&registry);
     let keys = create_memo(move || {
@@ -249,6 +296,7 @@ fn ModuleWindows(
         requested.with(|requested| {
             requested
                 .iter()
+                .filter(|view| view.id.instance == instance)
                 .map(|view| {
                     let shown = generations.shown(view.id.instance);
                     let generation = match view.placement {
@@ -257,16 +305,14 @@ fn ModuleWindows(
                     };
                     let docked = view.id.view.is_main()
                         && shown.is_some_and(|shown| shown.docked_key(view.docked));
-                    (view.view(), view.id.instance, generation, docked)
+                    (view.view(), generation, docked)
                 })
                 .collect::<Vec<_>>()
         })
     });
     view! {
-        <List spacing=Space::None>
-            <ForEach
-                value={keys}
-            >|(shown, instance, _generation, _docked): (be_sdk::View, EditorInstanceId, u64, bool)|
+        <List @node_ref=&windows spacing=Space::None>
+            <ForEach value={keys}>|(shown, _generation, _docked): (be_sdk::View, u64, bool)|
                 <ViewWindow
                     registry={Rc::clone(&registry)}
                     shown

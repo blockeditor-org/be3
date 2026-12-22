@@ -519,7 +519,7 @@ fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
     move |node| {
         doc.contains(node)
             && doc.live(node)
-            && (doc.in_key_window(node) || doc.around_key_window(node))
+            && (doc.in_key_view(node) || doc.around_key_window(node))
             && keyboard.is_some_and(|keyboard| {
                 doc.layer_of(&layers, node)
                     .is_some_and(|layer| layers.within(layer, keyboard))

@@ -45,6 +45,7 @@ pub(crate) struct DocumentWindows {
     /// window's focusables in order (`Document::keep_focus`).
     kept_focus: HashMap<WindowId, (NodeId, Option<usize>)>,
     host_focused: Option<WindowId>,
+    views: HashSet<NodeId>,
     pub(crate) focus_resized: bool,
     pub(crate) appearances: HashMap<WindowId, be_lib_window_system::window::Appearance>,
     fit_nodes: HashMap<WindowId, crate::window::WindowFit>,
@@ -69,6 +70,7 @@ impl Default for DocumentWindows {
             laying: Vec::new(),
             kept_focus: HashMap::default(),
             host_focused: None,
+            views: HashSet::default(),
             focus_resized: false,
             appearances: HashMap::default(),
             fit_nodes: HashMap::default(),
@@ -246,10 +248,42 @@ impl Document {
             .or(self.windows.host_focused)
     }
 
-    /// Whether `node` is in the window keys go to, or in one shown in it.
-    pub(crate) fn in_key_window(&self, node: NodeId) -> bool {
+    /// Makes the windows opened within `node` one view for the keyboard, as an editor's page and
+    /// its tool bars, each in a window of its own, are: Tab walks them all, and a key none of
+    /// them has the focus for is heard in all of them and in no other view.
+    pub fn set_one_view(&mut self, node: NodeId, one: bool) {
+        match one {
+            true => self.windows.views.insert(node),
+            false => self.windows.views.remove(&node),
+        };
+    }
+
+    /// The view `node` is in: what `set_one_view` made one, or the outermost window around it;
+    /// `None` in the main window.
+    fn view_of(&self, node: NodeId) -> Option<NodeId> {
+        let mut outermost = None;
+        for id in
+            std::iter::successors(Some(node), |id| self.arena.parent(*id)).take(ANCESTOR_LIMIT)
+        {
+            if self.windows.views.contains(&id) {
+                return Some(id);
+            }
+            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id)
+                && self.real_window(overlay).is_some()
+            {
+                outermost = Some(id);
+            }
+        }
+        outermost
+    }
+
+    /// Whether `node` is in the view that has the keyboard.
+    pub(crate) fn in_key_view(&self, node: NodeId) -> bool {
         self.key_window().is_none_or(|window| {
-            self.host_window_of(self.window_of(node)) == self.host_window_of(window)
+            let key = self
+                .window_node(window)
+                .and_then(|root| self.view_of(root.into()));
+            self.view_of(node) == key
         })
     }
 
