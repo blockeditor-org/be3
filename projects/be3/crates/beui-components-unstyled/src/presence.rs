@@ -3,8 +3,8 @@
 //! `Overlay` only shows its content while told to.
 
 use beui_view::reactive::{
-    Get, Memo, Set, Signal, StoredCell, create_effect, create_memo, create_signal, on_cleanup,
-    provide_context, untrack, use_context,
+    Get, Memo, NodeRef, Set, Signal, StoredCell, create_effect, create_memo, create_signal,
+    on_cleanup, provide_context, untrack, use_context,
 };
 
 /// Hears whether any overlay opened beneath where it is provided is open, other than an
@@ -54,10 +54,24 @@ impl Default for OverlaysWithin {
 }
 
 #[derive(Clone, Copy)]
+struct Lingering {
+    showing: Memo<bool>,
+    panel: NodeRef,
+}
+
+impl Lingering {
+    /// What lingers belongs to content that goes when the overlay closes, so one from content
+    /// already gone counts for nothing.
+    fn shows(&self) -> bool {
+        self.showing.is_alive() && self.showing.get()
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct OverlayPresence {
     open: Memo<bool>,
     modal: Memo<bool>,
-    lingering: Signal<Vec<Memo<bool>>>,
+    lingering: Signal<Vec<Lingering>>,
 }
 
 impl OverlayPresence {
@@ -75,14 +89,23 @@ impl OverlayPresence {
 
     pub(crate) fn shown(self) -> Memo<bool> {
         create_memo(move || {
-            // What lingers belongs to content that goes when the overlay closes, so a memo
-            // from content already gone counts for nothing.
             self.open.get()
-                || self.lingering.with(|lingering| {
-                    lingering
-                        .iter()
-                        .any(|showing| showing.is_alive() && showing.get())
-                })
+                || self
+                    .lingering
+                    .with(|lingering| lingering.iter().any(Lingering::shows))
+        })
+    }
+
+    /// The panel of what lingers once the overlay is closed.
+    pub(crate) fn leaving(self) -> Memo<Option<NodeRef>> {
+        create_memo(move || {
+            if self.open.get() {
+                return None;
+            }
+            self.lingering.with(|lingering| {
+                let leaving = lingering.iter().find(|lingering| lingering.shows())?;
+                Some(leaving.panel)
+            })
         })
     }
 
@@ -97,15 +120,18 @@ impl OverlayPresence {
         provide_context(self.modality());
     }
 
-    pub fn linger_while(self, showing: Memo<bool>) {
-        self.lingering.update(|lingering| lingering.push(showing));
+    /// Keeps the closed overlay showing while `showing` holds. Its `panel` then shuts presses
+    /// out, so none reaches what it hides; one anywhere else goes to what is there.
+    pub fn linger_while(self, showing: Memo<bool>, panel: NodeRef) {
+        self.lingering
+            .update(|lingering| lingering.push(Lingering { showing, panel }));
     }
 
     /// Forgets what lingered for content that has gone: what a `Kept` keeps registered goes on
     /// lingering each time it closes.
     pub(crate) fn prune(self) {
         self.lingering
-            .update(|lingering| lingering.retain(Memo::is_alive));
+            .update(|lingering| lingering.retain(|held| held.showing.is_alive()));
     }
 }
 

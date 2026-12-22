@@ -69,6 +69,8 @@ pub struct Layer {
     pub hangs_from: Option<NodeId>,
     pub content: Option<NodeId>,
     pub kind: LayerKind,
+    /// The node that still shuts presses out of what is beneath it in an `Inert` one.
+    pub(crate) shuts_out: Option<NodeId>,
     pub level: LayerLevel,
     pub traps: bool,
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
@@ -336,6 +338,7 @@ impl Document {
             hangs_from: None,
             content: self.root,
             kind: LayerKind::Pass,
+            shuts_out: None,
             level: LayerLevel::Normal,
             traps: false,
             reports_outside: false,
@@ -352,6 +355,7 @@ impl Document {
                 hangs_from,
                 content: node.content,
                 kind: node.kind(),
+                shuts_out: node.shuts_out(),
                 level: *level,
                 traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),
@@ -633,7 +637,7 @@ impl Document {
                     parent,
                     window: layer.window,
                     inert_below: node.inert_below,
-                    takes_input: node.takes_input,
+                    takes_input: node.takes_input(),
                 })
             })
             .collect()
@@ -717,7 +721,13 @@ impl Document {
         }
     }
 
+    /// Where `layer` keeps input from what is beneath it: an `Inert` one only at the node that
+    /// shuts presses out.
     pub fn layer_covers(&self, layer: &Layer) -> Vec<Rect> {
+        if layer.kind == LayerKind::Inert {
+            let panel = layer.shuts_out.and_then(|node| self.node_rect(node));
+            return panel.into_iter().filter(Rect::is_positive).collect();
+        }
         let Some(content) = layer.content.and_then(|content| self.node_rect(content)) else {
             return Vec::new();
         };
