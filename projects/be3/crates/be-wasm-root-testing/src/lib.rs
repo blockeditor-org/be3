@@ -14,9 +14,10 @@
 //! crosshair while the pointer is over it, the pointer lock while it has the focus, and every
 //! sample while it shows.
 //!
-//! A frame at `PAINTS` instead spawns a child that paints (`PAINTER`), asks it for a frame, and
-//! shows the surface it presented, named only by the instance's handle (its `instance` resource's
-//! op) and the surface's id: the root never sees the pixels, which stay on the host's device.
+//! Told to paint (`PAINTS`), it fills its own surface (with the `paints` feature), spawns a child
+//! that paints (be-wasm-painter-testing) and shows the surface it presented, named only by the
+//! instance's handle (its `instance` resource's op) and the surface's id: the root never sees the
+//! pixels, which stay on the host's device.
 //!
 //! A frame at `WATCHES_WINDOWS` instead watches the host's program windows (`host.windows`), from
 //! the first such frame on, and shows what the watch heard as `WINDOWS_LAYER`.
@@ -41,6 +42,8 @@ use be_lib_ui_types::{
     input::{self as ui_input, Input, Timed},
 };
 use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+#[cfg(feature = "paints")]
+use be_sdk_root::OwnSurface;
 use be_sdk_root::{Delivery, OpenedWindows, Windows};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
@@ -78,22 +81,17 @@ const HANG: &[u8] = b"hang";
 /// a watch of the host's program windows (`host.windows`) that lasts the root's life.
 pub const WATCHES_WINDOWS: u64 = u64::MAX - 4;
 
-/// A frame at this time spawns `PAINTER` rather than settling the echo guest, and shows the
-/// surface it presents (`PAINTED_SURFACE`) as `PAINTER_LAYER`.
-pub const PAINTS: u64 = u64::MAX - 2;
+/// Fills the root's own surface with `ROOT_COLOR` and asks the painter for a frame, spawning it
+/// first if need be: the next frame waits for it, and shows the surface it presented as
+/// `PAINTER_LAYER` from then on, in its offscreen window too. With Shift, shows it no longer.
+pub const PAINTS: Key = Key::F8;
 
-/// The staged app a `PAINTS` frame spawns, which paints a surface the first time it is stepped
-/// and presents it: the tests' loader stages one under this id.
-pub const PAINTER: &str = "be3.painter";
-
-/// The painter's entry point, as its loader names it.
-pub const PAINTER_ENTRY: &str = "painter.wasm";
-
-/// The painter's surface, which it presents.
-pub const PAINTED_SURFACE: u32 = 7;
-
-/// The painter's surface, as a `PAINTS` frame shows it.
+/// The painter's surface, as the root shows it, at `PAINTER_ORIGIN` in each window.
 pub const PAINTER_LAYER: LayerId = LayerId(2);
+pub const PAINTER_ORIGIN: (f32, f32) = (30.0, 20.0);
+
+/// What `PAINTS` fills the root's own surface with.
+pub const ROOT_COLOR: [u8; 4] = [130, 40, 90, 255];
 
 /// The root's own surface, which every frame shows.
 pub const ROOT_LAYER: LayerId = LayerId(0);
@@ -140,11 +138,13 @@ pub const UNLOCKS_TWICE: Key = Key::F5;
 pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 
 /// The keys it takes ahead of its layers, wherever the focus is.
-const KEYS: [(Key, Modifiers); 8] = [
+const KEYS: [(Key, Modifiers); 10] = [
     (OPENS_WINDOW, Modifiers::NONE),
     (OPENS_WINDOW, Modifiers::SHIFT),
     (OPENS_MAIN_WINDOW, Modifiers::NONE),
     (PASTES, Modifiers::NONE),
+    (PAINTS, Modifiers::NONE),
+    (PAINTS, Modifiers::SHIFT),
     (WATCHES_STATISTICS, Modifiers::NONE),
     (SHARES, Modifiers::NONE),
     (UNLOCKS_TWICE, Modifiers::NONE),
@@ -194,6 +194,13 @@ const ROUTED: &[u8] = b"routed:";
 struct Frames {
     child: Rc<RefCell<Option<Rc<Instance>>>>,
     painter: Rc<RefCell<Option<Rc<Instance>>>>,
+    /// Whether its next frame asks the painter for one (`PAINTS`).
+    asks_painter: Rc<Cell<bool>>,
+    /// The painter's handle, while the root shows its surface.
+    shows_painter: Rc<Cell<Option<u64>>>,
+    /// The root's own surface, drawn once it is told to paint.
+    #[cfg(feature = "paints")]
+    own: Rc<OwnSurface>,
     spinning: Rc<Cell<bool>>,
     /// Whether the root wakes itself once more after the step it is in (`WAKES_ONCE`).
     waking: Rc<Cell<bool>>,
@@ -233,6 +240,10 @@ impl Default for Frames {
         Self {
             child: Rc::default(),
             painter: Rc::default(),
+            asks_painter: Rc::default(),
+            shows_painter: Rc::default(),
+            #[cfg(feature = "paints")]
+            own: Rc::new(OwnSurface::new(0, SIZE)),
             spinning: Rc::default(),
             waking: Rc::default(),
             windows: Rc::new(RefCell::new(windows)),
@@ -296,15 +307,10 @@ impl frames::exports::Guest for Frames {
             return Box::pin(async move { drawn });
         }
         let frames = self.clone();
-        if request.time == PAINTS {
+        if frames.asks_painter.take() {
             return Box::pin(async move {
-                let deadline = pin!(host::deadline());
-                let painted = pin!(frames.paint());
-                let painter = match first(painted, deadline).await {
-                    First::Left(painter) => painter,
-                    First::Right(_) => None,
-                };
-                frames.drew(&request, painted_layers(painter))
+                frames.shows_painter.set(frames.paint().await);
+                frames.drew(&request, layers(false))
             });
         }
         Box::pin(async move {
@@ -441,6 +447,14 @@ impl Frames {
                     let _ = host::share(vec![be_wasm_ops::encode(&text)]).await;
                 }
             }),
+            PAINTS if modifiers.shift => self.shows_painter.set(None),
+            PAINTS => {
+                #[cfg(feature = "paints")]
+                self.own
+                    .fill(ROOT_COLOR.map(|channel| f64::from(channel) / 255.0))
+                    .expect("the host draws the root's surface");
+                self.asks_painter.set(true);
+            }
             UNLOCKS_TWICE => {
                 for _ in 0..2 {
                     be_wasm_ops::guest::spawn(async {
@@ -523,11 +537,15 @@ impl Frames {
     /// Keeps `list`, with the windows it opened, as the layers drawn last, and answers it.
     fn drew(&self, request: &FrameRequest, mut list: LayerList) -> FrameDone {
         let mut opened = self.opened.borrow_mut();
+        let painted = self.shows_painter.get().map(painter_layer);
+        list.windows[0].layers.extend(painted.clone());
         if let Some(size) = opened.size(WindowId::from_raw(OFFSCREEN_WINDOW)) {
             list.windows[0].layers.push(offscreen_shown(size));
             list.windows.push(WindowLayers {
                 window: Some(WindowId::from_raw(OFFSCREEN_WINDOW)),
-                layers: vec![filled(OFFSCREEN_LAYER, OFFSCREEN_SIZE, OFFSCREEN_COLOR)],
+                layers: std::iter::once(filled(OFFSCREEN_LAYER, OFFSCREEN_SIZE, OFFSCREEN_COLOR))
+                    .chain(painted)
+                    .collect(),
             });
         }
         let second = opened.is_open(WindowId::from_raw(SECOND_WINDOW));
@@ -625,12 +643,12 @@ impl Frames {
         let painter = Rc::clone(self.painter.borrow_mut().get_or_insert_with(|| {
             Rc::new(Instance::new(
                 Source::App(StagedModule {
-                    app: PAINTER.to_owned(),
-                    module: PAINTER_ENTRY.to_owned(),
+                    app: be_wasm_painter_testing::APP_ID.to_owned(),
+                    module: be_wasm_painter_testing::ENTRY.to_owned(),
                 }),
                 Config {
                     name: "painter".to_owned(),
-                    memory_limit: 16 << 20,
+                    memory_limit: 64 << 20,
                     grants: Vec::new(),
                     between_passes: false,
                 },
@@ -639,7 +657,10 @@ impl Frames {
         painter.send(vec![vec![0]]).await.ok()?;
         match painter.next().await {
             Ok(Ok(_)) => Some(painter.op()),
-            _ => None,
+            stopped => {
+                eprintln!("the painter stopped: {stopped:?}");
+                None
+            }
         }
     }
 }
@@ -782,21 +803,19 @@ fn timed_layer(time: u64) -> Layer {
     marker
 }
 
-/// The root's own surface, and over it the painter's surface, by the painter's handle, once it
-/// painted.
-fn painted_layers(painter: Option<u64>) -> LayerList {
-    let mut list = layers(false);
-    if let Some(instance) = painter {
-        list.windows[0].layers.push(layer(
-            PAINTER_LAYER,
-            Surface::Screen {
-                instance,
-                surface: PAINTED_SURFACE,
-            },
-            (4, 4),
-        ));
-    }
-    list
+/// The painter's surface, by the handle of the instance that presented it.
+fn painter_layer(instance: u64) -> Layer {
+    let surface = Surface::Screen {
+        instance,
+        surface: be_wasm_painter_testing::SURFACE,
+    };
+    let mut painted = layer(PAINTER_LAYER, surface, be_wasm_painter_testing::SIZE);
+    painted.transform = Affine::from_axes(
+        vec2(1.0, 0.0),
+        vec2(0.0, 1.0),
+        pos2(PAINTER_ORIGIN.0, PAINTER_ORIGIN.1),
+    );
+    painted
 }
 
 pub struct Settling {

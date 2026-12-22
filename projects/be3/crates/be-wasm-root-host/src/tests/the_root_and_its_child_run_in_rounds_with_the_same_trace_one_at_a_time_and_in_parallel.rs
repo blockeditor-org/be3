@@ -6,9 +6,13 @@ use super::*;
 fn frames_in_rounds(run: Run, schedule: Schedule) -> (Vec<Vec<LayerId>>, Vec<be_sim::Stepped>) {
     let rounds = Rounds::scheduled(run, schedule);
     let mut root = root_unpaced().paced(Arc::new(rounds.clone()));
-    let shown_frames = (1..=12)
-        .chain([PAINTS; 4])
-        .map(|time| shown(&step(&mut root, time)))
+    let shown_frames = (1..=16)
+        .map(|time| {
+            if time > 12 {
+                press_key(&mut root, PAINTS, be_lib_ui_types::Modifiers::NONE);
+            }
+            shown(&step(&mut root, time))
+        })
         .collect::<Vec<_>>();
     (shown_frames, rounds.trace())
 }

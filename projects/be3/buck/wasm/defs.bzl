@@ -198,16 +198,21 @@ wasi_html_module = _module_rule(wasi_html_transition)
 # module names the .wasm, which is the crate's own name without it.
 def pure_guest_crate(module = None, extra_features = []):
     cargo_library()
+    pure_guest_module("module", "wasm", module, extra_features)
+
+# The package's crate as the pure guest :name, linked from :library, the crate with
+# extra_features.
+def pure_guest_module(name, library, module = None, extra_features = []):
     cargo_library(
-        name = "wasm",
+        name = library,
         extra_features = extra_features,
         preferred_linkage = "shared",
         rustc_flags = opt_flags("pure_guest"),
         target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
     )
     wasi_module(
-        name = "module",
-        library = ":wasm",
+        name = name,
+        library = ":" + library,
         module = module,
     )
 
