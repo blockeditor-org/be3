@@ -1,15 +1,16 @@
+use std::rc::Rc;
+
+use be_lib_stable_hash::HashMap;
+
 use crate::ChoiceOption;
-use crate::anchored::{Anchored, PopupContent, PopupHandle};
-use crate::choice::{keyed, option_key};
+use crate::anchored::{Anchored, PopupHandle};
+use crate::choice::option_key;
 use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::form::Posted;
-use crate::search_list::{SearchList, SearchListApi, SearchRowHandle};
-use crate::text_input::TextInputHandle;
-use crate::{TextAreaGeometry, TextRow};
-use beui_view::primitives::*;
+use crate::search_list::{SearchList, SearchListApi, SearchRow, SearchRowHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Key, Placement, Pos2, Rect};
+use beui_view::types::Key;
 
 pub struct SelectTriggerHandle {
     pub label: Memo<Option<String>>,
@@ -19,48 +20,87 @@ pub struct SelectTriggerHandle {
     pub disabled: Memo<bool>,
 }
 
-pub struct SelectOptionHandle<T> {
-    pub value: T,
-    pub label: Prop<String>,
+pub struct SelectOptionHandle {
+    pub label: Memo<String>,
     pub highlighted: Memo<bool>,
     pub hovered: ReadSignal<bool>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Focus {
-    Away,
-    Search,
-}
+/// A select's options by their keys. An option keeps its key for as long as it lives, so the same
+/// keys are the same options.
+struct Keyed<T>(HashMap<u64, Rc<ChoiceOption<T>>>);
 
-struct State<T: 'static> {
-    trigger: NodeRef,
-    options: Stored<Run<ChoiceOption<T>>>,
-    lists: [ComponentRef<SearchListApi<u64>>; 2],
-    sheet: Signal<bool>,
-    open: Binding<bool>,
-    /// Whether `open` has reset the search and highlight for this opening.
-    prepared: Signal<bool>,
-    focus: Signal<Focus>,
-    query: Signal<String>,
-    selected: Binding<Option<T>>,
-    chosen: Memo<Option<u64>>,
-    highlighted: Signal<Option<u64>>,
-}
-
-impl<T> Clone for State<T> {
-    fn clone(&self) -> Self {
-        *self
+impl<T> PartialEq for Keyed<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len() && self.0.keys().all(|key| other.0.contains_key(key))
     }
 }
 
-impl<T> Copy for State<T> {}
+/// What the parts of one `Select` share, found through context. Options go by their keys.
+#[derive(Clone, Copy)]
+struct SelectRoot {
+    trigger: NodeRef,
+    /// The options' keys, in order.
+    keys: Memo<Vec<u64>>,
+    label_of: Func<u64, String>,
+    test_id_of: Func<u64, Option<Prop<String>>>,
+    select: Callback<u64>,
+    chosen: Memo<Option<u64>>,
+    title: Memo<String>,
+    disabled: Memo<bool>,
+    lists: [ComponentRef<SearchListApi<u64>>; 2],
+    sheet: Signal<bool>,
+    open: Signal<bool>,
+    searching: Signal<bool>,
+    query: Signal<String>,
+    highlighted: Signal<Option<u64>>,
+}
 
-/// A trigger that opens a popup with a search box over the options.
+impl SelectRoot {
+    fn of(part: &str) -> Self {
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Select`"))
+    }
+
+    /// Opens the list with nothing searched and the chosen option highlighted, and focuses the
+    /// search field.
+    fn open(self) {
+        self.query.set(String::new());
+        self.highlighted.set(self.chosen.get_untracked());
+        self.searching.set(true);
+        self.open.set(true);
+    }
+
+    fn close(self) {
+        self.open.set(false);
+        self.searching.set(false);
+    }
+
+    /// Opens the list from the closed trigger with the highlight moved by `key`.
+    fn step(self, key: Key) {
+        self.open();
+        let keys = self.keys.get_untracked();
+        let last = keys.len().saturating_sub(1);
+        let current = self
+            .highlighted
+            .get_untracked()
+            .and_then(|key| keys.iter().position(|option| *option == key));
+        let next = match key {
+            Key::ArrowDown => current.map_or(0, |at| (at + 1).min(last)),
+            Key::ArrowUp => current.map_or(0, |at| at.saturating_sub(1)),
+            Key::Home => 0,
+            _ => last,
+        };
+        self.highlighted.set(keys.get(next).copied());
+    }
+}
+
+/// The root of a select, which lays out nothing itself: among what it builds are a
+/// [`SelectTrigger`] and, after it, a [`SelectPopup`] whose face holds the options, searched
+/// through ([`SelectOptions`]).
 ///
-/// Opening it focuses the search box; typing filters the options to those whose
-/// label contains every typed word, ignoring case. Up/Down/Home/End on the
-/// closed trigger open it with the highlight moved that way. In the popup,
-/// Up/Down move the highlight without moving the search box's caret, Page
+/// Opening it focuses the search field; typing narrows the options to those it matches. Up, Down,
+/// Home and End on the closed trigger open it with the highlight moved that way. In the popup,
+/// Up/Down move the highlight without moving the search field's caret, Page
 /// Up/Down a page of the list, and Home/End reach the first and last shown
 /// option; Enter picks the highlighted one and closes. Escape or a press outside
 /// closes without changing the selection and returns the focus to the trigger.
@@ -75,241 +115,190 @@ pub fn Select<T>(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = String::new())] name: Prop<String>,
-    search_placeholder: Prop<String>,
-    search_content: RenderFn<TextInputHandle, NodeId>,
-    search_geometry: Prop<TextAreaGeometry>,
-    search_text: RenderFn<TextRow, NodeId>,
-    scroll: RenderFn<NodeId, NodeId>,
-    list_height: Prop<f32>,
-    spacing: f32,
-    trigger: Render<SelectTriggerHandle, NodeId>,
-    option: RenderFn<SelectOptionHandle<T>, NodeId>,
-    popup: RenderFn<PopupContent, NodeId>,
-    #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
-    #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId
 where
     T: Clone + PartialEq + 'static,
 {
-    let options = options.into_run();
-    let among = options.clone();
+    let options = store(options.into_run());
+    let by_key = create_memo(move || {
+        let options = options.value().items();
+        Keyed(
+            options
+                .into_iter()
+                .map(|option| (option_key(&option), option))
+                .collect(),
+        )
+    });
+    let keyed = move |key: u64| by_key.with(|options| options.0.get(&key).cloned());
     let chosen = create_memo(move || {
         selected.with(|selected| {
             let selected = selected.as_ref()?;
-            among
+            options
+                .value()
                 .items()
                 .iter()
                 .find(|option| option.value() == selected)
                 .map(|option| option_key(option))
         })
     });
-    let initial = chosen.get_untracked();
-
-    let search_placeholder = create_memo(move || search_placeholder.get());
-    let focus = create_signal(Focus::Away);
-    let focused = create_selector(move || focus.get());
     let disabled = create_memo(move || disabled.get());
-
-    let state = State {
+    let root = SelectRoot {
         trigger: NodeRef::new(),
-        options: store(options.clone()),
+        keys: create_memo(move || {
+            let options = options.value().items();
+            options.iter().map(|option| option_key(option)).collect()
+        }),
+        label_of: Func::new(move |key: u64| {
+            keyed(key)
+                .map(|option| option.label().get())
+                .unwrap_or_default()
+        }),
+        test_id_of: Func::new(move |key: u64| keyed(key)?.test_id()),
+        select: Callback::new(move |key: u64| {
+            if let Some(option) = untrack(|| keyed(key)) {
+                let value = option.value().clone();
+                selected.update(|selected| *selected = Some(value));
+            }
+        }),
+        chosen,
+        title: create_memo(move || label.get()),
+        disabled,
         lists: [ComponentRef::new(), ComponentRef::new()],
         sheet: create_signal(false),
-        open,
-        prepared: create_signal(false),
-        focus,
+        open: create_signal(false),
+        searching: create_signal(false),
         query: create_signal(String::new()),
-        selected,
-        chosen,
-        highlighted: create_signal(initial),
+        highlighted: create_signal(chosen.get_untracked()),
     };
-    api.fill(SelectApi(state));
-    let mut was_open = false;
-    create_effect(move || {
-        let now = open.get();
-        untrack(|| match (was_open, now) {
-            (false, true) if !state.prepared.get_untracked() => prepare(state),
-            (true, false) => {
-                state.prepared.set(false);
-                state.focus.set(Focus::Away);
-            }
-            _ => {}
-        });
-        was_open = now;
+    api.fill(SelectApi { root, by_key });
+    provide_context(root);
+    let posted = create_memo(move || Some(keyed(chosen.get()?)?.posted().get()));
+    let content = content.call();
+    view! {
+        <Posted name value={posted} disabled content />
+    }
+}
+
+/// The control of the [`Select`] it is placed in: a press opens and closes its popup.
+#[component]
+pub fn SelectTrigger(#[prop(children)] content: Render<SelectTriggerHandle, NodeId>) -> NodeId {
+    let root = SelectRoot::of("SelectTrigger");
+    let label = create_memo(move || Some(root.label_of.call(root.chosen.get()?)));
+    view! {
+        <ComboBoxTrigger
+            @node_ref={&root.trigger}
+            label={root.title}
+            value={label}
+            expanded={root.open}
+            disabled={root.disabled}
+            on_click={move || match root.open.get_untracked() {
+                true => root.close(),
+                false => root.open(),
+            }}
+            on_step={move |key: Key| root.step(key)}
+        >|handle: ComboBoxTriggerHandle| {
+            content.call(SelectTriggerHandle {
+                label,
+                hovered: handle.hovered,
+                active: handle.active,
+                focused: handle.focused,
+                disabled: root.disabled,
+            })
+        }</ComboBoxTrigger>
+    }
+}
+
+/// What the [`Select`] it is placed in opens beneath its trigger, or the sheet its face builds:
+/// the face places [`SelectOptions`].
+#[component]
+pub fn SelectPopup(#[prop(children)] face: RenderFn<PopupHandle, NodeId>) -> NodeId {
+    let root = SelectRoot::of("SelectPopup");
+    let open = Binding::new(root.open, move |open: bool| match open {
+        true => root.open(),
+        false => root.close(),
     });
+    view! {
+        <Anchored anchor={root.trigger} trigger={Some(root.trigger)} open face />
+    }
+}
 
-    let labelled = options.clone();
-    let title = label;
-    let label = create_memo(move || Some(keyed(&labelled, chosen.get()?)?.label().get()));
-    let trigger_content = move |handle: ComboBoxTriggerHandle| {
-        trigger.call(SelectTriggerHandle {
-            label,
-            hovered: handle.hovered,
-            active: handle.active,
-            focused: handle.focused,
-            disabled,
-        })
-    };
-
+/// The options of the [`Select`] it is placed in, in its `popup`: a `SearchList` whose content,
+/// given the keys of the options that match, places a `SearchField` and a [`SelectOption`] for
+/// each key.
+#[component]
+pub fn SelectOptions(
+    popup: PopupHandle,
+    #[prop(children)] content: Render<Memo<Vec<u64>>, NodeId>,
+) -> NodeId {
+    let root = SelectRoot::of("SelectOptions");
+    let PopupHandle { sheet, shown, .. } = popup;
+    create_effect(move || {
+        if shown.get() {
+            root.sheet.set(sheet);
+        }
+    });
     let rank = move |query: String| {
-        let options = state.options.value().items();
-        be_lib_rank::rank(&options, &query, |option, query| {
-            be_lib_rank::fuzzy_score(&option.label().get(), &[], "", query)
+        let keys = root.keys.get();
+        be_lib_rank::rank(&keys, &query, |key, query| {
+            be_lib_rank::fuzzy_score(&root.label_of.call(*key), &[], "", query)
         })
         .into_iter()
-        .map(|index| option_key(&options[index]))
+        .map(|at| keys[at])
         .collect()
     };
-    let row_label = move |key: u64| {
-        keyed(&state.options.value(), key)
-            .map(|option| option.label().get())
-            .unwrap_or_default()
-    };
-    let row_selected = move |key: u64| state.chosen.get() == Some(key);
-    let row = move |handle: SearchRowHandle<u64>| {
-        let Some(shown) = untrack(|| keyed(&state.options.value(), handle.key)) else {
-            return view! {
-                <Frame />
-            };
-        };
-        let built = option.call(SelectOptionHandle {
-            value: shown.value().clone(),
-            label: shown.label().into_prop(),
-            highlighted: handle.highlighted,
-            hovered: handle.hovered,
-        });
-        if let Some(test_id) = shown.test_id() {
-            bind_test_id(built, test_id);
-        }
-        built
-    };
-
-    let valued = options.clone();
-    let posted = create_memo(move || Some(keyed(&valued, chosen.get()?)?.posted().get()));
-    let select = view! {
-        <List spacing=0.0>
-            <ComboBoxTrigger
-                @node_ref={&state.trigger}
-                label={title}
-                value={label}
-                expanded={move || state.open.get()}
-                disabled={disabled}
-                content={trigger_content}
-                on_click={move || toggle(state)}
-                on_step={move |key: Key| step(state, key)}
-            />
-            <Anchored
-                anchor={state.trigger}
-                at
-                placement
-                bounds
-                trigger={Some(state.trigger)}
-                open
-            >|handle: PopupHandle| {
-                let PopupHandle { sheet, shown, .. } = handle;
-                create_effect(move || {
-                    if shown.get() {
-                        state.sheet.set(sheet);
-                    }
-                });
-                let content = BuildFn::new(move || view! {
-                    <SearchList
-                        api={state.lists[usize::from(sheet)]}
-                        query={state.query}
-                        highlighted={state.highlighted}
-                        rank
-                        highlight_first=false
-                        on_choose={move |key: u64| confirm(state, key)}
-                        focused={create_memo(move || shown.get() && focused.is_selected(&Focus::Search))}
-                        keyboard_on_focus=false
-                        on_focus_change={move |has_focus: bool| blur(state, has_focus)}
-                        placeholder={search_placeholder}
-                        geometry={search_geometry}
-                        text={search_text}
-                        field={search_content}
-                        list_height
-                        spacing
-                        scroll
-                        row_label
-                        row_selected={Some(Func::new(row_selected))}
-                        row
-                    />
-                });
-                popup.call(PopupContent {
-                    popup: handle,
-                    content,
-                })
-            }</Anchored>
-        </List>
-    };
     view! {
-        <Posted name value={posted} disabled content={select} />
+        <SearchList
+            api={root.lists[usize::from(sheet)]}
+            query={root.query}
+            highlighted={root.highlighted}
+            rank
+            highlight_first=false
+            on_choose={move |key: u64| {
+                root.select.call(key);
+                root.close();
+            }}
+            focused={move || shown.get() && root.searching.get()}
+            keyboard_on_focus=false
+            on_focus_change={move |has_focus: bool| {
+                if !has_focus {
+                    root.searching.set(false);
+                }
+            }}
+            row_label={root.label_of}
+            row_selected={move |key: u64| root.chosen.get() == Some(key)}
+            content
+        />
     }
 }
 
-fn blur<T>(state: State<T>, has_focus: bool) {
-    if !has_focus && state.focus.get_untracked() == Focus::Search {
-        state.focus.set(Focus::Away);
-    }
-}
-
-/// Opens the list from the closed trigger with the highlight moved by `key`.
-fn step<T: Clone + PartialEq + 'static>(state: State<T>, key: Key) {
-    open(state);
-    let options = state.options.value().get_untracked();
-    let count = options.len();
-    let current = state
-        .highlighted
-        .get_untracked()
-        .and_then(|key| options.iter().position(|option| option_key(option) == key));
-    let next = match key {
-        Key::ArrowDown => current.map_or(0, |at| (at + 1).min(count.saturating_sub(1))),
-        Key::ArrowUp => current.map_or(0, |at| at.saturating_sub(1)),
-        Key::Home => 0,
-        _ => count.saturating_sub(1),
+/// The option `key` names in the [`SelectOptions`] it is placed in: a press chooses it, wherever
+/// it now sits among the options, and closes the popup.
+#[component]
+pub fn SelectOption(
+    key: u64,
+    #[prop(children)] content: Render<SelectOptionHandle, NodeId>,
+) -> NodeId {
+    let root = SelectRoot::of("SelectOption");
+    let option = view! {
+        <SearchRow key>|row: SearchRowHandle| {
+            content.call(SelectOptionHandle {
+                label: create_memo(move || root.label_of.call(key)),
+                highlighted: row.highlighted,
+                hovered: row.hovered,
+            })
+        }</SearchRow>
     };
-    state
-        .highlighted
-        .set(options.get(next).map(|option| option_key(option)));
-}
-
-fn toggle<T: Clone + PartialEq + 'static>(state: State<T>) {
-    match state.open.get_untracked() {
-        true => dismiss(state),
-        false => open(state),
+    if let Some(test_id) = untrack(|| root.test_id_of.call(key)) {
+        bind_test_id(option, test_id);
     }
+    option
 }
 
-fn open<T: Clone + PartialEq + 'static>(state: State<T>) {
-    prepare(state);
-    state.open.set(true);
+pub struct SelectApi<T: 'static> {
+    root: SelectRoot,
+    by_key: Memo<Keyed<T>>,
 }
-
-/// Clears the search, highlights the chosen option and focuses the search box, once for
-/// each opening, however it opened.
-fn prepare<T: Clone + PartialEq + 'static>(state: State<T>) {
-    state.prepared.set(true);
-    state.query.set(String::new());
-    state.highlighted.set(state.chosen.get_untracked());
-    state.focus.set(Focus::Search);
-}
-
-fn dismiss<T>(state: State<T>) {
-    state.open.set(false);
-}
-
-/// Chooses the option the row was built for, wherever it now sits among the options.
-fn confirm<T: Clone + PartialEq + 'static>(state: State<T>, key: u64) {
-    if let Some(option) = untrack(|| keyed(&state.options.value(), key)) {
-        let value = option.value().clone();
-        state.selected.update(|selected| *selected = Some(value));
-    }
-    dismiss(state);
-}
-
-pub struct SelectApi<T: 'static>(State<T>);
 
 impl<T> Clone for SelectApi<T> {
     fn clone(&self) -> Self {
@@ -321,22 +310,26 @@ impl<T> Copy for SelectApi<T> {}
 
 impl<T: Clone + PartialEq + 'static> SelectApi<T> {
     fn list(&self) -> ComponentRef<SearchListApi<u64>> {
-        self.0.lists[usize::from(self.0.sheet.get_untracked())]
+        self.root.lists[usize::from(self.root.sheet.get_untracked())]
+    }
+
+    fn value_of(&self, key: Option<u64>) -> Option<T> {
+        let key = key?;
+        self.by_key
+            .with_untracked(|options| Some(options.0.get(&key)?.value().clone()))
     }
 
     /// The chosen option's value, or `None` while no option holds the bound value.
     pub fn selected(&self) -> Option<T> {
-        let state = self.0;
-        let key = state.chosen.get_untracked()?;
-        untrack(|| keyed(&state.options.value(), key)).map(|option| option.value().clone())
+        self.value_of(self.root.chosen.get_untracked())
     }
 
     pub fn open(&self) -> bool {
-        self.0.open.get()
+        self.root.open.get()
     }
 
     pub fn trigger(&self) -> NodeId {
-        self.0.trigger.get()
+        self.root.trigger.get()
     }
 
     pub fn search(&self) -> NodeId {
@@ -345,20 +338,17 @@ impl<T: Clone + PartialEq + 'static> SelectApi<T> {
 
     /// The row the open popup shows for the option holding `value`.
     pub fn option_button(&self, value: &T) -> Option<NodeId> {
-        let key = self
-            .0
-            .options
-            .value()
-            .get_untracked()
-            .iter()
-            .find(|option| option.value() == value)
-            .map(|option| option_key(option))?;
+        let key = self.by_key.with_untracked(|options| {
+            let mut options = options.0.iter();
+            options
+                .find(|(_, option)| option.value() == value)
+                .map(|(key, _)| *key)
+        })?;
         self.list().try_get()?.row(&key)
     }
 
     /// The value of the option the popup highlights.
     pub fn highlighted(&self) -> Option<T> {
-        let key = self.0.highlighted.get_untracked()?;
-        untrack(|| keyed(&self.0.options.value(), key)).map(|option| option.value().clone())
+        self.value_of(self.root.highlighted.get_untracked())
     }
 }
