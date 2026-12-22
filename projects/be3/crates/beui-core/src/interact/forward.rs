@@ -42,7 +42,7 @@ pub(crate) fn pointer(id: PointerId) -> Pointer {
         PointerId::Pen => Pointer::Pen,
         PointerId::Touch(id) => Pointer::Touch(id),
         PointerId::Keyboard => Pointer::Keyboard,
-        PointerId::Relayed => Pointer::Relayed,
+        PointerId::Relayed | PointerId::Arriving => Pointer::Relayed,
     }
 }
 
