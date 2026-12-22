@@ -163,6 +163,7 @@ struct HostFontsArgs
 
 struct HostIdleArgs
   1 after
+  2 past
 
 struct HostInput
   1 surface

@@ -647,10 +647,12 @@ pub mod host {
         /// so before the root next runs. Answers whether the platform takes any of it.
         async fn configure_input(config: InputConfig) -> bool;
         /// Answered once nobody has used the session, and nothing it shows kept it awake (a
-        /// video playing), for `after` seconds, counted from this call at the earliest. Never
-        /// where the platform cannot tell.
+        /// video playing), for `after` seconds, with when it was last used, in a frame's `time`.
+        /// That is at once where it already was idle for as long, so one that acts on it names
+        /// the answer as `past` next, and is answered only after a later use. Never where the
+        /// platform cannot tell.
         #[standing]
-        async fn idle(after: u64);
+        async fn idle(after: u64, past: Option<u64>) -> u64;
         /// Turns the platform's displays off until somebody uses the session or something it
         /// shows keeps it awake. A platform that cannot changes nothing. It answers at once.
         async fn displays_off();

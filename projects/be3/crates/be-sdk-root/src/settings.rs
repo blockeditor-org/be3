@@ -164,14 +164,17 @@ fn keep(settings: &SessionSettings) {
 }
 
 /// Does `act` each time nobody has used the session for as long as `after` says of the settings,
-/// for the root's life, or until the host is gone, which `act` answers by false.
+/// counted from its last use whenever they changed or the root started, and once a use: for the
+/// root's life, or until the host is gone, which `act` answers by false.
 async fn when_idle(after: fn(&SessionSettings) -> Option<u64>, act: impl AsyncFn() -> bool) {
     let set = || SESSION.with_borrow(|held| after(&held.settings));
+    // The last use it acted on.
+    let mut past = None;
     loop {
         let waits = set();
         let mut idle = pin!(async move {
             match waits {
-                Some(after) => host::idle(after).await.is_ok(),
+                Some(after) => host::idle(after, past).await.ok(),
                 None => std::future::pending().await,
             }
         });
@@ -189,13 +192,17 @@ async fn when_idle(after: fn(&SessionSettings) -> Option<u64>, act: impl AsyncFn
         })
         .await;
         match idled {
-            Some(true) => {
+            Some(Some(used)) => {
+                past = Some(used);
                 if !act().await {
                     return;
                 }
             }
-            Some(false) => return,
+            Some(None) => return,
             None => {}
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
