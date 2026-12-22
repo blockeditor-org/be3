@@ -30,9 +30,9 @@ ureq = { workspace = true, features = ["gzip"] }
 libc.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+beui-platform-android = { path = "../beui-platform-android" }
 jni.workspace = true
 libc.workspace = true
-ndk-context.workspace = true
 
 # A guest (the block stack's instance): what it starts runs on its executor.
 [target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]

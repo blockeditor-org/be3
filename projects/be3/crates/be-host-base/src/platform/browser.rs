@@ -98,17 +98,8 @@ fn open(url: &str) -> Result<(), Unopened> {
 
 #[cfg(target_os = "android")]
 fn open(url: &str) -> Result<(), Unopened> {
-    use jni::{
-        jni_sig, jni_str,
-        objects::{JObject, JValue},
-        vm::JavaVM,
-    };
-    let context = ndk_context::android_context();
-    // unsafe(ffi)
-    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) };
-    vm.attach_current_thread_for_scope(|env| {
-        // unsafe(ffi)
-        let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
+    use jni::{jni_sig, jni_str, objects::JValue};
+    beui_platform_android::on_activity(|env, activity| {
         let value = env.new_string(url)?;
         let uri = env
             .call_static_method(
@@ -125,16 +116,14 @@ fn open(url: &str) -> Result<(), Unopened> {
             &[JValue::Object(&action), JValue::Object(&uri)],
         )?;
         env.call_method(
-            &activity,
+            activity,
             jni_str!("startActivity"),
             jni_sig!("(Landroid/content/Intent;)V"),
             &[JValue::Object(&intent)],
         )?;
         Ok(())
     })
-    .map_err(|error: jni::errors::Error| {
-        Unopened::Failed(format!("Could not open a browser: {error}."))
-    })
+    .map_err(|error| Unopened::Failed(format!("Could not open a browser: {error}.")))
 }
 
 /// A guest opens no link itself: its spawner will be asked to.
