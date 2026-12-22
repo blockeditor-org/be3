@@ -103,6 +103,8 @@ pub struct Session {
     /// The layout of the keymap typed with (`InputControl::set_layout`).
     layout: u32,
     display_config: DisplayConfig,
+    /// How many times its own scale every display has (`DisplayControl::set_zoom`).
+    zoom: f32,
     config_pending: bool,
     rearranged: bool,
     blanked: bool,
@@ -350,6 +352,7 @@ impl Session {
             input,
             layout: 0,
             display_config: seat.display.take().unwrap_or_default(),
+            zoom: seat.display.zoom(),
             seat,
             config_pending: false,
             rearranged: false,
@@ -399,6 +402,8 @@ impl Session {
             self.display_config = config;
             self.config_pending = true;
         }
+        let zoom = self.seat.display.zoom();
+        self.config_pending |= std::mem::replace(&mut self.zoom, zoom) != zoom;
         let refresh = self.seat.epaper.as_ref().is_some_and(Epaper::take_refresh);
         if self.active {
             if refresh && let Some(panel) = &self.panel {
@@ -491,7 +496,8 @@ impl Session {
                     continue;
                 }
                 let setup = self.display_config.display(output.id());
-                changed |= output.configure(setup.mode, setup.rotation, chosen_scale(&setup));
+                changed |=
+                    output.configure(setup.mode, setup.rotation, chosen_scale(&setup), self.zoom);
             }
         }
         self.config_pending = waiting;
@@ -728,6 +734,7 @@ impl Session {
                 plugged,
                 &taken,
                 &self.display_config,
+                self.zoom,
                 self.built,
             ) {
                 Ok(mut output) => {

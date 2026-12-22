@@ -55,6 +55,7 @@ type MonitorsListener = Rc<dyn Fn(&[Monitor])>;
 #[derive(Clone)]
 pub struct DisplayControl {
     pending: Rc<RefCell<Option<DisplayConfig>>>,
+    zoom: Rc<Cell<f32>>,
     blanked: Rc<Cell<Option<bool>>>,
     woken: Rc<Cell<bool>>,
     monitors: Rc<RefCell<Vec<Monitor>>>,
@@ -66,6 +67,7 @@ impl DisplayControl {
     pub(crate) fn new(waker: Waker) -> Self {
         Self {
             pending: Rc::default(),
+            zoom: Rc::new(Cell::new(1.0)),
             blanked: Rc::default(),
             woken: Rc::default(),
             monitors: Rc::default(),
@@ -77,6 +79,17 @@ impl DisplayControl {
     pub fn set(&self, config: DisplayConfig) {
         *self.pending.borrow_mut() = Some(config);
         self.waker.wake();
+    }
+
+    /// Has every display scaled `zoom` times its own scale (`DisplaySetup::scale`), so each holds
+    /// as many fewer points.
+    pub fn set_zoom(&self, zoom: f32) {
+        self.zoom.set(zoom);
+        self.waker.wake();
+    }
+
+    pub(crate) fn zoom(&self) -> f32 {
+        self.zoom.get()
     }
 
     pub fn set_blanked(&self, blanked: bool) {
