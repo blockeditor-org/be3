@@ -336,8 +336,12 @@ struct State {
     /// The editors the person picked from a frame menu of, each with how many of its layout
     /// commits the pick still lets it open the palette (`MENU_PICK_COMMITS`).
     menu_picked: HashMap<EditorInstanceId, u32>,
-    /// The block one of its editors began to drag out of itself, until its root carries it.
-    drag: Option<DragStart>,
+    /// What its editors began to drag out of themselves, or took back (none), until its root
+    /// hears it.
+    drags: Vec<(EditorInstanceId, Option<DragStart>)>,
+    /// Where its editors put what was dropped on them, or that one did not take it (none), until
+    /// its root hears it.
+    dropped: Vec<(EditorInstanceId, Option<be_lib_geometry::Rect>)>,
     /// What each of its open editors last said of itself (`layout-commit.editors`).
     editors: HashMap<EditorInstanceId, EditorState>,
     /// The views its editors said something of since its root last took it (`take_views_said`).
@@ -582,7 +586,8 @@ impl Embedded {
             described: HashMap::default(),
             told_describing: false,
             menu_picked: HashMap::default(),
-            drag: None,
+            drags: Vec::new(),
+            dropped: Vec::new(),
             editors: HashMap::default(),
             views_said: Vec::new(),
             restyled: false,
@@ -727,6 +732,9 @@ impl Embedded {
             state.view_menus.retain(|view, _| view.instance != editor);
             state.menu_picked.remove(&editor);
             state.kinds.remove(&editor);
+            // What it drags goes back, and what was dropped on it was not taken.
+            state.drags.push((editor, None));
+            state.dropped.push((editor, None));
         }
         if self.state.borrow().failure.is_some() {
             return;
@@ -966,9 +974,9 @@ impl Embedded {
         std::mem::take(&mut self.state.borrow_mut().docks)
     }
 
-    /// The block one of its editors began to drag out of itself since the last call, if any.
-    pub(crate) fn take_drag(&self) -> Option<DragStart> {
-        self.state.borrow_mut().drag.take()
+    /// What its editors began to drag out of themselves since the last call, or took back.
+    pub(crate) fn take_drags(&self) -> Vec<(EditorInstanceId, Option<DragStart>)> {
+        std::mem::take(&mut self.state.borrow_mut().drags)
     }
 
     /// What its editor `editor` last said of itself, nothing of one that has yet to.
@@ -977,6 +985,12 @@ impl Embedded {
             Some(said) => of(said),
             None => of(&EditorState::default()),
         }
+    }
+
+    /// Where its editors put what was dropped on them, in the points of the view it was dropped
+    /// on, or that one did not take it (none), as they said since the last call.
+    pub(crate) fn take_dropped(&self) -> Vec<(EditorInstanceId, Option<be_lib_geometry::Rect>)> {
+        std::mem::take(&mut self.state.borrow_mut().dropped)
     }
 
     /// The views its editors said something of since the last call, with what they say now.
@@ -1001,7 +1015,27 @@ impl Embedded {
         state.view_menus.get(&view).cloned().unwrap_or_default()
     }
 
-    /// The view a block dragged over the point `local` of its surface `surface` (in the
+    /// The surface showing the view `view` of `editor`, and its pixels to a point of the view.
+    pub(crate) fn view_surface(
+        &self,
+        editor: EditorInstanceId,
+        view: be_sdk_api::ViewId,
+    ) -> Option<(Surface, f32)> {
+        let state = self.state.borrow();
+        let request = state
+            .run
+            .screens
+            .iter()
+            .find(|screen| screen.instance == editor && screen.view == view)?;
+        let placement = state.painted.get(&request.screen)?;
+        let surface = Surface::Screen {
+            instance: self.instance(),
+            surface: placement.surface,
+        };
+        Some((surface, raster(placement)))
+    }
+
+    /// The view what is dragged over the point `local` of its surface `surface` (in the
     /// surface's pixels) is over: the editor, the view and the point in the view's points, when
     /// that view holds its editor's content (its main view, or a view of its dock framed for
     /// it), the only one that takes a drag, as under be-host. None over a preview or a bar.
@@ -2543,7 +2577,8 @@ impl State {
                 !self.told.is_empty(),
                 "told the shell what the root has yet to act on",
             ),
-            (self.drag.is_some(), "began a drag the root has yet to lift"),
+            (!self.drags.is_empty(), "began a drag the root has yet to lift"),
+            (!self.dropped.is_empty(), "said where a drop went, which the root has yet to hear"),
             (self.restyled, "changed the cursor"),
         ]
         .into_iter()
@@ -3103,8 +3138,12 @@ impl State {
                     }
                 }
                 // A drag its root carries once it hears it (`Embedding::input`).
-                ShellMessage::DragBlock(start) => {
-                    self.drag = Some(start);
+                ShellMessage::Drag(start) => {
+                    self.drags.push((instance, start));
+                    self.wake();
+                }
+                ShellMessage::Dropped(put) => {
+                    self.dropped.push((instance, put));
                     self.wake();
                 }
                 // The root does nothing for a view its editor stopped drawing.

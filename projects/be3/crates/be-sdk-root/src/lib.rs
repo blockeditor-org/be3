@@ -24,10 +24,10 @@
 //! - `Embedding` holds the `Embedded`s and `Windows`: what is routed to an app's screen reaches
 //!   the app as `AppCall::Input`, in the screen's points; what lands on the root's own surfaces
 //!   the root gets back. What its apps ask of their windows (a cursor shape, the pointer lock,
-//!   every sample) it answers as the window's (`Embedding::requests`). A block an editor drags
-//!   out of itself (`drag-block`) the router of its window carries over the views under the
-//!   pointer (`Windows::start_drag`), as be-host's drag board does, and each hears it through
-//!   its host (`tell_editor`, `editor-event.drag`).
+//!   every sample) it answers as the window's (`Embedding::requests`). What an editor drags
+//!   out of itself (`shell-message.drag`) the router of its window carries over the views under
+//!   the pointer (`Windows::start_drag`), and each hears it through its host (`tell_editor`,
+//!   `editor-event.drag`); the root draws it (`Embedding::carried`, `take_landed`).
 //! - The views an app's editors anchor outside their groups (menus, popovers, sheets), in the
 //!   anchor space each screen is asked for with, are `Surface::Anchored` layers
 //!   (`Embedded::anchored`) the root draws over what it places (`Children::anchored_layers`).
@@ -96,18 +96,17 @@ pub use own::OwnSurface;
 pub use windows::{Delivery, Windows};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
-use be_lib_input_router::Drag;
+use be_lib_input_router::{Drag, Pointer};
 use be_lib_layers::{Area, Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_stable_hash::HashSet;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
     DropAction, EditorInstanceId, Pos2 as ViewPos2,
     app::EditorEvent,
-    clipboard::{Blocks, ClipBlock, ClipFormat, StoredFile, StoredFiles},
-    shell_types::{DragOver, DragStart},
+    clipboard::{ClipFormat, StoredFile, StoredFiles},
+    shell_types::{DragOver, DragPointer, DragStart},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
-use uuid::Uuid;
 
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
 /// name (`Surface::Root`), its serial, which a surface made in place of another under the same
@@ -157,9 +156,11 @@ pub struct Embedding {
     /// The windows showing parts of the one space the root lays out as its host's own window's
     /// (`show_in`).
     desktop: desktop::Desktop,
-    /// The block an app's editor drags out of itself, carried over the screens under the
-    /// pointer until it is dropped (`Embedding::carry`).
+    /// What an app's editor drags out of itself, carried over the screens under the pointer
+    /// until it is dropped and answered (`Embedding::carry`).
     carried: Option<Carried>,
+    /// Where the last one carried went, until the root shows it (`take_landed`).
+    landed: Option<Landed>,
     /// Files dragged over a window from outside it, carried over the screens under the pointer
     /// until they are dropped or the drag ends (`Embedding::drag_files`).
     files: Option<FilesOver>,
@@ -211,22 +212,51 @@ struct Keyed {
     given: bool,
 }
 
-/// A block an editor drags out of itself, as be-host's drag board carries it: the router of
-/// the window its press is in carries it (`Windows::start_drag`), and the views under the
-/// pointer that take a drag hear it.
+/// What an editor drags out of itself: the router of the window its press is in carries it
+/// (`Windows::start_drag`), the views under the pointer that take a drag hear it, and the root
+/// draws it (`Embedding::carried`).
 struct Carried {
-    block: DragStart,
+    source: Embedded,
+    editor: EditorInstanceId,
+    start: DragStart,
+    /// Where the pointer that carries it is, in its window's points, and where the item was as it
+    /// was lifted.
+    at: Pos2,
+    home: Rect,
     /// The editor's view it is over, and the layer showing it, which hears it
     /// (`editor-event.drag`).
     over: Option<Over>,
+    /// Whether it was dropped on `over`, whose editor says where it put it (`answer`).
+    dropped: bool,
+    answer: Option<Option<Rect>>,
 }
 
-/// The view of an editor a carried block is over.
+/// Where something an editor dragged out of itself goes once it is carried no more: from the
+/// pointer to where the editor it was dropped on put it, or back where it came from when none
+/// took it (`Embedding::take_landed`).
+pub struct Landed {
+    pub from: Pos2,
+    pub to: Rect,
+}
+
+/// The view of an editor something is dragged over.
 struct Over {
     layer: LayerId,
     app: Embedded,
     editor: EditorInstanceId,
     view: be_sdk_api::ViewId,
+}
+
+impl Over {
+    fn same(&self, other: &Self) -> bool {
+        (self.app.instance(), self.editor, self.view)
+            == (other.app.instance(), other.editor, other.view)
+    }
+
+    /// Tells the editor what is dragged over it left without being dropped.
+    fn leave(&self) {
+        tell_editor(self.app.instance(), self.editor, &EditorEvent::Drag(None));
+    }
 }
 
 /// Files dragged over a window from outside it (`input.drag-files`): the view of an app's editor under the pointer that
@@ -297,6 +327,7 @@ impl Embedding {
             windows: Windows::new(compositor),
             desktop: desktop::Desktop::default(),
             carried: None,
+            landed: None,
             files: None,
             dropped: Vec::new(),
             pointers: Vec::new(),
@@ -879,116 +910,222 @@ impl Embedding {
         told
     }
 
-    /// Lifts a block an app's editor began to drag out of itself, as be-host's drag board lifts
-    /// it: the window whose layer of that app holds the mouse's press carries it from then on
-    /// (`Windows::start_drag`), and that layer's press ends cancelled. One that arrives once
-    /// nothing presses (the app's word came after the release) lifts nothing. Answers what the
-    /// layers hear of it.
+    /// Lifts what an app's editor began to drag out of itself: the window whose layer showing
+    /// the view it was pressed in holds that pointer's press carries it from then on
+    /// (`Windows::start_drag`), and that press ends cancelled there. One that arrives once the
+    /// pointer lifted, or while another is carried, is told it ended. One taken back, or whose
+    /// editor or app is gone, is put down. Answers what the layers hear of it.
     fn lift(&mut self) -> Vec<Delivery> {
-        let started: Vec<(u64, DragStart)> = self
+        let said: Vec<(Embedded, EditorInstanceId, Option<DragStart>)> = self
             .apps
             .iter()
-            .filter_map(|app| Some((app.instance(), app.take_drag()?)))
+            .flat_map(|app| {
+                let drags = app.take_drags().into_iter();
+                drags.map(|(editor, start)| (app.clone(), editor, start))
+            })
             .collect();
+        let gone = self.carried.as_ref().is_some_and(|carried| {
+            let source = (carried.source.instance(), carried.editor);
+            !self.runs(&carried.source)
+                || said.iter().any(|(app, editor, start)| {
+                    start.is_none() && (app.instance(), *editor) == source
+                })
+        });
+        if gone {
+            self.windows.put_down();
+            self.carry();
+        }
         let mut delivered = Vec::new();
-        for (instance, block) in started {
-            let cancelled = self.windows.start_drag(instance);
-            if !cancelled.is_empty() {
-                self.end_carry();
-                self.carried = Some(Carried { block, over: None });
-                delivered.extend(cancelled);
-            }
+        for (source, editor, start) in said {
+            let Some(start) = start else {
+                continue;
+            };
+            let pointer = match start.pointer {
+                DragPointer::Mouse => Pointer::Mouse,
+                DragPointer::Pen => Pointer::Pen,
+                DragPointer::Touch(id) => Pointer::Touch(id),
+            };
+            let home = self.in_window(&source, editor, start.view, start.rect);
+            let surface = source.view_surface(editor, start.view);
+            let lifted = match (&self.carried, home, surface) {
+                (None, Some(home), Some((surface, _))) => self
+                    .windows
+                    .start_drag(surface, pointer)
+                    .map(|cancelled| (cancelled, home)),
+                _ => None,
+            };
+            let Some((cancelled, home)) = lifted else {
+                tell_editor(source.instance(), editor, &EditorEvent::DragEnded);
+                continue;
+            };
+            delivered.extend(cancelled);
+            self.carried = Some(Carried {
+                source,
+                editor,
+                at: self.windows.carried_at().unwrap_or(home.center()),
+                home,
+                start,
+                over: None,
+                dropped: false,
+                answer: None,
+            });
         }
         delivered
     }
 
-    /// Tells the views the lifted block was carried over what the router saw of it
-    /// (`Windows::take_dragged`): the view of an app's editor under the pointer that takes a
-    /// drag (`Embedded::drop_site`) hears it there (`editor-event.drag`), with what the keys held
-    /// make of a drop, and once the pointer is released over it, that it was dropped there; the
-    /// view it left, or that Escape put it down over, hears it left. The stack's instance sends each what
-    /// the root tells it (`stack.tell-editor`).
+    /// Whether `app` is still embedded and runs.
+    fn runs(&self, app: &Embedded) -> bool {
+        self.apps.iter().any(|held| held.instance() == app.instance()) && app.failure().is_none()
+    }
+
+    /// `rect`, in the points of the view `view` of `app`'s editor `editor`, in the points of the
+    /// window that shows it.
+    fn in_window(
+        &self,
+        app: &Embedded,
+        editor: EditorInstanceId,
+        view: be_sdk_api::ViewId,
+        rect: Rect,
+    ) -> Option<Rect> {
+        let (surface, raster) = app.view_surface(editor, view)?;
+        let to_window = self.windows.showing(surface)?.transform;
+        let corner = |at: Pos2| to_window.apply(pos2(at.x * raster, at.y * raster));
+        Some(Rect::from_points(&[corner(rect.min), corner(rect.max)]))
+    }
+
+    /// The view of an app's editor that takes a drag (`Embedded::drop_site`) at the point `at` of
+    /// `surface`, which `layer` shows, and that point in the view's points.
+    fn drag_view(&self, layer: LayerId, surface: Surface, at: Pos2) -> Option<(Over, ViewPos2)> {
+        let Surface::Screen { instance, surface } = surface else {
+            return None;
+        };
+        let app = self.apps.iter().find(|app| app.instance() == instance)?;
+        let (editor, view, at) = app.drop_site(surface, at)?;
+        let over = Over {
+            layer,
+            app: app.clone(),
+            editor,
+            view,
+        };
+        Some((over, ViewPos2 { x: at.x, y: at.y }))
+    }
+
+    /// Tells the views what was lifted was carried over what the router saw of it
+    /// (`Windows::take_dragged`): the view under the pointer that takes a drag (`drag_view`)
+    /// hears it there (`editor-event.drag`), with what the keys held make of a drop, and once the
+    /// pointer is released over it, that it was dropped there; the view it left, or that Escape
+    /// put it down over, hears it left. The stack's instance sends each what the root tells it
+    /// (`stack.tell-editor`). Once it is carried no more its source hears so (`drag-ended`).
     fn carry(&mut self) {
+        if let (Some(carried), Some(at)) = (&mut self.carried, self.windows.carried_at()) {
+            carried.at = at;
+        }
+        for app in &self.apps {
+            for (editor, put) in app.take_dropped() {
+                if let Some(carried) = &mut self.carried
+                    && carried.dropped
+                    && carried.over.as_ref().is_some_and(|over| {
+                        (over.app.instance(), over.editor) == (app.instance(), editor)
+                    })
+                {
+                    carried.answer.get_or_insert(put);
+                }
+            }
+        }
         for dragged in self.windows.take_dragged() {
-            let Some(carried) = self.carried.as_ref() else {
-                continue;
-            };
-            let block = carried.block;
             let (at, dropped) = match dragged.drag {
                 Drag::Over(at) => (at, false),
                 Drag::Dropped { at, .. } => (at, true),
                 Drag::Left => {
-                    if carried
-                        .over
-                        .as_ref()
-                        .is_some_and(|over| over.layer == dragged.target)
+                    if let Some(carried) = &mut self.carried
+                        && let Some(over) =
+                            carried.over.take_if(|over| over.layer == dragged.target)
                     {
-                        self.end_carry();
+                        over.leave();
                     }
                     continue;
                 }
             };
-            let site = match dragged.surface {
-                Surface::Screen { instance, surface } => self
-                    .apps
-                    .iter()
-                    .find(|app| app.instance() == instance)
-                    .and_then(|app| {
-                        let (editor, view, at) = app.drop_site(surface, at)?;
-                        Some((app.clone(), editor, view, at))
-                    }),
-                _ => None,
+            let at_view = self.drag_view(dragged.target, dragged.surface, at);
+            let Some(carried) = &mut self.carried else {
+                continue;
             };
             // Over another view than before, the one it was over hears it left, by view as well
             // as by layer: moving from an editor's main view to a view of its dock is leaving.
-            let moved = carried.over.as_ref().is_some_and(|over| {
-                site.as_ref().is_none_or(|(app, editor, view, _)| {
-                    (over.app.instance(), over.editor, over.view)
-                        != (app.instance(), *editor, *view)
-                })
-            });
-            if moved {
-                self.end_carry();
+            let left = carried
+                .over
+                .take_if(|was| at_view.as_ref().is_none_or(|(over, _)| !was.same(over)));
+            if let Some(left) = left {
+                left.leave();
             }
-            let Some((app, editor, view, at)) = site else {
+            let Some((over, pos)) = at_view else {
                 continue;
             };
-            let blocks = Blocks {
-                blocks: vec![ClipBlock {
-                    id: Uuid::from_bytes(block.block_id),
-                    organization: None,
-                    block_type: Uuid::from_bytes(block.block_type),
-                    title: String::new(),
-                }],
-            };
-            let over = DragOver {
-                view,
-                pos: ViewPos2 { x: at.x, y: at.y },
-                items: vec![ClipFormat::to_item(&blocks)],
+            let own = (over.app.instance(), over.editor)
+                == (carried.source.instance(), carried.editor);
+            let drag = DragOver {
+                view: over.view,
+                pos,
+                items: match own {
+                    true => Vec::new(),
+                    false => carried.start.items.clone(),
+                },
                 action: DropAction::of(dragged.modifiers),
                 dropped,
+                own,
             };
-            tell_editor(app.instance(), editor, &EditorEvent::Drag(Some(over)));
-            let Some(carried) = self.carried.as_mut() else {
-                continue;
-            };
-            match dropped {
-                true => carried.over = None,
-                false => {
-                    carried.over = Some(Over {
-                        layer: dragged.target,
-                        app,
-                        editor,
-                        view,
-                    })
+            tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(Some(drag)));
+            carried.over = Some(over);
+            carried.dropped = dropped;
+        }
+        if !self.windows.carrying() {
+            self.land();
+        }
+    }
+
+    /// Ends the carry its pointer let go of: at once when it was put down or dropped where no
+    /// editor takes a drag, else once the editor it was dropped on says where it put it, or goes.
+    fn land(&mut self) {
+        let Some(carried) = &self.carried else {
+            return;
+        };
+        let put = match carried.over.as_ref().filter(|_| carried.dropped) {
+            Some(over) => {
+                match carried.answer {
+                    Some(put) => put.map(|rect| {
+                        // Taken by a view that shows no more, it goes nowhere from the pointer.
+                        self.in_window(&over.app, over.editor, over.view, rect)
+                            .unwrap_or(Rect::from_min_size(carried.at, Vec2::ZERO))
+                    }),
+                    None if self.runs(&over.app) => return,
+                    None => None,
                 }
             }
-        }
-        // Dropped, or put down: nothing carries it any more.
-        if !self.windows.carrying() {
-            self.end_carry();
-            self.carried = None;
-        }
+            None => {
+                if let Some(over) = &carried.over {
+                    over.leave();
+                }
+                None
+            }
+        };
+        let source = (carried.source.instance(), carried.editor);
+        tell_editor(source.0, source.1, &EditorEvent::DragEnded);
+        self.landed = self.carried.take().map(|carried| Landed {
+            from: carried.at,
+            to: put.unwrap_or(carried.home),
+        });
+    }
+
+    /// What an editor dragged out of itself while it is carried, or until the editor it was
+    /// dropped on answers: its label, and where the pointer is, in the window's points.
+    pub fn carried(&self) -> Option<(&str, Pos2)> {
+        let carried = self.carried.as_ref()?;
+        Some((&carried.start.label, carried.at))
+    }
+
+    /// Where what was carried went, once, since the last call.
+    pub fn take_landed(&mut self) -> Option<Landed> {
+        self.landed.take()
     }
 
     /// Takes files dragged over `window` from outside it, as the host says
@@ -1048,7 +1185,7 @@ impl Embedding {
             return;
         };
         if files.is_empty() {
-            tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
+            over.leave();
             return;
         }
         let dropped = DragOver {
@@ -1057,6 +1194,7 @@ impl Embedding {
             items: vec![ClipFormat::to_item(&StoredFiles { files })],
             action: DropAction::Copy,
             dropped: true,
+            own: false,
         };
         tell_editor(
             over.app.instance(),
@@ -1108,52 +1246,32 @@ impl Embedding {
             let input::Input::PointerMoved(at) = delivery.input else {
                 continue;
             };
-            let site = match delivery.surface {
-                Surface::Screen { instance, surface } => self
-                    .apps
-                    .iter()
-                    .find(|app| app.instance() == instance)
-                    .and_then(|app| {
-                        let (editor, view, at) = app.drop_site(surface, at)?;
-                        Some((app.clone(), editor, view, at))
-                    }),
-                _ => None,
-            };
+            let site = self.drag_view(delivery.target, delivery.surface, at);
             let moved = self
                 .files
                 .as_ref()
                 .and_then(|files| files.over.as_ref())
-                .is_some_and(|(over, _)| {
-                    site.as_ref().is_none_or(|(app, editor, view, _)| {
-                        (over.app.instance(), over.editor, over.view)
-                            != (app.instance(), *editor, *view)
-                    })
+                .is_some_and(|(was, _)| {
+                    site.as_ref().is_none_or(|(over, _)| !was.same(over))
                 });
             if moved {
                 self.leave_files();
             }
-            let Some((app, editor, view, at)) = site else {
+            let Some((over, pos)) = site else {
                 continue;
             };
-            let pos = ViewPos2 { x: at.x, y: at.y };
             let hovering = DragOver {
-                view,
+                view: over.view,
                 pos,
                 items: vec![ClipFormat::to_item(&StoredFiles { files: Vec::new() })],
                 action: DropAction::Copy,
                 dropped: false,
+                own: false,
             };
-            tell_editor(app.instance(), editor, &EditorEvent::Drag(Some(hovering)));
+            let told = EditorEvent::Drag(Some(hovering));
+            tell_editor(over.app.instance(), over.editor, &told);
             if let Some(files) = self.files.as_mut() {
-                files.over = Some((
-                    Over {
-                        layer: delivery.target,
-                        app,
-                        editor,
-                        view,
-                    },
-                    pos,
-                ));
+                files.over = Some((over, pos));
             }
         }
     }
@@ -1163,19 +1281,7 @@ impl Embedding {
         let Some((over, _)) = self.files.as_mut().and_then(|files| files.over.take()) else {
             return;
         };
-        tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-    }
-
-    /// Tells the view the carried block is over that it left it.
-    fn end_carry(&mut self) {
-        let Some(over) = self
-            .carried
-            .as_mut()
-            .and_then(|carried| carried.over.take())
-        else {
-            return;
-        };
-        tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
+        over.leave();
     }
 
     /// The editor whose view has the keyboard in `window`, with the app running it and the
@@ -1633,8 +1739,7 @@ impl Embedding {
             let app = self.apps.iter().find(|app| app.instance() == instance)?;
             app.window(surface)
         });
-        // A block carried over an editor that takes it shows that it would land there, as
-        // under be-host.
+        // Something carried over an editor that takes it shows that it would land there.
         let accepted = self.carried.as_ref().is_some_and(|carried| {
             carried.over.as_ref().is_some_and(|over| {
                 self.windows

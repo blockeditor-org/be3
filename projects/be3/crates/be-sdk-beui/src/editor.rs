@@ -17,11 +17,11 @@ use uuid::Uuid;
 
 use crate::{
     ArtifactsCore, BlockFilter, BlockList, BlockParent, BlockQuery, Blocks, ChildState,
-    ContentCache, ContentProjection, CreationCore, Drag, EditorCore, EditorHost,
+    ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost,
     OwnedContentProjection, PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent,
     Subscription, Task, Waker,
 };
-use crate::{BlockHistory, FileDrop, FocusedBlock, Pushed};
+use crate::{BlockHistory, FocusedBlock, Pushed};
 use be_sdk_api::FitArea;
 
 #[derive(Clone)]
@@ -266,13 +266,11 @@ pub struct OwnedEditor {
 
 #[derive(Clone, Copy)]
 struct ShownSignals {
-    files: Signal<Option<FileDrop>>,
     chrome: Signal<bool>,
     placed_content: Signal<Option<Rect>>,
     frame_anchor: Signal<Option<Rect>>,
     editable: Signal<bool>,
     presenting: Signal<bool>,
-    drag: Signal<Option<Drag>>,
     placed: Signal<Rect>,
     canvas: Signal<Option<CanvasView>>,
     canvas_rect: Signal<Rect>,
@@ -287,13 +285,11 @@ struct ShownSignals {
 impl ShownSignals {
     fn new(shown: &ShownEditor) -> Self {
         Self {
-            files: create_signal(shown.files.clone()),
             chrome: create_signal(shown.chrome),
             placed_content: create_signal(shown.placed_content),
             frame_anchor: create_signal(shown.frame_anchor),
             editable: create_signal(shown.editable),
             presenting: create_signal(shown.presenting),
-            drag: create_signal(shown.drag),
             placed: create_signal(shown.placed),
             canvas: create_signal(shown.canvas),
             canvas_rect: create_signal(Rect::ZERO),
@@ -307,13 +303,11 @@ impl ShownSignals {
     }
 
     fn set(&self, shown: &ShownEditor) {
-        self.files.set(shown.files.clone());
         self.chrome.set(shown.chrome);
         self.placed_content.set(shown.placed_content);
         self.frame_anchor.set(shown.frame_anchor);
         self.editable.set(shown.editable);
         self.presenting.set(shown.presenting);
-        self.drag.set(shown.drag);
         self.placed.set(shown.placed);
         self.canvas.set(shown.canvas);
         self.world.set(shown.world);
@@ -839,10 +833,6 @@ impl Editor {
 
     pub fn act(&self, call: impl FnOnce() + 'static) {
         self.state().core.host().act(call);
-    }
-
-    pub fn files(&self) -> ReadSignal<Option<FileDrop>> {
-        self.state().shown.files.read_only()
     }
 
     /// The host's camera in the points of the canvas `name_canvas` named: hand it to that
@@ -1397,14 +1387,6 @@ impl Editor {
 
     pub fn report_reveal(&self, client_id: u64) {
         self.state().core.report_reveal(client_id);
-    }
-
-    pub fn drag(&self) -> ReadSignal<Option<Drag>> {
-        self.state().shown.drag.read_only()
-    }
-
-    pub fn accept_drag(&self, accepted: bool) {
-        self.state().core.host().accept_drag(accepted);
     }
 
     pub fn pan(&self, delta: Vec2) {

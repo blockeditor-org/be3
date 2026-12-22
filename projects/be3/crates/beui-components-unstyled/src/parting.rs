@@ -1,7 +1,7 @@
 //! Rows that part: a gap held open before one of them, its size settling, and the
 //! rows it passes gliding aside. It carries nothing and takes no drop; whoever tracks a drag
 //! over the rows says where the gap goes (`Parting::part`), as a tree or a tile grid does
-//! for a drag the host carries. `Reorder` is built on it.
+//! for what they take (`RowDrops`). `Reorder` is built on it.
 
 use be_lib_motion::SpringMotion;
 use std::cell::Cell;

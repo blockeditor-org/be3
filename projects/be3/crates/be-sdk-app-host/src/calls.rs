@@ -26,7 +26,6 @@ use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::ChildCreation;
 use be_sdk_api::shell_types::ClipOffer;
-use be_sdk_api::shell_types::DragStart;
 use be_sdk_api::shell_types::ShellMessage;
 use uuid::Uuid;
 
@@ -277,8 +276,10 @@ impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
 fn visit_told(instance: EditorInstanceId, messages: &mut [ShellMessage], visit: &mut Visit<'_>) {
     for message in messages {
         match message {
-            ShellMessage::DragBlock(DragStart { block_id, .. }) => {
-                visit(instance, BlockIdRole::Existing, block_id)
+            ShellMessage::Drag(Some(start)) => {
+                for item in &mut start.items {
+                    visit_refs(instance, &mut item.refs, visit);
+                }
             }
             ShellMessage::CommitChild(ChildCreation {
                 parent: BlockLocation::Block(block_id),

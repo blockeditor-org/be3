@@ -9,7 +9,7 @@ use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
-use be_sdk_beui::{BlockFilter, Drag, DragHold, Editor, FileDrop, Waker};
+use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, Waker};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
 use uuid::Uuid;
@@ -19,7 +19,7 @@ use crate::tiles::{TileId, TileWorker};
 use be_type_image::{ImageContent, ImageFile};
 use be_worker_map::{TILE_PIXELS, TileLabel};
 use beui::ClipItem;
-use beui::clipboard::formats;
+use beui::clipboard::{ClipBlock, formats};
 
 pub(crate) const WORLD_POINTS: f32 = 1024.0;
 pub(crate) const MAX_SCALE: f32 = 32768.0;
@@ -394,13 +394,6 @@ impl MapState {
         let (waker, woken) = self.editor.woken();
         *inner.waker.borrow_mut() = waker;
         create_effect_on(move || woken.track(), move |_, _| self.collect_tiles());
-        let drag = self.editor.drag();
-        create_effect_on(move || drag.get(), move |drag, _| self.take_drag(*drag));
-        let files = self.editor.files();
-        create_effect(move || {
-            let drop = files.get();
-            untrack(|| self.take_files(drop));
-        });
         if self.preview {
             return;
         }
@@ -460,39 +453,36 @@ impl MapState {
         self.editor.pan((clip.center() - shown.center()) * factor);
     }
 
-    fn take_drag(&self, drag: Option<Drag>) {
-        let Some(drag) = drag else {
-            return;
-        };
-        if drag.block_id == self.block_id() {
-            return;
-        }
-        self.editor.accept_drag(true);
-        if !drag.dropped {
-            return;
-        }
-        let position = self.view().coordinate(self.unscreen(drag.position));
-        self.editor
-            .blocks()
-            .set_parent(drag.block_id, BlockParent::Block(self.block_id()));
-        self.add_point(drag.block_id, position);
+    /// Whether what is dragged in from elsewhere can go on the map.
+    pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
+        let own = |blocks: Vec<ClipBlock>| blocks.iter().any(|block| block.id == self.block_id());
+        arrival.files().is_some() || arrival.blocks().is_some_and(|blocks| !own(blocks))
     }
 
-    fn take_files(&self, drop: Option<FileDrop>) {
-        // Files land where they are dropped, which the drop says itself: where they were last
-        // dragged over may be elsewhere, as a drag can end without moving over the map.
-        let Some(drop) = drop.filter(|drop| drop.dropped) else {
-            return;
-        };
-        let base = self.view().coordinate(self.unscreen(drop.position));
+    /// The place on the map at `at`, in the window's points.
+    pub(crate) fn place_at(&self, at: Pos2) -> MapCoordinate {
+        self.view().coordinate(self.unscreen(at))
+    }
+
+    /// Puts what was dragged in from elsewhere on the map at `base`, each a step on from the
+    /// one before.
+    pub(crate) fn take_arrival(&self, arrival: &Arrival, base: MapCoordinate) {
         let visible = self.visible_region.get_untracked();
         let step = (visible.east - visible.west) * 0.03;
-        for (index, file) in drop.files.into_iter().enumerate() {
-            let position = MapCoordinate::new(
+        let stepped = |index: usize| {
+            MapCoordinate::new(
                 base.longitude + step * index as f64,
                 base.latitude - step * index as f64,
-            );
-            self.import(ImageFile::from_stored(file.name, file.stored), position);
+            )
+        };
+        for (index, block) in arrival.blocks().into_iter().flatten().enumerate() {
+            self.editor
+                .blocks()
+                .set_parent(block.id, BlockParent::Block(self.block_id()));
+            self.add_point(block.id, stepped(index));
+        }
+        for (index, file) in arrival.files().into_iter().flatten().enumerate() {
+            self.import(ImageFile::from_stored(file.name, file.stored), stepped(index));
         }
     }
 

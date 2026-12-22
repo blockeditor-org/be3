@@ -32,14 +32,14 @@ use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor}
 use be_sdk_ui::BlockCatalog;
 use uuid::Uuid;
 
-#[derive(Clone, Copy)]
-pub struct BlockDrag {
-    pub position: Pos2,
-    pub block_id: Uuid,
-    pub block_type: Uuid,
-    pub dropped: bool,
-    /// Whether the drop moves the block here, copies it, or adds a reference.
-    pub action: be_sdk_api::DropAction,
+/// What the editor hears of drags (`EditorHost::take_drags`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum DragHeard {
+    /// Something is dragged over one of its views, or dropped there, which it answers with
+    /// `answer_drop`; none once it left.
+    Over(Option<be_sdk_api::shell_types::DragOver>),
+    /// What it dragged out of itself (`EditorHost::drag`) is carried no more.
+    Ended,
 }
 
 #[derive(Clone)]
@@ -122,28 +122,6 @@ pub struct PeerPresence {
     pub client: u64,
     pub kind: Uuid,
     pub value: Vec<u8>,
-}
-
-#[derive(Clone, PartialEq)]
-pub struct FileDrop {
-    pub position: Pos2,
-    pub files: Vec<StoredFile>,
-    pub dropped: bool,
-}
-
-#[derive(Clone)]
-pub(crate) enum Dragged {
-    Block(BlockDrag),
-    Files(FileDrop),
-}
-
-impl Dragged {
-    pub(crate) fn dropped(&self) -> bool {
-        match self {
-            Self::Block(drag) => drag.dropped,
-            Self::Files(drop) => drop.dropped,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -324,7 +302,7 @@ pub struct StoredFile {
 impl StoredFile {
     /// The file the host stored as the app protocol carries it, or none for one whose part does
     /// not decode, which is no file the host stored.
-    pub(crate) fn of(file: be_sdk_api::StoredFile) -> Option<Self> {
+    pub fn of(file: be_sdk_api::StoredFile) -> Option<Self> {
         Some(Self {
             stored: be_sdk_api::ops::decode(&file.stored)?,
             name: file.name,
@@ -524,12 +502,6 @@ impl Children {
     }
 }
 
-#[derive(Default)]
-struct ViewDrops {
-    dragged: Option<Dragged>,
-    content: Option<Rect>,
-}
-
 #[derive(Clone, Copy)]
 struct View {
     rect: Rect,
@@ -642,6 +614,7 @@ pub struct EditorHost {
     /// What the app's manifest says this editor can do (`editors.<name>.capabilities`).
     capabilities: Rc<RefCell<crate::EditorCapabilities>>,
     channel_events: Rc<RefCell<Vec<be_sdk_api::blocks::ChannelEvent>>>,
+    drags_heard: Rc<RefCell<Vec<DragHeard>>>,
     hosting: Rc<Cell<Option<be_sdk_api::blocks::HostingHere>>>,
     shows: Rc<RefCell<Vec<ShowRequest>>>,
     focused: Rc<RefCell<FocusedBlock>>,
@@ -678,7 +651,8 @@ pub struct EditorHost {
     host_palette: Rc<Cell<bool>>,
     performance: Arc<Mutex<Vec<PerformanceRecord>>>,
     showing: Rc<Cell<Option<be_sdk_api::View>>>,
-    drops: Rc<RefCell<HashMap<ViewId, ViewDrops>>>,
+    /// The rect of its content in each view, as it last said.
+    contents: Rc<RefCell<HashMap<ViewId, Rect>>>,
     children: Rc<RefCell<Children>>,
     child_statuses: Rc<RefCell<HashMap<ChildId, ChildStatus>>>,
     presenting: Rc<Cell<bool>>,
@@ -1349,11 +1323,27 @@ impl EditorHost {
         self.push(Pushed::Focus);
     }
 
-    pub fn drag_block(&self, block_id: Uuid, block_type: Uuid) {
-        self.tell(ShellMessage::DragBlock(DragStart {
-            block_id: block_id.into_bytes(),
-            block_type: block_type.into_bytes(),
-        }));
+    /// Drags something out of the editor, held by a pointer pressing one of its views: the host
+    /// carries it over any editor from here on, and answers with `DragHeard::Ended`. None takes
+    /// back what it dragged, which is gone.
+    pub fn drag(&self, start: Option<DragStart>) {
+        self.tell(ShellMessage::Drag(start));
+    }
+
+    /// Where the editor put what was dropped on it, in the points of the view it was dropped on,
+    /// or that it did not take it (none).
+    pub fn answer_drop(&self, put: Option<Rect>) {
+        self.tell(ShellMessage::Dropped(put));
+    }
+
+    /// What it heard of drags since this was last taken, in order: each comes with a
+    /// frame.
+    pub fn take_drags(&self) -> Vec<DragHeard> {
+        std::mem::take(&mut self.drags_heard.borrow_mut())
+    }
+
+    pub(crate) fn drag_heard(&self, heard: DragHeard) {
+        self.drags_heard.borrow_mut().push(heard);
     }
 
     pub fn share_block(&self, block_id: Uuid) {
@@ -2046,40 +2036,12 @@ impl EditorHost {
         self.tell(ShellMessage::ChangeView(ViewChange::PanDrag));
     }
 
-    /// The block dragged over the editor, positioned in the view it is over. The host offers
-    /// a block only to the view holding the editor's content (its main view, or the dock view
-    /// given its frame), so this is that view's, whichever view asks: a docked editor steps
-    /// its bars' views too. At most one view holds a drag: the session sets it for the view
-    /// the drag is over and clears it when it moves on or ends.
-    pub fn drag(&self) -> Option<BlockDrag> {
-        self.read();
-        self.drops
-            .borrow()
-            .values()
-            .find_map(|drops| match drops.dragged {
-                Some(Dragged::Block(drag)) => Some(drag),
-                _ => None,
-            })
-    }
-
-    /// Files dragged over any of the editor's views, as a block dragged over one is
-    /// (`drag`): a view a dock shows its content in (a tab's body) hears them as its main view
-    /// would.
-    pub fn files(&self) -> Option<FileDrop> {
-        self.read();
-        self.drops
-            .borrow()
-            .values()
-            .find_map(|drops| match &drops.dragged {
-                Some(Dragged::Files(drop)) => Some(drop.clone()),
-                _ => None,
-            })
-    }
-
     fn shown_view(&self) -> Option<ViewId> {
         self.showing.get().map(|shown| shown.id)
     }
 
+    /// Says whether the editor takes what is dragged over it where it is now, which the cursor
+    /// shows.
     pub fn accept_drag(&self, accepted: bool) {
         self.say(|said| said.accepts_drag = accepted);
     }
@@ -2868,16 +2830,11 @@ impl EditorHost {
 
     pub fn report_content(&self, rect: Rect) {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
-        self.drops.borrow_mut().entry(view).or_default().content = Some(rect);
+        self.contents.borrow_mut().insert(view, rect);
     }
 
     pub(crate) fn take_content(&self, view: ViewId) -> Option<Rect> {
-        self.drops.borrow_mut().get_mut(&view)?.content.take()
-    }
-
-    pub(crate) fn set_drag(&self, view: ViewId, dragged: Option<Dragged>) {
-        self.drops.borrow_mut().entry(view).or_default().dragged = dragged;
-        self.changed();
+        self.contents.borrow_mut().remove(&view)
     }
 
     pub fn in_view<R>(&self, view: be_sdk_api::View, within: impl FnOnce() -> R) -> R {

@@ -958,8 +958,41 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             items: vec![be_sdk_api::clipboard::ClipFormat::to_item(&blocks)],
             action,
             dropped,
+            own: false,
         };
         self.tell(vec![EditorEvent::Drag(Some(drag))]);
+    }
+
+    /// What the editor began to drag out of itself since the last call, or took back (none).
+    pub fn take_drags(&mut self) -> Vec<Option<be_sdk_api::shell_types::DragStart>> {
+        self.take_shell_messages(|call| match call {
+            ShellMessage::Drag(start) => Some(start.clone()),
+            _ => None,
+        })
+    }
+
+    /// Where the editor put what was dropped on it since the last call, or that it did not take
+    /// it (none).
+    pub fn take_drops(&mut self) -> Vec<Option<Rect>> {
+        self.take_shell_messages(|call| match call {
+            ShellMessage::Dropped(put) => Some(*put),
+            _ => None,
+        })
+    }
+
+    /// Carries what the editor dragged out of itself over it, as the host does.
+    pub fn drag_own(&mut self, position: Pos2, dropped: bool) {
+        let drag = be_sdk_api::shell_types::DragOver {
+            view: self.view().id,
+            pos: position,
+            items: Vec::new(),
+            action: be_sdk_api::DropAction::Move,
+            dropped,
+            own: true,
+        };
+        let mut events = vec![EditorEvent::Drag(Some(drag))];
+        events.extend(dropped.then_some(EditorEvent::DragEnded));
+        self.tell(events);
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files
@@ -981,6 +1014,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             items: vec![be_sdk_api::clipboard::ClipFormat::to_item(&files)],
             action: be_sdk_api::DropAction::Copy,
             dropped,
+            own: false,
         };
         self.tell(vec![EditorEvent::Drag(Some(drag))]);
     }

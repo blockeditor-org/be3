@@ -12,7 +12,7 @@ use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId};
 use uuid::Uuid;
 
 use crate::state::{Callbacks, Subscription};
-use crate::{BlockFilter, BlockGraph, BlockParent, EditorHost, FileDrop, LiveContent, Waker};
+use crate::{BlockFilter, BlockGraph, BlockParent, EditorHost, LiveContent, Waker};
 
 mod artifacts;
 mod children;
@@ -37,16 +37,6 @@ impl Default for PointScale {
             pixels_per_point: 1.0,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drag {
-    pub position: Pos2,
-    pub block_id: Uuid,
-    pub block_type: Uuid,
-    pub dropped: bool,
-    /// Whether a drop moves the block here, copies it, or adds a reference.
-    pub action: be_sdk_api::DropAction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,13 +166,11 @@ pub fn short_id(id: &[u8]) -> String {
 
 #[derive(Clone, PartialEq)]
 pub struct ShownEditor {
-    pub files: Option<FileDrop>,
     pub chrome: bool,
     pub placed_content: Option<Rect>,
     pub frame_anchor: Option<Rect>,
     pub editable: bool,
     pub presenting: bool,
-    pub drag: Option<Drag>,
     pub placed: Rect,
     pub canvas: Option<CanvasView>,
     pub world: Option<Vec2>,
@@ -196,13 +184,11 @@ pub struct ShownEditor {
 impl ShownEditor {
     fn of(host: &EditorHost) -> Self {
         Self {
-            files: None,
             chrome: true,
             placed_content: None,
             frame_anchor: None,
             editable: host.editable(),
             presenting: false,
-            drag: None,
             placed: Rect::ZERO,
             canvas: None,
             world: None,
@@ -646,22 +632,11 @@ impl EditorCore {
         let mut shown = inner.shown.borrow().clone();
         let host = &inner.host;
         if pushed {
-            shown.files = host.files().map(|files| FileDrop {
-                position: Pos2::new(files.position.x * ratio, files.position.y * ratio),
-                ..files
-            });
             shown.chrome = host.chrome_shown();
             shown.placed_content = host.placed_content().map(|rect| rect.scaled(ratio));
             shown.frame_anchor = host.frame_anchor().map(|rect| rect.scaled(ratio));
             shown.editable = host.editable();
             shown.presenting = host.presenting();
-            shown.drag = host.drag().map(|drag| Drag {
-                position: Pos2::new(drag.position.x * ratio, drag.position.y * ratio),
-                block_id: drag.block_id,
-                block_type: drag.block_type,
-                dropped: drag.dropped,
-                action: drag.action,
-            });
         }
         let rect = inner.content_rect.get();
         let laid = (rect, inner.canvas_rect.get());
