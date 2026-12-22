@@ -78,9 +78,6 @@ examples.
    these enums first and rewrite be-sdk-api as this does (never in parallel with them); and
    projects/be3/plans/host_as_platform_adapter.md's steps 5 and 6 (the switch on the web), 8
    (`Reach::Host` removed) and 16 (be-host's own UI deleted), so fewer hosts match them.
-7. **serde goes from be-sdk-api**, and from the types of be-lib-geometry, be-lib-ui-keys,
-   be-lib-ui-preferences, be-lib-ui-types, be-sdk-descriptors, be-sdk-manifest and be-lib-parts its types hold, but
-   for what is a person's JSON (a manifest) or an app's (`fetching.rs`).
 8. **Transport.** Encode straight into a guest's memory (sized by `encoded_len`), decode
    borrowed in the guest, and forward payloads unopened at hops that only relay (a key's flags opaque
    to them); measure first

@@ -39,11 +39,11 @@ be-sdk-type-host = { path = "../be-sdk-type-host" }
 serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 tokio = { workspace = true, features = ["sync"] }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 zeroize.workspace = true
 be-lib-web-push = { path = "../be-lib-web-push" }
 sha2.workspace = true
-imbl = { workspace = true, features = ["serde"] }
+imbl.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-host-shipped = { path = "../be-host-shipped" }

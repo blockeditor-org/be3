@@ -29,7 +29,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 serde_json.workspace = true
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }

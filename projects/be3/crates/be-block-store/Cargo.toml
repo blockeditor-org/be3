@@ -13,8 +13,7 @@ vault = ["dep:be-block-keys"]
 be-lib-parts = { path = "../be-lib-parts" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-keys = { path = "../be-block-keys", optional = true }
-serde = { workspace = true, features = ["derive"] }
-uuid = { workspace = true, features = ["default", "serde", "v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 libc.workspace = true

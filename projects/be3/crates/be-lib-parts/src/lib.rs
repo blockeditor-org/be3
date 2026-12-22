@@ -3,7 +3,6 @@
 //! as (`Stored`), and the form it crosses a protocol in (`WrittenContent`). It neither seals nor
 //! stores any (be-block-store), so what only passes content on needs nothing of the block stack.
 
-mod bytes;
 mod hash;
 mod part;
 mod written;

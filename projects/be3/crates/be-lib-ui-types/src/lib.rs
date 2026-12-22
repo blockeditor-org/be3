@@ -25,7 +25,7 @@ pub mod types {
     /// The data names blocks only by position in `refs`, never by id, so
     /// whoever carries a clip can translate the ids without knowing its
     /// format (a host between an app in a checkout and the rest).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ClipItem {
         pub format: String,
@@ -34,16 +34,14 @@ pub mod types {
     }
 
     /// The data of a clip item, and the blocks it names (`clip-item`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ClipBody {
         pub data: Vec<u8>,
         pub refs: Vec<uuid::Uuid>,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FileFilter {
         pub name: String,
@@ -51,7 +49,7 @@ pub mod types {
         pub mime_types: Vec<String>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PickedFile {
         pub name: String,
@@ -63,7 +61,7 @@ pub mod types {
     /// outside its host's window (`clipboard::StoredFiles`), or picked for it (`StoredPick`).
     /// The editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
     /// where they are.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StoredFile {
         pub name: String,
@@ -75,7 +73,7 @@ pub mod types {
     /// pick the person cancelled, or why it failed.
     pub type StoredPick = Result<Option<StoredFile>, String>;
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SavedFile {
         pub name: String,
@@ -83,7 +81,7 @@ pub mod types {
         pub data: Vec<u8>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum FileSave {
         Saved,
@@ -91,19 +89,7 @@ pub mod types {
         Failed(String),
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PointerButton {
         Primary,
@@ -114,19 +100,7 @@ pub mod types {
         Other(u16),
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PenPhase {
         Move,
@@ -135,19 +109,7 @@ pub mod types {
         Gone,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TouchPhase {
         Start,
@@ -156,7 +118,7 @@ pub mod types {
         Cancel,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BackGesture {
         Started { edge: BackEdge },
@@ -165,20 +127,7 @@ pub mod types {
         Invoked,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BackEdge {
         #[default]
@@ -187,7 +136,7 @@ pub mod types {
         Right,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ImeEvent {
         Enabled,
@@ -215,9 +164,7 @@ pub mod types {
         },
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ImeText {
         #[schema(with = u64)]
@@ -229,19 +176,7 @@ pub mod types {
         pub composing: Option<core::ops::Range<usize>>,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Keyboard {
         Held,
@@ -290,28 +225,14 @@ pub mod types {
         Touch,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct TouchId {
         pub device: u64,
         pub finger: u64,
     }
 
-    #[derive(
-        Clone, Copy, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Pen {
         pub pressure: f32,
@@ -319,9 +240,7 @@ pub mod types {
         pub eraser: bool,
     }
 
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Keystroke {
         pub key: Option<Key>,
@@ -331,7 +250,7 @@ pub mod types {
         pub text: Option<String>,
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ScrollDelta {
         Pixels(be_lib_geometry::Vec2),
@@ -341,7 +260,7 @@ pub mod types {
 
     /// Fingers on a touchpad swiping, pinching or held still. A swipe, pinch
     /// or hold begins with its number of fingers and ends cancelled or not.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum TouchpadGesture {
         SwipeBegan(u32),
@@ -364,7 +283,7 @@ pub mod types {
 
     /// The raw input every platform, drive, the on-screen keyboard and
     /// the app protocol produce.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Input {
         Focus(bool),
@@ -419,7 +338,7 @@ pub mod types {
         InterceptedTap(Key),
     }
 
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ImeArea {
         pub rect: be_lib_geometry::Rect,
@@ -463,7 +382,7 @@ pub mod types {
 
     /// Where a window opens: at the pointer, with its top-left corner at `at`
     /// in another window's points, or where a host placed it before.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowPlacement {
         AtPointer,
@@ -474,19 +393,7 @@ pub mod types {
         Host(crate::window::HostPlacement),
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowEdge {
         Top,
@@ -506,20 +413,7 @@ pub mod types {
     /// focus: the host never gives the popup the focus either, and closes it
     /// on a press outside it. An app's windows have no role: what of an
     /// app points back to where it came from is an anchored view.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowRole {
         #[default]
@@ -534,19 +428,7 @@ pub mod types {
     /// window stacks as a `normal` one but covers its whole display, bars and
     /// all: the host never keeps it out of the display's work area. A window
     /// asks again with `open` to change its level.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowLevel {
         Normal,
@@ -558,7 +440,7 @@ pub mod types {
     /// window in front of the app's others, as when it takes the focus.
     /// `place` moves an open window to where its placement says, as `open`
     /// would have put it, keeping its size.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowRequest {
         Open {
@@ -586,7 +468,7 @@ pub mod types {
     }
 
     /// What the host that shows an app's windows tells it about them.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum WindowReport {
         Resized {
@@ -708,19 +590,7 @@ pub mod types {
     }
 
     /// What a font face is for.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum FontRole {
         Text,
@@ -730,7 +600,7 @@ pub mod types {
     }
 
     /// A font file, or one face of a collection (`index`).
-    #[derive(Clone, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FontFace {
         pub role: FontRole,
@@ -740,9 +610,7 @@ pub mod types {
 
     /// Faces to add, or with `replace` the whole set: the fonts a host bundles, which it tells
     /// an app and a root.
-    #[derive(
-        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
-    )]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Fonts {
         pub replace: bool,

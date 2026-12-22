@@ -105,35 +105,17 @@ third_party = {
         "platforms": {
             "android-arm64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "linux-arm64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "linux-x86_64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "linux-x86_64-html": {
@@ -143,46 +125,22 @@ third_party = {
             },
             "macos-arm64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "macos-x86_64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "wasi": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "wasi-guest": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "wasi-html": {
@@ -192,24 +150,12 @@ third_party = {
             },
             "windows-arm64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
             "windows-x86_64": {
                 "deps": [
-                    ":enumn-0.1.14",
-                    ":serde-1.0.228",
                     ":uuid-1.29.1",
-                ],
-                "features": [
-                    "enumn",
-                    "serde",
                 ],
             },
         },
@@ -16187,37 +16133,6 @@ third_party = {
         ],
         "version": "0.7.12",
     },
-    "enumn-0.1.14": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "David Tolnay <dtolnay@gmail.com>",
-            "CARGO_PKG_DESCRIPTION": "Convert number to enum",
-            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/dtolnay/enumn",
-            "CARGO_PKG_RUST_VERSION": "1.56",
-        },
-        "library": {
-            "crate": "enumn",
-            "crate_root": "src/lib.rs",
-            "edition": "2021",
-            "proc_macro": True,
-        },
-        "name": "enumn",
-        "platforms": {
-            "linux-x86_64": {
-                "deps": [
-                    ":proc-macro2-1.0.106",
-                    ":quote-1.0.45",
-                    ":syn-2.0.117",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.1.14",
-    },
     "equivalent-1.0.2": {
         "build_script": None,
         "env": {
@@ -26094,10 +26009,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "linux-arm64": {
@@ -26107,10 +26018,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "linux-x86_64": {
@@ -26120,10 +26027,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "macos-arm64": {
@@ -26133,10 +26036,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "macos-x86_64": {
@@ -26146,10 +26045,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "wasi-guest": {
@@ -26159,10 +26054,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "windows-arm64": {
@@ -26172,10 +26063,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
             "windows-x86_64": {
@@ -26185,10 +26072,6 @@ third_party = {
                     ":imbl-sized-chunks-0.1.3",
                     ":rand_core-0.9.5",
                     ":rand_xoshiro-0.7.0",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "serde",
                 ],
             },
         },
@@ -49553,7 +49436,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49567,7 +49449,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49581,7 +49462,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49595,7 +49475,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49609,7 +49488,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49623,7 +49501,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49637,7 +49514,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49651,7 +49527,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49664,7 +49539,6 @@ third_party = {
                 "features": [
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49691,7 +49565,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -49705,7 +49578,6 @@ third_party = {
                     "alloc",
                     "default",
                     "derive",
-                    "rc",
                     "serde_derive",
                     "std",
                 ],
@@ -50031,7 +49903,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50040,7 +49911,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50049,7 +49919,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50058,7 +49927,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50067,7 +49935,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50076,7 +49943,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50084,7 +49950,6 @@ third_party = {
             "wasi": {
                 "features": [
                     "alloc",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50092,14 +49957,12 @@ third_party = {
             "wasi-guest": {
                 "features": [
                     "alloc",
-                    "rc",
                     "result",
                     "std",
                 ],
             },
             "wasi-html": {
                 "features": [
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50115,7 +49978,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -50124,7 +49986,6 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
-                    "rc",
                     "result",
                     "std",
                 ],
@@ -64248,12 +64109,10 @@ third_party = {
             "wasi": {
                 "deps": [
                     ":getrandom-0.4.2",
-                    ":serde_core-1.0.228",
                 ],
                 "features": [
                     "default",
                     "rng",
-                    "serde",
                     "std",
                     "v4",
                     "v7",
@@ -64274,12 +64133,8 @@ third_party = {
                 ],
             },
             "wasi-html": {
-                "deps": [
-                    ":serde_core-1.0.228",
-                ],
                 "features": [
                     "default",
-                    "serde",
                     "std",
                 ],
             },
