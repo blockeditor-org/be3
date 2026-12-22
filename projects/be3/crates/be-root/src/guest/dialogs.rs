@@ -272,18 +272,19 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     }
 }
 
-/// What the host is, as be-host's About says it: its name, version and build.
+/// What the host is, as be-host's About says it: its name, its version, and the build the files
+/// shipped with it say they are of.
 #[component]
-pub(super) fn AboutDialog(about: AboutHost, done: Callback<Closed>) -> NodeId {
+pub(super) fn AboutDialog(version: String, done: Callback<Closed>) -> NodeId {
     view! {
         <Frame width=Length::FILL>
             <DialogBody title="About" on_dismiss={move || done.call(Closed::Dismissed)}>
                 <List spacing=Space::Md>
                     <Text style=TextStyle::PARAGRAPH>"be-host"</Text>
                     <Text style=TextStyle::CAPTION>"Version"</Text>
-                    <Text style=TextStyle::CODE>{about.version}</Text>
+                    <Text style=TextStyle::CODE>{version}</Text>
                     <Text style=TextStyle::CAPTION>"Build"</Text>
-                    <Text style=TextStyle::CODE>{about.build}</Text>
+                    <Text style=TextStyle::CODE>{be_sdk_root::staged::build()}</Text>
                 </List>
             </DialogBody>
         </Frame>

@@ -1,4 +1,4 @@
-//! The canvases a root's frame shows in on the web (`?root=APP`, `page`): one for each layer of
+//! The canvases a root's frame shows in on the web (`page`): one for each layer of
 //! the frame's layer list, in `#layers` above the host's canvas, placed by CSS
 //! (`canvas_style`).
 

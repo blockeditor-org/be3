@@ -395,13 +395,7 @@ impl Root {
         let spawning = self.spawning();
         let mut embedding = self.embedding.borrow_mut();
         for app in apps {
-            be_sdk_root::warm_app(
-                app.app,
-                app.module,
-                app.extensions,
-                &spawning,
-                &mut embedding,
-            );
+            be_sdk_root::warm_app(app, &spawning, &mut embedding);
         }
     }
 

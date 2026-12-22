@@ -25,8 +25,6 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     });
     let block = EditorBlock {
         id: Uuid::from_u128(1),

@@ -4,7 +4,7 @@ use super::*;
 
 /// The root built on be-sdk-root that embeds the triangle (projects/be3/crates/be-sdk-root-testing), staged as
 /// an app.
-const ROOT: &str = "be3.root-testing";
+const ROOT: &str = be_sdk_root_testing::ENTRY;
 
 /// A window the root opens at the pointer shows there, as an overlay in the host's own window
 /// where the platform opens no windows of its own; a press landing in it reaches the root as

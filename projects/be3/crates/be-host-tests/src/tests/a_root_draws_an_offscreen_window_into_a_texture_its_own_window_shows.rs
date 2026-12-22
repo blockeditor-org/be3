@@ -6,7 +6,7 @@ use super::*;
 
 /// The root built on be-sdk-root that embeds the triangle (projects/be3/crates/be-sdk-root-testing), staged as
 /// an app.
-const ROOT: &str = "be3.root-testing";
+const ROOT: &str = be_sdk_root_testing::ENTRY;
 
 /// The window's width in points (`SIZE`).
 const WIDTH: f32 = 1100.0;

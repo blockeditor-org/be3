@@ -4,11 +4,12 @@ cargo_package()
 
 cargo_library()
 
-# ROOT_GUEST_WASM is the root the tests run, which spawns the echo guest as a
-# staged app by its id: GUEST_ECHO_APP_WASM, linked against
+# ROOT_GUEST_WASM is the root the tests run, which spawns the echo guest,
+# GUEST_ECHO_APP_WASM, linked against
 # BASE_LIBRARY_WASM. The painter it spawns is src/tests/painter.wat.
 # EMBEDDING_ROOT_WASM is a root built on be-sdk-root, which spawns the
-# triangle (TRIANGLE_WASM, linked against BASE_LIBRARY_WASM) and shows its
+# triangle (TRIANGLE_WASM, linked against BASE_LIBRARY_WASM, which its
+# TRIANGLE_MANIFEST names) and shows its
 # editor's screen, and draws its own surface with beui: it is linked against
 # BASE_LIBRARY_WASM and BEUI_LIBRARY_WASM, as an editor is. Its toasts are
 # compared with the painting in snapshots/. It spawns the block stack's
@@ -25,6 +26,7 @@ cargo_test(
         "PACED_GPU_WASM": "$(location //projects/be3/crates/be-wasm-guest-paced-gpu:module)",
         "ROOT_GUEST_WASM": "$(location //projects/be3/crates/be-wasm-root-testing:module)",
         "STACK_WASM": "$(location //projects/be3/crates/be-host-stack-instance:module)",
+        "TRIANGLE_MANIFEST": "$(location //projects/be3/crates/be-app-example-triangle:manifest)",
         "TRIANGLE_WASM": "$(location //projects/be3/crates/be-app-example-triangle:module)",
         "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     },

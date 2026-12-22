@@ -1,4 +1,4 @@
-use crate::stage::{Entry, apps, describe, layout, write};
+use crate::stage::{Entry, describe, layout, write};
 
 #[test]
 fn stage_lists_every_file_beside_an_executable() {
@@ -13,7 +13,6 @@ fn stage_lists_every_file_beside_an_executable() {
         staged["program-files.txt"],
         Entry::Write(b"apps.json\nbe-host\ninfo.json\n".to_vec())
     );
-    assert_eq!(apps(&[]), "[]\n");
     let described: serde_json::Value = serde_json::from_str(&describe(&staged)).unwrap();
     assert_eq!(
         described,
@@ -27,7 +26,7 @@ fn stage_lists_every_file_beside_an_executable() {
     write(&directory, &staged).unwrap();
     assert_eq!(
         std::fs::read_to_string(directory.join("apps.json")).unwrap(),
-        "[]\n"
+        "[]"
     );
     assert!(!directory.join("be-host").exists());
     let _ = std::fs::remove_dir_all(directory);

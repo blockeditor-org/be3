@@ -1,23 +1,23 @@
 use super::*;
 
 #[test]
-fn root_runs_a_staged_app_alone() {
+fn root_names_the_module_that_runs_as_the_root() {
     assert_eq!(
         parse(&words(""), None, LINUX).map(|parsed| parsed.root),
-        Ok("be3.root".to_owned()),
+        Ok("be_root.wasm".to_owned()),
         "be-host runs be-root unless told otherwise"
     );
     assert_eq!(
-        parse(&words("--root=be3.root-testing"), None, LINUX),
+        parse(&words("--root=root_testing.wasm"), None, LINUX),
         Ok(Arguments {
-            root: "be3.root-testing".to_owned(),
+            root: "root_testing.wasm".to_owned(),
             ..Arguments::default()
         }),
-        "--root=APP names the staged app whose entry point runs as the root"
+        "--root=MODULE names the module that runs as the root"
     );
     assert!(
         parse(&words("--root="), None, LINUX).is_err(),
-        "--root= names no app"
+        "--root= names no module"
     );
     assert!(
         parse(&words("--root"), None, LINUX).is_err(),

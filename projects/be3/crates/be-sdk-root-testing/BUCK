@@ -18,7 +18,7 @@ app_module(
 cargo_library()
 
 # The root staged as an app, with no editors, data or block types, for a host
-# test that runs it with `be-host --root=be3.root-testing`
+# test that runs it with `be-host --root=root_testing.wasm`
 # (projects/be3/crates/be-host-tests/BUCK).
 export_file(
     name = "manifest",

@@ -8,15 +8,12 @@ use be_wasm_capabilities_api::net::{MAX_WAITING_SENDS, MESSAGE_WEIGHT};
 /// it ends, failed, once its instance took what it held.
 #[test]
 fn what_waits_on_a_socket_is_bounded() {
-    let mut pump = Pump::granting(Capabilities {
-        net: Some(Arc::new(Loopback)),
-        ..Capabilities::default()
-    });
+    let mut pump = Pump::holding(networked());
     let bytes = 1 << 20;
     let fit = MAX_WAITING_SENDS / (bytes + MESSAGE_WEIGHT);
     let reported = pump.run(async move {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
                 grants: vec![api::Grant::Net],
                 ..app_config()

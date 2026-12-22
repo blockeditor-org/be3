@@ -67,8 +67,8 @@ const FIRST_ONLY: &str = "Only the first be-host says this";
 /// does, and the other goes on settled beside it.
 #[test]
 fn two_be_hosts_in_process_stepped_in_turn_keep_their_notices_apart() {
-    let first = OnItsThread::start("be3.root");
-    let second = OnItsThread::start("be3.root");
+    let first = OnItsThread::start(be_host::BE_ROOT);
+    let second = OnItsThread::start(be_host::BE_ROOT);
     first.drive(&["settle"]);
     second.drive(&["settle"]);
     first.run(|_| {

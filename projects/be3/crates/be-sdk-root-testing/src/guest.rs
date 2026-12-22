@@ -353,6 +353,8 @@ impl Root {
             beui.set_clock(time, wall_clock);
             return Ok(());
         }
+        // What a stack it starts finds staged: nothing on a host that ships no index of apps.
+        let _ = be_sdk_root::staged::read().await;
         let own = OwnSurface::new(ROOT_SURFACE, SIZE);
         own.fill(ROOT_COLOR)?;
         let fonts = host::fonts()

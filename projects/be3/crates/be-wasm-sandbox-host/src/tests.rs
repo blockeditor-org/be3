@@ -10,11 +10,12 @@ use be_wasm_capabilities_api::{
     host::{Net, Socket, SocketEvent, SocketEvents},
     net::{Failure, Header, Request, Response},
 };
+use be_wasm_capabilities_testing::{ENTRY, checks, reported};
 use be_wasm_host::{Stored, library_file_name};
 use be_wasm_ops::{Incoming, Side};
 use be_wasm_sandbox_api::{
     embed, guest,
-    sandbox::{Config, FromBytes, Source, StagedModule},
+    sandbox::{Config, Module},
 };
 
 use super::*;
@@ -26,32 +27,20 @@ mod a_granted_app_plays_sound_on_its_hosts_output;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
 mod a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_clock;
 mod a_granted_instance_sleeps_and_hears_an_in_memory_peer_alike_in_rounds;
-mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
-mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
-mod a_module_from_bytes_is_granted_nothing;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
 mod a_request_its_instance_drops_is_cancelled_on_the_host;
-mod a_running_instance_is_granted_the_network_and_has_it_taken_back;
 mod a_sandbox_taken_back_answers_the_compiles_under_way;
 mod a_settled_waited_on_an_instance_the_guest_drops_is_canceled;
 mod a_socket_that_does_not_open_ends_what_waits_on_it;
 mod a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes;
 mod a_worker_that_stops_fails_what_waits_for_it_and_the_next_call_starts_it_anew;
-mod an_app_s_workers_modules_and_compiles_share_its_bound;
-mod an_app_spawns_a_module_it_compiled_but_not_another_apps;
 mod an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled;
-mod an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting;
-mod an_instance_granted_the_sandbox_compiles_and_spawns_only_the_staged_modules_its_grant_names;
-mod an_instance_granted_the_sandbox_may_not_grant_what_it_spawns_anything;
-mod an_instance_is_refused_what_it_was_not_granted;
-mod an_instance_of_an_app_no_staged_app_has_the_id_of_says_so;
-mod an_instance_says_it_started_before_it_sends_anything_or_why_it_could_not;
-mod an_instance_that_stopped_says_why;
-mod an_instance_the_guest_drops_stops;
+mod an_extension_is_asked_of_the_platform_for_each_instance_and_handed_on_no_wider;
 mod calls_of_a_worker_share_one_instance_and_are_each_answered;
 mod frames_no_guest_asks_for_are_not_work_in_flight;
 mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
 mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
+mod the_sandbox_of_a_root_an_app_and_an_apps_child_passes_every_check;
 mod the_watches_an_instance_and_its_spawner_keep_are_standing;
 mod what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next;
 mod what_waits_on_a_socket_is_bounded;
@@ -61,7 +50,7 @@ const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
 /// The pure guest that asks its spawner over an interface of the two's own.
 const ASKING: &[u8] = include_bytes!(env!("GUEST_ASKING_WASM"));
 
-/// The echo guest as a staged app, linked against the base library.
+/// The echo guest linked against the base library.
 const ECHO_APP: &[u8] = include_bytes!(env!("GUEST_ECHO_APP_WASM"));
 
 const BASE_LIBRARY: &[u8] = include_bytes!(env!("BASE_LIBRARY_WASM"));
@@ -69,63 +58,66 @@ const BASE_LIBRARY: &[u8] = include_bytes!(env!("BASE_LIBRARY_WASM"));
 /// The echo app's worker (projects/be3/crates/be-sdk-worker-echo), linked against the base library.
 const ECHO_WORKER: &[u8] = include_bytes!(env!("ECHO_WORKER_WASM"));
 
-const ECHO_ENTRY: &str = "echo.wasm";
-
-/// The capabilities testing guest as a staged app, linked against the base library.
+/// The capabilities testing guest, linked against the base library.
 const CAPABILITIES_APP: &[u8] = include_bytes!(env!("CAPABILITIES_APP_WASM"));
 
-/// Where the echo app's worker is staged, as be-tool-package stages it.
-const ECHO_WORKER_PATH: &str = "workers/be3.echo/echo-worker.wasm";
-
-/// Finds the one staged app, the echo app, with its module, its worker and the base library staged
-/// as be-tool-package stages them: the library named by its identity.
-fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
-    let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
-    if app_id == be_wasm_capabilities_testing::APP_ID
-        && module == be_wasm_capabilities_testing::ENTRY
-    {
-        return Ok(Staged::new(
-            module.to_owned(),
-            Arc::new(move |name| match name {
-                be_wasm_capabilities_testing::ENTRY => Ok(Stored::Bytes(CAPABILITIES_APP.to_vec())),
-                _ if name == library => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
-                _ => Err(format!("{name} is not staged")),
-            }),
-        ));
-    }
-    if app_id != be_wasm_guest_echo::APP_ID {
-        return Err(format!("no staged app has the id {app_id}"));
-    }
-    let entry = match module {
-        ECHO_ENTRY => ECHO_ENTRY,
-        _ if module == be_sdk_worker_echo::ECHO.module() => ECHO_WORKER_PATH,
-        _ => return Err(format!("{app_id} stages no module named {module:?}")),
+/// Reads the files the tests' host ships: the echo guest, linked and pure, its worker, the
+/// capabilities testing guest and the base library, as be-tool-package stages them, a library
+/// named by its identity.
+fn shipped(path: &str) -> Result<Stored, String> {
+    let bytes = match path {
+        checks::ECHO => ECHO_APP,
+        checks::PURE => ECHO,
+        ENTRY => CAPABILITIES_APP,
+        _ if path == be_sdk_worker_echo::ECHO.module() => ECHO_WORKER,
+        _ if path == library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY)) => BASE_LIBRARY,
+        _ => return Err(format!("no file is shipped as {path}")),
     };
-    Ok(Staged::new(
-        entry.to_owned(),
-        Arc::new(move |name| match name {
-            ECHO_ENTRY => Ok(Stored::Bytes(ECHO_APP.to_vec())),
-            ECHO_WORKER_PATH => Ok(Stored::Bytes(ECHO_WORKER.to_vec())),
-            _ if name == library => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
-            _ => Err(format!("{name} is not staged")),
-        }),
-    ))
+    Ok(Stored::Bytes(bytes.to_vec()))
 }
 
-/// The echo app's own module, its entry point.
-fn echo_app() -> Source {
-    Source::App(StagedModule {
-        app: be_wasm_guest_echo::APP_ID.to_owned(),
-        module: ECHO_ENTRY.to_owned(),
-    })
+/// What the tests' root holds: what its host ships, room for a few apps, and timers.
+fn holds() -> Holds {
+    let host = Host {
+        shipped: Arc::new(shipped),
+        platform: Arc::new(|_, _, _| None),
+    };
+    Holds {
+        modules: Modules::Shipped,
+        instances: 16,
+        memory: 16 << 30,
+        timers: Some(Clock::default()),
+        extensions: Extensions::All,
+        ..Holds::nothing(host)
+    }
 }
 
+/// `holds`, on a host with the network `Loopback`.
+fn networked() -> Holds {
+    Holds {
+        net: Some(Arc::new(Loopback)),
+        ..holds()
+    }
+}
+
+/// The echo guest, linked.
+fn echo_app() -> Module {
+    Module::Named(checks::ECHO.to_owned())
+}
+
+/// The capabilities testing guest.
+fn capabilities() -> Module {
+    Module::Named(ENTRY.to_owned())
+}
+
+/// The pure echo guest's config.
 fn config() -> Config {
     Config {
         name: "echo".to_owned(),
         memory_limit: 16 << 20,
         grants: Vec::new(),
         between_passes: false,
+        pure: Some([0; 32]),
     }
 }
 
@@ -137,15 +129,8 @@ fn app_config() -> Config {
         memory_limit: 1 << 30,
         grants: Vec::new(),
         between_passes: false,
+        pure: None,
     }
-}
-
-/// The capabilities testing guest's own module, its entry point.
-fn capabilities_app() -> Source {
-    Source::App(StagedModule {
-        app: be_wasm_capabilities_testing::APP_ID.to_owned(),
-        module: be_wasm_capabilities_testing::ENTRY.to_owned(),
-    })
 }
 
 /// What a URL holds for `Loopback` to fail to open a socket to it.
@@ -277,29 +262,6 @@ impl Net for Loopback {
     }
 }
 
-/// The echo app's worker, as that app names it.
-fn echo_worker() -> Source {
-    Source::App(StagedModule {
-        app: String::new(),
-        module: be_sdk_worker_echo::ECHO.module().to_owned(),
-    })
-}
-
-fn echo_workers() -> StagedModules {
-    let worker = be_sdk_worker_echo::ECHO.module();
-    let staged = staged(be_wasm_guest_echo::APP_ID, worker).expect("the worker is staged");
-    Arc::new([(worker.to_owned(), staged)].into())
-}
-
-/// The pure echo guest, which stands in for the echo app's type module.
-fn echo_types() -> StagedModules {
-    let types = Staged::new(
-        "echo-types.wasm".to_owned(),
-        Arc::new(|_| Ok(Stored::Bytes(ECHO.to_vec()))),
-    );
-    Arc::new([(be_wasm_guest_echo::APP_ID.to_owned(), types)].into())
-}
-
 /// A directory of its own for a test's files grants, emptied first.
 fn files_root(test: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!(
@@ -322,12 +284,7 @@ async fn reports(instance: &guest::sandbox::Instance, commands: &[&str]) -> Vec<
 
 /// What the capabilities testing guest reports to the command `frame`.
 async fn report(instance: &guest::sandbox::Instance, frame: Vec<u8>) -> String {
-    instance.send(vec![frame]).await.unwrap();
-    let frames = instance.next().await.unwrap().expect("the guest runs");
-    let [report] = &frames[..] else {
-        panic!("the guest reported {frames:?} to one command");
-    };
-    String::from_utf8_lossy(report).into_owned()
+    reported(instance, frame).await.expect("the guest runs")
 }
 
 /// A guest run in process against a `Server`, as a host serves one.
@@ -344,41 +301,22 @@ struct Pump {
 }
 
 impl Pump {
-    /// A guest served as the root guest is, which may spawn any staged app's modules.
+    /// The root guest, which holds `holds()`.
     fn new() -> Self {
-        Self::serving(|wake| Server::new(wake, Box::new(staged)))
+        Self::holding(holds())
     }
 
-    /// A guest served as the root guest is, which may grant `capabilities`.
-    fn granting(capabilities: Capabilities) -> Self {
-        Self::serving(|wake| {
-            let mut server = Server::new(wake, Box::new(staged));
-            server.set_capabilities(capabilities);
-            server
-        })
-    }
-
-    /// A guest served as the echo app is, granted the sandbox for its worker.
-    fn echo_app() -> Self {
-        Self::serving(|wake| {
-            Server::granted(
-                wake,
-                Spawnable {
-                    workers: echo_workers(),
-                    ..Spawnable::default()
-                },
-            )
-        })
-    }
-
-    fn serving(server: impl FnOnce(Wake) -> Server) -> Self {
+    fn holding(holds: Holds) -> Self {
         let (wake, woken) = mpsc::channel();
         Self {
             executor: guest::executor(()),
             host: Connection::new(Side::Host),
-            server: server(Arc::new(move || {
-                let _ = wake.send(());
-            })),
+            server: Server::new(
+                Arc::new(move || {
+                    let _ = wake.send(());
+                }),
+                holds,
+            ),
             woken,
             to_guest: Vec::new(),
             answered_in_call: false,
@@ -469,7 +407,7 @@ impl Pump {
 
 /// A server with nothing to wake for, to look at what it holds.
 fn idle_server() -> Server {
-    Server::new(Arc::new(|| {}), Box::new(staged))
+    Server::new(Arc::new(|| {}), holds())
 }
 
 /// An instance stopped for `why`, holding `received` for the guest, and waiting for its guest's
@@ -477,9 +415,11 @@ fn idle_server() -> Server {
 fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
     Served {
         instance: Err("it stopped".to_owned()),
-        app: None,
-        type_module: false,
-        extensions: Default::default(),
+        name: "stopped".to_owned(),
+        number: 0,
+        memory: 0,
+        pure: false,
+        holds: Holds::nothing(holds().host),
         between_passes: false,
         received,
         next: asked.then(|| -> (OpId, Answer<Frames>) {

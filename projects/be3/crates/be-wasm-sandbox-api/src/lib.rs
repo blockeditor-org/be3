@@ -1,4 +1,4 @@
-//! The sandbox API for modules from bytes (projects/be3/plans/host_as_platform_adapter.md, The sandbox API):
+//! The sandbox API, through which a guest spawns the modules it holds:
 //! the WIT world `be3:sandbox/spawner` and the Rust generated from it, which a guest calls through
 //! `guest::sandbox` and a host serves from `embed::sandbox::Call`
 //! (projects/be3/crates/be-wasm-sandbox-host natively).

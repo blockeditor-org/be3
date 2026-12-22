@@ -1,3 +1,5 @@
+use be_sdk_manifest::staged::{StagedApp, read_index};
+
 use crate::stage::{Entry, layout};
 
 #[test]
@@ -6,12 +8,12 @@ fn stage_names_libraries_by_their_sha256_and_apps_by_their_id() {
     std::fs::create_dir_all(directory.join("data/files")).unwrap();
     let path = |name: &str| directory.join(name).to_string_lossy().into_owned();
     std::fs::write(path("library.wasm"), "abc").unwrap();
-    std::fs::write(
-        path("manifest.json"),
-        r#"{"id": "be3.notes", "block_types": {"note": {"module": "notes_types.wasm"}}, "entry_point": "notes.wasm"}"#,
-    )
-    .unwrap();
-    for name in ["notes.wasm", "notes_types.wasm", "data/files/a.txt"] {
+    let manifest = r#"{"id": "be3.notes", "block_types": {"note": {"module": "notes_types.wasm"}}, "entry_point": "notes.wasm"}"#;
+    std::fs::write(path("manifest.json"), manifest).unwrap();
+    // A module that imports the function env.draw.
+    let module = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x02\x0c\x01\x03env\x04draw\0\0";
+    std::fs::write(path("notes.wasm"), module).unwrap();
+    for name in ["notes_types.wasm", "data/files/a.txt"] {
         std::fs::write(path(name), name).unwrap();
     }
     let staged = layout(&[
@@ -26,17 +28,27 @@ fn stage_names_libraries_by_their_sha256_and_apps_by_their_id() {
         staged.keys().collect::<Vec<_>>(),
         [
             "apps.json",
-            "be3.notes.app.json",
             "data/be3.notes/files/a.txt",
             "lib-ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad.wasm",
+            "library-imports.txt",
             "notes.wasm",
-            "notes_types.sha256",
             "notes_types.wasm",
         ]
     );
+    let Entry::Write(index) = &staged["apps.json"] else {
+        panic!("the stage writes the index itself");
+    };
     assert_eq!(
-        staged["apps.json"],
-        Entry::Write(b"[\n  \"be3.notes.app.json\"\n]\n".to_vec())
+        read_index(index).unwrap(),
+        [StagedApp {
+            id: "be3.notes".to_owned(),
+            manifest: manifest.to_owned(),
+            type_module_tag: Some(be_wasm_dylink::sha256(b"notes_types.wasm")),
+        }]
+    );
+    assert_eq!(
+        staged["library-imports.txt"],
+        Entry::Write(b"draw\n".to_vec())
     );
     let input = |argument, part, within: &str| Entry::Input {
         argument,

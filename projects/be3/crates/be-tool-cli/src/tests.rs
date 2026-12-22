@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use be_block_client::{Credentials, Peer, PeerConfig};
 use be_block_content::{BlockContent, BlockMetadata};
 use be_block_graph::BlockParent;
@@ -66,34 +64,7 @@ mod rows_are_added_filtered_changed_and_given_pages;
 mod terminal;
 mod two_terminal_hosts_take_turns_and_the_second_stands_by;
 
-/// Every editor's manifest in place of the apps discovery found, for the whole process, as a
-/// `be` with every app beside it would find them: the tests run the types in process
-/// (`be_type_bundle`), and a module discovery opens is still read from BE_BUNDLE.
-fn manifests() {
-    static INSTALLED: std::sync::Once = std::sync::Once::new();
-    INSTALLED.call_once(|| {
-        let editors = std::env::var_os("EDITOR_MANIFESTS")
-            .map(PathBuf::from)
-            .expect("EDITOR_MANIFESTS names the editors' manifests");
-        let mut documents = Vec::new();
-        for entry in std::fs::read_dir(&editors).expect("EDITOR_MANIFESTS is a directory") {
-            let path = entry
-                .expect("the entry is readable")
-                .path()
-                .join("manifest.json");
-            let document = std::fs::read_to_string(&path).expect("the manifest is readable");
-            documents.push((path.display().to_string(), document));
-        }
-        let documents: Vec<(&str, &str)> = documents
-            .iter()
-            .map(|(source, document)| (source.as_str(), document.as_str()))
-            .collect();
-        std::mem::forget(be_host_staged::discovery::install_for_testing(&documents));
-    });
-}
-
 fn sources() -> crate::tracker::Sources {
-    manifests();
     Box::new(be_type_bundle::sources)
 }
 
@@ -110,7 +81,6 @@ impl std::ops::Deref for Harness {
 impl Harness {
     async fn start() -> Self {
         be_lib_build_id::install("test");
-        manifests();
         Self(Running::start(be_server::ServerConfig::OPEN).await)
     }
 

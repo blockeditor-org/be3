@@ -56,6 +56,9 @@ use be_lib_layers::LayerId;
 use be_lib_ui_types::Key;
 use be_sdk_api::ScreenId;
 
+/// Its module, by the path its host ships it at.
+pub const ENTRY: &str = "root_testing.wasm";
+
 /// The staged app it spawns: the triangle's, by its manifest's id.
 pub const APP: &str = "be3.triangle";
 

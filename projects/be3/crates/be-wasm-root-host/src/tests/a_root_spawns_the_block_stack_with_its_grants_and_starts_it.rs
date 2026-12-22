@@ -126,24 +126,21 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let _ = std::fs::remove_dir_all(&files);
     std::fs::create_dir_all(&files).expect("the host's directory is made");
     let mut sim = Sim::new();
-    let root = embedding_unpaced()
-        .with_capabilities(be_wasm_sandbox_host::Capabilities {
-            net: Some(Arc::new(Unreachable)),
-            files: Some(files.clone()),
-            // No type module here.
-            ..Default::default()
-        })
-        // A tablet's profile, unlike a computer's, holds display settings of its own, so the
-        // instance holds a block for this device's layer of them.
-        .with_stack_start(be_wasm_root_api::StackStart {
-            dev_workspace: None,
-            device: be_wasm_root_api::DeviceClass::Tablet,
-            device_name: "Tablet".to_owned(),
-            desktop: false,
-            apps: Vec::new(),
-            build: None,
-            utc_offset: 0,
-        });
+    let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+    let root = embedding_with(Holds {
+        net: Some(Arc::new(Unreachable)),
+        files: Some(files.clone()),
+        ..holds(be_wasm_host::Display::ready(device, queue))
+    })
+    // A tablet's profile, unlike a computer's, holds display settings of its own, so the
+    // instance holds a block for this device's layer of them.
+    .with_stack_start(be_wasm_root_api::StackStart {
+        dev_workspace: None,
+        device: be_wasm_root_api::DeviceClass::Tablet,
+        device_name: "Tablet".to_owned(),
+        desktop: false,
+        utc_offset: 0,
+    });
     let mut root = sim.pace(root);
     let (wake, woken) = mpsc::channel();
     root.on_wake(move || {

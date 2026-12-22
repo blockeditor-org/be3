@@ -189,25 +189,25 @@ impl HostTest {
     /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
     /// in process, as [`HostTest::start`] does by default.
     pub fn signed_out() -> Self {
-        Self::root_in_process(in_process::ROOT)
+        Self::root_in_process(be_host::BE_ROOT)
     }
 
-    /// Starts the host with the staged app `app`'s entry point as the root guest in place of
-    /// be-root (`--root=APP`), with no workspace: in process, unless `options` asks for a GPU
+    /// Starts the host with the module `root`, among those staged, as the root guest in place of
+    /// be-root (`--root=MODULE`), with no workspace: in process, unless `options` asks for a GPU
     /// (lavapipe), which a test that reads what the root's apps draw on the window's device
     /// with [`HostTest::shot`] needs.
-    pub fn root(app: &str, options: Options) -> Self {
+    pub fn root(root: &str, options: Options) -> Self {
         if !options.gpu {
-            return Self::root_in_process(app);
+            return Self::root_in_process(root);
         }
         let mut start = Self::program(true);
-        start.arguments = vec![format!("--root={app}")];
+        start.arguments = vec![format!("--root={root}")];
         Self::begin(start, ROOT_SHOWN, None)
     }
 
-    fn root_in_process(app: &str) -> Self {
+    fn root_in_process(root: &str) -> Self {
         let started = Instant::now();
-        let host = in_process::InProcess::root(app)
+        let host = in_process::InProcess::root(root)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, None)
     }

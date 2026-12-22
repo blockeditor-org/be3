@@ -1,6 +1,6 @@
 //! The root guest be-wasm-root-host's tests run (projects/be3/plans/host_as_platform_adapter.md, The root
 //! guest): it settles one child as the compositor settles its apps. On its first frame it spawns
-//! the echo guest as a staged app (`CHILD`); each frame it asks the child to echo the frame's
+//! the echo guest (`CHILD_ENTRY`); each frame it asks the child to echo the frame's
 //! time, and races that whole exchange against the frame's deadline. Its layer list shows its own
 //! surface, and over it the child's screen only when the child echoed in time.
 //!
@@ -13,7 +13,7 @@
 //! crosshair while the pointer is over it, the pointer lock while it has the focus, and every
 //! sample while it shows.
 //!
-//! A frame at `PAINTS` instead spawns a child that paints (`PAINTER`), asks it for a frame, and
+//! A frame at `PAINTS` instead spawns a child that paints (`PAINTER_ENTRY`), asks it for a frame, and
 //! shows the surface it presented, named only by the instance's handle (its `instance` resource's
 //! op) and the surface's id: the root never sees the pixels, which stay on the host's device.
 //!
@@ -39,13 +39,10 @@ use be_wasm_root_api::{
 };
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Source, StagedModule},
+    sandbox::{Config, Grant, Module},
 };
 
-/// The staged app it spawns: the echo guest's (be_wasm_guest_echo::APP_ID).
-pub const CHILD: &str = "be3.echo";
-
-/// The child's entry point, as its manifest names it.
+/// The module it spawns, the echo guest's, by the path its host ships it at.
 pub const CHILD_ENTRY: &str = "echo.wasm";
 
 /// A frame at this time first asks the child to hang (be_wasm_guest_echo::HANG), so the child
@@ -66,15 +63,12 @@ const HANG: &[u8] = b"hang";
 /// a watch of the host's program windows (`host.windows`) that lasts the root's life.
 pub const WATCHES_WINDOWS: u64 = u64::MAX - 4;
 
-/// A frame at this time spawns `PAINTER` rather than settling the echo guest, and shows the
+/// A frame at this time spawns `PAINTER_ENTRY` rather than settling the echo guest, and shows the
 /// surface it presents (`PAINTED_SURFACE`) as `PAINTER_LAYER`.
 pub const PAINTS: u64 = u64::MAX - 2;
 
-/// The staged app a `PAINTS` frame spawns, which paints a surface the first time it is stepped
-/// and presents it: the tests' loader stages one under this id.
-pub const PAINTER: &str = "be3.painter";
-
-/// The painter's entry point, as its loader names it.
+/// The module a `PAINTS` frame spawns, which paints a surface the first time it is stepped and
+/// presents it, by the path the tests' host ships one at.
 pub const PAINTER_ENTRY: &str = "painter.wasm";
 
 /// The painter's surface, which it presents.
@@ -159,10 +153,7 @@ impl Frames {
         let mut child = self.child.borrow_mut();
         let child = child.get_or_insert_with(|| {
             Rc::new(Instance::new(
-                Source::App(StagedModule {
-                    app: CHILD.to_owned(),
-                    module: CHILD_ENTRY.to_owned(),
-                }),
+                Module::Named(CHILD_ENTRY.to_owned()),
                 Config {
                     name: "settled child".to_owned(),
                     // An app links its libraries into one memory, which the base
@@ -170,6 +161,7 @@ impl Frames {
                     memory_limit: 1 << 30,
                     grants: Vec::new(),
                     between_passes: false,
+                    pure: None,
                 },
             ))
         });
@@ -400,15 +392,13 @@ impl Frames {
     async fn paint(&self) -> Option<u64> {
         let painter = Rc::clone(self.painter.borrow_mut().get_or_insert_with(|| {
             Rc::new(Instance::new(
-                Source::App(StagedModule {
-                    app: PAINTER.to_owned(),
-                    module: PAINTER_ENTRY.to_owned(),
-                }),
+                Module::Named(PAINTER_ENTRY.to_owned()),
                 Config {
                     name: "painter".to_owned(),
                     memory_limit: 16 << 20,
-                    grants: Vec::new(),
+                    grants: vec![Grant::Display],
                     between_passes: false,
+                    pure: None,
                 },
             ))
         }));

@@ -41,14 +41,14 @@ host (native, per platform)
 ```
 
 The compositor is a fixed root. workspace-ui stays the shell, as an editor the compositor runs,
-rather than becoming the root itself. A root is a staged app flagged `"root": true`
-(projects/be3/decisions/a_root_is_a_staged_app_flagged_root.md), linked against beui as an app is
+rather than becoming the root itself. A root is a module shipped with the host
+(projects/be3/decisions/a_guest_spawns_modules_it_holds.md), linked against beui as an app is
 (projects/be3/decisions/a_root_links_beui_as_an_app_does.md); be-root (`projects/be3/crates/be-root`) is the real one, on
 be-sdk-root and be-sdk-beui-root. projects/be3/guides/apps/runtime.md says how the host runs it.
 
 Where it stands:
 
-- be-host always runs a root: be-root, unless `--root=APP` (natively) or `?root=APP` (on the
+- be-host always runs a root: be-root, unless `--root=MODULE` (natively) or `?root=MODULE` (on the
   web) names another. Android runs be-root too.
 - The root reaches the block stack through the stack's instance
   (`projects/be3/crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
@@ -182,18 +182,16 @@ draws, though a press already held still reaches its holder.
 ## The sandbox API
 
 `be3:sandbox` (`projects/be3/crates/be-wasm-sandbox-api`; projects/be3/guides/apps/runtime.md, Backends) compiles modules
-and spawns instances of staged apps or of modules from bytes, each with a channel that speaks the
+and spawns instances of the modules a guest holds
+(projects/be3/decisions/a_guest_spawns_modules_it_holds.md), each with a channel that speaks the
 app protocol; on the web each instance is a Web Worker and nothing compiles synchronously on the
 page's thread. Guests run on V8 natively and in the browser (projects/be3/decisions/guests_run_on_v8.md), so a
 guest that must be deterministic stays on wasmi (the Games app's tabletop-host).
 
 Grants are interfaces a spawner hands its child
 (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the capabilities (`net`,
-`timers`, `files`), the sandbox for type modules or workers, and the platform's extensions. Only the root's
-sandbox grants; what any other instance spawns is granted nothing (`GRANTS_NOTHING`) until one first needs a
-grant, when the rule that a spawner grants only what it holds reaches them. That is where it
-stands, not where it ends: staged modules go (step 39), and the root's sandbox becomes the one
-every app gets (step 40). On the web instances
+`timers`, `files`), drawing, the sandbox, and the platform's extensions. Every guest gets one
+sandbox and grants what it spawns what it holds or less, the root included. On the web instances
 are granted everything but the platform's extensions, which the web host offers none of yet, so
 an app that names one runs without it, as natively where the host offers nothing of it; the sandbox is served in the
 granted instance's worker as natively on its thread
@@ -202,7 +200,7 @@ granted instance's worker as natively on its thread
 ## The block stack
 
 The block stack is an instance the root spawns (projects/be3/decisions/the_block_stack_instance_serves_its_editors.md):
-`projects/be3/crates/be-host-stack-instance`, a staged guest of be-host's own flagged `"stack": true`, granted
+`projects/be3/crates/be-host-stack-instance`, a guest shipped with be-host, granted
 files (`files("stack")`), timers, the network and the sandbox for its type modules. It runs the
 worker and the reader on one executor, its core (be-host-core: accounts, keys, organizations,
 sessions and profiles, invitations, contacts, agents) and the serving of every editor
@@ -312,7 +310,7 @@ Each step lands on its own.
       the root opening no sign-in page in a login session, `host-view.login-session`):
       `apply-settings` and `settings-writes` as the stack's settings layers, and the stack's
       saving and sync in the host's view. The root works these out itself from what the host
-      offers in plain terms: the files shipped with it (step 39), the device's facts, pictures by surface,
+      offers in plain terms: the files shipped with it, the device's facts, pictures by surface,
       push payloads as bytes, URLs to open.
     - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
       layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
@@ -353,7 +351,7 @@ Each step lands on its own.
       Keep the checks only `shot()` makes (pixels the host composited from the root's own surface
       and an app's screen), on whichever root they move to. The assertion that be-host keeps no
       accounts of its own joins a be-root test.
-    - **be-sim-host's tests** that run it (`ROOT = "be3.root-testing"`): run be-root, or
+    - **be-sim-host's tests** that run it (`be_sdk_root_testing::ENTRY`): run be-root, or
       `SimHost`'s bare root where a test checks only the trace.
     - **The web page's `linked` group** (be-wasm-root-web-testing's `run`): its checks of the root
       drawing on the page and pastes into an app and into the root's dialog move to be-root's
@@ -401,66 +399,14 @@ Each step lands on its own.
     API and runs there, and the fakes go; if not, write down why in a decision and keep them.
     Done when: one of the two. Depends on step 32. Touches be-sdk-test, be-sim-host, be-sdk-root.
 
-39. **No staged modules.** The host should know one module, the root it is started with, and the
-    libraries that one links. Today it knows every app: be-host-staged reads their manifests, and
-    `be3:sandbox` spawns by app id and module name (`source.app`, `source.type-module`) through
-    loaders the host plugs in (`Loader`, `Spawnable`, `staged_app`, `worker_file`). Instead a
-    guest spawns only a module it holds, whatever file, download or generator its bytes came from:
-    - **Files.** The host offers the root the files shipped beside it, read by path, and knows
-      nothing of what they are. Finding apps, reading manifests, and what a worker, a type module
-      or an app's data is called become the root's.
-    - **One source.** `compile` takes a module's bytes and the modules of the libraries it links,
-      and `instance` takes the module it answered. Whether an instance is a pure guest (no clock,
-      seeded randomness, as type modules are) is its config's to say, not its source's, and
-      `MODULES_ARE_GRANTED_NOTHING` goes: a module from bytes may be granted what any other is.
-    - **Handing modules down.** A spawner may hand an instance a module it holds. The root hands
-      the block stack the type modules it runs, and an app its own workers.
-    - **What must not get worse:** a module or library is still compiled once per process
-      natively, by its hash; the page's thread neither compiles nor copies large modules, and
-      browsers keep their compile cache, which `compileStreaming` from a URL gives today. Settle
-      how bytes reach an instance's worker, and who trims libraries to what the apps import
-      (`staged_module` reads every manifest for it), and measure start-up and memory before and
-      after (projects/be3/guides/performance.md).
-
-    Done when: `be3:sandbox`, be-wasm-host and be-wasm-sandbox-host have no staged source or
-    loader, be-host and its platform crates link neither be-host-staged nor be-sdk-manifest, and
-    projects/be3/decisions/a_root_is_a_staged_app_flagged_root.md is rewritten or removed. Touches
-    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-wasm-guest-host,
-    be-wasm-root-api, be-wasm-root-host, be-host, be-host-staged, be-host-stack,
-    be-host-stack-instance, be-block-type-host, be-sdk-root, be-root, be-sdk-worker.
-
-40. **One sandbox, the root's included.** Any guest may spawn others with the permissions it holds
-    or fewer, and the root is no exception: it only holds the most
-    (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). Today
-    be-wasm-sandbox-host's `Server` has two kinds: the root's (`new`, `with_display`,
-    `set_capabilities`), and that of any instance the root granted the sandbox (`granted`), which
-    compiles modules and spawns the staged ones its grant names, but grants what it spawns
-    nothing.
-    - **One `Server`**, made from what its guest holds. A grant asked for a child is checked
-      against that: the same or narrower (a directory within the spawner's own, an extension
-      without its shell part), or the spawn is refused. The host gives the root its set, and no
-      code asks whether a guest is the root, an app or the stack.
-    - **Everything an instance may do is in that set:** drawing on the host's device, and its
-      memory and number of instances, which a child's come out of, so `WORKERS` and
-      `WORKER_MEMORY_LIMIT` hold for the root too. The sandbox itself is a grant too.
-    - **Taking back** a grant from an instance takes it from every instance below it that holds it
-      through that one.
-    - `be3:root` is no part of the sandbox: it is how the host and its root run a frame. How an app
-      shows what a child it spawned draws is step 43's.
-
-    Done when: `Server::granted` and `GRANTS_NOTHING` are gone, and one set of tests runs against
-    the sandbox of a root, an app and an app's child alike. Depends on
-    step 39. Touches be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-capabilities-host,
-    be-wasm-capabilities-shim, be-wasm-root-host, be-host, be-sdk-root.
-
-41. **A grant served by a sibling.** Depends on step 40. The design is
+41. **A grant served by a sibling.** The design is
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md (The editor as a
     grant). `be3:sandbox` grants an instance an interface that another instance of the same
     spawner serves, whichever guest the spawner is. The host routes that interface's frames
     between the two channels, natively, under sim (in the rounds, held and traced as any frame)
     and on the web (a message port between the two workers). Revoking it ends what it holds open
-    at both ends, and either instance stopping revokes it. Done when: step 40's tests, run against
-    every spawner, have one instance serve another's calls with the spawner in no frame's path,
+    at both ends, and either instance stopping revokes it. Done when: the checks every sandbox is
+    held to (be-wasm-capabilities-testing's `checks`) have one instance serve another's calls with the spawner in no frame's path,
     and revoking it ends a pending call at both ends. Touches be-wasm-sandbox-api,
     be-wasm-sandbox-host, be-wasm-capabilities-host, be-wasm-capabilities-shim,
     be-wasm-guest-host and be-sim.

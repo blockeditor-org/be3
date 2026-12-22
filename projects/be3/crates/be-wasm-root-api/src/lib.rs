@@ -29,8 +29,9 @@ pub mod host {
     use super::input::DroppedFile;
 
     /// What the host says the block stack's instance starts with (`stack-start`), in its own
-    /// terms: the device's facts, the apps it staged and the dev workspace to open. The root
-    /// says it to the instance in the stack's (be3:stack's `start`).
+    /// terms: the device's facts and the dev workspace to open. The root says it to the instance
+    /// in the stack's (be3:stack's `start`), with the apps staged and the build, which it reads
+    /// itself (`read-file`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StackStart {
@@ -43,10 +44,6 @@ pub mod host {
         pub desktop: bool,
         /// The name the host gives the device ("Desktop", "Phone", or "Browser" on the web).
         pub device_name: String,
-        /// The apps the host staged.
-        pub apps: Vec<StagedApp>,
-        /// The build's metadata (be-lib-build-id's `FILE`), if the host knows it.
-        pub build: Option<String>,
         /// The offset of the person's time zone from UTC, in seconds.
         pub utc_offset: i32,
     }
@@ -70,28 +67,6 @@ pub mod host {
         Tablet,
         /// A tablet with an e-paper display.
         EpaperTablet,
-    }
-
-    /// An app the host staged: its manifest's name among the staged files, the manifest's text,
-    /// and the hash staged beside its type module (`NAME.sha256`), if it has one, which a guest
-    /// cannot read.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct StagedApp {
-        pub name: String,
-        pub manifest: String,
-        pub type_module_tag: Option<be_wasm_ops::ids::Hash>,
-    }
-
-    /// An app the person used last time, which the root starts ahead of its first use: its
-    /// staged id, its entry point and the extensions it is granted, as `be3:stack`'s
-    /// `editor-app` names them.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct WarmApp {
-        pub app: String,
-        pub module: String,
-        pub extensions: Vec<String>,
     }
 
     /// The program windows the host shows (`host.windows`), each by its id with what it says of
@@ -237,16 +212,6 @@ pub mod host {
         pub message: String,
     }
 
-    /// What the host is, as its About says it.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct AboutHost {
-        /// Its version.
-        pub version: String,
-        /// The build it was made from.
-        pub build: String,
-    }
-
     /// What the root is shown of the host itself, beside the block stack its instance shows
     /// (`be3:stack`'s `core`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -258,8 +223,8 @@ pub mod host {
         /// The host's failure, while it has failed: the root shows it in
         /// place of what the stack waits for.
         pub failure: Option<CoreFailure>,
-        /// What the host is, as its About says it.
-        pub about: AboutHost,
+        /// The host's version, as its About says it.
+        pub version: String,
         /// Whether the person can close the host from its menu (`close`), as
         /// they can but in a browser, which closes its tab instead.
         pub can_close: bool,
@@ -530,16 +495,16 @@ pub mod host {
         async fn background() -> bool;
         /// What the block stack's instance starts with, on a host that grants it what it needs
         /// (the network, timers, its own files and type modules), so the root spawns it and
-        /// reaches the stack through it from then on: the apps staged, the build, the time
-        /// zone, the kind of device and the dev workspace to open, which the root says to the
+        /// reaches the stack through it from then on: the time zone, the kind of device and the dev workspace to open, which the root says to the
         /// instance (`be3:stack`'s `start`). None on a host that cannot, where the root reaches
         /// no stack. The same every call: a root asks once.
         async fn stack_start() -> Option<StackStart>;
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
         /// starts ahead of their first use, as be-host warmed the apps a restored workspace
-        /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md); those no longer staged
-        /// are left out. The same every call: a root asks once.
-        async fn warm_apps() -> Vec<WarmApp>;
+        /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md), as it named
+        /// them: the root leaves out those no longer staged. The same every call: a root asks
+        /// once.
+        async fn warm_apps() -> Vec<String>;
         /// Whether the host's system is short of memory, once it differs from
         /// the generation `seen`, as `notices` answers: while it is, the root
         /// stops the apps it runs with no editor open at once, not once idle a
@@ -683,10 +648,11 @@ pub mod host {
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
-        /// Reads the staged data of the app the host runs in the root's `instance`: its listing
-        /// for no `path`, else the file `path` among its files, or why not. An instance the host
-        /// runs no app in is refused.
-        async fn read_data(instance: u64, path: Option<String>) -> Result<Vec<u8>, String>;
+        /// Reads the file at `path` among those shipped with the host, a relative path of plain
+        /// names, or says why not: how the root finds the apps staged and what each says and
+        /// holds. The modules among them it spawns by the same paths (`be3:sandbox`'s
+        /// `module.named`).
+        async fn read_file(path: String) -> Result<Vec<u8>, String>;
         /// Reads up to `length` bytes from `offset` of the file `file` dropped on the host's
         /// window (`input.drag-files`), off the host's frame thread: fewer only at its end, or
         /// why not (it is gone, or no longer readable).
@@ -1168,9 +1134,9 @@ impl FrameDone {
     }
 }
 pub use host::{
-    AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
+    CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,
     MemoryPressure, PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind,
-    PushSync, ShownNotification, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
+    PushSync, ShownNotification, StackStart, StatisticRow, ViewRect,
 };
 pub use stack_state::StackInStep;

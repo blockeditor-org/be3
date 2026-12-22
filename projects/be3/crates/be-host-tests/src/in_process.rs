@@ -14,6 +14,7 @@ use std::{
     time::Duration,
 };
 
+use be_host::BE_ROOT;
 use beui_layer_drive::Reply;
 
 /// How many frames a command may run in process per second a test would give it over drive's
@@ -26,9 +27,6 @@ const WINDOW: (f32, f32) = (1100.0, 720.0);
 
 /// The screen's size in points, as drive gives a headless host (be-tool-drive's `SCREEN`).
 const SCREEN: (f32, f32) = (1440.0, 900.0);
-
-/// The staged app be-host runs as its root by default.
-pub(crate) const ROOT: &str = "be3.root";
 
 /// How many frames another device runs at most for each frame of a command: those it asks
 /// for, as it would on its own.
@@ -139,11 +137,11 @@ impl InProcess {
             token: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, ROOT, Some(workspace))
+        Self::open(world, net, None, BE_ROOT, Some(workspace))
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
-    /// root the staged app `app` (`--root=APP`).
+    /// root the module `app` (`--root=MODULE`).
     pub(crate) fn root(app: &str) -> Result<Self, String> {
         let world = World::new()?;
         let net = world.seams.net().clone();
@@ -161,7 +159,7 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), ROOT, Some(workspace))
+        Self::open(world, net, Some(link), BE_ROOT, Some(workspace))
     }
 
     fn open(
@@ -297,7 +295,7 @@ struct Opening {
     net: be_lib_net::Native,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
-    /// The staged app the root is (`--root=APP`).
+    /// The module the root is (`--root=MODULE`).
     app: String,
     /// The dev workspace it opens; none for no account.
     workspace: Option<be_wasm_root_api::DevWorkspace>,

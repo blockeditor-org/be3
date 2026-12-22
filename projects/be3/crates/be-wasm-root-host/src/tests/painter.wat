@@ -1,5 +1,5 @@
-;; The staged app be-wasm-root-testing's root spawns on a `PAINTS` frame, as
-;; the tests' loader stages it under `PAINTER`: a standalone app (no library,
+;; The app be-wasm-root-testing's root spawns on a `PAINTS` frame, as the
+;; tests' host ships it at `PAINTER_ENTRY`: a standalone app (no library,
 ;; no WASI) that paints through wasi:webgpu and be3:gpu/host, as
 ;; be-wasm-host's standalone.wat does.
 ;;

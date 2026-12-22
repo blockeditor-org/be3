@@ -33,10 +33,7 @@ use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, frames, host, host::HostStatistics, host::LockState,
     host::MemoryPressure, host::PowerAction, host::StatisticRow, input, paintings, stack_state,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use be_wasm_sandbox_host::Platform;
 use be_wasm_sandbox_host::Server;
-pub use be_wasm_sandbox_host::{Capabilities, Loader, Staged};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
@@ -57,18 +54,6 @@ pub struct FileAsk {
     /// which the dialog is for: none for an instance it runs no app in, which it refuses.
     pub app: Option<String>,
     pub kind: FileAskKind,
-}
-
-/// A read of an app's staged data the root asked of the host for the stack's instance
-/// (`host.read-data`), which the host answers (`Root::answer_data_read`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DataRead {
-    /// What `answer_data_read` names it by.
-    pub id: u64,
-    /// The app the host runs in the root's instance named.
-    pub app: String,
-    /// The file among the app's data files, or none for its listing.
-    pub path: Option<String>,
 }
 
 /// A read of a file dropped on the host's window the root asked of the host
@@ -108,7 +93,14 @@ trait Inline {
     fn take_outbound(&mut self) -> Vec<Vec<u8>>;
     /// Whether the root woke itself since the last call.
     fn take_wake(&mut self) -> bool;
+    /// Answers `reply` with the file shipped with the host at `path`, a path checked already
+    /// (`host.read-file`).
+    fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply)
+    where
+        Self: Sized;
 }
+
+type FileReply = Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>;
 
 /// Where a frame got to.
 enum Progress {
@@ -216,7 +208,7 @@ struct Core<G> {
     /// (`host.stack-start`).
     stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps the root starts ahead of their first use (`host.warm-apps`).
-    warm_apps: Vec<be_wasm_root_api::WarmApp>,
+    warm_apps: Vec<String>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
     watching_statistics: bool,
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
@@ -292,12 +284,6 @@ struct Core<G> {
     pick_replies: std::collections::BTreeMap<u64, Reply<PickAnswer, be_wasm_ops::wire::Schema>>,
     /// The id the next file dialog is asked by.
     next_file: u64,
-    /// The reads of staged data the root asked for that the host has not taken yet.
-    data_reads: Vec<DataRead>,
-    /// The root's `host.read-data` calls the host has yet to answer, by the id it answers them
-    /// by, which counts on from the file dialogs' (`next_file`).
-    data_replies:
-        std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
     /// The reads of dropped files the root asked for that the host has not taken yet.
     dropped_reads: Vec<DroppedRead>,
     /// The root's `host.read-dropped` calls the host has yet to answer, by the id it answers
@@ -523,11 +509,9 @@ impl<G: Inline> Core<G> {
             file_replies: std::collections::BTreeMap::new(),
             pick_replies: std::collections::BTreeMap::new(),
             next_file: 0,
-            data_reads: Vec::new(),
             dropped_reads: Vec::new(),
             dropped_replies: std::collections::BTreeMap::new(),
             dropped_let_go: Vec::new(),
-            data_replies: std::collections::BTreeMap::new(),
             push_device_asks: Vec::new(),
             push_device_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
@@ -970,20 +954,6 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// The reads of staged data the root asked for since the last call, oldest first.
-    fn take_data_reads(&mut self) -> Vec<DataRead> {
-        std::mem::take(&mut self.data_reads)
-    }
-
-    /// Answers the read of staged data `id` with `read`. Whether the root still waited for it.
-    fn answer_data_read(&mut self, id: u64, read: Result<Vec<u8>, String>) -> bool {
-        let Some(reply) = self.data_replies.remove(&id) else {
-            return false;
-        };
-        reply.send(&mut self.connection, &read);
-        true
-    }
-
     /// The reads of dropped files the root asked for since the last call, oldest first.
     fn take_dropped_reads(&mut self) -> Vec<DroppedRead> {
         std::mem::take(&mut self.dropped_reads)
@@ -1122,15 +1092,15 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// The staged app the root's sandbox instance `instance` runs, while it runs: none once it
+    /// The name the root gave its sandbox's instance `instance`, while it runs: none once it
     /// stopped or the root let go of it.
     fn app_of(&self, instance: u64) -> Option<String> {
-        self.sandbox.app_of(instance).map(str::to_owned)
+        self.sandbox.name_of(instance).map(str::to_owned)
     }
 
-    /// The staged apps the root's instances run (`Server::apps`).
+    /// The names of the root's instances (`Server::names`).
     fn apps(&self) -> Vec<String> {
-        self.sandbox.apps()
+        self.sandbox.names()
     }
 
     /// The steps the root's apps finished since last asked, by app (`Server::take_steps`).
@@ -1141,7 +1111,7 @@ impl<G: Inline> Core<G> {
     /// The awaited ops open between the root and its host, and between the root and the
     /// instances it spawned, each named by who it is between and its method: work one owes
     /// another (projects/be3/guides/test_host.md, Settled, from the executor).
-    /// `held` names a staged app a driver holds back, whose instances count as settled.
+    /// `held` names instances a driver holds back, which count as settled.
     fn awaited(&self, held: Option<&str>) -> Vec<String> {
         self.ops
             .awaited_names()
@@ -1649,22 +1619,12 @@ impl<G: Inline> Core<G> {
                 let id = self.ask_file(instance, FileAskKind::Save(file));
                 self.file_replies.insert(id, reply);
             }
-            host::embed::Call::ReadData {
-                instance,
-                path,
-                reply,
-            } => match self.app_of(instance) {
-                Some(app) => {
-                    self.next_file += 1;
-                    let id = self.next_file;
-                    self.data_reads.push(DataRead { id, app, path });
-                    self.data_replies.insert(id, reply);
+            host::embed::Call::ReadFile { path, reply } => {
+                match be_wasm_guest_host::shipped_path(&path) {
+                    Ok(()) => G::read_file(self, &path, reply),
+                    Err(why) => reply.send(&mut self.connection, &Err(why)),
                 }
-                None => reply.send(
-                    &mut self.connection,
-                    &Err(format!("the host runs no app in the instance {instance}")),
-                ),
-            },
+            }
             host::embed::Call::ReadDropped {
                 file,
                 offset,

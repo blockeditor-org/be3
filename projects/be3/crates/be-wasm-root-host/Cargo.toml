@@ -49,6 +49,7 @@ be-block-content = { path = "../be-block-content" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-sdk-root-testing = { path = "../be-sdk-root-testing" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
@@ -59,6 +60,7 @@ beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 pollster.workspace = true
+serde_json.workspace = true
 wat.workspace = true
 wgpu = { workspace = true, features = ["noop", "vulkan"] }
 

@@ -119,7 +119,7 @@ pub(crate) fn start_log() -> Option<File> {
     let _ = writeln!(
         file,
         "be-host {} started a login session at {started} seconds after the Unix epoch.",
-        crate::build()
+        be_lib_build_id::current().unwrap_or("no build id")
     );
     eprintln!("be-host: the login session logs to {}", path.display());
     let console = std::io::stderr()

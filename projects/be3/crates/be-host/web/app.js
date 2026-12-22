@@ -56,8 +56,9 @@ function answer(wanted, memory, shim, answering) {
 // wasi.js stays bound to the page's memory. An app its spawner granted files
 // has its file calls answered by the files.js worker of that directory, as `/data`:
 // `files` is a port to it, which sends the channel to bind (wasi.js's
-// bindFiles).
-export async function link({ bytes, module: app, guest, imports, initialize, wake, wasi: own, files }, display) {
+// bindFiles). `bytes` are the app's own where the worker fetched it, and `handed`
+// describes the memory it imports where it was handed one compiled already.
+export async function link({ bytes, memory: handed = null, module: app, guest, imports, initialize, wake, wasi: own, files }, display) {
     const answering = own ?? wasi;
     if (files) {
         if (own) throw new Error("a guest on a page is granted no files");
@@ -74,7 +75,7 @@ export async function link({ bytes, module: app, guest, imports, initialize, wak
     );
     const modules = [...libraries.map(({ module }) => module), app];
     const first = modules[0];
-    const imported = libraries.length > 0 ? libraries[0].memory : dylink.importedMemory(bytes);
+    const imported = libraries.length > 0 ? libraries[0].memory : (handed ?? (bytes && dylink.importedMemory(bytes)));
     if (libraries.length > 0 && imported === null) {
         throw new Error("the root library does not import its memory");
     }

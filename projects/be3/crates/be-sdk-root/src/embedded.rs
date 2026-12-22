@@ -63,7 +63,7 @@ use be_wasm_stack_api::{Shown, ShownBlock};
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, ExtensionGrant, Grant, SandboxGrant, Source, StagedModule},
+    sandbox::{Config, ExtensionGrant, Grant, Module, SandboxGrant},
 };
 use presenting::Presenting;
 
@@ -73,6 +73,11 @@ const HOST_NAME: &str = "be3 root";
 /// The most memory an app's instance may hold: an app links its libraries into one shared
 /// memory, which the base library alone fills much of.
 const APP_MEMORY: u64 = 1 << 30;
+
+/// How many instances an app may have at once, of its workers and the modules it compiles, with
+/// the compiles it has under way, and the most bytes their memories may hold together.
+const APP_INSTANCES: u32 = 16;
+const APP_INSTANCES_MEMORY: u64 = 16 << 30;
 
 /// How many of its layout commits a pick from an editor's frame menu lets it open the palette
 /// for, as be-host-runtime's.
@@ -2128,19 +2133,26 @@ fn next_opened() -> u64 {
 }
 
 /// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted sound, which
-/// any app may play, and a sandbox of its own, which it holds for as long as it runs, previews
-/// included, for its workers and the modules it compiles: what else it holds follows the editors it has open (`Embedded::regrant`).
+/// any app may play, the display, and a sandbox of its own, which it holds for as long as it
+/// runs, previews included, for its workers and the modules it compiles: what else it holds
+/// follows the editors it has open (`Embedded::regrant`).
 fn instance(app: String, module: String) -> Rc<Instance> {
     Rc::new(Instance::new(
-        Source::App(StagedModule {
-            app: app.clone(),
-            module,
-        }),
+        Module::Named(module),
         Config {
-            name: app,
             memory_limit: APP_MEMORY,
-            grants: vec![Grant::Audio, Grant::Sandbox(SandboxGrant::Workers)],
+            grants: vec![
+                Grant::Audio,
+                Grant::Display,
+                Grant::Sandbox(SandboxGrant {
+                    modules: crate::staged::workers(&app),
+                    instances: APP_INSTANCES,
+                    memory: APP_INSTANCES_MEMORY,
+                }),
+            ],
             between_passes: false,
+            pure: None,
+            name: app,
         },
     ))
 }

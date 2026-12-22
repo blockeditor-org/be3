@@ -14,28 +14,10 @@ fn drawn(
     schedule: be_sim::Schedule,
 ) -> (Vec<(Vec<u8>, Option<Vec<u8>>)>, Vec<be_sim::Stepped>) {
     let (device, queue) = lavapipe();
-    let base = be_wasm_dylink::identity(BASE_LIBRARY);
-    let beui = be_wasm_dylink::identity(BEUI_LIBRARY);
-    // Loaded as be-host loads a root, on its device, before it is paced.
-    let app = Host::new(device.clone(), queue.clone())
-        .and_then(|host| {
-            host.load_bytes_with_libraries(EMBEDDING_ROOT, |identity| match identity {
-                _ if identity == base => Ok(BASE_LIBRARY.to_vec()),
-                _ if identity == beui => Ok(BEUI_LIBRARY.to_vec()),
-                _ => Err(format!("no library {identity} is staged")),
-            })
-        })
-        .expect("the root loads, linked against its libraries");
     let rounds = be_sim::Rounds::scheduled(run, schedule);
-    let mut root = Root::start(
-        app,
-        Box::new(staged),
-        Some(be_wasm_host::Display::ready(device.clone(), queue.clone())),
-        be_wasm_host::Clock::default(),
-    )
-    .expect("the root starts")
-    .with_fonts(fonts())
-    .paced(Arc::new(rounds.clone()));
+    // Loaded as be-host loads a root, on its device, before it is paced.
+    let display = be_wasm_host::Display::ready(device.clone(), queue.clone());
+    let mut root = embedding_with(holds(display)).paced(Arc::new(rounds.clone()));
     let frames = (1..=FRAMES)
         .map(|time| {
             let done = step(&mut root, time);

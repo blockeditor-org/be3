@@ -46,13 +46,13 @@ impl Output for Played {
 #[test]
 fn a_granted_app_plays_sound_on_its_hosts_output() {
     let speaker = Speaker::default();
-    let mut pump = Pump::granting(Capabilities {
+    let mut pump = Pump::holding(Holds {
         audio: Some(Arc::new(speaker.clone())),
-        ..Capabilities::default()
+        ..holds()
     });
     let played = pump.run(async {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
                 grants: vec![api::Grant::Audio],
                 ..app_config()
@@ -77,10 +77,13 @@ fn a_granted_app_plays_sound_on_its_hosts_output() {
         "the host was handed the frames as made"
     );
 
-    let mut silent = Pump::granting(Capabilities::default());
+    let mut silent = Pump::holding(Holds {
+        audio: Some(Arc::new(be_wasm_host::capabilities::NoOutput)),
+        ..holds()
+    });
     let refused = silent.run(async {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
                 grants: vec![api::Grant::Audio],
                 ..app_config()

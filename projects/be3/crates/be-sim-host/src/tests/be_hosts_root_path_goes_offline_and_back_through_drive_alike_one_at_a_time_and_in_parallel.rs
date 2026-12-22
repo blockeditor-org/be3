@@ -6,7 +6,7 @@ const FILES: &str = "Pane \"Files\"";
 /// The tree once be-root's stack, signed in to the test's server, came in step, went offline as
 /// the server went away, and came in step again once it came back.
 fn reconnected(run: Run) -> String {
-    let mut running = in_host_signed_in("be3.root", run, true);
+    let mut running = in_host_signed_in(be_host::BE_ROOT, run, true);
     let host = &mut running.host;
     host.drive(&["wait", FILES]);
     host.drive(&["synced"]);

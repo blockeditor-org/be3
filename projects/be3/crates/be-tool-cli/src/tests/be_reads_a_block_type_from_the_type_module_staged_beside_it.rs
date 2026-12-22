@@ -21,9 +21,8 @@ async fn be_reads_a_block_type_from_the_type_module_staged_beside_it() {
     let mut modules = be_block_type_host::Modules::new(sources, be_block_client::Clock::real());
     modules.load(0).await;
 
-    let module = be_host_staged::discovery::open("counter_types.wasm")
-        .and_then(|stored| stored.into_bytes())
-        .expect("the counter's type module is staged");
+    let module =
+        be_host_shipped::read("counter_types.wasm").expect("the counter's type module is staged");
     use be_lib_sha256::{Digest as _, Sha256};
     assert_eq!(
         modules.tag(0).0[..],

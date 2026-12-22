@@ -8,19 +8,13 @@ use super::*;
 /// full name, and answers with its greeting. The host passes their frames on unread.
 #[test]
 fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
-    let mut pump = Pump::echo_app();
+    let mut pump = Pump::new();
     let (asked, greeting) = pump.run(async {
         let module = guest::sandbox::compile(ASKING.to_vec())
             .await
             .unwrap()
             .expect("an app compiles a pure guest's module");
-        let instance = guest::sandbox::Instance::new(
-            Source::Module(FromBytes {
-                module,
-                seed: [0; 32],
-            }),
-            config(),
-        );
+        let instance = guest::sandbox::Instance::new(Module::Compiled(module), config());
         // The app is the host of the module's calls, and calls the module itself.
         let mut spoken = Connection::new(Side::Host);
         let greet = spoken.start(None, GREET, be_wasm_ops::encode(&"ada".to_owned()));

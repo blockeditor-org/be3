@@ -10,10 +10,9 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
     }
     let screen = be_sdk_app_host::published::watching(be_sdk_api::ScreenInputWatch::OPEN).unwrap();
     naming_the_shell();
-    let root = fresh_root();
-    let (shell, other) = (1, 2);
-    let mut ends = Ends::granted_as("be3:desktop", root, shell);
-    let mut others = Ends::granted_as("be3:desktop", root, other);
+    let (shell, other) = (fresh_instance(), fresh_instance());
+    let mut ends = Ends::granted_as("be3:desktop", shell);
+    let mut others = Ends::granted_as("be3:desktop", other);
 
     let (refused, _) = others.start(None, screen.open, Vec::new());
     assert!(
@@ -21,7 +20,7 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
         "an instance not granted the shell is refused them"
     );
 
-    grant_shell(root, shell, true);
+    grant_shell(shell, true);
     let (watch, _) = ends.start(None, screen.open, Vec::new());
     assert!(
         ends.completed().is_empty(),
@@ -29,7 +28,7 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
     );
     assert!(be_host_base::watches::watched::<be_sdk_api::ScreenInputWatch>());
 
-    grant_shell(root, shell, false);
+    grant_shell(shell, false);
     assert!(
         matches!(ends.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == watch),
         "no longer the shell's, what it held ends"

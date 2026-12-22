@@ -1,10 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use be_block_content::Root;
-use be_block_input::InputRemapper;
 use be_host_remap_host::be_lib_remap::Wheel;
 use be_host_remap_host::be_lib_remap::protocol::{decode, encode};
 use be_host_remap_host::be_lib_remap::rules::exe_name;
@@ -18,21 +16,21 @@ use be_sdk_api::{
 use beui_platform_drm::{InputControl, InputFilter, RawInput};
 
 use be_host_base::host_state::HostStateStore;
-use be_host_staged::discovery;
 use loader::{Loader, Step, Wanted};
 
 mod loader;
 
 const BUTTON_FIRST: u32 = 0x100;
 
-type Fetched = Arc<Mutex<Option<(String, String, Result<Vec<u8>, String>)>>>;
+/// An app, its module and what reading it answered.
+type Fetched = (String, String, Result<Vec<u8>, String>);
 
 #[derive(Default)]
 struct State {
     control: Option<InputControl>,
     filter: Option<Rc<RefCell<Filter>>>,
     loader: Loader,
-    fetched: Fetched,
+    fetched: Option<Fetched>,
     window: Option<Window>,
     locked: bool,
     save: Option<Option<Vec<u8>>>,
@@ -280,38 +278,17 @@ fn want(wanted: Option<Wanted>) {
     }
 }
 
+/// Reads `module`, by its path among the files shipped with the host, which the next frame takes
+/// (`take_fetched`).
 fn fetch(app: String, module: String) {
-    if !offers_remapper(&app) {
-        be_host_base::notices::report(format!(
-            "The input remaps name {app}, which is not an app that remaps input here."
-        ));
-        STATE.with_borrow_mut(|state| state.loader.failed());
-        return;
-    }
-    let fetched = STATE.with_borrow(|state| Arc::clone(&state.fetched));
-    let path = module.clone();
-    discovery::read_data(&app.clone(), Some(&path), move |read| {
-        if let Ok(mut slot) = fetched.lock() {
-            *slot = Some((app, module, read));
-        }
-        be_host_base::host::wake();
-    });
-}
-
-fn offers_remapper(app: &str) -> bool {
-    let remapper = *InputRemapper::CONTENT_TYPE.as_bytes();
-    discovery::manifests().iter().any(|manifest| {
-        manifest.identity.id == app
-            && manifest
-                .editors
-                .iter()
-                .any(|editor| editor.edits == be_sdk_api::Edits::Type(remapper))
-    })
+    let read =
+        be_wasm_guest_host::shipped_path(&module).and_then(|()| be_host_shipped::read(&module));
+    STATE.with_borrow_mut(|state| state.fetched = Some((app, module, read)));
+    be_host_base::host::wake();
 }
 
 fn take_fetched() {
-    let fetched =
-        STATE.with_borrow(|state| state.fetched.lock().ok().and_then(|mut slot| slot.take()));
+    let fetched = STATE.with_borrow_mut(|state| state.fetched.take());
     let Some((app, module, read)) = fetched else {
         return;
     };

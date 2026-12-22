@@ -1,9 +1,9 @@
 package be3:sandbox@0.1.0;
 
-/// Instances the host runs for a guest, of modules it compiled from bytes or
-/// of staged apps (projects/be3/plans/host_as_platform_adapter.md, The sandbox API). Apps
-/// are granted it too (`grant.sandbox`), to start their workers
-/// (projects/be3/decisions/guests_are_single_threaded.md) and to run modules they compiled.
+/// Instances the host runs for a guest, of modules the guest holds
+/// (projects/be3/decisions/a_guest_spawns_modules_it_holds.md): the root's apps and block stack,
+/// their workers and type modules (projects/be3/decisions/guests_are_single_threaded.md), and
+/// whatever a guest compiled.
 /// Natively each instance has a thread and an isolate of its own, and talks to
 /// its spawner by frames.
 interface sandbox {
@@ -12,71 +12,39 @@ interface sandbox {
     /// A module, by the SHA-256 of the bytes it was compiled from.
     type module-id = hash;
 
-    /// Compiles a pure guest's module from `bytes` off the caller's thread,
-    /// once per host for the same bytes. Answers the module's id, or why the
-    /// bytes are not a pure guest's module. The module stays compiled while
-    /// the guest that compiled it runs, and is never kept on the device.
+    /// Compiles a module from `bytes` off the caller's thread, once per host
+    /// for the same bytes. Answers the module's id, or why the bytes are no
+    /// module. The module stays compiled while the guest that compiled it
+    /// runs, and is never kept on the device.
     compile: async func(bytes: list<u8>) -> result<module-id, string>;
 
-    /// A staged app, by the id its manifest gives it, such as `be3.checklist`.
-    type app-id = string;
-
-    /// A module a staged app stages: the manifest's `entry_point`, which
-    /// starts the app itself, or one of its `workers`, each started at its
-    /// own `app_start` (projects/be3/guides/adding_an_app.md, Workers). The host maps the
-    /// two names to a file; any other name, such as a path, is refused. An
-    /// instance granted `sandbox(workers)` leaves `app` empty to name its own
-    /// app, the only one it may name, and may start its workers, not its entry
-    /// point.
-    record staged-module {
-        app: app-id,
-        module: string,
+    /// A module this guest holds, which it may spawn and hand to what it
+    /// spawns. The libraries it links, which it names by their hashes, are
+    /// read from the files shipped with the host, whichever module names them.
+    variant module {
+        /// One it compiled.
+        compiled(module-id),
+        /// One it was given by this name: its spawner handed it over
+        /// (`sandbox-grant.modules`), or, for the root guest, a file shipped
+        /// with the host, by its path. The host reads and compiles it for the
+        /// instance, by its hash once per host, so its bytes never pass
+        /// through a guest, and a browser fetches it in the instance's worker
+        /// and keeps its compiled code.
+        named(string),
     }
 
-    /// A module this guest compiled, and the seed of the randomness its
-    /// instance draws: the spawner's to choose, fresh for ids that must not
-    /// meet another instance's, fixed for runs that must come out alike.
-    record from-bytes {
-        module: module-id,
-        seed: hash,
-    }
-
-    /// A staged app's type module (its manifest's `block_types` module, a pure guest), and the
-    /// seed of the randomness it draws, as the block stack runs each type module
-    /// (projects/be3/guides/type_modules.md).
-    record type-module {
-        app: app-id,
-        seed: hash,
-    }
-
-    /// What an instance runs.
-    variant source {
-        /// A module this guest compiled. The instance is a pure guest
-        /// (projects/be3/guides/app_libraries.md, Pure guests): its only imports are its
-        /// transport and a pure guest's few WASI calls, its randomness drawn
-        /// from the seed, and whatever else it may do, its spawner serves it
-        /// over its frames.
-        module(from-bytes),
-        /// A staged app's module, linked against the libraries it names and
-        /// given WASI, as the host runs that app. One the root guest spawns
-        /// draws on the host's device, and the root names a surface it
-        /// presented by handle, as this instance's resource's op and the
-        /// surface's id, never seeing its pixels; an app's workers have no
-        /// gpu. Its frames are whatever the module speaks: the app protocol
-        /// for the entry point, which the spawner answers as the app's host,
-        /// or a worker's own messages.
-        app(staged-module),
-        /// A staged app's type module, as a pure guest: its only imports are its transport and a
-        /// pure guest's few WASI calls, and it speaks the type-module protocol to its spawner.
-        /// Only the root guest and an instance it granted `sandbox(type-modules)` may spawn one.
-        type-module(type-module),
+    /// A module handed to an instance, by the name it spawns it by.
+    record named-module {
+        name: string,
+        module: module,
     }
 
     /// What an instance may do beside its frames, answered by the host at the instance's own
-    /// end of its channel (`be3:capabilities`). Only
-    /// the root guest may grant them, and only to a staged app's module, which has WASI; an
-    /// instance spawned with a grant this guest may not give does not start, and says why from
-    /// `next`.
+    /// end of its channel (`be3:capabilities`). A guest grants only what it holds, the same or
+    /// narrower, whichever guest it is: the root holds what its host gives it, and any other what
+    /// its spawner granted it. An instance spawned with a grant this guest may not give does not
+    /// start, and says why from `next`. What is taken back from an instance is taken back from
+    /// every instance below it.
     variant grant {
         /// `be3:capabilities/net`: WebSockets and HTTP.
         net,
@@ -85,26 +53,32 @@ interface sandbox {
         /// `be3:capabilities/audio`: streams of PCM to the device's output. On a host with no
         /// output the instance's streams say they cannot open.
         audio,
+        /// Drawing, on the host's device: what it presents stays there, named to its spawner
+        /// only by the instance and the surface. On a host that draws nothing its gpu calls are
+        /// told why there is no device.
+        display,
         /// `be3:sandbox` itself, answered at the instance's end: it may compile modules and
-        /// spawn them, and spawn the staged modules named here. What it spawns may do no more
-        /// than it, and for now is granted nothing.
+        /// spawn them, and spawn the modules handed over here.
         sandbox(sandbox-grant),
-        /// A directory the host keeps for the instance under its own, by this name (a plain name:
-        /// no separators, `.` or `..`), made if need be and preopened to it as `/data`.
+        /// The directory of this name (a plain name: no separators, `.` or `..`) in this guest's
+        /// own, made if need be and preopened to the instance as `/data`.
         files(string),
         /// The platform's published interfaces of an extension (`be3:desktop`), answered by the
-        /// host at the instance's end: only for a staged app's module whose manifest names it,
-        /// on a host that offers something of it
+        /// host at the instance's end, on a host that offers something of it
         /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
         extension(extension-grant),
     }
 
-    /// The staged modules an instance granted `sandbox` may spawn, beside those it compiles.
-    enum sandbox-grant {
-        /// Every staged app's type module: the block stack's.
-        type-modules,
-        /// Its own app's workers, as its manifest names them: any app's.
-        workers,
+    /// What an instance granted `sandbox` may spawn beside what it compiles.
+    record sandbox-grant {
+        modules: list<named-module>,
+        /// How many instances it may have at once, those they spawn included, with the compiles
+        /// it has under way. They come out of what this guest may have, as the instance itself
+        /// does, until the instance stops.
+        instances: u32,
+        /// The most bytes the memories of those instances may hold together, which come out of
+        /// this guest's likewise.
+        memory: u64,
     }
 
     /// Which extension an `extension` grant hands, a record so a grant can later be narrowed
@@ -121,7 +95,8 @@ interface sandbox {
     record config {
         /// Its thread's name, which logs and the host's reports show.
         name: string,
-        /// The most bytes its memory may hold.
+        /// The most bytes its memory may hold, out of what this guest may still have
+        /// (`sandbox-grant.memory`).
         memory-limit: u64,
         /// What it may do beside its frames.
         grants: list<grant>,
@@ -130,14 +105,19 @@ interface sandbox {
         /// only as a pass of the guest's starts, while the host holds it, and its sleeps are
         /// the ones the host's clock moves to as the guest's next due work.
         between-passes: bool,
+        /// Runs it as a pure guest (projects/be3/guides/app_libraries.md, Pure guests), its
+        /// randomness drawn from this seed: a type module, whose runs must come out alike. It
+        /// has no clock, imports only its transport and a few WASI calls, links no library and
+        /// is granted nothing. The seed is the spawner's to choose: fresh for ids that must not
+        /// meet another instance's, fixed for runs that must come out alike.
+        pure: option<hash>,
     }
 
-    /// An instance of a source. Dropping it stops it, even in the middle of a
+    /// An instance of a module. Dropping it stops it, even in the middle of a
     /// step, by terminating its isolate. One that could not start, such as
-    /// one of a module this guest did not compile or of an app no staged app
-    /// has the id of, says why from `next`.
+    /// one of a module this guest does not hold, says why from `next`.
     resource instance {
-        constructor(source: source, config: config);
+        constructor(module: module, config: config);
         /// Queues frames for it; it is stepped with them as soon as it is
         /// free.
         send: async func(frames: list<list<u8>>);
@@ -163,15 +143,15 @@ interface sandbox {
         settled: async func();
         /// Hands it `grant` while it runs, served at its own end as a grant at spawn is:
         /// answered once it holds it, or why not (a grant this spawner may not give, for the
-        /// reasons a spawn is refused for; timers and files, which its WASI is given as it
-        /// starts). Granting one of a kind it holds (and name, for an extension) replaces it,
+        /// reasons a spawn is refused for; timers, files and the display, which
+        /// it is given as it starts). Granting one of a kind it holds (and name, for an extension) replaces it,
         /// as a narrowing changed (`extension-grant.shell`).
         grant: async func(grant: grant) -> result<_, string>;
         /// Takes back the grant of `grant`'s kind (and name, for an extension): what it holds
         /// open of it ends — its pending and standing calls answer `denied`, the resources it
-        /// made of it (sockets, sound streams, spawned type modules) go — and its calls of it
+        /// made of it (sockets, sound streams, instances it spawned) go — and its calls of it
         /// from then on are refused as not granted. Answered once that is done, or why it
-        /// cannot be: timers and files stay with it. Taking back one it does not hold does
+        /// cannot be: timers, files and the display stay with it. Taking back one it does not hold does
         /// nothing.
         revoke: async func(grant: grant) -> result<_, string>;
     }

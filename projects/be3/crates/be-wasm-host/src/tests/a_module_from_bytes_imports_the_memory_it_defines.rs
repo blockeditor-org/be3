@@ -12,7 +12,7 @@ fn a_module_from_bytes_imports_the_memory_it_defines() {
     let (importing, defined) = be_wasm_dylink::importing_memory(&defining).unwrap();
     assert_eq!(
         defined,
-        Some(be_wasm_dylink::DefinedMemory {
+        Some(be_wasm_dylink::ImportedMemory {
             initial: 2,
             maximum: Some(5)
         }),

@@ -1,11 +1,12 @@
 use std::{sync::Arc, time::Duration};
 
 use be_lib_layers::{LayerId, LayerList, Surface};
-use be_wasm_host::{Host, Stored, library_file_name, sandbox::Staged};
+use be_wasm_host::{Stored, library_file_name};
 use be_wasm_root_testing::{
-    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTED_SURFACE, PAINTER, PAINTER_ENTRY,
+    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTED_SURFACE, PAINTER_ENTRY,
     PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
 };
+use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 
 use super::*;
 use be_wasm_root_api::ImeShown;
@@ -58,51 +59,59 @@ const EMBEDDING_ROOT: &[u8] = include_bytes!(env!("EMBEDDING_ROOT_WASM"));
 /// The triangle as a staged app, linked against the base library.
 const TRIANGLE_APP: &[u8] = include_bytes!(env!("TRIANGLE_WASM"));
 
+const TRIANGLE_MANIFEST: &str = include_str!(env!("TRIANGLE_MANIFEST"));
+
 /// The block stack's instance, a standalone app.
 const STACK_APP: &[u8] = include_bytes!(env!("STACK_WASM"));
 
 /// The app a `PAINTS` frame spawns, as text.
 const PAINTER_APP: &str = include_str!("tests/painter.wat");
 
-/// Finds the staged modules: the echo app's and the triangle's entry points, each with the base
-/// library staged as be-tool-package stages them (the library named by its identity), and the
-/// painter's and the block stack's, standalone apps that link no library.
-fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
-    if app_id == PAINTER && module == PAINTER_ENTRY {
-        let painter = wat::parse_str(PAINTER_APP).map_err(|error| error.to_string())?;
-        return Ok(Staged::new(
-            PAINTER_ENTRY.to_owned(),
-            Arc::new(move |name| match name {
-                PAINTER_ENTRY => Ok(Stored::Bytes(painter.clone())),
-                _ => Err(format!("{name} is not staged")),
-            }),
-        ));
-    }
-    if app_id == be_wasm_stack_api::STAGED_APP && module == be_wasm_stack_api::STAGED_ENTRY {
-        return Ok(Staged::new(
-            module.to_owned(),
-            Arc::new(|name| match name {
-                be_wasm_stack_api::STAGED_ENTRY => Ok(Stored::Bytes(STACK_APP.to_vec())),
-                _ => Err(format!("{name} is not staged")),
-            }),
-        ));
-    }
-    let (entry, app) = match (app_id, module) {
-        (be_wasm_guest_echo::APP_ID, ECHO_ENTRY) => (ECHO_ENTRY, ECHO_APP),
-        (be_sdk_root_testing::APP, be_sdk_root_testing::APP_ENTRY) => {
-            (be_sdk_root_testing::APP_ENTRY, TRIANGLE_APP)
+/// Reads the files the tests' host ships: the index of apps, which lists the triangle, the echo app, the triangle and the block stack's
+/// instance, the painter, and the libraries, each named by its identity, as be-tool-package
+/// stages them.
+fn shipped(path: &str) -> Result<Stored, String> {
+    let bytes = match path {
+        ECHO_ENTRY => ECHO_APP.to_vec(),
+        be_sdk_root_testing::ENTRY => EMBEDDING_ROOT.to_vec(),
+        be_sdk_root_testing::APP_ENTRY => TRIANGLE_APP.to_vec(),
+        be_wasm_stack_api::STAGED_ENTRY => STACK_APP.to_vec(),
+        be_sdk_manifest::staged::INDEX => {
+            serde_json::to_vec(&[be_sdk_manifest::staged::StagedApp {
+                id: be_sdk_root_testing::APP.to_owned(),
+                manifest: TRIANGLE_MANIFEST.to_owned(),
+                type_module_tag: None,
+            }])
+            .map_err(|error| error.to_string())?
         }
-        _ => return Err(format!("{app_id} stages no module named {module:?}")),
+        PAINTER_ENTRY => wat::parse_str(PAINTER_APP).map_err(|error| error.to_string())?,
+        _ => [BASE_LIBRARY, BEUI_LIBRARY]
+            .into_iter()
+            .find(|library| library_file_name(&be_wasm_dylink::identity(library)) == path)
+            .ok_or_else(|| format!("no file is shipped as {path}"))?
+            .to_vec(),
     };
-    let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
-    Ok(Staged::new(
-        entry.to_owned(),
-        Arc::new(move |name| match name {
-            _ if name == entry => Ok(Stored::Bytes(app.to_vec())),
-            _ if name == library => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
-            _ => Err(format!("{name} is not staged")),
-        }),
-    ))
+    Ok(Stored::Bytes(bytes))
+}
+
+/// What the tests' host gives its root: the modules it ships, on `display`, with what else a root
+/// grants the apps and the block stack it spawns. A test's host has no sound output and offers
+/// no platform extension.
+fn holds(display: be_wasm_host::Display) -> Holds {
+    let host = Host {
+        shipped: Arc::new(shipped),
+        platform: Arc::new(|_, _, _| None),
+    };
+    Holds {
+        modules: Modules::Shipped,
+        instances: 1 << 12,
+        memory: 1 << 44,
+        audio: Some(Arc::new(be_wasm_host::capabilities::NoOutput)),
+        timers: Some(be_wasm_host::Clock::default()),
+        display: Some(display),
+        extensions: Extensions::All,
+        ..Holds::nothing(host)
+    }
 }
 
 /// The rounds the tests' roots run in (be-sim), their steps all at once: each test's root and its
@@ -127,11 +136,6 @@ fn embedding() -> Root {
 /// The test root, started on this thread, its children drawing on a device of the host's, on
 /// threads of their own.
 fn root_unpaced() -> Root {
-    assert_eq!(
-        be_wasm_root_testing::CHILD,
-        be_wasm_guest_echo::APP_ID,
-        "the root spawns the echo app"
-    );
     start(ROOT)
 }
 
@@ -139,45 +143,33 @@ fn root_unpaced() -> Root {
 /// the host's device, which takes their work and draws nothing.
 fn start(module: &[u8]) -> Root {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-    let app = Host::pure()
+    let app = be_wasm_host::Host::pure()
         .and_then(|host| {
             host.with_display(device.clone(), queue.clone())
                 .load_bytes(module)
         })
         .expect("the root loads");
-    Root::start(
-        app,
-        Box::new(staged),
-        Some(be_wasm_host::Display::ready(device, queue)),
-        be_wasm_host::Clock::default(),
-    )
-    .expect("the root starts")
+    Root::start(app, holds(be_wasm_host::Display::ready(device, queue))).expect("the root starts")
+}
+
+/// The embedding root, started on this thread on a stand-in for the host's device, which takes its
+/// and its children's work and draws nothing.
+fn embedding_unpaced() -> Root {
+    let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+    embedding_with(holds(be_wasm_host::Display::ready(device, queue)))
 }
 
 /// The embedding root, linked against the base and beui libraries and loaded as be-host loads
-/// a root, as an app is, started on this thread with beui's text face and icons, it and its
-/// children drawing on a stand-in for the host's device, on threads of their own.
-fn embedding_unpaced() -> Root {
-    let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-    let base = be_wasm_dylink::identity(BASE_LIBRARY);
-    let beui = be_wasm_dylink::identity(BEUI_LIBRARY);
-    let app = Host::new(device.clone(), queue.clone())
-        .and_then(|host| {
-            host.load_bytes_with_libraries(EMBEDDING_ROOT, |identity| match identity {
-                _ if identity == base => Ok(BASE_LIBRARY.to_vec()),
-                _ if identity == beui => Ok(BEUI_LIBRARY.to_vec()),
-                _ => Err(format!("no library {identity} is staged")),
-            })
-        })
+/// a root, as an app is, started on this thread with beui's text face and icons, holding `holds`,
+/// it and its children drawing on its display, on threads of their own.
+fn embedding_with(holds: Holds) -> Root {
+    let display = holds.display.clone().expect("the root draws");
+    let app = be_wasm_host::Host::drawing(display)
+        .and_then(|host| host.load_from(be_sdk_root_testing::ENTRY, shipped))
         .expect("the root loads, linked against its libraries");
-    Root::start(
-        app,
-        Box::new(staged),
-        Some(be_wasm_host::Display::ready(device, queue)),
-        be_wasm_host::Clock::default(),
-    )
-    .expect("the root starts")
-    .with_fonts(fonts())
+    Root::start(app, holds)
+        .expect("the root starts")
+        .with_fonts(fonts())
 }
 
 /// The fonts the tests' host gives its root: beui's text face and its icons, as be-host hands

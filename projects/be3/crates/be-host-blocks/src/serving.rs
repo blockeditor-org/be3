@@ -275,8 +275,8 @@ pub trait ServingHost {
         on: bool,
         deliver: Box<dyn FnOnce(Result<(), String>)>,
     );
-    /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-stack's
-    /// `discovery::read_data`): its listing for no `path`, else the file `path` among its files,
+    /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-staged's
+    /// `read_data`): its listing for no `path`, else the file `path` among its files,
     /// or why not.
     fn read_data(
         &self,

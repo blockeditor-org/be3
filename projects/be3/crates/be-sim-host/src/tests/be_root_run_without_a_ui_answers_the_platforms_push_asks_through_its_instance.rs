@@ -10,7 +10,7 @@ use super::*;
 #[test]
 fn be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance() {
     let mut running = in_host_as(
-        "be3.root",
+        be_host::BE_ROOT,
         Setup::default(),
         true,
         Some(vec![

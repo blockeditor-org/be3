@@ -3,7 +3,7 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT};
 use super::*;
 
 /// The root built on be-sdk-root (projects/be3/crates/be-sdk-root-testing), staged as an app.
-const ROOT: &str = "be3.root-testing";
+const ROOT: &str = be_sdk_root_testing::ENTRY;
 
 /// Where be-host keeps the accounts of the block stack's instance its root spawned: the
 /// directory it granted the instance (`files("stack")`) under the one it lets its root grant
